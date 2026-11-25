@@ -59,6 +59,21 @@ the service worker and caches cleared, at 1440x900 and 375x812. Shots:
   - The pulse's class and `interactive: false` were in `pathOptions`. react-leaflet passes those to
     `setStyle`, which ignores both, so the pulse had no look and caught clicks for 800 ms. They are
     now props on the `Polygon`, and the test checks them.
+- **Review fixes (Opus review of 106d4e62):**
+  - Calm mode turned on mid-pulse hid the pulse but kept it, so turning calm off later on the same
+    view replayed it with nothing having arrived. The same happened when calm turned on during a
+    glide (the flight carries on and still lands). Now `AtlasCanvas` clears the pulse whenever
+    reduced motion is on, and an arrival under reduced motion sets nothing.
+  - A resize mid-glide could count as the landing. `KeepCanvasSized` calls
+    `invalidateSize({ pan: false })` whenever the canvas container changes size (the side panel,
+    the phone drawer, a rotation), and Leaflet then fires `move` and `moveend` with no `movestart`.
+    The real landing of a glide (`flyTo` and `flyToBounds`, the only calls the glide makes) always
+    fires zoomend and then moveend (`_moveEnd(true)`). The watch now takes only a moveend that
+    follows the flight's zoomend, so a resize's lone moveend leaves the flight in the air and the
+    real landing still pulses.
+  - Both have tests that failed before the fix: arrive, calm on, calm off, no pulse; calm on during
+    the glide, land, calm off, no pulse; move, moveend and resize mid-glide, no pulse, then the
+    landing pulses.
 - **Player safety:** the pulse draws only the outlines of maps already on screen (the map being
   viewed, or the placed top-level maps on the ocean); it reads nothing DM-only.
 - **Checked in the browser (desktop):** Reset on the ocean and in Quessaly, the Ocean crumb from
@@ -77,11 +92,12 @@ the service worker and caches cleared, at 1440x900 and 375x812. Shots:
 - `src/test/atlas/ViewToggleNotice.test.tsx` (4): nothing on first load; ruler on and off labels,
   `role="status"`, gone after `TOGGLE_NOTICE_MS`; calm on and off labels; one at a time, and a
   replacement restarts the clock.
-- `src/test/canvas/arrival-pulse.test.tsx` (8): Reset pulses once the glide lands and the pulse goes
+- `src/test/canvas/arrival-pulse.test.tsx` (11): Reset pulses once the glide lands and the pulse goes
   by itself (and is click-through, with its class); a crumb up the tree pulses on landing, not on
   the cut; the Ocean crumb pulses every placed map; none in calm mode; none on a plain zoom or pan
   or a camera change without a glide; none on a wheel handoff; none when the user stops the glide
-  (a drag, a wheel); a stale pulse never comes back when its view returns. The movestart and
+  (a drag, a wheel); a stale pulse never comes back when its view returns; no replay after calm
+  mode turns on and off; a resize mid-glide is not the landing. The movestart and
   click-through fixes each turned tests red first.
 
 ## Visible changes beyond the two

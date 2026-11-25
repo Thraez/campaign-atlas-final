@@ -6,12 +6,13 @@
  * fit lands on.
  *
  * Only the canvas's glide lands this way (`CanvasGlide`): `ArrivalWatch`
- * notes a move that starts while `GlideControl.flying` is set, and the moveend
- * that ends it is the arrival. Every other move (a user zoom or pan, a wheel
- * handoff, a settle, the cut before a crumb's glide) starts with `flying`
- * clear and drops the note, and so does any user input on the map, so a glide
- * stopped by a drag or a wheel never pulses. Calm mode and the OS setting
- * glide nowhere and draw nothing.
+ * notes a move that starts while `GlideControl.flying` is set, and the zoomend
+ * and moveend that land it are the arrival (a resize's lone moveend is not).
+ * Every other move (a user zoom or pan, a wheel handoff, a settle, the cut
+ * before a crumb's glide) starts with `flying` clear and drops the note, and
+ * so does any user input on the map, so a glide stopped by a drag or a wheel
+ * never pulses. Calm mode and the OS setting draw nothing, and turning one on
+ * clears a pulse for good (AtlasCanvas).
  *
  * Reads the glide state, never writes it: the handoff and settle code don't
  * know this exists. `ZoomHandoff` clears `flying` in its own zoomstart
@@ -65,31 +66,44 @@ export function ArrivalWatch({
     // clears `flying` in between: the movestart that pairs a zoomstart keeps
     // the zoomstart's reading.
     let paired = false;
+    // A glide (flyTo, flyToBounds) always lands with zoomend and then moveend
+    // (Leaflet's `_moveEnd(true)`). A resize mid-flight (`invalidateSize`,
+    // KeepCanvasSized) fires moveend alone: that is not the landing.
+    let landed = false;
     const zoomStart = () => {
       inFlight = glide.current.flying;
       paired = true;
+      landed = false;
     };
     const moveStart = () => {
       if (paired) paired = false;
       else inFlight = glide.current.flying;
+      landed = false;
+    };
+    const zoomEnd = () => {
+      landed = inFlight;
     };
     const end = () => {
       paired = false;
-      if (!inFlight) return;
+      if (!inFlight || !landed) return;
       inFlight = false;
+      landed = false;
       onArriveRef.current();
     };
     const drop = () => {
       inFlight = false;
+      landed = false;
     };
     map.on("zoomstart", zoomStart);
     map.on("movestart", moveStart);
+    map.on("zoomend", zoomEnd);
     map.on("moveend", end);
     const el = map.getContainer();
     for (const ev of INPUT_EVENTS) el.addEventListener(ev, drop, { capture: true, passive: true });
     return () => {
       map.off("zoomstart", zoomStart);
       map.off("movestart", moveStart);
+      map.off("zoomend", zoomEnd);
       map.off("moveend", end);
       for (const ev of INPUT_EVENTS) el.removeEventListener(ev, drop, { capture: true });
     };

@@ -192,8 +192,9 @@ export function AtlasCanvas({
   const [fit, setFit] = useState({ gen: 0, on: isFit });
   if (fit.on !== isFit) setFit({ gen: fit.gen + (isFit ? 1 : 0), on: isFit });
   // Q-05: the arrival pulse on screen (ArrivalPulse), for the view it landed in.
+  // Calm mode clears it, so turning calm off later never replays an old one.
   const [pulse, setPulse] = useState<{ key: string; n: number } | null>(null);
-  if (pulse && pulse.key !== resolved?.key) setPulse(null);
+  if (pulse && (reduceMotion || pulse.key !== resolved?.key)) setPulse(null);
 
   // A handoff is decided on zoomend, and Leaflet fires that move's moveend
   // right after, in the same dispatch and still in the old view's pixels.
@@ -303,7 +304,9 @@ export function AtlasCanvas({
                 one, attached once at mount, must hear each zoomstart first. */}
             <ArrivalWatch
               glide={glideControl}
-              onArrive={() => setPulse((p) => ({ key: resolved.key, n: (p?.n ?? 0) + 1 }))}
+              onArrive={() => {
+                if (!reduceMotion) setPulse((p) => ({ key: resolved.key, n: (p?.n ?? 0) + 1 }));
+              }}
             />
             {/* CanvasCamera before FitMapOnOpen: sibling effects run in order (after
                 every cleanup), so its moveend listener for this view is attached

@@ -305,4 +305,41 @@ describe("arrival pulse (Q-05)", () => {
     m.update(ISLE, { center: [100, 100], zoom: 2 });
     expect(pulsing()).toBe(false);
   });
+  it("calm mode turned on mid-pulse clears it: turning calm off later replays nothing", () => {
+    const m = mount(ISLE, { center: [100, 100], zoom: 2 });
+    m.glideTo(ISLE, "fit");
+    land();
+    expect(pulsing()).toBe(true);
+    reduceMotion = true; // calm on from the menu, outside the map
+    m.update(ISLE, "fit");
+    expect(pulsing()).toBe(false);
+    reduceMotion = false; // calm off again, same view, nothing arrived
+    m.update(ISLE, "fit");
+    expect(pulsing()).toBe(false);
+  });
+
+  it("a glide that lands after calm mode turned on never pulses, then or later", () => {
+    const m = mount(ISLE, { center: [100, 100], zoom: 2 });
+    m.glideTo(ISLE, "fit");
+    reduceMotion = true; // calm on while the flight carries on
+    m.update(ISLE, "fit");
+    land();
+    expect(pulsing()).toBe(false);
+    reduceMotion = false;
+    m.update(ISLE, "fit");
+    expect(pulsing()).toBe(false);
+  });
+
+  it("a resize mid-glide (invalidateSize: move, moveend, resize) is not the landing", () => {
+    const m = mount(ISLE, { center: [100, 100], zoom: 2 });
+    m.glideTo(ISLE, "fit");
+    act(() => {
+      fake.fire("move");
+      fake.fire("moveend");
+      fake.fire("resize");
+    });
+    expect(pulsing()).toBe(false);
+    land();
+    expect(pulsing()).toBe(true);
+  });
 });
