@@ -679,6 +679,33 @@
   to { opacity: 1; transform: none; }
 }
 .atlas-notice { animation: atlas-notice-in 220ms ease-out both; }
+/* Q-05: the "Calm mode on" / "Ruler off" label (ViewToggleNotice): rises in,
+   stays, fades; the component unmounts it at TOGGLE_NOTICE_MS (1800ms). With
+   reduced motion or calm mode (blocks below) no animation: it shows, then goes. */
+@keyframes atlas-toggle-notice {
+  0% { opacity: 0; transform: translateY(6px); }
+  12% { opacity: 1; transform: none; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.atlas-toggle-notice {
+  animation: atlas-toggle-notice 1800ms ease-out both;
+  pointer-events: none !important;
+}
+/* Q-05: one soft pulse on the frame a crumb or Reset lands on (ArrivalPulse,
+   src/atlas/canvas/). An SVG path: the outline brightens and widens, a faint
+   wash comes and goes. Never shown with reduced motion or calm mode (the
+   component draws nothing; the blocks below hide it as a backstop).
+   ARRIVAL_PULSE_MS there matches the 800ms. */
+@keyframes atlas-arrival-pulse {
+  0% { stroke-opacity: 0; stroke-width: 2px; fill-opacity: 0; }
+  30% { stroke-opacity: 0.9; stroke-width: 4px; fill-opacity: 0.07; }
+  100% { stroke-opacity: 0; stroke-width: 10px; fill-opacity: 0; }
+}
+.atlas-arrival-pulse {
+  animation: atlas-arrival-pulse 800ms ease-out both;
+  pointer-events: none;
+}
 
 /* Map corner controls (Q-03). Top-left: Leaflet's zoom bar (10px in, 10px
    down), Reset under it, the canvas legend to its right. Top-right: the pin
@@ -781,6 +808,8 @@
     transition: none !important;
   }
   .atlas-notice { animation: none !important; }
+  .atlas-toggle-notice { animation: none !important; }
+  .atlas-arrival-pulse { display: none; }
   .atlas-loader-motion, .atlas-loader-needle { animation: none !important; }
 }
 :root[data-calm="true"] *,
@@ -796,6 +825,8 @@
   transition: none !important;
 }
 :root[data-calm="true"] .atlas-notice { animation: none !important; }
+:root[data-calm="true"] .atlas-toggle-notice { animation: none !important; }
+:root[data-calm="true"] .atlas-arrival-pulse { display: none; }
 :root[data-calm="true"] .atlas-loader-motion,
 :root[data-calm="true"] .atlas-loader-needle { animation: none !important; }
 
