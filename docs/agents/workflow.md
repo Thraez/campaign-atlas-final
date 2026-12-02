@@ -39,7 +39,7 @@ Order: review first, then the gate. Review findings change the code, and the gat
   gate: nobody starts or waits on it.
 - Stack a branch on another only when both edit the same file; retarget it to `main` once its parent
   merges.
-- Whoever merges a PR updates `State.md` (what merged, what's queued) in the same or the next docs PR.
+- Whoever merges a PR updates `State.md` (what merged) and `docs/TODO.md` (what is open and queued) in the same or the next docs PR.
 - Unattended sessions: auto mode refuses `gh pr merge` (and sometimes `git push`). Plan on it: push,
   open the PR, and list it in `State.md`'s "Morning queue" with the exact merge commands.
 

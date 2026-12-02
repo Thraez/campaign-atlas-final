@@ -1,31 +1,33 @@
 # Atlas todo list
 
-One list of everything open, kept by the World Atlas orchestrator (started 2026-12-02). Tickets
-stay in `docs/tracker/`; this file points at them and says what order they go in. Gathered
-2026-12-02 from origin/main 0a685c8f (#162), `State.md`, every tracker issue, the polish notes and
-the orchestrator notes. Update it in the same PR as the work it lists.
+One list of everything open, kept by the World Atlas orchestrator (started 2026-12-02). This file
+owns the order of work and the open items; tickets stay in `docs/tracker/`, and `State.md` keeps
+what merged and the look-checks. Gathered 2026-12-02 from origin/main b6bbd10d (#163),
+`State.md`, every tracker issue, the polish notes and the orchestrator notes. Update it in the
+same PR as the work it lists.
 
 ## 1. In flight
 
-| What                                                                             | Where                                                             | Next                                         |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------- |
-| Round-2 Q-05: toggles answer (labels in the notice dock, 800 ms arrival outline) | branch `polish-q05-toggles-answer` 11627afa; gate 7/7, Opus clean | Apps orchestrator is landing it (2026-12-02) |
-| Round-2 closing docs (`round2.md`, progress table, State.md section)             | branch `polish-round2-close` 7ebd0c84                             | lands after Q-05, PR number filled in        |
+| What                                                                 | Where                                 | Next                                                 |
+| -------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
+| Round-2 closing docs (`round2.md`, progress table, State.md section) | branch `polish-round2-close` 7ebd0c84 | Apps orchestrator is landing it, with #163 filled in |
+
+Round-2 Q-05 (toggles answer) merged as #163 on 2026-12-02.
 
 ## 2. Ready to build (ticket exists, plan settled)
 
 Safety and pipeline work: Opus builds and reviews (AGENTS.md, "Models").
 
-| ID              | What                                                                                                                                                                                                                       | Size    |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| R-41            | A dotted tag (`/atlas/tag/v1.2`) gives a 404 on `atlas:serve:next`                                                                                                                                                         | S       |
-| R-42            | Publish writes a scans-passed stamp; the local server refuses to serve without it                                                                                                                                          | S       |
-| R-43            | `audit-assets` reads v2 `world.yaml` layer paths (today every `publish:next` prints 8 false BROKEN REF lines)                                                                                                              | S       |
-| arch-2026-11/09 | `check-player-files` fails when `atlas/atlas.json` is missing                                                                                                                                                              | S       |
-| arch-2026-11/06 | Delete `prunePlayerAudioPlugin` (redundant)                                                                                                                                                                                | S       |
-| arch-2026-11/05 | "Recently revealed" 404s on the live site; publish an ids-only `revealed.json`                                                                                                                                             | M       |
-| arch-2026-11/03 | Editor player-lens ignores fog `conceals` and keeps character-locked pins                                                                                                                                                  | M       |
-| Tracker tidy    | Close stale statuses (R-02/03/04, R-36, R-38 = P-03, R-39 = P-01, arch-01/02/04/07/08, eval-44, round-2 Q-03 note); add `arch-2026-11` and `rebuild-2026-11` to `docs/tracker/README.md`; bring `State.md` past 2026-11-11 | S, docs |
+| ID              | What                                                                                                                                                                                                                                                                                                                                                                 | Size    |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| R-41            | A dotted tag (`/atlas/tag/v1.2`) gives a 404 on `atlas:serve:next`                                                                                                                                                                                                                                                                                                   | S       |
+| R-42            | Publish writes a scans-passed stamp; the local server refuses to serve without it                                                                                                                                                                                                                                                                                    | S       |
+| R-43            | `audit-assets` reads v2 `world.yaml` layer paths (today every `publish:next` prints 8 false BROKEN REF lines)                                                                                                                                                                                                                                                        | S       |
+| arch-2026-11/06 | Delete `prunePlayerAudioPlugin` (redundant)                                                                                                                                                                                                                                                                                                                          | S       |
+| arch-2026-11/05 | "Recently revealed" 404s on the live site; publish an ids-only `revealed.json`                                                                                                                                                                                                                                                                                       | M       |
+| arch-2026-11/03 | Editor player-lens ignores fog `conceals` and keeps character-locked pins                                                                                                                                                                                                                                                                                            | M       |
+| Tracker tidy    | Close stale statuses (R-02/03/04, R-36, R-38 = P-03, R-39 = P-01, arch-01/02/04/07/08, arch-09 (built in R-03), eval-44, round-2 Q-03 note); add `arch-2026-11` and `rebuild-2026-11` to `docs/tracker/README.md` and drop its stale eval-before-tidemarrow notes; bring `State.md` past 2026-11-11 and trim its "Open work" and "Waiting on Isak" to a pointer here | S, docs |
+| ADR drafts      | Draft ADR-0005 (editor router, command store) and ADR-0006 (E0-E5 design) from the rebuild plan's phase 4, for Isak to accept                                                                                                                                                                                                                                        | M, docs |
 
 Check before building: eval-2026-10/39 (one canon client), which `State.md` calls largely
 superseded by the rebuild.
@@ -35,6 +37,7 @@ superseded by the rebuild.
 - Breadcrumb cut mid-word at 768 and 1024 px (found in round-2 Q-04).
 - v1 toolbar buttons only 21-23 px wide at 375 px.
 - Picker page looks unrelated to the atlas.
+- Leaflet's wheel zoom-out animation can show the clip edge briefly (round-2 Q-02, not fixed).
 - Sync follow-ups from R-14: the map-import wizard still reads `defaultWorldId`; Sync writes notes
   before saving the sync map (`SyncMapNotSavedError` without a DM build); sync-map lock edge cases;
   `useMdImportFlow.ts:260` ends in a generic "Import failed" toast.
@@ -48,8 +51,7 @@ superseded by the rebuild.
 
 Decisions:
 
-- ADR-0005 (editor router and command store) and ADR-0006 (E0-E5 design) unblock phase 4, but
-  they were never written: no branch or PR has them. They need drafting first.
+- Accept ADR-0005 and ADR-0006 once drafted (section 2); they unblock phase 4.
 - Landscape map on a phone (recommended: keep the whole-map view). Mocks: branch `polish2-mocks`.
 - Map reveal the first time a player enters a map (recommended: a 1.2 s fog lift, first time
   only, or skip it).
@@ -69,6 +71,10 @@ Decisions:
   an `archive/` tag first).
 
 His own hands:
+
+- An `.atlas-campaigns/` with no `.atlas-campaigns-root` marker: delete it once.
+- Agents were denied reads under `node_modules` (an unknown deny rule): worth a look.
+- Follow `docs/PC-CLEANUP.md` (turn the old routines off first).
 
 - Revert the prettier reformat in his main checkout (COMMANDS.md, README.md, State.md); agents
   are refused it.
@@ -101,8 +107,9 @@ The plan lives on branch `rebuild-plan-2026-11` (`docs/rebuild-2026-11/plan.md`)
   Astrath sample. Tickets ready, blocked by phase H.
 - Phase 7, retire: the old editor, the v1 path, the down-migration.
 - Phase T, tiles: only if a real map over about 8k px is slow on a phone (ADR-0008).
-- Round-2 leftovers that wait for phase 5: Timeline empty state and the bare "No matches.", the
-  place panel's doubled close icon, Browse and Timeline headers crushed at 375 px.
+- Deferred polish candidates (`docs/polish-2026-11/plan.md`, "Round 2") that wait for phase 5:
+  Timeline empty state and the bare "No matches."; the place panel's doubled close icon on phones,
+  no motion on open, hard line breaks; Browse and Timeline headers crushed at 375 px.
 - `KNOWN_LIMITATIONS.md` "not yet": tile pyramid, `atlas.json` loaded whole, pin clustering at
   200+ pins, region fill patterns.
 
