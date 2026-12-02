@@ -33,3 +33,22 @@ Plan: `plan.md`. Orchestrator notes, newest last.
   ("Polish round 1").
 - Not checked on real hardware: P-06's wheel speed on a retina trackpad, Windows scaling, Safari and
   Firefox; P-07's glow in Safari and Firefox and the pressed state on a real phone.
+
+## 2026-11-25 (round 2)
+
+- Plan: `round2.md`. Five items, each in its own worktree from `origin/main`, the full local gate
+  and an Opus review before merge. Item notes are in `items/`.
+- Two taste questions went to Isak with throwaway mocks (branch `polish2-mocks`, not merged): a
+  landscape map on a phone (fill the height or keep the whole map), and a map reveal the first time
+  a player enters a map.
+
+| Item | State | PR |
+| --- | --- | --- |
+| Q-01 One ocean view | merged | #160 |
+| Q-02 The handoff lands on the map | merged | #162 |
+| Q-03 Phone corner controls | merged | #159 |
+| Q-04 Small finish | merged | #161 |
+| Q-05 Toggles answer | merged and published | PR #163 (11627afa) |
+
+- Q-01 to Q-05 are merged and published (Q-05 as PR #163 on 2026-12-02). What Isak should look at is in `State.md`
+  ("Polish round 2").

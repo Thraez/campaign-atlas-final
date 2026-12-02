@@ -157,6 +157,48 @@ Round 2 candidates: `docs/polish-2026-11/plan.md` ("Round 2"), plus three found 
 phone ruler hint sits under Wander and the minimap; the scale bar overlaps the minimap on a phone;
 the Reset button sits on the minimap's corner.
 
+### Polish round 2 (2026-11-25; Q-01 to Q-05 merged, 2026-12-02)
+
+Plan and notes: `docs/polish-2026-11/` (`round2.md`, `progress.md`, one note per item in `items/`).
+Five items, PRs #159-#163. The live site still runs v1, so none of it shows there; it
+shows on the local test sites.
+
+**For Isak's look** (run `npm run atlas:publish:next`, then `npm run atlas:serve:next`):
+
+- **Q-01 one ocean view:** first load, the "Ocean" crumb, Reset and the zoom-out limit all end on
+  the same whole-ocean view. You can no longer zoom out past it (the limit used to be one level
+  further out); stopping off-centre at the limit slides to the centre after 150 ms.
+- **Q-02 the handoff lands on the map:** after a zoom in at a map's edge the camera slides so no sea
+  shows where the map could be. This also happens on an ordinary zoom in, not only after entering
+  a map.
+- **Q-03 phone corner controls:** Reset sits under the zoom buttons (on desktop too); the ruler hint
+  is top centre; scale bar, Wander and the minimap no longer overlap.
+- **Q-04 small finish:** no seams in the sea; one focus ring for crumbs, Reset and zoom; a new Reset
+  icon; a backing behind the places counter; the sound invite folds into a small speaker button
+  after 12 s (it has no ✕); desktop notices sit 8 px higher. The sea is now three layers, about
+  47 MB of graphics memory at 1440x900.
+- **Q-05 toggles answer:** switching calm mode or the ruler shows "Calm mode on/off" or "Ruler
+  on/off" for 1.8 s; a crumb click or Reset gives the frame you land on one soft 0.8 s outline (on
+  the ocean, every top-level map). No pulse in calm mode. Taste calls: the short "Ruler on" wording
+  (the ruler already has its own hint), the ocean pulse outlining every map. On a phone part of the
+  label's time passes behind the closing menu drawer.
+
+**Not checked on real hardware:** trackpad and touch pinch for Q-01 and Q-02; Safari and Firefox; a
+real phone for Q-03 and Q-05; the sea's cost on a 2560x1440 retina screen (estimated 130-150 MB);
+the glide redraw's cost with many routes (measured with 4); Q-05's pulse at full frame rate (checked
+frame by frame).
+
+**Questions** (sent with mocks 2026-11-25; recommendation first; none blocks anything):
+
+1. A landscape map on a phone: keep the whole map in view as today, or fill the height and pan
+   sideways.
+2. A map reveal the first time a player enters a map: fog lifting, about 1.2 s, first time only, or
+   skip. Mocks: branch `polish2-mocks` (not merged).
+
+**Noticed, not fixed** (outside the items): on v1 at 375 px the toolbar's menu and offline buttons
+are about 21-23 px wide; at 768 and 1024 px a deep breadcrumb trail is cut mid-word; the picker
+page is unstyled (test-only).
+
 ### Kept notes
 
 Cleaned 2026-11-07 (Isak: delete unless meaningful): branch `local-main-backup-2026-11-07` held two
