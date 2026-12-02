@@ -48,7 +48,7 @@ Plan: `plan.md`. Orchestrator notes, newest last.
 | Q-02 The handoff lands on the map | merged | #162 |
 | Q-03 Phone corner controls | merged | #159 |
 | Q-04 Small finish | merged | #161 |
-| Q-05 Toggles answer | built, gate and review passed, not pushed yet | branch `polish-q05-toggles-answer` (11627afa) |
+| Q-05 Toggles answer | merged and published | PR #163 (11627afa) |
 
-- Q-01 to Q-04 are merged and published; Q-05 waits for its push and PR (auto mode refused the push from a scheduled run, 2026-11-25). What Isak should look at is in `State.md`
+- Q-01 to Q-05 are merged and published (Q-05 as PR #163 on 2026-12-02). What Isak should look at is in `State.md`
   ("Polish round 2").

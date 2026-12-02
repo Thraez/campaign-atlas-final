@@ -157,10 +157,10 @@ Round 2 candidates: `docs/polish-2026-11/plan.md` ("Round 2"), plus three found 
 phone ruler hint sits under Wander and the minimap; the scale bar overlaps the minimap on a phone;
 the Reset button sits on the minimap's corner.
 
-### Polish round 2 (2026-11-25; Q-01 to Q-04 merged and published, Q-05 waits for its push)
+### Polish round 2 (2026-11-25; Q-01 to Q-05 merged, 2026-12-02)
 
 Plan and notes: `docs/polish-2026-11/` (`round2.md`, `progress.md`, one note per item in `items/`).
-Five items, PRs #159-#162; Q-05 is on branch `polish-q05-toggles-answer`, not pushed yet. The live site still runs v1, so none of it shows there; it
+Five items, PRs #159-#163. The live site still runs v1, so none of it shows there; it
 shows on the local test sites.
 
 **For Isak's look** (run `npm run atlas:publish:next`, then `npm run atlas:serve:next`):
