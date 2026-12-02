@@ -2,17 +2,14 @@
 
 One list of everything open, kept by the World Atlas orchestrator (started 2026-12-02). This file
 owns the order of work and the open items; tickets stay in `docs/tracker/`, and `State.md` keeps
-what merged and the look-checks. Gathered 2026-12-02 from origin/main b6bbd10d (#163),
+what merged and the look-checks. Gathered 2026-12-02 from origin/main 6a583296 (#164),
 `State.md`, every tracker issue, the polish notes and the orchestrator notes. Update it in the
 same PR as the work it lists.
 
 ## 1. In flight
 
-| What                                                                 | Where                                 | Next                                                 |
-| -------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
-| Round-2 closing docs (`round2.md`, progress table, State.md section) | branch `polish-round2-close` 7ebd0c84 | Apps orchestrator is landing it, with #163 filled in |
-
-Round-2 Q-05 (toggles answer) merged as #163 on 2026-12-02.
+Nothing. Polish round 2 is closed: Q-05 merged as #163 and the closing docs as #164
+(2026-12-02).
 
 ## 2. Ready to build (ticket exists, plan settled)
 
