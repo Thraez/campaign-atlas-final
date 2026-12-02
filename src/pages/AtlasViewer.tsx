@@ -50,6 +50,7 @@ import { SoundscapeLayer } from "@/atlas/sound/SoundscapeLayer";
 import { SoundControl } from "@/atlas/sound/SoundControl";
 import { OfflineMenu, OfflineStatus, UpdateNotice } from "@/atlas/OfflineStatus";
 import { MapNoticeDock } from "@/atlas/MapNoticeDock";
+import { ViewToggleNotice } from "@/atlas/ViewToggleNotice";
 import { creditOverlayBottomPx } from "@/atlas/noticeDockLayout";
 import { setOfflineMap, type OfflineMap } from "@/pwa";
 import { isDmToolsEnabled } from "@/atlas/dmTools";
@@ -1180,6 +1181,7 @@ export default function AtlasViewer() {
               creditCount={activeMap ? mapCreditCount : 0}
               scaleBar={!!activeMap && !!scaleBar}
             >
+              <ViewToggleNotice rulerActive={rulerActive} />
               <UpdateNotice />
               {wanderEmpty && (
                 <div className="atlas-wander-note atlas-notice self-start max-w-xs rounded-lg border bg-background/95 px-3 py-2 text-xs text-muted-foreground">

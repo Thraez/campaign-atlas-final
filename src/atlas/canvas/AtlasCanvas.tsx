@@ -32,6 +32,9 @@
  *   (`canvasMotion.ts`), and hands off one level at most. Bumping `glide` in
  *   the same update as a camera or view change glides there (`CanvasGlide`):
  *   the viewer's breadcrumb and Reset. A jump with reduced motion.
+ * - Arrival (Q-05): when such a glide lands, the frame it lands on pulses once
+ *   (`ArrivalPulse`): the map's edge, or on the ocean every placed map. Never
+ *   with reduced motion, never after a user zoom, pan or handoff.
  * - A view the tree can't show (a map id that isn't a tree node, the ocean of
  *   a v1 atlas) draws nothing, and no children.
  *
@@ -52,7 +55,16 @@ import { OceanBackground } from "../ocean/OceanBackground";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { CANVAS_MIN_ZOOM, OceanZoomLimit } from "./OceanZoomLimit";
-import { boxBounds, boxCentre, oceanFitBox, type Box } from "./canvasGeometry";
+import {
+  boxBounds,
+  boxCentre,
+  oceanFitBox,
+  placementCorners,
+  toLatLng,
+  type Box,
+  type LatLngTuple,
+} from "./canvasGeometry";
+import { ArrivalPulse, ArrivalWatch } from "./ArrivalPulse";
 import { CanvasCamera, type CanvasCameraState } from "./CanvasCamera";
 import { KeepCanvasSized } from "./KeepCanvasSized";
 import { ChildFrames, MapPictures, OceanMaps } from "./CanvasLayers";
@@ -137,6 +149,23 @@ function resolveView(tree: MapTree, view: CanvasView): Resolved | null {
 
 const DEFAULT_SEA = "#18313f";
 
+/** Q-05: the frames a crumb or Reset lands on: the map's edge, or on the ocean every placed map. */
+function arrivalOutlines(tree: MapTree, r: Resolved): LatLngTuple[][] {
+  if (r.kind === "map") {
+    const { width: w, height: h } = r.node.map;
+    const corners: [number, number][] = [
+      [0, 0],
+      [w, 0],
+      [w, h],
+      [0, h],
+    ];
+    return [corners.map((pt) => toLatLng(r.height, pt))];
+  }
+  return tree.roots.flatMap((n) =>
+    n.placement ? [placementCorners(n.placement, n.map).map((pt) => toLatLng(r.height, pt))] : [],
+  );
+}
+
 /** The canvas's wheel zoom (P-06, `canvasWheel.ts`) in place of Leaflet's. */
 function CanvasWheelZoom() {
   useCanvasWheelZoom();
@@ -162,6 +191,10 @@ export function AtlasCanvas({
   const isFit = camera === "fit";
   const [fit, setFit] = useState({ gen: 0, on: isFit });
   if (fit.on !== isFit) setFit({ gen: fit.gen + (isFit ? 1 : 0), on: isFit });
+  // Q-05: the arrival pulse on screen (ArrivalPulse), for the view it landed in.
+  // Calm mode clears it, so turning calm off later never replays an old one.
+  const [pulse, setPulse] = useState<{ key: string; n: number } | null>(null);
+  if (pulse && (reduceMotion || pulse.key !== resolved?.key)) setPulse(null);
 
   // A handoff is decided on zoomend, and Leaflet fires that move's moveend
   // right after, in the same dispatch and still in the old view's pixels.
@@ -219,6 +252,7 @@ export function AtlasCanvas({
       if (!handingOff.current) onCameraChange(c);
     });
 
+  const showPulse = !reduceMotion && !!resolved && pulse?.key === resolved.key;
   const water = resolved?.water ?? {};
   const waterOff = water.water?.enabled === false;
 
@@ -227,6 +261,7 @@ export function AtlasCanvas({
       className={`atlas-canvas ${className ?? ""}`}
       style={{ position: "relative", width: "100%", height: "100%" }}
       data-canvas-view={resolved ? resolved.key : "none"}
+      data-arrival-pulse={showPulse ? "" : undefined}
       role="region"
       aria-label={resolved ? `Map canvas: ${resolved.label}` : "Map canvas"}
     >
@@ -264,6 +299,14 @@ export function AtlasCanvas({
               glide={glide}
               reduceMotion={reduceMotion}
               control={glideControl}
+            />
+            {/* Q-05. Before ZoomHandoff: its zoomstart listener clears `flying`, so this
+                one, attached once at mount, must hear each zoomstart first. */}
+            <ArrivalWatch
+              glide={glideControl}
+              onArrive={() => {
+                if (!reduceMotion) setPulse((p) => ({ key: resolved.key, n: (p?.n ?? 0) + 1 }));
+              }}
             />
             {/* CanvasCamera before FitMapOnOpen: sibling effects run in order (after
                 every cleanup), so its moveend listener for this view is attached
@@ -328,6 +371,13 @@ export function AtlasCanvas({
               control={settle}
             />
             <RedrawVectorsWhileMoving />
+            {showPulse && pulse && (
+              <ArrivalPulse
+                key={pulse.n}
+                outlines={arrivalOutlines(tree, resolved)}
+                onDone={() => setPulse((p) => (p?.n === pulse.n ? null : p))}
+              />
+            )}
             {/* After CanvasCamera: the ghost goes on once the handed-over camera is applied. */}
             <HandoffCrossfade
               viewKey={resolved.key}
