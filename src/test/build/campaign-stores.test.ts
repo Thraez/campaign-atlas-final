@@ -406,6 +406,42 @@ describe("R-17: a note body linking an item hidden in the campaign", () => {
   });
 });
 
+describe("pin label and style (ADR-0003 addendum)", () => {
+  type Placement = { entityId: string; label: string; pin?: unknown };
+  const placementsOf = (root: string): Placement[] =>
+    JSON.parse(fs.readFileSync(path.join(storeOf(root, "main"), "atlas.json"), "utf8")).placements;
+
+  it("ship in the player build, with a DM block stripped from the label", async () => {
+    const root = testWorld();
+    const pin = "{ note: gilda-moth, x: 200, y: 150, visibility: player";
+    edit(
+      root,
+      "quessaly/_atlas/world.yaml",
+      `${pin} }`,
+      `${pin}, label: "Moth's stall %%owes the guild%%", pin: { shape: star, color: "#c33", priority: 4 } }`,
+    );
+    edit(
+      root,
+      "quessaly/_atlas/world.yaml",
+      "{ note: pellam-ferry, x: 300, y: 200, visibility: player }",
+      '{ note: pellam-ferry, x: 300, y: 200, visibility: player, label: "%%dm only%%" }',
+    );
+    silence();
+    const r = await runBuild({ player: true, strict: true, campaign: "main" }, root);
+    vi.restoreAllMocks();
+    expect(r, r.error).toMatchObject({ ok: true });
+    const placements = placementsOf(root);
+    expect(placements.find((p) => p.entityId === "gilda-moth")).toMatchObject({
+      label: "Moth's stall",
+      pin: { shape: "star", color: "#c33", priority: 4 },
+    });
+    const ferry = placements.find((p) => p.entityId === "pellam-ferry");
+    expect(ferry?.label).not.toBe("");
+    expect(ferry).not.toHaveProperty("pin");
+    expect(wordsIn(storeOf(root, "main"), ["owes the guild", "dm only"])).toEqual([]);
+  });
+});
+
 describe("R-17: which campaigns a run builds", () => {
   it("--campaign builds that one only", async () => {
     const root = testWorld();

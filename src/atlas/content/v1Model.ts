@@ -47,6 +47,7 @@ import type {
   Route,
   WaterConfig,
   WorldCalendar,
+  PinPlacementStyle,
 } from "./schema";
 import type {
   CampaignFileV2,
@@ -74,6 +75,8 @@ export interface V1Pin {
   x: number;
   y: number;
   visibility?: string;
+  label?: string;
+  pin?: PinPlacementStyle;
 }
 
 /** The minimal v1 world the adapter reads. */
@@ -361,6 +364,8 @@ export function v1Model(input: V1WorldInput): LoadedAtlasModel {
         x: p.x,
         y: p.y,
         visibility: keepVisibility(p.visibility, `pin of note "${p.note}"`, warnings),
+        label: p.label,
+        pin: p.pin,
       }),
     );
     return compact<MapModel>({

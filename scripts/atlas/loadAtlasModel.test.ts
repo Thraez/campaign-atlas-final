@@ -613,7 +613,7 @@ describe("loadAtlasModel: notes and v1 pins", () => {
     const [ov, depths] = model.worlds[0].maps;
     expect(ov.pins).toEqual([
       { note: "hermit", x: 300, y: 400, visibility: "rumor" },
-      { note: "smith", x: 10, y: 20, visibility: "player" },
+      { note: "smith", x: 10, y: 20, visibility: "player", label: "Forge" },
       { note: "smith", x: 7, y: 8, visibility: "player" },
       { note: "vault-keeper", x: 50, y: 60, visibility: "dm" },
     ]);

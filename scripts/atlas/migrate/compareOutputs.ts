@@ -169,12 +169,8 @@ function maskSecrets(v: unknown): unknown {
   return out;
 }
 
-/** A placement's key in `pinStyle:` drops (`MigrationPlan.dropped`). */
-const pinKey = (x: { entityId?: unknown; mapId?: unknown; x?: unknown; y?: unknown }) =>
-  `pinStyle:${String(x.entityId)}@${String(x.mapId)}:${String(x.x)},${String(x.y)}`;
-
 /** `atlas.json` as written, without the allowed differences, in its equivalent forms. */
-function withoutAllowed(project: unknown, pinStyleDrops: ReadonlySet<string>): unknown {
+function withoutAllowed(project: unknown): unknown {
   const p = maskSecrets(asWritten(project)) as Record<string, unknown>;
   for (const k of ALLOWED_DIFFERENCES.atlas) delete p[k];
   if (Array.isArray(p.maps)) {
@@ -188,12 +184,6 @@ function withoutAllowed(project: unknown, pinStyleDrops: ReadonlySet<string>): u
   }
   if (Array.isArray(p.placements)) {
     p.placements = p.placements
-      .map((x: Record<string, unknown>) => {
-        if (!pinStyleDrops.has(pinKey(x))) return x;
-        // A declared drop (--allow-drop-pin-style): the label and style go.
-        const { label: _l, pin: _p, ...rest } = x;
-        return rest;
-      })
       .map((x: unknown) => [JSON.stringify(x), x] as const)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([, x]) => x);
@@ -246,18 +236,15 @@ export function comparePlayerOutputs(
   migratedAssets: AssetResolver,
   /** Every asset file the migrated build ships (v2: the store); default: the ones it names. */
   migratedShipped?: Iterable<Buffer>,
-  /** Declared `pinStyle:` drops: these placements' label and style aren't compared. */
-  dropped: Iterable<string> = [],
 ): OutputComparison {
   const usedA = new Set<string>();
   const usedB = new Set<string>();
-  const drops = new Set([...dropped].filter((d) => d.startsWith("pinStyle:")));
   const differences = [
     ...allowedViolations(original.project, "original"),
     ...allowedViolations(migrated.project, "migrated"),
   ];
-  const a = normalizeAssets(withoutAllowed(original.project, drops), originalAssets, usedA);
-  const b = normalizeAssets(withoutAllowed(migrated.project, drops), migratedAssets, usedB);
+  const a = normalizeAssets(withoutAllowed(original.project), originalAssets, usedA);
+  const b = normalizeAssets(withoutAllowed(migrated.project), migratedAssets, usedB);
   differences.push(...diffPaths(a, b).map((d) => `atlas.json ${d}`));
   const sa = normalizeAssets(asWritten(original.searchIndex), originalAssets, usedA);
   const sb = normalizeAssets(asWritten(migrated.searchIndex), migratedAssets, usedB);

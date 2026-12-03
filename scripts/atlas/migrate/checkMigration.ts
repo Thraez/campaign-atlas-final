@@ -148,8 +148,6 @@ export async function checkMigration(opts: {
   configPath: string;
   roundTrip?: boolean;
   verbose?: boolean;
-  /** Passed to the migration: drop shipping pins' label and style (declared, not compared). */
-  allowDropPinStyle?: boolean;
   /** Tests only: edit the migrated copy before it's built (the check must catch it). */
   editMigrated?: (contentDir: string) => void;
 }): Promise<CheckResult> {
@@ -164,7 +162,6 @@ export async function checkMigration(opts: {
     config,
     root,
     publicDir: path.join(root, "public"),
-    allowDropPinStyle: opts.allowDropPinStyle,
   });
   if (up.alreadyDone) {
     result.failures.push("the content is already schema v2; --check compares a v1 original");
@@ -200,7 +197,6 @@ export async function checkMigration(opts: {
           v2Player,
           v2Assets(v2Player),
           v2Player.store?.files.values(),
-          up.dropped,
         ).differences;
         result.player.push(...(await compareSecrets(v1Player, v2Player, keyFor)));
       }
@@ -255,8 +251,6 @@ export async function checkMigration(opts: {
             v1Assets(v1Player),
             v1Back,
             v1Assets(v1Back),
-            undefined,
-            up.dropped,
           ).differences;
           result.roundTrip.push(...(await compareSecrets(v1Player, v1Back, keyFor)));
         }

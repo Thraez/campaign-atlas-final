@@ -7,7 +7,6 @@
  *   atlas:migrate-v2 --out <dir>          check, then write the migrated tree to <dir>
  *   atlas:migrate-v2 --down --out <dir>   check, then write the v2 -> v1 tree to <dir>
  *   atlas:migrate-v2 --check              build both and compare the player output
- *   --allow-drop-pin-style                drop shipping pins' label and style instead of refusing
  *   --config <file>                       the atlas config (default atlas.config.json)
  *
  * It never writes to the content root or the vault: `--out` must be a new or
@@ -37,7 +36,6 @@ interface Args {
   dryRun: boolean;
   down: boolean;
   check: boolean;
-  allowDropPinStyle: boolean;
   config: string;
 }
 
@@ -46,7 +44,6 @@ function parseArgs(argv: string[]): Args {
     dryRun: false,
     down: false,
     check: false,
-    allowDropPinStyle: false,
     config: "atlas.config.json",
   };
   for (let i = 0; i < argv.length; i++) {
@@ -56,7 +53,6 @@ function parseArgs(argv: string[]): Args {
     else if (v === "--dry-run") a.dryRun = true;
     else if (v === "--down") a.down = true;
     else if (v === "--check") a.check = true;
-    else if (v === "--allow-drop-pin-style") a.allowDropPinStyle = true;
     else if (v === "--config") a.config = argv[++i];
     else if (v.startsWith("--config=")) a.config = v.slice(9);
     else throw new MigrationRefused([`unknown argument "${v}"`]);
@@ -108,7 +104,6 @@ async function runCheck(args: Args, root: string, configPath: string): Promise<b
     root,
     configPath,
     roundTrip: true,
-    allowDropPinStyle: args.allowDropPinStyle,
   });
   printCheck("atlas:migrate-v2 --check", r);
   section("player output, v1 original vs v2 migrated (campaign main)", r.player);
@@ -131,7 +126,6 @@ async function main(): Promise<number> {
     config,
     root,
     publicDir: path.join(root, "public"),
-    allowDropPinStyle: args.allowDropPinStyle,
   };
   const out = args.dryRun || !args.out ? undefined : path.resolve(root, args.out);
   // Refuse a bad --out before the work, so a dry run says so too.

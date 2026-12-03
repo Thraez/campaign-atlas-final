@@ -1279,7 +1279,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
         mapId,
         x: p.x,
         y: p.y,
-        label: cleanLabel ?? entity.title,
+        label: cleanLabel || entity.title,
         visibility: entity.visibility,
         pin: (p as { pin?: import("../src/atlas/content/schema").PinPlacementStyle }).pin,
         secretId: secId,
@@ -1303,14 +1303,19 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
         hiddenFromPlayer.add(note);
         continue;
       }
+      // Label and style as v1 ships them (ADR-0003 addendum): a DM block in
+      // the label is stripped from a player build, and a label left empty
+      // falls back to the note's title.
+      const label = (flags.player ? stripDmFromShippingString(pin.label) : pin.label) || undefined;
       placements.push({
         id: `${pin.note}@${pin.mapId}`,
         entityId: pin.note,
         mapId: pin.mapId,
         x: pin.x,
         y: pin.y,
-        label: item.entity.title,
+        label: label ?? item.entity.title,
         visibility: item.entity.visibility,
+        ...(pin.pin ? { pin: pin.pin } : {}),
       });
     }
   }

@@ -104,6 +104,27 @@ stay invented.
   schemas.
 - The tickets: R-10 (types), R-12 (loader), R-13 (build), R-16 (test world), R-20 (migration).
 
+## Addendum: Pin label and style
+
+Status: proposed (2026-12-03), made provisionally by the migration builder on Isak's behalf.
+
+v1 pins (`atlas.placements` in a note) carry an optional `label` and a `pin` style block
+(`preset`, `color`, `icon`, `shape`, `labelMode`, `labelMinZoom`, `priority`), and the live site
+ships both. The first v2 schema had neither, so the migration refused (or, with
+`--allow-drop-pin-style`, dropped) them. Decision: keep them.
+
+- A v2 pin in `world.yaml` takes `label` (a string) and `pin` (v1's `PinPlacementStyle`) beside
+  `note`, `x`, `y`, `visibility`. Both are optional. The reader is strict: an unknown key in `pin`,
+  a `shape` or `labelMode` outside v1's lists, or a `priority` outside 0..10 is an error naming
+  the path.
+- The build ships them as v1 does: the placement's `label` is the pin's label with any DM block
+  (`%%...%%`, an inline DM callout) stripped in a player build, or the note's title when there is
+  no label or nothing is left after stripping; `pin` is copied as written.
+- `atlas:migrate-v2` carries both up and back down; `--allow-drop-pin-style` is gone.
+- Not covered: the campaign isolation scan's must-not-ship list holds a hidden pin's note id, not
+  its label, so a hidden pin's custom label isn't a sentinel. The pin itself (and so its label)
+  doesn't ship; a label text that matches nothing else isn't scanned for.
+
 ## History
 
 - 2026-11-08: proposed with five open questions; Isak accepted every recommendation the same day,
@@ -112,3 +133,4 @@ stay invented.
   `<world>/_atlas/images/` (3); an unlisted campaign file or a listed campaign with no file fails
   the build (4); `content-next/` is committed, replacing his round-2 "local only" (9). Questions
   5-8 are in ADR-0004.
+- 2026-12-03: addendum "Pin label and style" proposed (pins keep `label` and `pin` in v2).

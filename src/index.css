@@ -81,40 +81,112 @@
   h1, h2, h3, h4 { font-family: var(--font-body); letter-spacing: 0; }
 }
 
-/* Player-viewer pin (atlas-viewer-pin class on Leaflet DivIcon).
-   The hit area is 44x44 (WCAG 2.5.5 touch target). The SVG inside is
-   smaller (~22px); we center it so the visible pin sits at the geographic
-   point, while the hit area is friendly to fat fingers on mobile. */
-.atlas-viewer-pin {
+/* Player-viewer pin (atlas-viewer-pin class on Leaflet DivIcon, see pinIcon.ts).
+   The box is the 44x44 hit area (WCAG 2.5.5 target size); the ~20px glyph is
+   centred in it, and the box's centre is the pin's point. leaflet.css loads
+   after this file (AtlasViewer imports it), so the box rules carry
+   .leaflet-marker-icon to beat its display:block. */
+.leaflet-marker-icon.atlas-viewer-pin {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   pointer-events: auto;
+  cursor: pointer;
+  border-radius: 50%;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease-out,
+    opacity 120ms ease-out;
 }
 .atlas-viewer-pin > svg {
   pointer-events: none;
+  transform-origin: 50% 100%;
+  transition: transform 120ms ease-out;
 }
-.atlas-viewer-pin:focus-visible {
+/* Hover and keyboard focus: the glyph grows and a soft disc shows the hit area.
+   Hover only where a pointer can hover: on touch it sticks after a tap. */
+.leaflet-marker-icon.atlas-viewer-pin:focus-visible {
+  background-color: hsl(var(--card) / 0.45);
+  opacity: 1;
+}
+.atlas-viewer-pin:focus-visible > svg {
+  transform: scale(1.25);
+}
+@media (hover: hover) {
+  .leaflet-marker-icon.atlas-viewer-pin:hover {
+    background-color: hsl(var(--card) / 0.45);
+    opacity: 1;
+  }
+  .atlas-viewer-pin:hover > svg {
+    transform: scale(1.25);
+  }
+}
+/* Press (mouse down, or a finger on a phone): the glyph dips. */
+.leaflet-marker-icon.atlas-viewer-pin:active {
+  background-color: hsl(var(--card) / 0.65);
+}
+.atlas-viewer-pin:active > svg {
+  transform: scale(0.9);
+  transition-duration: 60ms;
+}
+.leaflet-marker-icon.atlas-viewer-pin:focus-visible {
   outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
-  border-radius: 50%;
+  outline-offset: -5px;
 }
-/* Discovered pins appear fully opaque; undiscovered are slightly dimmed. */
-.atlas-pin--undiscovered { opacity: 0.55; }
-.atlas-pin--discovered   { opacity: 1; }
+/* Places not yet visited are dimmed, never below legible; hover and focus lift it. */
+.atlas-pin--undiscovered {
+  opacity: 0.75;
+}
+.atlas-pin--discovered {
+  opacity: 1;
+}
 
 /* Active-entity ring: highlights the open entity's pin(s) on the map. */
 @keyframes atlas-pin-active-ring {
-  0%   { box-shadow: 0 0 0 0 hsl(var(--primary) / 0.7); }
-  70%  { box-shadow: 0 0 0 8px hsl(var(--primary) / 0); }
-  100% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0); }
+  0% {
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 8px hsl(var(--primary) / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
+  }
 }
 .atlas-viewer-pin--active > svg {
   filter: drop-shadow(0 0 4px hsl(var(--primary)));
 }
 .atlas-viewer-pin--active {
   animation: atlas-pin-active-ring 1.4s ease-out infinite;
-  border-radius: 50%;
+}
+
+/* The pin's name (a Leaflet tooltip above it, PlacementMarkers.tsx). */
+.leaflet-tooltip.atlas-pin-label {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: hsl(var(--card-foreground));
+  background: hsl(var(--card) / 0.94);
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  padding: 2px 8px;
+  box-shadow: 0 2px 6px hsl(0 0% 0% / 0.45);
+  white-space: nowrap;
+}
+.leaflet-tooltip-top.atlas-pin-label::before {
+  border-top-color: hsl(var(--card) / 0.94);
+}
+.leaflet-tooltip.atlas-pin-label--rumor {
+  font-style: italic;
+}
+@media (pointer: coarse) {
+  .leaflet-tooltip.atlas-pin-label {
+    font-size: 13px;
+    padding: 3px 9px;
+  }
 }
 
 /* Leaflet overrides for fantasy theme */
@@ -206,73 +278,6 @@
   border-radius: 8px;
   background: hsl(var(--secondary) / 0.42);
   padding: 0.55rem;
-}
-
-/* === Pins === */
-.atlas-pin-wrap {
-  position: relative;
-  width: 34px; height: 42px;
-  display: flex; flex-direction: column; align-items: center;
-  filter: drop-shadow(0 3px 4px hsl(0 0% 0% / 0.55));
-  transition: transform 120ms ease;
-}
-.atlas-pin-wrap:hover { transform: translateY(-2px) scale(1.05); z-index: 500; }
-.atlas-pin {
-  position: relative;
-  display: flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 25%, hsl(0 0% 100% / 0.48), hsl(var(--primary)) 62%, hsl(38 88% 34%));
-  color: hsl(var(--primary-foreground));
-  border: 2px solid hsl(28 35% 14%);
-  box-shadow:
-    inset 0 0 0 1px hsl(36 90% 88% / 0.45),
-    inset 0 -4px 6px hsl(0 0% 0% / 0.25);
-  font-size: 16px;
-  overflow: hidden;
-}
-.atlas-pin > img {
-  width: 100%; height: 100%; object-fit: cover; border-radius: 50%;
-  pointer-events: none; user-select: none;
-}
-.atlas-pin-glyph { line-height: 1; filter: drop-shadow(0 1px 0 hsl(0 0% 0% / 0.4)); }
-.atlas-pin-tail {
-  width: 0; height: 0; margin-top: -3px;
-  border-left: 6px solid transparent;
-  border-right: 6px solid transparent;
-  border-top: 8px solid hsl(28 35% 14%);
-}
-.atlas-pin-label {
-  position: absolute;
-  bottom: -16px;
-  left: 50%; transform: translateX(-50%);
-  font-size: 10px; font-weight: 600;
-  letter-spacing: 0.02em;
-  color: hsl(var(--foreground));
-  background: hsl(var(--card) / 0.92);
-  border: 1px solid hsl(var(--border));
-  padding: 1px 6px; border-radius: 4px;
-  white-space: nowrap; pointer-events: none;
-  opacity: 0; transition: opacity 120ms ease;
-  box-shadow: 0 2px 4px hsl(0 0% 0% / 0.4);
-}
-.atlas-pin-wrap:hover .atlas-pin-label,
-.atlas-pin-wrap.is-selected .atlas-pin-label { opacity: 1; }
-.atlas-pin-wrap.is-selected .atlas-pin {
-  border-color: hsl(var(--primary));
-  box-shadow:
-    0 0 0 2px hsl(var(--primary) / 0.5),
-    inset 0 0 0 1px hsl(36 90% 88% / 0.55),
-    inset 0 -4px 6px hsl(0 0% 0% / 0.25);
-}
-
-/* Party token variant */
-.atlas-pin.party {
-  background:
-    radial-gradient(circle at 30% 25%, hsl(0 0% 100% / 0.35), transparent 55%),
-    var(--party-color, hsl(var(--accent)));
-  width: 36px; height: 36px;
-  font-size: 18px;
 }
 
 .atlas-minimap {

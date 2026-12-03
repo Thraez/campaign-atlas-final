@@ -3,6 +3,9 @@ import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import type { MapPlacement, Entity } from "@/atlas/content/schema";
 
+// The last-rendered Marker's event handlers, so tests can fire Leaflet events.
+const handlers = vi.hoisted(() => ({ last: {} as Record<string, (e: unknown) => void> }));
+
 // Custom Marker mock that exposes riseOnHover / riseOffset as data attributes
 // so tests can assert the props are forwarded by PlacementMarkers.
 vi.mock("react-leaflet", async () => {
@@ -16,8 +19,10 @@ vi.mock("react-leaflet", async () => {
         children?: React.ReactNode;
         riseOnHover?: boolean;
         riseOffset?: number;
+        eventHandlers?: Record<string, (e: unknown) => void>;
       }
-    >(function MarkerMock({ children, riseOnHover, riseOffset }, ref) {
+    >(function MarkerMock({ children, riseOnHover, riseOffset, eventHandlers }, ref) {
+      handlers.last = eventHandlers ?? {};
       return (
         <div
           data-leaflet="Marker"
@@ -108,5 +113,48 @@ describe("Q8 — PlacementMarkers: riseOnHover on each Marker", () => {
     markers.forEach((m) => {
       expect(m.getAttribute("data-rise-on-hover")).toBe("true");
     });
+  });
+});
+
+describe("PlacementMarkers: keyboard opens a pin", () => {
+  function setup() {
+    const onOpenEntity = vi.fn();
+    render(
+      <PlacementMarkers
+        dx={0}
+        H={1000}
+        placements={[PLACEMENT]}
+        entityById={new Map([["loc-1", ENTITY]])}
+        onOpenEntity={onOpenEntity}
+        visited={new Set()}
+        openId={null}
+      />,
+    );
+    const press = (key: string, repeat = false) => {
+      const originalEvent = new KeyboardEvent("keydown", { key, repeat, cancelable: true });
+      handlers.last.keydown?.({ originalEvent });
+      return originalEvent;
+    };
+    return { onOpenEntity, press };
+  }
+
+  it.each(["Enter", " "])("opens the note on %j and prevents the default", (key) => {
+    const { onOpenEntity, press } = setup();
+    const ev = press(key);
+    expect(onOpenEntity).toHaveBeenCalledWith("loc-1", false);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("ignores a held key's auto-repeat", () => {
+    const { onOpenEntity, press } = setup();
+    press("Enter", true);
+    expect(onOpenEntity).not.toHaveBeenCalled();
+  });
+
+  it("ignores other keys", () => {
+    const { onOpenEntity, press } = setup();
+    const ev = press("ArrowLeft");
+    expect(onOpenEntity).not.toHaveBeenCalled();
+    expect(ev.defaultPrevented).toBe(false);
   });
 });
