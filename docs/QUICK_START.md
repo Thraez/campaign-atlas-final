@@ -68,7 +68,7 @@ This writes `public/atlas/atlas.json` — what the player site will serve.
        height: 3000
        layers:
          - id: overview
-           src: atlas/assets/maps/my-map.png
+           src: atlas/assets/maps/my-map.webp
            x: 0
            y: 0
            width: 4000
