@@ -25,15 +25,15 @@ sessions (Isak's decisions of 2026-12-03, section 4):
 
 Safety and pipeline work: Opus builds and reviews (AGENTS.md, "Models").
 
-| ID              | What                                                                                                                                                                                                                                                                                                                                                                 | Size    |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| R-41            | A dotted tag (`/atlas/tag/v1.2`) gives a 404 on `atlas:serve:next`                                                                                                                                                                                                                                                                                                   | S       |
-| R-42            | Publish writes a scans-passed stamp; the local server refuses to serve without it                                                                                                                                                                                                                                                                                    | S       |
-| R-43            | `audit-assets` reads v2 `world.yaml` layer paths (today every `publish:next` prints 8 false BROKEN REF lines)                                                                                                                                                                                                                                                        | S       |
-| arch-2026-11/06 | Delete `prunePlayerAudioPlugin` (redundant)                                                                                                                                                                                                                                                                                                                          | S       |
-| arch-2026-11/05 | "Recently revealed" 404s on the live site; publish an ids-only `revealed.json`                                                                                                                                                                                                                                                                                       | M       |
-| arch-2026-11/03 | Editor player-lens ignores fog `conceals` and keeps character-locked pins                                                                                                                                                                                                                                                                                            | M       |
-| ADR drafts      | Draft ADR-0005 (editor router, command store) and ADR-0006 (E0-E5 design) from the rebuild plan's phase 4, for Isak to accept                                                                                                                                                                                                                                        | M, docs |
+| ID              | What                                                                                                                                             | Size    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| R-41            | A dotted tag (`/atlas/tag/v1.2`) gives a 404 on `atlas:serve:next`                                                                               | S       |
+| R-42            | Publish writes a scans-passed stamp; the local server refuses to serve without it                                                                | S       |
+| R-43            | `audit-assets` reads v2 `world.yaml` layer paths (today every `publish:next` prints 8 false BROKEN REF lines)                                    | S       |
+| arch-2026-11/06 | Delete `prunePlayerAudioPlugin` (redundant)                                                                                                      | S       |
+| arch-2026-11/05 | "Recently revealed" 404s on the live site; publish an ids-only `revealed.json`                                                                   | M       |
+| arch-2026-11/03 | Editor player-lens ignores fog `conceals` and keeps character-locked pins                                                                        | M       |
+| ADR drafts      | Drafted, in a PR (branch `adr-0005-0006`): ADR-0005 (command store, save routes) and ADR-0006 (E0-E5 screens), both proposed, for Isak to accept | M, docs |
 
 Check before building: eval-2026-10/39 (one canon client), which the 2026-11 improvement loop called largely
 superseded by the rebuild.
@@ -71,7 +71,7 @@ Decided 2026-12-03 (Isak):
 
 Decisions:
 
-- Accept ADR-0005 and ADR-0006 once drafted (section 2); they unblock phase 4.
+- Accept ADR-0005 and ADR-0006 (drafts in a PR, section 2); they unblock phase 4.
 - ADR-0003 addendum (per-map zoom min and max in v2 output; rotation pivot at the centre), both
   provisional.
 - H-01: the deploy depends on `atlas:publish`'s exit code.
