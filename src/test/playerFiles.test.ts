@@ -54,7 +54,7 @@ function atlasJson(layers: string[], beds: [string, string?][], body = "![[Corve
         },
       },
     ],
-    entities: [{ body }],
+    entities: [{ id: "corven", body }],
   });
 }
 
@@ -68,7 +68,7 @@ function writeAllowedDist() {
     ),
   );
   write("dist/atlas/search-index.json", "[]");
-  write("dist/atlas/.last-published.json", "{}");
+  write("dist/atlas/revealed.json", '{"ids":["corven"]}');
   write("dist/atlas/assets/maps/world.fog.png");
   write("dist/atlas/assets/images/Corven.webp");
   write("dist/atlas/assets/images/.gitkeep", "");
@@ -77,13 +77,13 @@ function writeAllowedDist() {
 }
 
 const ALLOWED_DIST = [
-  ".last-published.json",
   "assets/audio/82635d4e.m4a",
   "assets/audio/ce5af482.ogg",
   "assets/images/.gitkeep",
   "assets/images/Corven.webp",
   "assets/maps/world.fog.png",
   "atlas.json",
+  "revealed.json",
   "search-index.json",
 ];
 
@@ -206,6 +206,26 @@ describe("player build prune", () => {
     expect(files).not.toContain("assets/audio/cover.png");
   });
 
+  it("drops the editor's .last-published.json (a whole earlier atlas) (arch-2026-11/05)", () => {
+    writeAllowedDist();
+    write("dist/atlas/.last-published.json", atlasJson([], [], "hidden since"));
+
+    runPrunePlugin();
+
+    expect(filesUnder("dist/atlas")).toEqual(ALLOWED_DIST);
+  });
+
+  it("drops a revealed.json naming a note the player atlas.json lacks, or of another shape", () => {
+    for (const body of ['{"ids":["corven","dm-only"]}', '{"ids":"corven"}', "not json"]) {
+      writeAllowedDist();
+      write("dist/atlas/revealed.json", body);
+
+      runPrunePlugin();
+
+      expect(filesUnder("dist/atlas")).not.toContain("revealed.json");
+    }
+  });
+
   it("drops a .gitkeep that is not empty", () => {
     writeAllowedDist();
     write("dist/atlas/assets/maps/.gitkeep", "fog: reveals");
@@ -277,6 +297,22 @@ describe("check-player-files", () => {
     write("dist/atlas/assets/maps/.gitkeep", "fog: reveals");
     expect(scan()).not.toBe(0);
     expect(errors()).toContain("atlas/assets/maps/.gitkeep");
+  });
+
+  it("fails the editor's .last-published.json (arch-2026-11/05)", () => {
+    writeAllowedDist();
+    write("dist/atlas/.last-published.json", atlasJson([], []));
+    expect(scan()).not.toBe(0);
+    expect(errors()).toContain("atlas/.last-published.json");
+  });
+
+  it("fails a revealed.json naming a note the player atlas.json lacks, or of another shape", () => {
+    for (const body of ['{"ids":["dm-only"]}', '{"ids":["corven"],"entities":[]}', "[]"]) {
+      writeAllowedDist();
+      write("dist/atlas/revealed.json", body);
+      expect(scan()).not.toBe(0);
+      expect(errors()).toContain("atlas/revealed.json");
+    }
   });
 
   it("fails files that only look allowed", () => {

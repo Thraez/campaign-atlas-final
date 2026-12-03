@@ -30,16 +30,14 @@ interface SearchPaletteProps {
 }
 
 /**
- * Hook: fetch `.last-published.json` (the publish-baseline snapshot written by
- * the `atlas:snapshot` script) and compute the set of entity ids that exist in
- * the CURRENT atlas but did NOT exist in the previous published one — i.e.
- * "recently revealed" since the last publish. Returns null while loading or
- * if the baseline doesn't exist (in which case the filter is unavailable).
+ * Hook: fetch `atlas/revealed.json` (`{ ids }`, the notes new since the
+ * previous publish, written and committed by publish: see
+ * `scripts/atlas/revealed.ts`) and return those ids that are in `index`.
+ * Returns null while loading, or when the file is missing or of another shape
+ * (the filter is then unavailable).
  *
- * The "current atlas" ids come from the `index` the palette was already given
- * — no need to re-fetch atlas.json just to rebuild an id set that's already
- * in memory. `indexRef` lets the effect (which only needs to run once, at
- * mount) read the latest `index` without re-fetching on every re-render.
+ * `indexRef` lets the effect (which only needs to run once, at mount) read
+ * the latest `index` without re-fetching on every re-render.
  */
 function useRecentlyRevealedIds(index: SearchIndexEntry[]): Set<string> | null {
   const [ids, setIds] = useState<Set<string> | null>(null);
@@ -50,18 +48,19 @@ function useRecentlyRevealedIds(index: SearchIndexEntry[]): Set<string> | null {
   useEffect(() => {
     let mounted = true;
     const base = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "/");
-    fetch(`${base}atlas/.last-published.json`, { cache: "no-cache" })
+    fetch(`${base}atlas/revealed.json`, { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((baseline) => {
+      .then((revealed: unknown) => {
         if (!mounted) return;
-        if (!baseline) {
+        const list = (revealed as { ids?: unknown } | null)?.ids;
+        if (!Array.isArray(list)) {
           setIds(null);
           return;
         }
-        const baseIds = new Set<string>((baseline.entities ?? []).map((e: { id: string }) => e.id));
+        const revealedIds = new Set(list.filter((id): id is string => typeof id === "string"));
         const out = new Set<string>();
         for (const e of indexRef.current) {
-          if (!baseIds.has(e.id)) out.add(e.id);
+          if (revealedIds.has(e.id)) out.add(e.id);
         }
         setIds(out);
       })
