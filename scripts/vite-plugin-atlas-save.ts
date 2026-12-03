@@ -79,6 +79,7 @@ import {
 } from "../src/atlas/assets/imageEncoding";
 import { encodeMapWebp } from "./atlas/mapWebp";
 import { stripJpegMetadata } from "./atlas/jpegMetadata";
+import { stripWebpMetadata } from "./atlas/webpMetadata";
 import { runBuild, type BuildResult as InProcessBuildResult } from "./build-atlas";
 import {
   tryAcquireBuildLock,
@@ -416,7 +417,8 @@ function hashBytes(buf: Buffer): string {
  * sharp drops it all unless `withMetadata()` is called. Shared by the save
  * route and the vault image copy so both publish the same bytes. Maps are
  * never lossy re-encoded: a JPG map only loses its metadata segments
- * (scripts/atlas/jpegMetadata.ts), a WebP map keeps its bytes.
+ * (scripts/atlas/jpegMetadata.ts), a WebP map only its metadata chunks
+ * (scripts/atlas/webpMetadata.ts).
  * `source` is the input's mime type or extension; `target` is the published
  * path, whose name (chosen by the shared policy) says WebP or not.
  */
@@ -476,9 +478,26 @@ async function cleanImageBytes(buf: Buffer, source: string, target: string): Pro
           `Save it under a .png name instead.`,
       );
     }
-    // Already WebP: keep the bytes. Any re-encode would either add loss (if it
-    // was lossy) or flatten an animation.
-    if (format === "webp") return buf;
+    // Already WebP: keep the image data. Any re-encode would either add loss
+    // (if it was lossy) or flatten an animation, so only the metadata chunks
+    // go (ticket R-44), as for a JPG map.
+    if (format === "webp") {
+      const stripped = stripWebpMetadata(buf);
+      if (stripped.ok) {
+        const left = await sharp(stripped.bytes).metadata();
+        if (left.exif || left.xmp || left.iptc) {
+          throw new Error("metadata survived the WebP strip; nothing was saved");
+        }
+        return stripped.bytes;
+      }
+      if (stripped.code === "rotated") {
+        throw new MapFormatRefusedError(
+          `This WebP map can't be saved: ${stripped.reason}. ` +
+            `Rotate it in an image editor, save it, and upload it again.`,
+        );
+      }
+      throw new Error(stripped.reason);
+    }
     throw new MapFormatRefusedError(
       `A ${format || "unknown"} file can't be saved as a WebP map without loss or ` +
         `flattening; upload a PNG or WebP, or keep the file's own extension.`,

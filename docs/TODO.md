@@ -14,8 +14,10 @@ lossless WebP (#166), pins on the v2 standard (#172), safety tickets R-41..R-43 
 
 - The real `content/` migration to v2 (`atlas:migrate-v2`): waits on Isak's cutover choice, A or B
   (section 4).
-- Small fixes from section 3, built by the orchestrator's agents: WebP metadata strip; fog shapes
-  that go flat and `sessionHasWork`'s world-settings override.
+- R-44: a WebP map's EXIF and XMP are stripped on the editor upload and in the wizard zip
+  (`docs/tracker/rebuild-2026-11/issues/R-44-webp-map-metadata.md`, was in section 3); #176.
+- Small fixes from section 3, built by the orchestrator's agents: fog shapes that go flat, and
+  `sessionHasWork`'s world-settings override.
 - Branch cleanup (about 150 local branches from merged PRs): yes from Isak; waits on a permission
   (deleting needs his yes; each tip gets an `archive/` tag first, AGENTS.md "Git and deploy").
 
@@ -51,7 +53,6 @@ superseded by the rebuild.
   before saving the sync map (`SyncMapNotSavedError` without a DM build); sync-map lock edge cases;
   `useMdImportFlow.ts:260` ends in a generic "Import failed" toast.
 - Fog editor: refuse fog shapes that go flat after integer rounding.
-- WebP map EXIF/XMP survive the editor upload (the wizard zip already strips them, eval-2026-10/48).
 - `sessionHasWork` counts a world-settings override for any world id.
 - Pin anchors differ by about 8 px between editor and player.
 - Campaigns on one origin share localStorage, the character key included (from R-35).

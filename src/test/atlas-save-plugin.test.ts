@@ -1441,6 +1441,50 @@ describe("editor image add publishes WebP", () => {
       expect(fs.readFileSync(path.join(tmp, mapTarget)).equals(webp)).toBe(true);
     });
 
+    // R-44: keeping the bytes kept the EXIF (GPS) and XMP chunks too.
+    it("drops a WebP's EXIF and XMP without touching its pixels", async () => {
+      const webp = await rgba(false)
+        .img.webp({ lossless: true })
+        .withIccProfile("p3")
+        .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "59/1 19/1 0/1" } })
+        .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><secret-xmp/></x:xmpmeta>')
+        .toBuffer();
+      expect((await sharp(webp).metadata()).exif).toBeTruthy();
+      const r = await save(mapTarget, webp, "image/webp");
+      expect(r.status).toBe(200);
+      const written = fs.readFileSync(path.join(tmp, mapTarget));
+      const meta = await sharp(written).metadata();
+      expect(meta.format).toBe("webp");
+      expect(meta.exif).toBeUndefined();
+      expect(meta.xmp).toBeUndefined();
+      expect(meta.icc).toBeTruthy();
+      expect(written.readUInt32LE(4)).toBe(written.length - 8);
+      expect(written.toString("latin1")).not.toMatch(/GPS|secret|EXIF|XMP /);
+      const px = (b: Buffer) => sharp(b).ensureAlpha().raw().toBuffer();
+      expect((await px(written)).equals(await px(webp))).toBe(true);
+    });
+
+    it("refuses a WebP whose EXIF orientation would be lost", async () => {
+      const webp = await rgba(false)
+        .img.webp({ lossless: true })
+        .withMetadata({ orientation: 6 })
+        .toBuffer();
+      const r = await save(mapTarget, webp, "image/webp");
+      expect(r.status).toBe(400);
+      expect(r.payload).toMatchObject({ reason: "map-format-refused" });
+      expect(JSON.stringify(r.payload)).toMatch(/orientation/);
+      expect(fs.existsSync(path.join(tmp, mapTarget))).toBe(false);
+    });
+
+    it("refuses a WebP whose RIFF container is broken, and writes nothing", async () => {
+      const webp = await rgba(false).img.webp({ lossless: true }).toBuffer();
+      const broken = Buffer.concat([webp, Buffer.from("trailing")]); // RIFF size now wrong
+      const r = await save(mapTarget, broken, "image/webp");
+      expect(r.status).toBe(400);
+      expect(JSON.stringify(r.payload)).toMatch(/not a readable WebP/);
+      expect(fs.existsSync(path.join(tmp, mapTarget))).toBe(false);
+    });
+
     it("refuses a JPG, telling the DM to save it under .jpg", async () => {
       const jpg = await rgba(false).img.flatten().jpeg().toBuffer();
       const r = await save(mapTarget, jpg, "image/jpeg");

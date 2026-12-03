@@ -76,8 +76,9 @@ campaign. Done (R-30..R-36; R-37..R-40 as P-02, P-03, P-01, P-04). Safe stop. Th
 | after | [R-41 A dotted tag loads on a direct link](issues/R-41-dotted-tag-404.md) | S | - | yes |
 | after | [R-42 Publish writes a scans-passed stamp](issues/R-42-publish-scans-stamp.md) | S | - | yes |
 | after | [R-43 audit-assets resolves v2 world image paths](issues/R-43-audit-assets-v2-paths.md) | S | - | - |
+| after | [R-44 A WebP map loses its EXIF and XMP](issues/R-44-webp-map-metadata.md) | S | - | - |
 
-Phase 3 is done. R-41..R-43 are open.
+Phase 3 is done. R-41..R-44 are open.
 
 Provisional calls (rotation pivot, zoom-out minimum, handoff rule, local serving, `c=`) are in
 `State.md`. Phase 4 needs ADR-0005 and ADR-0006, which Isak accepts first.
