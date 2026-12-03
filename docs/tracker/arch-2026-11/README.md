@@ -17,4 +17,4 @@ metadata, the map-space module, a draft registry, build-atlas stages, Vite 8.
 | 08  | One secret-note rule; body redaction from tokens         | low      | S    | no                  |
 | 09  | check-player-files fails a built site with no atlas.json | low-med  | S    | no (after 01)       |
 
-Built this round: 01, 04 and 07 (their PRs are in State.md's Morning queue).
+Done: 01 (#109), 04 (#108), 07 (#110), 02 (built in R-11b), 08 (built in R-11a and R-11d), 09 (built in R-03). Open: 03, 05, 06.

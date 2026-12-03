@@ -1,6 +1,6 @@
 # Missing world.yaml visibility loads as dm
 
-Status: ready-for-human
+Status: done (#116)
 Branch: `rebuild-r02-missing-visibility-dm`
 
 Isak decided on 2026-11-07 (rebuild round-1 questions): a `world.yaml` region, route or sound-only
