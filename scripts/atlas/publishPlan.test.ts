@@ -11,11 +11,13 @@ import path from "node:path";
 import {
   parsePublishArgs,
   publishPlan,
+  runPlan,
   CAMPAIGN_SITE_STATIC_FILES,
   stageCampaignPublicDir,
   type PublishStep,
 } from "./publishPlan";
 import { CAMPAIGN_PUBLIC_DIR_ENV, sitePublicDir } from "./campaignSitePublicDir";
+import { stampPathFor, stampProblem } from "./scansStamp";
 
 const ROOT = path.resolve(__dirname, "../..");
 const V2_CONTENT = path.resolve(__dirname, "../../src/test/fixtures/scan-registry/v2/content");
@@ -131,6 +133,106 @@ describe("publishPlan: v2 content", () => {
     // The legacy site build sees no campaign public dir.
     const legacy = plan.find((s) => s.run?.join(" ") === "vite build")!;
     expect(legacy.env).toEqual({ [CAMPAIGN_PUBLIC_DIR_ENV]: undefined });
+  });
+
+  it("stamps each campaign site last, after the scans, naming the scans that ran on it (R-42)", () => {
+    const { root, configPath } = v2Root();
+    const plan = publishPlan({ root, configPath, scratchDir: "/scratch" });
+    const scansAt = plan.findIndex((s) => s.run?.includes("scripts/atlas/publish-orchestrator.ts"));
+    // The only step after the scans; clean (first) removed every old stamp.
+    expect(plan.findIndex((s) => s.stamp)).toBe(plan.length - 1);
+    expect(scansAt).toBe(plan.length - 2);
+    // The scans step hashes every site right before it runs.
+    expect(plan[scansAt].digest).toEqual([
+      path.join(root, "dist-campaigns", "a"),
+      path.join(root, "dist-campaigns", "b"),
+    ]);
+    expect(plan[plan.length - 1].scanContext).toMatchObject({ root, configPath });
+    const stamp = plan[plan.length - 1].stamp!;
+    expect(stamp.map((s) => [s.campaign, s.siteDir])).toEqual([
+      ["a", path.join(root, "dist-campaigns", "a")],
+      ["b", path.join(root, "dist-campaigns", "b")],
+    ]);
+    for (const s of stamp) {
+      // This site's own scans, the content-wide ones, and never another campaign's.
+      expect(s.scans).toContain(`check-player-secrets dist-campaigns/${s.campaign}`);
+      expect(s.scans.some((l) => l.startsWith("check-campaign-isolation"))).toBe(true);
+      const other = s.campaign === "a" ? "b" : "a";
+      expect(s.scans.some((l) => l.includes(`dist-campaigns/${other}`))).toBe(false);
+    }
+  });
+
+  it("writes no stamp for v1 content (atlas:serve:next serves only v2 sites)", () => {
+    const plan = publishPlan({
+      root: ROOT,
+      configPath: path.join(ROOT, "atlas.config.json"),
+      scratchDir: "/scratch",
+    });
+    expect(plan.some((s) => s.stamp)).toBe(false);
+  });
+
+  describe("runPlan: a clean publish stamps, a failed one leaves none (R-42)", () => {
+    /** The plan with a fake build: each site build writes a small site. */
+    function publish(scansExit: number, duringScans?: (root: string) => void) {
+      const { root, configPath } = v2Root();
+      const sites = path.join(root, "dist-campaigns");
+      // An old site and stamp from an earlier publish.
+      write(path.join(sites, "a", "atlas", "atlas.json"), "old");
+      write(path.join(sites, "a.scans-passed.json"), "{}");
+      const plan = publishPlan({ root, configPath, scratchDir: tmp("scratch") });
+      const ran: string[] = [];
+      const spawn = (step: PublishStep): number => {
+        ran.push(step.label);
+        const outDir = step.run![step.run!.indexOf("--outDir") + 1];
+        if (step.run!.includes("--outDir")) {
+          const id = path.basename(outDir);
+          write(path.join(root, outDir, "index.html"), `site ${id}`);
+          write(path.join(root, outDir, "atlas", "atlas.json"), `{"campaign":{"id":"${id}"}}`);
+        }
+        if (step.label === "scans") {
+          duringScans?.(root);
+          return scansExit;
+        }
+        return 0;
+      };
+      const log = { log: () => {}, error: () => {} };
+      let code: number;
+      try {
+        code = runPlan(plan, { spawn, stage: () => {}, log });
+      } catch (e) {
+        code = -1;
+        ran.push(`threw: ${(e as Error).message}`);
+      }
+      return { root, sites, code, ran };
+    }
+
+    it("writes a valid stamp per site once the scans exit 0", () => {
+      const { sites, code, ran } = publish(0);
+      expect(code).toBe(0);
+      expect(ran.at(-1)).toBe("scans");
+      for (const id of ["a", "b"]) {
+        expect(stampProblem(id, path.join(sites, id))).toBeNull();
+      }
+    });
+
+    it("writes none, and leaves no old one, when the scans exit 1", () => {
+      const { sites, code } = publish(1);
+      expect(code).toBe(1);
+      for (const id of ["a", "b"]) {
+        expect(fs.existsSync(stampPathFor(path.join(sites, id)))).toBe(false);
+      }
+    });
+
+    it("writes none when a site changes while the scans run", () => {
+      const { sites, code, ran } = publish(0, (root) =>
+        write(path.join(root, "dist-campaigns", "b", "atlas", "dm.png"), "dm"),
+      );
+      expect(code).toBe(-1);
+      expect(ran.at(-1)).toMatch(/b: .*changed while the scans ran/);
+      for (const id of ["a", "b"]) {
+        expect(fs.existsSync(stampPathFor(path.join(sites, id)))).toBe(false);
+      }
+    });
   });
 
   it("fails closed on content it can't load", () => {
