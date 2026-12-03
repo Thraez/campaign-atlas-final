@@ -33,6 +33,7 @@ import type {
   GridOverlay,
   ImportFolderConfig,
   MapScale,
+  PinPlacementStyle,
   Point,
   RouteMode,
   SoundBed,
@@ -151,12 +152,19 @@ export interface RouteV2 {
   visibility?: VisibilityValue;
 }
 
-/** A note's position on a map. Replaces frontmatter `atlas.placements` in v2. */
+/**
+ * A note's position on a map. Replaces frontmatter `atlas.placements` in v2.
+ * `label` and `pin` are v1's per-placement label and pin style, unchanged
+ * (ADR-0003 addendum "Pin label and style"): the label replaces the note's
+ * title on the map; the style overrides the note type's preset.
+ */
 export interface PinV2 {
   note: NoteId;
   x: number;
   y: number;
   visibility?: VisibilityValue;
+  label?: string;
+  pin?: PinPlacementStyle;
 }
 
 /**
@@ -282,6 +290,20 @@ export type SchemaV2Result<T> = { ok: true; value: T } | { ok: false; errors: Sc
 
 const ROOT = "(root)";
 const ROUTE_MODES: readonly RouteMode[] = ["foot", "horse", "ship", "cart", "fly", "custom"];
+const PIN_SHAPES: readonly NonNullable<PinPlacementStyle["shape"]>[] = [
+  "teardrop",
+  "circle",
+  "square",
+  "diamond",
+  "shield",
+  "star",
+];
+const PIN_LABEL_MODES: readonly NonNullable<PinPlacementStyle["labelMode"]>[] = [
+  "auto",
+  "always",
+  "never",
+  "hover",
+];
 const GRID_KINDS: readonly GridKind[] = ["square", "hex"];
 /** Keys that would reach an object's prototype; never valid as a user-chosen id. */
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
@@ -344,7 +366,8 @@ const KEYS = {
     "visibility",
   ],
   waypoint: ["entityId"],
-  pin: ["note", "x", "y", "visibility"],
+  pin: ["note", "x", "y", "visibility", "label", "pin"],
+  pinStyle: ["preset", "color", "icon", "shape", "labelMode", "labelMinZoom", "priority"],
   soundArea: ["id", "regionId", "points", "visibility", "name", "bed"],
   bed: ["src", "srcFallback", "gain"],
   noteOverride: ["visibility", "basedOn", "belongsTo"],
@@ -750,6 +773,30 @@ function readPin(r: Reader, v: unknown, p: string): PinV2 | undefined {
       x: r.num(o, "x", p, true) as number,
       y: r.num(o, "y", p, true) as number,
       visibility: r.visibility(o, "visibility", p, false),
+      label: r.text(o, "label", p, false),
+      pin: readPinStyle(r, o, p),
+    }),
+  );
+}
+
+/** v1's `PinPlacementStyle`, strict: an unknown key or value is an error, not dropped. */
+function readPinStyle(r: Reader, o: Obj, p: string): PinPlacementStyle | undefined {
+  const s = r.sub(o, "pin", p, false, KEYS.pinStyle);
+  if (!s) return undefined;
+  const sp = join(p, "pin");
+  const before = r.errors.length;
+  const priority = r.num(s, "priority", sp, false, "nonNegative");
+  if (priority !== undefined && priority > 10) r.fail(join(sp, "priority"), `must be 0..10, got ${priority}`);
+  return r.okSince(
+    before,
+    compact<PinPlacementStyle>({
+      preset: r.text(s, "preset", sp, false),
+      color: r.text(s, "color", sp, false),
+      icon: r.text(s, "icon", sp, false),
+      shape: r.oneOf(s, "shape", sp, false, PIN_SHAPES),
+      labelMode: r.oneOf(s, "labelMode", sp, false, PIN_LABEL_MODES),
+      labelMinZoom: r.num(s, "labelMinZoom", sp, false),
+      priority,
     }),
   );
 }

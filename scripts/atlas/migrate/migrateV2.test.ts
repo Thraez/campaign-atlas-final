@@ -50,18 +50,16 @@ function copyProject(from: string, edit?: (dir: string) => void): string {
   return d;
 }
 
-function opts(project: string, allowDropPinStyle = true) {
+function opts(project: string) {
   const config = readConfig(path.join(project, "atlas.config.json"));
   return {
     contentRoot: path.join(project, config.contentRoot),
     config,
     root: project,
     publicDir: path.join(project, "public"),
-    allowDropPinStyle,
   };
 }
 
-/** The fixture's harbor pin has a label and style: most tests allow dropping them. */
 const up = (project: string) => planMigrateUp(opts(project));
 const fileText = (plan: MigrationPlan, rel: string) => {
   const b = plan.files.get(rel);
@@ -120,7 +118,14 @@ describe("up: the fixture's migrated files", () => {
   const vale = world.maps.find((m) => m.id === "vale") as Record<string, unknown> & {
     regions: { id: string; visibility: unknown }[];
     sound: { id: string; visibility?: unknown }[];
-    pins: { note: string; x: number; y: number; visibility: unknown }[];
+    pins: {
+      note: string;
+      x: number;
+      y: number;
+      visibility: unknown;
+      label?: string;
+      pin?: unknown;
+    }[];
   };
   const depths = world.maps.find((m) => m.id === "depths") as Record<string, unknown> & {
     regions: { id: string; visibility: unknown }[];
@@ -229,11 +234,17 @@ describe("up: the fixture's migrated files", () => {
         .concat(pins(vale).filter((p) => /^(vampire|fogged)/.test(p)))
         .sort(),
     );
-    expect(plan.warnings.join("\n")).toMatch(
-      /harbor\.md: atlas\.placements\[1\] label and pin style dropped/,
-    );
     expect(plan.warnings.join("\n")).toMatch(/vault-keeper\.md: .*secret "hidden-door".*dm/);
-    expect(plan.dropped).toContain("pinStyle:harbor@vale:220,220");
+  });
+
+  it("carry a pin's label and style into world.yaml (ADR-0003 addendum)", () => {
+    const pier = vale.pins.find((p) => p.note === "harbor" && p.x === 220);
+    expect(pier).toMatchObject({ label: "Old pier", pin: { shape: "star" } });
+    const plain = vale.pins.find((p) => p.note === "harbor" && p.x === 100);
+    expect(plain).not.toHaveProperty("label");
+    expect(plain).not.toHaveProperty("pin");
+    expect(plan.dropped.filter((d) => d.startsWith("pinStyle:"))).toEqual([]);
+    expect(plan.warnings.join("\n")).not.toMatch(/harbor\.md/);
   });
 
   it("keep the v1 world.yaml's comment header, and carry every key it has", () => {
@@ -342,14 +353,6 @@ describe("up: refusals and conversions on edited copies", () => {
       ),
     );
     expect(refusal(() => up(d)).join("\n")).toMatch(/thin-strip/);
-  });
-
-  it("refuses a shipping pin's label or style by default; --allow-drop-pin-style drops them", () => {
-    expect(refusal(() => planMigrateUp(opts(FIXTURE, false)))).toEqual([
-      expect.stringMatching(
-        /harbor\.md: atlas\.placements\[1\] ships with a label and pin style .*--allow-drop-pin-style/,
-      ),
-    ]);
   });
 
   it("warns about every world.yaml key it doesn't carry, at any depth", () => {
@@ -587,7 +590,18 @@ describe("down: refusals", () => {
       /pin of note "harbor" doesn't ship .*can't hide one pin/,
     );
     const harbor = parseFrontmatter(fileText(plan, "vale/places/harbor.md")).data as any;
-    expect(harbor.atlas.placements).toEqual([{ mapId: "vale", x: 220, y: 220 }]);
+    expect(harbor.atlas.placements).toEqual([
+      { mapId: "vale", x: 220, y: 220, label: "Old pier", pin: { shape: "star" } },
+    ]);
+  });
+
+  it("writes a pin's label and style back into its note", () => {
+    const plan = down(v2Project());
+    const harbor = parseFrontmatter(fileText(plan, "vale/places/harbor.md")).data as any;
+    expect(harbor.atlas.placements).toEqual([
+      { mapId: "vale", x: 100, y: 100 },
+      { mapId: "vale", x: 220, y: 220, label: "Old pier", pin: { shape: "star" } },
+    ]);
   });
 
   it("refuses a map unknown to main, and one that doesn't ship", () => {
@@ -647,12 +661,11 @@ describe("--check: the migration changes nothing a player sees", () => {
       root: FIXTURE,
       configPath: "atlas.config.json",
       roundTrip: true,
-      allowDropPinStyle: true,
     });
     expect(r.failures).toEqual([]);
-    // Harbor's pin label and style are a declared drop (allowed, not
-    // compared); the dropped thin-strip region takes its hidden-warning
-    // count with it, a difference the check reports. The secret matches.
+    // Harbor's pin label and style carry over and are compared; the dropped
+    // thin-strip region takes its hidden-warning count with it, a difference
+    // the check reports. The secret matches.
     const declared = ["atlas.json buildReport.warnings: length 1 -> 0"];
     expect(r.player).toEqual(declared);
     expect(r.dmMissing).toEqual([]);
@@ -663,7 +676,6 @@ describe("--check: the migration changes nothing a player sees", () => {
     const r = await checkMigration({
       root: FIXTURE,
       configPath: "atlas.config.json",
-      allowDropPinStyle: true,
       editMigrated: (c) =>
         editYaml(path.join(c, "vale/_atlas/world.yaml"), (w) => {
           w.maps
@@ -708,22 +720,19 @@ describe("the CLI", () => {
   const run = (cwd: string, ...args: string[]) =>
     spawnSync(tsx, [cli, ...args], { cwd, encoding: "utf8", timeout: 170_000 });
 
-  it("dry run: prints the plan and writes nothing; refuses without --allow-drop-pin-style", () => {
+  it("dry run: prints the plan and writes nothing", () => {
     const d = copyProject(FIXTURE);
     const before = treeHash(d);
-    const ok = run(d, "--dry-run", "--allow-drop-pin-style");
+    const ok = run(d, "--dry-run");
     expect(ok.status).toBe(0);
     expect(ok.stdout).toMatch(/v1 -> v2[^]*maps: 2[^]*dry run: nothing written/);
-    const refused = run(d);
-    expect(refused.status).toBe(2);
-    expect(refused.stderr).toMatch(/migration refused[^]*--allow-drop-pin-style/);
     expect(treeHash(d)).toBe(before);
   }, 180_000);
 
   it("--out: writes nothing when the check fails", () => {
     const d = copyProject(FIXTURE);
     const out = path.join(tmp(), "migrated");
-    const r = run(d, "--out", out, "--allow-drop-pin-style");
+    const r = run(d, "--out", out);
     expect(r.status).toBe(2);
     expect(r.stdout).toMatch(/check FAILED/);
     expect(r.stderr).toMatch(/--out was not written/);

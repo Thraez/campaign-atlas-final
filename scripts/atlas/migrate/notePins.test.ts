@@ -107,6 +107,19 @@ describe("addPlacements", () => {
     expect(stripped(r.raw)).toBe(raw);
   });
 
+  it("writes a pin's label and style, quoted, and strips them again", () => {
+    const raw = note(["title: Harbor", "atlas:", "  visibility: player", ""].join("\n"));
+    const label = 'Old pier: "the" #1';
+    const pin = { shape: "star" as const, color: "#c33", priority: 3 };
+    const r = addPlacements(raw, [{ mapId: "vale", x: 220, y: 220, label, pin }]);
+    if (!r.ok) throw new Error(r.reason);
+    expect(parseFrontmatter(r.raw).data.atlas).toEqual({
+      visibility: "player",
+      placements: [{ mapId: "vale", x: 220, y: 220, label, pin }],
+    });
+    expect(stripped(r.raw)).toBe(raw);
+  });
+
   it("adds an atlas: block, or a whole frontmatter, when there is none", () => {
     const a = addPlacements(note("title: T\n"), [{ mapId: "m", x: 1, y: 2 }]);
     const b = addPlacements("just a body\n", [{ mapId: "m", x: 1, y: 2 }]);

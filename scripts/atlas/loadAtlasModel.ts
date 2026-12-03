@@ -300,7 +300,15 @@ function v1Pins(notes: ReadNotes, warnings: string[]): V1Pin[] {
           `${note.relPath}: atlas.placements[${i}] is behind secret "${p.secretId}"; its pin loads as "dm"`,
         );
       }
-      pins.push({ note: note.id, mapId: p.mapId, x: p.x, y: p.y, visibility });
+      pins.push({
+        note: note.id,
+        mapId: p.mapId,
+        x: p.x,
+        y: p.y,
+        visibility,
+        label: p.label,
+        pin: p.pin,
+      });
     });
   }
   return pins;
