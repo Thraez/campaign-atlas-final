@@ -19,7 +19,7 @@ A ticket is done per `docs/agents/workflow.md` ("Done").
 
 ## Where things are
 
-- Goals and what "working" means: `docs/GOALS.md`. State: `State.md`. Work: `docs/tracker/`.
+- Goals and what "working" means: `docs/GOALS.md`. State: `State.md`. Work: `docs/tracker/`, in order in `docs/TODO.md`.
   Decisions: `docs/adr/` (`docs/decisions.md` is closed). Hand-overs between sessions go in the
   ticket or `State.md`.
 - Map: `docs/CODEBASE_MAP.md`, plus the `README.md` table of contents.
