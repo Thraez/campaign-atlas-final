@@ -31,7 +31,7 @@ Safety and pipeline work: Opus builds and reviews (AGENTS.md, "Models").
 | arch-2026-11/06 | DONE (#170): `prunePlayerAudioPlugin` deleted                                                                                        | S       |
 | arch-2026-11/05 | DONE (#174): ids-only `revealed.json`; `.last-published.json` never ships                                                            | M       |
 | arch-2026-11/03 | PARKED: the plan is obsolete, because the fog rule lives in `resolveCampaign` (ADR-0004). Two options await the owner, see section 4 | M       |
-| ADR drafts      | Draft ADR-0005 (editor router, command store) and ADR-0006 (E0-E5 design) from the rebuild plan's phase 4, for Isak to accept        | M, docs |
+| ADR drafts      | DONE (#173): ADR-0005 (command store, save routes) and ADR-0006 (E0-E5 screens), both Proposed, for Isak to accept                   | M, docs |
 
 Done 2026-12-03: R-41 (#168), R-42 (#171), R-43 (#169), arch-06 (#170), arch-05 (#174). Maps are now
 WebP (#166, lossless, 18.9 -> 13.4 MB). Pin `label` and style are resolved by the proposed ADR-0003
@@ -51,14 +51,13 @@ superseded by the rebuild.
   before saving the sync map (`SyncMapNotSavedError` without a DM build); sync-map lock edge cases;
   `useMdImportFlow.ts:260` ends in a generic "Import failed" toast.
 - Fog editor: refuse fog shapes that go flat after integer rounding.
-- WebP map EXIF/XMP survive the editor upload and the wizard zip.
+- WebP map EXIF/XMP survive the editor upload (the wizard zip already strips them, eval-2026-10/48).
 - `sessionHasWork` counts a world-settings override for any world id.
 - Pin anchors differ by about 8 px between editor and player.
 - Campaigns on one origin share localStorage, the character key included (from R-35).
 - Derive `PIN_PRESET_IDS` from `PIN_PRESETS`, or add a test that they match.
 - Tighten the `PIN_COLOR` regex.
 - The migration's refusal message should give a hint.
-- The phone bottom sheet shows two overlapping close X buttons.
 - Escape doesn't close the side note.
 - The URL keeps `entity=` after the sheet closes.
 - An unpaired `%%`, `{{secret:}}` or `:::dm` in a pin label passes the strict build (only caught at
@@ -76,25 +75,29 @@ Decided 2026-12-03 (Isak):
   `polish2-mocks`.)
 - Map reveal the first time a player enters a map: maybe. If built, only over the areas set to have
   no fog of war (provisional reading of his words; check it with him before building).
-- Run the real `content/` migration: yes (in progress, another session). The details stay as
+- Run the real `content/` migration: yes; waits on the cutover choice below. The details stay as
   decided in R-20: maps without a scale are refused, the ocean lays maps side by side, assets are
   copied in place. Deleting the old `.atlas-campaigns/` afterwards is still his call (also under
   "His own hands").
-- Keep pins, bring them to the v2 standard and make them usable and good-looking (in progress).
+- Keep pins, bring them to the v2 standard and make them usable and good-looking: done (#172).
   This replaces the question about v2 pin `label` and style.
-- Keep the map pictures, or compress them losslessly (in progress).
+- Keep the map pictures, or compress them losslessly: done (#166, lossless WebP).
 - Clean up old branches: yes; pending a permission.
 
 Waiting on the owner:
 
 - arch-2026-11/03 (editor player-lens), parked: choose (1) lens-only: `projectMapForPlayer` takes a
   `FogOverlay` and `isLit`, and the dead branches are dropped; or (2) the lens uses `resolveCampaign`.
-- The cutover choice, A or B: the real `content/` migration waits on it.
+- The cutover choice: the real `content/` migration is the live cutover, because publish only builds
+  v1 and the old editor and Sync write v1. (A) migrate and switch the live site now, with editing
+  frozen until phases 4-6 bring the new editor; or (B) migrate at the phase-6 cutover, with the new
+  editor. Recommended: B.
 - Accept the ADR-0003 addendum "Pin label and style" (proposed, #172).
 
 Decisions:
 
-- Accept ADR-0005 and ADR-0006 once drafted (section 2); they unblock phase 4.
+- Accept ADR-0005 and ADR-0006 (Proposed, #173; their open questions are in the ADRs); they unblock
+  phase 4.
 - ADR-0003 addendum (per-map zoom min and max in v2 output; rotation pivot at the centre), both
   provisional.
 - H-01: the deploy depends on `atlas:publish`'s exit code.
