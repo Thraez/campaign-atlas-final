@@ -271,6 +271,19 @@ describe("resolveSitePath", () => {
     expect(fileOf("/assets/missing.js")).toBe(404);
     expect(fileOf("/atlas/assets/maps/gone.webp")).toBe(404);
     expect(fileOf("/missing.css?v=1")).toBe(404);
+    expect(fileOf("/ATLAS/GONE.PNG")).toBe(404);
+    // Anything under the bundle's assets/ folder is an asset, whatever its name.
+    expect(fileOf("/assets/chunk-v1.2")).toBe(404);
+  });
+  it("gives a route whose last part has a dot the index, like any route (R-41)", () => {
+    expect(fileOf("/atlas/tag/v1.2")).toBe("index.html");
+    expect(fileOf("/atlas/tag/v1.2?x=1")).toBe("index.html");
+    expect(fileOf("/atlas/tag/mr.%20smith")).toBe("index.html");
+    expect(fileOf("/atlas/entity/st.-albans")).toBe("index.html");
+    expect(fileOf("/atlas/tag/v1.2/")).toBe("index.html");
+    expect(fileOf("/foo.xyz")).toBe("index.html");
+    // The trade-off: a route ending in a served file type reads as a missing asset.
+    expect(fileOf("/atlas/tag/foo.json")).toBe(404);
   });
   it.each([
     "/../outside/secret.txt",

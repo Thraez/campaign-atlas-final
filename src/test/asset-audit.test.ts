@@ -275,6 +275,98 @@ describe("auditAssets — broken references", () => {
   });
 });
 
+/**
+ * R-43: a v2 world's layer `src` is relative to its `_atlas/` folder, and a
+ * v2 campaign store ships hash-named copies (`atlas/assets/maps/<hash>.png`)
+ * that only the store's own atlas.json names.
+ */
+describe("auditAssets — v2 worlds and campaign stores (R-43)", () => {
+  const V2_WORLD = [
+    "schemaVersion: 2",
+    "world: { id: w, name: W }",
+    "maps:",
+    "  - id: m1",
+    "    layers:",
+    "      - { id: base, src: images/present.png }",
+    "      - { id: top, src: ./images/sub/also.webp }",
+    "  - id: m2",
+    "    layers:",
+    "      - { id: base, src: images/missing.png }",
+  ].join("\n");
+  let storeDir: string;
+  beforeEach(() => {
+    writeContent("_atlas/atlas.yaml", "schemaVersion: 2\n");
+    writeContent("w/_atlas/world.yaml", V2_WORLD);
+    writeContent("w/_atlas/images/present.png", "png");
+    writeContent("w/_atlas/images/sub/also.webp", "webp");
+    // The store: publicDir/atlas, as the registry passes it.
+    storeDir = path.join(publicDir, "atlas");
+    writeAsset("atlas/assets/maps/0123456789abcdef.png");
+    writeAsset("atlas/assets/maps/0123456789abcdef.fog.png");
+    writeAsset("atlas/assets/maps/fedcba9876543210.png");
+    fs.writeFileSync(
+      path.join(storeDir, "atlas.json"),
+      JSON.stringify({
+        maps: [
+          {
+            layers: [{ src: "atlas/assets/maps/0123456789abcdef.png" }],
+            fog: { mask: "atlas/assets/maps/0123456789abcdef.fog.png" },
+          },
+        ],
+      }),
+    );
+  });
+
+  it("resolves a layer src against the world's _atlas/ folder: only a missing source is broken", () => {
+    const report = auditAssets({ assetsDir, publicDir, contentDir, storeDir });
+    expect(report.brokenRefs).toEqual([
+      { refPath: "w/_atlas/images/missing.png", source: expect.stringContaining("world.yaml") },
+    ]);
+  });
+
+  it("counts a store asset its atlas.json names as referenced, and only a stray as orphan", () => {
+    const report = auditAssets({ assetsDir, publicDir, contentDir, storeDir });
+    expect(report.orphans.map((o) => o.refPath)).toEqual([
+      "atlas/assets/maps/fedcba9876543210.png",
+    ]);
+  });
+
+  it("refuses a layer src that leaves the world's _atlas/ folder (broken, never read)", () => {
+    writeContent("w/secret.png", "x");
+    writeContent(
+      "w/_atlas/world.yaml",
+      "schemaVersion: 2\nmaps:\n  - id: m\n    layers:\n      - { id: b, src: ../secret.png }\n",
+    );
+    const report = auditAssets({ assetsDir, publicDir, contentDir, storeDir });
+    expect(report.brokenRefs.map((b) => b.refPath)).toEqual(["../secret.png"]);
+  });
+
+  it("refuses an absolute layer src, as the build does", () => {
+    writeContent(
+      "w/_atlas/world.yaml",
+      "schemaVersion: 2\nmaps:\n  - id: m\n    layers:\n      - { id: b, src: /images/present.png }\n",
+    );
+    const report = auditAssets({ assetsDir, publicDir, contentDir, storeDir });
+    expect(report.brokenRefs.map((b) => b.refPath)).toEqual(["images/present.png"]);
+  });
+
+  it("without storeDir (a v1 store) a hash-named map no content names is an orphan", () => {
+    const report = auditAssets({ assetsDir, publicDir, contentDir });
+    expect(report.orphans.map((o) => o.refPath)).toContain(
+      "atlas/assets/maps/0123456789abcdef.png",
+    );
+  });
+
+  it("leaves a v1 world.yaml (no schemaVersion) compared against the store as before", () => {
+    writeContent(
+      "w/_atlas/world.yaml",
+      "maps:\n  - id: m\n    layers:\n      - { id: b, src: images/present.png }\n",
+    );
+    const report = auditAssets({ assetsDir, publicDir, contentDir });
+    expect(report.brokenRefs.map((b) => b.refPath)).toEqual(["images/present.png"]);
+  });
+});
+
 describe("extractor helpers", () => {
   it("normalizeRefPath strips leading slash + skips external URLs", () => {
     expect(normalizeRefPath("/atlas/assets/x.png")).toBe("atlas/assets/x.png");

@@ -17,8 +17,8 @@
  *     or bad encoding is refused (400), and a file whose real path (links
  *     resolved) is outside the dir is refused (403);
  *   - no directory listing: a directory, like any unknown path, gets the
- *     site's `index.html` (the SPA fallback), except a missing name with an
- *     extension, which is a 404 so a missing asset shows;
+ *     site's `index.html` (the SPA fallback), except a missing asset (under
+ *     `assets/`, or a served file type), which is a 404 so it shows;
  *   - before serving, it refuses a missing or stale build (`planServe`) and
  *     any site holding the picker's marker or another campaign's name
  *     (`siteLeaks`).
@@ -270,6 +270,17 @@ export type Resolved =
 const inside = (dir: string, p: string) => p === dir || p.startsWith(dir + path.sep);
 
 /**
+ * A missing path that names an asset, not a route (R-41): anything under the
+ * bundle's `assets/` folder, or a name ending in a file type the site serves.
+ * A dotted route such as `/atlas/tag/v1.2` is neither, so it gets the index.
+ * (The hosted site has no such split: GitHub Pages answers every missing path
+ * with `404.html`, a copy of `index.html`, at status 404.)
+ */
+const looksLikeAsset = (segments: string[]): boolean =>
+  segments[0] === "assets" ||
+  Object.hasOwn(CONTENT_TYPES, path.extname(segments[segments.length - 1]).toLowerCase());
+
+/**
  * The file a request path names under `siteRoot` (a real path), or why not.
  * A path that names no regular file there (missing, a directory) resolves to
  * the site's `index.html`; one that tries to leave the dir is refused.
@@ -313,9 +324,8 @@ export function resolveSitePath(siteRoot: string, rawUrl: string): Resolved {
   try {
     real = fs.realpathSync(candidate);
   } catch {
-    // Missing: a name with an extension is a file the site lacks (404, so a
-    // missing asset shows); anything else is an SPA route.
-    if (path.extname(segments[segments.length - 1]) !== "") {
+    // Missing: an asset the site lacks (404, so it shows) or an SPA route.
+    if (looksLikeAsset(segments)) {
       return { kind: "refused", status: 404, why: "no such file" };
     }
     return fallback();
