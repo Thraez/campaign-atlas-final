@@ -43,7 +43,7 @@ function buildIcon(style: Pick<PinPreset, "color" | "shape">, state: PinIconStat
     className: cls,
     html,
     iconSize: [44, 44],
-    iconAnchor: [22, 36],
+    iconAnchor: [22, 22],
   });
 }
 
