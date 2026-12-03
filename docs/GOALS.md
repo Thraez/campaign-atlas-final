@@ -5,7 +5,7 @@ Agreed with Isak on 2026-11-07 (rebuild planning; ADR-0002). It replaces the goa
 [`GLOSSARY.md`](../GLOSSARY.md); new words (ocean, map tree, frame, campaign, story panel,
 monument) go there when the tickets that build them land. Open work lives as tickets in
 `docs/tracker/`; this file says what "working" means. The detailed plan is
-`docs/rebuild-2026-11/plan.md` (on branch `rebuild-plan-2026-11` until it merges).
+`docs/rebuild-2026-11/plan.md` (merged to main 2026-12-03).
 
 ## What the atlas is for
 

@@ -1,6 +1,6 @@
 # R-38 Phone top bar: breadcrumb and search on one bar
 
-Status: ready-for-agent
+Status: done (built as P-03, #153)
 Blocked by: -
 Size: S
 Branch: `rebuild-r38-phone-top-bar`

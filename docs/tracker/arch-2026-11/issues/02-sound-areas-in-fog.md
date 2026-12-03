@@ -1,6 +1,6 @@
 # Sound-only areas inside fog ship to players
 
-Status: ready-for-agent
+Status: done (built in R-11b)
 Blocked by: the Morning queue (`build-atlas.ts` is in #100)
 Area: player safety, build, fog scan
 Payoff: med-high · Size: S-M
