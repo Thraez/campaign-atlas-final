@@ -236,7 +236,12 @@ export function useMdImportFlow(args: UseMdImportFlowArgs) {
       }
       setOpen(false);
       setRows([]);
-      await onImported();
+      // R-51: the notes are saved; a failed reload is no "Import failed".
+      try {
+        await onImported();
+      } catch (reloadErr) {
+        toast.error(`Reload failed: ${plainErrorMessage(reloadErr)}`);
+      }
     } catch (err) {
       if (err instanceof ConflictError) {
         // ConflictError on the import path means the on-disk state diverged
