@@ -59,8 +59,8 @@ superseded by the rebuild.
 - Derive `PIN_PRESET_IDS` from `PIN_PRESETS`, or add a test that they match.
 - Tighten the `PIN_COLOR` regex.
 - The migration's refusal message should give a hint.
-- Escape doesn't close the side note.
-- The URL keeps `entity=` after the sheet closes.
+- Escape doesn't close the side note: not reproduced in R-48 (the aside and the sheet both close
+  on Escape in tests); needs where it was seen (page, width, what had focus).
 - An unpaired `%%`, `{{secret:}}` or `:::dm` in a pin label passes the strict build (only caught at
   publish).
 - Editor UI tests flake under load (`world-yaml-conflict-recovers.test.tsx`, discard-all-world-settings);
