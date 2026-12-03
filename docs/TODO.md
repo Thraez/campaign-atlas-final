@@ -2,7 +2,7 @@
 
 One list of everything open, kept by the World Atlas orchestrator (started 2026-12-02). This file
 owns the order of work and the open items; tickets stay in `docs/tracker/`, and `State.md` keeps
-what merged and the look-checks. Gathered 2026-12-02 from origin/main 6a583296 (#164),
+what merged and the provisional calls. Gathered 2026-12-02 from origin/main 6a583296 (#164),
 `State.md`, every tracker issue, the polish notes and the orchestrator notes. Update it in the
 same PR as the work it lists.
 

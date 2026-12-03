@@ -7,7 +7,7 @@ Updated 2026-12-03 on the Mac. Phases 0-3 and polish rounds 1 and 2 are merged (
 The atlas is being rebuilt (option B, approved 2026-11-07, ADR-0002): new editor and map model
 (schema v2) in this repo behind `__INCLUDE_EDITOR__`; pipeline, scans, Sync and tests stay. Full plan,
 goals and progress: `docs/rebuild-2026-11/plan.md` (on main since 2026-12-03). Every
-ticket merges on `npm run gate` plus an Opus review; a push or merge needs Isak's yes in the chat.
+ticket merges on `npm run gate` plus an Opus review; push and merge follow Isak's standing yes (2026-11-10, `AGENTS.md`).
 
 ### Phases (about 80-95 sessions, 7-9 months at light pace)
 
@@ -40,7 +40,6 @@ Phase T starts only on a measured problem on a real map.
 | The 12 older PRs, in merge order | #109, #110, #99, #100, #106, #102, #103, #107, #104, #105, #108, #101 |
 | Phase 1 so far | #116 R-02 a missing world.yaml visibility is dm, #117 R-03 scans fail on a missing artifact, #118 R-04 adopt the rebuild goals (ADR-0002), #119 docs follow-up, #120 R-06 player build no longer names DM-only regions and routes in warnings, #121 R-05 this queue |
 | Phase 2 so far | #122 phase 2 tickets and ADRs, #123 R-10 schema v2 types (ADR-0003, ADR-0004 accepted), #124 R-12 v2 loader and v1 adapter, R-11a per-campaign resolver (this PR) |
-
 | Phase 3 | #143 R-30 map tree and ocean geometry, #144 R-34 campaign sites served locally, #145 R-31 shared canvas, #146 R-32 zoom handoff, #147 R-33 viewer on the canvas, #148 R-35 campaign links, #149 R-36 phase 3 check and its follow-up tickets |
 | Polish round 1 | #150 P-02 ocean fit margin (R-37), #151 P-01 phone notices (R-39), #152 P-04 handoff always fires (R-40), #153 P-03 phone top bar (R-38), #154 P-05 soft handoff, #155 P-08 loading screen and fonts, #156 P-06 zoom and crumb feel, #157 P-07 frames and pictures, #158 round 1 closing notes |
 | Polish round 2 | #159 Q-03 phone corner controls, #160 Q-01 one ocean view, #161 Q-04 small finish, #162 Q-02 handoff lands on the map, #163 Q-05 toggles answer, #164 round 2 closing docs |
@@ -226,7 +225,7 @@ State.md part is the same stale notes. Drop it once Isak decides the settings ch
   wiring around tested pure modules; extraction beats a rewrite. It built eight tickets (all merged); what's left is in `docs/TODO.md`.
 
 - Main has R-11c (PR #129) and the R-07b/R-11e ticket docs with ADR-0004 rule 9 (PR #131). R-07b is
-  done on its branch `rebuild-r07b-fog-conceals`, not merged yet.
+  merged (#132).
 
 ## Pipeline notes (phase 2, kept for reference)
 
