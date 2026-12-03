@@ -1279,7 +1279,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
         mapId,
         x: p.x,
         y: p.y,
-        label: cleanLabel ?? entity.title,
+        label: cleanLabel || entity.title,
         visibility: entity.visibility,
         pin: (p as { pin?: import("../src/atlas/content/schema").PinPlacementStyle }).pin,
         secretId: secId,

@@ -101,18 +101,26 @@
 }
 .atlas-viewer-pin > svg {
   pointer-events: none;
-  transform-origin: 50% 50%;
+  transform-origin: 50% 100%;
   transition: transform 120ms ease-out;
 }
-/* Hover and keyboard focus: the glyph grows and a soft disc shows the hit area. */
-.leaflet-marker-icon.atlas-viewer-pin:hover,
+/* Hover and keyboard focus: the glyph grows and a soft disc shows the hit area.
+   Hover only where a pointer can hover: on touch it sticks after a tap. */
 .leaflet-marker-icon.atlas-viewer-pin:focus-visible {
   background-color: hsl(var(--card) / 0.45);
   opacity: 1;
 }
-.atlas-viewer-pin:hover > svg,
 .atlas-viewer-pin:focus-visible > svg {
   transform: scale(1.25);
+}
+@media (hover: hover) {
+  .leaflet-marker-icon.atlas-viewer-pin:hover {
+    background-color: hsl(var(--card) / 0.45);
+    opacity: 1;
+  }
+  .atlas-viewer-pin:hover > svg {
+    transform: scale(1.25);
+  }
 }
 /* Press (mouse down, or a finger on a phone): the glyph dips. */
 .leaflet-marker-icon.atlas-viewer-pin:active {
@@ -169,7 +177,7 @@
   white-space: nowrap;
 }
 .leaflet-tooltip-top.atlas-pin-label::before {
-  border-top-color: hsl(var(--border));
+  border-top-color: hsl(var(--card) / 0.94);
 }
 .leaflet-tooltip.atlas-pin-label--rumor {
   font-style: italic;

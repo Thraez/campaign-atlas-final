@@ -41,6 +41,7 @@ import type {
   WaterConfig,
   WorldCalendar,
 } from "./schema";
+import type { PinPresetId } from "../pins/presets";
 
 export type CampaignId = string;
 export type MapId = string;
@@ -304,6 +305,32 @@ const PIN_LABEL_MODES: readonly NonNullable<PinPlacementStyle["labelMode"]>[] = 
   "never",
   "hover",
 ];
+/** Pin preset ids (src/atlas/pins/presets.ts `PinPresetId`). */
+const PIN_PRESET_IDS = [
+  "settlement",
+  "capital",
+  "village",
+  "region",
+  "ruin",
+  "dungeon",
+  "cave",
+  "npc",
+  "faction",
+  "temple",
+  "shop",
+  "port",
+  "hazard",
+  "mystery",
+  "resonance_site",
+  "player_base",
+  "event",
+  "item",
+  "custom",
+] as const satisfies readonly PinPresetId[];
+/** A pin colour: hex, or an rgb()/hsl() call. Free text here would ship to players unscanned. */
+const PIN_COLOR = /^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9.,%\s/]+\))$/;
+/** A pin icon: a lucide icon name. */
+const PIN_ICON = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const GRID_KINDS: readonly GridKind[] = ["square", "hex"];
 /** Keys that would reach an object's prototype; never valid as a user-chosen id. */
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
@@ -787,18 +814,28 @@ function readPinStyle(r: Reader, o: Obj, p: string): PinPlacementStyle | undefin
   const before = r.errors.length;
   const priority = r.num(s, "priority", sp, false, "nonNegative");
   if (priority !== undefined && priority > 10) r.fail(join(sp, "priority"), `must be 0..10, got ${priority}`);
-  return r.okSince(
+  const color = r.text(s, "color", sp, false);
+  if (color !== undefined && !PIN_COLOR.test(color)) {
+    r.fail(join(sp, "color"), `must be a hex, rgb() or hsl() colour, got ${JSON.stringify(color)}`);
+  }
+  const icon = r.text(s, "icon", sp, false);
+  if (icon !== undefined && !PIN_ICON.test(icon)) {
+    r.fail(join(sp, "icon"), `must be an icon name (lowercase, dashes), got ${JSON.stringify(icon)}`);
+  }
+  const style = r.okSince(
     before,
     compact<PinPlacementStyle>({
-      preset: r.text(s, "preset", sp, false),
-      color: r.text(s, "color", sp, false),
-      icon: r.text(s, "icon", sp, false),
+      preset: r.oneOf(s, "preset", sp, false, PIN_PRESET_IDS),
+      color,
+      icon,
       shape: r.oneOf(s, "shape", sp, false, PIN_SHAPES),
       labelMode: r.oneOf(s, "labelMode", sp, false, PIN_LABEL_MODES),
       labelMinZoom: r.num(s, "labelMinZoom", sp, false),
       priority,
     }),
   );
+  // `pin: {}` says nothing; keep it out so it doesn't ship or round-trip as {}.
+  return style && Object.keys(style).length > 0 ? style : undefined;
 }
 
 function readBed(r: Reader, o: Obj, p: string): SoundBed | undefined {

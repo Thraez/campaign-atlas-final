@@ -200,7 +200,7 @@ const PinMarker = memo(function PinMarker({
       // a mouse click opens it; Enter and Space should too.
       keydown: (e) => {
         const ev = (e as L.LeafletKeyboardEvent).originalEvent;
-        if (ev.key !== "Enter" && ev.key !== " ") return;
+        if (ev.repeat || (ev.key !== "Enter" && ev.key !== " ")) return;
         ev.preventDefault();
         onOpenEntity(entityId, false);
       },
@@ -226,7 +226,7 @@ const PinMarker = memo(function PinMarker({
           key={labelMode}
           permanent={labelMode === "always"}
           direction="top"
-          offset={[0, -14]}
+          offset={[0, -24]}
           opacity={dim ? 0.7 : 0.95}
           className={`atlas-pin-label atlas-pin-label--${ent.visibility}`}
         >

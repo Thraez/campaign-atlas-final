@@ -130,8 +130,8 @@ describe("PlacementMarkers: keyboard opens a pin", () => {
         openId={null}
       />,
     );
-    const press = (key: string) => {
-      const originalEvent = new KeyboardEvent("keydown", { key, cancelable: true });
+    const press = (key: string, repeat = false) => {
+      const originalEvent = new KeyboardEvent("keydown", { key, repeat, cancelable: true });
       handlers.last.keydown?.({ originalEvent });
       return originalEvent;
     };
@@ -143,6 +143,12 @@ describe("PlacementMarkers: keyboard opens a pin", () => {
     const ev = press(key);
     expect(onOpenEntity).toHaveBeenCalledWith("loc-1", false);
     expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("ignores a held key's auto-repeat", () => {
+    const { onOpenEntity, press } = setup();
+    press("Enter", true);
+    expect(onOpenEntity).not.toHaveBeenCalled();
   });
 
   it("ignores other keys", () => {

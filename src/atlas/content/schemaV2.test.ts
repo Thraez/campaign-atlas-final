@@ -268,6 +268,32 @@ describe("validateWorldFileV2", () => {
     ]);
   });
 
+  it("rejects free text in a pin style's preset, colour or icon (it would ship unscanned)", () => {
+    const sample = worldSample();
+    firstOf(sample, "pins").pin = { preset: "%%cult safehouse%%", color: "secret red", icon: "ZZ SECRET" };
+    expect(paths(validateWorldFileV2(sample)).sort()).toEqual([
+      "maps[1].pins[0].pin.color",
+      "maps[1].pins[0].pin.icon",
+      "maps[1].pins[0].pin.preset",
+    ]);
+  });
+
+  it("accepts a preset id, a hex/rgb/hsl colour and an icon name", () => {
+    for (const color of ["#c33", "#a1b2c3d4", "rgb(10, 20, 30)", "hsla(40 80% 50% / 0.5)"]) {
+      const sample = worldSample();
+      firstOf(sample, "pins").pin = { preset: "resonance_site", color, icon: "map-pin" };
+      expect(validateWorldFileV2(sample).ok).toBe(true);
+    }
+  });
+
+  it("drops an empty pin style", () => {
+    const sample = worldSample();
+    firstOf(sample, "pins").pin = {};
+    const result = validateWorldFileV2(sample);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.maps[1].pins?.[0]).not.toHaveProperty("pin");
+  });
+
   it("rejects a non-string pin label", () => {
     const sample = worldSample();
     firstOf(sample, "pins").label = 7;
