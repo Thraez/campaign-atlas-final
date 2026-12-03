@@ -190,4 +190,28 @@ describe("useMdImportFlow says what failed (R-49)", () => {
     expect(toast.error).toHaveBeenCalledWith("Reload failed: canon reload failed");
     expect(result.current.isImporting).toBe(false);
   });
+
+  it("a reload that fails after a clean import is no 'Import failed' (R-51)", async () => {
+    const p = createMemoryVaultPort();
+    const onImported = vi.fn(async () => {
+      throw new Error("canon reload failed\nstack line");
+    });
+    const { result } = setup(p, onImported);
+    act(() => {
+      result.current.openWithInputs([{ filename: "Ilse.md", raw: NOTE }]);
+    });
+    await act(async () => {
+      await expect(result.current.commit()).resolves.toBeUndefined();
+    });
+
+    expect(p.atlas.has("content/w/npcs/ilse.md")).toBe(true);
+    expect(toastTexts().some((t) => t.includes("Import failed"))).toBe(false);
+    expect(toast.success).toHaveBeenCalledWith(
+      "Imported 1 note and rebuilt the atlas",
+      expect.anything(),
+    );
+    expect(toast.error).toHaveBeenCalledWith("Reload failed: canon reload failed");
+    expect(result.current.open).toBe(false);
+    expect(result.current.isImporting).toBe(false);
+  });
 });
