@@ -1,6 +1,6 @@
 # R-39 The audio toast no longer covers the minimap and Wander
 
-Status: ready-for-agent
+Status: done (built as P-01, #151)
 Blocked by: -
 Size: S
 Branch: `rebuild-r39-audio-toast`

@@ -13,7 +13,7 @@ State.md still described the Morning queue (phase 0 and the old PRs, all merged)
   - phase 1 closing: R-05 and R-06 (player `buildReport.warnings` leak, high; merged #120);
   - phase 2 tickets R-10 to R-20 with their blockers, the next ones to start, and phase H's trigger (before the first real Sync, `tidemarrow/01`).
 - The stash and archive-tag note is kept under "Kept notes". "Open work" now points at the queue.
-- The full plan stays on branch `rebuild-plan-2026-11` (`docs/rebuild-2026-11/`); State.md names it.
+- The full plan is `docs/rebuild-2026-11/plan.md` (brought onto main 2026-12-03); State.md names it.
 
 ## Acceptance criteria
 
