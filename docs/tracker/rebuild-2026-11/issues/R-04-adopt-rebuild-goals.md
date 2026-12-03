@@ -1,6 +1,6 @@
 # R-04 Adopt the rebuild goals
 
-Status: ready-for-human
+Status: done (#118)
 Blocked by: none
 
 Isak approved option B on 2026-11-07: rebuild the editor and the map model (schema v2) in this repo behind `__INCLUDE_EDITOR__`, keeping the pipeline, scans, Sync and tests. This ticket makes the docs say so. Docs only; no code.

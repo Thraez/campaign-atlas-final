@@ -1,6 +1,6 @@
 # Delete the dead EntityReadingView
 
-Status: in-review
+Status: done (#108)
 Area: entity pane, player preview
 Payoff: low-med · Size: S
 

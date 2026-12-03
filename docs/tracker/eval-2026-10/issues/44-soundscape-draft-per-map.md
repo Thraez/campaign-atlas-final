@@ -1,6 +1,6 @@
 # The soundscape draft belongs to one map: sound edits never land on another map
 
-Status: in-review
+Status: done (#107)
 Area: editor (soundscape, undo)
 
 Found in the review of eval-30 (2026-11-07). Not a regression: it is the same on `main`.

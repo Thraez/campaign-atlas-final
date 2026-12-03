@@ -1,6 +1,6 @@
 # Scans fail on a missing artifact
 
-Status: ready-for-human
+Status: done (#117)
 Widens: arch-09 (`check-player-files` passed a `dist/atlas/` with no `atlas.json`)
 
 In publish mode a missing listed dir fails every scan. Before this, most scans skipped a missing
