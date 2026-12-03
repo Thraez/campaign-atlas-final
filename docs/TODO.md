@@ -8,14 +8,14 @@ same PR as the work it lists.
 
 ## 1. In flight
 
-Polish round 2 is closed (Q-05 #163, closing docs #164, 2026-12-02). Running now, in other
-sessions (Isak's decisions of 2026-12-03, section 4):
+Polish round 2 is closed (Q-05 #163, closing docs #164, 2026-12-02). Done 2026-12-03: maps as
+lossless WebP (#166), pins on the v2 standard (#172), safety tickets R-41..R-43 and arch-05/06
+(section 2), ADR-0005/0006 drafted as Proposed (#173). Still open:
 
-- The real `content/` migration to v2 (`atlas:migrate-v2`), pins brought to the v2 standard and made
-  usable and good-looking, and the map pictures kept or compressed losslessly: session
-  `atlas-migrate-pins` (local_1958fa98-ae82-44dd-a62c-f3ba084d200f). Don't touch its code.
-- Safety tickets R-41..R-43 and arch-2026-11/03, /05, /06: session `atlas-safety-tickets`
-  (local_76ef7a08-2967-4c59-bfaf-b156dc2a694f).
+- The real `content/` migration to v2 (`atlas:migrate-v2`): waits on Isak's cutover choice, A or B
+  (section 4).
+- Small fixes from section 3, built by the orchestrator's agents: WebP metadata strip; fog shapes
+  that go flat and `sessionHasWork`'s world-settings override.
 - Branch cleanup (about 150 local branches from merged PRs): yes from Isak; waits on a permission
   (deleting needs his yes; each tip gets an `archive/` tag first, AGENTS.md "Git and deploy").
 
@@ -23,15 +23,15 @@ sessions (Isak's decisions of 2026-12-03, section 4):
 
 Safety and pipeline work: Opus builds and reviews (AGENTS.md, "Models").
 
-| ID              | What                                                                                                                                                                                                                                                                                                                                                                 | Size    |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| R-41            | DONE (#168): dotted routes get the index on `atlas:serve:next` | S       |
-| R-42            | DONE (#171): publish writes a scans-passed stamp that `atlas:serve:next` requires | S       |
-| R-43            | DONE (#169): `audit-assets` resolves v2 `world.yaml` layer paths | S       |
-| arch-2026-11/06 | DONE (#170): `prunePlayerAudioPlugin` deleted | S       |
-| arch-2026-11/05 | DONE (#174): ids-only `revealed.json`; `.last-published.json` never ships | M       |
+| ID              | What                                                                                                                                 | Size    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| R-41            | DONE (#168): dotted routes get the index on `atlas:serve:next`                                                                       | S       |
+| R-42            | DONE (#171): publish writes a scans-passed stamp that `atlas:serve:next` requires                                                    | S       |
+| R-43            | DONE (#169): `audit-assets` resolves v2 `world.yaml` layer paths                                                                     | S       |
+| arch-2026-11/06 | DONE (#170): `prunePlayerAudioPlugin` deleted                                                                                        | S       |
+| arch-2026-11/05 | DONE (#174): ids-only `revealed.json`; `.last-published.json` never ships                                                            | M       |
 | arch-2026-11/03 | PARKED: the plan is obsolete, because the fog rule lives in `resolveCampaign` (ADR-0004). Two options await the owner, see section 4 | M       |
-| ADR drafts      | Draft ADR-0005 (editor router, command store) and ADR-0006 (E0-E5 design) from the rebuild plan's phase 4, for Isak to accept                                                                                                                                                                                                                                        | M, docs |
+| ADR drafts      | Draft ADR-0005 (editor router, command store) and ADR-0006 (E0-E5 design) from the rebuild plan's phase 4, for Isak to accept        | M, docs |
 
 Done 2026-12-03: R-41 (#168), R-42 (#171), R-43 (#169), arch-06 (#170), arch-05 (#174). Maps are now
 WebP (#166, lossless, 18.9 -> 13.4 MB). Pin `label` and style are resolved by the proposed ADR-0003
