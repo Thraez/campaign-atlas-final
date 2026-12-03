@@ -93,6 +93,35 @@ describe("Map Import Wizard zip strips map metadata", () => {
     expect(b.equals(a)).toBe(true);
   });
 
+  // R-44: a WebP map kept its bytes, EXIF and XMP chunks included.
+  it("drops a WebP map's EXIF and XMP, keeps its ICC profile and its pixels", async () => {
+    const target = "public/atlas/assets/maps/region.webp";
+    const input = await noisyRaw(8, 8)
+      .webp({ lossless: true })
+      .withIccProfile("p3")
+      .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "59/1 19/1 0/1" } })
+      .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><secret-xmp/></x:xmpmeta>')
+      .toBuffer();
+    expect((await sharp(input).metadata()).exif).toBeTruthy();
+
+    const r = await buildMapImportZip(
+      files,
+      [{ targetPath: target, dataUrl: dataUrl("image/webp", input) }],
+      clean,
+    );
+    if (!r.ok) throw new Error(r.detail);
+    const out = await entry(r.zip, target);
+    const meta = await sharp(out).metadata();
+    expect(meta.format).toBe("webp");
+    expect(meta.exif).toBeUndefined();
+    expect(meta.xmp).toBeUndefined();
+    expect(meta.icc).toBeTruthy();
+    expect(out.readUInt32LE(4)).toBe(out.length - 8);
+    expect(out.toString("latin1")).not.toMatch(/GPS|secret/);
+    const [a, b] = await Promise.all([sharp(input).raw().toBuffer(), sharp(out).raw().toBuffer()]);
+    expect(b.equals(a)).toBe(true);
+  });
+
   it("refuses a JPG whose EXIF orientation would be lost, and builds no zip", async () => {
     const rotated = await sharp({
       create: { width: 4, height: 2, channels: 3, background: "#123456" },

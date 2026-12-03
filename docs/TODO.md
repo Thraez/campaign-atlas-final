@@ -16,6 +16,8 @@ sessions (Isak's decisions of 2026-12-03, section 4):
   `atlas-migrate-pins` (local_1958fa98-ae82-44dd-a62c-f3ba084d200f). Don't touch its code.
 - Safety tickets R-41..R-43 and arch-2026-11/03, /05, /06: session `atlas-safety-tickets`
   (local_76ef7a08-2967-4c59-bfaf-b156dc2a694f).
+- R-44: a WebP map's EXIF and XMP are stripped on the editor upload and in the wizard zip
+  (`docs/tracker/rebuild-2026-11/issues/R-44-webp-map-metadata.md`, was in section 3); PR open.
 - Branch cleanup (about 150 local branches from merged PRs): yes from Isak; waits on a permission
   (deleting needs his yes; each tip gets an `archive/` tag first, AGENTS.md "Git and deploy").
 
@@ -46,7 +48,6 @@ superseded by the rebuild.
   before saving the sync map (`SyncMapNotSavedError` without a DM build); sync-map lock edge cases;
   `useMdImportFlow.ts:260` ends in a generic "Import failed" toast.
 - Fog editor: refuse fog shapes that go flat after integer rounding.
-- WebP map EXIF/XMP survive the editor upload and the wizard zip.
 - `sessionHasWork` counts a world-settings override for any world id.
 - Pin anchors differ by about 8 px between editor and player.
 - Campaigns on one origin share localStorage, the character key included (from R-35).
