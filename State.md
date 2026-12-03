@@ -1,12 +1,12 @@
 # State
 
-Updated 2026-11-11 on the Mac. Phase 3 complete (R-36 check in review), pending Isak's look.
+Updated 2026-12-03 on the Mac. Phases 0-3 and polish rounds 1 and 2 are merged (PRs up to #165). Open work and what waits on Isak: `docs/TODO.md`.
 
 ## Rebuild queue
 
 The atlas is being rebuilt (option B, approved 2026-11-07, ADR-0002): new editor and map model
 (schema v2) in this repo behind `__INCLUDE_EDITOR__`; pipeline, scans, Sync and tests stay. Full plan,
-goals and progress: `docs/rebuild-2026-11/` on branch `rebuild-plan-2026-11` (not on main). Every
+goals and progress: `docs/rebuild-2026-11/plan.md` (on main since 2026-12-03). Every
 ticket merges on `npm run gate` plus an Opus review; a push or merge needs Isak's yes in the chat.
 
 ### Phases (about 80-95 sessions, 7-9 months at light pace)
@@ -16,7 +16,7 @@ ticket merges on `npm run gate` plus an Opus review; a push or merge needs Isak'
 | 0 Guard and quick wins | R-01 Sync guard, scans on real artifacts, Q-01..Q-04 | Links that work, a fitted map, the menu above the map, a region card. **Safe stop** | done |
 | 1 Spine and PRs | The other PRs, R-02..R-06, ADR-0001 addendum, ADR-0002 | A publish log with every scan reading `dist`; `docs/GOALS.md` agreed | done |
 | 2 Schema v2 and campaigns in the pipeline | R-10..R-20, ADR-0003, ADR-0004 | `npm run atlas:tree` on the v2 test world, per campaign; today's site unchanged | done (R-10, R-11a, R-11b, R-11c, R-11d, R-12, R-15, R-16, R-07b, R-13, R-11e, R-14, R-17, R-07, R-17b, R-18, R-19, R-20 done) |
-| 3 Shared canvas | Ocean/frame/map-tree component; viewer on it; campaign links | Ocean > continent > city > back on the local test world. **Safe stop** | complete (R-30..R-35 done, R-36 in review), pending Isak's look |
+| 3 Shared canvas | Ocean/frame/map-tree component; viewer on it; campaign links | Ocean > continent > city > back on the local test world. **Safe stop** | done (R-30..R-36 merged), pending Isak's look |
 | 4 Editor core | Router, command store, E0-E5, Place pin, E9, Draw route with distance/time; v2 test world only; ADR-0005, ADR-0006 | Add a map inside a map, pin it, draw a route, reload | - |
 | 5 Story | Region card and story panel, monument strip, people and Inside lists, route labels, deep links, Browse, Timeline, Credits, Landing on v2 | Read a region, a person, a monument; follow three links | - |
 | 6 Editor jobs, parity, cutover | E13, E6, E7, E8, E10 Sync, E11, E12, parity items; cutover last | Every job on the parity list in the new editor. **Safe stop** | - |
@@ -40,6 +40,11 @@ Phase T starts only on a measured problem on a real map.
 | The 12 older PRs, in merge order | #109, #110, #99, #100, #106, #102, #103, #107, #104, #105, #108, #101 |
 | Phase 1 so far | #116 R-02 a missing world.yaml visibility is dm, #117 R-03 scans fail on a missing artifact, #118 R-04 adopt the rebuild goals (ADR-0002), #119 docs follow-up, #120 R-06 player build no longer names DM-only regions and routes in warnings, #121 R-05 this queue |
 | Phase 2 so far | #122 phase 2 tickets and ADRs, #123 R-10 schema v2 types (ADR-0003, ADR-0004 accepted), #124 R-12 v2 loader and v1 adapter, R-11a per-campaign resolver (this PR) |
+
+| Phase 3 | #143 R-30 map tree and ocean geometry, #144 R-34 campaign sites served locally, #145 R-31 shared canvas, #146 R-32 zoom handoff, #147 R-33 viewer on the canvas, #148 R-35 campaign links, #149 R-36 phase 3 check and its follow-up tickets |
+| Polish round 1 | #150 P-02 ocean fit margin (R-37), #151 P-01 phone notices (R-39), #152 P-04 handoff always fires (R-40), #153 P-03 phone top bar (R-38), #154 P-05 soft handoff, #155 P-08 loading screen and fonts, #156 P-06 zoom and crumb feel, #157 P-07 frames and pictures, #158 round 1 closing notes |
+| Polish round 2 | #159 Q-03 phone corner controls, #160 Q-01 one ocean view, #161 Q-04 small finish, #162 Q-02 handoff lands on the map, #163 Q-05 toggles answer, #164 round 2 closing docs |
+| Docs | #165 `docs/TODO.md`, one list of everything open |
 
 The plan offered closing the four moot PRs (#99, #103, #105, #107) to save gate runs; Isak chose to
 merge all twelve, and they are in. They are superseded when the old editor retires (phase 7).
@@ -92,9 +97,9 @@ orchestrating session (local_a8dba6ed-82b1-48f6-800e-b9733658539e) opens and mer
 | R-33 | The player viewer on the canvas, breadcrumb; v1 site looks as today | R-32, R-34 | Sonnet | done (#147) |
 | R-34 | Serve the test world's campaign sites locally, with a picker | R-30 | Opus | done |
 | R-35 | Campaign links: `c=` and "Not found in this campaign" | R-33, R-34 | Sonnet | done (#148) |
-| R-36 | Phase 3 check: Ocean > continent > city > back (playtester) | R-35 | Sonnet | in review |
+| R-36 | Phase 3 check: Ocean > continent > city > back (playtester) | R-35 | Sonnet | done (#149) |
 
-Phase 3 is complete, pending Isak's look. Phase 4 waits for Isak to accept ADR-0005 and ADR-0006.
+Phase 3 is done (merged), pending Isak's look. Phase 4 waits for Isak to accept ADR-0005 and ADR-0006.
 R-36's playtest (`docs/tracker/rebuild-2026-11/issues/R-36-phase3-check.md`, "Check") passed every
 step on both campaigns; it fixed the ocean's missing zoom-out limit and wrote seven follow-up tickets
 (R-37..R-43: ocean fit margin, phone top bar, audio toast, fling `moveend`, dotted tag 404,
@@ -213,120 +218,39 @@ State.md part is the same stale notes. Drop it once Isak decides the settings ch
   (`docs/GOALS.md`), ADR-0001 (a note with no visibility is DM-only), tickets in `docs/tracker/`.
 - The atlas becomes the players' atlas for the world, Tidemarrow first, filled from the vault by
   Sync from Obsidian. Today it still shows the old Astrath sample (three events).
-- Live site: https://thraez.github.io/campaign-atlas-final/. Every PR up to #119 is merged and
-  published. The player build ships only allowed files (eval 40).
+- Live site: https://thraez.github.io/campaign-atlas-final/. Every PR up to #165 is merged;
+  the site publishes from `main`. The player build ships only allowed files (eval 40).
 - Merges run on the full local gate plus an Opus review, without GitHub CI (`docs/agents/workflow.md`).
   The PR check runs only by hand (#90).
 - 2026-11-07 improvement loop (retro, architecture review, simplify): no rewrite. The editor page is
-  wiring around tested pure modules; extraction beats a rewrite. It built eight tickets (all merged); what's left is under "Open work".
+  wiring around tested pure modules; extraction beats a rewrite. It built eight tickets (all merged); what's left is in `docs/TODO.md`.
 
 - Main has R-11c (PR #129) and the R-07b/R-11e ticket docs with ADR-0004 rule 9 (PR #131). R-07b is
   done on its branch `rebuild-r07b-fog-conceals`, not merged yet.
 
-## Open work
+## Pipeline notes (phase 2, kept for reference)
 
 R-17b (done): `npm run atlas:check-isolation` scans v2 per-campaign outputs (exit 23 structural,
-24 text, 25 assets, 20 missing) and recomputes must-not-ship from the content. It runs on real
-content once R-19 wires publish to v2. R-18 (done): fog is baked into each campaign's store; `redactLayer` now zeroes colour under fog
-(before, hidden pixels kept their RGB under alpha 0; no live fog was affected); `check-fog-safety` exit 27
-fails colour under fog. R-19 (done): `atlas:publish` builds and scans every campaign's site in
-`dist-campaigns/<id>` (isolation, fog, site identity per campaign); a failure partway leaves earlier
-sites built but unscanned, so a deploy must depend on publish's exit code (see the R-19 ticket, "For H-01").
-R-20 (done): `npm run atlas:migrate-v2` plans v1 -> v2 (dry run by default; `--check` compares
-player, DM and round-trip output; `--out` writes a fresh copy only after the check passes, never into
-the content root or an Obsidian vault). The real migration of `content/` is Isak's call.
+24 text, 25 assets, 20 missing) and recomputes must-not-ship from the content. Each
+`must-not-ship.json` `pinLocations` entry carries `note` (the dropped pin's note), and the scan flags
+only that note at that spot. R-18 (done): fog is baked into each campaign's store; `redactLayer` zeroes
+colour under fog; `check-fog-safety` exit 27 fails colour under fog. R-19 (done): `atlas:publish` builds
+and scans every campaign's site in `dist-campaigns/<id>`; a failure partway leaves earlier sites built
+but unscanned, so a deploy must depend on publish's exit code (R-19 ticket, "For H-01"). R-20 (done):
+`npm run atlas:migrate-v2` plans v1 -> v2 (dry run by default; `--check` compares player, DM and
+round-trip output; `--out` writes a fresh copy only after the check passes, never into the content
+root or an Obsidian vault). The migration refuses a shipping pin with a `label` or pin style unless
+`--allow-drop-pin-style`; a map with no scale is refused; the ocean places maps side by side.
 
-For Isak (decide before the cutover):
-- ADR-0003 addendum: v2 output emits per-map `zoom {min, max}` (R-32, provisional), and the
-  rotation pivot is the centre (R-30, provisional).
-- H-01: the deploy must depend on `atlas:publish`'s exit code (a failure partway leaves earlier
-  campaign sites built but unscanned; R-19 ticket, "For H-01").
-- Running the real migration of `content/` (and later the vault).
-- Pin `label` and pin style have no v2 field: the migration refuses a shipping pin that has one
-  unless `--allow-drop-pin-style`. Today's content has none. Keep them in v2, or drop them?
-- A map with no scale is refused, not given one; the ocean places maps side by side; assets are
-  copied in place and move at the cutover.
-- Deleting the old `.atlas-campaigns/`.
-Since R-17b, each `must-not-ship.json` `pinLocations` entry carries `note` (the dropped pin's
-note), and the isolation scan flags only that note at that spot.
+Hidden map and world names in note bodies (e.g. `[[Hookhaven]]`): since R-17 a link to one is
+redacted to `...` (and fails `--strict`, exit 8); a plain-text mention fails every v2 player build
+(exit 12) and `check-derived-secrets` through the campaign's `must-not-ship.json`.
 
-Lowest number first within each folder.
+## Open work and Waiting on Isak
 
-- Rebuild: phase 2 next; Isak decides when it starts (Rebuild queue above).
-- Hidden map and world names in note bodies (e.g. `[[Hookhaven]]`): since R-17 a link to one is
-  redacted to `…` (and fails `--strict`, exit 8); a plain-text mention fails every v2 player
-  build (exit 12) and `check-derived-secrets` through the campaign's `must-not-ship.json`.
-  R-17b's isolation scan reads the same file.
-- An `.atlas-campaigns/` left by a build before R-17's review fixes has no `.atlas-campaigns-root`
-  marker, so the player build refuses it: delete it once.
-- Phase H follow-up (from R-35): campaigns sharing one origin would share localStorage, character key included.
-- Sync follow-ups from R-14: (a) the map-import wizard (`mapImport.ts`, `MapImportWizard.tsx`) still
-  reads `defaultWorldId`; rework it to pick a world, then widen the default-world tripwire to
-  `src/atlas/import`. (b) Sync writes notes before saving the sync map; with no DM build it fails
-  with `SyncMapNotSavedError` (notes saved, map not). A pre-check needs a new `VaultPort` method.
-  (c) The sync-map file lock is `wx`-file based; a three-way stale-lock collision fails loudly
-  (`SyncMapLockContentionError`) but can drop the moved live lock. Also, if the lock holder finishes
-  inside the rename-to-link window, the put-back leaves an orphan lock that blocks saves for up to
-  30 s. Local, single-DM tool: low risk.
-  (d) `src/atlas/import/useMdImportFlow.ts:260-262`: a `SyncMapNotSavedError` falls into the
-  generic "Import failed" toast; the modal stays open and `onImported()` isn't called, so pressing
-  Import again gives an already-exists conflict. It needs its own `instanceof` branch that warns,
-  closes the modal and reloads.
-- `arch-2026-11/` (architecture pass): ranked tickets 02-09 in its `README.md`. The rebuild folds
-  02 (sound areas inside fog ship) into R-11b and 08 into R-11a and R-11d: build them there, not here. 07 merged (#110: an invalid world.yaml visibility loads
-  as `dm`).
-- Next, by payoff (from the improvement loop; no ticket yet unless numbered). The Rebuild queue
-  comes first; take these only if still needed. 1 and 5 are largely superseded (the editor rebuild,
-  R-13 build stages):
-  1. `eval-2026-10/39` (one canon client): touches the save plugin that #102 changed.
-  2. Editor and player pin anchors differ by about 8px: needs Isak's look.
-  3. A WebP map keeps its EXIF/XMP in the editor upload and the wizard's zip until
-     `check-image-privacy` (found in 48).
-  4. `sessionHasWork` counts a world settings override for any world id, the unsaved count only the
-     active one (found in 47).
-  5. Later, L: map-space module and markers.json converter (tidemarrow/02), a draft registry
-     (reopen code-retro 09; it would absorb 44/45/47-style gaps; pin overrides and map metadata
-     could move to `useUndoableState`), build-atlas stages.
-- Fog editor follow-up: the editor should refuse fog shapes that become flat after integer rounding
-  (the build now rejects them). A shape that runs back along itself (A,B,C,B) still passes the
-  loader's checks.
-- `tidemarrow/01`-`03`: first sync, Tidemarrow map, remove the Astrath sample. Blocked by H-04
-  (Phase H).
-- `eval-2026-10/07`: Vite 8 with Vitest 5, after Tidemarrow.
-- `agent-retro/03` (no scheduled CI): Isak decides what GitHub Actions may still spend.
-- Parked notes: `docs/tracker/eval-2026-10/README.md`.
-
-## Waiting on Isak
-
-- The world's new name (`audit-2026-10/05`): undecided; Astrath Deep Realm for now, and Isak isn't
-  keen on it.
-- In the vault, in Obsidian: four notes have an unclosed DM block (`%%` or `:::dm`), so the build
-  refuses them after a sync: blood-moon-circle, the-sovereign-eternal, sister-peline-thrace,
-  the-penitent-of-harkafell.
-- Look-and-feel checks on merged work (a bad result becomes a ticket): search (#63), the editor map
-  (#64, #67), the missing-bytes toast (#66), the layer path field (#68), zooming pin labels (#70),
-  a reload with sound on, desktop and phone (#71), offline in a browser (#78), the Sync panel (#79),
-  the Save chip and the conflict notice (#80, #81), the "Sync is off while the repo is public"
-  toast on a Sync commit (R-01); the fit on open and no view jump after an editor save (Q-02); the
-  editor menu above the map (Q-03); a region card on hover (Q-04); eval-30 (#92): draw on two maps,
-  save once, reload, both keep their edits. After #99: delete a pin on map B, switch to map A, save,
-  reload; the pin stays gone. After #104: the calm-mode button in the map toolbar (look and place).
-  After #105: start a route with the ruler on; one click adds one vertex and no ruler point. After
-  #103: rename the world, edit the calendar, Discard all; both go back. After #107: change one
-  map's soundscape, switch maps, save; only that map changes. After R-32, zoom feel: in
-  `/__canvas?c=main` (and `&rotated=1`), wheel and pinch from the ocean into Quessaly, Oskmark and
-  Brindlecross and back out. Check:
-  - it feels like one zoom
-  - half a level of hysteresis is enough and not too much
-  - the art switching from parent to child at the handoff reads well
-  - a rotated map turning square as you enter it reads well
-  Screenshots: `previews/r32/` in the R-32 worktree.
-- Look at fog once it is switched on (today's content has none): redaction now uses a sharp mask
-  (alpha = min(sharp, blurred)), so a thin dark seam can show where two reveals share an edge that
-  falls off a pixel boundary; and `featherPx` is in image pixels, so on scaled layers the soft edge
-  looks about 20x wider on the map than the number suggests.
-- Agents were denied reads under `node_modules` (an unknown deny rule); worth a look.
-- On the PC: follow `docs/PC-CLEANUP.md` (turn the old routines off first).
+Moved to [`docs/TODO.md`](docs/TODO.md) (2026-12-03): the order of work, every open ticket, small
+fixes, decisions and hands-on items for Isak, and the look-checks on real hardware. This file keeps
+what merged and the provisional calls.
 
 ## Provisional calls
 

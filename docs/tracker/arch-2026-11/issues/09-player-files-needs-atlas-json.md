@@ -1,6 +1,6 @@
 # check-player-files fails a built site with no atlas.json
 
-Status: ready-for-agent
+Status: done (built in R-03)
 Blocked by: 01
 Area: player safety, publish scans
 Payoff: low-med · Size: S

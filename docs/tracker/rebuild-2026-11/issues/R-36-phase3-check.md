@@ -1,6 +1,6 @@
 # R-36 Phase 3 check: Ocean > continent > city > back
 
-Status: in-review
+Status: done (#149)
 Blocked by: R-35
 Size: S
 Branch: `rebuild-r36-phase3-check`
