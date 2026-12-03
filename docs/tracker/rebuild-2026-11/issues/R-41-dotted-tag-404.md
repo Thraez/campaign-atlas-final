@@ -33,3 +33,6 @@ server serves (`CONTENT_TYPES`). Any other missing path, dotted or not, gets `in
 Hosted site: GitHub Pages has no such split. `publish-atlas.yml` copies `index.html` to `404.html`,
 and Pages answers every missing path with it at status 404, so `/atlas/tag/v1.2` renders there
 (status 404) and a missing asset gets the HTML page, also at 404.
+
+Trade-off, pinned by a test: a route whose last part ends in a served file type (a tag named
+`foo.json`) still gets a 404 locally, where the hosted site renders it.

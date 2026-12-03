@@ -280,6 +280,10 @@ describe("resolveSitePath", () => {
     expect(fileOf("/atlas/tag/v1.2?x=1")).toBe("index.html");
     expect(fileOf("/atlas/tag/mr.%20smith")).toBe("index.html");
     expect(fileOf("/atlas/entity/st.-albans")).toBe("index.html");
+    expect(fileOf("/atlas/tag/v1.2/")).toBe("index.html");
+    expect(fileOf("/foo.xyz")).toBe("index.html");
+    // The trade-off: a route ending in a served file type reads as a missing asset.
+    expect(fileOf("/atlas/tag/foo.json")).toBe(404);
   });
   it.each([
     "/../outside/secret.txt",
