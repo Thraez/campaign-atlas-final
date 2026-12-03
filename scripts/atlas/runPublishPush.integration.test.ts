@@ -157,6 +157,35 @@ describe("runPublishPush (integration — no network)", () => {
       // Republishing with no change keeps the list (and publishes nothing).
       expect((await publish("2026-06-18T00:00:00.000Z")).status).toBe("nothing-to-publish");
       expect(JSON.parse(fs.readFileSync(revealedPath, "utf8"))).toEqual({ ids: ["b", "c"] });
+
+      // A publish that leaves the player atlas as it was (a DM-only note, a
+      // config edit) publishes but keeps the list.
+      fs.mkdirSync(path.join(repoDir, "content"), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, "content", "dm-only.md"), "# secret");
+      expect((await publish("2026-06-19T00:00:00.000Z")).status).toBe("published");
+      expect(git(repoDir, "show", "--name-only", "--format=", "HEAD")).not.toContain(
+        "revealed.json",
+      );
+      expect(JSON.parse(git(repoDir, "show", "HEAD:public/atlas/revealed.json"))).toEqual({
+        ids: ["b", "c"],
+      });
+    } finally {
+      fs.rmSync(repoDir, { recursive: true, force: true });
+      fs.rmSync(bareDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("an atlas.json revealed.json can't read returns git-failed instead of throwing", async () => {
+    const [repoDir, bareDir] = makeTestRepo();
+    try {
+      fs.mkdirSync(path.join(repoDir, "public", "atlas"), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, "public", "atlas", "atlas.json"), "{not json");
+      const result = await runPublishPush(repoDir, {
+        now: "2026-06-16T00:00:00.000Z",
+        verify: async () => SAFE_CHECK,
+      });
+      expect(result).toEqual({ status: "git-failed", reason: "unknown" });
+      expect(git(bareDir, "log", "--oneline", "main")).not.toContain("publish:");
     } finally {
       fs.rmSync(repoDir, { recursive: true, force: true });
       fs.rmSync(bareDir, { recursive: true, force: true });

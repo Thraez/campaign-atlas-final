@@ -139,11 +139,19 @@ export async function runPublishPush(
 
   // 3b. revealed.json: the notes of the atlas being published that the last
   //     published one (HEAD's, as main is checked out) lacks. Written only when
-  //     there is something to publish, so a no-op publish keeps the list.
+  //     the player atlas itself changed (or no list exists yet), so a publish
+  //     players can't see (a DM-only note, a config edit) keeps the list.
   const commitPaths = [...existingPaths];
-  if (fs.existsSync(path.resolve(repoRoot, PLAYER_ATLAS))) {
+  const atlasChanged = !(await git(repoRoot, ["diff", "--cached", "--quiet", "--", PLAYER_ATLAS]))
+    .ok;
+  const hasList = (await git(repoRoot, ["cat-file", "-e", `HEAD:${REVEALED_PATH}`])).ok;
+  if (fs.existsSync(path.resolve(repoRoot, PLAYER_ATLAS)) && (atlasChanged || !hasList)) {
     const before = await git(repoRoot, ["show", `HEAD:${PLAYER_ATLAS}`]);
-    writeRevealed(path.resolve(repoRoot, "public/atlas"), before.ok ? before.stdout : null);
+    try {
+      writeRevealed(path.resolve(repoRoot, "public/atlas"), before.ok ? before.stdout : null);
+    } catch {
+      return { status: "git-failed", reason: "unknown" };
+    }
     const addRevealed = await git(repoRoot, ["add", "--", REVEALED_PATH]);
     if (!addRevealed.ok) {
       return { status: "git-failed", reason: classifyGitFailure(addRevealed.stderr) };

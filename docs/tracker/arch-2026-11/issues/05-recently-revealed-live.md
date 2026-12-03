@@ -35,3 +35,9 @@ the allowlist, `playerFiles.ts` ~30) when the hook needs only ids, including ent
 - v2: no `revealed.json` for campaign stores (nothing writes one); `.last-published.json` is
   only ever written to `public/atlas/`, which a campaign site does not copy, and the allowlist
   covers every player build anyway.
+- Rewritten only when the player `atlas.json` changed (or no list is committed yet), so a
+  publish players can't see (a DM-only note, a config edit) keeps the list. A `revealed.json`
+  write failure returns `git-failed` instead of throwing.
+- Known limits: the baseline is local HEAD, so a `main` behind origin lists too much (still
+  only shipping ids; the push then fails as behind), and after a failed push the next publish
+  lists only its own delta. Neither leaks anything.
