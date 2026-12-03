@@ -1,7 +1,7 @@
 # Rebuild 2026-11: tickets
 
-The rebuild of the editor and the map model (ADR-0002). The plan is `docs/rebuild-2026-11/plan.md`
-on branch `rebuild-plan-2026-11`; phases and PR outcomes are in `State.md` ("Rebuild queue").
+The rebuild of the editor and the map model (ADR-0002). The plan is `docs/rebuild-2026-11/plan.md`;
+phases and PR outcomes are in `State.md` ("Rebuild queue").
 
 ## Done (phases 0 and 1)
 
@@ -58,27 +58,29 @@ R-17b are new (split out of R-11a and R-17 in review).
 ## Phase 3: the shared canvas
 
 Goal check: Ocean > continent > city > back on the local test world (`content-next/`), per
-campaign. Safe stop. The live v1 site looks as today throughout.
+campaign. Done (R-30..R-36; R-37..R-40 as P-02, P-03, P-01, P-04). Safe stop. The live v1 site looks as today throughout.
 
 | Order | Ticket | Size | Blocked by | Safety review |
 |---|---|---|---|---|
-| 1 | [R-30 Map tree and ocean geometry in the app](issues/R-30-map-tree-model.md) | S | - | light (`atlasGuard`) |
-| 2 | [R-31 The shared canvas](issues/R-31-shared-canvas.md) | M | R-30 | light (dev harness) |
-| 2 | [R-34 Serve the test world's campaign sites locally](issues/R-34-local-campaign-sites.md) | S | R-30 | yes |
-| 3 | [R-32 Zoom handoff](issues/R-32-zoom-handoff.md) | M | R-30, R-31 | light (build output) |
-| 4 | [R-33 The player viewer on the canvas](issues/R-33-viewer-on-canvas.md) | M | R-32, R-34 | yes |
-| 5 | [R-35 Campaign links](issues/R-35-campaign-in-links.md) | S | R-33, R-34 | yes |
-| 6 | [R-36 Phase 3 check](issues/R-36-phase3-check.md) | S | R-35 | - |
-| after | [R-37 The ocean fit gets a margin](issues/R-37-ocean-fit-margin.md) | S | - | - |
-| after | [R-38 Phone top bar](issues/R-38-phone-top-bar.md) | S | - | - |
-| after | [R-39 The audio toast no longer covers the minimap](issues/R-39-audio-toast-overlap.md) | S | - | - |
-| after | [R-40 A fling's moveend must not disarm a zoom](issues/R-40-fling-moveend-disarms-zoom.md) | S | - | - |
+| 1 | [R-30 Map tree and ocean geometry in the app (done)](issues/R-30-map-tree-model.md) | S | - | light (`atlasGuard`) |
+| 2 | [R-31 The shared canvas (done)](issues/R-31-shared-canvas.md) | M | R-30 | light (dev harness) |
+| 2 | [R-34 Serve the test world's campaign sites locally (done)](issues/R-34-local-campaign-sites.md) | S | R-30 | yes |
+| 3 | [R-32 Zoom handoff (done)](issues/R-32-zoom-handoff.md) | M | R-30, R-31 | light (build output) |
+| 4 | [R-33 The player viewer on the canvas (done)](issues/R-33-viewer-on-canvas.md) | M | R-32, R-34 | yes |
+| 5 | [R-35 Campaign links (done)](issues/R-35-campaign-in-links.md) | S | R-33, R-34 | yes |
+| 6 | [R-36 Phase 3 check (done)](issues/R-36-phase3-check.md) | S | R-35 | - |
+| after | [R-37 The ocean fit gets a margin (done)](issues/R-37-ocean-fit-margin.md) | S | - | - |
+| after | [R-38 Phone top bar (done)](issues/R-38-phone-top-bar.md) | S | - | - |
+| after | [R-39 The audio toast no longer covers the minimap (done)](issues/R-39-audio-toast-overlap.md) | S | - | - |
+| after | [R-40 A fling's moveend must not disarm a zoom (done)](issues/R-40-fling-moveend-disarms-zoom.md) | S | - | - |
 | after | [R-41 A dotted tag loads on a direct link](issues/R-41-dotted-tag-404.md) | S | - | yes |
 | after | [R-42 Publish writes a scans-passed stamp](issues/R-42-publish-scans-stamp.md) | S | - | yes |
 | after | [R-43 audit-assets resolves v2 world image paths](issues/R-43-audit-assets-v2-paths.md) | S | - | - |
 
+Phase 3 is done. R-41..R-43 are open.
+
 Provisional calls (rotation pivot, zoom-out minimum, handoff rule, local serving, `c=`) are in
 `State.md`. Phase 4 needs ADR-0005 and ADR-0006, which Isak accepts first.
 
-Phase 3 tickets are written (2026-11-11); phase 4's wait for ADR-0005 and ADR-0006. Phase H
+Phase 3 is built; phase 4's tickets wait for ADR-0005 and ADR-0006. Phase H
 (H-01..H-04) starts after R-19 at the earliest and before the first real Sync (`tidemarrow/01`).

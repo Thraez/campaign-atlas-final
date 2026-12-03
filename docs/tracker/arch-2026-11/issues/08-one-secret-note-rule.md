@@ -1,6 +1,6 @@
 # One secret-note rule; body redaction from tokens
 
-Status: ready-for-agent
+Status: done (built in R-11a and R-11d)
 Area: player projection
 Payoff: low · Size: S
 
