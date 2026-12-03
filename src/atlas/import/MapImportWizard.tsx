@@ -61,18 +61,14 @@ interface Props {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   currentMap?: MapDocument;
-  defaultWorldId?: string;
+  /** The open map's world (`importWorldId` in the editor, R-49); empty blocks the plan. */
+  worldId: string;
 }
 
 const ACCEPTED = ".png,.jpg,.jpeg,.webp,.svg";
 const STEPS = ["Select", "Mode", "Configure", "Sizing", "Preview", "Export"] as const;
 
-export function MapImportWizard({
-  open,
-  onOpenChange,
-  currentMap,
-  defaultWorldId = "default",
-}: Props) {
+export function MapImportWizard({ open, onOpenChange, currentMap, worldId }: Props) {
   const [step, setStep] = useState(0);
   const [images, setImages] = useState<ImportImage[]>([]);
   const [mode, setMode] = useState<ImportMode>("per-image");
@@ -107,7 +103,7 @@ export function MapImportWizard({
             naturalWidth: dim.w,
             naturalHeight: dim.h,
             dataUrl,
-            assignment: defaultAssignment(file.name, mode, currentMap, defaultWorldId),
+            assignment: defaultAssignment(file.name, mode, currentMap, worldId),
           });
         } catch (e) {
           toast.error(`Failed to read "${file.name}": ${(e as Error).message}`);
@@ -115,7 +111,7 @@ export function MapImportWizard({
       }
       setImages((prev) => [...prev, ...next]);
     },
-    [mode, currentMap, defaultWorldId],
+    [mode, currentMap, worldId],
   );
 
   const removeImage = (id: string) => setImages((p) => p.filter((i) => i.id !== id));
@@ -133,14 +129,14 @@ export function MapImportWizard({
     setImages((prev) =>
       prev.map((img) => ({
         ...img,
-        assignment: defaultAssignment(img.originalFilename, m, currentMap, defaultWorldId),
+        assignment: defaultAssignment(img.originalFilename, m, currentMap, worldId),
       })),
     );
   };
 
   const plan = useMemo(
-    () => buildImportPlan({ images, mode, currentMap, defaultWorldId }),
-    [images, mode, currentMap, defaultWorldId],
+    () => buildImportPlan({ images, mode, currentMap, worldId }),
+    [images, mode, currentMap, worldId],
   );
   const issues = useMemo(() => validateImportPlan(plan, images), [plan, images]);
   const blocking = issues.filter((i) => i.severity === "blocking");

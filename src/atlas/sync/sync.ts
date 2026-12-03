@@ -128,6 +128,10 @@ export function assertDmBuildLoaded(existingById: ReadonlyMap<string, string>): 
  */
 export class SyncMapNotSavedError extends Error {
   readonly saved: number;
+  /** Why the map save failed (the cause's message). */
+  readonly reason: string;
+  /** The DM rebuild's stderr when it failed too; can quote note text. */
+  readonly rebuildError?: string;
   constructor(saved: number, cause: unknown, rebuildError?: string) {
     const why = cause instanceof Error ? cause.message : String(cause);
     super(
@@ -137,6 +141,8 @@ export class SyncMapNotSavedError extends Error {
     );
     this.name = "SyncMapNotSavedError";
     this.saved = saved;
+    this.reason = why;
+    this.rebuildError = rebuildError;
   }
 }
 

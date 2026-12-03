@@ -281,7 +281,8 @@ function AtlasPlacementEditorInner() {
   // existing file in-place (update), rather than creating a parallel copy.
   // R-14: import and Sync target the active map's world, and see only that
   // world's entities, so a note never updates another world's entity; a note
-  // whose id another world holds is held (ids are global across worlds).
+  // whose id another world holds is held (ids are global across worlds). The
+  // map-import wizard takes the same world (R-49).
   const importWorldId = project?.maps.find((m) => m.id === activeMapId)?.worldId ?? "";
   const importEntities = useMemo(
     () =>
@@ -2202,7 +2203,7 @@ function AtlasPlacementEditorInner() {
         open={mapImportOpen}
         onOpenChange={setMapImportOpen}
         currentMap={activeMap}
-        defaultWorldId={activeMap.worldId}
+        worldId={importWorldId}
       />
       <DiffPreviewModal
         open={saveModalOpen}

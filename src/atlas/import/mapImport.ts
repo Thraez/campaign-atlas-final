@@ -65,7 +65,12 @@ export interface BuildPlanInput {
   images: ImportImage[];
   mode: ImportMode;
   currentMap?: MapDocument;
-  defaultWorldId: string;
+  /**
+   * The world new maps go into: the open map's world, as the Sync panel and
+   * the note import take it (R-14, R-49). Empty means none, which
+   * `validateImportPlan` blocks.
+   */
+  worldId: string;
 }
 
 /** A single map+layers entry that will be merged into world.yaml. */
@@ -120,8 +125,8 @@ export function nameFromFilename(raw: string): string {
 export function defaultAssignment(
   filename: string,
   mode: ImportMode,
-  currentMap?: MapDocument,
-  worldId = "default",
+  currentMap: MapDocument | undefined,
+  worldId: string,
 ): ImageAssignment {
   const id = idFromFilename(filename);
   const safe = safeFilename(filename);
@@ -259,7 +264,7 @@ export function buildImportPlan(input: BuildPlanInput): ImportPlan {
 
     const targetMapId = createNew ? mapId : (currentMap?.id ?? mapId);
     const targetMapName = createNew ? mapName : (currentMap?.name ?? mapName);
-    const targetWorldId = a.worldId || currentMap?.worldId || input.defaultWorldId;
+    const targetWorldId = a.worldId || currentMap?.worldId || input.worldId;
 
     const plannedMap = ensureMap(
       targetMapId,
@@ -309,6 +314,11 @@ export function validateImportPlan(plan: ImportPlan, images: ImportImage[]): Val
     if (mapIds.has(m.id))
       issues.push({ severity: "blocking", message: `Duplicate map id "${m.id}"` });
     mapIds.add(m.id);
+    if (!m.worldId)
+      issues.push({
+        severity: "blocking",
+        message: `Map "${m.id}" has no world: open a map of the world to import into first`,
+      });
     const layerIds = new Set<string>();
     if (m.width <= 0 || m.height <= 0)
       issues.push({

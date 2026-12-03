@@ -49,9 +49,8 @@ superseded by the rebuild.
 - v1 toolbar buttons only 21-23 px wide at 375 px.
 - Picker page looks unrelated to the atlas.
 - Leaflet's wheel zoom-out animation can show the clip edge briefly (round-2 Q-02, not fixed).
-- Sync follow-ups from R-14: the map-import wizard still reads `defaultWorldId`; Sync writes notes
-  before saving the sync map (`SyncMapNotSavedError` without a DM build); sync-map lock edge cases;
-  `useMdImportFlow.ts:260` ends in a generic "Import failed" toast.
+- Sync follow-ups from R-14: Sync writes notes before saving the sync map (`SyncMapNotSavedError`
+  without a DM build; finding and a proposal in R-49, a design call); sync-map lock edge cases.
 - Fog editor: refuse fog shapes that go flat after integer rounding.
 - `sessionHasWork` counts a world-settings override for any world id.
 - Pin anchors differ by about 8 px between editor and player.

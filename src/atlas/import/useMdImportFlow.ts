@@ -24,11 +24,25 @@ import {
   DmBuildRequiredError,
   planSync,
   stagingContext,
+  SyncMapNotSavedError,
   type SyncWorld,
 } from "../sync/sync";
 import { createDevEndpointPort } from "../sync/devEndpointPort";
 import { HostingPublicError } from "../sync/hosting";
 import { VaultScanError, type SyncSource, type VaultPort } from "../sync/vaultPort";
+
+const TOAST_MESSAGE_MAX = 200;
+
+/**
+ * An error's message for a toast: its first line, capped (R-49). A parser
+ * error (YAML) quotes the note's source on the lines after the first, which
+ * doesn't belong in a toast.
+ */
+export function plainErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const line = raw.split(/\r?\n/, 1)[0].trim() || "unknown error";
+  return line.length > TOAST_MESSAGE_MAX ? `${line.slice(0, TOAST_MESSAGE_MAX - 1)}…` : line;
+}
 
 export interface UseMdImportFlowArgs {
   /**
@@ -156,7 +170,7 @@ export function useMdImportFlow(args: UseMdImportFlowArgs) {
         }
         // e.g. an unreadable sync map: say so rather than lose it in a rejected promise.
         if (err instanceof Error) {
-          toast.error(`Sync failed: ${err.message}`);
+          toast.error(`Sync failed: ${plainErrorMessage(err)}`);
           return;
         }
         throw err;
@@ -195,7 +209,10 @@ export function useMdImportFlow(args: UseMdImportFlowArgs) {
       }
       if (result.rebuilt === false) {
         toast.warning(`Imported ${count} file${count === 1 ? "" : "s"} but atlas rebuild failed`, {
-          description: result.rebuildError ?? "Run `npm run atlas:build` manually.",
+          // The build's stderr can quote a note (a YAML error): first line only.
+          description: result.rebuildError
+            ? plainErrorMessage(result.rebuildError)
+            : "Run `npm run atlas:build` manually.",
           duration: 12_000,
         });
       } else {
@@ -257,9 +274,34 @@ export function useMdImportFlow(args: UseMdImportFlowArgs) {
               : undefined,
           duration: 10_000,
         });
+      } else if (err instanceof SyncMapNotSavedError) {
+        // R-49: the notes are on disk, so this is no "Import failed": say what
+        // was saved and what wasn't, and reload, as after a success (the staged
+        // rows are stale now; a retry would only meet "already exists").
+        // Built from parts, each cut to its first line: the rebuild's stderr
+        // can quote a note.
+        const n = err.saved;
+        toast.warning(`Saved ${n} note${n === 1 ? "" : "s"}, but not the sync map`, {
+          description: [
+            `The sync map wasn't saved: ${plainErrorMessage(err.reason)}.`,
+            err.rebuildError
+              ? `The DM rebuild failed: ${plainErrorMessage(err.rebuildError)}`
+              : undefined,
+            "Fix the DM build (npm run atlas:build) and sync again.",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          duration: 15_000,
+        });
+        setOpen(false);
+        setRows([]);
+        try {
+          await onImported();
+        } catch (reloadErr) {
+          toast.error(`Reload failed: ${plainErrorMessage(reloadErr)}`);
+        }
       } else {
-        const msg = err instanceof Error ? err.message : String(err);
-        toast.error(`Import failed: ${msg}`);
+        toast.error(`Import failed: ${plainErrorMessage(err)}`);
       }
     } finally {
       setIsImporting(false);

@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
  * R-13: the build picks no world. Non-test files under `scripts/`, and
- * Sync's own code under `src/atlas/sync/` (R-14), may say `defaultWorld` or
+ * Sync's own code under `src/atlas/sync/` (R-14) and the importers under
+ * `src/atlas/import/` (R-49), may say `defaultWorld` or
  * `worlds[0]` (or another way to take the first world; any letter case)
  * only as often as
  * `scripts/atlas/default-world-allowlist.json` allows, and that list only
@@ -17,9 +18,7 @@ const ALLOWLIST = "scripts/atlas/default-world-allowlist.json";
 // `worlds.at(0)`, and destructuring the first world (`const [w] = x.worlds`).
 const PATTERN =
   /defaultWorld|worlds\s*\[\s*0\s*\]|worlds\s*\.\s*at\s*\(\s*0\s*\)|\[\s*[\w$]+\s*(?:,[^\]=]*)?\]\s*=\s*[\w$.?]*worlds\b/gi;
-// `src/atlas/import` is not scanned yet: the map-import wizard
-// (`mapImport.ts`, `MapImportWizard.tsx`) has older `defaultWorldId` hits.
-const SCANNED = ["scripts", "src/atlas/sync"];
+const SCANNED = ["scripts", "src/atlas/sync", "src/atlas/import"];
 
 function nonTestFiles(dir: string): string[] {
   return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
@@ -39,7 +38,7 @@ function hits(): Record<string, number> {
   return out;
 }
 
-describe("defaultWorld / worlds[0] in scripts/ and src/atlas/sync (R-13)", () => {
+describe("defaultWorld / worlds[0] in scripts/, src/atlas/sync and src/atlas/import (R-13)", () => {
   it("the pattern catches the usual ways to take the first world", () => {
     const n = (src: string) => src.match(PATTERN)?.length ?? 0;
     for (const src of [

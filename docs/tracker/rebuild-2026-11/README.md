@@ -78,8 +78,9 @@ campaign. Done (R-30..R-36; R-37..R-40 as P-02, P-03, P-01, P-04). Safe stop. Th
 | after | [R-43 audit-assets resolves v2 world image paths](issues/R-43-audit-assets-v2-paths.md) | S | - | - |
 | after | [R-44 A WebP map loses its EXIF and XMP](issues/R-44-webp-map-metadata.md) | S | - | - |
 | after | [R-48 Closing the side note and the sheet](issues/R-48-close-side-note-and-sheet.md) | S | - | - |
+| after | [R-49 Sync follow-ups from R-14](issues/R-49-sync-follow-ups.md) | S | - | - |
 
-Phase 3 is done. R-41..R-44 and R-48 are open.
+Phase 3 is done. R-41..R-44, R-48 and R-49 are open.
 
 Provisional calls (rotation pivot, zoom-out minimum, handoff rule, local serving, `c=`) are in
 `State.md`. Phase 4 needs ADR-0005 and ADR-0006, which Isak accepts first.

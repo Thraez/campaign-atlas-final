@@ -73,7 +73,7 @@ describe("mapImport helpers", () => {
       images: [a, b],
       mode: "per-image",
       currentMap: fakeMap,
-      defaultWorldId: "astrath",
+      worldId: "astrath",
     });
     expect(plan.maps).toHaveLength(2);
     expect(plan.maps.map((m) => m.id).sort()).toEqual(["alpha", "beta"]);
@@ -93,7 +93,7 @@ describe("mapImport helpers", () => {
       images: [img],
       mode: "layers",
       currentMap: cm,
-      defaultWorldId: "astrath",
+      worldId: "astrath",
     });
     expect(plan.maps).toHaveLength(1);
     expect(plan.maps[0].id).toBe("world");
@@ -105,7 +105,7 @@ describe("mapImport helpers", () => {
     const b = makeImage({ id: "b", originalFilename: "same.png" });
     // Force distinct layer ids so the merge is visible (per-image otherwise collapses).
     b.assignment.layerId = "same-2";
-    const plan = buildImportPlan({ images: [a, b], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [a, b], mode: "per-image", worldId: "astrath" });
     expect(plan.maps).toHaveLength(1);
     expect(plan.maps[0].layers.map((l) => l.id).sort()).toEqual(["same", "same-2"]);
   });
@@ -116,7 +116,7 @@ describe("mapImport helpers", () => {
     // Force same layer id on the same target map.
     b.assignment.mapId = a.assignment.mapId;
     b.assignment.layerId = a.assignment.layerId;
-    const plan = buildImportPlan({ images: [a, b], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [a, b], mode: "per-image", worldId: "astrath" });
     const issues = validateImportPlan(plan, [a, b]);
     expect(issues.some((i) => i.severity === "blocking" && /Duplicate layer/.test(i.message))).toBe(
       true,
@@ -126,7 +126,7 @@ describe("mapImport helpers", () => {
   it("validateImportPlan rejects unsafe asset paths", () => {
     const img = makeImage();
     img.assignment.targetAssetPath = "public/atlas/assets/maps/bad path.png";
-    const plan = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     const issues = validateImportPlan(plan, [img]);
     expect(
       issues.some((i) => i.severity === "blocking" && /unsafe characters/.test(i.message)),
@@ -141,11 +141,11 @@ describe("mapImport helpers", () => {
       dataUrl: "data:image/jpeg;base64,AAA=",
     });
     expect(img.assignment.targetAssetPath).toBe("public/atlas/assets/maps/tidemarrow.jpg");
-    const ok = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const ok = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     expect(validateImportPlan(ok, [img]).filter((i) => i.severity === "blocking")).toEqual([]);
 
     img.assignment.targetAssetPath = "public/atlas/assets/maps/tidemarrow.webp";
-    const plan = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     const issues = validateImportPlan(plan, [img]);
     expect(issues.some((i) => i.severity === "blocking" && /\.jpg/.test(i.message))).toBe(true);
   });
@@ -153,7 +153,7 @@ describe("mapImport helpers", () => {
   it("validateImportPlan rejects asset paths outside public/atlas/assets", () => {
     const img = makeImage();
     img.assignment.targetAssetPath = "src/random/file.png";
-    const plan = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     const issues = validateImportPlan(plan, [img]);
     expect(
       issues.some(
@@ -165,14 +165,14 @@ describe("mapImport helpers", () => {
   it("validateImportPlan rejects opacity outside 0..1", () => {
     const img = makeImage();
     img.assignment.opacity = 1.5;
-    const plan = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     const issues = validateImportPlan(plan, [img]);
     expect(issues.some((i) => i.severity === "blocking" && /opacity/.test(i.message))).toBe(true);
   });
 
   it("buildPlanYaml emits valid maps[] block", () => {
     const img = makeImage();
-    const plan = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     const yaml = buildPlanYaml(plan);
     expect(yaml).toMatch(/^maps:/);
     expect(yaml).toContain("id: sunhaven-town-map");
@@ -181,7 +181,7 @@ describe("mapImport helpers", () => {
 
   it("buildPatchFile starts with patch header and contains no actual fenced YAML block", () => {
     const img = makeImage();
-    const plan = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     const patch = buildPatchFile(plan);
     expect(patch).toMatch(/^# Map import patch/);
     // A real fence would start a line with ```; the header only mentions the
@@ -417,7 +417,7 @@ describe("validateImportPlan — uncovered validation rules", () => {
   it("flags an unusual image extension as a warning", () => {
     const img = makeImage({ originalFilename: "photo.bmp" });
     img.filename = "photo.bmp";
-    const plan = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     expect(
       validateImportPlan(plan, [img]).some(
         (i) => i.severity === "warning" && /unusual extension/.test(i.message),
@@ -428,11 +428,36 @@ describe("validateImportPlan — uncovered validation rules", () => {
   it("flags an oversize image as a warning", () => {
     const img = makeImage();
     img.bytes = 9 * 1024 * 1024; // 9 MB — over the 8 MB limit
-    const plan = buildImportPlan({ images: [img], mode: "per-image", defaultWorldId: "astrath" });
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "astrath" });
     expect(
       validateImportPlan(plan, [img]).some(
         (i) => i.severity === "warning" && /MB/.test(i.message) && /compress/.test(i.message),
       ),
     ).toBe(true);
+  });
+});
+
+describe("the wizard's world (R-49)", () => {
+  const worldless = (worldId: string) => {
+    const img = makeImage({ originalFilename: "reef.png" });
+    img.assignment = defaultAssignment("reef.png", "per-image", undefined, worldId);
+    return img;
+  };
+
+  it("puts a new map in the world it is given, not a made-up default", () => {
+    const img = worldless("");
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "b" });
+    expect(plan.maps.map((m) => m.worldId)).toEqual(["b"]);
+    expect(validateImportPlan(plan, [img]).filter((i) => i.severity === "blocking")).toEqual([]);
+  });
+
+  it("blocks a plan whose map has no world", () => {
+    const img = worldless("");
+    const plan = buildImportPlan({ images: [img], mode: "per-image", worldId: "" });
+    expect(plan.maps.map((m) => m.worldId)).toEqual([""]);
+    expect(validateImportPlan(plan, [img])).toContainEqual({
+      severity: "blocking",
+      message: 'Map "reef" has no world: open a map of the world to import into first',
+    });
   });
 });
