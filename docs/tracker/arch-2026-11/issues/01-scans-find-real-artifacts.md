@@ -1,6 +1,6 @@
 # Publish scans find the real atlas.json and fog layers
 
-Status: in-review
+Status: done (#109)
 Area: player safety, publish scans (`scripts/`)
 Payoff: high (the fog promise) · Size: S-M
 

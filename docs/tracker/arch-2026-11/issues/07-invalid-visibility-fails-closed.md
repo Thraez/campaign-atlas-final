@@ -1,6 +1,6 @@
 # A world.yaml visibility typo fails closed
 
-Status: in-review
+Status: done (#110)
 Area: player safety, world.yaml loader
 Payoff: med · Size: S
 

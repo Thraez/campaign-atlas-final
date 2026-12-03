@@ -2,14 +2,22 @@
 
 One list of everything open, kept by the World Atlas orchestrator (started 2026-12-02). This file
 owns the order of work and the open items; tickets stay in `docs/tracker/`, and `State.md` keeps
-what merged and the look-checks. Gathered 2026-12-02 from origin/main 6a583296 (#164),
+what merged and the provisional calls. Gathered 2026-12-02 from origin/main 6a583296 (#164),
 `State.md`, every tracker issue, the polish notes and the orchestrator notes. Update it in the
 same PR as the work it lists.
 
 ## 1. In flight
 
-Nothing. Polish round 2 is closed: Q-05 merged as #163 and the closing docs as #164
-(2026-12-02).
+Polish round 2 is closed (Q-05 #163, closing docs #164, 2026-12-02). Running now, in other
+sessions (Isak's decisions of 2026-12-03, section 4):
+
+- The real `content/` migration to v2 (`atlas:migrate-v2`), pins brought to the v2 standard and made
+  usable and good-looking, and the map pictures kept or compressed losslessly: session
+  `atlas-migrate-pins` (local_1958fa98-ae82-44dd-a62c-f3ba084d200f). Don't touch its code.
+- Safety tickets R-41..R-43 and arch-2026-11/03, /05, /06: session `atlas-safety-tickets`
+  (local_76ef7a08-2967-4c59-bfaf-b156dc2a694f).
+- Branch cleanup (about 150 local branches from merged PRs): yes from Isak; waits on a permission
+  (deleting needs his yes; each tip gets an `archive/` tag first, AGENTS.md "Git and deploy").
 
 ## 2. Ready to build (ticket exists, plan settled)
 
@@ -23,10 +31,9 @@ Safety and pipeline work: Opus builds and reviews (AGENTS.md, "Models").
 | arch-2026-11/06 | Delete `prunePlayerAudioPlugin` (redundant)                                                                                                                                                                                                                                                                                                                          | S       |
 | arch-2026-11/05 | "Recently revealed" 404s on the live site; publish an ids-only `revealed.json`                                                                                                                                                                                                                                                                                       | M       |
 | arch-2026-11/03 | Editor player-lens ignores fog `conceals` and keeps character-locked pins                                                                                                                                                                                                                                                                                            | M       |
-| Tracker tidy    | Close stale statuses (R-02/03/04, R-36, R-38 = P-03, R-39 = P-01, arch-01/02/04/07/08, arch-09 (built in R-03), eval-44, round-2 Q-03 note); add `arch-2026-11` and `rebuild-2026-11` to `docs/tracker/README.md` and drop its stale eval-before-tidemarrow notes; bring `State.md` past 2026-11-11 and trim its "Open work" and "Waiting on Isak" to a pointer here | S, docs |
 | ADR drafts      | Draft ADR-0005 (editor router, command store) and ADR-0006 (E0-E5 design) from the rebuild plan's phase 4, for Isak to accept                                                                                                                                                                                                                                        | M, docs |
 
-Check before building: eval-2026-10/39 (one canon client), which `State.md` calls largely
+Check before building: eval-2026-10/39 (one canon client), which the 2026-11 improvement loop called largely
 superseded by the rebuild.
 
 ## 3. Small fixes without a ticket (write one before building)
@@ -46,26 +53,31 @@ superseded by the rebuild.
 
 ## 4. Waiting on Isak
 
+Decided 2026-12-03 (Isak):
+
+- Phone landscape view: parked, unless it turns out to be fundamental. (Mocks: branch
+  `polish2-mocks`.)
+- Map reveal the first time a player enters a map: maybe. If built, only over the areas set to have
+  no fog of war (provisional reading of his words; check it with him before building).
+- Run the real `content/` migration: yes (in progress, another session). The details stay as
+  decided in R-20: maps without a scale are refused, the ocean lays maps side by side, assets are
+  copied in place. Deleting the old `.atlas-campaigns/` afterwards is still his call (also under
+  "His own hands").
+- Keep pins, bring them to the v2 standard and make them usable and good-looking (in progress).
+  This replaces the question about v2 pin `label` and style.
+- Keep the map pictures, or compress them losslessly (in progress).
+- Clean up old branches: yes; pending a permission.
+
 Decisions:
 
 - Accept ADR-0005 and ADR-0006 once drafted (section 2); they unblock phase 4.
-- Landscape map on a phone (recommended: keep the whole-map view). Mocks: branch `polish2-mocks`.
-- Map reveal the first time a player enters a map (recommended: a 1.2 s fog lift, first time
-  only, or skip it).
-- Run the real `content/` migration (`atlas:migrate-v2`), and the details: maps without a scale
-  are refused, the ocean lays maps side by side, assets are copied in place. Delete the old
-  `.atlas-campaigns/` afterwards?
-- v2 has no pin `label` or pin style: keep or drop?
 - ADR-0003 addendum (per-map zoom min and max in v2 output; rotation pivot at the centre), both
   provisional.
 - H-01: the deploy depends on `atlas:publish`'s exit code.
 - The world's new name (audit-2026-10/05); still "Astrath Deep Realm".
-- The 19 MB of live map pictures: optimize now or wait for Tidemarrow.
 - Updates that install themselves, or keep "ask first".
 - What scheduled GitHub Actions may still spend (agent-retro/03).
 - Vite 8 with Vitest 5, after Tidemarrow (eval-2026-10/07).
-- Branch cleanup: about 150 local branches from merged PRs (deleting needs his yes; each tip gets
-  an `archive/` tag first).
 
 His own hands:
 
@@ -85,13 +97,27 @@ Look and test on real hardware (local v2 sites: `npm run atlas:publish:next`, th
 
 - Polish rounds 1 and 2 (P-01..P-08, round-2 Q-01..Q-05): a real phone, Safari, Firefox, real
   pinch, retina trackpad wheel, Windows scaling.
-- Older look-checks in `State.md`, "Waiting on Isak".
+- Older look-checks on merged work (a bad result becomes a ticket): search (#63), the editor map
+  (#64, #67), the missing-bytes toast (#66), the layer path field (#68), zooming pin labels (#70),
+  a reload with sound on, desktop and phone (#71), offline in a browser (#78), the Sync panel
+  (#79), the Save chip and the conflict notice (#80, #81), the "Sync is off while the repo is
+  public" toast on a Sync commit (R-01); the fit on open and no view jump after an editor save
+  (Q-02); the editor menu above the map (Q-03); a region card on hover (Q-04); eval-30 (#92): draw
+  on two maps, save once, reload, both keep their edits. After #99: delete a pin on map B, switch
+  to map A, save, reload; the pin stays gone. After #104: the calm-mode button in the map toolbar
+  (look and place). After #105: start a route with the ruler on; one click adds one vertex and no
+  ruler point. After #103: rename the world, edit the calendar, Discard all; both go back. After
+  #107: change one map's soundscape, switch maps, save; only that map changes.
+- Zoom feel (R-32): in `/__canvas?c=main` (and `&rotated=1`), wheel and pinch from the ocean into
+  Quessaly, Oskmark and Brindlecross and back out. Does it feel like one zoom; is half a level of
+  hysteresis enough and not too much; does the art switching from parent to child read well; does
+  a rotated map turning square as you enter it read well.
 - Once fog is on: a dark seam between reveals; `featherPx` about 20x wider on scaled layers.
 - Sea GPU cost at 2560x1440 (estimated 130-150 MB).
 
 ## 5. Later (phases from the rebuild plan; no tickets yet)
 
-The plan lives on branch `rebuild-plan-2026-11` (`docs/rebuild-2026-11/plan.md`), never merged.
+The plan is `docs/rebuild-2026-11/plan.md` (brought onto main 2026-12-03).
 
 - Phase 4, editor core: router, command store, E0-E5, place pin, E9, draw route with distance and
   time. Blocked on ADR-0005/0006.
