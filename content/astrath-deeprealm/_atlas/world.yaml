@@ -66,7 +66,7 @@ maps:
             gain: 0.55
     layers:
       - id: upload-1778790358938-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_31-pm-4-.png
+        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_31-pm-4-.webp
         x: 100000
         "y": 0
         width: 31250
@@ -74,7 +74,7 @@ maps:
         opacity: 1
         zIndex: 20
       - id: upload-1778790368852-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_32-pm-5-.png
+        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_32-pm-5-.webp
         x: 10000
         "y": 83000
         width: 24700
@@ -82,7 +82,7 @@ maps:
         opacity: 1
         zIndex: 20
       - id: upload-1778790373361-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_32-pm-6-.png
+        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_32-pm-6-.webp
         x: 5000
         "y": 40000
         width: 37116
@@ -90,7 +90,7 @@ maps:
         opacity: 1
         zIndex: 20
       - id: upload-1778790377488-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_30-pm-1-.png
+        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_30-pm-1-.webp
         x: 159276
         "y": 9457
         width: 41756
@@ -98,7 +98,7 @@ maps:
         opacity: 1
         zIndex: 20
       - id: upload-1778790382442-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_30-pm-2-.png
+        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_30-pm-2-.webp
         x: 140000
         "y": 60000
         width: 55050
@@ -106,7 +106,7 @@ maps:
         opacity: 1
         zIndex: 20
       - id: upload-1778790407722-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_31-pm-3-.png
+        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_31-pm-3-.webp
         x: 77981
         "y": 33482
         width: 61930
