@@ -1,6 +1,6 @@
 # R-37 The ocean fit gets a margin
 
-Status: done
+Status: done (built as P-02, #150)
 Blocked by: -
 Size: S
 Branch: `rebuild-r37-ocean-fit-margin`

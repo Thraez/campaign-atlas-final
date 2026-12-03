@@ -13,8 +13,7 @@ ADR-0002 chose to rebuild the map model. Today's source is one `world.yaml` per 
 
 The agreed goals (`docs/GOALS.md`) need: one ocean with every world map on it, maps nested inside
 maps (continent, city, dungeon), and several campaigns over the same atlas, each with its own fog
-and map states. The plan's sketch is `docs/rebuild-2026-11/plan.md` section 4 (branch
-`rebuild-plan-2026-11`). This ADR fixes the source file shapes. Who sees what, per campaign, and
+and map states. The plan's sketch is `docs/rebuild-2026-11/plan.md` section 4. This ADR fixes the source file shapes. Who sees what, per campaign, and
 what each campaign's output is, are ADR-0004.
 
 ## Decision
