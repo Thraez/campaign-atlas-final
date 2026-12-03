@@ -10,7 +10,6 @@ import {
 } from "./scripts/pwaPrecache";
 import { atlasSavePlugin } from "./scripts/vite-plugin-atlas-save";
 import { campaignStoresPlugin } from "./scripts/vite-plugin-campaign-stores";
-import { prunePlayerAudioPlugin } from "./scripts/vite-plugin-prune-player-audio";
 import { prunePlayerFilesPlugin } from "./scripts/vite-plugin-prune-player-files";
 import { sitePublicDir } from "./scripts/atlas/campaignSitePublicDir";
 import {
@@ -202,14 +201,10 @@ export default defineConfig(({ mode }) => {
       // after the prunes below, wherever it sits in this list.
       precacheShippedOnlyPlugin(),
 
-      // Player builds only: strip the source-named audio beds from dist/ (the
-      // player references content-hashed copies; the source names exist solely
-      // for the DM picker in public/). Runs last so it fires after the public
-      // copy + PWA precache generation. See the plugin for the full rationale.
-      !includeEditor && prunePlayerAudioPlugin(),
       // Player builds only: strip images no player note shows and any file
       // off the player allowlist (the DM's asset store lives in public/ too).
-      // See the plugin.
+      // That includes the source-named audio beds, which exist only for the
+      // DM picker; the player references content-hashed copies. See the plugin.
       !includeEditor && prunePlayerFilesPlugin(),
     ].filter(Boolean),
     resolve: {

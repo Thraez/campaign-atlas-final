@@ -4,7 +4,7 @@
  * Workbox installs the service worker only when every precache entry
  * downloads; one 404 fails the install and offline mode never starts. The
  * service worker is generated before the player prunes
- * (`prunePlayerAudioPlugin`, `prunePlayerImagesPlugin`) delete files from
+ * (`prunePlayerFilesPlugin`) delete files from
  * `dist/atlas/`, so a precache glob that reaches into `atlas/` lists files the
  * build then removes. That shipped once: `sample-overview.svg` (ticket eval-43).
  *
