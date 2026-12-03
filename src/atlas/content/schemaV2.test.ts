@@ -10,7 +10,7 @@ import {
   type SchemaV2Result,
 } from "./schemaV2";
 
-// plan.md section 4's sketch (branch rebuild-plan-2026-11), adapted: polygons
+// docs/rebuild-2026-11/plan.md section 4's sketch, adapted: polygons
 // filled in, maps given a name and size, layers given ids, and v1's field
 // names (`unitLabel`, `points`, `entityId`, `bed`) in place of the sketch's.
 

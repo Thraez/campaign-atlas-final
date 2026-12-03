@@ -8,16 +8,16 @@ same PR as the work it lists.
 
 ## 1. In flight
 
-Polish round 2 is closed (Q-05 #163, closing docs #164, 2026-12-02). Running now, in other
-sessions (Isak's decisions of 2026-12-03, section 4):
+Polish round 2 is closed (Q-05 #163, closing docs #164, 2026-12-02). Done 2026-12-03: maps as
+lossless WebP (#166), pins on the v2 standard (#172), safety tickets R-41..R-43 and arch-05/06
+(section 2), ADR-0005/0006 drafted as Proposed (#173). Still open:
 
-- The real `content/` migration to v2 (`atlas:migrate-v2`), pins brought to the v2 standard and made
-  usable and good-looking, and the map pictures kept or compressed losslessly: session
-  `atlas-migrate-pins` (local_1958fa98-ae82-44dd-a62c-f3ba084d200f). Don't touch its code.
-- Safety tickets R-41..R-43 and arch-2026-11/03, /05, /06: session `atlas-safety-tickets`
-  (local_76ef7a08-2967-4c59-bfaf-b156dc2a694f).
+- The real `content/` migration to v2 (`atlas:migrate-v2`): waits on Isak's cutover choice, A or B
+  (section 4).
 - R-44: a WebP map's EXIF and XMP are stripped on the editor upload and in the wizard zip
-  (`docs/tracker/rebuild-2026-11/issues/R-44-webp-map-metadata.md`, was in section 3); PR open.
+  (`docs/tracker/rebuild-2026-11/issues/R-44-webp-map-metadata.md`, was in section 3); #176.
+- Small fixes from section 3, built by the orchestrator's agents: fog shapes that go flat, and
+  `sessionHasWork`'s world-settings override.
 - Branch cleanup (about 150 local branches from merged PRs): yes from Isak; waits on a permission
   (deleting needs his yes; each tip gets an `archive/` tag first, AGENTS.md "Git and deploy").
 
@@ -25,15 +25,20 @@ sessions (Isak's decisions of 2026-12-03, section 4):
 
 Safety and pipeline work: Opus builds and reviews (AGENTS.md, "Models").
 
-| ID              | What                                                                                                                                             | Size    |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| R-41            | A dotted tag (`/atlas/tag/v1.2`) gives a 404 on `atlas:serve:next`                                                                               | S       |
-| R-42            | Publish writes a scans-passed stamp; the local server refuses to serve without it                                                                | S       |
-| R-43            | `audit-assets` reads v2 `world.yaml` layer paths (today every `publish:next` prints 8 false BROKEN REF lines)                                    | S       |
-| arch-2026-11/06 | Delete `prunePlayerAudioPlugin` (redundant)                                                                                                      | S       |
-| arch-2026-11/05 | "Recently revealed" 404s on the live site; publish an ids-only `revealed.json`                                                                   | M       |
-| arch-2026-11/03 | Editor player-lens ignores fog `conceals` and keeps character-locked pins                                                                        | M       |
-| ADR drafts      | Drafted, in a PR (branch `adr-0005-0006`): ADR-0005 (command store, save routes) and ADR-0006 (E0-E5 screens), both proposed, for Isak to accept | M, docs |
+| ID              | What                                                                                                                                 | Size    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| R-41            | DONE (#168): dotted routes get the index on `atlas:serve:next`                                                                       | S       |
+| R-42            | DONE (#171): publish writes a scans-passed stamp that `atlas:serve:next` requires                                                    | S       |
+| R-43            | DONE (#169): `audit-assets` resolves v2 `world.yaml` layer paths                                                                     | S       |
+| arch-2026-11/06 | DONE (#170): `prunePlayerAudioPlugin` deleted                                                                                        | S       |
+| arch-2026-11/05 | DONE (#174): ids-only `revealed.json`; `.last-published.json` never ships                                                            | M       |
+| arch-2026-11/03 | PARKED: the plan is obsolete, because the fog rule lives in `resolveCampaign` (ADR-0004). Two options await the owner, see section 4 | M       |
+| ADR drafts      | DONE (#173): ADR-0005 (command store, save routes) and ADR-0006 (E0-E5 screens), both Proposed, for Isak to accept                   | M, docs |
+
+Done 2026-12-03: R-41 (#168), R-42 (#171), R-43 (#169), arch-06 (#170), arch-05 (#174). Maps are now
+WebP (#166, lossless, 18.9 -> 13.4 MB). Pin `label` and style are resolved by the proposed ADR-0003
+addendum "Pin label and style" (#172). The content migration waits on the owner's cutover choice,
+A or B (section 4).
 
 Check before building: eval-2026-10/39 (one canon client), which the 2026-11 improvement loop called largely
 superseded by the rebuild.
@@ -51,6 +56,17 @@ superseded by the rebuild.
 - `sessionHasWork` counts a world-settings override for any world id.
 - Pin anchors differ by about 8 px between editor and player.
 - Campaigns on one origin share localStorage, the character key included (from R-35).
+- Derive `PIN_PRESET_IDS` from `PIN_PRESETS`, or add a test that they match.
+- Tighten the `PIN_COLOR` regex.
+- The migration's refusal message should give a hint.
+- Escape doesn't close the side note.
+- The URL keeps `entity=` after the sheet closes.
+- An unpaired `%%`, `{{secret:}}` or `:::dm` in a pin label passes the strict build (only caught at
+  publish).
+- Editor UI tests flake under load (`world-yaml-conflict-recovers.test.tsx`, discard-all-world-settings);
+  they pass when run alone.
+- R-42 follow-ups: the publish lock, and per-request cost of the stamp check.
+- arch-05 follow-up: the baseline is the local HEAD.
 
 ## 4. Waiting on Isak
 
@@ -60,18 +76,29 @@ Decided 2026-12-03 (Isak):
   `polish2-mocks`.)
 - Map reveal the first time a player enters a map: maybe. If built, only over the areas set to have
   no fog of war (provisional reading of his words; check it with him before building).
-- Run the real `content/` migration: yes (in progress, another session). The details stay as
+- Run the real `content/` migration: yes; waits on the cutover choice below. The details stay as
   decided in R-20: maps without a scale are refused, the ocean lays maps side by side, assets are
   copied in place. Deleting the old `.atlas-campaigns/` afterwards is still his call (also under
   "His own hands").
-- Keep pins, bring them to the v2 standard and make them usable and good-looking (in progress).
+- Keep pins, bring them to the v2 standard and make them usable and good-looking: done (#172).
   This replaces the question about v2 pin `label` and style.
-- Keep the map pictures, or compress them losslessly (in progress).
+- Keep the map pictures, or compress them losslessly: done (#166, lossless WebP).
 - Clean up old branches: yes; pending a permission.
+
+Waiting on the owner:
+
+- arch-2026-11/03 (editor player-lens), parked: choose (1) lens-only: `projectMapForPlayer` takes a
+  `FogOverlay` and `isLit`, and the dead branches are dropped; or (2) the lens uses `resolveCampaign`.
+- The cutover choice: the real `content/` migration is the live cutover, because publish only builds
+  v1 and the old editor and Sync write v1. (A) migrate and switch the live site now, with editing
+  frozen until phases 4-6 bring the new editor; or (B) migrate at the phase-6 cutover, with the new
+  editor. Recommended: B.
+- Accept the ADR-0003 addendum "Pin label and style" (proposed, #172).
 
 Decisions:
 
-- Accept ADR-0005 and ADR-0006 (drafts in a PR, section 2); they unblock phase 4.
+- Accept ADR-0005 and ADR-0006 (Proposed, #173; their open questions are in the ADRs); they unblock
+  phase 4.
 - ADR-0003 addendum (per-map zoom min and max in v2 output; rotation pivot at the centre), both
   provisional.
 - H-01: the deploy depends on `atlas:publish`'s exit code.
