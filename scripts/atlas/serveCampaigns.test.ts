@@ -26,6 +26,7 @@ import {
   type RunningServe,
   type ServedCampaign,
 } from "./serveCampaigns";
+import { stampPathFor, writeScansStamp } from "./scansStamp";
 
 const V2_CONTENT = path.resolve(__dirname, "../../src/test/fixtures/scan-registry/v2/content");
 
@@ -82,6 +83,12 @@ function builtRoot(): { root: string; configPath: string } {
   fs.utimesSync(configPath, OLD, OLD);
   for (const id of ["a", "b"]) {
     fs.utimesSync(path.join(root, "dist-campaigns", id, "atlas", "atlas.json"), BUILT, BUILT);
+    // What a publish whose scans passed leaves beside the site (R-42).
+    writeScansStamp({
+      campaign: id,
+      siteDir: path.join(root, "dist-campaigns", id),
+      scans: [`check-player-secrets dist-campaigns/${id}`],
+    });
   }
   return { root, configPath };
 }
@@ -229,6 +236,28 @@ describe("planServe refuses a missing or stale build, naming atlas:publish:next"
       /stale: content\/vale\/places\/inn\.md is newer.*atlas:publish:next/,
     );
   });
+  it("refuses a site whose scans have not passed: no stamp (R-42)", () => {
+    const { root, configPath } = builtRoot();
+    fs.rmSync(stampPathFor(path.join(root, "dist-campaigns", "b")));
+    expect(() => planServe({ root, configPath })).toThrow(ServeRefusal);
+    expect(() => planServe({ root, configPath })).toThrow(
+      /dist-campaigns\/b: b\.scans-passed\.json is missing.*atlas:publish:next/,
+    );
+  });
+  it("refuses a site changed after its scans passed (R-42)", () => {
+    const { root, configPath } = builtRoot();
+    const site = path.join(root, "dist-campaigns", "a");
+    fs.writeFileSync(path.join(site, "atlas", "dm-map.png"), "dm");
+    expect(() => planServe({ root, configPath })).toThrow(
+      /dist-campaigns\/a: the site changed after the scans passed.*atlas:publish:next/,
+    );
+  });
+  it("refuses a stamp for another campaign's site (R-42)", () => {
+    const { root, configPath } = builtRoot();
+    const a = stampPathFor(path.join(root, "dist-campaigns", "a"));
+    fs.copyFileSync(stampPathFor(path.join(root, "dist-campaigns", "b")), a);
+    expect(() => planServe({ root, configPath })).toThrow(/another campaign/);
+  });
   it("serves only listed campaigns, not a stray dir in dist-campaigns", () => {
     const { root, configPath } = builtRoot();
     fs.mkdirSync(path.join(root, "dist-campaigns", "zzz"));
@@ -359,12 +388,14 @@ describe("startServe", () => {
   let before: Record<string, string>;
   beforeAll(async () => {
     ({ root } = builtRoot());
+    const plan = planServe({ root, configPath: path.join(root, "atlas.next.config.json") });
+    // Planted after the plan: the stamp refuses a site holding a link, so this
+    // is a site changed while served. The per-request stamp check (tested
+    // below) would answer 503; switched off here, the path guard must still
+    // refuse the link on its own.
     fs.symlinkSync(path.join(root, "secret.txt"), path.join(root, "dist-campaigns", "a", "s.txt"));
     before = snapshot(path.join(root, "dist-campaigns"));
-    running = await startServe(
-      planServe({ root, configPath: path.join(root, "atlas.next.config.json") }),
-      0,
-    );
+    running = await startServe(plan, 0, { guardFor: () => () => null });
     return () => running.close();
   });
   const port = (id: string) => running.campaigns.find((c) => c.id === id)!.port;
@@ -450,8 +481,41 @@ describe("startServe", () => {
 describe("startServe refuses a site that holds the picker or another campaign", () => {
   it("before anything listens", async () => {
     const { root, configPath } = builtRoot();
-    fs.writeFileSync(path.join(root, "dist-campaigns", "a", "about.txt"), "See Campaign B");
+    const site = path.join(root, "dist-campaigns", "a");
+    fs.writeFileSync(path.join(site, "about.txt"), "See Campaign B");
+    // Stamped as it is now: the leak check still stands behind the scans.
+    writeScansStamp({ campaign: "a", siteDir: site, scans: ["check-player-secrets"] });
     const plan = planServe({ root, configPath });
     await expect(startServe(plan, 0)).rejects.toThrow(/about\.txt: holds "Campaign B"/);
+  });
+});
+
+describe("startServe rechecks the scans-passed stamp on every request (R-42)", () => {
+  it("serves a stamped site, then answers 503 once the site or its stamp changes", async () => {
+    const { root, configPath } = builtRoot();
+    const running = await startServe(planServe({ root, configPath }), 0);
+    try {
+      const port = (id: string) => running.campaigns.find((c) => c.id === id)!.port;
+      const a = path.join(root, "dist-campaigns", "a");
+      const b = path.join(root, "dist-campaigns", "b");
+      expect((await raw(port("a"), "/")).status).toBe(200);
+      expect((await raw(port("b"), "/atlas/atlas.json")).status).toBe(200);
+
+      fs.writeFileSync(path.join(a, "atlas", "atlas.json"), `{"campaign":{"id":"a"},"dm":1}`);
+      for (const u of ["/", "/atlas/atlas.json", "/assets/app.js", "/map/x"]) {
+        const r = await raw(port("a"), u);
+        expect(r.status).toBe(503);
+        expect(r.body).toContain("atlas:publish:next");
+        expect(r.body).not.toContain("site a");
+        expect(r.body).not.toContain('"dm"');
+      }
+      // Each site has its own stamp: b is still served until its stamp goes.
+      expect((await raw(port("b"), "/")).status).toBe(200);
+      fs.rmSync(stampPathFor(b));
+      expect((await raw(port("b"), "/")).status).toBe(503);
+      expect((await raw(port("b"), "/", { method: "HEAD" })).status).toBe(503);
+    } finally {
+      await running.close();
+    }
   });
 });

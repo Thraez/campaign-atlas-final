@@ -7,6 +7,8 @@
  *
  * Fails closed: the first step that fails (a campaign's player build, its
  * site build, staging, any scan) stops the publish with a non-zero exit.
+ * v2: after every scan passed, each campaign site gets its scans-passed
+ * stamp (R-42), the proof `atlas:serve:next` requires.
  * Local only: no workflow runs the v2 form (`publish-atlas.yml` runs the v1
  * steps itself and uploads `dist/`).
  */
@@ -15,7 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { parsePublishArgs, publishPlan, stageCampaignPublicDir } from "./publishPlan.js";
+import { parsePublishArgs, publishPlan, runPlan, type PublishStep } from "./publishPlan.js";
 
 const require = createRequire(import.meta.url);
 
@@ -45,27 +47,22 @@ function main(): number {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-publish-"));
   try {
     const plan = publishPlan({ root, configPath, scratchDir: scratch });
-    for (const step of plan) {
-      console.log(`\npublish: ${step.label}`);
-      if (step.clean) fs.rmSync(step.clean, { recursive: true, force: true });
-      if (step.stage) stageCampaignPublicDir(step.stage);
-      if (step.run) {
-        const env = { ...process.env };
-        for (const [k, v] of Object.entries(step.env ?? {})) {
-          if (v === undefined) delete env[k];
-          else env[k] = v;
-        }
-        const res = spawnSync(process.execPath, argvFor(step.run, root), {
-          cwd: root,
-          env,
-          stdio: "inherit",
-        });
-        if (res.status !== 0) {
-          console.error(`publish: ${step.label} failed (exit ${res.status ?? res.signal})`);
-          return res.status || 1;
-        }
+    const spawn = (step: PublishStep): number => {
+      const env = { ...process.env };
+      for (const [k, v] of Object.entries(step.env ?? {})) {
+        if (v === undefined) delete env[k];
+        else env[k] = v;
       }
-    }
+      const res = spawnSync(process.execPath, argvFor(step.run!, root), {
+        cwd: root,
+        env,
+        stdio: "inherit",
+      });
+      if (res.status === null) console.error(`publish: ${step.label} killed by ${res.signal}`);
+      return res.status ?? 1;
+    };
+    const code = runPlan(plan, { spawn });
+    if (code !== 0) return code;
     console.log(`\npublish: done (${path.relative(root, configPath)})`);
     return 0;
   } catch (e) {

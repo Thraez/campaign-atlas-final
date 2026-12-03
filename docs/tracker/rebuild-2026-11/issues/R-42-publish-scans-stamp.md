@@ -1,6 +1,6 @@
 # R-42 Publish writes a scans-passed stamp the server requires
 
-Status: ready-for-agent
+Status: done
 Blocked by: -
 Size: S
 Branch: `rebuild-r42-scans-stamp`
@@ -26,3 +26,19 @@ proves the sites are newer than the content, not that the scans passed on them.
 ## Touches
 
 `scripts/atlas/publishPlan.ts` and the publish orchestrator, `scripts/atlas/serveCampaigns.ts`, tests.
+
+## Done (2026-12-03)
+
+`scripts/atlas/scansStamp.ts`: the stamp (`dist-campaigns/<id>.scans-passed.json`, beside the site,
+never shipped) records the result, the scans and sha256s of `atlas/atlas.json` and of every file in
+the site. `publishPlan` hashes each site right before the scans step (`digest`) and stamps last;
+`runPlan` (extracted from `publish.ts`, tested with a fake spawn) calls `stampSites`, which removes
+old stamps, refuses a site whose hashes changed while the scans ran or whose scan list (relisted from
+the registry at stamp time) differs from the plan's, and writes all stamps or none.
+`atlas:serve:next` refuses a site without a valid stamp at start (`planServe`) and rechecks it on
+every request (`stampGuard`, cached until the stamp or site changes, full recheck every 30 s): 503
+once it no longer matches. Docs: COMMANDS.md, README.md script table.
+- Known limits (review, 2026-12-03): no lock across two concurrent publishes, so a
+  byte-identical rebuild during another publish's scans could leave a stamp its scans only saw
+  in part (local tool, needs both at once); the serve guard lstats every file per request and
+  rehashes every 30 s on the request path, which large map sites will feel. Both are follow-ups.

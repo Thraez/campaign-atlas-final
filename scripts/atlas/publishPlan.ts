@@ -13,14 +13,26 @@
  * static files and that campaign's store only (`stageCampaignPublicDir`), and
  * a player-mode Vite build turns it into `dist-campaigns/<id>/`. Last, the
  * registry runs every scan over every campaign's store and site, R-17b's
- * isolation scan included. Any step that fails stops the publish.
+ * isolation scan included. Any step that fails stops the publish. Only after
+ * the scans pass does the last step write each site's scans-passed stamp
+ * (R-42, `scansStamp.ts`), which `atlas:serve:next` requires, for sites
+ * unchanged since the hashes taken right before the scans; the first step
+ * removes `dist-campaigns/`, old stamps with it, so a failed or partial
+ * publish leaves none.
  *
  * The campaigns and their dirs come from the scan registry's
  * `campaignArtifacts`, so the publish builds exactly the dirs the scans read.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { LEGACY_OUTPUT, campaignArtifacts } from "./scanRegistry.js";
+import {
+  LEGACY_OUTPUT,
+  campaignArtifacts,
+  scanTasks,
+  type ScanContext,
+  type ScanTask,
+} from "./scanRegistry.js";
+import { digestSite, stampSites, type SiteDigests, type StampEntry } from "./scansStamp.js";
 import { CAMPAIGN_PUBLIC_DIR_ENV } from "./campaignSitePublicDir.js";
 import { STORE_DIR } from "./build/campaignStore.js";
 
@@ -36,6 +48,19 @@ export interface PublishStep {
   stage?: { campaign: string; publicDir: string; storeDir: string; dest: string };
   /** Remove this dir (generated output) before anything is built. */
   clean?: string;
+  /** Hash these site dirs right before this step runs (the scans; R-42). */
+  digest?: string[];
+  /** Write each site's scans-passed stamp (R-42). Planned only after the scans. */
+  stamp?: StampEntry[];
+  /** With `stamp`: where to list the scans again at stamp time. */
+  scanContext?: ScanContext;
+}
+
+/** The labels of the scans the orchestrator runs on `campaign`'s site. */
+export function scanLabelsFor(tasks: ScanTask[], campaign: string): string[] {
+  return tasks
+    .filter((t) => t.campaign === undefined || t.campaign === campaign)
+    .map((t) => t.label);
 }
 
 /** `--config <file>` (default `atlas.config.json`); anything else is refused. */
@@ -100,43 +125,103 @@ export function publishPlan({
   }
 
   const sitesRoot = path.join(root, "dist-campaigns");
-  const perCampaign = v2
-    .filter((a) => a.layout === "built-site")
-    .flatMap((site): PublishStep[] => {
-      const store = path.join(path.dirname(site.mustNotShip!), STORE_DIR);
-      const dest = path.join(scratchDir, site.campaign);
-      return [
-        {
-          label: `stage ${site.campaign}`,
-          stage: {
-            campaign: site.campaign,
-            publicDir: path.join(root, "public"),
-            storeDir: store,
-            dest,
-          },
+  const sites = v2.filter((a) => a.layout === "built-site");
+  // The scans the orchestrator runs: a site's stamp names its own, those on
+  // its store, and the content-wide ones (isolation, vault content).
+  const scanContext = { root, configPath, contentDir };
+  const tasks = scanTasks(scanContext);
+  const stamp: PublishStep = {
+    label: "stamp scans-passed",
+    stamp: sites.map((site) => ({
+      campaign: site.campaign,
+      siteDir: site.dir,
+      scans: scanLabelsFor(tasks, site.campaign),
+    })),
+    scanContext,
+  };
+  const perCampaign = sites.flatMap((site): PublishStep[] => {
+    const store = path.join(path.dirname(site.mustNotShip!), STORE_DIR);
+    const dest = path.join(scratchDir, site.campaign);
+    return [
+      {
+        label: `stage ${site.campaign}`,
+        stage: {
+          campaign: site.campaign,
+          publicDir: path.join(root, "public"),
+          storeDir: store,
+          dest,
         },
-        {
-          label: `site build ${site.label}`,
-          run: [
-            "vite",
-            "build",
-            "--mode",
-            "production",
-            "--outDir",
-            posix(path.relative(root, site.dir)),
-            "--emptyOutDir",
-          ],
-          env: { [CAMPAIGN_PUBLIC_DIR_ENV]: dest, INCLUDE_EDITOR: undefined },
-        },
-      ];
-    });
+      },
+      {
+        label: `site build ${site.label}`,
+        run: [
+          "vite",
+          "build",
+          "--mode",
+          "production",
+          "--outDir",
+          posix(path.relative(root, site.dir)),
+          "--emptyOutDir",
+        ],
+        env: { [CAMPAIGN_PUBLIC_DIR_ENV]: dest, INCLUDE_EDITOR: undefined },
+      },
+    ];
+  });
   return [
     { label: "clean dist-campaigns", clean: sitesRoot },
     playerBuild,
     legacySite,
     ...perCampaign,
-    scans,
+    { ...scans, digest: sites.map((s) => s.dir) },
+    stamp,
   ];
+}
+
+/**
+ * Run `plan` in order; 0 when every step passed, else the failed step's exit
+ * code. `spawn` runs a step's `run` (with its `env`) and returns its exit
+ * status. A step with `digest` hashes those sites first; the stamp step
+ * writes stamps only for sites whose hashes still match (`stampSites`), and
+ * only when the scans the registry lists now are the planned ones. Throws
+ * when staging or stamping fails.
+ */
+export function runPlan(
+  plan: PublishStep[],
+  {
+    spawn,
+    stage = stageCampaignPublicDir,
+    log = console,
+  }: {
+    spawn: (step: PublishStep) => number;
+    stage?: typeof stageCampaignPublicDir;
+    log?: Pick<Console, "log" | "error">;
+  },
+): number {
+  const before = new Map<string, SiteDigests>();
+  for (const step of plan) {
+    log.log(`\npublish: ${step.label}`);
+    if (step.clean) fs.rmSync(step.clean, { recursive: true, force: true });
+    if (step.stage) stage(step.stage);
+    for (const dir of step.digest ?? []) before.set(dir, digestSite(dir));
+    if (step.run) {
+      const status = spawn(step);
+      if (status !== 0) {
+        log.error(`publish: ${step.label} failed (exit ${status})`);
+        return status || 1;
+      }
+    }
+    if (step.stamp) {
+      if (!step.scanContext) throw new Error(`${step.label}: no scan context`);
+      const tasks = scanTasks(step.scanContext);
+      const files = stampSites({
+        entries: step.stamp,
+        before,
+        scansNow: (campaign) => scanLabelsFor(tasks, campaign),
+      });
+      for (const f of files) log.log(`publish: stamped ${f}`);
+    }
+  }
+  return 0;
 }
 
 /**

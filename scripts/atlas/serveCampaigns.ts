@@ -19,9 +19,12 @@
  *   - no directory listing: a directory, like any unknown path, gets the
  *     site's `index.html` (the SPA fallback), except a missing asset (under
  *     `assets/`, or a served file type), which is a 404 so it shows;
- *   - before serving, it refuses a missing or stale build (`planServe`) and
- *     any site holding the picker's marker or another campaign's name
- *     (`siteLeaks`).
+ *   - before serving, it refuses a missing or stale build or one without a
+ *     valid scans-passed stamp (`planServe`), and any site holding the
+ *     picker's marker or another campaign's name (`siteLeaks`);
+ *   - while serving, every request on a site port rechecks that site's stamp
+ *     (`stampGuard`, cached until the stamp or the site changes) and gets a
+ *     503 once it no longer matches (R-42).
  */
 import fs from "node:fs";
 import http from "node:http";
@@ -32,6 +35,7 @@ import { loadAtlasModel, type LoadAtlasModelConfig } from "./loadAtlasModel.js";
 import { listTextFiles } from "./playerArtifact.js";
 import { findSecretsInText, isReportableName } from "../check-derived-secrets.js";
 import { decodeForSearch } from "../check-campaign-isolation.js";
+import { stampGuard, stampProblem } from "./scansStamp.js";
 
 export const PUBLISH_COMMAND = "npm run atlas:publish:next";
 export const DEFAULT_PICKER_PORT = 4300;
@@ -108,7 +112,8 @@ function newestChange(dir: string, extra: string[]): { file: string; mtimeMs: nu
  * Refuses (`ServeRefusal`) when `dist-campaigns/` is missing, a campaign the
  * content lists has no site (or no `atlas/atlas.json` in it), a site dir (or
  * `dist-campaigns/`) is a link, or a file or directory under the content root,
- * or the config, is newer than a site's `atlas/atlas.json`. Throws a plain
+ * or the config, is newer than a site's `atlas/atlas.json`, or a site has no
+ * valid scans-passed stamp for what it holds now (R-42, `scansStamp.ts`). Throws a plain
  * error when the config or content can't be loaded or isn't v2.
  */
 export function planServe({
@@ -153,6 +158,9 @@ export function planServe({
     if (newest.mtimeMs > built!.mtimeMs) {
       refuse(`${rel(site.dir)} is stale: ${rel(newest.file)} is newer than ${rel(atlasJson)}`);
     }
+    // Newer than the content is not proof the scans passed on it (R-42).
+    const unscanned = stampProblem(site.campaign, site.dir);
+    if (unscanned) refuse(`${rel(site.dir)}: ${unscanned}`);
     return {
       id: site.campaign,
       name: names.get(site.campaign) ?? site.campaign,
@@ -367,11 +375,28 @@ function guarded(handle: Handler): Handler {
   };
 }
 
-/** A site port's handler: files of `siteDir` only, as built. */
-export function siteHandler(siteDir: string): Handler {
+/**
+ * A site port's handler: files of `siteDir` only, as built, and nothing while
+ * `unscanned()` names a reason (the site no longer matches its stamp): 503.
+ */
+export function siteHandler(siteDir: string, unscanned: () => string | null): Handler {
   const siteRoot = fs.realpathSync(siteDir);
   return guarded((req, res) => {
     const head = req.method === "HEAD";
+    let why: string | null;
+    try {
+      why = unscanned();
+    } catch (e) {
+      why = (e as Error).message;
+    }
+    if (why !== null) {
+      return plain(
+        res,
+        503,
+        `503: this site no longer matches its scans-passed stamp. Run \`${PUBLISH_COMMAND}\`.\n`,
+        head,
+      );
+    }
     const r = resolveSitePath(siteRoot, req.url ?? "/");
     if (r.kind === "refused") return plain(res, r.status, `${r.status}\n`, head);
     let body: Buffer;
@@ -431,11 +456,15 @@ export interface RunningServe {
 /**
  * Start a site server per campaign (port `pickerPort + 1 + i`) and then the
  * picker (`pickerPort`). `pickerPort` 0 gives every server a free port (tests).
- * Refuses a site that `siteLeaks` flags before anything listens.
+ * Refuses a site that `siteLeaks` flags before anything listens. `guardFor`
+ * gives each site's per-request stamp check (default `stampGuard`).
  */
 export async function startServe(
   campaigns: ServedCampaign[],
   pickerPort: number,
+  {
+    guardFor = (c: ServedCampaign) => stampGuard(c.id, c.siteDir),
+  }: { guardFor?: (c: ServedCampaign) => () => string | null } = {},
 ): Promise<RunningServe> {
   const leaks = campaigns.flatMap((c) => siteLeaks(c, campaigns));
   if (leaks.length > 0) {
@@ -450,7 +479,10 @@ export async function startServe(
   try {
     const served: (ServedCampaign & { port: number })[] = [];
     for (const [i, c] of campaigns.entries()) {
-      const s = await listen(siteHandler(c.siteDir), pickerPort === 0 ? 0 : pickerPort + 1 + i);
+      const s = await listen(
+        siteHandler(c.siteDir, guardFor(c)),
+        pickerPort === 0 ? 0 : pickerPort + 1 + i,
+      );
       servers.push(s);
       served.push({ ...c, port: (s.address() as AddressInfo).port });
     }

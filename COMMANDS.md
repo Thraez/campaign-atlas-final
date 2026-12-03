@@ -69,14 +69,21 @@ after it. The preview pane's `atlas-campaigns-preview` (`.claude/launch.json`) r
 
 - It binds `127.0.0.1` only and answers only `localhost`/`127.0.0.1` hosts.
 - A site port serves files of its own dir only: no `..` (raw or encoded), no backslashes, no link
-  that leaves the dir, no directory listing; an unknown path gets the site's `index.html`, except
-  a missing file name with an extension (`/assets/x.js`), which is a 404.
+  that leaves the dir, no directory listing; an unknown path gets the site's `index.html` (so a
+  route like `/atlas/tag/v1.2` works), except a missing asset (under `assets/`, or ending in a file
+  type the site serves, like `/x.png`), which is a 404.
 - The picker lives in memory: it is never written into a site, and the command refuses to start
   if any site holds the picker or another campaign's name.
 - It refuses, naming `atlas:publish:next`, when `dist-campaigns/` is missing, a campaign has no
   site, a site dir is a link, or anything under `content-next/` (a file, or a directory, so a
   deleted or renamed note counts) or `atlas.next.config.json` is newer than a site's
   `atlas/atlas.json`.
+- It also refuses a site without a valid scans-passed stamp (`dist-campaigns/<id>.scans-passed.json`,
+  beside the site, never shipped). `atlas:publish:next` writes one per site only after every scan
+  passed, recording the scans and a hash of the site's `atlas.json` and of every file in it,
+  taken right before the scans ran and checked again before stamping; a failed publish leaves
+  none (and removes old ones), and a site changed after its scans no longer matches its stamp.
+  While serving, every request rechecks the site's stamp and gets a 503 once it no longer matches.
 - The picker links to `http://127.0.0.1:<port>/`, the address it binds.
 
 ### `npm run atlas:build:player` · Windows: `bin/atlas-build-player.cmd`
