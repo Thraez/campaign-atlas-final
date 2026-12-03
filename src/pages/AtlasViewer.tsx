@@ -827,6 +827,13 @@ export default function AtlasViewer() {
   }
 
   const openEntity_ = openId ? (entityById.get(openId) ?? null) : null;
+  // Closing the sheet (its X, Escape, a tap outside, a swipe) closes the entity too, so the
+  // URL sync above drops `entity=` (a replace, no Back entry) and a reload doesn't reopen it
+  // (R-48). "Show on map" only hides the sheet: the pin stays selected.
+  const closeSheet = () => {
+    setMobilePanelOpen(false);
+    setOpenId(null);
+  };
   const hasChildFrames =
     !!activeMap && (data.tree.byId.get(activeMap.id)?.children.length ?? 0) > 0;
   const showLegend = isV2 && (!activeMap || hasChildFrames);
@@ -1295,7 +1302,10 @@ export default function AtlasViewer() {
           breakpoint (1024px), including tablets. The Sheet (and its Radix
           overlay) only mounts here, so on desktop nothing dims the screen. */}
         {!hasDesktopAside && (
-          <Sheet open={mobilePanelOpen && !!openEntity_} onOpenChange={setMobilePanelOpen}>
+          <Sheet
+            open={mobilePanelOpen && !!openEntity_}
+            onOpenChange={(open) => (open ? setMobilePanelOpen(true) : closeSheet())}
+          >
             <SheetContent side="bottom" className="h-[80vh] p-0">
               <SheetTitle className="sr-only">{openEntity_?.title ?? ""}</SheetTitle>
               <SheetDescription className="sr-only">Entity details</SheetDescription>
@@ -1305,7 +1315,7 @@ export default function AtlasViewer() {
                 placements={openPlacements}
                 entityById={entityById}
                 onOpenEntity={openEntity}
-                onClose={() => setMobilePanelOpen(false)}
+                onClose={closeSheet}
                 onShowOnMap={(p) => {
                   showPlacement(p, true);
                   setMobilePanelOpen(false);

@@ -539,3 +539,51 @@ describe("AtlasViewer, v2 phone bar", () => {
     ).toBeInTheDocument();
   });
 });
+
+// R-48: closing the side note and the sheet.
+describe("AtlasViewer, v2: closing the side note and the sheet (R-48)", () => {
+  const originalWidth = window.innerWidth;
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+  });
+  const placed = () => {
+    const ids = new Set(projects.main.placements.map((p) => p.entityId));
+    return projects.main.entities.find((e) => ids.has(e.id))!;
+  };
+  const headingShows = (title: string) =>
+    [...document.querySelectorAll("h2")].some((h) => h.textContent === title);
+  const entityParam = () => new URLSearchParams(window.location.search).get("entity");
+
+  it("Escape closes the side note on a wide screen and drops entity= from the URL", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+    const e = placed();
+    await open("main", `/?c=main&entity=${encodeURIComponent(e.id)}`);
+    await waitFor(() => expect(headingShows(e.title)).toBe(true));
+    const len = window.history.length;
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    await waitFor(() => expect(headingShows(e.title)).toBe(false));
+    expect(entityParam()).toBeNull();
+    expect(window.history.length).toBe(len);
+  });
+
+  it.each(["Escape", "the close button"])(
+    "closing the sheet with %s drops entity= from the URL without a new Back entry",
+    async (how) => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+      const e = placed();
+      await open("main", `/?c=main&entity=${encodeURIComponent(e.id)}`);
+      const sheet = await screen.findByRole("dialog");
+      expect(sheet).toHaveTextContent(e.title);
+      const len = window.history.length;
+
+      if (how === "Escape") fireEvent.keyDown(sheet, { key: "Escape" });
+      else fireEvent.click(within(sheet).getAllByRole("button", { name: /close/i })[0]);
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(entityParam()).toBeNull());
+      expect(window.history.length).toBe(len);
+    },
+  );
+});
