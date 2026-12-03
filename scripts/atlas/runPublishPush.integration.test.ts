@@ -113,6 +113,7 @@ describe("runPublishPush (integration — no network)", () => {
       expect(committed).toContain("content/notes.md");
       expect(committed).toContain("public/atlas/atlas.json");
       expect(committed).toContain("atlas.config.json");
+      expect(committed).toContain("public/atlas/revealed.json");
       // Out-of-scope files must not appear
       expect(committed).not.toContain("src/app.ts");
       // .last-published.json is written after the commit — must not be staged
@@ -129,6 +130,38 @@ describe("runPublishPush (integration — no network)", () => {
       fs.rmSync(bareDir, { recursive: true, force: true });
     }
   }, 20_000);
+
+  it("commits revealed.json: the ids new since the last committed atlas, only ids shipping now (arch-2026-11/05)", async () => {
+    const [repoDir, bareDir] = makeTestRepo();
+    const atlasPath = path.join(repoDir, "public", "atlas", "atlas.json");
+    const revealedPath = path.join(repoDir, "public", "atlas", "revealed.json");
+    const atlas = (...ids: string[]) => JSON.stringify({ entities: ids.map((id) => ({ id })) });
+    const publish = (now: string) =>
+      runPublishPush(repoDir, { now, verify: async () => SAFE_CHECK });
+    try {
+      fs.mkdirSync(path.dirname(atlasPath), { recursive: true });
+      fs.writeFileSync(atlasPath, atlas("a", "soon-hidden"));
+      expect((await publish("2026-06-16T00:00:00.000Z")).status).toBe("published");
+      // First publish: no earlier atlas, so nothing counts as newly revealed.
+      expect(JSON.parse(fs.readFileSync(revealedPath, "utf8"))).toEqual({ ids: [] });
+
+      // Reveal b and c, hide soon-hidden.
+      fs.writeFileSync(atlasPath, atlas("a", "b", "c"));
+      expect((await publish("2026-06-17T00:00:00.000Z")).status).toBe("published");
+      expect(JSON.parse(git(repoDir, "show", "HEAD:public/atlas/revealed.json"))).toEqual({
+        ids: ["b", "c"],
+      });
+      expect(git(bareDir, "show", "main:public/atlas/revealed.json")).toContain('"b"');
+      expect(fs.readFileSync(revealedPath, "utf8")).not.toContain("soon-hidden");
+
+      // Republishing with no change keeps the list (and publishes nothing).
+      expect((await publish("2026-06-18T00:00:00.000Z")).status).toBe("nothing-to-publish");
+      expect(JSON.parse(fs.readFileSync(revealedPath, "utf8"))).toEqual({ ids: ["b", "c"] });
+    } finally {
+      fs.rmSync(repoDir, { recursive: true, force: true });
+      fs.rmSync(bareDir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("refuses with wrong-branch on a feature branch: no commit, no push, no snapshot", async () => {
     const [repoDir, bareDir] = makeTestRepo();

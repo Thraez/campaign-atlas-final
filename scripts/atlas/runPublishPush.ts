@@ -8,6 +8,10 @@
  * D11 — snapshots the baseline AFTER a successful push, not before.
  * D12 — classifies git failures into plain-language reasons; never surfaces
  *        raw stderr.
+ * arch-2026-11/05 — when the publish has changes, writes `revealed.json` (the
+ *        notes new since the atlas.json HEAD holds, i.e. the last publish) and
+ *        commits it with the atlas, so the live site's "recently revealed"
+ *        filter has it.
  *
  * Caller owns the build lock.
  */
@@ -17,6 +21,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { runPublishCheck } from "./runPublishCheck";
 import { snapshotBaseline } from "./snapshot-baseline";
+import { REVEALED_FILE, writeRevealed } from "./revealed";
 import type { PublishPushResult, PublishCheckResult } from "./publishTypes";
 
 const execFileAsync = promisify(execFile);
@@ -34,6 +39,9 @@ const COMMIT_PATHSPEC = [
   "public/atlas/search-index.json",
   "public/atlas/assets",
 ];
+
+const PLAYER_ATLAS = "public/atlas/atlas.json";
+const REVEALED_PATH = `public/atlas/${REVEALED_FILE}`;
 
 /** Classify a git push/commit failure from stderr into a plain-language reason.
  *  Never surfaces raw stderr text. */
@@ -70,7 +78,11 @@ async function git(
 ): Promise<{ ok: true; stdout: string } | { ok: false; stderr: string }> {
   try {
     // git does NOT need shell:true on Windows — pass args as an array for safety.
-    const { stdout } = await execFileAsync("git", args, { cwd: repoRoot });
+    // maxBuffer: `git show HEAD:public/atlas/atlas.json` can pass the 1 MiB default.
+    const { stdout } = await execFileAsync("git", args, {
+      cwd: repoRoot,
+      maxBuffer: 64 * 1024 * 1024,
+    });
     return { ok: true, stdout };
   } catch (e) {
     const err = e as { stderr?: string; message?: string };
@@ -125,6 +137,20 @@ export async function runPublishPush(
   const staged = await git(repoRoot, ["diff", "--cached", "--quiet", "--", ...existingPaths]);
   if (staged.ok) return { status: "nothing-to-publish" };
 
+  // 3b. revealed.json: the notes of the atlas being published that the last
+  //     published one (HEAD's, as main is checked out) lacks. Written only when
+  //     there is something to publish, so a no-op publish keeps the list.
+  const commitPaths = [...existingPaths];
+  if (fs.existsSync(path.resolve(repoRoot, PLAYER_ATLAS))) {
+    const before = await git(repoRoot, ["show", `HEAD:${PLAYER_ATLAS}`]);
+    writeRevealed(path.resolve(repoRoot, "public/atlas"), before.ok ? before.stdout : null);
+    const addRevealed = await git(repoRoot, ["add", "--", REVEALED_PATH]);
+    if (!addRevealed.ok) {
+      return { status: "git-failed", reason: classifyGitFailure(addRevealed.stderr) };
+    }
+    commitPaths.push(REVEALED_PATH);
+  }
+
   // 4. Commit with a generated message (DM is not asked to write one).
   //    Use existingPaths (the filtered set) — same reason as git add: passing
   //    non-existent paths to git commit errors on some git versions.
@@ -134,7 +160,7 @@ export async function runPublishPush(
     "-m",
     `publish: world update ${date}`,
     "--",
-    ...existingPaths,
+    ...commitPaths,
   ]);
   if (!commit.ok) return { status: "git-failed", reason: classifyGitFailure(commit.stderr) };
 

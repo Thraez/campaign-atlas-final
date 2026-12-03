@@ -312,35 +312,55 @@ describe("dialog semantics and focus trap (Q29)", () => {
   });
 });
 
-describe("recently revealed (N125)", () => {
-  it("derives the current-atlas id set from the index prop instead of re-fetching atlas.json", async () => {
+describe("recently revealed (N125, arch-2026-11/05)", () => {
+  /** Stub fetch so `atlas/revealed.json` answers `body`; any other URL throws. */
+  function stubRevealed(body: unknown) {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes(".last-published.json")) {
-        return {
-          ok: true,
-          json: async () => ({ entities: [{ id: "iron-tower" }] }),
-        } as Response;
+      if (url.endsWith("atlas/revealed.json")) {
+        return { ok: true, json: async () => body } as Response;
       }
       throw new Error(`unexpected fetch: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
 
-    renderPalette({ query: "" });
-    // Let the baseline fetch's promise chain settle.
+  async function settle() {
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+  }
+
+  it("reads the ids-only revealed.json, never .last-published.json or atlas.json", async () => {
+    const fetchMock = stubRevealed({ ids: ["ancient-guard", "silver-lake"] });
+
+    renderPalette({ query: "" });
+    await settle();
 
     const urls = fetchMock.mock.calls.map((c) => String(c[0]));
-    expect(urls.some((u) => u.includes(".last-published.json"))).toBe(true);
-    expect(urls.some((u) => u.endsWith("atlas/atlas.json"))).toBe(false);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    // iron-tower is in the baseline; ancient-guard and silver-lake aren't →
-    // "recent" chip should report 2, derived purely from the INDEX prop.
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toMatch(/atlas\/revealed\.json$/);
     expect(screen.getByRole("button", { name: /recent \(2\)/i })).toBeInTheDocument();
+  });
+
+  it("counts only revealed ids that are in the index", async () => {
+    stubRevealed({ ids: ["silver-lake", "not-in-index"] });
+
+    renderPalette({ query: "" });
+    await settle();
+
+    expect(screen.getByRole("button", { name: /recent \(1\)/i })).toBeInTheDocument();
+  });
+
+  it("offers no filter when revealed.json has another shape (an old full-atlas baseline)", async () => {
+    stubRevealed({ entities: [{ id: "iron-tower" }] });
+
+    renderPalette({ query: "" });
+    await settle();
+
+    expect(screen.queryByRole("button", { name: /recent \(/i })).not.toBeInTheDocument();
   });
 });
 
