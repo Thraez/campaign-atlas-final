@@ -49,7 +49,10 @@ No adversarial player-safety review needed: nothing here changes what visibility
 - Item 2: `SyncMapNotSavedError` gets its own warning ("Saved N notes, but not the sync map", the
   error's text as description), and the modal closes and canon reloads, as after a success.
   Other errors (commit and vault scan) show `plainErrorMessage`: the first line, capped at 200
-  characters. Tests: `useMdImportFlow-failed-toast.test.ts`; three of four failed before.
+  characters. The DM rebuild's stderr, which can quote a note, is cut the same way in both rebuild
+  warnings (`SyncMapNotSavedError` now carries `reason` and `rebuildError`), and a reload that fails
+  after a map-less save shows "Reload failed" instead of escaping `commit`. Tests:
+  `useMdImportFlow-failed-toast.test.ts`; six of seven failed before.
 - Item 3: not built; finding and proposal below. Stays in `docs/TODO.md`.
 - Not checked in a real browser (the wizard's blocked state only shows on a map with no world).
 

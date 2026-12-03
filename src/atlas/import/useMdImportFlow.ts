@@ -209,7 +209,10 @@ export function useMdImportFlow(args: UseMdImportFlowArgs) {
       }
       if (result.rebuilt === false) {
         toast.warning(`Imported ${count} file${count === 1 ? "" : "s"} but atlas rebuild failed`, {
-          description: result.rebuildError ?? "Run `npm run atlas:build` manually.",
+          // The build's stderr can quote a note (a YAML error): first line only.
+          description: result.rebuildError
+            ? plainErrorMessage(result.rebuildError)
+            : "Run `npm run atlas:build` manually.",
           duration: 12_000,
         });
       } else {
@@ -275,14 +278,28 @@ export function useMdImportFlow(args: UseMdImportFlowArgs) {
         // R-49: the notes are on disk, so this is no "Import failed": say what
         // was saved and what wasn't, and reload, as after a success (the staged
         // rows are stale now; a retry would only meet "already exists").
+        // Built from parts, each cut to its first line: the rebuild's stderr
+        // can quote a note.
         const n = err.saved;
         toast.warning(`Saved ${n} note${n === 1 ? "" : "s"}, but not the sync map`, {
-          description: err.message,
+          description: [
+            `The sync map wasn't saved: ${plainErrorMessage(err.reason)}.`,
+            err.rebuildError
+              ? `The DM rebuild failed: ${plainErrorMessage(err.rebuildError)}`
+              : undefined,
+            "Fix the DM build (npm run atlas:build) and sync again.",
+          ]
+            .filter(Boolean)
+            .join("\n"),
           duration: 15_000,
         });
         setOpen(false);
         setRows([]);
-        await onImported();
+        try {
+          await onImported();
+        } catch (reloadErr) {
+          toast.error(`Reload failed: ${plainErrorMessage(reloadErr)}`);
+        }
       } else {
         toast.error(`Import failed: ${plainErrorMessage(err)}`);
       }

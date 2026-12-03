@@ -120,4 +120,74 @@ describe("useMdImportFlow says what failed (R-49)", () => {
 
     expect(toast.error).toHaveBeenCalledWith("Import failed: boom");
   });
+
+  const STDERR =
+    "YAMLException: bad indentation of a mapping entry (4:3)\n\n 3 | atlas:\n 4 |   secret: Corven is the king\n";
+
+  it("a failed rebuild's stderr shows its first line only, with the sync map unsaved", async () => {
+    const p = createMemoryVaultPort({ notes: { "03_Entities/Ilse.md": NOTE } });
+    p.writeAtlasFiles = async (changes) => {
+      for (const c of changes) p.atlas.set(c.path, c.content);
+      return { saved: changes.length, rebuilt: false, rebuildError: STDERR };
+    };
+    p.saveSyncMap = async () => {
+      throw new Error("no DM build");
+    };
+    const { result } = setup(p);
+    await act(async () => {
+      await result.current.openWithVaultScan("/vault", [], [], "w");
+    });
+    await act(async () => {
+      await result.current.commit();
+    });
+
+    expect(toastTexts().some((t) => t.includes("Corven is the king"))).toBe(false);
+    const [, opts] = vi.mocked(toast.warning).mock.calls[0] as [string, { description: string }];
+    expect(opts.description).toContain("no DM build");
+    expect(opts.description).toContain("YAMLException: bad indentation of a mapping entry (4:3)");
+    expect(opts.description).toContain("npm run atlas:build");
+  });
+
+  it("a failed rebuild after a saved import shows the stderr's first line only", async () => {
+    const p = createMemoryVaultPort();
+    p.writeAtlasFiles = async (changes) => {
+      for (const c of changes) p.atlas.set(c.path, c.content);
+      return { saved: changes.length, rebuilt: false, rebuildError: STDERR };
+    };
+    const { result } = setup(p);
+    act(() => {
+      result.current.openWithInputs([{ filename: "Ilse.md", raw: NOTE }]);
+    });
+    await act(async () => {
+      await result.current.commit();
+    });
+
+    expect(toastTexts().some((t) => t.includes("Corven is the king"))).toBe(false);
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Imported 1 file but atlas rebuild failed",
+      expect.objectContaining({
+        description: "YAMLException: bad indentation of a mapping entry (4:3)",
+      }),
+    );
+  });
+
+  it("a reload that fails after notes saved without their map says so, and commit resolves", async () => {
+    const p = createMemoryVaultPort({ notes: { "03_Entities/Ilse.md": NOTE } });
+    p.saveSyncMap = async () => {
+      throw new Error("no DM build");
+    };
+    const onImported = vi.fn(async () => {
+      throw new Error("canon reload failed\nstack line");
+    });
+    const { result } = setup(p, onImported);
+    await act(async () => {
+      await result.current.openWithVaultScan("/vault", [], [], "w");
+    });
+    await act(async () => {
+      await expect(result.current.commit()).resolves.toBeUndefined();
+    });
+
+    expect(toast.error).toHaveBeenCalledWith("Reload failed: canon reload failed");
+    expect(result.current.isImporting).toBe(false);
+  });
 });
