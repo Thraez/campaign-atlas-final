@@ -13,10 +13,10 @@
  *      store: a portrait of a dm-only NPC saved there shipped to players even
  *      though no player note embeds it.
  *
- * Scope and ordering match `prunePlayerAudioPlugin`: player builds only,
- * `apply: "build"`, and `closeBundle` with `enforce: "post"`, after the public
- * copy and the PWA precache. Source-named audio beds are off the allowlist
- * too, so whichever of the two plugins runs first removes them.
+ * Player builds only, `apply: "build"`, and `closeBundle` with
+ * `enforce: "post"`, after the public copy and the PWA precache. Source-named
+ * audio beds (kept in `public/` for the DM picker) are off the allowlist, so
+ * pass 1 removes them; no separate audio prune exists (arch-2026-11/06).
  */
 import fs from "node:fs";
 import path from "node:path";
