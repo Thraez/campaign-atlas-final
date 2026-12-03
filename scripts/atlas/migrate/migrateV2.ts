@@ -92,9 +92,8 @@ export interface MigrationPlan {
   summary: string[];
   /**
    * Items the v1 build reads and the migration leaves out on purpose (the
-   * ticket's conversions), `kind:map/id`, and, with `allowDropPinStyle`, the
-   * shipping pins whose label or style is dropped, `pinStyle:<note>@<map>:<x>,<y>`.
-   * The comparisons allow exactly these.
+   * ticket's conversions), `kind:map/id`. The comparisons allow exactly these.
+   * A pin's label and style carry over (ADR-0003 addendum), so no pin is one.
    */
   dropped: string[];
   /**
@@ -113,11 +112,6 @@ export interface MigrateOptions {
   root: string;
   /** v1's `public/` folder, where v1 map images and audio live (up: read; down: checked). */
   publicDir?: string;
-  /**
-   * Up: drop a shipping pin's label and pin style (a change players see)
-   * instead of refusing. Off unless asked (`--allow-drop-pin-style`).
-   */
-  allowDropPinStyle?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -583,7 +577,7 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
         `${rel}: pin fields removed; the build doesn't read this note, so its pins never shipped`,
       );
     } else {
-      pinFieldsDropped(note, rel, plan, refuse, !!opts.allowDropPinStyle);
+      secretPinWarnings(note, rel, plan);
     }
     const edit = stripPinFields(raw);
     if (!edit.ok) {
@@ -614,34 +608,12 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
 }
 
 /**
- * What a placement carries that a v2 pin can't (the adapter drops it too). On
- * a pin that ships, a dropped label or style is a change players see: refused
- * unless `allow`, then warned and declared in `plan.dropped`.
+ * A placement behind a character secret can't ship in v2 (no secret locks):
+ * the adapter loads it as dm. Its label and style carry over like any pin's.
  */
-function pinFieldsDropped(
-  note: ModelNote,
-  rel: string,
-  plan: MigrationPlan,
-  refuse: string[],
-  allow: boolean,
-): void {
+function secretPinWarnings(note: ModelNote, rel: string, plan: MigrationPlan): void {
   const placements = parseNoteFields(note.note).atlas.placements ?? [];
   placements.forEach((p, i) => {
-    const lost = [p.label !== undefined && "label", p.pin !== undefined && "pin style"].filter(
-      Boolean,
-    );
-    const ships = SHIPS.has(v1PinVisibility(note.note.isSecret, note.note.visibility, p.secretId));
-    if (lost.length > 0 && ships && !allow) {
-      refuse.push(
-        `${rel}: atlas.placements[${i}] ships with a ${lost.join(" and ")} v2 pins can't carry; ` +
-          `players would see it change (remove it, or pass --allow-drop-pin-style)`,
-      );
-    } else if (lost.length > 0) {
-      plan.warnings.push(
-        `${rel}: atlas.placements[${i}] ${lost.join(" and ")} dropped (v2 pins have none)`,
-      );
-      if (ships) plan.dropped.push(`pinStyle:${note.note.id}@${p.mapId}:${p.x},${p.y}`);
-    }
     if (p.secretId !== undefined) {
       plan.warnings.push(
         `${rel}: atlas.placements[${i}] is behind secret "${p.secretId}"; its pin is written as dm, as the v1 adapter loads it`,
@@ -829,7 +801,7 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
           continue;
         }
         const list = pinsByNote.get(n.file) ?? [];
-        list.push({ mapId: m.id, x: p.x, y: p.y });
+        list.push(compact({ mapId: m.id, x: p.x, y: p.y, label: p.label, pin: p.pin }));
         pinsByNote.set(n.file, list);
         counts.pins++;
       }

@@ -440,3 +440,23 @@ describe("player build: rule 9, hidden regions (R-11e)", () => {
     });
   });
 });
+
+describe("v1 pin labels: empty after stripping falls back to the title (matches v2)", () => {
+  const pinAt = (x: number, label: string) =>
+    `  placements:\n    - mapId: m1\n      x: ${x}\n      "y": 50\n      label: ${JSON.stringify(label)}\n`;
+  const notes = {
+    "harbor.md": note("Harbor", "player", pinAt(40, "%%dm only%%")),
+    "quay.md": note("Quay", "player", pinAt(60, "")),
+    "mill.md": note("Mill", "player", pinAt(80, "Old mill %%haunted%%")),
+  };
+
+  it("ships the title for an empty or DM-only label, the stripped text otherwise", async () => {
+    const { project, report } = await build(vault(foggedWorld(), notes), true, true);
+    expect(report.failure).toBeUndefined();
+    const label = (id: string) => project.placements.find((p) => p.entityId === id)?.label;
+    expect(label("harbor")).toBe("Harbor");
+    expect(label("quay")).toBe("Quay");
+    expect(label("mill")?.trim()).toBe("Old mill");
+    expect(JSON.stringify(project)).not.toContain("haunted");
+  });
+});

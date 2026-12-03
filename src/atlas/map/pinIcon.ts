@@ -43,7 +43,10 @@ function buildIcon(style: Pick<PinPreset, "color" | "shape">, state: PinIconStat
     className: cls,
     html,
     iconSize: [44, 44],
-    iconAnchor: [22, 36],
+    // The glyph (~20px, centred in the box) has its bottom edge on the
+    // point, as the editor's pin icon does, so a DM's placement and the
+    // player's view agree.
+    iconAnchor: [22, 32],
   });
 }
 

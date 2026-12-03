@@ -12,6 +12,7 @@
  */
 import { isDeepStrictEqual } from "node:util";
 import { parseFrontmatter } from "../../../src/atlas/content/frontmatter";
+import type { PinPlacementStyle } from "../../../src/atlas/content/schema";
 
 /** The frontmatter keys under `atlas:` that place a note on a map in v1. */
 export const PIN_KEYS = ["placements", "x", "y"] as const;
@@ -21,6 +22,8 @@ export interface PlacementText {
   mapId: string;
   x: number;
   y: number;
+  label?: string;
+  pin?: PinPlacementStyle;
 }
 
 export type NoteEdit =
@@ -176,6 +179,9 @@ function placementLines(pins: PlacementText[], indent: string, eol: string): str
     `${indent}  - mapId: ${JSON.stringify(p.mapId)}${eol}`,
     `${indent}    x: ${n(p.x)}${eol}`,
     `${indent}    "y": ${n(p.y)}${eol}`,
+    // JSON is YAML: a quoted string and a flow mapping read back exactly.
+    ...(p.label !== undefined ? [`${indent}    label: ${JSON.stringify(p.label)}${eol}`] : []),
+    ...(p.pin !== undefined ? [`${indent}    pin: ${JSON.stringify(p.pin)}${eol}`] : []),
   ]);
 }
 
@@ -238,7 +244,13 @@ export function addPlacements(raw: string, pins: PlacementText[]): NoteEdit {
   const expected = structuredClone(before);
   expected.atlas = {
     ...(atlas ?? {}),
-    placements: pins.map((p) => ({ mapId: p.mapId, x: p.x, y: p.y })),
+    placements: pins.map((p) => ({
+      mapId: p.mapId,
+      x: p.x,
+      y: p.y,
+      ...(p.label !== undefined ? { label: p.label } : {}),
+      ...(p.pin !== undefined ? { pin: p.pin } : {}),
+    })),
   };
   const after = parse(out);
   if (typeof after === "string" || !isDeepStrictEqual(after, expected)) {

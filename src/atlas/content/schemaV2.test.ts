@@ -248,6 +248,58 @@ describe("validateWorldFileV2", () => {
     for (const e of errors) expect(e.message).toMatch(/finite number/);
   });
 
+  it("keeps a pin's label and style (ADR-0003 addendum)", () => {
+    const sample = worldSample();
+    const pin = { shape: "star", color: "#c33", labelMode: "always", priority: 10, labelMinZoom: -1 };
+    Object.assign(firstOf(sample, "pins"), { label: "Old pier", pin });
+    const result = validateWorldFileV2(sample);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.maps[1].pins?.[0]).toMatchObject({ label: "Old pier", pin });
+  });
+
+  it("rejects a pin style with an unknown key, shape or label mode, or a priority past 10", () => {
+    const sample = worldSample();
+    firstOf(sample, "pins").pin = { shape: "hexagon", labelMode: "sometimes", priority: 11, size: 3 };
+    expect(paths(validateWorldFileV2(sample)).sort()).toEqual([
+      "maps[1].pins[0].pin.labelMode",
+      "maps[1].pins[0].pin.priority",
+      "maps[1].pins[0].pin.shape",
+      "maps[1].pins[0].pin.size",
+    ]);
+  });
+
+  it("rejects free text in a pin style's preset, colour or icon (it would ship unscanned)", () => {
+    const sample = worldSample();
+    firstOf(sample, "pins").pin = { preset: "%%cult safehouse%%", color: "secret red", icon: "ZZ SECRET" };
+    expect(paths(validateWorldFileV2(sample)).sort()).toEqual([
+      "maps[1].pins[0].pin.color",
+      "maps[1].pins[0].pin.icon",
+      "maps[1].pins[0].pin.preset",
+    ]);
+  });
+
+  it("accepts a preset id, a hex/rgb/hsl colour and an icon name", () => {
+    for (const color of ["#c33", "#a1b2c3d4", "rgb(10, 20, 30)", "hsla(40 80% 50% / 0.5)"]) {
+      const sample = worldSample();
+      firstOf(sample, "pins").pin = { preset: "resonance_site", color, icon: "map-pin" };
+      expect(validateWorldFileV2(sample).ok).toBe(true);
+    }
+  });
+
+  it("drops an empty pin style", () => {
+    const sample = worldSample();
+    firstOf(sample, "pins").pin = {};
+    const result = validateWorldFileV2(sample);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.maps[1].pins?.[0]).not.toHaveProperty("pin");
+  });
+
+  it("rejects a non-string pin label", () => {
+    const sample = worldSample();
+    firstOf(sample, "pins").label = 7;
+    expect(paths(validateWorldFileV2(sample))).toEqual(["maps[1].pins[0].label"]);
+  });
+
   it("rejects a per-campaign visibility with a non-string value", () => {
     const sample = worldSample();
     (firstOf(sample, "pins").visibility as Record<string, unknown>).main = 3;

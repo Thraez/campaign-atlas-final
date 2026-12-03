@@ -25,6 +25,7 @@ import type {
   ImportFolderConfig,
   MapDocument,
   MapLayer,
+  PinPlacementStyle,
   Region,
   SoundArea,
   SoundscapeConfig,
@@ -40,6 +41,8 @@ export interface PinSource {
   mapId: string;
   x: number;
   y: number;
+  label?: string;
+  pin?: PinPlacementStyle;
 }
 
 export interface WorldSource {
@@ -155,7 +158,8 @@ function v2World(w: WorldModel, assetDir: string, campaign: string | null): Worl
         }),
       );
     }
-    for (const p of m.pins ?? []) pins.push({ note: p.note, mapId: m.id, x: p.x, y: p.y });
+    for (const p of m.pins ?? [])
+      pins.push({ note: p.note, mapId: m.id, x: p.x, y: p.y, label: p.label, pin: p.pin });
   }
   return {
     ...worldFields(w),
