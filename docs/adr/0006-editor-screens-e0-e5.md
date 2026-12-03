@@ -21,7 +21,8 @@ Phase 3 built what the screens stand on: the shared canvas `AtlasCanvas` with th
 
 **What phase 4 builds:** E0, E1, E2, E3, E4, E5, Place pin, E9 and Draw route. Not in phase 4: E6
 Hide area, E7 Fog, E8 note editor, E10 Sync, E11 Preview, E12 Publish, E13 Campaigns (phase 6).
-Their buttons are not shown until they work, so nothing in the shell is a dead end.
+Their buttons are not shown until they work, so nothing in the shell is a dead end (this ADR's
+call; `ux-flows.md` draws the full task bar).
 
 **E0 shell.** The layout in `ux-flows.md`: top bar, labelled task bar on the left, canvas,
 inspector on the right.
@@ -32,7 +33,7 @@ inspector on the right.
   the inspector column; Esc closes it and returns to selection.
 - Keys: Ctrl+Z and Ctrl+Shift+Z undo and redo; Esc closes the panel or ends a drawing; Delete
   removes the selected pin, route or map (one command, with a confirm for a map that has children
-  or items).
+  or items; the confirm is this ADR's call, since undo already covers a slip).
 
 **The campaign selector in phase 4** shows what the chosen campaign can't see: maps and items
 hidden in it are drawn faded, with a hidden badge, on the canvas and in E2. The editor always shows
@@ -49,10 +50,23 @@ to draw the frame); dragging it onto the ocean makes it top-level (opens E4).
 
 **E3 Add map.** Drop zone or file picker (PNG, JPEG, WebP); "Where does it go?": On the ocean, or
 Inside a map (prefilled with the map on screen); name, world (existing, or new on the ocean only),
-visibility (default `dm`), scale. One command, "Add map": the image upload, the map entry, and for
-an ocean map its `onOcean` placement. Then E4 opens for an ocean map, E5 for a child. Edge cases as
-in flow (a): refuse an unsupported format or a new world clashing with a folder, warn above a size
-limit and never downscale.
+visibility (default `dm`), scale. While `hosting` is `public`, a plain warning sits above the drop
+zone: "This test world is public: use invented maps only" (ADR-0005, Consequences). The image
+uploads first (ADR-0005, "Map image uploads"); then one command, "Add map", writes the map entry
+and, for an ocean map, its `onOcean` placement. Then E4 opens for an ocean map, E5 for a child.
+
+The fields schema v2 requires but E3 doesn't ask for are filled from the image (this ADR's call;
+all can be changed later in E9):
+
+- `width` and `height`: the uploaded image's pixel size.
+- `layers`: one layer, `{ id: base, src: images/<file>, x: 0, y: 0, width, height }`.
+- `zoom`: `max` 2 (pixels shown at four times their area), and `min` the zoom at which the whole
+  map fits a 1024 px screen, `-ceil(log2(max(width, height) / 1024))`, never above 0.
+- `id`: from the name, slugified, with a suffix if taken in any world.
+
+Edge cases as in flow (a): refuse an unsupported format or a new world clashing with a folder;
+an image over the upload cap (ADR-0005 question 5) is refused with its size named, never
+downscaled.
 
 **E4 Align.** The map at 60 % opacity over its context (the ocean and neighbours, or the parent
 around the frame); drag to move, corners to scale (Shift keeps the ratio), top handle to rotate
@@ -62,8 +76,11 @@ drag end or field change. An ocean map writes its `onOcean` placement; a child m
 maps are allowed, with a warning.
 
 **E5 Frame and nest.** Draw the frame on the parent (drag a rectangle, rotate with the handle);
-the child previews inside. Field: enter zoom (the frame shows the child's name; schema v2 has no frame label). A new frame writes `enterZoom` as the fill
-rule's value at the time (schema v2 requires it for a child); the DM can change it. Double-click a
+the child previews inside. Field: enter zoom (the frame shows the child's name; schema v2 has no
+frame label). `ux-flows.md` (c) also gives the frame its own visibility, "inherits the child's";
+E5 drops that field, because schema v2 has no frame visibility: the resolver draws a frame only
+where its child map ships, so the child's visibility is the frame's. A new frame writes `enterZoom`
+as the fill rule's value at the time (schema v2 requires it for a child); the DM can change it. Double-click a
 frame, or Enter in E9, goes into the child and the breadcrumb grows. Nesting a map under its own
 descendant is refused (the store's cycle check). One command for "Nest", one per frame edit.
 
@@ -96,8 +113,8 @@ in the files on disk.
    map (fail closed; the DM shows it per campaign in E9). Alternative: copy the note's frontmatter
    value into the per-campaign form for every campaign, which saves clicks for player notes.
 3. **Visibility editing in E9 in phase 4.** Recommended: yes, a per-campaign control on maps, pins
-   and routes that always writes the per-campaign form (`{ main: player }`, as ADR-0003 asks of the
-   editor). Alternative: leave visibility to phase 6 with E13; until then new things stay `dm`.
+   and routes that always writes the per-campaign form (`{ main: player }`, as plan.md section 4
+   asks of the editor). Alternative: leave visibility to phase 6 with E13; until then new things stay `dm`.
 4. **Two-point align in E4.** Recommended: the last ticket of phase 4, after move, scale and rotate
    work. Alternative: move it to phase 6.
 5. **"Set scale later" in E3.** Schema v2 requires a scale. Recommended: E3 asks for units per

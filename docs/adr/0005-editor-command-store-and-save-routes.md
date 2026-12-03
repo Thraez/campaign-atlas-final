@@ -52,34 +52,59 @@ through `useSyncExternalStore`), so it is tested without a browser:
 - **State:** the parsed source files by path, each with the hash it was read at, plus the current
   selection and the open task panel (these two are not saved and not undone).
 - **A command** is a named, pure function from state to new state ("Add map", "Move pin",
-  "Nest map"), plus, for image uploads, the bytes to send. Every edit in every screen is a command;
-  no screen writes files or keeps its own draft of source data.
+  "Nest map"). An image is uploaded before its command runs, and the command holds only the
+  uploaded path and hash, never the bytes. Every edit in every screen is a command; no screen
+  writes files or keeps its own draft of source data.
 - **Checked before it lands.** The new state must pass the shape validators and the cross-file
   checks (unknown parent, cycles, duplicate ids, `onOcean` coverage, campaign keys). A command
   that would break them is refused with a message and changes nothing.
 - **Undo** is one stack for the session: Ctrl+Z, Ctrl+Shift+Z. Each entry keeps the files the
-  command touched, before and after; undo and redo are themselves writes. The stack lives in
-  memory, capped at 200 entries, and is cleared on reload; git is the long-term undo
-  (`ux-flows.md`). Undoing "Add map" also deletes the uploaded image; redo uploads it again from the
-  bytes the entry keeps.
+  command touched (YAML text only), before and after; undo and redo are themselves writes. The
+  stack lives in memory and is cleared on reload; git is the long-term undo (`ux-flows.md`). It is
+  capped at 200 entries (this ADR's call; the plan names no cap, and today's editor uses 50).
+  Image bytes never enter the stack: undoing "Add map" moves the uploaded image to a gitignored
+  trash folder and redo moves it back (question 4).
 - **Autosave** after every command. One save is in flight at a time; commands that land meanwhile
   are written together in the next save. Drags make one command at drag end, not one per frame.
+  This replaces `ux-flows.md`'s "autosave writes through `/__atlas/save`": the new editor saves
+  through the v2 routes below, never through `/__atlas/save`.
 - **One save chip**, with the states `ux-flows.md` names: Saved, Saving…, Failed: reason [Retry],
   Changed on disk [Reload] [Keep mine]. "Changed on disk" comes from a 409 on save, and from
   comparing hashes when the window regains focus.
 
-**The router: new routes, one module each.** New paths under `/__atlas/v2/` in `devRoutes.ts`
-(fingerprinted like the others), each route its own module in `scripts/atlas/editor-routes/`,
+**The router: new routes, one module each.** New paths under `/__atlas/v2/`, in a new
+`DEV_EDITOR_V2_PATHS` object in `devRoutes.ts`. Fingerprinting is not automatic for a new object:
+`check-no-secrets.ts` spreads only `DEV_API_PATHS` and `DEV_CANVAS_PATHS` into
+`EDITOR_CODE_FINGERPRINTS`, so the first route ticket adds a third spread, with a test that every
+path in it is fingerprinted. Each route is its own module in `scripts/atlas/editor-routes/`,
 registered in `DEV_ROUTES`, so the loopback gate, build lock and body cap apply as today:
 
-| Route                                  | Does                                                                                                                                                                         |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /__atlas/v2/source`               | Every v2 source file of the content root: path, text, hash                                                                                                                   |
-| `GET /__atlas/v2/notes`                | The note index for Place pin and the map tree: id, title, type, world, frontmatter visibility                                                                                |
-| `GET /__atlas/v2/image?path=`          | One source map image from `<world>/_atlas/images/` (outside `public/`, so Vite doesn't serve it)                                                                             |
-| `POST /__atlas/v2/write`               | The YAML files one save touches, each `{ path, text, baseHash }`                                                                                                             |
-| `POST /__atlas/v2/image`               | Upload a map image: EXIF stripped and encoded by the existing `cleanImageBytes` and `imageEncoding.ts` (maps stay lossless); a clashing name gets a suffix; returns the path |
-| `DELETE /__atlas/v2/image?path=&hash=` | Delete an uploaded image (undo of Add map)                                                                                                                                   |
+| Route                          | Does                                                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `GET /__atlas/v2/source`       | Every v2 source file of the content root: path, text, hash                                                       |
+| `GET /__atlas/v2/notes`        | The note index for Place pin and the map tree: id, title, type, world, frontmatter visibility                    |
+| `GET /__atlas/v2/image?path=`  | One source map image from `<world>/_atlas/images/` (outside `public/`, so Vite doesn't serve it)                 |
+| `POST /__atlas/v2/write`       | The YAML files one save touches, each `{ path, text, baseHash }`                                                 |
+| `POST /__atlas/v2/image`       | Upload a map image (transport, cap and clean-up below); a clashing name gets a suffix; returns the path and hash |
+| `POST /__atlas/v2/image-trash` | Move an uploaded image to the trash folder, or back (`{ path, hash, restore }`): undo and redo of Add map        |
+
+**Map image uploads.**
+
+- **Clean-up.** Today's `cleanImageBytes` is not lossless for v2 paths: it picks its branch by
+  `isTargetIn`, which only knows `/assets/images/` and `/assets/maps/`, so a target under
+  `<world>/_atlas/images/` falls to the generic lossy re-encode. The image route needs a new v2
+  map branch: JPEG keeps its pixels and only loses its metadata (as the maps branch does today),
+  PNG and WebP are re-encoded lossless, checked pixel for pixel, with its own test (a v2 target
+  comes out pixel-identical and without EXIF).
+- **Transport and cap.** `DevRoute` reads JSON bodies only, and today's asset caps are 6 MB of
+  bytes (`MAX_ASSET_BINARY_BYTES`) and 8 MB of data URL. A 16000 × 12000 lossless map is far
+  larger, and E3 must warn, never downscale. Recommended: the router learns a binary body
+  (`body: { kind: "binary", maxBytes }`) streamed to a temp file, with the image route's cap at
+  256 MB; above it the upload is refused with the size named, and tiles (phase T) are the answer.
+  See question 5.
+- **Undo without bytes.** The trash folder is `.local-atlas/editor-trash/` (gitignored), emptied
+  when the editor opens. Undo of Add map moves the image there; redo moves it back. Nothing holds
+  image bytes in memory after the upload.
 
 **Server rules for every write.**
 
@@ -88,8 +113,9 @@ registered in `DEV_ROUTES`, so the loopback gate, build lock and body cap apply 
   can't write `content/`.
 - Writable paths are only inside that content root: `_atlas/atlas.yaml`,
   `_atlas/campaigns/<id>.yaml`, `<world>/_atlas/world.yaml` and `<world>/_atlas/images/<file>`.
-  Notes (`.md`) are not writable in phase 4; note editing (E8) comes with phase 6. The allowlist
-  gets its own v2 branch beside today's, shared by the client and the server as now.
+  The only other path is the trash folder, `.local-atlas/editor-trash/`, which only the trash
+  route touches. Notes (`.md`) are not writable in phase 4; note editing (E8) comes with phase 6.
+  The allowlist gets its own v2 branch beside today's, shared by the client and the server as now.
 - Every file's `baseHash` is checked before any file is written; one stale hash gives a 409 naming
   the file, and nothing is written. Each text must parse and pass the shape validator, and the full
   set after the write must pass `assembleV2Model` with no issues; otherwise a 422 with the issues,
@@ -114,6 +140,14 @@ way. See question 1.
 3. **Undo after "Changed on disk".** Recommended: Reload re-reads the files and clears the undo
    stack, since its entries were made against the old files. Alternative: keep the stack and let
    each undo fail with a conflict when its file has changed.
+4. **Undo of Add map, without keeping the image in memory.** Recommended: move the image to a
+   gitignored trash folder and back, as above. Alternatives: undo leaves the image file on disk and
+   removes only the YAML entry (simpler, but leaves unused images to commit), or undo deletes it
+   and redo is not offered for Add map.
+5. **How big map images reach the server.** Recommended: a binary body streamed to a temp file
+   (a small router change), capped at 256 MB, refused above it with the size named. Alternative:
+   base64 inside JSON, as today, with the caps raised: no router change, but a third more bytes
+   and the whole image held in memory several times over.
 
 ## Options rejected
 
@@ -128,10 +162,18 @@ way. See question 1.
 
 ## Consequences
 
-- New: the store, the source-to-tree adapter, six route modules, a v2 allowlist branch, and their
-  paths in `devRoutes.ts` (fingerprinted by `check-no-secrets.ts`). Tests at the module seams:
+- New: the store, the source-to-tree adapter, six route modules, a binary body in the router, a v2
+  map branch in the image clean-up, a v2 allowlist branch, and the new paths object in
+  `devRoutes.ts` with its spread in `check-no-secrets.ts`. Tests at the module seams:
   commands as pure functions, and the routes as pure handlers (stale hash, invalid set, path
   outside the root, image clean-up).
+- **`content-next/` is committed to a public repo.** ADR-0003 says it must stay invented until the
+  repo goes private (phase H). Phase 4 makes it easy to drop a real map into it, and a real map or
+  name there would be published in git history. Guard: while `hosting` is `public`, E3 shows a
+  plain warning above the drop zone ("This test world is public: use invented maps only"), and
+  until cutover the routes write only the v2 test world (Server rules, first point). The R-01 check
+  (the gate fails if `content/` holds vault files) does not cover `content-next/`; a later
+  ticket may widen it.
 - Two save paths coexist until retire: `/__atlas/save` for the old editor on `content/`, the v2
   routes for the new editor on `content-next/`. Cutover points the v2 routes at `content/`.
 - Phase 4's first tickets are this ADR: the routes, then the store; ADR-0006's screens build on them.
