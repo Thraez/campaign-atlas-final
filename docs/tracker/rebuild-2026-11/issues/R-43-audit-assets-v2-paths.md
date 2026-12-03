@@ -1,6 +1,6 @@
 # R-43 audit-assets resolves v2 world image paths
 
-Status: ready-for-agent
+Status: done
 Blocked by: -
 Size: S
 Branch: `rebuild-r43-audit-assets-v2`
@@ -26,3 +26,19 @@ are info only (build-atlas is the authority), but a real missing image would hid
 ## Touches
 
 `scripts/atlas/audit-assets.ts` and its test.
+
+## Done (2026-12-03)
+
+The ticket's premise held only half: resolving `images/x.png` against `_atlas/` gives the source
+image, but a v2 store ships hash-named copies (`atlas/assets/maps/<hash>.png`), so no resolved path
+can match a store asset. So:
+
+- A v2 `world.yaml` (`schemaVersion: 2`) layer `src` resolves against its `_atlas/` folder and is
+  checked on disk there (BROKEN REF names it content-relative, e.g. `quessaly/_atlas/images/x.png`).
+  A `src` that leaves `_atlas/` is always broken and never read.
+- For a v2 store (the registry passes `storeDir` when the artifact has a must-not-ship file), an
+  asset its own `atlas.json`/`search-index.json` names (`readPlayerImageRefs`) is referenced, so
+  only a stray reads ORPHAN.
+- v1: no `storeDir`, and a v1 `world.yaml` is compared as before.
+
+On `content-next/` both stores (`main`, `sandbox`) now read 0 BROKEN REF and 0 ORPHAN.
