@@ -44,6 +44,8 @@ import {
   formatBytes,
 } from "../../src/atlas/assets/assetSize";
 import { extractEmbedImageRefs, isExternalUrl, normalizeRefPath } from "./assetRefs";
+import { isReferenced, readPlayerImageRefs } from "./playerImageRefs";
+import { fileInside } from "./build/campaignStore";
 
 export { SIZE_WARN_BYTES, SIZE_ERROR_BYTES, TOTAL_BUDGET_WARN_BYTES, TOTAL_BUDGET_ERROR_BYTES };
 // Shared with the player-image rule (playerImageRefs.ts); re-exported for callers of this module.
@@ -85,6 +87,13 @@ export interface AssetReference {
   refPath: string;
   /** Source file that contained the reference (for error reports). */
   source: string;
+  /**
+   * v2 world layers only (R-43): the source image on disk, under the world's
+   * `_atlas/` folder. Such a reference is checked there, not against the
+   * assets dir: a v2 store ships hash-named copies its atlas.json names.
+   * `null` when the src leaves the `_atlas/` folder (always broken).
+   */
+  sourceFile?: string | null;
 }
 
 export interface SizeFinding {
@@ -252,6 +261,11 @@ function walkContent(contentDir: string): { mdFiles: string[]; yamlFiles: string
   return { mdFiles, yamlFiles };
 }
 
+/** A v2 `world.yaml` (`schemaVersion: 2`); v1 has none, or `1`. */
+function isV2World(doc: unknown): boolean {
+  return !!doc && typeof doc === "object" && (doc as Record<string, unknown>).schemaVersion === 2;
+}
+
 /**
  * Walk content/ and gather every asset reference along with its source file.
  * Skips external URLs.
@@ -286,14 +300,29 @@ export function collectReferences(contentDir: string): AssetReference[] {
       continue;
     }
     const rel = path.relative(process.cwd(), file).replace(/\\/g, "/");
+    const v2 = isV2World(doc);
+    const atlasDir = path.dirname(file);
     for (const src of extractWorldYamlLayerSrcs(doc)) {
       const norm = normalizeRefPath(src);
       if (!norm) continue;
-      out.push({ refPath: norm, source: rel });
+      if (!v2) {
+        out.push({ refPath: norm, source: rel });
+        continue;
+      }
+      // v2: relative to the world's _atlas/ folder, as the build reads it
+      // (`fileInside`): an absolute src or one leaving _atlas/ is broken.
+      const abs = fileInside(atlasDir, src.replace(/\\/g, "/"));
+      out.push({
+        refPath: abs ? path.relative(contentDir, abs).split(path.sep).join("/") : norm,
+        source: rel,
+        sourceFile: abs,
+      });
     }
   }
   return out;
 }
+
+const isFile = (p: string) => fs.statSync(p, { throwIfNoEntry: false })?.isFile() === true;
 
 export interface AuditOptions {
   /** Absolute path to the directory of assets to audit. */
@@ -304,6 +333,12 @@ export interface AuditOptions {
   publicDir: string;
   /** Absolute path to the content/ directory. */
   contentDir: string;
+  /**
+   * A v2 campaign store (the dir holding its `atlas.json`), R-43: its assets
+   * are hash-named copies, so one its player JSON names is referenced too.
+   * Left out for v1, whose output is unchanged.
+   */
+  storeDir?: string;
   /** Override soft size threshold (default SIZE_WARN_BYTES). */
   warnBytes?: number;
   /** Override hard size threshold (default SIZE_ERROR_BYTES). */
@@ -331,7 +366,11 @@ export function auditAssets(opts: AuditOptions): AuditReport {
   const assetByRefPath = new Map<string, AssetRecord>();
   for (const a of assets) assetByRefPath.set(a.refPath, a);
   const referencedRefPaths = new Set<string>();
-  for (const r of references) referencedRefPaths.add(r.refPath);
+  for (const r of references) if (r.sourceFile === undefined) referencedRefPaths.add(r.refPath);
+  const storeRefs = opts.storeDir ? readPlayerImageRefs(opts.storeDir) : null;
+  const isUsed = (a: AssetRecord) =>
+    referencedRefPaths.has(a.refPath) ||
+    (storeRefs !== null && isReferenced(path.relative(opts.storeDir!, a.absPath), storeRefs));
 
   const oversize: SizeFinding[] = [];
   for (const a of assets) {
@@ -344,14 +383,18 @@ export function auditAssets(opts: AuditOptions): AuditReport {
 
   const orphans: OrphanFinding[] = [];
   for (const a of assets) {
-    if (!referencedRefPaths.has(a.refPath)) {
+    if (!isUsed(a)) {
       orphans.push({ refPath: a.refPath, size: a.size });
     }
   }
 
   const brokenRefs: BrokenRefFinding[] = [];
   for (const r of references) {
-    if (!assetByRefPath.has(r.refPath)) {
+    const missing =
+      r.sourceFile === undefined
+        ? !assetByRefPath.has(r.refPath)
+        : r.sourceFile === null || !isFile(r.sourceFile);
+    if (missing) {
       brokenRefs.push({ refPath: r.refPath, source: r.source });
     }
   }
@@ -425,6 +468,8 @@ export interface RunOpts {
   assetsDir: string;
   publicDir: string;
   contentDir: string;
+  /** v2 campaign store (R-43); see `AuditOptions.storeDir`. */
+  storeDir?: string;
   strict?: boolean;
   totalWarnBytes?: number;
   totalErrorBytes?: number;
@@ -444,6 +489,7 @@ export function run(opts: RunOpts): number {
     assetsDir: opts.assetsDir,
     publicDir: opts.publicDir,
     contentDir: opts.contentDir,
+    storeDir: opts.storeDir,
     totalWarnBytes: opts.totalWarnBytes,
     totalErrorBytes: opts.totalErrorBytes,
   });

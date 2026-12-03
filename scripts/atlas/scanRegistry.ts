@@ -467,6 +467,8 @@ export const SCANS: ScanEntry[] = [
               // Asset paths are compared as `atlas/assets/…`: relative to the store's parent.
               publicDir: path.dirname(a.dir),
               contentDir: ctx.contentDir,
+              // A v2 store ships hash-named copies its own atlas.json names (R-43).
+              ...(a.mustNotShip ? { storeDir: a.dir } : {}),
             }),
           [{ ...dir(assetsDir), onlyIfStoreNamesAssets: a.dir }, dir(ctx.contentDir)],
           `${a.label}/assets`,

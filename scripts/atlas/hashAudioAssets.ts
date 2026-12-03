@@ -5,8 +5,7 @@ import type { SoundArea } from "../../src/atlas/content/schema";
 
 const AUDIO_OUT_DIR = "atlas/assets/audio";
 
-/** Exported so the player-audio dist prune can define its target set as the
- * exact inverse of what `writeAudioManifest` exposes to the DM picker. */
+/** The audio file types `writeAudioManifest` exposes to the DM picker. */
 export const AUDIO_EXT = /\.(ogg|mp3|aac|m4a|wav)$/i;
 /** Hashed copies produced below: 8 hex chars + extension. A DM source file
  * named like one (e.g. "deadbeef.ogg") would be hidden from the picker —

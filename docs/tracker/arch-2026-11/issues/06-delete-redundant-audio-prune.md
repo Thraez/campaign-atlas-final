@@ -1,6 +1,6 @@
 # Delete the redundant audio prune plugin
 
-Status: ready-for-agent
+Status: done
 Area: player build (vite)
 Payoff: low · Size: S
 
@@ -11,3 +11,7 @@ Payoff: low · Size: S
 ## Acceptance criteria
 
 - The plugin and its test are gone; a test shows the files plugin removes a source-named bed.
+
+## Done (2026-12-03)
+
+Deleted `scripts/vite-plugin-prune-player-audio.ts`, its test and its registration in `vite.config.ts`. `prunePlayerFilesPlugin` removes the source-named beds through the player allowlist; `src/test/sound/prunePlayerFilesAudio.test.ts` pins that (source-named beds and the manifest go, the hashed copies `atlas.json` names stay).

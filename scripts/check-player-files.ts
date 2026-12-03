@@ -53,7 +53,7 @@ export function run(opts: RunOpts): number {
   console.error(`\ncheck-player-files: ${bad.length} file(s) not allowed in a player build`);
   for (const rel of bad) console.error(`  ✗ atlas/${rel}`);
   console.error(
-    "  Only the atlas JSON, images and the hashed audio atlas.json references may ship (scripts/atlas/playerFiles.ts).",
+    "  Only the atlas JSON, a revealed.json naming only notes of atlas.json, images and the hashed audio atlas.json references may ship (scripts/atlas/playerFiles.ts).",
   );
   return 18;
 }

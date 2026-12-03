@@ -10,8 +10,12 @@
  *
  * Allowed:
  *   - the JSON the player fetches: `atlas.json` and `search-index.json`
- *     (`src/atlas/content/loader.ts`) and `.last-published.json`
- *     (`SearchPalette`'s "recently revealed", written by `atlas:snapshot`);
+ *     (`src/atlas/content/loader.ts`);
+ *   - `revealed.json` (`SearchPalette`'s "recently revealed", see
+ *     `revealed.ts`), only when it is exactly `{ ids: string[] }` and every id
+ *     is a note of the `atlas.json` beside it. Not `.last-published.json`: it
+ *     is a whole earlier atlas, since-hidden notes included, and only the
+ *     editor's diff reads it (arch-2026-11/05);
  *   - images anywhere under the atlas dir except `assets/audio/`, of any type
  *     in `IMAGE_EXTENSIONS` (fog masks and map layers are images); which
  *     images may ship is the image prune's call;
@@ -26,13 +30,15 @@ import path from "node:path";
 import { IMAGE_EXTENSIONS } from "./assetRefs";
 import { HASHED_NAME } from "./hashAudioAssets";
 import { toAssetPath } from "./playerImageRefs";
+import { REVEALED_FILE, revealedFindings } from "./revealed";
 
-const ATLAS_JSON = new Set(["atlas.json", "search-index.json", ".last-published.json"]);
+const ATLAS_JSON = new Set(["atlas.json", "search-index.json"]);
 
 /**
  * True when a player build may ship `rel` (a path relative to its atlas dir)
  * of `size` bytes. `audioRefs` is the audio the player `atlas.json`
- * references (see `readPlayerAudioRefs`).
+ * references (see `readPlayerAudioRefs`). `revealed.json` depends on its
+ * content, so it is refused here; `disallowedPlayerFiles` checks it.
  */
 export function isAllowedPlayerFile(
   rel: string,
@@ -75,6 +81,20 @@ export function readPlayerAudioRefs(atlasDir: string): Set<string> {
   return refs;
 }
 
+/**
+ * True when `<atlasDir>/revealed.json` may ship: valid JSON that
+ * `revealedFindings` passes against the `atlas.json` beside it.
+ */
+function revealedMayShip(atlasDir: string): boolean {
+  try {
+    const read = (name: string): unknown =>
+      JSON.parse(fs.readFileSync(path.join(atlasDir, name), "utf8"));
+    return revealedFindings(read(REVEALED_FILE), read("atlas.json")).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Every file under `atlasDir` the allowlist refuses, relative and sorted. [] when absent. */
 export function disallowedPlayerFiles(atlasDir: string): string[] {
   if (!fs.existsSync(atlasDir)) return [];
@@ -85,6 +105,7 @@ export function disallowedPlayerFiles(atlasDir: string): string[] {
     .map((e) => path.join(e.parentPath, e.name))
     .filter((abs) => {
       const rel = path.relative(atlasDir, abs).split(path.sep).join("/");
+      if (rel === REVEALED_FILE) return !(fs.lstatSync(abs).isFile() && revealedMayShip(atlasDir));
       return !isAllowedPlayerFile(rel, fs.lstatSync(abs).size, audioRefs);
     })
     .map((abs) => path.relative(atlasDir, abs).split(path.sep).join("/"))

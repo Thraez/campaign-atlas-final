@@ -225,7 +225,8 @@ a new handler or `placements` array per render re-renders every pin. Label
 collision is decided once per zoom from projected pixels (pan-invariant).
 react-leaflet fixes a Tooltip's `permanent` option at creation, so a label
 mounted as hover-only stays that way when a zoom would make it permanent; `SearchPalette` is controlled (query state lives in the page) and
-`useRecentlyRevealedIds` silently no-ops if `.last-published.json` is absent.
+`useRecentlyRevealedIds` reads the ids-only `atlas/revealed.json` (written and committed by
+publish, `scripts/atlas/revealed.ts`) and silently no-ops if it is absent or malformed.
 
 **Tests:** `src/test/search/SearchPalette.test.tsx`, `search/one-search-across-pages.test.tsx`,
 `search/entityMatchesQuery.test.ts`, `content/loader.test.ts`, `phrase-search.test.ts`,
