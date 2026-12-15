@@ -1,6 +1,6 @@
 # R-49 Sync follow-ups from R-14
 
-Status: in-review
+Status: done (#178, 2026-12-03; item 3 is Isak's design call)
 Blocked by: -
 Size: S
 Branch: `fix-sync-followups`

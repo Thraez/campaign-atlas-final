@@ -1,6 +1,7 @@
 # Atlas todo list
 
-One list of everything open, kept by the World Atlas orchestrator (started 2026-12-02). This file
+One list of everything open, kept by the Atlas owner session (since 2026-12-15; before that the
+World Atlas orchestrator, started 2026-12-02). This file
 owns the order of work and the open items; tickets stay in `docs/tracker/`, and `State.md` keeps
 what merged and the provisional calls. Gathered 2026-12-02 from origin/main 6a583296 (#164),
 `State.md`, every tracker issue, the polish notes and the orchestrator notes. Update it in the
@@ -10,14 +11,20 @@ same PR as the work it lists.
 
 Polish round 2 is closed (Q-05 #163, closing docs #164, 2026-12-02). Done 2026-12-03: maps as
 lossless WebP (#166), pins on the v2 standard (#172), safety tickets R-41..R-43 and arch-05/06
-(section 2), ADR-0005/0006 drafted as Proposed (#173). Still open:
+(section 2), ADR-0005/0006 drafted as Proposed (#173), R-44 WebP metadata strip (#176), R-48 sheet
+close clears `entity=` (#177), R-49 Sync follow-ups (#178), R-51 import reload toast (#179). Still
+open:
 
 - The real `content/` migration to v2 (`atlas:migrate-v2`): waits on Isak's cutover choice, A or B
   (section 4).
-- R-44: a WebP map's EXIF and XMP are stripped on the editor upload and in the wizard zip
-  (`docs/tracker/rebuild-2026-11/issues/R-44-webp-map-metadata.md`, was in section 3); #176.
-- Small fixes from section 3, built by the orchestrator's agents: fog shapes that go flat, and
-  `sessionHasWork`'s world-settings override.
+- Built 2026-12-03 but not pushed, reviewed or merged (paused since; the Atlas owner session lands
+  them when Isak restarts work, under the merge rule). Their tickets live on these branches (R-47:
+  that worktree), not on main yet:
+  - R-46 (fog flat shapes), plus the R-45 ticket: local branch `fix-fog-flat-sessionhaswork`.
+  - R-52 (player-local storage keyed per campaign): local branch `fix-localstorage-per-campaign`.
+  - R-50 (whole-editor tests get time to mount under load): local branch `fix-flaky-editor-tests`.
+  - R-47 (pin hygiene): uncommitted edits in worktree `.claude/worktrees/pin-hygiene`.
+- R-45 (`sessionHasWork`'s world-settings override): Isak's call; the proposal is in its ticket.
 - Branch cleanup (about 150 local branches from merged PRs): yes from Isak; waits on a permission
   (deleting needs his yes; each tip gets an `archive/` tag first, AGENTS.md "Git and deploy").
 
@@ -32,12 +39,12 @@ Safety and pipeline work: Opus builds and reviews (AGENTS.md, "Models").
 | R-43            | DONE (#169): `audit-assets` resolves v2 `world.yaml` layer paths                                                                     | S       |
 | arch-2026-11/06 | DONE (#170): `prunePlayerAudioPlugin` deleted                                                                                        | S       |
 | arch-2026-11/05 | DONE (#174): ids-only `revealed.json`; `.last-published.json` never ships                                                            | M       |
-| arch-2026-11/03 | PARKED: the plan is obsolete, because the fog rule lives in `resolveCampaign` (ADR-0004). Two options await the owner, see section 4 | M       |
+| arch-2026-11/03 | PARKED: the plan is obsolete, because the fog rule lives in `resolveCampaign` (ADR-0004). Two options await Isak, see section 4      | M       |
 | ADR drafts      | DONE (#173): ADR-0005 (command store, save routes) and ADR-0006 (E0-E5 screens), both Proposed, for Isak to accept                   | M, docs |
 
 Done 2026-12-03: R-41 (#168), R-42 (#171), R-43 (#169), arch-06 (#170), arch-05 (#174). Maps are now
 WebP (#166, lossless, 18.9 -> 13.4 MB). Pin `label` and style are resolved by the proposed ADR-0003
-addendum "Pin label and style" (#172). The content migration waits on the owner's cutover choice,
+addendum "Pin label and style" (#172). The content migration waits on Isak's cutover choice,
 A or B (section 4).
 
 Check before building: eval-2026-10/39 (one canon client), which the 2026-11 improvement loop called largely
@@ -49,12 +56,17 @@ superseded by the rebuild.
 - v1 toolbar buttons only 21-23 px wide at 375 px.
 - Picker page looks unrelated to the atlas.
 - Leaflet's wheel zoom-out animation can show the clip edge briefly (round-2 Q-02, not fixed).
-- Sync follow-ups from R-14: Sync writes notes before saving the sync map (`SyncMapNotSavedError`
-  without a DM build; finding and a proposal in R-49, a design call); sync-map lock edge cases.
-- Fog editor: refuse fog shapes that go flat after integer rounding.
-- `sessionHasWork` counts a world-settings override for any world id.
+- Sync follow-ups from R-14: R-49 is done (#178) except item 3, the notes-before-sync-map ordering
+  (`SyncMapNotSavedError` without a DM build; finding and a proposal in R-49): a design call for
+  Isak; sync-map lock edge cases.
+- Fog editor: refuse fog shapes that go flat after integer rounding (R-46, built, not landed; see
+  section 1).
+- `sessionHasWork` counts a world-settings override for any world id (R-45, Isak's call).
+- `useMdImportFlow.ts` has two identical reload try/catches (`src/atlas/import/`); they could share
+  a helper (optional follow-up from the #179 review).
 - Pin anchors differ by about 8 px between editor and player.
-- Campaigns on one origin share localStorage, the character key included (from R-35).
+- Campaigns on one origin share localStorage, the character key included (from R-35; R-52, built,
+  not landed; see section 1).
 - Derive `PIN_PRESET_IDS` from `PIN_PRESETS`, or add a test that they match.
 - Tighten the `PIN_COLOR` regex.
 - The migration's refusal message should give a hint.
@@ -63,7 +75,7 @@ superseded by the rebuild.
 - An unpaired `%%`, `{{secret:}}` or `:::dm` in a pin label passes the strict build (only caught at
   publish).
 - Editor UI tests flake under load (`world-yaml-conflict-recovers.test.tsx`, discard-all-world-settings);
-  they pass when run alone.
+  they pass when run alone. R-50, built, not landed; see section 1.
 - R-42 follow-ups: the publish lock, and per-request cost of the stamp check.
 - arch-05 follow-up: the baseline is the local HEAD.
 
@@ -84,7 +96,7 @@ Decided 2026-12-03 (Isak):
 - Keep the map pictures, or compress them losslessly: done (#166, lossless WebP).
 - Clean up old branches: yes; pending a permission.
 
-Waiting on the owner:
+Waiting on Isak's choice ("the owner" in older notes means Isak):
 
 - arch-2026-11/03 (editor player-lens), parked: choose (1) lens-only: `projectMapForPlayer` takes a
   `FogOverlay` and `isLit`, and the dead branches are dropped; or (2) the lens uses `resolveCampaign`.
@@ -112,9 +124,10 @@ His own hands:
 - Agents were denied reads under `node_modules` (an unknown deny rule): worth a look.
 - Follow `docs/PC-CLEANUP.md` (turn the old routines off first).
 
-- Revert the prettier reformat in his main checkout (COMMANDS.md, README.md, State.md); agents
-  are refused it.
-- `stash@{0}` in the main checkout ("pre-2026-11-07 local edits", the `.claude/settings.json`
+- The stale prettier reformat in the main checkout (COMMANDS.md, README.md, State.md, from
+  2026-11-11) is now a stash, so main could pull (2026-12-15): `stash@{0}`, "stale-docs-2026-11-11".
+  Drop it when convenient; main has newer versions of all three files.
+- `stash@{1}` in the main checkout ("pre-2026-11-07 local edits", the `.claude/settings.json`
   change dropping the `atlas:publish` ask rule): keep or drop.
 - Four vault notes with an unclosed DM block: blood-moon-circle, the-sovereign-eternal,
   sister-peline-thrace, the-penitent-of-harkafell.

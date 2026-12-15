@@ -1,6 +1,8 @@
 # State
 
-Updated 2026-12-03 on the Mac. Phases 0-3 and polish rounds 1 and 2 are merged (PRs up to #174). Open work and what waits on Isak: `docs/TODO.md`.
+Updated 2026-12-15. Phases 0-3, polish rounds 1 and 2 and the 2026-12-03 fixes are merged (PRs up to
+#179); nothing merged since. Owner: the "Atlas owner" Claude session (since 2026-12-15), which coordinates
+all Atlas work and reports to Isak. Open work and what waits on Isak: `docs/TODO.md`.
 
 ## Rebuild queue
 
@@ -43,7 +45,8 @@ Phase T starts only on a measured problem on a real map.
 | Phase 3 | #143 R-30 map tree and ocean geometry, #144 R-34 campaign sites served locally, #145 R-31 shared canvas, #146 R-32 zoom handoff, #147 R-33 viewer on the canvas, #148 R-35 campaign links, #149 R-36 phase 3 check and its follow-up tickets |
 | Polish round 1 | #150 P-02 ocean fit margin (R-37), #151 P-01 phone notices (R-39), #152 P-04 handoff always fires (R-40), #153 P-03 phone top bar (R-38), #154 P-05 soft handoff, #155 P-08 loading screen and fonts, #156 P-06 zoom and crumb feel, #157 P-07 frames and pictures, #158 round 1 closing notes |
 | Polish round 2 | #159 Q-03 phone corner controls, #160 Q-01 one ocean view, #161 Q-04 small finish, #162 Q-02 handoff lands on the map, #163 Q-05 toggles answer, #164 round 2 closing docs |
-| Docs | #165 `docs/TODO.md`, one list of everything open, #167 tracker statuses, rebuild plan on main, State.md caught up, 2026-12-03 decisions |
+| Docs | #165 `docs/TODO.md`, one list of everything open, #167 tracker statuses, rebuild plan on main, State.md caught up, 2026-12-03 decisions, #175 TODO and State.md tidy after #165-#174 |
+| Fixes (2026-12-03) | #176 R-44 WebP maps lose EXIF and XMP without re-encoding, #177 R-48 closing the sheet drops `entity=` from the URL, #178 R-49 Sync follow-ups from R-14, #179 R-51 a failed reload after a clean import is no longer "Import failed" |
 | Safety and maps (2026-12-03) | #166 maps: lossless WebP for the six map layers (18.9 MB -> 13.4 MB), #168 R-41 dotted routes get the index on `atlas:serve:next`, #169 R-43 `audit-assets` resolves v2 `world.yaml` layer paths, #170 arch-06 delete `prunePlayerAudioPlugin`, #171 R-42 publish writes a scans-passed stamp that `atlas:serve:next` requires, #172 pins: v2 keeps label and style, centred pins with hover/focus/press feedback, #174 arch-05 ids-only `revealed.json`, `.last-published.json` never ships, #173 ADR-0005 and ADR-0006 drafted (Proposed, for Isak to accept) |
 
 The plan offered closing the four moot PRs (#99, #103, #105, #107) to save gate runs; Isak chose to
@@ -208,7 +211,7 @@ page is unstyled (test-only).
 
 Cleaned 2026-11-07 (Isak: delete unless meaningful): branch `local-main-backup-2026-11-07` held two
 State.md commits about PRs since merged (#83-#89); deleted, tip kept as tag
-`archive/local-main-backup-2026-11-07` (pushed). `stash@{0}` is kept only for its
+`archive/local-main-backup-2026-11-07` (pushed). `stash@{1}` (was `stash@{0}` until 2026-12-15) is kept only for its
 `.claude/settings.json` change (drops the `atlas:publish` ask rule; not applied, Isak's call); its
 State.md part is the same stale notes. Drop it once Isak decides the settings change.
 
@@ -218,7 +221,7 @@ State.md part is the same stale notes. Drop it once Isak decides the settings ch
   (`docs/GOALS.md`), ADR-0001 (a note with no visibility is DM-only), tickets in `docs/tracker/`.
 - The atlas becomes the players' atlas for the world, Tidemarrow first, filled from the vault by
   Sync from Obsidian. Today it still shows the old Astrath sample (three events).
-- Live site: https://thraez.github.io/campaign-atlas-final/. Every PR up to #174 is merged;
+- Live site: https://thraez.github.io/campaign-atlas-final/. Every PR up to #179 is merged;
   the site publishes from `main`. The player build ships only allowed files (eval 40).
 - Merges run on the full local gate plus an Opus review, without GitHub CI (`docs/agents/workflow.md`).
   The PR check runs only by hand (#90).

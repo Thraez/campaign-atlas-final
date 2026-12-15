@@ -1,6 +1,6 @@
 # R-48 Closing the side note and the sheet
 
-Status: in-review
+Status: done (#177, 2026-12-03)
 Blocked by: -
 Size: S
 Branch: `fix-side-note-close`

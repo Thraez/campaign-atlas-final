@@ -1,6 +1,6 @@
 # R-51 Import reload toast
 
-Status: in-review
+Status: done (#179, 2026-12-03)
 Blocked by: -
 Size: XS
 Branch: `fix-import-reload-toast`

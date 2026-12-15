@@ -73,14 +73,17 @@ campaign. Done (R-30..R-36; R-37..R-40 as P-02, P-03, P-01, P-04). Safe stop. Th
 | after | [R-38 Phone top bar (done)](issues/R-38-phone-top-bar.md) | S | - | - |
 | after | [R-39 The audio toast no longer covers the minimap (done)](issues/R-39-audio-toast-overlap.md) | S | - | - |
 | after | [R-40 A fling's moveend must not disarm a zoom (done)](issues/R-40-fling-moveend-disarms-zoom.md) | S | - | - |
-| after | [R-41 A dotted tag loads on a direct link](issues/R-41-dotted-tag-404.md) | S | - | yes |
-| after | [R-42 Publish writes a scans-passed stamp](issues/R-42-publish-scans-stamp.md) | S | - | yes |
-| after | [R-43 audit-assets resolves v2 world image paths](issues/R-43-audit-assets-v2-paths.md) | S | - | - |
-| after | [R-44 A WebP map loses its EXIF and XMP](issues/R-44-webp-map-metadata.md) | S | - | - |
-| after | [R-48 Closing the side note and the sheet](issues/R-48-close-side-note-and-sheet.md) | S | - | - |
-| after | [R-49 Sync follow-ups from R-14](issues/R-49-sync-follow-ups.md) | S | - | - |
+| after | [R-41 A dotted tag loads on a direct link (done)](issues/R-41-dotted-tag-404.md) | S | - | yes |
+| after | [R-42 Publish writes a scans-passed stamp (done)](issues/R-42-publish-scans-stamp.md) | S | - | yes |
+| after | [R-43 audit-assets resolves v2 world image paths (done)](issues/R-43-audit-assets-v2-paths.md) | S | - | - |
+| after | [R-44 A WebP map loses its EXIF and XMP (done)](issues/R-44-webp-map-metadata.md) | S | - | - |
+| after | [R-48 Closing the side note and the sheet (done)](issues/R-48-close-side-note-and-sheet.md) | S | - | - |
+| after | [R-49 Sync follow-ups from R-14 (done)](issues/R-49-sync-follow-ups.md) | S | - | - |
+| after | [R-51 Import reload toast (done)](issues/R-51-import-reload-toast.md) | XS | - | - |
 
-Phase 3 is done. R-41..R-44, R-48 and R-49 are open.
+Phase 3 is done. R-41..R-44, R-48, R-49 and R-51 are done (#168, #171, #169, #176, #177, #178, #179).
+R-46, R-47, R-50 and R-52 were built locally and are not on main yet; the R-45 ticket (a decision for
+Isak) is on the R-46 branch (`docs/TODO.md`, section 1).
 
 Provisional calls (rotation pivot, zoom-out minimum, handoff rule, local serving, `c=`) are in
 `State.md`. Phase 4 needs ADR-0005 and ADR-0006, which Isak accepts first.
