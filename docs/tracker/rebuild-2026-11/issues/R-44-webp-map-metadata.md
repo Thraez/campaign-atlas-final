@@ -1,6 +1,6 @@
 # R-44 A WebP map loses its EXIF and XMP on upload and in the wizard zip
 
-Status: in-review
+Status: done (#176, 2026-12-03)
 Blocked by: -
 Size: S
 Branch: `fix-webp-metadata`
