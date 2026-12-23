@@ -438,7 +438,8 @@ export function pickerHandler(html: string): Handler {
   });
 }
 
-function listen(handler: Handler, port: number): Promise<http.Server> {
+/** Serve `handler` on `127.0.0.1`; port 0 takes a free one. */
+export function listen(handler: Handler, port: number): Promise<http.Server> {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) =>
       handler(req, res, (server.address() as AddressInfo).port),

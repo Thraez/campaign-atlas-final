@@ -174,7 +174,7 @@ describe("publishPlan: v2 content", () => {
 
   describe("runPlan: a clean publish stamps, a failed one leaves none (R-42)", () => {
     /** The plan with a fake build: each site build writes a small site. */
-    function publish(scansExit: number, duringScans?: (root: string) => void) {
+    async function publish(scansExit: number, duringScans?: (root: string) => void) {
       const { root, configPath } = v2Root();
       const sites = path.join(root, "dist-campaigns");
       // An old site and stamp from an earlier publish.
@@ -199,7 +199,7 @@ describe("publishPlan: v2 content", () => {
       const log = { log: () => {}, error: () => {} };
       let code: number;
       try {
-        code = runPlan(plan, { spawn, stage: () => {}, log });
+        code = await runPlan(plan, { spawn, stage: () => {}, log });
       } catch (e) {
         code = -1;
         ran.push(`threw: ${(e as Error).message}`);
@@ -207,8 +207,8 @@ describe("publishPlan: v2 content", () => {
       return { root, sites, code, ran };
     }
 
-    it("writes a valid stamp per site once the scans exit 0", () => {
-      const { sites, code, ran } = publish(0);
+    it("writes a valid stamp per site once the scans exit 0", async () => {
+      const { sites, code, ran } = await publish(0);
       expect(code).toBe(0);
       expect(ran.at(-1)).toBe("scans");
       for (const id of ["a", "b"]) {
@@ -216,16 +216,16 @@ describe("publishPlan: v2 content", () => {
       }
     });
 
-    it("writes none, and leaves no old one, when the scans exit 1", () => {
-      const { sites, code } = publish(1);
+    it("writes none, and leaves no old one, when the scans exit 1", async () => {
+      const { sites, code } = await publish(1);
       expect(code).toBe(1);
       for (const id of ["a", "b"]) {
         expect(fs.existsSync(stampPathFor(path.join(sites, id)))).toBe(false);
       }
     });
 
-    it("writes none when a site changes while the scans run", () => {
-      const { sites, code, ran } = publish(0, (root) =>
+    it("writes none when a site changes while the scans run", async () => {
+      const { sites, code, ran } = await publish(0, (root) =>
         write(path.join(root, "dist-campaigns", "b", "atlas", "dm.png"), "dm"),
       );
       expect(code).toBe(-1);

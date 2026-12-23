@@ -1,0 +1,88 @@
+/**
+ * What the player preview (E11) and Publish (E12) tell the editor about the
+ * long job they run on the dev server. `scripts/atlas/editor-publish/` fills
+ * these in. DM-only: they name hidden things, and nothing here is ever built
+ * into a player site.
+ */
+export type JobKind = "preview" | "check" | "push";
+
+export interface JobStep {
+  label: string;
+  state: "waiting" | "running" | "done" | "failed";
+  /** How far it is, such as "12 of 40". */
+  detail?: string;
+}
+
+/** What "Show in editor" selects. */
+export type Target =
+  | { kind: "map"; mapId: string }
+  | { kind: "region"; mapId: string; regionId: string }
+  | { kind: "route"; mapId: string; routeId: string }
+  | { kind: "note"; note: string };
+
+/** Something that stops the publish, or a warning that doesn't. */
+export interface Finding {
+  message: string;
+  /** The exact words of the build or scan. */
+  detail?: string;
+  /** The campaign's name. */
+  campaign?: string;
+  file?: string;
+  line?: number;
+  target?: Target;
+}
+
+export type ChangedKind = "map" | "note" | "pin" | "area" | "route" | "sound";
+
+export interface PlayerChange {
+  what: ChangedKind;
+  how: "new" | "gone" | "changed";
+  name: string;
+  /** The map a pin, area or route is on. */
+  on?: string;
+}
+
+export interface CampaignChanges {
+  id: string;
+  name: string;
+  /** Never published before, so all of it is new. */
+  isNew: boolean;
+  changes: PlayerChange[];
+}
+
+export interface PreviewResult {
+  url: string;
+  campaign: string;
+  name: string;
+  builtAt: string;
+  /** How many scans passed on it. */
+  scans: number;
+}
+
+export interface CheckResult {
+  warnings: Finding[];
+  /** Null until the campaigns are built, or when there is nothing to compare with. */
+  campaigns: CampaignChanges[] | null;
+  /** Why there is nothing to compare with. */
+  noComparison?: string;
+}
+
+export interface PushResult {
+  branch: string;
+  /** False: what is published already is what is here. */
+  sent: boolean;
+  /** GitHub's page to open the pull request; null when the remote isn't on GitHub. */
+  compareUrl: string | null;
+}
+
+export interface Job {
+  kind: JobKind;
+  /** "stopped": the DM stopped it. */
+  state: "running" | "done" | "failed" | "stopped";
+  steps: JobStep[];
+  /** Why it failed. */
+  findings: Finding[];
+  preview?: PreviewResult;
+  check?: CheckResult;
+  push?: PushResult;
+}

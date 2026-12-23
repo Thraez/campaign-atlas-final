@@ -24,6 +24,7 @@
  * `campaignArtifacts`, so the publish builds exactly the dirs the scans read.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import {
   LEGACY_OUTPUT,
@@ -54,6 +55,17 @@ export interface PublishStep {
   stamp?: StampEntry[];
   /** With `stamp`: where to list the scans again at stamp time. */
   scanContext?: ScanContext;
+}
+
+/** Node's arguments for a step's `run`: no `npx` and no shell, so no stray process on Windows. */
+export function toolArgv(run: readonly string[], root: string): string[] {
+  const [tool, script, ...rest] = run;
+  if (tool === "tsx") return ["--import", "tsx", path.join(root, script), ...rest];
+  if (tool === "vite") {
+    const pkg = createRequire(path.join(root, "package.json")).resolve("vite/package.json");
+    return [path.join(path.dirname(pkg), "bin", "vite.js"), script, ...rest];
+  }
+  throw new Error(`publish: unknown tool ${tool}`);
 }
 
 /** The labels of the scans the orchestrator runs on `campaign`'s site. */
@@ -182,29 +194,34 @@ export function publishPlan({
  * code. `spawn` runs a step's `run` (with its `env`) and returns its exit
  * status. A step with `digest` hashes those sites first; the stamp step
  * writes stamps only for sites whose hashes still match (`stampSites`), and
- * only when the scans the registry lists now are the planned ones. Throws
- * when staging or stamping fails.
+ * only when the scans the registry lists now are the planned ones. Rejects
+ * when staging or stamping fails, or when `onStep` throws (the editor's
+ * Publish screen stops a run that way).
  */
-export function runPlan(
+export async function runPlan(
   plan: PublishStep[],
   {
     spawn,
     stage = stageCampaignPublicDir,
     log = console,
+    onStep,
   }: {
-    spawn: (step: PublishStep) => number;
+    spawn: (step: PublishStep) => number | Promise<number>;
     stage?: typeof stageCampaignPublicDir;
     log?: Pick<Console, "log" | "error">;
+    /** Told each step as it starts. */
+    onStep?: (step: PublishStep) => void;
   },
-): number {
+): Promise<number> {
   const before = new Map<string, SiteDigests>();
   for (const step of plan) {
+    onStep?.(step);
     log.log(`\npublish: ${step.label}`);
     if (step.clean) fs.rmSync(step.clean, { recursive: true, force: true });
     if (step.stage) stage(step.stage);
     for (const dir of step.digest ?? []) before.set(dir, digestSite(dir));
     if (step.run) {
-      const status = spawn(step);
+      const status = await spawn(step);
       if (status !== 0) {
         log.error(`publish: ${step.label} failed (exit ${status})`);
         return status || 1;

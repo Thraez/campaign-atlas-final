@@ -2,6 +2,7 @@
 import type { DevRoute } from "../../vite-plugin-atlas-save";
 import { imageRoute, trashRoute, uploadRoute } from "./image";
 import { importCheckRoute, importRoute, importStatusRoute, importUndoRoute } from "./import";
+import { PUBLISH_ROUTES } from "./publish";
 import { notesRoute, sourceRoute } from "./source";
 import { writeRoute } from "./write";
 
@@ -16,4 +17,5 @@ export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
   importCheckRoute,
   importRoute,
   importUndoRoute,
+  ...PUBLISH_ROUTES,
 ];

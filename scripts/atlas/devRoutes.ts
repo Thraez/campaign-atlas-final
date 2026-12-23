@@ -38,6 +38,12 @@ export const DEV_EDITOR_V2_PATHS = {
   import: "/__atlas/v2/import",
   importCheck: "/__atlas/v2/import/check",
   importUndo: "/__atlas/v2/import/undo",
+  /** The player preview and Publish (E11, E12): each POST starts one job, `job` tells how it goes. */
+  preview: "/__atlas/v2/preview",
+  publishCheck: "/__atlas/v2/publish-check",
+  publishPush: "/__atlas/v2/publish-push",
+  job: "/__atlas/v2/job",
+  jobStop: "/__atlas/v2/job-stop",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
   page: "/atlas/edit-next",
 } as const;

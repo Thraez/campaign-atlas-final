@@ -50,6 +50,10 @@ import { PasteNotesPanel } from "./panels/PasteNotesPanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
 import { SyncPanel } from "./panels/SyncPanel";
+import { PreviewScreen } from "./publish/PreviewScreen";
+import { PublishScreen } from "./publish/PublishScreen";
+import { selectionFor } from "./publish/selection";
+import type { Target } from "./publish/types";
 import { TaskBar, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
 import { EditorStore, type EditorState } from "./store";
@@ -152,6 +156,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [opacity, setOpacity] = useState(0.6);
   const [asking, setAsking] = useState<Selection | null>(null);
   const [askingCampaign, setAskingCampaign] = useState<string | null>(null);
+  const [screen, setScreen] = useState<"preview" | "publish" | null>(null);
   const stage = useRef<HTMLDivElement>(null);
 
   // Undo or Delete can take the chosen campaign away.
@@ -462,7 +467,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
       );
-      if (asking || askingCampaign) return;
+      if (asking || askingCampaign || screen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
         e.preventDefault();
         // The points being drawn aren't in the store yet.
@@ -698,6 +703,26 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       ),
   ];
 
+  const screenProps = {
+    save: async () => {
+      await store.flush();
+      const s = store.getState();
+      return s.status === "ready" && s.save.kind === "saved"
+        ? null
+        : "Your last change isn't saved. Go back to editing and sort that out first.";
+    },
+    canShow: (t: Target) => selectionFor(set, t) !== null,
+    onShow: (t: Target) => {
+      const s = selectionFor(set, t);
+      if (!s) return;
+      setScreen(null);
+      open(s.mapId);
+      setTool(null);
+      setPicked(s);
+    },
+    onBack: () => setScreen(null),
+  };
+
   return (
     <div className="flex h-screen flex-col overflow-hidden [color-scheme:dark]">
       <AreaHatch />
@@ -720,7 +745,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             if (problem) toast.error(problem);
           })
         }
+        onPreview={() => setScreen("preview")}
+        onPublish={() => setScreen("publish")}
       />
+      {screen === "preview" && (
+        <PreviewScreen campaigns={campaigns} campaign={campaign} {...screenProps} />
+      )}
+      {screen === "publish" && <PublishScreen {...screenProps} />}
       <div className="flex min-h-0 flex-1">
         <TaskBar
           active={tool && tool.kind !== "align" ? tool.kind : null}

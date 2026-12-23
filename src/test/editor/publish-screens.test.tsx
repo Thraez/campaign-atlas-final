@@ -1,0 +1,222 @@
+/** The two screens of E11 and E12, on a server played by `fakeApi`. */
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import type { JobApi } from "@/editor/publish/api";
+import { PreviewScreen } from "@/editor/publish/PreviewScreen";
+import { PublishScreen } from "@/editor/publish/PublishScreen";
+import { selectionFor } from "@/editor/publish/selection";
+import type { Finding, Job, JobKind } from "@/editor/publish/types";
+
+afterEach(cleanup);
+
+const job = (kind: JobKind, over: Partial<Job> = {}): Job => ({
+  kind,
+  state: "running",
+  steps: [{ label: "Safety checks", state: "running", detail: "2 of 16" }],
+  findings: [],
+  ...over,
+});
+const finding: Finding = {
+  message: "The name of something hidden would reach players.",
+  campaign: "Lantern Road",
+  file: "content-next/a/b.md",
+  line: 7,
+  target: { kind: "note", note: "b" },
+};
+
+/** `ends`: what each kind of job turns into at the first question. */
+function fakeApi(ends: Partial<Record<JobKind, Job>>, running: Job | null = null) {
+  const calls: string[] = [];
+  let started = false;
+  const api: JobApi = {
+    start: vi.fn(async (kind: JobKind, campaign?: string) => {
+      calls.push(`start ${kind}${campaign ? ` ${campaign}` : ""}`);
+      started = true;
+      return job(kind);
+    }),
+    latest: vi.fn(async (kind: JobKind) => (started || running ? (ends[kind] ?? job(kind)) : null)),
+    stop: vi.fn(async (kind: JobKind) => void calls.push(`stop ${kind}`)),
+  };
+  if (running) {
+    const after = api.latest;
+    let first = true;
+    api.latest = async (k: JobKind) => (first ? ((first = false), running) : after(k));
+  }
+  return { api, calls };
+}
+const props = () => ({
+  save: vi.fn(async (): Promise<string | null> => null),
+  canShow: vi.fn(() => true),
+  onShow: vi.fn(),
+  onBack: vi.fn(),
+});
+const TWO = [
+  { id: "main", name: "Lantern Road" },
+  { id: "sandbox", name: "Sandbox" },
+];
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+
+const DONE = job("preview", {
+  state: "done",
+  steps: [],
+  preview: {
+    url: "http://127.0.0.1:5000/atlas",
+    campaign: "main",
+    name: "Lantern Road",
+    builtAt: "2026-12-23T12:04:00Z",
+    scans: 16,
+  },
+});
+
+describe("Preview as players", () => {
+  it("saves, builds the chosen campaign and shows it in a frame, with a banner", async () => {
+    const p = props();
+    const { api, calls } = fakeApi({ preview: DONE });
+    render(<PreviewScreen campaigns={TWO} campaign="main" api={api} {...p} />);
+    await screen.findByText("2 of 16");
+    expect(p.save).toHaveBeenCalledOnce();
+    expect(calls).toEqual(["stop preview", "start preview main"]);
+    const frame = await screen.findByTitle("The atlas as Lantern Road sees it");
+    expect(frame).toHaveAttribute("src", DONE.preview!.url);
+    expect(frame.getAttribute("sandbox")).not.toContain("top-navigation");
+    expect(screen.getByRole("heading", { name: "What Lantern Road sees" })).toBeInTheDocument();
+    expect(screen.getByText(/^Built .* All 16 safety checks passed\.$/)).toBeInTheDocument();
+    fireEvent.click(button("Back to editing"));
+    expect(p.onBack).toHaveBeenCalledOnce();
+    expect(calls.at(-1)).toBe("stop preview");
+  });
+
+  it("asks which campaign when none is chosen", async () => {
+    const { api, calls } = fakeApi({});
+    render(<PreviewScreen campaigns={TWO} campaign="" api={api} {...props()} />);
+    expect(calls).toEqual([]);
+    fireEvent.click(button("Sandbox"));
+    await waitFor(() => expect(calls).toContain("start preview sandbox"));
+  });
+
+  it("builds nothing when the last change can't be saved", async () => {
+    const { api, calls } = fakeApi({});
+    const p = props();
+    p.save.mockResolvedValue("Not saved.");
+    render(<PreviewScreen campaigns={TWO} campaign="main" api={api} {...p} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not saved.");
+    expect(calls).toEqual([]);
+  });
+
+  it("shows no frame when a check fails, but what is wrong and where", async () => {
+    const failed = job("preview", { state: "failed", findings: [finding] });
+    const p = props();
+    const { api } = fakeApi({ preview: failed });
+    render(<PreviewScreen campaigns={TWO} campaign="main" api={api} {...p} />);
+    expect(await screen.findByText("content-next/a/b.md, line 7")).toBeInTheDocument();
+    expect(document.querySelector("iframe")).toBeNull();
+    fireEvent.click(button("Show in editor"));
+    expect(p.onShow).toHaveBeenCalledWith(finding.target);
+  });
+});
+
+const GREEN = job("check", {
+  state: "done",
+  steps: [{ label: "Safety checks", state: "done" }],
+  check: {
+    warnings: [{ message: "Saltmeadow has no scale.", target: { kind: "map", mapId: "s" } }],
+    campaigns: [
+      {
+        id: "main",
+        name: "Lantern Road",
+        isNew: false,
+        changes: [{ what: "pin", how: "new", name: "The Inn", on: "Oskmark" }],
+      },
+      { id: "sandbox", name: "Sandbox", isNew: false, changes: [] },
+    ],
+  },
+});
+const SEND = "Commit and push for publishing";
+
+describe("Publish", () => {
+  it("checks first, and sends only on the DM's click once all is green", async () => {
+    const pushed = job("push", {
+      state: "done",
+      push: { branch: "publish/x", sent: true, compareUrl: "https://github.com/o/r/compare/x" },
+    });
+    const { api, calls } = fakeApi({ check: GREEN, push: pushed });
+    render(<PublishScreen api={api} {...props()} />);
+    await screen.findByText("2 of 16");
+    expect(button(SEND)).toBeDisabled();
+    await screen.findByText("Every check passed.");
+    expect(calls).toEqual(["start check"]);
+    const changes = screen.getByRole("region", { name: "What changes for players" });
+    expect(changes).toHaveTextContent("New pin: The Inn on Oskmark");
+    expect(changes).toHaveTextContent("Sandbox Nothing changes.");
+    expect(
+      within(screen.getByRole("region", { name: "Worth a look" })).getByText(/no scale/),
+    ).toBeInTheDocument();
+    fireEvent.click(button(SEND));
+    await waitFor(() => expect(button("Back to editing")).toBeDisabled());
+    expect(await screen.findByRole("link")).toHaveAttribute(
+      "href",
+      "https://github.com/o/r/compare/x",
+    );
+    expect(calls).toEqual(["start check", "start push"]);
+  });
+
+  it("can't send when something is red", async () => {
+    const red = job("check", { state: "failed", findings: [finding] });
+    const p = props();
+    render(<PublishScreen api={fakeApi({ check: red }).api} {...p} />);
+    await screen.findByText("This can't be published yet.");
+    expect(button(SEND)).toBeDisabled();
+    fireEvent.click(button("Show in editor"));
+    expect(p.onShow).toHaveBeenCalledWith(finding.target);
+  });
+
+  it("stops the check when the DM leaves", async () => {
+    const p = props();
+    const { api, calls } = fakeApi({});
+    render(<PublishScreen api={api} {...p} />);
+    await screen.findByText("2 of 16");
+    fireEvent.click(button("Back to editing"));
+    expect(calls).toEqual(["start check", "stop check"]);
+    expect(p.onBack).toHaveBeenCalledOnce();
+  });
+
+  it("picks up a check that is still running", async () => {
+    const { api, calls } = fakeApi({ check: GREEN }, job("check"));
+    render(<PublishScreen api={api} {...props()} />);
+    await screen.findByText("Every check passed.");
+    expect(calls).toEqual([]);
+  });
+
+  it("says why when the server refuses", async () => {
+    const { api } = fakeApi({});
+    api.start = async () => {
+      throw new Error("A player preview is being built.");
+    };
+    render(<PublishScreen api={api} {...props()} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("A player preview is being built.");
+    expect(button("Check again")).toBeEnabled();
+  });
+});
+
+describe("Show in editor", () => {
+  const set = {
+    atlas: { worlds: ["w"] },
+    worlds: new Map([
+      ["w", { maps: [{ id: "m", pins: [{ note: "a" }, { note: "b" }], regions: [{ id: "r" }] }] }],
+    ]),
+    campaigns: new Map(),
+  } as unknown as SourceSet;
+  it("selects a note's pin, a map or an area, and nothing that isn't on a map", () => {
+    expect(selectionFor(set, { kind: "note", note: "b" })).toEqual({
+      kind: "pin",
+      mapId: "m",
+      index: 1,
+    });
+    expect(selectionFor(set, { kind: "note", note: "c" })).toBeNull();
+    const area = { kind: "region" as const, mapId: "m", regionId: "r" };
+    expect(selectionFor(set, area)).toEqual(area);
+    expect(selectionFor(set, { ...area, regionId: "x" })).toBeNull();
+    expect(selectionFor(set, { kind: "map", mapId: "x" })).toBeNull();
+  });
+});

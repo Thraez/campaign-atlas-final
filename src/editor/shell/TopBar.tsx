@@ -20,6 +20,8 @@ export function TopBar({
   onRetry,
   onReload,
   onKeepMine,
+  onPreview,
+  onPublish,
 }: {
   crumbs: BreadcrumbItem[];
   campaigns: { id: string; name: string }[];
@@ -36,6 +38,8 @@ export function TopBar({
   onRetry: () => void;
   onReload: () => void;
   onKeepMine: () => void;
+  onPreview: () => void;
+  onPublish: () => void;
 }) {
   return (
     <header className="z-chrome flex h-14 shrink-0 items-center gap-3 border-b bg-card px-3">
@@ -108,6 +112,12 @@ export function TopBar({
           <Redo2 />
         </Button>
       </div>
+      <Button variant="secondary" size="sm" onClick={onPreview}>
+        Preview as players
+      </Button>
+      <Button size="sm" onClick={onPublish}>
+        Publish
+      </Button>
     </header>
   );
 }
