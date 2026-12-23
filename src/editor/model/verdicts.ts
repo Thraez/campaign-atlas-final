@@ -22,7 +22,16 @@ export interface Verdicts {
   note: (id: string) => string | null;
   /** Hidden things that share a name with something this campaign sees. Publishing stops on them. */
   collisions: NameCollision[];
+  /**
+   * Whether an area hides what is inside it (rule 9): only when it is hidden
+   * for its own sake. One under fog, or inside another hidden area, does not.
+   */
+  hides: (mapId: string, regionId: string) => boolean;
+  /** Names of this area that something its players do see has too. The build refuses that. */
+  clashes: (regionId: string) => string[];
 }
+
+const HIDES: readonly ShipReason[] = ["visibility", "link-hidden", "map-hidden"];
 
 const WHY: Partial<Record<ShipReason, string>> = {
   visibility: "It is marked DM only for this campaign.",
@@ -89,5 +98,16 @@ export function campaignVerdicts(
     region: (map, id) => hidden.get(`region ${map} ${id}`) ?? null,
     note: (id) => hidden.get(`note ${id}`) ?? null,
     collisions: r.collisions,
+    hides: (map, id) =>
+      r.regions.some((v) => v.map === map && v.id === id && HIDES.includes(v.reason)),
+    clashes: (id) => [
+      ...new Set(
+        r.collisions
+          .filter(({ hidden: h, shipped: s }) =>
+            [h, s].some((x) => x.kind === "region" && x.id === id),
+          )
+          .map((c) => c.name),
+      ),
+    ],
   };
 }

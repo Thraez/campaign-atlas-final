@@ -464,10 +464,22 @@ function withRoute(
 
 export type RouteFields = Pick<RouteV2, "name" | "mode" | "speed" | "color" | "dashed">;
 
-export const newRouteId = (set: SourceSet, name: string) => {
-  const taken = new Set(allMaps(set).flatMap(({ map }) => (map.routes ?? []).map((r) => r.id)));
-  return freeId(name, (id) => taken.has(id), "route");
-};
+/**
+ * `route-1`, `area-2`: not made from the name. An id goes out with what players
+ * see, so it would keep a name the DM has since changed, and the build refuses
+ * one that is also a note's.
+ */
+function numberedId(kind: string, taken: ReadonlySet<string>): string {
+  let n = 1;
+  while (taken.has(`${kind}-${n}`)) n++;
+  return `${kind}-${n}`;
+}
+
+export const newRouteId = (set: SourceSet) =>
+  numberedId(
+    "route",
+    new Set(allMaps(set).flatMap(({ map }) => (map.routes ?? []).map((r) => r.id))),
+  );
 
 function checkRoute(r: Partial<RouteFields>): void {
   if (r.name !== undefined && !r.name.trim()) throw new CommandError("Give the route a name.");
@@ -536,10 +548,11 @@ function withRegion(
   });
 }
 
-export const newRegionId = (set: SourceSet, name: string) => {
-  const taken = new Set(allMaps(set).flatMap(({ map }) => (map.regions ?? []).map((r) => r.id)));
-  return freeId(name, (id) => taken.has(id), "area");
-};
+export const newRegionId = (set: SourceSet) =>
+  numberedId(
+    "area",
+    new Set(allMaps(set).flatMap(({ map }) => (map.regions ?? []).map((r) => r.id))),
+  );
 
 /** The points of an area as saved. An area with no size would hide things by accident. */
 function areaPoints(points: readonly Point[]): Point[] {
