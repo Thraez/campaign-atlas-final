@@ -23,17 +23,19 @@ import { AtlasCanvas, type CanvasCamera, type CanvasView } from "@/atlas/canvas/
 import { boxOf, placementCorners } from "@/atlas/canvas/canvasGeometry";
 import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
-import type { MapV2 } from "@/atlas/content/schemaV2";
+import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
 import { editorApi, imageUrl, type EditorNote } from "./api";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
 import { FogBrush, FogView } from "./canvas/FogLayer";
+import { GridView } from "./canvas/GridView";
 import { ClickLayer, DrawPointsLayer, EmptyClickLayer } from "./canvas/ToolLayers";
 import "./editor.css";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
+import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
 import type { Rect } from "./model/rect";
 import { buildEditorTree, layerPath } from "./model/tree";
 import { campaignVerdicts } from "./model/verdicts";
@@ -44,6 +46,7 @@ import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
 import { Inspector } from "./panels/Inspector";
+import { LayersPanel } from "./panels/LayersPanel";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
@@ -61,6 +64,7 @@ type Tool =
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | { kind: "campaigns" }
   | { kind: "world"; world: string }
+  | { kind: "layers"; layerId: string | null }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
 /** Tools that stay open while the DM goes to another map. */
@@ -185,14 +189,21 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   const viewId = here?.id ?? null;
   const omit = align && !alignLost ? align.mapId : undefined;
+  // One of several pictures, being placed. A map's only one stays put.
+  const placing =
+    tool?.kind === "layers" && here && here.layers.length > 1
+      ? here.layers.find((l) => l.id === tool.layerId)
+      : undefined;
+  const placingId = placing?.id;
   const tree = useMemo(
     () =>
       buildEditorTree(set, imageUrl, {
         omit,
+        omitLayer: viewId && placingId ? { mapId: viewId, layerId: placingId } : undefined,
         // The map on screen stays clear: it is being worked on.
         hidden: (id) => id !== viewId && !!verdicts?.map(id),
       }),
-    [set, omit, verdicts, viewId],
+    [set, omit, placingId, verdicts, viewId],
   );
   const placed = useMemo(
     () => new Set(cmd.allMaps(set).flatMap(({ map }) => (map.pins ?? []).map((p) => p.note))),
@@ -307,6 +318,26 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     }
     startAlign(id);
     return null;
+  };
+
+  /** Upload a picture for the map in view: a new one, or in place of `layerId`. */
+  const addImage = async (file: File, layerId: string | null): Promise<string | null> => {
+    const found = here && cmd.findMap(set, here.id);
+    if (!found) return "That map is gone.";
+    const { world, map } = found;
+    let image;
+    try {
+      image = await store.upload(world, file);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+    const id = layerId ?? newLayerId(map, image.src);
+    const problem = layerId
+      ? store.run("Replace a picture", replaceLayerImage(map.id, layerId, image))
+      : store.run("Add a picture", addLayer(map.id, id, image));
+    if (problem) await store.discard(image);
+    else setTool((t) => (t?.kind === "layers" ? { ...t, layerId: id } : t));
+    return problem;
   };
 
   const doRemove = (s: Selection) => {
@@ -459,6 +490,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const painting = tool?.kind === "fog" && fog?.state === "fogged" ? tool : null;
   const clicking =
     !!align ||
+    !!placing ||
     !!painting ||
     tool?.kind === "drawArea" ||
     tool?.kind === "drawRoute" ||
@@ -466,6 +498,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const asked = asking && cmd.findMap(set, asking.mapId)?.map;
   const askedCount = asked ? cmd.subtree(set, asked.id).size - 1 : 0;
 
+  const openLayers = (mapId: string) => {
+    if (mapId !== viewId) open(mapId);
+    setPicked(null);
+    setTool({ kind: "layers", layerId: null });
+  };
   const openWorld = (world: string) => {
     setPicked(null);
     setTool({ kind: "world", world });
@@ -607,6 +644,21 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
       );
     }
+    if (tool?.kind === "layers" && here) {
+      return (
+        <LayersPanel
+          key={here.id}
+          map={here}
+          seenBy={campaigns.filter((c) => !verdictsFor(c.id).map(here.id)).map((c) => c.name)}
+          isPublic={state.hosting === "public"}
+          picked={tool.layerId}
+          run={run}
+          onPick={(layerId) => setTool({ ...tool, layerId })}
+          onImage={addImage}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
     const world = tool?.kind === "world" && set.worlds.get(tool.world);
     if (world) return <WorldPanel world={world} run={run} onClose={() => setTool(null)} />;
     return (
@@ -615,7 +667,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         notes={notes}
         verdictsFor={verdictsFor}
         selection={picked ?? (viewId ? { kind: "map", mapId: viewId } : null)}
-        actions={{ run, open, align: startAlign, world: openWorld, select: setPicked, remove }}
+        actions={{
+          run,
+          open,
+          align: startAlign,
+          layers: openLayers,
+          world: openWorld,
+          select: setPicked,
+          remove,
+        }}
       />
     );
   };
@@ -679,6 +739,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                   }
             }
           >
+            {here && <GridView map={here} />}
             {here && fog?.state === "fogged" && (
               <FogView
                 key={here.id}
@@ -758,6 +819,24 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 onStroke={(points) => paint(strokeShape(points, painting.radius))}
               />
             )}
+            {placing && here && (
+              <AlignLayer
+                key={placing.id}
+                map={{ ...here, ...pictureOnly(placing) }}
+                imageUrl={(src) => imageUrl(layerPath(cmd.findMap(set, here.id)!.world, src))}
+                rect={{ ...placing, rotation: 0 }}
+                view={viewSize}
+                mode="drag"
+                opacity={1}
+                mayStretch
+                mayTurn={false}
+                onChange={({ x, y, width, height }) =>
+                  run("Place a picture", updateLayer(here.id, placing.id, { x, y, width, height }))
+                }
+                onModeDone={() => {}}
+                onMatchStep={() => {}}
+              />
+            )}
             {align && aligned && rect && !alignLost && (
               <AlignLayer
                 key={align.mapId}
@@ -833,6 +912,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     </div>
   );
 }
+
+/** One picture as if it were a whole map, for the handles of `AlignLayer`. */
+const pictureOnly = (l: LayerV2) => ({
+  width: l.width,
+  height: l.height,
+  layers: [{ ...l, x: 0, y: 0 }],
+});
 
 const wholeMap = ({ width, height }: { width: number; height: number }): Point[] => [
   [0, 0],

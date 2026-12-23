@@ -24,6 +24,7 @@ import {
   SelectField,
   TextField,
 } from "./fields";
+import { MapSettings } from "./MapSettings";
 import { RouteFields } from "./RouteFields";
 import { WhoSees } from "./WhoSees";
 
@@ -31,6 +32,8 @@ export interface InspectorActions {
   run: (label: string, c: cmd.Command) => boolean;
   open: (mapId: string | null) => void;
   align: (mapId: string) => void;
+  /** Open the pictures the map in view is made of. */
+  layers: (mapId: string) => void;
   /** Open a world's own settings. */
   world: (id: string) => void;
   select: (s: Selection | null) => void;
@@ -180,6 +183,14 @@ function MapInspector({
       >
         Move, resize or turn it
       </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        className="w-full"
+        onClick={() => actions.layers(map.id)}
+      >
+        {map.layers.length === 1 ? "Its picture" : `Its ${map.layers.length} pictures`}
+      </Button>
       <WhoSees
         set={set}
         visibility={map.visibility}
@@ -237,6 +248,7 @@ function MapInspector({
           />
         </div>
       </Group>
+      <MapSettings map={map} update={update} />
       {children.length > 0 && (
         <Group title="Maps inside it">
           <MapList maps={children} actions={actions} />
@@ -252,7 +264,7 @@ function MapInspector({
           ]
             .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
             .join(", ")}
-          . The image is {map.width} by {map.height} pixels.
+          . The map is {map.width} by {map.height} pixels.
         </Hint>
       </Group>
       <Button variant="ghost" size="sm" className="w-full" onClick={() => actions.world(world)}>

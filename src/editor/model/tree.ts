@@ -17,11 +17,13 @@ export function buildEditorTree(
   opts: {
     /** Leave this map (and what is inside it) out: Align draws it itself. */
     omit?: string;
+    /** Leave one picture of a map out: it is drawn with handles instead. */
+    omitLayer?: { mapId: string; layerId: string };
     /** Draw this map faded and marked: the chosen campaign can't see it. */
     hidden?: (mapId: string) => boolean;
   } = {},
 ): MapTree {
-  const { omit, hidden } = opts;
+  const { omit, omitLayer, hidden } = opts;
   const maps = allMaps(set)
     .filter(({ map }) => map.id !== omit)
     .map(({ world, map }): MapDocument => {
@@ -32,13 +34,15 @@ export function buildEditorTree(
         name: faded ? `${map.name} (hidden)` : map.name,
         worldId: world,
         water: set.worlds.get(world)?.water,
-        layers: map.layers.map((l, i) => ({
-          ...l,
-          tileSrc: undefined,
-          src: imageUrl(layerPath(world, l.src)),
-          opacity: (l.opacity ?? 1) * (faded ? 0.4 : 1),
-          zIndex: l.zIndex ?? i,
-        })),
+        layers: map.layers
+          .map((l, i) => ({
+            ...l,
+            tileSrc: undefined,
+            src: imageUrl(layerPath(world, l.src)),
+            opacity: (l.opacity ?? 1) * (faded ? 0.4 : 1),
+            zIndex: l.zIndex ?? i + 1,
+          }))
+          .filter((l) => map.id !== omitLayer?.mapId || l.id !== omitLayer.layerId),
       } as MapDocument;
     });
   const project: AtlasProject = {

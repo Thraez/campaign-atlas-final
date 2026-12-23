@@ -37,6 +37,7 @@ export function AlignLayer({
   mode,
   opacity,
   mayStretch,
+  mayTurn = true,
   onChange,
   onModeDone,
   onMatchStep,
@@ -49,6 +50,8 @@ export function AlignLayer({
   opacity: number;
   /** A frame may lose its map's proportions (Shift); an ocean placement can't. */
   mayStretch: boolean;
+  /** A picture on a map can't be turned: the viewer draws it straight. */
+  mayTurn?: boolean;
   onChange: (r: Rect) => void;
   onModeDone: () => void;
   onMatchStep: (n: number) => void;
@@ -161,20 +164,24 @@ export function AlignLayer({
       />
       {!busy && (
         <>
-          <Polyline
-            positions={[at(top), at(turn)]}
-            interactive={false}
-            pathOptions={{ color: "#f5a93b", weight: 2 }}
-          />
-          <Marker
-            position={at(turn)}
-            icon={TURN_ICON}
-            title="Turn"
-            keyboard={false}
-            eventHandlers={{
-              mousedown: (e) => drag(e, (to, m) => show(turnTo(saved, to, !m.altKey)), finish),
-            }}
-          />
+          {mayTurn && (
+            <>
+              <Polyline
+                positions={[at(top), at(turn)]}
+                interactive={false}
+                pathOptions={{ color: "#f5a93b", weight: 2 }}
+              />
+              <Marker
+                position={at(turn)}
+                icon={TURN_ICON}
+                title="Turn"
+                keyboard={false}
+                eventHandlers={{
+                  mousedown: (e) => drag(e, (to, m) => show(turnTo(saved, to, !m.altKey)), finish),
+                }}
+              />
+            </>
+          )}
           {cs.map((p, i) => (
             <Marker
               key={i}

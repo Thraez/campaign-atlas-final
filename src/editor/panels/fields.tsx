@@ -56,6 +56,15 @@ export function Problem({ children }: { children: ReactNode }) {
   );
 }
 
+/** Beside every upload while the content folder is in a public repository. */
+export function PublicWarning() {
+  return (
+    <p className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
+      This test world is public: use invented maps only.
+    </p>
+  );
+}
+
 /** A labelled control; `children` gets the id its label points at. */
 export function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId();
