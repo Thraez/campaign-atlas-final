@@ -3,7 +3,15 @@
  * the file is the order they are drawn in: the first lies at the bottom.
  */
 import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
-import { CommandError, freeId, needMap, round, withMap, withWorld, type Command } from "./commands";
+import {
+  CommandError,
+  needMap,
+  numberedId,
+  round,
+  withMap,
+  withWorld,
+  type Command,
+} from "./commands";
 
 export interface LayerImage {
   src: string;
@@ -50,12 +58,9 @@ export const addLayer =
       return inOrder(m, [...layersInOrder(m), layer]);
     });
 
-export const newLayerId = (map: MapV2, src: string) =>
-  freeId(
-    src.replace(/^.*\//, "").replace(/\.[^.]*$/, ""),
-    (id) => map.layers.some((l) => l.id === id),
-    "picture",
-  );
+/** Not from the file's name: the id goes out with the map. */
+export const newLayerId = (map: MapV2) =>
+  numberedId("picture", new Set(map.layers.map((l) => l.id)));
 
 export type LayerPatch = Partial<Pick<LayerV2, "x" | "y" | "width" | "height" | "opacity">>;
 

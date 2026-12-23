@@ -420,8 +420,8 @@ describe("pins, routes and who sees them", () => {
   });
 
   it("adds a route with a free id and edits it", async () => {
-    const id = c.newRouteId(ready().set, "Gull Road");
-    expect(id).toBe("gull-road-2");
+    const id = c.newRouteId(ready().set);
+    expect(id).toBe("route-1");
     expect(store.run("R", c.addRoute("hookhaven", id, { name: "x" }, [[1, 1]]))).toMatch(
       /2 points/,
     );

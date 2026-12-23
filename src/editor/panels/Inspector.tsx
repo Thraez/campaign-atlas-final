@@ -21,6 +21,7 @@ import {
   Hint,
   NumberField,
   Panel,
+  Problem,
   SelectField,
   TextField,
 } from "./fields";
@@ -372,7 +373,8 @@ function AreaInspector({
   const at = { kind: "region", mapId: map.id, regionId: id } as const;
   const update = (label: string, patch: cmd.RegionPatch) =>
     actions.run(label, cmd.updateRegion(map.id, id, patch));
-  const hides = set.atlas.campaigns.some((c) => verdictsFor(c).region(map.id, id));
+  const hides = set.atlas.campaigns.some((c) => verdictsFor(c).hides(map.id, id));
+  const clashes = [...new Set(set.atlas.campaigns.flatMap((c) => verdictsFor(c).clashes(id)))];
   const own = [...notes.values()].filter((n) => n.world === world);
   return (
     <Panel title={region.name} onClose={() => actions.select(null)}>
@@ -386,6 +388,13 @@ function AreaInspector({
         value={region.name}
         onCommit={(name) => update("Rename area", { name: name.trim() })}
       />
+      {clashes.length > 0 && (
+        <Problem>
+          "{clashes.join('", "')}" is also the name of something shown to players who can't see this
+          area, or the other way round. Nothing can be published until it has another name, or is
+          linked below to the note of that name.
+        </Problem>
+      )}
       <SelectField
         label="Its note"
         value={region.entityId ?? ""}
