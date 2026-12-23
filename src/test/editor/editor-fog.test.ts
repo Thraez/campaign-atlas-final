@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "@/atlas/content/schema";
 import { isLit } from "@/atlas/fog/effectiveLit";
-import { litRings, litShare, paint, strokeShape, type FogShapes } from "@/editor/model/fog";
+import {
+  litRings,
+  litShare,
+  paint,
+  shareText,
+  strokeShape,
+  type FogShapes,
+} from "@/editor/model/fog";
 
 const SIZE = { width: 400, height: 300 };
 const box = (x0: number, y0: number, x1: number, y1: number): Point[] => [
@@ -69,6 +76,12 @@ describe("painting fog", () => {
     const all = paint(NONE, [box(0, 0, 400, 300)], "reveal", SIZE);
     const covered = paint(all, ring, "cover", SIZE);
     expect([lit(covered, 290, 150), lit(covered, 200, 150)]).toEqual([false, true]);
+  });
+
+  it("never says 0% while players see a spot", () => {
+    const spot = paint(NONE, [box(10, 10, 20, 20)], "reveal", SIZE);
+    expect(shareText(litShare(spot, SIZE))).toBe("Less than 1%");
+    expect([shareText(0), shareText(0.5), shareText(1)]).toEqual(["0%", "50%", "100%"]);
   });
 
   it("reads the shapes already in a file, overlapping or not", () => {

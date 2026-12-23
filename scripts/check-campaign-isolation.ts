@@ -49,7 +49,8 @@
  * characters removed, so `Hook<em>haven</em>`, `Hook&shy;haven` and
  * `Gloomharbour%20Vault` are hits). Shorter or common names (and other
  * campaigns' ids: `main` is in every bundle) are checked by structure only;
- * the report gives both counts.
+ * the report gives both counts. A sound file's own tags (a title, a comment)
+ * are searched too: the store copies sound files as they are.
  *
  * Assets (exit 25):
  *   - a store (`.atlas-campaigns/<id>/atlas/`): holds `atlas.json`,
@@ -603,6 +604,9 @@ function loadContent(configPath: string): Content {
   };
 }
 
+const audioFiles = (dir: string) =>
+  fs.existsSync(dir) ? listFiles(dir).files.map((f) => path.join(dir, f)) : [];
+
 /** Note pictures in an atlas dir that are the image of a hidden map, byte for byte (metadata aside). */
 export function hiddenImageFindings(atlasDir: string, hiddenImages: readonly string[]): string[] {
   const dir = path.join(atlasDir, "assets", "images");
@@ -751,6 +755,20 @@ export function run(opts: RunOpts): number {
     const body = fs.readFileSync(file, "utf8");
     for (const s of textFindings(body, secrets, file.endsWith(".json"))) {
       textHits.push(`${path.relative(dir, file)}: "${s.name}" (${s.field})`);
+    }
+  }
+
+  for (const f of audioFiles(path.join(atlasDir, "assets", "audio"))) {
+    const bytes = fs.readFileSync(f);
+    // Ogg and MP3 tags are UTF-8, Latin-1 or UTF-16, at any byte offset.
+    const read = [
+      bytes.toString("utf8"),
+      bytes.toString("latin1"),
+      bytes.toString("utf16le"),
+      bytes.subarray(1).toString("utf16le"),
+    ].join("\n");
+    for (const s of findSecretsInText(read, secrets)) {
+      textHits.push(`${path.relative(dir, f)}: "${s.name}" (${s.field}) in the sound file's tags`);
     }
   }
 

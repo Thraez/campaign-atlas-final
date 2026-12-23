@@ -81,6 +81,10 @@ export function litShare(fog: Partial<FogShapes>, size: Size): number {
   return Math.abs(area) / (size.width * size.height);
 }
 
+/** A share in words: a small spot is never "0%", which would say players see nothing. */
+export const shareText = (share: number): string =>
+  share > 0 && share < 0.01 ? "Less than 1%" : `${Math.round(share * 100)}%`;
+
 const keep = (path: Path): boolean =>
   Math.abs(Clipper.Area(path)) >= MIN_AREA && fogShapeProblem(toPoints(path)) === null;
 

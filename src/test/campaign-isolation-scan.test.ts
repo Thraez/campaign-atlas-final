@@ -666,6 +666,25 @@ describe("check-campaign-isolation: source maps are text (exit 24)", () => {
   });
 });
 
+describe("check-campaign-isolation: a sound file's tags (exit 24)", () => {
+  it.each([
+    ["utf8", (s: string) => Buffer.from(s, "utf8")],
+    ["utf16le", (s: string) => Buffer.from(s, "utf16le")],
+    [
+      "utf16le at an odd offset",
+      (s: string) => Buffer.concat([Buffer.from([0]), Buffer.from(s, "utf16le")]),
+    ],
+  ])("a hidden name in %s", (_, encode) => {
+    const o = output();
+    const title = (t: string) =>
+      fs.writeFileSync(path.join(o.store, BED_OGG), encode(` title=${t} `));
+    title("Meadow birds");
+    expect(scan(o), errors()).toBe(0);
+    title("Gloomharbour Vault");
+    expect(scan(o)).toBe(EXIT.text);
+  });
+});
+
 describe("decodeForSearch", () => {
   it("joins names split by inline markup, entities and invisible characters", () => {
     expect(decodeForSearch("Hook<em>haven</em>")).toContain("Hookhaven");
