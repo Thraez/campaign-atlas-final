@@ -68,7 +68,7 @@ export function MapItems({
             key={`${r.id}-${still}-${picked}`}
             height={map.height}
             region={r}
-            hides={verdicts ? !!verdicts.region(map.id, r.id) : !shownToAll(r, campaigns)}
+            hides={verdicts ? verdicts.hides(map.id, r.id) : !shownToAll(r, campaigns)}
             picked={picked}
             still={still}
             onSelect={() => onSelect({ kind: "region", mapId: map.id, regionId: r.id })}

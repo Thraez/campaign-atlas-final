@@ -31,6 +31,10 @@ First ticket of phase 6 (`ux-flows.md` flows d and e, screen E13), on `content-n
    on a pin it is "reveal around a pin".
 6. Fog is only painted on a map set to "Found, with fog"; a button there turns it on.
 7. Deleting an area a sound followed keeps the sound, for the DM only.
+8. Deleting an area that hid something says what each campaign now sees, with Undo, and doesn't ask
+   first.
+9. New areas and routes get neutral ids (`area-1`, `route-1`) and start without a name, because the
+   build refuses a hidden name that turns up in what players see.
 
 ## Checked
 
