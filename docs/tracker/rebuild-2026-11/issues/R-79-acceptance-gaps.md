@@ -84,11 +84,15 @@ Fix: In src/atlas/search/SearchPalette.tsx take the loaded atlas's maps as extra
 
 ### story-region-no-highlight: A region does not light up on hover
 
+State: fixed: regions in the player view get a stronger line and fill under a mouse, never less than their own fill, and not while the ruler is on. Touch screens have no hover style.
+
 What is wrong: regionPathOptions (src/atlas/map/featureStyle.ts:39) has only a selected state, WrappedWorld's mouseover only opens the peek, and src/index.css has only a keyboard focus-visible style for paths, no hover rule for regions. ux-flows p3 step 1 says the region lights up. Frames do have a hover style.
 
 Fix: Give player regions a class in RegionShape (src/atlas/map/featureShapes.tsx) and add a :hover rule in src/index.css near line 398 with a stronger stroke and fill, limited to hover-capable pointers and off while the ruler is on.
 
 ### story-region-without-note: A region with no note hides the places and maps inside it
+
+State: fixed: the popup lists monuments, people, places, maps and the rest, and a map there can be entered. Provisional: it lists everything and scrolls when long, since such a region has no story panel for the rest; the hover card stays short. The popup's buttons are no longer red.
 
 What is wrong: Reproduced: for a region holding one town pin and one child map, insideOfRegion returned both, but InsideBrief rendered nothing, so the popup shows only the name. R-61 chose a popup with monuments and people for a region without a note, but never says places and maps were left out on purpose. GOALS says clicking a region lists its places, people, monuments and child maps.
 
@@ -155,6 +159,8 @@ What is wrong: Reproduced on throwaway copies of content-next. An untouched copy
 Fix: src/editor/model/commands.ts:755 (needName, used by addCampaign and updateCampaign): refuse a name that equals another campaign's name. For a name that matches or is contained as whole words in a world, map, area, route or note name, warn in src/editor/panels/CampaignsPanel.tsx. scripts/atlas/editor-publish/explain.ts:46: for exit 12, if the quoted title is another campaign's name (c.campaigns), say that the campaign's name clashes and must be changed, and skip locate(). scripts/atlas/migrate/migrateV2.ts:388: use a name that is not the world's, or add 'rename main before adding a second campaign' to the R-67 steps.
 
 ### campaigns-link-opens-landing: A campaign's link opens a menu page, not the ocean
+
+State: fixed: a campaign site's `/` replaces itself with `/atlas`, query and hash kept; v1 and editor builds keep the menu page. The compass there shows the ocean as one Back step, and the not-found and load-error pages drop their link to `/`. Provisional: the build decides (`__CAMPAIGN_SITE__`, set when a campaign public dir is staged), not the loaded content.
 
 What is wrong: src/App.tsx:57 routes / to Landing in every build, and Landing shows the 'Where to?' tiles in player builds. I found no redirect in the app. No ADR or ticket decided to keep a menu in front of the map: R-61 and R-69 only polished that page. Several documents expect the map instead. ux-flows p1 step 1 says the campaign's link opens the ocean. R-67 lists 'The site opens on the ocean' as a wanted difference, and its provisional call 2 says 'The home page is the ocean'. PRIVATE-HOSTING.md step 8 says the player sees 'a code by email, then the map'. One part of the claim is weak: 'no index page' in GOALS.md is about moving between worlds, and the link does open the right campaign's site. The cost is one extra click on a working page, and links to a map or note go straight there.
 
