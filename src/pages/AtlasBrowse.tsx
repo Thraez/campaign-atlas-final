@@ -165,22 +165,22 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
           className="font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0"
         >
           <Compass className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="truncate max-w-[8.5rem] sm:max-w-none">{worldName}</span>
+          {/* On a phone the menu names the world, and the filter needs the room. */}
+          <span className="sr-only sm:not-sr-only sm:truncate">{worldName}</span>
         </Link>
         <span className="text-muted-foreground">/</span>
         <span className="flex items-center gap-1.5 text-sm font-medium min-w-0 truncate">
           {headingIcon} {heading}
         </span>
-        <div className="flex-1" />
+        <div className="hidden sm:block sm:flex-1" />
         <Input
           placeholder="Filter…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          // B4: shrinkable on mobile (w-32 + min-w-0) so the toolbar never
-          // overflows a ~390px viewport; full width returns at the sm: breakpoint.
-          className="h-8 w-32 sm:w-64 min-w-0 text-sm"
+          // On a phone it takes the room the hidden links leave.
+          className="h-8 min-w-0 flex-1 sm:w-64 sm:flex-none text-sm"
         />
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
           <Link to="/atlas/timeline">Timeline</Link>
         </Button>
         <Button asChild variant="ghost" size="sm">

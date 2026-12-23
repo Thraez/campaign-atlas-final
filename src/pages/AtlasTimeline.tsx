@@ -144,14 +144,15 @@ export default function AtlasTimeline() {
           className="font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0"
         >
           <Compass className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="truncate max-w-[8.5rem] sm:max-w-none">{worldName}</span>
+          {/* On a phone the menu names the world, and the filter needs the room. */}
+          <span className="sr-only sm:not-sr-only sm:truncate">{worldName}</span>
         </Link>
         <span className="text-muted-foreground">/</span>
         <span className="flex items-center gap-1.5 text-sm font-medium">
           <CalendarClock className="h-4 w-4" /> Timeline
         </span>
-        <div className="flex-1" />
-        <div className="relative w-44 sm:w-64">
+        <div className="hidden sm:block sm:flex-1" />
+        <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
           <Input
             placeholder="Filter events…"
             value={query}
@@ -168,7 +169,7 @@ export default function AtlasTimeline() {
             </button>
           )}
         </div>
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
           <Link to="/atlas/browse">Browse</Link>
         </Button>
         <Button asChild variant="ghost" size="sm">
@@ -255,9 +256,14 @@ export default function AtlasTimeline() {
               </div>
             ) : groups.length === 0 ? (
               <div className="text-center text-sm text-muted-foreground py-16">
-                No dated entries yet. Add{" "}
-                <code className="px-1 py-0.5 rounded bg-muted">atlas.date</code> to a markdown
-                file's frontmatter.
+                No dated entries yet.
+                {__INCLUDE_EDITOR__ && isDmToolsEnabled() && (
+                  <>
+                    {" "}
+                    Add <code className="px-1 py-0.5 rounded bg-muted">atlas.date</code> to a
+                    note&rsquo;s frontmatter.
+                  </>
+                )}
               </div>
             ) : (
               <ol className="relative border-l-2 border-border pl-5 space-y-6">
