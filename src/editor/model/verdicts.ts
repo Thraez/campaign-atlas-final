@@ -32,6 +32,12 @@ export interface Verdicts {
   clashes: (regionId: string) => string[];
 }
 
+/** From how many campaigns something is hidden. */
+export type HiddenFrom = "all" | "some" | "none";
+
+export const hiddenFromCount = (without: number, campaigns: number): HiddenFrom =>
+  without === 0 ? "none" : without === campaigns ? "all" : "some";
+
 const HIDES: readonly ShipReason[] = ["visibility", "link-hidden", "map-hidden"];
 
 const WHY: Partial<Record<ShipReason, string>> = {

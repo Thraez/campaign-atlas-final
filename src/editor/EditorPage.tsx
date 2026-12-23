@@ -39,7 +39,7 @@ import type { NotePlace } from "./model/noteCommands";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
 import { buildEditorTree, layerPath } from "./model/tree";
-import { campaignVerdicts, type Verdicts } from "./model/verdicts";
+import { campaignVerdicts, hiddenFromCount, type Verdicts } from "./model/verdicts";
 import { AddMapPanel, type AddMapRequest } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
 import { DrawAreaPanel } from "./panels/AreaPanels";
@@ -242,6 +242,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [warm, setWarm] = useState(false);
   useEffect(() => startTransition(() => setWarm(true)), []);
   const verdicts = campaign ? verdictsFor(campaign) : null;
+  // The maps no campaign sees, by id. After the render, when each `Judge` has
+  // done its part, so an edit doesn't wait for it.
+  const [unseenMaps, setUnseenMaps] = useState("");
+  useEffect(() => {
+    if (!warm) return;
+    const ids = judgedSet.atlas.campaigns;
+    const unseen = cmd
+      .allMaps(judgedSet)
+      .filter(({ map }) => ids.length > 0 && ids.every((c) => judged(c).map(map.id) !== null));
+    setUnseenMaps(unseen.map(({ map }) => map.id).join(" "));
+  }, [warm, judgedSet, judged]);
 
   /** A fog shape half drawn for one campaign must not end up with another. */
   const chooseCampaign = (id: string) => {
@@ -262,16 +273,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       ? here.layers.find((l) => l.id === tool.layerId)
       : undefined;
   const placingId = placing?.id;
-  const tree = useMemo(
-    () =>
-      buildEditorTree(set, imageUrl, {
-        omit,
-        omitLayer: viewId && placingId ? { mapId: viewId, layerId: placingId } : undefined,
-        // The map on screen stays clear: it is being worked on.
-        hidden: (id) => id !== viewId && !!verdicts?.map(id),
-      }),
-    [set, omit, placingId, verdicts, viewId],
-  );
+  const tree = useMemo(() => {
+    const unseen = new Set(unseenMaps.split(" "));
+    return buildEditorTree(set, imageUrl, {
+      omit,
+      omitLayer: viewId && placingId ? { mapId: viewId, layerId: placingId } : undefined,
+      // The map on screen stays clear: it is being worked on.
+      hidden: (id) => id !== viewId && !!verdicts?.map(id),
+      unseen: (id) => id !== viewId && !verdicts && unseen.has(id),
+    });
+  }, [set, omit, placingId, verdicts, viewId, unseenMaps]);
   const placed = useMemo(
     () => new Set(cmd.allMaps(set).flatMap(({ map }) => (map.pins ?? []).map((p) => p.note))),
     [set],
@@ -328,12 +339,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         duration: 8000,
         action: {
           label: "Undo",
-          onClick: () => {
+          onClick: (e) => {
             // Only while it is still the last thing done.
             const s = store.getState();
             const last = s.status === "ready" && s.set === now.set && s.undo === now.undo;
-            if (last) step("undo");
-            else toast("You have done more since. Press Undo at the top until it is back.");
+            if (last) {
+              // "Undone" takes the place of this message, so it must not close.
+              e.preventDefault();
+              step("undo");
+            } else toast("You have done more since. Press Undo at the top until it is back.");
           },
         },
       });
@@ -709,10 +723,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   };
 
   /** Asked by the map, not here: it takes a while in a big atlas. */
-  const unseen =
+  const hiddenFrom =
     warm && !campaign && campaigns.length > 0
-      ? (why: (v: Verdicts) => string | null) =>
-          judgedSet.atlas.campaigns.every((c) => why(judged(c)) !== null)
+      ? (why: (v: Verdicts) => string | null) => {
+          const ids = judgedSet.atlas.campaigns;
+          return hiddenFromCount(ids.filter((c) => why(judged(c)) !== null).length, ids.length);
+        }
       : null;
 
   const openLayers = (mapId: string) => {
@@ -1179,7 +1195,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 notes={notes}
                 campaigns={set.atlas.campaigns}
                 verdicts={verdicts}
-                unseen={unseen}
+                hiddenFrom={hiddenFrom}
                 selection={picked}
                 still={clicking}
                 sounds={tool?.kind === "sound"}

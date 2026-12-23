@@ -4,10 +4,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { MapTree } from "@/atlas/ocean/mapTree";
 import EditorPage from "@/editor/EditorPage";
 import { TEST_NOTES } from "../helpers/editorSet";
 
-vi.mock("@/atlas/canvas/AtlasCanvas", () => ({ AtlasCanvas: () => null }));
+/** The maps the canvas was last given. */
+const drawn = vi.hoisted((): { tree?: MapTree } => ({}));
+vi.mock("@/atlas/canvas/AtlasCanvas", () => ({
+  AtlasCanvas: ({ tree }: { tree: MapTree }) => {
+    drawn.tree = tree;
+    return null;
+  },
+}));
 
 const FILES = [
   "_atlas/atlas.yaml",
@@ -99,6 +107,9 @@ it("a pin deleted without a question says so, with a way back", async () => {
   await screen.findByText("The pin of the-lantern-arch is deleted. Its note stays.");
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await screen.findByText("Undone: Delete pin");
+  // It stays to be read: it doesn't go with the message whose button was pressed.
+  await act(() => new Promise((r) => setTimeout(r, 500)));
+  screen.getByText("Undone: Delete pin");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Undo" }).disabled).toBe(true);
 });
 
@@ -222,4 +233,63 @@ it("the Undo in a message about a delete never takes back something done later",
   await screen.findByText(/^You have done more since/);
   expect(who().value).toBe("dm");
   screen.getByRole("button", { name: "Undo: Change who sees the map" });
+});
+
+it("a map no campaign sees is marked on the map around it, and not faded", async () => {
+  const oskmark = () => drawn.tree!.byId.get("oskmark")!.map;
+  const whole = oskmark().layers[0].opacity;
+  await find("Oskmark");
+  const who = (c: string) => screen.findByLabelText(`${c}: who sees it`);
+  fireEvent.change(await who("Lantern Road"), { target: { value: "dm" } });
+  await find("Quessaly");
+  await panel("Quessaly");
+  // Sandbox still sees it.
+  expect(oskmark().name).toBe("Oskmark");
+  await find("Oskmark");
+  fireEvent.change(await who("Sandbox"), { target: { value: "dm" } });
+  await waitFor(() => expect(where().textContent).toContain("Hidden from players"));
+  expect(oskmark().name).toBe("Oskmark");
+  await find("Quessaly");
+  await waitFor(() => expect(oskmark().name).toBe("Oskmark (hidden)"));
+  expect(oskmark().layers[0].opacity).toBe(whole);
+});
+
+it("Ctrl+Z on a tick box or a colour just changed undoes that", async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Settings of Quessaly" }));
+  await panel("World: Quessaly");
+  const page = () => screen.getByLabelText<HTMLInputElement>("A page with every credit");
+  page().focus();
+  fireEvent.click(page());
+  expect(page().checked).toBe(false);
+  fireEvent.keyDown(page(), { key: "z", ctrlKey: true });
+  await waitFor(() => expect(page().checked).toBe(true));
+
+  const crest = () => screen.getByLabelText<HTMLInputElement>("Colour of the wave tops");
+  const before = crest().value;
+  fireEvent.change(crest(), { target: { value: "#123456" } });
+  crest().focus();
+  expect(crest().value).toBe("#123456");
+  fireEvent.keyDown(crest(), { key: "z", ctrlKey: true });
+  await waitFor(() => expect(crest().value).toBe(before));
+});
+
+it("a sound that was added can be deleted, and brought back", async () => {
+  const { toast } = await import("sonner");
+  const { Toaster } = await import("@/components/ui/sonner");
+  render(<Toaster />);
+  toast.dismiss();
+  await find("Quessaly");
+  fireEvent.click(task("Sound"));
+  await screen.findByRole("option", { name: "frog-chorus.ogg" });
+  fireEvent.change(screen.getByLabelText("Sound file"), {
+    target: { value: "audio/frog-chorus.ogg" },
+  });
+  fireEvent.change(screen.getByLabelText("Where it plays"), { target: { value: "saltmeadow" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add sound" }));
+  await panel("frog-chorus.ogg");
+  fireEvent.click(screen.getByRole("button", { name: "Delete sound" }));
+  await screen.findByText("The sound is deleted.");
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByText("Undone: Delete sound");
+  screen.getByRole("button", { name: "Undo: Add sound" });
 });

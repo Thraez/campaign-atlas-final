@@ -24,9 +24,12 @@ put right where that person had to stop and think.
 - **A key on the map.** With a campaign chosen: whose eyes this is, and "Show everything". Without one: what the
   dashed ring and the stripes mean.
 - **Marks that are true.** With no campaign chosen, a pin has a ring, a route is dimmer and an area is striped
-  only when no campaign sees it. An area hidden from some campaigns has a dashed edge, and its label says so.
+  only when no campaign sees it. An area hidden from some campaigns has a dashed edge, and its label says so. With
+  a campaign chosen, an area is striped whenever that campaign doesn't get it. All of it follows what the build
+  decides: the area's own setting, its note, fog, and a hidden area it reaches into. A map no campaign sees has
+  "(hidden)" by its name on the map around it, and in the path at the top.
 - **Delete, undo and redo say what they did.** A delete has an Undo in its message (pin, route, area, sound, map,
-  note, campaign). That Undo does nothing if something else was done since.
+  note, campaign). That Undo does nothing if something else was done since. "Undone" then stays long enough to read.
 - **Ctrl+Z works right after a dropdown, a colour or a tick box.** Text fields keep their own undo. Closes
   `editor-undo-after-dropdown`.
 - **Done, after placing a map, picks that map**, with "Open this map" at the top. Esc does the same. Closes
@@ -45,15 +48,16 @@ New files: `shell/MapKey.tsx`, `shell/ConfirmDelete.tsx`, `shell/focusBack.ts`, 
 
 1. On the ocean the list of maps is always shown, even when there is one map.
 2. With no campaign chosen, stripes on an area mean "no campaign sees it". R-62 striped an area that any campaign
-   missed. That didn't fit the key, which says "hidden from players", nor the pins.
-3. Hidden pins and routes are marked, not faded, while everything is shown: the DM works on them.
+   missed. That didn't fit the key, which says "hidden from players", nor the pins. With a campaign chosen, stripes
+   mean "they don't get it". They no longer mean "it hides what is inside it": an area that is only under fog is
+   striped too. What an area hides is listed in its panel.
+3. Hidden pins, routes and inner maps are marked, not faded, while everything is shown: the DM works on them.
 4. The first steps stay folded on this computer once folded (browser storage).
 5. "Character Keys", shared with the old editor, has new wording. How it works is the same.
 6. ESLint skips `.local-atlas/`, as it does `dist/`: Preview puts a built player app there, and git ignores it.
 
 ## Known limits
 
-- With no campaign chosen, a map inside another has no "(hidden)" on its frame. Its badge shows once it is open.
 - Two note types mean nearly the same: "Location" and "Place". Both come from the notes, and players see them.
 - With text at 200% on a small window the top bar takes three lines.
 - The Undo in the warning "Players now see what was hidden before" (R-62) can take back a note edit made after
@@ -64,10 +68,19 @@ New files: `shell/MapKey.tsx`, `shell/ConfirmDelete.tsx`, `shell/focusBack.ts`, 
 ## Checked
 
 Automated: `editor-page.test.tsx` (every job from the ocean, the badge, undo after a dropdown, placing a map, the
-keyboard's place, delete messages), `editor-hidden-marks.test.tsx` (the marks, against the build's own resolver),
+keyboard's place, delete messages, undo after a tick box and a colour, a hidden map's name on the map around it),
+`editor-hidden-marks.test.tsx` (the marks, against the build's own resolver, with fog and hidden areas),
 `editor-shell.test.tsx`.
 
 In headless Chrome (2026-12-23, Windows), by screenshot, at 1400x850, 1024x768, 1920x1080 and 700x425 (as 200%):
 every task and panel, adding and placing a map, writing and placing a note, an area, a route, fog, each kind of
 delete but sound and route, with undo, a failed save, Preview, and Publish up to its commit button, which was not
 pressed. Not checked: a screen reader, another browser, a real vault in Sync.
+
+After the review (2026-12-24, headless Chrome, 1400x850): the marks on Oskmark for everything and for Sandbox;
+adding and deleting a sound; deleting a route and its undo; adding and saving a player key; pasting and importing
+a note. The contrast of the text in the top bar, the task bar and most task panels was measured on the page: all
+of it at least 4.5 to 1. Not measured: Write note, Map tree, Sync, Paste notes, and the text on the map itself.
+
+`phase6-all` at 2b1f9e80 is merged in, without conflicts. `Area.tsx` was changed by both sides: `stackBySize` now
+comes from `src/atlas/map/`, and the marks are this branch's.

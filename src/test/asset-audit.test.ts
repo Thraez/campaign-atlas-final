@@ -10,6 +10,7 @@
  *
  * Also exercises the CLI to verify exit code shape (0 vs 13, --strict).
  */
+import { MAP_SIZE_ERROR_BYTES, MAP_SIZE_WARN_BYTES } from "@/atlas/assets/assetSize";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -64,10 +65,10 @@ afterEach(() => {
 
 describe("auditAssets — clean path", () => {
   it("a small file referenced by content produces no findings", () => {
-    writeAsset("atlas/assets/maps/main.jpg", 1024);
+    writeAsset("atlas/assets/images/main.jpg", 1024);
     writeContent(
       "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/maps/main.jpg\n---\nbody",
+      "---\natlas:\n  images:\n    - atlas/assets/images/main.jpg\n---\nbody",
     );
     const report = auditAssets({ assetsDir, publicDir, contentDir });
     expect(report.totals.assetCount).toBe(1);
@@ -79,23 +80,61 @@ describe("auditAssets — clean path", () => {
 
 describe("auditAssets — size budget", () => {
   it("warns when a single asset exceeds the 1 MB soft threshold", () => {
-    writeAsset("atlas/assets/maps/big.jpg", SIZE_WARN_BYTES + 1024);
-    writeContent("world/note.md", "---\natlas:\n  images:\n    - atlas/assets/maps/big.jpg\n---\n");
+    writeAsset("atlas/assets/images/big.jpg", SIZE_WARN_BYTES + 1024);
+    writeContent(
+      "world/note.md",
+      "---\natlas:\n  images:\n    - atlas/assets/images/big.jpg\n---\n",
+    );
     const report = auditAssets({ assetsDir, publicDir, contentDir });
     expect(report.oversize).toHaveLength(1);
     expect(report.oversize[0].severity).toBe("warning");
-    expect(report.oversize[0].refPath).toBe("atlas/assets/maps/big.jpg");
+    expect(report.oversize[0].refPath).toBe("atlas/assets/images/big.jpg");
   });
 
   it("errors when a single asset exceeds the 4 MB hard threshold", () => {
-    writeAsset("atlas/assets/maps/huge.jpg", SIZE_ERROR_BYTES + 1024);
+    writeAsset("atlas/assets/images/huge.jpg", SIZE_ERROR_BYTES + 1024);
     writeContent(
       "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/maps/huge.jpg\n---\n",
+      "---\natlas:\n  images:\n    - atlas/assets/images/huge.jpg\n---\n",
     );
     const report = auditAssets({ assetsDir, publicDir, contentDir });
     expect(report.oversize).toHaveLength(1);
     expect(report.oversize[0].severity).toBe("error");
+  });
+});
+
+describe("auditAssets — a map's own picture", () => {
+  const audit = (extra = {}) => auditAssets({ assetsDir, publicDir, contentDir, ...extra });
+
+  it("warns past 4 MB and fails only past what the host takes", () => {
+    writeAsset("atlas/assets/maps/fine.png", SIZE_ERROR_BYTES);
+    writeAsset("atlas/assets/maps/fogged.png", SIZE_ERROR_BYTES + 1);
+    writeAsset("atlas/assets/maps/huge.png", MAP_SIZE_ERROR_BYTES + 1);
+    expect(audit().oversize.map((f) => [path.basename(f.refPath), f.severity, f.limit])).toEqual([
+      ["fogged.png", "warning", MAP_SIZE_WARN_BYTES],
+      ["huge.png", "error", MAP_SIZE_ERROR_BYTES],
+    ]);
+  });
+
+  it("has a budget apart from the other images", () => {
+    writeAsset("atlas/assets/maps/a.png", 3000);
+    writeAsset("atlas/assets/images/b.png", 1000);
+    const r = audit({ totalWarnBytes: 1500, mapWarnBytes: 1500, mapErrorBytes: 2000 });
+    expect([r.totalBudget.totalBytes, r.totalBudget.severity]).toEqual([1000, "ok"]);
+    expect([r.mapBudget.totalBytes, r.mapBudget.severity]).toEqual([3000, "error"]);
+    expect(r.totals.totalBytes).toBe(4000);
+  });
+
+  it("names the map of a v2 store's hash-named picture", () => {
+    writeAsset("atlas/assets/maps/0123.fog.png", SIZE_ERROR_BYTES + 1);
+    const storeDir = path.dirname(assetsDir);
+    fs.writeFileSync(
+      path.join(storeDir, "atlas.json"),
+      JSON.stringify({
+        maps: [{ id: "oskmark", layers: [{ src: "atlas/assets/maps/0123.fog.png" }] }],
+      }),
+    );
+    expect(audit({ storeDir }).oversize[0].map).toBe("oskmark");
   });
 });
 
@@ -105,10 +144,10 @@ describe("auditAssets — total payload budget", () => {
   });
 
   it("reports 'ok' when the combined payload is under the soft threshold", () => {
-    writeAsset("atlas/assets/maps/small.jpg", 1024);
+    writeAsset("atlas/assets/images/small.jpg", 1024);
     writeContent(
       "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/maps/small.jpg\n---\n",
+      "---\natlas:\n  images:\n    - atlas/assets/images/small.jpg\n---\n",
     );
     const report = auditAssets({
       assetsDir,
@@ -122,11 +161,11 @@ describe("auditAssets — total payload budget", () => {
   });
 
   it("reports 'warning' once combined asset size passes the soft threshold", () => {
-    writeAsset("atlas/assets/maps/a.jpg", 1500);
-    writeAsset("atlas/assets/maps/b.jpg", 1500);
+    writeAsset("atlas/assets/images/a.jpg", 1500);
+    writeAsset("atlas/assets/images/b.jpg", 1500);
     writeContent(
       "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/maps/a.jpg\n    - atlas/assets/maps/b.jpg\n---\n",
+      "---\natlas:\n  images:\n    - atlas/assets/images/a.jpg\n    - atlas/assets/images/b.jpg\n---\n",
     );
     const report = auditAssets({
       assetsDir,
@@ -139,11 +178,11 @@ describe("auditAssets — total payload budget", () => {
   });
 
   it("reports 'error' once combined asset size passes the hard threshold", () => {
-    writeAsset("atlas/assets/maps/a.jpg", 5000);
-    writeAsset("atlas/assets/maps/b.jpg", 5000);
+    writeAsset("atlas/assets/images/a.jpg", 5000);
+    writeAsset("atlas/assets/images/b.jpg", 5000);
     writeContent(
       "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/maps/a.jpg\n    - atlas/assets/maps/b.jpg\n---\n",
+      "---\natlas:\n  images:\n    - atlas/assets/images/a.jpg\n    - atlas/assets/images/b.jpg\n---\n",
     );
     const report = auditAssets({
       assetsDir,
@@ -156,10 +195,10 @@ describe("auditAssets — total payload budget", () => {
   });
 
   it("uses the shared TOTAL_BUDGET defaults when no override is given", () => {
-    writeAsset("atlas/assets/maps/small.jpg", 1024);
+    writeAsset("atlas/assets/images/small.jpg", 1024);
     writeContent(
       "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/maps/small.jpg\n---\n",
+      "---\natlas:\n  images:\n    - atlas/assets/images/small.jpg\n---\n",
     );
     const report = auditAssets({ assetsDir, publicDir, contentDir });
     expect(report.totalBudget.warnBytes).toBe(TOTAL_BUDGET_WARN_BYTES);
@@ -169,11 +208,11 @@ describe("auditAssets — total payload budget", () => {
 
 describe("auditAssets — orphans", () => {
   it("flags an asset on disk with no content reference", () => {
-    writeAsset("atlas/assets/maps/abandoned.jpg", 512);
+    writeAsset("atlas/assets/images/abandoned.jpg", 512);
     writeContent("world/note.md", "no images here");
     const report = auditAssets({ assetsDir, publicDir, contentDir });
     expect(report.orphans).toHaveLength(1);
-    expect(report.orphans[0].refPath).toBe("atlas/assets/maps/abandoned.jpg");
+    expect(report.orphans[0].refPath).toBe("atlas/assets/images/abandoned.jpg");
   });
 
   it("does not flag an asset that is referenced via a markdown image", () => {
@@ -184,11 +223,11 @@ describe("auditAssets — orphans", () => {
   });
 
   it("does not flag an asset that is referenced from world.yaml layers", () => {
-    writeAsset("atlas/assets/maps/main.jpg", 512);
+    writeAsset("atlas/assets/images/main.jpg", 512);
     fs.mkdirSync(path.join(contentDir, "world/_atlas"), { recursive: true });
     fs.writeFileSync(
       path.join(contentDir, "world/_atlas/world.yaml"),
-      "maps:\n  - id: m\n    layers:\n      - id: base\n        src: atlas/assets/maps/main.jpg\n",
+      "maps:\n  - id: m\n    layers:\n      - id: base\n        src: atlas/assets/images/main.jpg\n",
     );
     const report = auditAssets({ assetsDir, publicDir, contentDir });
     expect(report.orphans).toEqual([]);
@@ -251,7 +290,7 @@ describe("auditAssets — broken references", () => {
 
 /**
  * R-43: a v2 world's layer `src` is relative to its `_atlas/` folder, and a
- * v2 campaign store ships hash-named copies (`atlas/assets/maps/<hash>.png`)
+ * v2 campaign store ships hash-named copies (`atlas/assets/images/<hash>.png`)
  * that only the store's own atlas.json names.
  */
 describe("auditAssets — v2 worlds and campaign stores (R-43)", () => {
@@ -275,16 +314,16 @@ describe("auditAssets — v2 worlds and campaign stores (R-43)", () => {
     writeContent("w/_atlas/images/sub/also.webp", "webp");
     // The store: publicDir/atlas, as the registry passes it.
     storeDir = path.join(publicDir, "atlas");
-    writeAsset("atlas/assets/maps/0123456789abcdef.png");
-    writeAsset("atlas/assets/maps/0123456789abcdef.fog.png");
-    writeAsset("atlas/assets/maps/fedcba9876543210.png");
+    writeAsset("atlas/assets/images/0123456789abcdef.png");
+    writeAsset("atlas/assets/images/0123456789abcdef.fog.png");
+    writeAsset("atlas/assets/images/fedcba9876543210.png");
     fs.writeFileSync(
       path.join(storeDir, "atlas.json"),
       JSON.stringify({
         maps: [
           {
-            layers: [{ src: "atlas/assets/maps/0123456789abcdef.png" }],
-            fog: { mask: "atlas/assets/maps/0123456789abcdef.fog.png" },
+            layers: [{ src: "atlas/assets/images/0123456789abcdef.png" }],
+            fog: { mask: "atlas/assets/images/0123456789abcdef.fog.png" },
           },
         ],
       }),
@@ -301,7 +340,7 @@ describe("auditAssets — v2 worlds and campaign stores (R-43)", () => {
   it("counts a store asset its atlas.json names as referenced, and only a stray as orphan", () => {
     const report = auditAssets({ assetsDir, publicDir, contentDir, storeDir });
     expect(report.orphans.map((o) => o.refPath)).toEqual([
-      "atlas/assets/maps/fedcba9876543210.png",
+      "atlas/assets/images/fedcba9876543210.png",
     ]);
   });
 
@@ -327,7 +366,7 @@ describe("auditAssets — v2 worlds and campaign stores (R-43)", () => {
   it("without storeDir (a v1 store) a hash-named map no content names is an orphan", () => {
     const report = auditAssets({ assetsDir, publicDir, contentDir });
     expect(report.orphans.map((o) => o.refPath)).toContain(
-      "atlas/assets/maps/0123456789abcdef.png",
+      "atlas/assets/images/0123456789abcdef.png",
     );
   });
 
@@ -406,10 +445,10 @@ describe("extractor helpers", () => {
 
 describe.sequential("audit-assets CLI", () => {
   it("exits 0 on a clean tree", () => {
-    writeAsset("atlas/assets/maps/main.jpg", 1024);
+    writeAsset("atlas/assets/images/main.jpg", 1024);
     writeContent(
       "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/maps/main.jpg\n---\n",
+      "---\natlas:\n  images:\n    - atlas/assets/images/main.jpg\n---\n",
     );
     const r = run(["--assets-dir", assetsDir, "--content-dir", contentDir]);
     expect(r.status, r.stderr + r.stdout).toBe(0);
@@ -417,18 +456,21 @@ describe.sequential("audit-assets CLI", () => {
   });
 
   it("exits 13 when a >4 MB file is present", () => {
-    writeAsset("atlas/assets/maps/huge.jpg", SIZE_ERROR_BYTES + 1024);
+    writeAsset("atlas/assets/images/huge.jpg", SIZE_ERROR_BYTES + 1024);
     writeContent(
       "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/maps/huge.jpg\n---\n",
+      "---\natlas:\n  images:\n    - atlas/assets/images/huge.jpg\n---\n",
     );
     const r = run(["--assets-dir", assetsDir, "--content-dir", contentDir]);
     expect(r.status).toBe(13);
   });
 
   it("exits 0 by default but 13 under --strict when only warnings exist", () => {
-    writeAsset("atlas/assets/maps/big.jpg", SIZE_WARN_BYTES + 1024);
-    writeContent("world/note.md", "---\natlas:\n  images:\n    - atlas/assets/maps/big.jpg\n---\n");
+    writeAsset("atlas/assets/images/big.jpg", SIZE_WARN_BYTES + 1024);
+    writeContent(
+      "world/note.md",
+      "---\natlas:\n  images:\n    - atlas/assets/images/big.jpg\n---\n",
+    );
     const lax = run(["--assets-dir", assetsDir, "--content-dir", contentDir]);
     expect(lax.status, lax.stderr + lax.stdout).toBe(0);
     const strict = run(["--assets-dir", assetsDir, "--content-dir", contentDir, "--strict"]);
@@ -436,8 +478,8 @@ describe.sequential("audit-assets CLI", () => {
   });
 
   it("exits 13 when the total payload exceeds --total-error-bytes", () => {
-    writeAsset("atlas/assets/maps/a.jpg", 5000);
-    writeContent("world/note.md", "---\natlas:\n  images:\n    - atlas/assets/maps/a.jpg\n---\n");
+    writeAsset("atlas/assets/images/a.jpg", 5000);
+    writeContent("world/note.md", "---\natlas:\n  images:\n    - atlas/assets/images/a.jpg\n---\n");
     const r = run([
       "--assets-dir",
       assetsDir,
@@ -453,8 +495,8 @@ describe.sequential("audit-assets CLI", () => {
   });
 
   it("exits 0 by default but 13 under --strict when only a total-budget warning exists", () => {
-    writeAsset("atlas/assets/maps/a.jpg", 1500);
-    writeContent("world/note.md", "---\natlas:\n  images:\n    - atlas/assets/maps/a.jpg\n---\n");
+    writeAsset("atlas/assets/images/a.jpg", 1500);
+    writeContent("world/note.md", "---\natlas:\n  images:\n    - atlas/assets/images/a.jpg\n---\n");
     const args = [
       "--assets-dir",
       assetsDir,

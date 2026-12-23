@@ -364,6 +364,23 @@ describe("what a failure is about", () => {
     );
   });
 
+  it("names the map whose picture is too big, and leaves out the size check's notes", () => {
+    const found = explainScan(readContent(root), {
+      label: "l",
+      scan: "audit-assets",
+      campaign: "main",
+      code: 13,
+      lines: [
+        "  ORPHAN             atlas/assets/images/x.png :: 3 B",
+        '  OVERSIZE (error)   atlas/assets/maps/0123.fog.png :: 26.00 MB > 25.00 MB :: map "oskmark"',
+        "  BUDGET             3.00 MB total (warn > 40.00 MB, fail > 80.00 MB) :: PASS",
+      ],
+    });
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toMatch(/too big to publish/);
+    expect(found[0].target).toEqual({ kind: "map", mapId: "oskmark" });
+  });
+
   it("reads the line of a path into a YAML file", () => {
     const text = "maps:\n  - id: a\n    name: A\n  - id: b\n    pins:\n      - { note: x, x: 1 }\n";
     expect(lineOfPath(text, "maps[1]")).toBe(4);

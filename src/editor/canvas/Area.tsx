@@ -11,10 +11,10 @@ import type { Point } from "@/atlas/content/schema";
 import type { RegionV2 } from "@/atlas/content/schemaV2";
 import { DEFAULT_REGION_FILL_OPACITY } from "@/atlas/map/featureStyle";
 import { MIDPOINT_ICON, POINT_ICON } from "./handleIcon";
-import { stackBySize } from "./stackBySize";
+import { stackBySize } from "@/atlas/map/stackBySize";
 
 export const AREA_COLOR = "#9fb6c9";
-/** The fill of an area that hides things; the pattern is drawn by `AreaHatch`. */
+/** The fill of a hidden area; the pattern is drawn by `AreaHatch`. */
 const HATCH_ID = "editor-area-hatch";
 
 export function AreaHatch() {
@@ -30,7 +30,7 @@ export function AreaHatch() {
 export function Area({
   height,
   region,
-  hides,
+  hidden,
   partly = false,
   picked,
   still,
@@ -41,7 +41,7 @@ export function Area({
   height: number;
   region: RegionV2;
   /** Hidden from the players looked at: striped. */
-  hides: boolean;
+  hidden: boolean;
   /** Hidden from some campaigns, not from all: a dashed edge only. */
   partly?: boolean;
   picked: boolean;
@@ -88,9 +88,9 @@ export function Area({
           color,
           weight: picked ? 3 : 1.5,
           opacity: picked ? 1 : (region.strokeOpacity ?? 0.8),
-          dashArray: hides || partly ? "6 5" : undefined,
-          fillColor: hides ? `url(#${HATCH_ID})` : color,
-          fillOpacity: hides ? 0.55 : (region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY),
+          dashArray: hidden || partly ? "6 5" : undefined,
+          fillColor: hidden ? `url(#${HATCH_ID})` : color,
+          fillOpacity: hidden ? 0.55 : (region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY),
         }}
         eventHandlers={{
           add: (e) => {
@@ -102,7 +102,7 @@ export function Area({
       >
         {!still && !picked && (
           <Tooltip sticky>
-            {hides
+            {hidden
               ? `${region.name} (hidden)`
               : partly
                 ? `${region.name} (hidden from some campaigns)`

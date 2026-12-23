@@ -13,6 +13,22 @@ export const TOTAL_BUDGET_WARN_BYTES = 40 * 1024 * 1024;
 /** Hard error threshold for the total shipped asset payload (bytes). */
 export const TOTAL_BUDGET_ERROR_BYTES = 80 * 1024 * 1024;
 
+/**
+ * A map's own picture: big and lossless, and bigger still once fog is baked in
+ * (that copy is a PNG). It warns where another image fails, and fails only
+ * where the private host refuses the file (`private-hosting/upload.ts`).
+ */
+export const HOST_FILE_LIMIT_BYTES = 25 * 1024 * 1024;
+export const MAP_SIZE_WARN_BYTES = SIZE_ERROR_BYTES;
+export const MAP_SIZE_ERROR_BYTES = HOST_FILE_LIMIT_BYTES;
+
+/** All of a site's map pictures together; GitHub Pages takes sites up to 1 GB. */
+export const MAP_BUDGET_WARN_BYTES = 200 * 1024 * 1024;
+export const MAP_BUDGET_ERROR_BYTES = 800 * 1024 * 1024;
+
+/** Whether a shipped path (`atlas/assets/maps/…`) is a map's picture. */
+export const isMapAsset = (refPath: string) => /(^|\/)assets\/maps\//.test(refPath);
+
 export function formatBytes(n: number): string {
   if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
   if (n >= 1024) return `${(n / 1024).toFixed(2)} KB`;

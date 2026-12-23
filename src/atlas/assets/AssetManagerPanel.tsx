@@ -8,7 +8,14 @@ import { useEffect, useState } from "react";
 import type { AtlasProject, AssetCredit } from "@/atlas/content/schema";
 import { collectAssets } from "@/atlas/assets/collectAssets";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
-import { SIZE_WARN_BYTES, SIZE_ERROR_BYTES, formatBytes } from "@/atlas/assets/assetSize";
+import {
+  MAP_SIZE_ERROR_BYTES,
+  MAP_SIZE_WARN_BYTES,
+  SIZE_ERROR_BYTES,
+  SIZE_WARN_BYTES,
+  formatBytes,
+  isMapAsset,
+} from "@/atlas/assets/assetSize";
 import { Button } from "@/components/ui/button";
 import { AtlasImage } from "@/atlas/content/AtlasImage";
 
@@ -47,17 +54,24 @@ function useAssetSizes(srcs: string[]): Record<string, SizeState | undefined> {
   return sizes;
 }
 
-function AssetSizeInfo({ state }: { state: SizeState | undefined }) {
+function AssetSizeInfo({ state, isMap }: { state: SizeState | undefined; isMap: boolean }) {
   if (!state || "error" in state) return null;
-  const isError = state.size > SIZE_ERROR_BYTES;
-  const isWarn = !isError && state.size > SIZE_WARN_BYTES;
+  const errorBytes = isMap ? MAP_SIZE_ERROR_BYTES : SIZE_ERROR_BYTES;
+  const warnBytes = isMap ? MAP_SIZE_WARN_BYTES : SIZE_WARN_BYTES;
+  const mb = (n: number) => `${n / 1024 / 1024} MB`;
+  const isError = state.size > errorBytes;
+  const isWarn = !isError && state.size > warnBytes;
   return (
     <div
       className={isError ? "text-destructive" : isWarn ? "text-amber-600" : "text-muted-foreground"}
     >
       {formatBytes(state.size)}
       {(isError || isWarn) && (
-        <span> — optimize this image ({isError ? "over the 4 MB limit" : "over 1 MB"})</span>
+        <span>
+          {" "}
+          — optimize this image (
+          {isError ? `over the ${mb(errorBytes)} limit` : `over ${mb(warnBytes)}`})
+        </span>
       )}
     </div>
   );
@@ -185,7 +199,7 @@ export function AssetManagerPanel({
                 <div className="text-muted-foreground truncate">
                   Used by: {a.usedBy.map((u) => `${u.kind} ${u.id}`).join(", ")}
                 </div>
-                <AssetSizeInfo state={sizes[a.src]} />
+                <AssetSizeInfo state={sizes[a.src]} isMap={isMapAsset(a.src)} />
                 <div className="flex gap-1.5">
                   <input
                     aria-label={`Credit for ${a.src}`}
