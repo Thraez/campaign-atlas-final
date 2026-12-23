@@ -259,12 +259,12 @@ describe("maps", () => {
     expect(saved.frame!.width / saved.frame!.height).toBeCloseTo(2, 1);
     expect(campaignVerdicts(ready().set, [], "main").map("cove")).not.toBeNull();
 
-    store.undo();
+    void store.undo();
     await store.flush();
     expect(diskSet().worlds.get("skerrow")!.maps).toHaveLength(2);
     expect(server.calls.at(-1)).toBe("trash skerrow/_atlas/images/cove.png");
 
-    store.redo();
+    void store.redo();
     await store.flush();
     expect(server.calls.slice(-2)).toEqual(["restore skerrow/_atlas/images/cove.png", "write"]);
     expect(map("cove")).toBeDefined();
@@ -290,7 +290,7 @@ describe("maps", () => {
     await store.flush();
     expect(diskSet().atlas.worlds).toContain("farrow");
     expect(diskSet().atlas.onOcean.map((p) => p.map)).toContain("cove");
-    store.undo();
+    void store.undo();
     await store.flush();
     expect(server.disk.has("farrow/_atlas/world.yaml")).toBe(false);
     expect(ready().save.kind).toBe("saved");
@@ -306,7 +306,7 @@ describe("maps", () => {
       "skerrow-isles",
       "hookhaven",
     ]);
-    store.undo();
+    void store.undo();
     await store.flush();
     expect(ready().set).toBe(before);
     expect(diskSet()).toEqual(before);

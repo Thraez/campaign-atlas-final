@@ -1,7 +1,26 @@
 /** The labelled task bar (ADR-0006, E0). Only tasks that work are on it. */
-import { CloudFog, EyeOff, ImagePlus, ListTree, MapPin, Route, Users } from "lucide-react";
+import {
+  ClipboardPaste,
+  CloudFog,
+  EyeOff,
+  ImagePlus,
+  ListTree,
+  MapPin,
+  RefreshCw,
+  Route,
+  Users,
+} from "lucide-react";
 
-export type Task = "addMap" | "placePin" | "drawRoute" | "drawArea" | "fog" | "tree" | "campaigns";
+export type Task =
+  | "addMap"
+  | "placePin"
+  | "drawRoute"
+  | "drawArea"
+  | "fog"
+  | "tree"
+  | "campaigns"
+  | "sync"
+  | "pasteNotes";
 
 const TASKS = [
   { id: "addMap", label: "Add map", icon: ImagePlus },
@@ -11,6 +30,8 @@ const TASKS = [
   { id: "fog", label: "Fog", icon: CloudFog },
   { id: "tree", label: "Map tree", icon: ListTree },
   { id: "campaigns", label: "Campaigns", icon: Users },
+  { id: "sync", label: "Sync", icon: RefreshCw },
+  { id: "pasteNotes", label: "Paste notes", icon: ClipboardPaste },
 ] as const;
 
 /** Tasks that work on the map on screen. */
@@ -26,7 +47,10 @@ export function TaskBar({
   onPick: (t: Task) => void;
 }) {
   return (
-    <nav aria-label="Tasks" className="flex w-24 shrink-0 flex-col gap-1 border-r bg-card p-2">
+    <nav
+      aria-label="Tasks"
+      className="flex w-24 shrink-0 flex-col gap-1 overflow-y-auto border-r bg-card p-2"
+    >
       {TASKS.map(({ id, label, icon: Icon }) => {
         const off = onOcean && NEEDS_MAP.includes(id);
         return (

@@ -13,11 +13,11 @@
  *     The modal already prevents toggling them on, but defending here means
  *     a misuse can't widen the surface.
  */
-import { hashContent, type FileChange } from "@/atlas/save/localFsSave";
+import { hashContent, type FileChange } from "../save/localFsSave";
 import { parseFrontmatter, stringifyFrontmatter } from "./frontmatter";
 import { mergeImportFrontmatter } from "./mergeImportFrontmatter";
-import { readNote } from "@/atlas/content/readNote";
-import { rewriteFrontmatter } from "@/atlas/content/frontmatterRewrite";
+import { readNote } from "../content/readNote";
+import { rewriteFrontmatter } from "../content/frontmatterRewrite";
 import { VAULT_SOURCE_KEY, VAULT_SOURCE_VALUE } from "./vaultSourceMarker";
 import { isHeldForOtherWorld, otherWorldMessage, type StagingRow } from "./stagingState";
 
@@ -38,11 +38,13 @@ export interface BuildImportChangesDeps {
    * `src/atlas/sync/sync.ts`).
    */
   readFile: (path: string) => Promise<string>;
+  /** Last change to a note's text before it is written (schema v2, `v2Note.ts`). */
+  finish?: (text: string) => string;
 }
 
 export async function buildImportChanges(
   rows: StagingRow[],
-  { readFile }: BuildImportChangesDeps,
+  { readFile, finish = (text) => text }: BuildImportChangesDeps,
 ): Promise<FileChange[]> {
   const eligible = rows.filter((r) => r.included && r.pathAllowed && !r.parseError);
   const otherWorld = eligible.find(isHeldForOtherWorld);
@@ -55,6 +57,16 @@ export async function buildImportChanges(
   }
   if (eligible.length === 0) {
     throw new ImportCommitError("No rows selected for import");
+  }
+  const ids = new Set<string>();
+  for (const { resolvedId, targetPath } of eligible) {
+    if (ids.has(resolvedId)) {
+      throw new ImportCommitError(
+        `${targetPath}: two ticked notes have the id "${resolvedId}"; tick only one`,
+        targetPath,
+      );
+    }
+    ids.add(resolvedId);
   }
 
   const changes: FileChange[] = [];
@@ -89,6 +101,10 @@ export async function buildImportChanges(
       ) {
         (merged.data.atlas as Record<string, unknown>).visibility = row.resolvedVisibility;
       }
+      // An atlas note with no id of its own is named by its title, which may change here.
+      if (!disk.idFromFrontmatter) {
+        (merged.data.atlas as Record<string, unknown>).id = row.resolvedId;
+      }
       if (fromVault) {
         (merged.data.atlas as Record<string, unknown>)[VAULT_SOURCE_KEY] = VAULT_SOURCE_VALUE;
       }
@@ -112,7 +128,7 @@ export async function buildImportChanges(
       });
     }
 
-    changes.push({ path: row.targetPath, content, kind: "entity-md", baseHash });
+    changes.push({ path: row.targetPath, content: finish(content), kind: "entity-md", baseHash });
   }
   return changes;
 }

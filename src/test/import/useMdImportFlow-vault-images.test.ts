@@ -86,6 +86,8 @@ describe("useMdImportFlow commit — rewrites vault image embeds (V12/C3)", () =
         }
         return { ok: true, json: async () => ({ ok: false, reason: "outside-candidates" }) };
       }
+      // R-49: Sync asks whether the sync map can be saved before it writes.
+      if (url.startsWith("/__atlas/local/sync-map/world?")) return { ok: true };
       throw new Error(`unexpected fetch to ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);

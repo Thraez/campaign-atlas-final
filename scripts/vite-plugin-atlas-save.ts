@@ -90,7 +90,12 @@ import {
 import { DEV_API_PATHS, DEV_API_PREFIX } from "./atlas/devRoutes";
 import { EDITOR_V2_ROUTES } from "./atlas/editor-routes";
 import { syncWritesAllowed } from "./atlas/hosting";
-import { readDmWorldIds, readRepoSyncMapFile, saveWorldSyncMap } from "./atlas/syncMapFile";
+import {
+  checkSyncMapWritable,
+  readDmWorldIds,
+  readRepoSyncMapFile,
+  saveWorldSyncMap,
+} from "./atlas/syncMapFile";
 import {
   assertWorldId,
   readWorldSyncMap,
@@ -1431,7 +1436,7 @@ function isWithinVaultRoot(rootResolved: string, candidateAbs: string): boolean 
 }
 
 /** Build the vault-relative index of image files, honouring the read boundary. */
-async function indexVaultImages(rootResolved: string): Promise<string[]> {
+export async function indexVaultImages(rootResolved: string): Promise<string[]> {
   const out: string[] = [];
   async function walk(dir: string): Promise<void> {
     let entries;
@@ -1457,15 +1462,20 @@ async function indexVaultImages(rootResolved: string): Promise<string[]> {
 }
 
 /**
- * Copy one vault image into public/atlas/assets/images, stripped of metadata.
- * Reads the vault, never writes to it. Refuses anything outside the DM's
- * chosen folders — an embed can name a DM-only image.
+ * One vault image as it may be published, stripped of metadata, with the name
+ * its note gives it. Reads only. Refuses anything outside the DM's chosen
+ * folders — an embed can name a DM-only image. `index` is
+ * `indexVaultImages`' list, for a caller with many images to read.
  */
-export async function handleVaultImageCopyRequest(
-  args: VaultImageCopyArgs,
-): Promise<VaultImageCopyResult> {
+export async function readVaultImage(
+  args: Omit<VaultImageCopyArgs, "publicDir">,
+  index?: string[],
+): Promise<
+  | { ok: true; name: string; bytes: Buffer }
+  | { ok: false; reason: "not-found" | "outside-candidates" | "too-large" | "unreadable" }
+> {
   const rootResolved = path.resolve(args.vaultRoot);
-  const index = await indexVaultImages(rootResolved);
+  index ??= await indexVaultImages(rootResolved);
   const resolved = resolveVaultImage(args.rawSrc, args.noteRelPath, index, args.candidateFolders);
   if (!resolved.ok) return { ok: false, reason: resolved.reason };
 
@@ -1486,20 +1496,29 @@ export async function handleVaultImageCopyRequest(
   // The format follows the shared policy, which `vaultImageTargetName` used to
   // pick the extension, so the bytes always match the filename.
   const name = vaultImageTargetName(args.entityId, args.index, resolved.relPath);
-  const outDir = path.join(args.publicDir, "atlas", "assets", "images");
-  // The name derives from a note's id: it must stay a plain file in outDir.
-  if (path.dirname(path.resolve(outDir, name)) !== path.resolve(outDir)) {
-    return { ok: false, reason: "bad-target" };
-  }
-  let cleaned: Buffer;
   try {
-    cleaned = await cleanImageBytes(
+    bytes = await cleanImageBytes(
       bytes,
       path.extname(resolved.relPath),
       `atlas/assets/images/${name}`,
     );
   } catch {
     return { ok: false, reason: "unreadable" };
+  }
+  return { ok: true, name, bytes };
+}
+
+/** Copy one vault image (`readVaultImage`) into public/atlas/assets/images. */
+export async function handleVaultImageCopyRequest(
+  args: VaultImageCopyArgs,
+): Promise<VaultImageCopyResult> {
+  const image = await readVaultImage(args);
+  if (image.ok === false) return image;
+  const { name, bytes: cleaned } = image;
+  const outDir = path.join(args.publicDir, "atlas", "assets", "images");
+  // The name derives from a note's id: it must stay a plain file in outDir.
+  if (path.dirname(path.resolve(outDir, name)) !== path.resolve(outDir)) {
+    return { ok: false, reason: "bad-target" };
   }
 
   // Never overwrite: the same bytes reuse the file (a re-sync), different
@@ -1828,6 +1847,27 @@ export const DEV_ROUTES: readonly DevRoute[] = [
         return { status: 200, json: await readRepoSyncMapFile(root) };
       } catch (e) {
         return { status: 500, json: { error: "SyncMapUnreadable", detail: (e as Error).message } };
+      }
+    },
+  },
+
+  // GET /__atlas/local/sync-map/world?world=<id> — whether the POST below would
+  // take that world's map now; asked before a sync writes a note (R-49 item 3).
+  {
+    method: "GET",
+    path: DEV_API_PATHS.localSyncMapWorld,
+    takesBuildLock: false,
+    body: null,
+    handle: async ({ url, root }) => {
+      const worldId = url.searchParams.get("world") ?? "";
+      try {
+        await checkSyncMapWritable(root, worldId, await readDmWorldIds(root));
+        return { status: 200, json: { ok: true } };
+      } catch (e) {
+        return {
+          status: 409,
+          json: { error: "SyncMapNotWritable", detail: (e as Error).message },
+        };
       }
     },
   },

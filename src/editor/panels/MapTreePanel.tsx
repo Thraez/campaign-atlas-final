@@ -4,7 +4,7 @@
  * to put it inside, or onto the ocean to take it out; the map's own settings
  * offer the same without dragging.
  */
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { EyeOff, Map as MapIcon, Waves } from "lucide-react";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
@@ -19,6 +19,7 @@ export function MapTreePanel({
   here,
   verdicts,
   unplaced,
+  toUnplaced = false,
   onOpen,
   onNest,
   onToOcean,
@@ -29,6 +30,8 @@ export function MapTreePanel({
   here: string | null;
   verdicts: Verdicts | null;
   unplaced: readonly EditorNote[];
+  /** Open at the notes with no place. */
+  toUnplaced?: boolean;
   /** null opens the ocean. */
   onOpen: (mapId: string | null) => void;
   onNest: (mapId: string, parentId: string) => void;
@@ -37,6 +40,11 @@ export function MapTreePanel({
   onClose: () => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
+  const unplacedList = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // Focus scrolls it into view as well.
+    if (toUnplaced) unplacedList.current?.querySelector("button")?.focus();
+  }, [toUnplaced]);
   const drop = (key: string, act: (mapId: string) => void) => ({
     onDragOver: (e: DragEvent) => {
       if (!e.dataTransfer.types.includes(MIME)) return;
@@ -122,7 +130,7 @@ export function MapTreePanel({
           unplaced.length === 1 ? "1 note with no place" : `${unplaced.length} notes with no place`
         }
       >
-        <ul>
+        <ul ref={unplacedList}>
           {unplaced.map((n) => (
             <li key={`${n.world}/${n.id}`}>
               <button
