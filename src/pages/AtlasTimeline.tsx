@@ -66,7 +66,9 @@ export default function AtlasTimeline() {
       ? (datedWorlds.find((w) => w.id === worldParam) ?? datedWorlds[0])
       : datedWorlds[0];
   const worldId = datedWorlds.length > 1 ? world?.id : undefined;
-  const calendar = world?.calendar ?? project?.calendar;
+  // With several worlds each has its own or none: `project.calendar` is the first one's.
+  const ownOnly = !!project?.ocean && project.worlds.length > 1;
+  const calendar = world?.calendar ?? (ownOnly ? undefined : project?.calendar);
   const dated = useMemo(
     () => (worldId ? allDated.filter((e) => e.world === worldId) : allDated),
     [allDated, worldId],

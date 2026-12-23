@@ -51,6 +51,21 @@ export interface NoteWithBody {
   rawBody: string;
 }
 
+/** Per world: an image's authored path to every name it ships under (a note and a map can share a file). */
+export type ShippedImages = Map<string, Map<string, Set<string>>>;
+
+export function addShippedImage(
+  to: ShippedImages,
+  world: string,
+  src: string,
+  shipped: string,
+): void {
+  const names = to.get(world) ?? new Map<string, Set<string>>();
+  to.set(world, names);
+  const key = noteImagePath(src);
+  names.set(key, (names.get(key) ?? new Set()).add(shipped));
+}
+
 /**
  * Copy every shipped note's pictures into `files` and rewrite the mentions, in
  * place. `renamed` collects, per world, the authored path to the shipped one
@@ -60,7 +75,7 @@ export async function planNoteImages(
   notes: NoteWithBody[],
   assetDirOf: (worldId: string) => string | undefined,
   files: StoreFiles,
-  renamed: Map<string, Map<string, string>>,
+  renamed: ShippedImages,
   errors: string[],
 ): Promise<void> {
   for (const item of notes) {
@@ -95,8 +110,7 @@ export async function planNoteImages(
       }
       const name = hashName(bytes, rel, 16);
       files.set(`${IMAGES_DIR}/${name}`, bytes);
-      if (!renamed.has(world)) renamed.set(world, new Map());
-      renamed.get(world)!.set(rel, `${STORE_DIR}/${IMAGES_DIR}/${name}`);
+      addShippedImage(renamed, world, rel, `${STORE_DIR}/${IMAGES_DIR}/${name}`);
       return name;
     };
 
@@ -160,18 +174,23 @@ export async function refuseHiddenMapImages(
 
 /**
  * A world's credit registry, keyed by the paths that ship. A credit for a file
- * that doesn't ship is left out: its key would name a DM file.
+ * that doesn't ship is left out: its key would name a DM file. So is one for a
+ * web address that nothing shipped uses (`externalShips`): it may be a hidden
+ * note's picture.
  */
 export function rekeyAssetCredits<T>(
   registry: Record<string, T> | undefined,
-  renamed: ReadonlyMap<string, string> | undefined,
+  renamed: ReadonlyMap<string, ReadonlySet<string>> | undefined,
+  externalShips: (src: string) => boolean,
 ): Record<string, T> | undefined {
   if (!registry) return undefined;
   const out: Record<string, T> = {};
   for (const [src, credit] of Object.entries(registry)) {
-    if (isExternal(src)) out[src] = credit;
-    const shipped = renamed?.get(noteImagePath(src));
-    if (shipped) out[shipped] = credit;
+    if (isExternal(src)) {
+      if (externalShips(src)) out[src] = credit;
+      continue;
+    }
+    for (const shipped of renamed?.get(noteImagePath(src)) ?? []) out[shipped] = credit;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

@@ -313,7 +313,8 @@ export interface Entity {
   /** DM/player profile fields. In player builds, only `profile.player` survives. */
   profile?: import("@/atlas/profiles/profileTypes").EntityProfile;
   /** Schema v2: the maps the DM said this entry belongs to (`belongsTo` in world.yaml).
-   *  A player build names only maps that ship to its campaign. */
+   *  A player build names only maps that ship to its campaign, and none where the
+   *  entry's own pin or region is hidden. */
   inMapIds?: string[];
   /** Entity-to-entity relationships. Filtered by visibility in player builds. */
   relationships?: import("@/atlas/profiles/profileTypes").EntityRelationship[];

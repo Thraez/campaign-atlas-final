@@ -185,6 +185,28 @@ describe("AtlasTimeline — year groups", () => {
     );
   };
 
+  it("never puts one world's calendar on another world's years (R-61)", async () => {
+    const calendar = { name: "Tides", epochName: "AT", months: [{ name: "Ebb", days: 30 }] };
+    const project = {
+      ...makeProject([
+        makeEntity({ world: "w1" }),
+        makeEntity({ id: "other", title: "Other battle", world: "w2" }),
+      ]),
+      worlds: [
+        { id: "w1", name: "One", calendar },
+        { id: "w2", name: "Two" },
+      ],
+      calendar,
+      ocean: { width: 1, height: 1, onOcean: [] },
+    } as unknown as AtlasProject;
+    const { unmount } = renderTimeline(project, "/atlas/timeline?world=w1");
+    expect(await screen.findByText("1000 AT")).toBeTruthy();
+    unmount();
+    renderTimeline(project, "/atlas/timeline?world=w2");
+    expect(await screen.findByText("Other battle")).toBeTruthy();
+    expect(screen.queryByText(/AT$|Tides/)).toBeNull();
+  });
+
   it("files an event with no year under its own Undated group, not under 0", async () => {
     const dated = makeEntity({ id: "battle", title: "Battle", dateValue: 1000, dateYear: 1000 });
     const flood = makeEntity({

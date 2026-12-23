@@ -76,10 +76,12 @@ import {
   type StoresRootGuard,
 } from "./atlas/build/campaignStore";
 import {
+  addShippedImage,
   noteImagePath,
   planNoteImages,
   refuseHiddenMapImages,
   rekeyAssetCredits,
+  type ShippedImages,
 } from "./atlas/build/noteImages";
 import {
   findSecretsInText,
@@ -1050,19 +1052,8 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
   // v2 player builds: the files the campaign's store holds (R-17), by path
   // relative to the store: note pictures here, audio and map images later.
   const storeFiles: StoreFiles = new Map();
-  /** Per world: an image's authored path to the one that ships. */
-  const shippedImages = new Map<string, Map<string, string>>();
+  const shippedImages: ShippedImages = new Map();
   const assetDirOf = (id: string) => sourceById.get(id)?.assetDir;
-  for (const w of model.worlds) {
-    for (const { entity } of pending) {
-      if (!v2 || entity.world !== w.world.id || !w.notes || !Object.hasOwn(w.notes, entity.id))
-        continue;
-      const inMapIds = (w.notes[entity.id].belongsTo ?? []).filter((m) =>
-        res ? res.mapShips(m) : true,
-      );
-      if (inMapIds.length > 0) entity.inMapIds = inMapIds;
-    }
-  }
   if (flags.player && v2) {
     // Before the projection renders the bodies, so the HTML has the new names.
     await planNoteImages(pending, assetDirOf, storeFiles, shippedImages, errors);
@@ -1142,8 +1133,8 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
   }
 
   // Stage: assemble maps and items per world.
-  /** Maps this campaign doesn't get: no note may show their image. */
-  const hiddenMaps: MapDocument[] = [];
+  /** Maps this campaign doesn't get, a hidden world's too: no note may show their image. */
+  const hiddenMaps = res ? sources.flatMap((w) => w.maps).filter((m) => !res.mapShips(m.id)) : [];
   // World files and model warnings name map, region and route ids, which are
   // slugs of their names, DM-only ones included (R-06), for every world. The
   // player build ships only a count; the DM build keeps the full text.
@@ -1229,7 +1220,6 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
 
     if (res) {
       // A map the resolver doesn't ship takes everything on it along.
-      hiddenMaps.push(...wMaps.filter((m) => !res.mapShips(m.id)));
       wMaps = wMaps.filter((m) => res.mapShips(m.id));
       const verdict = (r: Region) => (r.mapId ? res.regionVerdict(r.mapId, r.id) : undefined);
       wLeak = wRegions.filter((r) => {
@@ -1320,10 +1310,18 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
 
   // v2 placements: the pins under each map in world.yaml.
   const pendingById = new Map(pending.map((p) => [p.entity.id, p]));
+  /** `<map>\0<note>` where the note has a pin or a region the campaign doesn't get. */
+  const hiddenSpots = new Set<string>();
   for (const w of shippedWorlds) {
+    for (const r of res && v2 ? w.regions : []) {
+      if (r.entityId && r.mapId && !res!.regionVerdict(r.mapId, r.id)?.ships) {
+        hiddenSpots.add(`${r.mapId}\0${r.entityId}`);
+      }
+    }
     for (const pin of w.pins ?? []) {
       // The resolver's pin verdict: its note, visibility, map and fog.
       if (res && !res.takePin(pin.note, pin.mapId, pin.x, pin.y)) {
+        hiddenSpots.add(`${pin.mapId}\0${pin.note}`);
         secretPlacementsExcluded += 1;
         continue;
       }
@@ -1348,6 +1346,18 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
         visibility: item.entity.visibility,
         ...(pin.pin ? { pin: pin.pin } : {}),
       });
+    }
+  }
+
+  // v2: the maps the DM filed a note under (`belongsTo`). One where the note's
+  // own pin or region is hidden is left out: naming it would say where it is.
+  for (const w of v2 ? model.worlds : []) {
+    for (const { entity } of pending) {
+      if (entity.world !== w.world.id || !w.notes || !Object.hasOwn(w.notes, entity.id)) continue;
+      const inMapIds = (w.notes[entity.id].belongsTo ?? []).filter(
+        (m) => !res || (res.mapShips(m) && !hiddenSpots.has(`${m}\0${entity.id}`)),
+      );
+      if (inMapIds.length > 0) entity.inMapIds = inMapIds;
     }
   }
 
@@ -1660,8 +1670,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
     const storeErrors: string[] = [];
     await refuseHiddenMapImages(hiddenMaps, assetDirOf, storeFiles, storeErrors);
     maps = await planMapImages(maps, assetDirOf, storeFiles, storeErrors, (world, src, shipped) => {
-      if (!shippedImages.has(world)) shippedImages.set(world, new Map());
-      shippedImages.get(world)!.set(noteImagePath(src), shipped);
+      addShippedImage(shippedImages, world, src, shipped);
     });
     for (const ref of bodyImageRefs) {
       storeErrors.push(
@@ -1693,6 +1702,15 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
     maps,
   }).map((a, i) => ({ id: `asset-${i}`, src: a.src, type: "image" as const }));
 
+  // Whether anything that ships shows this web picture (credits, below).
+  const externalShips = (src: string) => {
+    const attr = `="${src.replace(/&/g, "&amp;")}"`;
+    return (
+      assetList.some((a) => a.src === src) ||
+      pending.some(({ entity }) => entity.bodyHtml.includes(attr))
+    );
+  };
+
   const project: AtlasProject = {
     version: new Date().toISOString().replace(/[:.]/g, "-"),
     schemaVersion: bm.v1Source?.schemaVersion ?? model.schemaVersion,
@@ -1702,7 +1720,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
       // entries so a DM-typed-but-disabled attribution never ships.
       const assetCredits: Record<string, AssetCredit> | undefined = projectAssetCredits(
         flags.player && v2
-          ? rekeyAssetCredits(w.assetCredits, shippedImages.get(w.id))
+          ? rekeyAssetCredits(w.assetCredits, shippedImages.get(w.id), externalShips)
           : w.assetCredits,
         flags.player,
       );
@@ -1714,7 +1732,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
         credits: w.credits satisfies CreditsConfig,
         ...(assetCredits ? { assetCredits } : {}),
         // With one world, `project.calendar` already says it.
-        ...(v2 && w.calendar && sources.length > 1 ? { calendar: w.calendar } : {}),
+        ...(v2 && w.calendar && shippedWorlds.length > 1 ? { calendar: w.calendar } : {}),
       };
     }),
     // v2: the ocean, with the placements of the top-level maps that ship.

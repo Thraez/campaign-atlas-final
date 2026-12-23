@@ -32,8 +32,8 @@ Read a region, a person and a monument in a v2 campaign site, and follow their l
 2. A monument is a note of type `monument` with a picture. Without one it is listed as a place.
 3. A shape is inside another when its middle is and it is no bigger.
 4. An atlas with several dated worlds never mixes them in one timeline.
-5. `belongsTo` ships as `inMapIds`, naming only maps the campaign gets, even where the note's pin
-   there is under fog: the DM wrote it down on purpose.
+5. `belongsTo` ships as `inMapIds`, naming only maps the campaign gets, and never one where the
+   note's own pin or region is hidden or under fog: that would say where it is.
 
 ## For phase 6
 

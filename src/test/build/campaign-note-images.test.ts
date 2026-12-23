@@ -146,7 +146,106 @@ describe("note pictures per campaign (R-61)", () => {
   });
 });
 
+describe("what else could say too much (R-61)", () => {
+  const atlasOf = (root: string, c: string) =>
+    JSON.parse(fs.readFileSync(path.join(store(root, c), "atlas.json"), "utf8"));
+  const edit = (file: string, from: string, to: string) => {
+    const text = fs.readFileSync(file, "utf8");
+    expect(text.split(from)).toHaveLength(2);
+    fs.writeFileSync(
+      file,
+      text.replace(from, () => to),
+    );
+  };
+
+  it("refuses the image of a map in a world hidden from the campaign", async () => {
+    const root = world();
+    fs.copyFileSync(
+      path.join(root, "content/skerrow/_atlas/images/hookhaven.png"),
+      at(root, PICTURE),
+    );
+    expect((await build(root, "main")).ok).toBe(true); // Skerrow ships there
+    const r = await build(root, "sandbox");
+    expect(r.ok).toBe(false);
+  });
+
+  it("a web picture's credit ships only when something that ships shows it", async () => {
+    const root = world();
+    const [used, body, hidden] = ["used", "body", "hidden"].map(
+      (n) => `https://example.com/${n}.png?a=1&b=2`,
+    );
+    edit(at(root, ARCH), "[images/", `["${used}", images/`);
+    fs.appendFileSync(at(root, ARCH), `\n![x](${body})\n`);
+    edit(
+      at(root, "_atlas/world.yaml"),
+      "assetCredits:\n",
+      `assetCredits:\n${[used, body, hidden].map((u) => `  "${u}": { credit: C, enabled: true }\n`).join("")}`,
+    );
+    const r = await build(root, "main");
+    expect(r, r.error).toMatchObject({ ok: true });
+    const credits = Object.keys(atlasOf(root, "main").worlds[0].assetCredits);
+    expect(credits).toEqual(expect.arrayContaining([used, body]));
+    expect(credits).not.toContain(hidden);
+  });
+
+  it("a file shown by a note and a map keeps its credit in both", async () => {
+    const root = world();
+    edit(at(root, ARCH), "[images/the-lantern-arch.png]", "[images/oskmark.png]");
+    edit(
+      at(root, "_atlas/world.yaml"),
+      "assetCredits:\n",
+      "assetCredits:\n  images/oskmark.png: { credit: C, enabled: true }\n",
+    );
+    const r = await build(root, "main");
+    expect(r, r.error).toMatchObject({ ok: true });
+    const atlas = atlasOf(root, "main");
+    const { assetCredits } = atlas.worlds.find((w: { id: string }) => w.id === "quessaly");
+    const map = atlas.maps.find((m: { id: string }) => m.id === "oskmark");
+    const arch = atlas.entities.find((e: { id: string }) => e.id === "the-lantern-arch");
+    expect(assetCredits[map.layers[0].src]?.credit).toBe("C");
+    expect(assetCredits[arch.images[0]]?.credit).toBe("C");
+  });
+
+  it("a campaign with one of two worlds doesn't show that there is another", async () => {
+    const root = world();
+    const calendar = "calendar:\n  name: Tides\n  months: [{ name: Ebb, days: 30 }]\n";
+    fs.appendFileSync(at(root, "_atlas/world.yaml"), calendar);
+    for (const [c, own] of [
+      ["main", true],
+      ["sandbox", false],
+    ] as const) {
+      const r = await build(root, c);
+      expect(r, r.error).toMatchObject({ ok: true });
+      const atlas = atlasOf(root, c);
+      expect(atlas.calendar?.name).toBe("Tides");
+      expect("calendar" in atlas.worlds[0], c).toBe(own);
+    }
+  });
+});
+
 describe("belongsTo (R-61)", () => {
+  it("leaves out a map where the note's own pin is under fog", async () => {
+    const root = world();
+    const yaml = at(root, "_atlas/world.yaml");
+    const text = fs.readFileSync(yaml, "utf8");
+    const entry = "  haskel-thimbleby:\n    visibility";
+    expect(text.split(entry)).toHaveLength(2);
+    fs.writeFileSync(
+      yaml,
+      text.replace(entry, "  haskel-thimbleby:\n    belongsTo: [oskmark]\n    visibility"),
+    );
+    for (const [c, maps] of [
+      ["main", ["oskmark"]],
+      ["sandbox", undefined], // his pin there is under the fog
+    ] as const) {
+      const r = await build(root, c);
+      expect(r, r.error).toMatchObject({ ok: true });
+      const atlas = JSON.parse(fs.readFileSync(path.join(store(root, c), "atlas.json"), "utf8"));
+      const haskel = atlas.entities.find((e: { id: string }) => e.id === "haskel-thimbleby");
+      expect(haskel.inMapIds, c).toEqual(maps);
+    }
+  });
+
   it("names only the maps that ship to the campaign", async () => {
     const root = world();
     const yaml = at(root, "_atlas/world.yaml");
