@@ -1,3 +1,4 @@
+import { Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { useSoundSettings } from "@/atlas/sound/SoundSettingsProvider";
 import { useCalmMode, useReduceMotion } from "@/hooks/use-reduce-motion";
@@ -65,9 +66,9 @@ function SoundInvite({
       <button
         type="button"
         onClick={onEnable}
-        className="flex h-10 items-center gap-2 whitespace-nowrap text-sm"
+        className="flex min-h-10 items-center gap-2 text-left text-sm"
       >
-        <span aria-hidden>🔊</span>
+        <Volume2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         <span className={fade} style={fadeStyle}>
           {label}
         </span>
@@ -181,7 +182,7 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
             onClick={enableSound}
             className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/95 shadow-md"
           >
-            <span aria-hidden>🔊</span>
+            <Volume2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -199,7 +200,11 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
             onClick={() => setMuted(!muted)}
             className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card shadow-sm"
           >
-            <span aria-hidden>{muted ? "🔈" : "🔊"}</span>
+            {muted ? (
+              <VolumeX className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-primary" aria-hidden="true" />
+            )}
           </button>
           <div className="flex items-center gap-1 rounded-full border border-border bg-card px-3 py-2 shadow-sm">
             <input
@@ -210,7 +215,7 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
               value={volume}
               onChange={(e) => setVolume(Number(e.target.value))}
               aria-label="Volume"
-              className="w-20"
+              className="w-20 accent-primary max-md:h-6"
             />
           </div>
         </>

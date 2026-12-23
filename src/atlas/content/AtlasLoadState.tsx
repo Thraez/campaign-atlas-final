@@ -29,7 +29,7 @@ export function AtlasLoadState({
   backHref = "/atlas",
   backLabel = "Back to atlas",
   loadingLabel = "Loading atlas…",
-  errorTitle = "Atlas not built yet",
+  errorTitle = __INCLUDE_EDITOR__ ? "Atlas not built yet" : "The atlas did not load",
   offlineTitle = "Atlas not available offline yet",
   extraHint,
   onRetry,
@@ -43,7 +43,11 @@ export function AtlasLoadState({
             {offline ? offlineTitle : errorTitle}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {offline ? "Open the atlas once while online to cache it for offline use." : error}
+            {offline
+              ? "Open the atlas once while online to cache it for offline use."
+              : __INCLUDE_EDITOR__
+                ? error
+                : "Something went wrong on the way. Check your connection and try again in a moment."}
           </p>
           {!offline && extraHint}
           <div className="flex gap-2 justify-center">

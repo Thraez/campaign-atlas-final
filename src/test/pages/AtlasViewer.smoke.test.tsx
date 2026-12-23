@@ -814,7 +814,7 @@ describe("Search 'this map only' filter is scoped to the active map (N115)", () 
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeInTheDocument());
 
     const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-    fireEvent.click(within(dialog).getByRole("button", { name: /all maps/i }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /this map only/i }));
 
     await waitFor(() => expect(within(dialog).getByText("Iron Tower")).toBeInTheDocument());
     expect(within(dialog).queryByText("Silver Lake")).not.toBeInTheDocument();

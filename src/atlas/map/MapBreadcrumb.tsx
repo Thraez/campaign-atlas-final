@@ -95,15 +95,9 @@ export function MapBreadcrumb({
             <li
               key={keyOf(c)}
               className={`flex items-center gap-1 min-w-0 ${
-                // Too long for the bar: the earlier levels shorten first, and every
-                // cut ends in an ellipsis instead of mid-word.
-                compact
-                  ? last
-                    ? "shrink-0 max-w-full"
-                    : "max-w-[30%]"
-                  : last
-                    ? "min-w-16"
-                    : "min-w-10 shrink-[4]"
+                // Too long for the bar: the earlier levels give up all their room
+                // before the last one shortens, and every cut ends in an ellipsis.
+                last ? "" : "min-w-10 shrink-[9999]"
               }`}
             >
               {(i > 0 || hidden.length > 0) && sep}

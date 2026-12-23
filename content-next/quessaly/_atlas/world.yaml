@@ -5,6 +5,14 @@ schemaVersion: 2
 world:
   id: quessaly
   name: Quessaly
+calendar:
+  name: Lamplight Reckoning
+  epochName: LR
+  months:
+    - { name: Frostwick, days: 31 }
+    - { name: Thaw, days: 30 }
+    - { name: Seedfall, days: 31 }
+    - { name: Highlamp, days: 30 }
 maps:
   - id: quessaly-world
     name: Quessaly

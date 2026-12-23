@@ -118,7 +118,7 @@ async function timelineIds(query: string): Promise<string[]> {
       <AtlasTimeline />
     </MemoryRouter>,
   );
-  await screen.findByPlaceholderText("Filter events…");
+  await screen.findByLabelText("Filter events");
   const ids = linkedEntityIds(container);
   cleanup();
   return ids;

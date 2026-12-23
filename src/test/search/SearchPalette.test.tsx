@@ -126,7 +126,7 @@ describe("SearchPalette", () => {
 
   it("shows the empty state when nothing matches", () => {
     renderPalette({ query: "zzzznope" });
-    expect(screen.getByText("No matches.")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing found/)).toBeInTheDocument();
     expect(resultButtons()).toHaveLength(0);
   });
 
@@ -154,9 +154,26 @@ describe("SearchPalette", () => {
     expect(rows[0]).toHaveTextContent("Ancient Guard");
   });
 
+  it("Enter on a filter presses the filter, not the first result (R-69)", () => {
+    const onPick = vi.fn();
+    renderPalette({ query: "", onPick });
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Person\b/ }), { key: "Enter" });
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Search" }), { key: "Enter" });
+    expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers to clear the filters when they leave nothing (R-69)", () => {
+    renderPalette({ query: "", placements: [] });
+    fireEvent.click(screen.getByRole("button", { name: /this map only/i }));
+    expect(screen.getByText(/Nothing here with these filters/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(resultButtons()).toHaveLength(3);
+  });
+
   it("restricts results to placed entities when 'this map only' is on", () => {
     renderPalette({ query: "" });
-    fireEvent.click(screen.getByRole("button", { name: /all maps/i }));
+    fireEvent.click(screen.getByRole("button", { name: /this map only/i }));
     const rows = resultButtons();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent("Iron Tower");

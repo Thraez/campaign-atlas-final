@@ -30,6 +30,7 @@ import type { PathOptions } from "leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import type { MapTreeNode } from "../ocean/mapTree";
 import { MapImageLayers } from "../map/MapImageLayers";
+import { isPressKey, nameShape } from "../map/shapeKeys";
 import { normalizeAtlasAssetUrl } from "../url";
 import type { Point } from "../content/schema";
 import { boxBounds, childFrame, oceanMapSvg, placementCorners, toLatLng } from "./canvasGeometry";
@@ -195,8 +196,15 @@ function Outline({
       eventHandlers={{
         add: (e) => {
           layer.current = e.target as L.Polygon;
+          nameShape(layer.current, `Open the map ${name}`);
         },
         click: () => onEnterMap?.(id),
+        keydown: (e) => {
+          if (!onEnterMap || !isPressKey(e)) return;
+          // The outline goes with this view: keep the focus on the map.
+          map.getContainer().focus({ preventScroll: true });
+          onEnterMap(id);
+        },
         mouseover: () => setHovered(id),
         mouseout: () => setHovered(null),
       }}
@@ -340,6 +348,7 @@ function OceanMap({
         bounds={boxBounds(oceanHeight, box)}
         attributes={{
           viewBox: `${box.minX} ${box.minY} ${box.maxX - box.minX} ${box.maxY - box.minY}`,
+          tabindex: "-1", // a picture, not a tab stop
           preserveAspectRatio: "none",
           "data-canvas-map": id,
         }}
@@ -453,6 +462,7 @@ export function MapPictures({ node }: { node: MapTreeNode }) {
           })}
           attributes={{
             viewBox: `0 0 ${map.width} ${map.height}`,
+            tabindex: "-1",
             preserveAspectRatio: "none",
           }}
           interactive={false}

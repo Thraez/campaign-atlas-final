@@ -19,7 +19,8 @@ export function PhoneBarTools({
   /** Present when the map has a grid. */
   grid?: { on: boolean; toggle: () => void };
   rulerActive: boolean;
-  onToggleRuler: () => void;
+  /** Absent on the ocean, which has no scale to measure by. */
+  onToggleRuler?: () => void;
   close: () => void;
 }) {
   const calm = useCalmMode();
@@ -39,8 +40,9 @@ export function PhoneBarTools({
       <Button
         variant={rulerActive ? "secondary" : "ghost"}
         className={ROW}
+        disabled={!onToggleRuler}
         onClick={() => {
-          onToggleRuler();
+          onToggleRuler?.();
           close();
         }}
         aria-pressed={rulerActive}

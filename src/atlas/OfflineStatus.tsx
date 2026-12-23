@@ -39,33 +39,33 @@ interface CoverageText {
 const COVERAGE_TEXT: Record<OfflineCoverage | "checking", CoverageText> = {
   checking: {
     label: "Checking what is saved…",
-    banner: "Offline — checking what is saved",
+    banner: "Offline: checking what is saved",
     saved: false,
     canSave: false,
   },
   none: {
     label: "Not saved for offline yet",
-    banner: "Offline — the atlas isn't saved on this device",
+    banner: "Offline: the atlas isn't saved on this device",
     saved: false,
     canSave: true,
   },
   notes: {
     label: "Works offline: the notes; pictures you have opened",
     note: "This map is not saved yet",
-    banner: "Offline — showing the saved notes; this map isn't saved",
+    banner: "Offline: showing the saved notes; this map isn't saved",
     saved: true,
     canSave: true,
   },
   "notes-map-online": {
     label: "Works offline: the notes; pictures you have opened",
     note: "This map's pictures come from another site and aren't saved",
-    banner: "Offline — showing the saved notes; this map needs the internet",
+    banner: "Offline: showing the saved notes; this map needs the internet",
     saved: true,
     canSave: false,
   },
   "notes-and-map": {
     label: "Works offline: this map and the notes; pictures you have opened",
-    banner: "Offline — showing the saved map and notes",
+    banner: "Offline: showing the saved map and notes",
     saved: true,
     canSave: false,
   },
@@ -165,8 +165,8 @@ interface OfflineMenuProps {
 }
 
 const SAVE_MESSAGES = {
-  offline: "You're offline — connect to save",
-  failed: "Couldn't save everything — try again",
+  offline: "You're offline. Connect to save",
+  failed: "Couldn't save everything. Try again",
   unsupported: "This browser can't save pages for offline use",
 } as const;
 
@@ -201,7 +201,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
     setBusy(null);
     // The page is reloading on success; this state rarely paints. Set it
     // anyway so the menu is never left looking stuck if the reload is slow.
-    flash(result.ok ? "Loading latest atlas…" : "You're offline — reconnect to get the latest");
+    flash(result.ok ? "Loading latest atlas…" : "You're offline. Reconnect to get the latest");
   };
   const handleClear = async () => {
     setBusy("clear");
@@ -218,7 +218,9 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
           size={row ? "default" : "icon"}
           aria-label={row ? undefined : "Offline options"}
           className={
-            row ? `w-full justify-start gap-3 px-3 font-normal ${className ?? ""}` : className
+            row
+              ? `h-auto min-h-10 w-full justify-start gap-3 whitespace-normal px-3 font-normal ${className ?? ""}`
+              : className
           }
           title={text.label}
         >
@@ -229,8 +231,10 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
           )}
           {row && (
             <>
-              <span className="flex-1 text-left">Offline options</span>
-              <span className="text-xs text-muted-foreground">{text.label}</span>
+              <span className="flex-1 text-left">
+                Offline options
+                <span className="block text-xs text-muted-foreground">{text.label}</span>
+              </span>
             </>
           )}
         </Button>
@@ -254,11 +258,19 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
         )}
         <DropdownMenuSeparator />
         {text.canSave && (
-          <DropdownMenuItem onClick={handleSave} disabled={busy !== null}>
+          <DropdownMenuItem
+            className="atlas-phone-target"
+            onClick={handleSave}
+            disabled={busy !== null}
+          >
             <Download className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Save this map for offline
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={handleReload} disabled={busy !== null}>
+        <DropdownMenuItem
+          className="atlas-phone-target"
+          onClick={handleReload}
+          disabled={busy !== null}
+        >
           <RefreshCw className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Reload latest atlas
         </DropdownMenuItem>
         <DropdownMenuItem

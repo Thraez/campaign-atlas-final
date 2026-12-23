@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, Star } from "lucide-react";
+import { atlasName } from "@/atlas/content/atlasName";
+import { hasCredits } from "@/atlas/content/hasCredits";
 import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import type { AtlasProject, Entity } from "@/atlas/content/schema";
 import { useAtlasContent } from "@/atlas/content/useAtlasContent";
@@ -8,6 +10,7 @@ import { AtlasLoadState } from "@/atlas/content/AtlasLoadState";
 import { AtlasNavMenu } from "@/atlas/AtlasNavMenu";
 import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { entityHref } from "@/atlas/deepLink";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { isPlayerVisible } from "@/atlas/content/visibility";
 import { creditsForView } from "@/atlas/map/viewCredits";
 
@@ -84,6 +87,7 @@ function buildCreditRows(project: AtlasProject | null): CreditRow[] {
 
 export default function AtlasCredits() {
   const { project, error } = useAtlasContent();
+  usePageTitle("Credits");
 
   const rows = useMemo(() => buildCreditRows(project), [project]);
 
@@ -96,17 +100,22 @@ export default function AtlasCredits() {
       <a href="#credits-main" className="skip-to-main">
         Skip to content
       </a>
-      <AtlasNavMenu publishedAt={project.publishedAt} showTimeline={hasDatedEntries(project)} />
+      <AtlasNavMenu
+        publishedAt={project.publishedAt}
+        worldName={atlasName(project)}
+        showTimeline={hasDatedEntries(project)}
+        showCredits={hasCredits(project)}
+      />
       <main id="credits-main" className="flex-1 max-w-2xl mx-auto w-full px-4 py-8">
         <div className="flex items-center gap-2 mb-6">
           <Link
-            to="/"
-            className="text-muted-foreground hover:text-foreground transition-colors"
+            to="/atlas"
+            className="-ml-3 flex h-10 w-10 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
             aria-label="Back to atlas"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           </Link>
-          <h1 className="text-2xl font-display">Image Credits</h1>
+          <h1 className="min-w-0 break-words text-2xl font-display">Image Credits</h1>
         </div>
 
         {rows.length === 0 ? (
@@ -125,7 +134,7 @@ export default function AtlasCredits() {
                   {row.href ? (
                     <Link
                       to={row.href}
-                      className="font-medium text-foreground hover:text-primary transition-colors text-sm"
+                      className="atlas-phone-target inline-flex items-center font-medium text-foreground hover:text-primary transition-colors text-sm"
                     >
                       {row.title}
                     </Link>

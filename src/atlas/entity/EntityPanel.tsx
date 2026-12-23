@@ -91,7 +91,13 @@ function CopyLinkButton() {
     }
   }, []);
   return (
-    <Button variant="ghost" size="icon" onClick={handle} title="Copy share link">
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={handle}
+      title="Copy share link"
+      aria-label={copied ? "Link copied" : "Copy share link"}
+    >
       {copied ? <Check className="h-4 w-4 text-green-500" /> : <Link2 className="h-4 w-4" />}
     </Button>
   );
@@ -180,16 +186,14 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
     <div className="pt-3 border-t border-border">
       <button
         type="button"
-        className="flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
+        className="atlas-phone-target flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
         <span>
           My notes{" "}
           {savedAt && (
-            <span className="normal-case text-[10px] text-muted-foreground/70 ml-1">
-              — saved {formatRelative(savedAt)}
-            </span>
+            <span className="normal-case text-[10px] ml-1">· saved {formatRelative(savedAt)}</span>
           )}
         </span>
         <span aria-hidden="true">{open ? "−" : "+"}</span>
@@ -464,8 +468,8 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-border">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-x-2 px-4 py-3 border-b border-border">
+        <div className="min-w-0 flex-1 basis-40">
           <div className="flex items-center gap-1.5">
             {(() => {
               const typeLabel = playerTypeLabel(entity.type);
@@ -487,7 +491,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
               </Badge>
             )}
           </div>
-          <h2 className="font-display text-xl text-foreground truncate">{entity.title}</h2>
+          <h2 className="font-display text-xl text-foreground break-words">{entity.title}</h2>
           {entity.aliases.length > 0 && (
             <div className="text-xs text-muted-foreground mt-0.5">
               aka {entity.aliases.join(", ")}
@@ -521,7 +525,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
             <nav aria-label="On this page" data-testid="on-this-page">
               <button
                 type="button"
-                className="flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
+                className="atlas-phone-target flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
                 onClick={() => setTocOpen((v) => !v)}
                 aria-expanded={tocOpen}
               >
@@ -534,7 +538,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                     <li key={item.id}>
                       <button
                         type="button"
-                        className="text-xs text-left text-muted-foreground hover:text-foreground hover:underline transition w-full truncate"
+                        className="atlas-phone-target text-xs text-left text-muted-foreground hover:text-foreground hover:underline transition w-full truncate"
                         onClick={() => scrollToAnchorById(item.id)}
                       >
                         {item.text}
@@ -617,7 +621,11 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
           {entity.tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-2">
               {entity.tags.map((t) => (
-                <Link key={t} to={`/atlas/tag/${encodeURIComponent(t)}`}>
+                <Link
+                  key={t}
+                  to={`/atlas/tag/${encodeURIComponent(t)}`}
+                  className="atlas-phone-target inline-flex items-center"
+                >
                   <Badge variant="outline" className="hover:bg-accent cursor-pointer">
                     #{t}
                   </Badge>
@@ -637,7 +645,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                   .map((b) => (
                     <button
                       key={b.id}
-                      className="text-xs px-2 py-1 rounded bg-muted hover:bg-accent transition"
+                      className="atlas-phone-target text-xs px-2 py-1 max-md:px-3 rounded bg-muted hover:bg-accent transition"
                       onClick={() => onOpenEntity(b.id)}
                       onMouseEnter={(e) => onPeek?.(b.id, e.currentTarget.getBoundingClientRect())}
                       onMouseLeave={() => onPeekLeave?.()}
@@ -665,7 +673,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                       return (
                         <span key={`${r.entity}-${i}`} className="inline-flex items-center gap-1">
                           <button
-                            className="hover:underline truncate text-left"
+                            className="atlas-phone-target hover:underline truncate text-left"
                             onClick={() => onOpenEntity(r.entity)}
                             onMouseEnter={(e) =>
                               onPeek?.(r.entity, e.currentTarget.getBoundingClientRect())
@@ -735,7 +743,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                     <ChevronRight className="h-5 w-5" />
                   </button>
                   <div
-                    className="absolute top-2 right-2 text-xs text-white/80 bg-black/50 px-2 py-0.5 rounded"
+                    className="absolute top-2 left-2 text-xs text-white/80 bg-black/50 px-2 py-0.5 rounded"
                     aria-label={`Image ${lightboxIndex + 1} of ${imageCount}`}
                     data-testid="lightbox-counter"
                   >

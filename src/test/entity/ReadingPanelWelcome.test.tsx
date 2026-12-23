@@ -103,9 +103,18 @@ describe("ReadingPanelWelcome", () => {
   });
 
   it("still offers the search hint when there are no starters to show", () => {
-    render(<ReadingPanelWelcome worldName="W" starters={[]} onOpenEntity={vi.fn()} />);
+    const onSearch = vi.fn();
+    render(
+      <ReadingPanelWelcome
+        worldName="W"
+        starters={[]}
+        onOpenEntity={vi.fn()}
+        onSearch={onSearch}
+      />,
+    );
     expect(screen.queryByText(/Start anywhere/i)).toBeNull();
-    expect(screen.getByText(/to search/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /search the atlas/i }));
+    expect(onSearch).toHaveBeenCalled();
   });
 });
 

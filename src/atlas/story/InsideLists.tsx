@@ -13,7 +13,8 @@ import { isEmptyInside, type Inside } from "./inside";
 const CARD_MONUMENTS = 3;
 const CARD_PEOPLE = 5;
 
-const chip = "text-xs px-2 py-1 rounded bg-muted hover:bg-accent transition text-left";
+const chip =
+  "atlas-phone-target text-xs px-2 py-1 max-md:px-3 rounded bg-muted hover:bg-accent transition text-left";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (

@@ -69,16 +69,31 @@
     --font-body: "Avenir Next", "Segoe UI", system-ui, sans-serif;
   }
 
-  .dark { /* same; app is dark-only */ }
+  .dark {
+    /* same; app is dark-only */
+  }
 }
 
 @layer base {
-  * { @apply border-border; }
+  * {
+    @apply border-border;
+  }
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-body);
   }
-  h1, h2, h3, h4 { font-family: var(--font-body); letter-spacing: 0; }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-body);
+    letter-spacing: 0;
+  }
+  /* One keyboard focus ring for whatever brings none of its own (R-69). */
+  :where(:focus-visible:not([tabindex="-1"])) {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
 }
 
 /* Player-viewer pin (atlas-viewer-pin class on Leaflet DivIcon, see pinIcon.ts).
@@ -189,6 +204,19 @@
   }
 }
 
+/* The name of a region or route under the pointer, and the ruler's distance: the
+   pin label's look instead of Leaflet's white box (R-69). */
+.leaflet-tooltip:not(.atlas-pin-label, .atlas-canvas-label) {
+  color: hsl(var(--card-foreground));
+  background: hsl(var(--card) / 0.94);
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  box-shadow: 0 2px 6px hsl(0 0% 0% / 0.45);
+}
+.leaflet-tooltip-top:not(.atlas-pin-label, .atlas-canvas-label)::before {
+  border-top-color: hsl(var(--card) / 0.94);
+}
+
 /* Leaflet overrides for fantasy theme */
 .leaflet-container {
   background: hsl(var(--ocean));
@@ -269,7 +297,11 @@
 }
 .atlas-side-panel {
   border-left: 1px solid hsl(var(--border));
-  background: linear-gradient(180deg, hsl(var(--sidebar-background) / 0.98), hsl(var(--background) / 0.98));
+  background: linear-gradient(
+    180deg,
+    hsl(var(--sidebar-background) / 0.98),
+    hsl(var(--background) / 0.98)
+  );
   box-shadow: -18px 0 44px hsl(220 30% 3% / 0.35);
   backdrop-filter: blur(18px);
 }
@@ -288,7 +320,9 @@
   box-shadow: 0 18px 44px hsl(220 30% 3% / 0.42);
   backdrop-filter: blur(14px);
 }
-.atlas-minimap svg { border-radius: 5px; }
+.atlas-minimap svg {
+  border-radius: 5px;
+}
 
 /* === Layer handles & selection === */
 .atlas-image-layer {
@@ -314,18 +348,30 @@
   box-shadow: 0 0 0 1px hsl(var(--primary) / 0.4);
 }
 .atlas-layer-handle {
-  display: flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
   border: 1px solid hsl(28 35% 14%);
-  font-size: 14px; font-weight: bold;
-  cursor: move; user-select: none;
-  box-shadow: 0 2px 6px hsl(0 0% 0% / 0.55), inset 0 0 0 1px hsl(36 90% 88% / 0.4);
+  font-size: 14px;
+  font-weight: bold;
+  cursor: move;
+  user-select: none;
+  box-shadow:
+    0 2px 6px hsl(0 0% 0% / 0.55),
+    inset 0 0 0 1px hsl(36 90% 88% / 0.4);
   transition: transform 100ms ease;
 }
-.atlas-layer-handle:hover { transform: scale(1.1); }
-.atlas-layer-handle.resize { cursor: nwse-resize; }
+.atlas-layer-handle:hover {
+  transform: scale(1.1);
+}
+.atlas-layer-handle.resize {
+  cursor: nwse-resize;
+}
 
 /* Leaflet popup theming */
 .leaflet-popup-content-wrapper {
@@ -335,17 +381,57 @@
   border-radius: 6px;
   box-shadow: 0 6px 20px hsl(0 0% 0% / 0.5);
 }
-.leaflet-popup-tip { background: hsl(var(--card)) !important; }
-.leaflet-popup-close-button { color: hsl(var(--muted-foreground)) !important; }
-.leaflet-popup-content { margin: 10px 12px !important; font-size: 13px; }
+.leaflet-popup-tip {
+  background: hsl(var(--card)) !important;
+}
+.leaflet-popup-close-button {
+  color: hsl(var(--muted-foreground)) !important;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .leaflet-container a.leaflet-popup-close-button {
+    width: 40px;
+    height: 40px;
+    line-height: 40px;
+  }
+}
+/* Regions and map frames take the keyboard; a click leaves no ring on them. */
+path.leaflet-interactive:focus {
+  outline: none;
+}
+path.leaflet-interactive:focus-visible {
+  stroke: hsl(var(--ring));
+  stroke-width: 3px;
+  stroke-opacity: 1;
+}
+.leaflet-popup-content {
+  margin: 10px 12px !important;
+  font-size: 13px;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .leaflet-popup-content {
+    margin-right: 40px !important;
+    min-height: 20px;
+  }
+}
 .leaflet-popup-content button {
-  margin-top: 6px; padding: 2px 8px; font-size: 11px;
-  background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground));
-  border-radius: 4px; border: none; cursor: pointer;
+  margin-top: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  background: hsl(var(--destructive));
+  color: hsl(var(--destructive-foreground));
+  border-radius: 4px;
+  border: none;
+  cursor: pointer;
 }
 
-.leaflet-pane, .leaflet-control { z-index: 1 !important; }
-.leaflet-top, .leaflet-bottom { z-index: 2 !important; }
+.leaflet-pane,
+.leaflet-control {
+  z-index: 1 !important;
+}
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 2 !important;
+}
 
 /* Shared canvas (P-07, src/atlas/canvas/CanvasLayers.tsx). Frames and map
    names answer hover (.is-hover) and press (.is-pressed); .atlas-canvas-eased
@@ -357,26 +443,47 @@
   --atlas-paper: #bfae86;
   --atlas-paper-ink: #4a3b22;
 }
-.atlas-canvas .atlas-canvas-frame { stroke: var(--atlas-frame-ink); fill: var(--atlas-frame-ink); }
+.atlas-canvas .atlas-canvas-frame {
+  stroke: var(--atlas-frame-ink);
+  fill: var(--atlas-frame-ink);
+}
 .atlas-canvas .atlas-canvas-frame--child {
-  stroke-width: 1.5px; stroke-opacity: 0.6; stroke-dasharray: 6 6; fill-opacity: 0.04;
+  stroke-width: 1.5px;
+  stroke-opacity: 0.6;
+  stroke-dasharray: 6 6;
+  fill-opacity: 0.04;
 }
 .atlas-canvas .atlas-canvas-frame--child.is-hover {
-  stroke-width: 2.5px; stroke-opacity: 1; stroke-dasharray: 12 0; fill-opacity: 0.14;
+  stroke-width: 2.5px;
+  stroke-opacity: 1;
+  stroke-dasharray: 12 0;
+  fill-opacity: 0.14;
   filter: drop-shadow(0 0 3px rgba(244, 234, 210, 0.55));
 }
-.atlas-canvas .atlas-canvas-frame--ocean { stroke-width: 1px; stroke-opacity: 0; fill-opacity: 0; }
+.atlas-canvas .atlas-canvas-frame--ocean {
+  stroke-width: 1px;
+  stroke-opacity: 0;
+  fill-opacity: 0;
+}
 .atlas-canvas .atlas-canvas-frame--ocean.is-hover {
-  stroke-width: 2px; stroke-opacity: 0.85; fill-opacity: 0.06;
+  stroke-width: 2px;
+  stroke-opacity: 0.85;
+  fill-opacity: 0.06;
   filter: drop-shadow(0 0 3px rgba(244, 234, 210, 0.45));
 }
+.atlas-canvas .atlas-canvas-frame:focus-visible,
 .atlas-canvas .atlas-canvas-frame.is-pressed {
-  stroke: var(--atlas-frame-press); fill: var(--atlas-frame-press);
-  stroke-width: 3px; stroke-opacity: 1; stroke-dasharray: 12 0; fill-opacity: 0.2;
+  stroke: var(--atlas-frame-press);
+  fill: var(--atlas-frame-press);
+  stroke-width: 3px;
+  stroke-opacity: 1;
+  stroke-dasharray: 12 0;
+  fill-opacity: 0.2;
   filter: drop-shadow(0 0 5px rgba(242, 196, 109, 0.7));
 }
 .atlas-canvas .atlas-canvas-frame.atlas-canvas-eased {
-  transition-property: stroke, stroke-width, stroke-opacity, stroke-dasharray, fill, fill-opacity, filter;
+  transition-property:
+    stroke, stroke-width, stroke-opacity, stroke-dasharray, fill, fill-opacity, filter;
   transition-duration: 150ms;
   transition-timing-function: ease-out;
 }
@@ -385,42 +492,86 @@
    dark halo so they read on sea and map art alike. Leaflet's tooltip box is
    turned off. */
 .atlas-canvas .atlas-canvas-label {
-  background: transparent; border: 0; box-shadow: none; padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
   font-family: var(--font-display, "Cinzel", Georgia, serif);
-  font-weight: 700; font-size: 13px; letter-spacing: 0.08em; white-space: nowrap;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
   color: #f8f1df;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.75), 0 1px 2px rgba(0, 0, 0, 0.9);
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.95),
+    0 0 6px rgba(0, 0, 0, 0.75),
+    0 1px 2px rgba(0, 0, 0, 0.9);
 }
 @media (min-width: 640px) {
-  .atlas-canvas .atlas-canvas-label { font-size: 14px; }
+  .atlas-canvas .atlas-canvas-label {
+    font-size: 14px;
+  }
 }
-.atlas-canvas .atlas-canvas-label::before { display: none; }
-.atlas-canvas .atlas-canvas-label.is-hover { color: #fff6dc; }
-.atlas-canvas .atlas-canvas-label.is-pressed { color: var(--atlas-frame-press); }
-.atlas-canvas .atlas-canvas-label.atlas-canvas-eased { transition: color 150ms ease-out; }
+.atlas-canvas .atlas-canvas-label::before {
+  display: none;
+}
+.atlas-canvas .atlas-canvas-label.is-hover {
+  color: #fff6dc;
+}
+.atlas-canvas .atlas-canvas-label.is-pressed {
+  color: var(--atlas-frame-press);
+}
+.atlas-canvas .atlas-canvas-label.atlas-canvas-eased {
+  transition: color 150ms ease-out;
+}
 /* Leaflet zooms a tooltip or image overlay with a transform transition on
    .leaflet-zoom-animated, only while the map pane is .leaflet-zoom-anim
    (leaflet.css). A transition set here replaces Leaflet's, so the zoom one is
    listed again for that moment, or names and pictures jump ahead of the map. */
 .atlas-canvas .leaflet-zoom-anim .atlas-canvas-label.atlas-canvas-eased {
-  transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1), color 150ms ease-out;
+  transition:
+    transform 0.25s cubic-bezier(0, 0, 0.25, 1),
+    color 150ms ease-out;
 }
 
 /* Map pictures (src/atlas/canvas/pictureReveal.ts): hidden until loaded,
    over a drawn chart paper; then a 250 ms fade (.is-revealing), or at once
    under reduced motion and under a handoff ghost. The paper goes once every
    picture is in, after the fade. No stand-in images: maps stay lossless. */
-.atlas-canvas .atlas-canvas-picture.is-pending { opacity: 0 !important; }
-.atlas-canvas .atlas-canvas-picture.is-revealing { transition: opacity 250ms ease-out; }
-.atlas-canvas .leaflet-zoom-anim .atlas-canvas-picture.is-revealing {
-  transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1), opacity 250ms ease-out;
+.atlas-canvas .atlas-canvas-picture.is-pending {
+  opacity: 0 !important;
 }
-.atlas-canvas .atlas-chart-paper__sheet { fill: var(--atlas-paper); }
-.atlas-canvas .atlas-chart-paper__grid { fill: none; stroke: var(--atlas-paper-ink); stroke-opacity: 0.16; stroke-width: 1px; }
-.atlas-canvas .atlas-chart-paper__border { fill: none; stroke: var(--atlas-paper-ink); stroke-opacity: 0.4; stroke-width: 1.5px; }
-.atlas-canvas .atlas-chart-paper.is-done { opacity: 0; visibility: hidden; }
+.atlas-canvas .atlas-canvas-picture.is-revealing {
+  transition: opacity 250ms ease-out;
+}
+.atlas-canvas .leaflet-zoom-anim .atlas-canvas-picture.is-revealing {
+  transition:
+    transform 0.25s cubic-bezier(0, 0, 0.25, 1),
+    opacity 250ms ease-out;
+}
+.atlas-canvas .atlas-chart-paper__sheet {
+  fill: var(--atlas-paper);
+}
+.atlas-canvas .atlas-chart-paper__grid {
+  fill: none;
+  stroke: var(--atlas-paper-ink);
+  stroke-opacity: 0.16;
+  stroke-width: 1px;
+}
+.atlas-canvas .atlas-chart-paper__border {
+  fill: none;
+  stroke: var(--atlas-paper-ink);
+  stroke-opacity: 0.4;
+  stroke-width: 1.5px;
+}
+.atlas-canvas .atlas-chart-paper.is-done {
+  opacity: 0;
+  visibility: hidden;
+}
 .atlas-canvas .atlas-chart-paper.is-done.atlas-canvas-eased {
-  transition: opacity 150ms ease-out 250ms, visibility 0s linear 400ms;
+  transition:
+    opacity 150ms ease-out 250ms,
+    visibility 0s linear 400ms;
 }
 
 /* Atlas viewer: rendered markdown link styling */
@@ -456,15 +607,18 @@
   padding: 1px 4px;
   font-size: 9px;
   line-height: 1.3;
-  background: hsl(0 0% 0% / 0.45);
-  color: hsl(0 0% 100% / 0.9);
+  background: hsl(0 0% 0% / 0.75);
+  color: hsl(0 0% 100%);
   border-radius: 3px;
   pointer-events: auto;
-  opacity: 0.45;
+  opacity: 0.8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: opacity 0.15s ease, max-width 0.15s ease, white-space 0s 0.15s;
+  transition:
+    opacity 0.15s ease,
+    max-width 0.15s ease,
+    white-space 0s 0.15s;
   cursor: default;
 }
 .atlas-credit-badge:hover,
@@ -489,13 +643,21 @@
   color: hsl(var(--muted-foreground));
   font-style: italic;
 }
-.atlas-prose h1, .atlas-prose h2, .atlas-prose h3 {
+.atlas-prose h1,
+.atlas-prose h2,
+.atlas-prose h3 {
   font-family: var(--font-display);
   color: hsl(var(--foreground));
   margin-top: 1em;
 }
-.atlas-prose ul { list-style: disc; padding-left: 1.25rem; }
-.atlas-prose p { margin: 0.5em 0; line-height: 1.55; }
+.atlas-prose ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.atlas-prose p {
+  margin: 0.5em 0;
+  line-height: 1.55;
+}
 
 /* Atlas viewer: Obsidian callout styling */
 .atlas-callout {
@@ -511,24 +673,41 @@
   list-style: none;
   color: hsl(var(--accent));
 }
-.atlas-callout > summary::-webkit-details-marker { display: none; }
-.atlas-callout > summary::before { content: "▸ "; }
-.atlas-callout[open] > summary::before { content: "▾ "; }
-.atlas-callout-warning, .atlas-callout-caution, .atlas-callout-attention,
+.atlas-callout > summary::-webkit-details-marker {
+  display: none;
+}
+.atlas-callout > summary::before {
+  content: "▸ ";
+}
+.atlas-callout[open] > summary::before {
+  content: "▾ ";
+}
+.atlas-callout-warning,
+.atlas-callout-caution,
+.atlas-callout-attention,
 .atlas-callout-important {
   border-left-color: hsl(var(--primary));
 }
-.atlas-callout-warning > summary, .atlas-callout-caution > summary,
-.atlas-callout-attention > summary, .atlas-callout-important > summary {
+.atlas-callout-warning > summary,
+.atlas-callout-caution > summary,
+.atlas-callout-attention > summary,
+.atlas-callout-important > summary {
   color: hsl(var(--primary));
 }
-.atlas-callout-danger, .atlas-callout-error, .atlas-callout-failure,
-.atlas-callout-fail, .atlas-callout-bug, .atlas-callout-missing {
+.atlas-callout-danger,
+.atlas-callout-error,
+.atlas-callout-failure,
+.atlas-callout-fail,
+.atlas-callout-bug,
+.atlas-callout-missing {
   border-left-color: hsl(var(--destructive));
 }
-.atlas-callout-danger > summary, .atlas-callout-error > summary,
-.atlas-callout-failure > summary, .atlas-callout-fail > summary,
-.atlas-callout-bug > summary, .atlas-callout-missing > summary {
+.atlas-callout-danger > summary,
+.atlas-callout-error > summary,
+.atlas-callout-failure > summary,
+.atlas-callout-fail > summary,
+.atlas-callout-bug > summary,
+.atlas-callout-missing > summary {
   color: hsl(var(--destructive));
 }
 
@@ -578,7 +757,8 @@
   margin: 0.75rem 0;
   font-size: 0.9em;
 }
-.atlas-prose th, .atlas-prose td {
+.atlas-prose th,
+.atlas-prose td {
   border: 1px solid hsl(var(--border));
   padding: 0.35rem 0.65rem;
   text-align: left;
@@ -593,10 +773,15 @@
 }
 
 /* Atlas viewer: ordered lists, inline code, fenced code, hr, h4–h6 */
-.atlas-prose ol { list-style: decimal; padding-left: 1.25rem; }
-.atlas-prose li { margin: 0.2em 0; }
+.atlas-prose ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.atlas-prose li {
+  margin: 0.2em 0;
+}
 .atlas-prose code {
-  font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
   font-size: 0.85em;
   background: hsl(var(--muted) / 0.7);
   border: 1px solid hsl(var(--border));
@@ -665,7 +850,10 @@
   gap: 0.5rem;
   pointer-events: none;
 }
-.atlas-notice-dock > * { pointer-events: auto; max-width: 100%; }
+.atlas-notice-dock > * {
+  pointer-events: auto;
+  max-width: 100%;
+}
 @media (min-width: 640px) {
   .atlas-notice-dock {
     left: 8rem; /* Wander is 101px wide at left-3 */
@@ -680,18 +868,36 @@
 /* A gentle rise when a notice appears; none under reduced motion or calm
    mode (both blocks below). */
 @keyframes atlas-notice-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-.atlas-notice { animation: atlas-notice-in 220ms ease-out both; }
+.atlas-notice {
+  animation: atlas-notice-in 220ms ease-out both;
+}
 /* Q-05: the "Calm mode on" / "Ruler off" label (ViewToggleNotice): rises in,
    stays, fades; the component unmounts it at TOGGLE_NOTICE_MS (1800ms). With
    reduced motion or calm mode (blocks below) no animation: it shows, then goes. */
 @keyframes atlas-toggle-notice {
-  0% { opacity: 0; transform: translateY(6px); }
-  12% { opacity: 1; transform: none; }
-  80% { opacity: 1; }
-  100% { opacity: 0; }
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  12% {
+    opacity: 1;
+    transform: none;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 .atlas-toggle-notice {
   animation: atlas-toggle-notice 1800ms ease-out both;
@@ -703,9 +909,21 @@
    component draws nothing; the blocks below hide it as a backstop).
    ARRIVAL_PULSE_MS there matches the 800ms. */
 @keyframes atlas-arrival-pulse {
-  0% { stroke-opacity: 0; stroke-width: 2px; fill-opacity: 0; }
-  30% { stroke-opacity: 0.9; stroke-width: 4px; fill-opacity: 0.07; }
-  100% { stroke-opacity: 0; stroke-width: 10px; fill-opacity: 0; }
+  0% {
+    stroke-opacity: 0;
+    stroke-width: 2px;
+    fill-opacity: 0;
+  }
+  30% {
+    stroke-opacity: 0.9;
+    stroke-width: 4px;
+    fill-opacity: 0.07;
+  }
+  100% {
+    stroke-opacity: 0;
+    stroke-width: 10px;
+    fill-opacity: 0;
+  }
 }
 .atlas-arrival-pulse {
   animation: atlas-arrival-pulse 800ms ease-out both;
@@ -724,8 +942,16 @@
   width: 34px;
   height: 34px;
 }
-.atlas-canvas-legend { left: 3.5rem; top: 0.75rem; }
-.atlas-scale-bar { bottom: 0.75rem; left: 50%; transform: translateX(-50%); }
+.atlas-canvas-legend {
+  left: 3.5rem;
+  top: 0.75rem;
+  max-width: 45vw;
+}
+.atlas-scale-bar {
+  bottom: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
 /* The hint's own placement (bottom centre) is what the DM editor keeps; the
    viewer's map (#atlas-main) moves it to the top, clear of the scale bar. */
 .atlas-ruler-hint {
@@ -736,7 +962,10 @@
   left: 50%;
   transform: translateX(-50%);
 }
-#atlas-main .atlas-ruler-hint { top: 0.75rem; bottom: auto; }
+#atlas-main .atlas-ruler-hint {
+  top: 0.75rem;
+  bottom: auto;
+}
 .atlas-ruler-done {
   position: absolute;
   z-index: var(--z-map-control);
@@ -754,15 +983,23 @@
     width: 44px;
     height: 44px;
   }
-  .atlas-canvas-legend { left: 4rem; }
+  .atlas-canvas-legend {
+    left: 4rem;
+  }
   .atlas-pin-legend-toggle,
   .atlas-wander-button,
-  .atlas-touch-target { min-height: 40px; }
-  .atlas-pin-legend-toggle { padding-inline: 0.75rem; }
+  .atlas-touch-target {
+    min-height: 40px;
+  }
+  .atlas-pin-legend-toggle {
+    padding-inline: 0.75rem;
+  }
 }
 @media (max-width: 767px) {
   /* Below the top row (zoom bar left, pin legend right), clear of both. */
-  #atlas-main .atlas-ruler-hint { top: 60px; }
+  #atlas-main .atlas-ruler-hint {
+    top: 60px;
+  }
 }
 /* With "Done measuring" on screen (the v2 phone bar; AtlasViewer sets the
    attribute), right under it, so the two read as one group. */
@@ -775,7 +1012,11 @@
 @media (max-width: 639px) {
   /* No room between Wander and the 180px minimap: above Wander instead.
      PHONE_SCALE_BAR_BOTTOM_PX in src/atlas/noticeDockLayout.ts. */
-  .atlas-scale-bar { left: 0.75rem; bottom: 82px; transform: none; }
+  .atlas-scale-bar {
+    left: 0.75rem;
+    bottom: 82px;
+    transform: none;
+  }
 }
 
 /* The first-load screen (P-08, src/atlas/content/AtlasLoader.tsx): a fade-in
@@ -783,14 +1024,25 @@
    mode or the OS setting; the blocks below are the CSS-side backstop. The
    sway period matches SWAY_MS there. */
 @keyframes atlas-loader-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 @keyframes atlas-loader-sway {
-  0%, 100% { transform: rotate(-7deg); }
-  50% { transform: rotate(7deg); }
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
 }
-.atlas-loader-motion { animation: atlas-loader-in 600ms ease-out both; }
+.atlas-loader-motion {
+  animation: atlas-loader-in 600ms ease-out both;
+}
 .atlas-loader-needle {
   transform-box: view-box;
   transform-origin: 50% 50%;
@@ -801,7 +1053,9 @@
    (`<html data-calm>`, set by src/hooks/use-reduce-motion.ts). Keep the two
    blocks identical. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
@@ -812,10 +1066,19 @@
   .leaflet-zoom-anim .leaflet-zoom-animated {
     transition: none !important;
   }
-  .atlas-notice { animation: none !important; }
-  .atlas-toggle-notice { animation: none !important; }
-  .atlas-arrival-pulse { display: none; }
-  .atlas-loader-motion, .atlas-loader-needle { animation: none !important; }
+  .atlas-notice {
+    animation: none !important;
+  }
+  .atlas-toggle-notice {
+    animation: none !important;
+  }
+  .atlas-arrival-pulse {
+    display: none;
+  }
+  .atlas-loader-motion,
+  .atlas-loader-needle {
+    animation: none !important;
+  }
 }
 :root[data-calm="true"] *,
 :root[data-calm="true"] *::before,
@@ -829,11 +1092,19 @@
 :root[data-calm="true"] .leaflet-zoom-anim .leaflet-zoom-animated {
   transition: none !important;
 }
-:root[data-calm="true"] .atlas-notice { animation: none !important; }
-:root[data-calm="true"] .atlas-toggle-notice { animation: none !important; }
-:root[data-calm="true"] .atlas-arrival-pulse { display: none; }
+:root[data-calm="true"] .atlas-notice {
+  animation: none !important;
+}
+:root[data-calm="true"] .atlas-toggle-notice {
+  animation: none !important;
+}
+:root[data-calm="true"] .atlas-arrival-pulse {
+  display: none;
+}
 :root[data-calm="true"] .atlas-loader-motion,
-:root[data-calm="true"] .atlas-loader-needle { animation: none !important; }
+:root[data-calm="true"] .atlas-loader-needle {
+  animation: none !important;
+}
 
 /* Skip-to-main link, only visible on keyboard focus. */
 .skip-to-main {
@@ -860,7 +1131,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.25rem;
   min-height: 1.5rem;
+}
+/* On a phone every control is at least 40px tall (R-69). */
+@media (max-width: 767px) {
+  .filter-chip,
+  .atlas-phone-target {
+    min-height: 40px;
+  }
+  .filter-chip {
+    min-width: 40px;
+    padding-inline: 0.75rem;
+  }
 }
 
 /* Atlas viewer: player-secret sealed-box and reveal styles */
@@ -901,6 +1184,12 @@
   color: hsl(var(--foreground));
   cursor: pointer;
 }
+@media (max-width: 767px) {
+  .atlas-secret-input,
+  .atlas-secret-form button[type="submit"] {
+    min-height: 40px;
+  }
+}
 .atlas-secret-form button[type="submit"]:hover {
   background: hsl(var(--accent));
 }
@@ -915,22 +1204,30 @@
   margin: 0.75rem 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .atlas-secret-sealed, .atlas-secret-open { transition: none !important; }
+  .atlas-secret-sealed,
+  .atlas-secret-open {
+    transition: none !important;
+  }
 }
 :root[data-calm="true"] .atlas-secret-sealed,
-:root[data-calm="true"] .atlas-secret-open { transition: none !important; }
+:root[data-calm="true"] .atlas-secret-open {
+  transition: none !important;
+}
 
 /* Print: hide app chrome and print only the open entity panel.
    Players who hit Ctrl+P / Cmd+P from /atlas get a clean handout
    (the dedicated "Print / Save as PDF" button uses a separate
    self-contained window — see src/atlas/printHandout.ts). */
 @media print {
-  html, body {
+  html,
+  body {
     background: #fff !important;
     color: #111 !important;
   }
   /* Hide everything by default... */
-  body * { visibility: hidden !important; }
+  body * {
+    visibility: hidden !important;
+  }
   /* ...then show the entity panel only. */
   aside .atlas-prose,
   aside .atlas-prose *,
@@ -941,7 +1238,9 @@
   }
   aside {
     position: absolute !important;
-    left: 0; top: 0; right: 0;
+    left: 0;
+    top: 0;
+    right: 0;
     width: 100% !important;
     border: none !important;
     background: #fff !important;
@@ -953,6 +1252,12 @@
   [role="status"] {
     display: none !important;
   }
-  a { color: inherit !important; text-decoration: none !important; }
-  @page { size: A4; margin: 18mm 16mm; }
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+  @page {
+    size: A4;
+    margin: 18mm 16mm;
+  }
 }

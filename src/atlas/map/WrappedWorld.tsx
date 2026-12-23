@@ -11,10 +11,13 @@
  * PLAYER-SAFE: the player bundle imports this file. Import nothing editor-only.
  */
 import { memo, useMemo, type ReactNode } from "react";
+import type { LeafletEvent, Path } from "leaflet";
 import { Popup, Polyline } from "react-leaflet";
 import type { Entity, MapDocument, MapPlacement, Region } from "@/atlas/content/schema";
 import { gridLines } from "./geometry";
+import { isPressKey, nameShape } from "./shapeKeys";
 import { RegionShape, RouteShape } from "./featureShapes";
+import { routeTooltipLines } from "./featureStyle";
 import { PlacementMarkers } from "./PlacementMarkers";
 import { MapImageLayers } from "./MapImageLayers";
 
@@ -68,6 +71,7 @@ export const WrappedWorld = memo(function WrappedWorld({
           // Peek only for an entity the loaded atlas holds; anything else keeps
           // the name-only tooltip.
           const peekId = ent && onPinPeek && peekEnabled ? ent.id : undefined;
+          const add = (e: LeafletEvent) => nameShape(e.target as Path, `${region.name}, area`);
           return (
             <RegionShape
               key={`${region.id}-${dx}`}
@@ -77,11 +81,24 @@ export const WrappedWorld = memo(function WrappedWorld({
               hideTooltip={peekId !== undefined && !rulerActive}
               eventHandlers={
                 rulerActive
-                  ? undefined
+                  ? { add }
                   : {
-                      ...(region.entityId
-                        ? { click: () => onOpenEntity(region.entityId!, false) }
-                        : {}),
+                      add,
+                      ...(ent
+                        ? {
+                            click: () => onOpenEntity(ent.id, false),
+                            keydown: (e) => {
+                              if (isPressKey(e)) onOpenEntity(ent.id, false);
+                            },
+                          }
+                        : {
+                            // The popup says the name from here on.
+                            popupopen: (e) => (e.target as Path).closeTooltip(),
+                            // Leaflet's own Escape works from the map only.
+                            keydown: (e) => {
+                              if (e.originalEvent.key === "Escape") (e.target as Path).closePopup();
+                            },
+                          }),
                       ...(peekId
                         ? {
                             mouseover: (e) => onPinPeek?.(peekId, e.originalEvent as MouseEvent),
@@ -91,11 +108,14 @@ export const WrappedWorld = memo(function WrappedWorld({
                     }
               }
             >
-              <Popup>
-                <div className="text-sm font-medium">{region.name}</div>
-                {ent?.summary && <div className="text-xs opacity-70">{ent.summary}</div>}
-                {!ent && regionStory?.(region)}
-              </Popup>
+              {/* A region with a note opens its story instead, and one press on the ruler
+                  measures. */}
+              {!ent && !rulerActive && (
+                <Popup>
+                  <div className="text-sm font-medium">{region.name}</div>
+                  {regionStory?.(region)}
+                </Popup>
+              )}
             </RegionShape>
           );
         })}
@@ -103,6 +123,7 @@ export const WrappedWorld = memo(function WrappedWorld({
         {(map.routes ?? []).map((route) => {
           const points = route.resolvedPoints ?? [];
           if (points.length < 2) return null;
+          const { name, detail } = routeTooltipLines(route, points, map.scale);
           return (
             <RouteShape
               key={`${route.id}-${dx}`}
@@ -110,6 +131,9 @@ export const WrappedWorld = memo(function WrappedWorld({
               points={points}
               positions={points.map(([x, y]) => [H - y, x + dx] as [number, number])}
               scale={map.scale}
+              eventHandlers={{
+                add: (e) => nameShape(e.target as Path, `${name}, ${detail}`, "img"),
+              }}
             />
           );
         })}

@@ -163,11 +163,11 @@ describe("OfflineStatus banner while offline", () => {
   });
 
   it.each([
-    [null, "Offline — checking what is saved"],
-    ["none", "Offline — the atlas isn't saved on this device"],
-    ["notes", "Offline — showing the saved notes; this map isn't saved"],
-    ["notes-map-online", "Offline — showing the saved notes; this map needs the internet"],
-    ["notes-and-map", "Offline — showing the saved map and notes"],
+    [null, "Offline: checking what is saved"],
+    ["none", "Offline: the atlas isn't saved on this device"],
+    ["notes", "Offline: showing the saved notes; this map isn't saved"],
+    ["notes-map-online", "Offline: showing the saved notes; this map needs the internet"],
+    ["notes-and-map", "Offline: showing the saved map and notes"],
   ] as const)("coverage %s: %s", (coverage, banner) => {
     pwa.state.coverage = coverage;
     render(<OfflineStatus />);

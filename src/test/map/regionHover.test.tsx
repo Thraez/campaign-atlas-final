@@ -132,7 +132,9 @@ async function renderViewer() {
 
 const polygons = () =>
   Array.from(document.querySelectorAll<HTMLElement>('[data-leaflet="Polygon"]'));
-const byName = (name: string) => polygons().find((p) => p.textContent?.includes(name))!;
+/** The regions in `project` order. By place: a region with a note has no popup to name it. */
+const NAMES = ["Cave Lands", "Open Plain", "Ghost Hills"];
+const byName = (name: string) => polygons()[NAMES.indexOf(name)];
 const tooltipOf = (el: HTMLElement) => el.querySelector('[data-leaflet="Tooltip"]');
 
 describe("region hover card (Q-04)", () => {
@@ -146,6 +148,14 @@ describe("region hover card (Q-04)", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Salt Cave preview" })).toBeNull(),
     );
+  });
+
+  it("has a popup only where there is no note to open (R-69)", async () => {
+    await renderViewer();
+    const popups = () => polygons().map((p) => !!p.querySelector('[data-leaflet="Popup"]'));
+    expect(popups()).toEqual([false, true, true]);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle distance ruler" }));
+    expect(popups()).toEqual([false, false, false]);
   });
 
   it("keeps the name tooltip and opens no card without an entity in the atlas", async () => {

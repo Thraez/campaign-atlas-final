@@ -5,6 +5,12 @@ schemaVersion: 2
 world:
   id: skerrow
   name: The Skerrow Isles
+calendar:
+  name: Count of Tides
+  epochName: CT
+  months:
+    - { name: Ebb, days: 28 }
+    - { name: Flood, days: 28 }
 maps:
   - id: skerrow-isles
     name: Skerrow Isles

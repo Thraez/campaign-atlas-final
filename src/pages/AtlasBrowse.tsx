@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Compass, Hash, LayoutGrid, MapPin, Tag } from "lucide-react";
+import { hasCredits } from "@/atlas/content/hasCredits";
 import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import type { Entity } from "@/atlas/content/schema";
 import { useAtlasContent } from "@/atlas/content/useAtlasContent";
@@ -13,6 +14,7 @@ import { AtlasNavMenu } from "@/atlas/AtlasNavMenu";
 import { FilterChip } from "@/atlas/FilterChip";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { playerTypeLabel } from "@/atlas/content/typeLabel";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { compileQuery, entitySearchDoc, searchMatches } from "@/atlas/search/search";
 import {
   parseBrowseFilterParams,
@@ -133,13 +135,15 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
         ? playerTypeLabel(facetDecoded) || facetDecoded
         : "Browse";
 
+  usePageTitle(heading);
+
   const headingIcon =
     mode === "tag" ? (
-      <Hash className="h-5 w-5" />
+      <Hash className="h-5 w-5 max-sm:hidden" aria-hidden="true" />
     ) : mode === "type" ? (
-      <Tag className="h-5 w-5" />
+      <Tag className="h-5 w-5 max-sm:hidden" aria-hidden="true" />
     ) : (
-      <LayoutGrid className="h-5 w-5" />
+      <LayoutGrid className="h-5 w-5 max-sm:hidden" aria-hidden="true" />
     );
 
   const scrollToSection = (letter: string) => {
@@ -159,31 +163,34 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
       <a href="#browse-main" className="skip-to-main">
         Skip to content
       </a>
-      <header className="atlas-toolbar flex items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border">
+      <header className="atlas-toolbar flex flex-wrap items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border">
         <AtlasNavMenu
           publishedAt={project.publishedAt}
           worldName={worldName}
           showTimeline={hasDatedEntries(project)}
+          showCredits={hasCredits(project)}
         />
         <Link
           to="/atlas"
-          className="font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0"
+          className="font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0 max-sm:-mx-2 max-sm:min-h-10 max-sm:min-w-10 max-sm:justify-center max-sm:shrink-0"
         >
           <Compass className="h-5 w-5 shrink-0" aria-hidden="true" />
           {/* On a phone the menu names the world, and the filter needs the room. */}
           <span className="sr-only sm:not-sr-only sm:truncate">{worldName}</span>
         </Link>
-        <span className="text-muted-foreground">/</span>
-        <span className="flex items-center gap-1.5 text-sm font-medium min-w-0 truncate">
-          {headingIcon} {heading}
+        <span className="text-muted-foreground max-sm:hidden" aria-hidden="true">
+          /
         </span>
-        <div className="hidden sm:block sm:flex-1" />
+        <h1 className="flex items-center gap-1.5 text-sm font-medium min-w-0">
+          {headingIcon} <span className="truncate">{heading}</span>
+        </h1>
         <Input
           placeholder="Filter…"
+          aria-label="Filter entries"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           // On a phone it takes the room the hidden links leave.
-          className="h-8 min-w-0 flex-1 sm:w-64 sm:flex-none text-sm"
+          className="h-8 max-md:h-10 min-w-0 ml-auto flex-1 basis-20 sm:max-w-64 text-sm"
         />
         {hasDatedEntries(project) && (
           <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
@@ -192,7 +199,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
         )}
         <Button asChild variant="ghost" size="sm">
           <Link to="/atlas">
-            <ArrowLeft className="h-4 w-4 mr-1" />
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Map
           </Link>
         </Button>
@@ -203,7 +210,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
       {mode !== "type" && allTypes.length > 1 && (
         <div className="flex flex-wrap gap-1 px-3 md:px-4 py-2 border-b border-border/50 bg-muted/20">
           <FilterChip pressed={activeType === null} onClick={() => setActiveType(null)}>
-            all <span className="ml-1 opacity-60">{facetFilteredEntries.length}</span>
+            all <span className="opacity-80">{facetFilteredEntries.length}</span>
           </FilterChip>
           {allTypes.map(([t, n]) => {
             const label = playerTypeLabel(t);
@@ -214,7 +221,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
                 pressed={activeType === t}
                 onClick={() => setActiveType(activeType === t ? null : t)}
               >
-                {label} <span className="ml-1 opacity-60">{n}</span>
+                {label} <span className="opacity-80">{n}</span>
               </FilterChip>
             );
           })}
@@ -294,7 +301,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
                         {list.map((e) => (
                           <div
                             key={e.id}
-                            className="relative rounded border border-border bg-card hover:bg-accent/40 transition px-3 py-2"
+                            className="relative rounded border border-border bg-card hover:bg-accent/40 transition px-3 py-2 max-md:py-2.5"
                           >
                             <div className="flex items-baseline gap-2">
                               {/* Stretched link: the title link's ::after overlay makes
@@ -311,13 +318,17 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
                               {playerTypeLabel(e.type) && (
                                 <Link
                                   to={`/atlas/type/${encodeURIComponent(e.type)}`}
-                                  className="relative z-10 text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground"
+                                  className="relative z-10 text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground max-md:-my-3 max-md:-ml-2 max-md:p-3 max-md:pl-2"
                                 >
                                   {playerTypeLabel(e.type)}
                                 </Link>
                               )}
                               {placedIds.has(e.id) && (
-                                <MapPin className="h-3 w-3 text-primary ml-auto flex-shrink-0" />
+                                <MapPin
+                                  className="h-3 w-3 text-primary ml-auto flex-shrink-0"
+                                  role="img"
+                                  aria-label="On the map"
+                                />
                               )}
                             </div>
                             {e.summary && (
