@@ -56,6 +56,15 @@ export function Problem({ children }: { children: ReactNode }) {
   );
 }
 
+/** Beside every upload while the content folder is in a public repository. */
+export function PublicWarning() {
+  return (
+    <p className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
+      This test world is public: use invented maps only.
+    </p>
+  );
+}
+
 /** A labelled control; `children` gets the id its label points at. */
 export function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId();
@@ -198,5 +207,99 @@ export function ColorInput({
       }}
       className="h-9 w-14 cursor-pointer rounded-md border border-input bg-background p-1"
     />
+  );
+}
+
+/** A colour that may be left to the default. */
+export function ColorField({
+  label,
+  value,
+  fallback,
+  onCommit,
+}: {
+  label: string;
+  value: string | undefined;
+  fallback: string;
+  onCommit: (v: string | undefined) => void;
+}) {
+  return (
+    <Field label={label}>
+      {(id) => (
+        <div className="flex items-center gap-2">
+          <ColorInput id={id} value={value} fallback={fallback} onCommit={onCommit} />
+          {value !== undefined && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`${label}: use the usual one`}
+              onClick={() => onCommit(undefined)}
+            >
+              Use the usual one
+            </Button>
+          )}
+        </div>
+      )}
+    </Field>
+  );
+}
+
+export function CheckField({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        className="h-4 w-4 accent-primary"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+
+/** A share from 0 to 1 on a slider, shown as a percentage. Reports once, when the slider is let go. */
+export function RangeField({
+  label,
+  value,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  onCommit: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState<number | null>(null);
+  const now = draft ?? value;
+  return (
+    <Field label={`${label}: ${Math.round(now * 100)}%`}>
+      {(id) => (
+        <input
+          id={id}
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={now}
+          onChange={(e) => setDraft(Number(e.target.value))}
+          ref={(el) => {
+            // As in ColorInput: the browser's `change` comes once, at the end.
+            if (!el) return;
+            el.onchange = () => {
+              const v = Number(el.value);
+              setDraft(null);
+              if (v !== value) onCommit(v);
+            };
+          }}
+          className="w-full accent-primary"
+        />
+      )}
+    </Field>
   );
 }

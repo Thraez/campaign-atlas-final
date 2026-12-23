@@ -399,6 +399,7 @@ it("the map tree opens at the notes with no place", () => {
       toUnplaced
       onOpen={() => {}}
       onNest={() => {}}
+      onWorld={() => undefined}
       onToOcean={() => {}}
       onPlaceNote={() => {}}
       onClose={() => {}}

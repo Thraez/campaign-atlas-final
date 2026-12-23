@@ -23,21 +23,24 @@ import { AtlasCanvas, type CanvasCamera, type CanvasView } from "@/atlas/canvas/
 import { boxOf, placementCorners } from "@/atlas/canvas/canvasGeometry";
 import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
-import type { MapV2 } from "@/atlas/content/schemaV2";
+import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
 import { editorApi, imageUrl, type EditorNote } from "./api";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
-import { MapItems, type Selection } from "./canvas/MapItems";
+import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
 import { FogBrush, FogView } from "./canvas/FogLayer";
+import { GridView } from "./canvas/GridView";
 import { ClickLayer, DrawPointsLayer, EmptyClickLayer } from "./canvas/ToolLayers";
 import "./editor.css";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
+import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
 import { newlyShown } from "./model/newlyShown";
 import type { Rect } from "./model/rect";
+import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
 import { buildEditorTree, layerPath } from "./model/tree";
-import { campaignVerdicts } from "./model/verdicts";
+import { campaignVerdicts, type Verdicts } from "./model/verdicts";
 import { AddMapPanel, type AddMapRequest } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
 import { DrawAreaPanel } from "./panels/AreaPanels";
@@ -45,6 +48,8 @@ import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
 import { Inspector } from "./panels/Inspector";
+import { KeysPanel } from "./panels/KeysPanel";
+import { LayersPanel } from "./panels/LayersPanel";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PasteNotesPanel } from "./panels/PasteNotesPanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
@@ -54,7 +59,10 @@ import { PreviewScreen } from "./publish/PreviewScreen";
 import { PublishScreen } from "./publish/PublishScreen";
 import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
-import { TaskBar, type Task } from "./shell/TaskBar";
+import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
+import { WorldPanel } from "./panels/WorldPanel";
+import { Finder, type FinderEntry } from "./shell/Finder";
+import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
 import { EditorStore, type EditorState } from "./store";
 
@@ -67,7 +75,10 @@ type Tool =
   | { kind: "drawRoute"; points: Point[]; fields: cmd.RouteFields }
   | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
   | ({ kind: "fog"; points: Point[] } & FogTool)
+  | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "campaigns" }
+  | { kind: "world" | "keys"; world: string }
+  | { kind: "layers"; layerId: string | null }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
 /** Tools that stay open while the DM goes to another map. */
@@ -157,6 +168,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [asking, setAsking] = useState<Selection | null>(null);
   const [askingCampaign, setAskingCampaign] = useState<string | null>(null);
   const [screen, setScreen] = useState<"preview" | "publish" | null>(null);
+  const [finding, setFinding] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
 
   // Undo or Delete can take the chosen campaign away.
@@ -206,14 +218,21 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   const viewId = here?.id ?? null;
   const omit = align && !alignLost ? align.mapId : undefined;
+  // One of several pictures, being placed. A map's only one stays put.
+  const placing =
+    tool?.kind === "layers" && here && here.layers.length > 1
+      ? here.layers.find((l) => l.id === tool.layerId)
+      : undefined;
+  const placingId = placing?.id;
   const tree = useMemo(
     () =>
       buildEditorTree(set, imageUrl, {
         omit,
+        omitLayer: viewId && placingId ? { mapId: viewId, layerId: placingId } : undefined,
         // The map on screen stays clear: it is being worked on.
         hidden: (id) => id !== viewId && !!verdicts?.map(id),
       }),
-    [set, omit, verdicts, viewId],
+    [set, omit, placingId, verdicts, viewId],
   );
   const placed = useMemo(
     () => new Set(cmd.allMaps(set).flatMap(({ map }) => (map.pins ?? []).map((p) => p.note))),
@@ -339,6 +358,26 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     return null;
   };
 
+  /** Upload a picture for the map in view: a new one, or in place of `layerId`. */
+  const addImage = async (file: File, layerId: string | null): Promise<string | null> => {
+    const found = here && cmd.findMap(set, here.id);
+    if (!found) return "That map is gone.";
+    const { world, map } = found;
+    let image;
+    try {
+      image = await store.upload(world, file);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+    const id = layerId ?? newLayerId(map);
+    const problem = layerId
+      ? store.run("Replace a picture", replaceLayerImage(map.id, layerId, image))
+      : store.run("Add a picture", addLayer(map.id, id, image));
+    if (problem) await store.discard(image);
+    else setTool((t) => (t?.kind === "layers" ? { ...t, layerId: id } : t));
+    return problem;
+  };
+
   const doRemove = (s: Selection) => {
     const map = cmd.findMap(set, s.mapId)?.map;
     if (!map) return;
@@ -383,7 +422,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           });
         }
       }
-    } else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
+    } else if (s.kind === "sound") run("Delete sound", deleteSound(map.id, s.soundId));
+    else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
     setPicked(null);
   };
   const remove = (s: Selection) => {
@@ -416,6 +456,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     }
   };
 
+  const finishSound = () => {
+    if (tool?.kind !== "sound" || !here || !tool.src) return;
+    if (!tool.regionId && tool.points.length < 3) return;
+    const id = newSoundId(set);
+    if (run("Add sound", addSound(here.id, id, tool.src, tool.regionId || tool.points))) {
+      setTool(null);
+      setPicked({ kind: "sound", mapId: here.id, soundId: id });
+    }
+  };
+
   const paint = (shape: Point[][]) => {
     if (tool?.kind !== "fog" || !here) return;
     const label = tool.how === "reveal" ? "Reveal" : "Cover";
@@ -428,6 +478,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const finish = () => {
     if (tool?.kind === "drawRoute") finishRoute();
     else if (tool?.kind === "drawArea") finishArea();
+    else if (tool?.kind === "sound") finishSound();
     else if (tool?.kind === "fog" && tool.points.length > 2) paint([tool.points]);
   };
 
@@ -450,6 +501,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       if (!here) return;
       const hiddenFrom = new Set(set.atlas.campaigns);
       setTool({ kind: "drawArea", points: [], name: "", hiddenFrom });
+    } else if (t === "sound") {
+      if (here) setTool({ kind: "sound", points: [], src: "", regionId: "" });
     } else if (t === "fog") {
       if (!here) return;
       const radius = Math.max(2, Math.round(Math.max(here.width, here.height) / 24));
@@ -467,7 +520,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
       );
-      if (asking || askingCampaign || screen) return;
+      if (asking || askingCampaign || finding || screen) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        // Leaving a field saves what is typed in it.
+        el?.blur();
+        return setFinding(true);
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
         e.preventDefault();
         // The points being drawn aren't in the store yet.
@@ -515,14 +574,85 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       ? set.campaigns.get(campaign)!.maps[here.id]
       : null;
   const painting = tool?.kind === "fog" && fog?.state === "fogged" ? tool : null;
+  const drawingSound = tool?.kind === "sound" && tool.src && !tool.regionId ? tool : null;
   const clicking =
     !!align ||
+    !!placing ||
     !!painting ||
+    !!drawingSound ||
     tool?.kind === "drawArea" ||
     tool?.kind === "drawRoute" ||
     (tool?.kind === "placePin" && !!tool.note && !!here);
   const asked = asking && cmd.findMap(set, asking.mapId)?.map;
   const askedCount = asked ? cmd.subtree(set, asked.id).size - 1 : 0;
+
+  /** The campaigns whose players get something. */
+  const namesOf = (why: (v: Verdicts) => string | null) =>
+    campaigns.filter((c) => why(verdictsFor(c.id)) === null).map((c) => c.name);
+
+  const openLayers = (mapId: string) => {
+    if (mapId !== viewId) open(mapId);
+    setPicked(null);
+    setTool({ kind: "layers", layerId: null });
+  };
+  const openWorld = (world: string) => {
+    setPicked(null);
+    setTool({ kind: "world", world });
+  };
+
+  const openNote = (note: EditorNote) => {
+    const at = cmd
+      .allMaps(set)
+      .map(({ map }) => ({ map, index: map.pins?.findIndex((p) => p.note === note.id) ?? -1 }))
+      .find((p) => p.index >= 0);
+    if (!at) return setTool({ kind: "placePin", note: note.id });
+    open(at.map.id);
+    setTool(null);
+    setPicked({ kind: "pin", mapId: at.map.id, index: at.index });
+  };
+
+  /** What Find offers. One entry each; a task of the task bar is there by itself. */
+  const finderEntries = (): FinderEntry[] => [
+    ...TASKS.filter((t) => here || !NEEDS_MAP.includes(t.id)).map((t) => ({
+      id: `task ${t.id}`,
+      label: t.label,
+      kind: "Task",
+      run: () => {
+        if (tool?.kind !== t.id) pickTask(t.id);
+      },
+    })),
+    { id: "ocean", label: "Ocean", kind: "Map", run: () => open(null) },
+    ...cmd.allMaps(set).map(({ map }) => ({
+      id: `map ${map.id}`,
+      label: map.name,
+      kind: "Map",
+      run: () => open(map.id),
+    })),
+    ...[...set.worlds.values()].flatMap(({ world: w }) => [
+      {
+        id: `world ${w.id}`,
+        label: `Settings of ${w.name}`,
+        kind: "World",
+        run: () => openWorld(w.id),
+      },
+      {
+        id: `keys ${w.id}`,
+        label: `Player keys of ${w.name}`,
+        kind: "World",
+        run: () => {
+          setPicked(null);
+          setTool({ kind: "keys", world: w.id });
+        },
+      },
+    ]),
+    ...state.notes.map((n) => ({
+      id: `note ${n.world}/${n.id}`,
+      label: n.title,
+      kind: placed.has(n.id) ? "Note on a map" : "Note to place",
+      words: n.aliases,
+      run: () => openNote(n),
+    })),
+  ];
 
   const panel = () => {
     if (align && aligned && rect) {
@@ -574,6 +704,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             if (run("Move map", cmd.moveToOcean(id))) startAlign(id);
           }}
           onPlaceNote={(note) => setTool({ kind: "placePin", note })}
+          onWorld={openWorld}
           onClose={() => setTool(null)}
         />
       );
@@ -636,6 +767,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           tool={tool}
           points={tool.points.length}
           underFog={underFog(here)}
+          pinName={(i) => pinName(here, i)}
+          onPaint={paint}
           onCampaign={chooseCampaign}
           onState={(s) => run("Change whether it is found", cmd.setMapState(campaign, here.id, s))}
           onTool={(patch) => setTool({ ...tool, points: [], ...patch })}
@@ -645,6 +778,27 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           }
           onFinish={finish}
           onNewCampaign={() => setTool({ kind: "campaigns" })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "sound" && here) {
+      return (
+        <SoundPanel
+          map={here}
+          world={cmd.findMap(set, here.id)!.world}
+          tool={tool}
+          points={tool.points.length}
+          seenBy={(id) => namesOf((v) => v.region(here.id, id))}
+          onTool={(patch) =>
+            setTool({ ...tool, ...patch, ...("regionId" in patch && { points: [] }) })
+          }
+          onPick={(soundId) => {
+            setTool(null);
+            setPicked({ kind: "sound", mapId: here.id, soundId });
+          }}
+          onFinish={finishSound}
+          onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
           onClose={() => setTool(null)}
         />
       );
@@ -676,23 +830,66 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         <PasteNotesPanel {...shared} isPublic={state.hosting === "public"} />
       );
     }
+    if (tool?.kind === "layers" && here) {
+      return (
+        <LayersPanel
+          key={here.id}
+          map={here}
+          seenBy={namesOf((v) => v.map(here.id))}
+          isPublic={state.hosting === "public"}
+          picked={tool.layerId}
+          run={run}
+          onPick={(layerId) => setTool({ ...tool, layerId })}
+          onImage={addImage}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    const world = tool?.kind === "world" && set.worlds.get(tool.world);
+    if (world) {
+      return (
+        <WorldPanel
+          world={world}
+          run={run}
+          onKeys={() => setTool({ kind: "keys", world: world.world.id })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    const keysOf = tool?.kind === "keys" && set.worlds.get(tool.world)?.world;
+    if (keysOf) {
+      return (
+        <KeysPanel world={keysOf.id} name={keysOf.name} onClose={() => openWorld(keysOf.id)} />
+      );
+    }
     return (
       <Inspector
         set={set}
         notes={notes}
         verdictsFor={verdictsFor}
         selection={picked ?? (viewId ? { kind: "map", mapId: viewId } : null)}
-        actions={{ run, open, align: startAlign, select: setPicked, remove }}
+        actions={{
+          run,
+          open,
+          align: startAlign,
+          layers: openLayers,
+          world: openWorld,
+          select: setPicked,
+          remove,
+        }}
       />
     );
   };
 
+  const pinName = (map: MapV2, index: number): string => {
+    const p = map.pins![index];
+    return p.label ?? notes.get(p.note)?.title ?? p.note;
+  };
+
   /** What the chosen campaign would see on a map if it weren't under fog. */
   const underFog = (map: MapV2): string[] => [
-    ...(map.pins ?? []).flatMap((p, i) =>
-      verdicts?.why("pin", map.id, i) === "fogged"
-        ? [p.label ?? notes.get(p.note)?.title ?? p.note]
-        : [],
+    ...(map.pins ?? []).flatMap((_, i) =>
+      verdicts?.why("pin", map.id, i) === "fogged" ? [pinName(map, i)] : [],
     ),
     ...cmd
       .allMaps(set)
@@ -735,6 +932,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         redo={state.redo}
         onOpen={open}
         onTree={() => pickTask("tree")}
+        onFind={() => setFinding(true)}
         onCampaign={chooseCampaign}
         onUndo={() => step("undo")}
         onRedo={() => step("redo")}
@@ -753,11 +951,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       )}
       {screen === "publish" && <PublishScreen {...screenProps} />}
       <div className="flex min-h-0 flex-1">
-        <TaskBar
-          active={tool && tool.kind !== "align" ? tool.kind : null}
-          onOcean={!here}
-          onPick={pickTask}
-        />
+        <TaskBar active={tool?.kind ?? null} onOcean={!here} onPick={pickTask} />
         <main ref={stage} className="relative isolate min-w-0 flex-1">
           <AtlasCanvas
             tree={tree}
@@ -776,6 +970,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                   }
             }
           >
+            {here && <GridView map={here} />}
             {here && fog?.state === "fogged" && (
               <FogView
                 key={here.id}
@@ -793,6 +988,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 verdicts={verdicts}
                 selection={picked}
                 still={clicking}
+                sounds={tool?.kind === "sound"}
                 onSelect={(s) => {
                   setTool(null);
                   setPicked(s);
@@ -800,6 +996,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 onMovePin={(i, p) => run("Move pin", cmd.movePin(here.id, i, p))}
                 onReshape={(id, points) =>
                   run("Reshape area", cmd.updateRegion(here.id, id, { points }))
+                }
+                onReshapeSound={(id, points) =>
+                  run("Reshape sound", updateSound(here.id, id, { points }))
                 }
                 onMoveWaypoint={(id, i, p) =>
                   run("Move route point", cmd.moveWaypoint(here.id, id, i, p))
@@ -838,6 +1037,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 onFinish={finish}
               />
             )}
+            {drawingSound && here && (
+              <DrawPointsLayer
+                size={here}
+                points={drawingSound.points}
+                color={SOUND_COLOR}
+                closed
+                onPoints={(points) => setTool({ ...drawingSound, points })}
+                onFinish={finish}
+              />
+            )}
             {painting?.by === "shape" && here && (
               <DrawPointsLayer
                 size={here}
@@ -854,6 +1063,24 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 radius={painting.radius}
                 covers={painting.how === "cover"}
                 onStroke={(points) => paint(strokeShape(points, painting.radius))}
+              />
+            )}
+            {placing && here && (
+              <AlignLayer
+                key={placing.id}
+                map={{ ...here, ...pictureOnly(placing) }}
+                imageUrl={(src) => imageUrl(layerPath(cmd.findMap(set, here.id)!.world, src))}
+                rect={{ ...placing, rotation: 0 }}
+                view={viewSize}
+                mode="drag"
+                opacity={1}
+                mayStretch
+                mayTurn={false}
+                onChange={({ x, y, width, height }) =>
+                  run("Place a picture", updateLayer(here.id, placing.id, { x, y, width, height }))
+                }
+                onModeDone={() => {}}
+                onMatchStep={() => {}}
               />
             )}
             {align && aligned && rect && !alignLost && (
@@ -877,6 +1104,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           {panel()}
         </aside>
       </div>
+      {finding && <Finder entries={finderEntries()} onClose={() => setFinding(false)} />}
       <AlertDialog open={!!asked} onOpenChange={(o) => !o && setAsking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -931,6 +1159,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     </div>
   );
 }
+
+/** One picture as if it were a whole map, for the handles of `AlignLayer`. */
+const pictureOnly = (l: LayerV2) => ({
+  width: l.width,
+  height: l.height,
+  layers: [{ ...l, x: 0, y: 0 }],
+});
 
 const wholeMap = ({ width, height }: { width: number; height: number }): Point[] => [
   [0, 0],

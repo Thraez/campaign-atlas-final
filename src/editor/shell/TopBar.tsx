@@ -1,5 +1,14 @@
 /** The top bar (ADR-0006, E0): where you are, whose view, saved or not, undo and redo. */
-import { AlertTriangle, Check, ChevronRight, ListTree, Loader2, Redo2, Undo2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  ListTree,
+  Loader2,
+  Redo2,
+  Search,
+  Undo2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BreadcrumbItem } from "@/atlas/ocean/mapTree";
 import type { SaveState } from "../store";
@@ -14,6 +23,7 @@ export function TopBar({
   redo,
   onOpen,
   onTree,
+  onFind,
   onCampaign,
   onUndo,
   onRedo,
@@ -32,6 +42,7 @@ export function TopBar({
   redo: string | null;
   onOpen: (mapId: string | null) => void;
   onTree: () => void;
+  onFind: () => void;
   onCampaign: (id: string) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -74,6 +85,9 @@ export function TopBar({
           title="Map tree"
         >
           <ListTree />
+        </Button>
+        <Button variant="ghost" size="sm" className="shrink-0" onClick={onFind} title="Ctrl+K">
+          <Search /> Find
         </Button>
       </nav>
       <SaveChip save={save} onRetry={onRetry} onReload={onReload} onKeepMine={onKeepMine} />

@@ -32,6 +32,7 @@ export const campaignFile = (id: string) => `_atlas/campaigns/${id}.yaml`;
 /** As `loadAtlasModel.ts` SAFE_ID: an id that may be a folder or file name. */
 const SAFE_ID = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?$/;
 const IMAGE_NAME = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?\.(png|jpg|jpeg|webp)$/;
+const AUDIO_NAME = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?\.(ogg|mp3|aac|m4a|wav)$/;
 
 /** `_atlas` is the atlas's own folder; the rest are folders the build never reads. */
 export function isSafeWorldId(id: string): boolean {
@@ -56,13 +57,20 @@ export function readSourcePath(path: string): SourcePath | null {
   return null;
 }
 
-/** `<world>/_atlas/images/<file>`: the world and file name, or null. */
-export function readMapImagePath(path: string): { world: string; file: string } | null {
+type AssetPath = { world: string; file: string };
+
+function readAssetPath(path: string, folder: string, name: RegExp): AssetPath | null {
   const parts = path.split("/");
-  if (parts.length !== 4 || parts[1] !== "_atlas" || parts[2] !== "images") return null;
-  if (!isSafeWorldId(parts[0]) || !IMAGE_NAME.test(parts[3])) return null;
+  if (parts.length !== 4 || parts[1] !== "_atlas" || parts[2] !== folder) return null;
+  if (!isSafeWorldId(parts[0]) || !name.test(parts[3])) return null;
   return { world: parts[0], file: parts[3] };
 }
+
+/** `<world>/_atlas/images/<file>`: the world and file name, or null. */
+export const readMapImagePath = (path: string) => readAssetPath(path, "images", IMAGE_NAME);
+
+/** `<world>/_atlas/audio/<file>`, the same way. */
+export const readAudioPath = (path: string) => readAssetPath(path, "audio", AUDIO_NAME);
 
 /** The parsed files, by id. */
 export interface SourceSet {

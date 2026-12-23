@@ -6,6 +6,7 @@ import path from "node:path";
 import { checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
 import { ApiError, type EditorApi, type FileWrite } from "@/editor/api";
 import * as c from "@/editor/model/commands";
+import { addLayer, replaceLayerImage } from "@/editor/model/layers";
 import { readNumber } from "@/editor/model/number";
 import { buildEditorTree } from "@/editor/model/tree";
 import { campaignVerdicts } from "@/editor/model/verdicts";
@@ -462,5 +463,48 @@ describe("pins, routes and who sees them", () => {
     store.run("Open", c.setMapState("sandbox", "oskmark", "open"));
     store.run("Fog", c.setMapState("sandbox", "oskmark", "fogged"));
     expect(ready().set.campaigns.get("sandbox")!.maps.oskmark.reveals).toHaveLength(1);
+  });
+});
+
+describe("a map's pictures", () => {
+  const BASE = "quessaly/_atlas/images/oskmark.png";
+  const upload = (name: string) => store.upload("quessaly", { name } as File);
+
+  it("a replaced picture goes to the trash, and undo brings it back first", async () => {
+    const { width, height, layers } = map("oskmark")!;
+    const image = { ...(await upload("osk-sharp.png")), width: width * 3, height: height * 3 };
+    expect(store.run("Replace", replaceLayerImage("oskmark", layers[0].id, image))).toBeNull();
+    await store.flush();
+    expect(server.calls).toEqual(["write", `trash ${BASE}`]);
+    server.calls.length = 0;
+    store.undo();
+    await store.flush();
+    expect(server.calls).toEqual([
+      `restore ${BASE}`,
+      "write",
+      "trash quessaly/_atlas/images/osk-sharp.png",
+    ]);
+    expect(
+      diskSet()
+        .worlds.get("quessaly")!
+        .maps.find((m) => m.id === "oskmark"),
+    ).toEqual(map("oskmark"));
+  });
+
+  it("an added picture follows undo and redo", async () => {
+    const image = await upload("roads.png");
+    store.run("Add", addLayer("oskmark", "roads", image));
+    await store.flush();
+    store.undo();
+    await store.flush();
+    store.redo();
+    await store.flush();
+    expect(server.calls).toEqual([
+      "write",
+      "write",
+      `trash ${image.path}`,
+      `restore ${image.path}`,
+      "write",
+    ]);
   });
 });

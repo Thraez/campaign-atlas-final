@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -262,5 +263,84 @@ describe("map images", () => {
     await post(P.imageTrash, { path: rel, hash: hashOf(fs.readFileSync(disk(rel))) });
     const r = await upload("skerrow", "hookhaven.png", await picture().png().toBuffer());
     expect((await r.json()).src).toBe("images/hookhaven-2.png");
+  });
+});
+
+describe("a world's files", () => {
+  it("lists its images and sounds, and names the sounds it can't use", async () => {
+    fs.writeFileSync(disk("quessaly/_atlas/audio/Deep Drums.ogg"), "x");
+    const body = await (await get(`${P.files}?world=quessaly`)).json();
+    expect(body.images).toContain("images/quessaly-world.png");
+    expect(body.audio).toEqual(["audio/frog-chorus.ogg", "audio/reed-whisper.ogg"]);
+    expect(body.unusableAudio).toEqual(["Deep Drums.ogg"]);
+    expect((await get(`${P.files}?world=_dm`)).status).toBe(403);
+    expect((await get(`${P.files}?world=../..`)).status).toBe(403);
+  });
+
+  it("serves a sound, and nothing else", async () => {
+    const at = (p: string) => get(`${P.audio}?path=${encodeURIComponent(p)}`);
+    const r = await at("quessaly/_atlas/audio/frog-chorus.ogg");
+    expect(r.headers.get("content-type")).toBe("audio/ogg");
+    expect(Buffer.from(await r.arrayBuffer())).toEqual(
+      fs.readFileSync(disk("quessaly/_atlas/audio/frog-chorus.ogg")),
+    );
+    expect((await at("quessaly/_atlas/audio/none.ogg")).status).toBe(404);
+    for (const p of [
+      "quessaly/_atlas/world.yaml",
+      "quessaly/_atlas/audio/../world.yaml",
+      "quessaly/_dm/audio/x.ogg",
+      "../secrets/_atlas/audio/x.ogg",
+    ]) {
+      expect((await at(p)).status, p).toBe(403);
+    }
+  });
+});
+
+describe("player keys", () => {
+  const KEYS = "quessaly/_dm/character-keys.yaml";
+  const load = (world: string) => get(`${P.keys}?world=${encodeURIComponent(world)}`);
+  const save = (body: unknown) => post(P.keys, body);
+
+  it("saves, reads back, and refuses a stale save", async () => {
+    expect(await (await load("quessaly")).json()).toEqual({ text: null });
+    const text = "Nib: k3y\n";
+    expect((await save({ world: "quessaly", text, baseHash: null })).status).toBe(200);
+    const r = await load("quessaly");
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual({ text });
+    expect((await save({ world: "quessaly", text: "A: b\n", baseHash: null })).status).toBe(409);
+    expect(read(KEYS)).toBe(text);
+    expect(fs.readdirSync(disk("quessaly/_dm")).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+    // Nor do they turn up in what the editor loads.
+    expect(await (await get(P.source)).text()).not.toContain("k3y");
+    expect(await (await get(P.notes)).text()).not.toContain("k3y");
+  });
+
+  it("refuses other places, and text that would lose a key", async () => {
+    for (const world of ["", "nowhere", "_atlas", "..", "quessaly/../skerrow"]) {
+      expect((await load(world)).status, world).toBe(403);
+      expect((await save({ world, text: "A: b\n", baseHash: null })).status, world).toBe(403);
+    }
+    for (const text of ["A: [b]\n", "- a\n", "A: 'b", 5]) {
+      expect((await save({ world: "quessaly", text, baseHash: null })).status).toBe(400);
+    }
+    expect((await save({ world: "quessaly", text: "A: b\n" })).status).toBe(400);
+    expect(fs.existsSync(disk(KEYS))).toBe(false);
+  });
+
+  it("waits for a build that is running", async () => {
+    expect(tryAcquireBuildLock()).toBe(true);
+    try {
+      expect((await save({ world: "quessaly", text: "A: b\n", baseHash: null })).status).toBe(423);
+    } finally {
+      releaseBuildLock();
+    }
+  });
+
+  it("git ignores the file and what a broken save leaves", () => {
+    for (const f of [KEYS, `${KEYS}.tmp`]) {
+      const r = spawnSync("git", ["check-ignore", "-q", `content-next/${f}`], { cwd: REPO });
+      expect(r.status, f).toBe(0);
+    }
   });
 });

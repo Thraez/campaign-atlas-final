@@ -1,0 +1,109 @@
+/** Sound areas, as commands (`commands.ts`). A drawn one starts hidden from players. */
+import type { EntityVisibility, Point, SoundBed } from "@/atlas/content/schema";
+import type { MapV2, SoundAreaV2 } from "@/atlas/content/schemaV2";
+import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import {
+  allMaps,
+  areaPoints,
+  CommandError,
+  needMap,
+  numberedId,
+  perCampaign,
+  withMap,
+  type Command,
+} from "./commands";
+
+export const newSoundId = (set: SourceSet) =>
+  numberedId(
+    "sound",
+    new Set(allMaps(set).flatMap(({ map }) => (map.sound ?? []).map((s) => s.id))),
+  );
+
+export const soundName = (s: SoundAreaV2) => s.name ?? s.bed.src.replace(/^.*\//, "");
+
+/** Where it plays: its own shape, or that of the area it follows. */
+export const soundPoints = (map: MapV2, s: SoundAreaV2): Point[] =>
+  s.points ?? map.regions?.find((r) => r.id === s.regionId)?.points ?? [];
+
+function withSound(
+  set: SourceSet,
+  mapId: string,
+  id: string,
+  change: (s: SoundAreaV2) => SoundAreaV2 | null,
+): SourceSet {
+  return withMap(set, mapId, (m) => {
+    if (!m.sound?.some((s) => s.id === id)) throw new CommandError("That sound is gone.");
+    return {
+      ...m,
+      sound: m.sound.flatMap((s) => {
+        const next = s.id === id ? change(s) : s;
+        return next ? [next] : [];
+      }),
+    };
+  });
+}
+
+function needRegion(map: MapV2, regionId: string) {
+  const region = map.regions?.find((r) => r.id === regionId);
+  if (!region) throw new CommandError("That area is gone.");
+  return region;
+}
+
+/** `where`: a drawn shape, or the id of an area whose shape and players it takes. */
+export const addSound =
+  (mapId: string, id: string, src: string, where: readonly Point[] | string): Command =>
+  (set) => {
+    if (!src) throw new CommandError("Choose a sound file first.");
+    const sound: SoundAreaV2 =
+      typeof where === "string"
+        ? { id, regionId: needRegion(needMap(set, mapId).map, where).id, bed: { src } }
+        : { id, points: areaPoints(where), visibility: "dm", bed: { src } };
+    return withMap(set, mapId, (m) => ({ ...m, sound: [...(m.sound ?? []), sound] }));
+  };
+
+export interface SoundPatch {
+  /** Empty: it goes by its file's name. */
+  name?: string;
+  points?: Point[];
+  bed?: Partial<SoundBed>;
+}
+
+export const updateSound =
+  (mapId: string, id: string, { name, points, bed }: SoundPatch): Command =>
+  (set) =>
+    withSound(set, mapId, id, (s) => ({
+      ...s,
+      ...(name !== undefined && { name: name.trim() || undefined }),
+      ...(points && { points: areaPoints(points) }),
+      ...(bed && { bed: { ...s.bed, ...bed } }),
+    }));
+
+/**
+ * Let it follow an area, or with null give it a shape of its own. That one
+ * starts as the area's, for the DM only: its players came from the area.
+ */
+export const moveSound =
+  (mapId: string, id: string, regionId: string | null): Command =>
+  (set) => {
+    const { map } = needMap(set, mapId);
+    return withSound(set, mapId, id, (s) => {
+      if ((s.regionId ?? null) === regionId) return s;
+      const { regionId: _r, points: _p, visibility: _v, ...rest } = s;
+      return regionId === null
+        ? { ...rest, points: soundPoints(map, s), visibility: "dm" }
+        : { ...rest, regionId: needRegion(map, regionId).id };
+    });
+  };
+
+export const setSoundVisibility =
+  (mapId: string, id: string, campaign: string, value: EntityVisibility): Command =>
+  (set) =>
+    withSound(set, mapId, id, (s) => {
+      if (s.regionId !== undefined) throw new CommandError("It follows its area.");
+      return { ...s, visibility: perCampaign(set, s.visibility, campaign, value) };
+    });
+
+export const deleteSound =
+  (mapId: string, id: string): Command =>
+  (set) =>
+    withSound(set, mapId, id, () => null);

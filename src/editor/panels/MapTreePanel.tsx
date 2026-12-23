@@ -5,7 +5,7 @@
  * offer the same without dragging.
  */
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { EyeOff, Map as MapIcon, Waves } from "lucide-react";
+import { EyeOff, Globe, Map as MapIcon, Waves } from "lucide-react";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
@@ -24,6 +24,7 @@ export function MapTreePanel({
   onNest,
   onToOcean,
   onPlaceNote,
+  onWorld,
   onClose,
 }: {
   set: SourceSet;
@@ -37,6 +38,8 @@ export function MapTreePanel({
   onNest: (mapId: string, parentId: string) => void;
   onToOcean: (mapId: string) => void;
   onPlaceNote: (noteId: string) => void;
+  /** Open a world's settings. */
+  onWorld: (id: string) => void;
   onClose: () => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
@@ -120,6 +123,10 @@ export function MapTreePanel({
           return (
             <Group key={id} title={w.world.name}>
               {w.maps.length > 0 ? branch(w.maps, undefined) : <Hint>No maps yet.</Hint>}
+              <button type="button" className={row(` ${id}`, false)} onClick={() => onWorld(id)}>
+                <Globe className="h-4 w-4 text-muted-foreground" aria-hidden />
+                World settings
+              </button>
             </Group>
           );
         })}

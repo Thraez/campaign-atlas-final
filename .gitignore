@@ -34,6 +34,10 @@ coverage
 # Atlas DM-only build output (contains spoilers; never commit)
 .local-atlas/
 
+# Player keys (character name -> key). Whoever has one can read that
+# character's secrets, and this repository is public.
+**/_dm/character-keys.yaml*
+
 # Atlas backups (zip snapshots from `npm run atlas:backup`)
 backups/
 

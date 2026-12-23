@@ -62,6 +62,15 @@ export function RouteFields({
             />
           )}
         </Field>
+        <div className="w-20">
+          <NumberField
+            label="Thickness"
+            value={fields.weight}
+            optional
+            placeholder="3"
+            onCommit={(weight) => onChange({ weight })}
+          />
+        </div>
         <label className="flex h-9 items-center gap-2 text-sm">
           <input
             type="checkbox"

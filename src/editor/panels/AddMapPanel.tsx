@@ -8,7 +8,7 @@ import { allMaps } from "../model/commands";
 import { readNumber } from "../model/number";
 import { NO_SCALE, UNITS } from "../model/scale";
 import type { MapScale } from "@/atlas/content/schema";
-import { Field, Group, Hint, Panel, Problem, selectOf, SelectField } from "./fields";
+import { Field, Group, Hint, Panel, Problem, PublicWarning, selectOf, SelectField } from "./fields";
 
 export interface AddMapRequest {
   file: File;
@@ -113,11 +113,7 @@ export function AddMapPanel({
           void submit();
         }}
       >
-        {isPublic && (
-          <p className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
-            This test world is public: use invented maps only.
-          </p>
-        )}
+        {isPublic && <PublicWarning />}
         <button
           type="button"
           onClick={() => picker.current?.click()}

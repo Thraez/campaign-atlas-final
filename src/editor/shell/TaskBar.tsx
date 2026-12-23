@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Route,
   Users,
+  Volume2,
 } from "lucide-react";
 
 export type Task =
@@ -17,17 +18,20 @@ export type Task =
   | "drawRoute"
   | "drawArea"
   | "fog"
+  | "sound"
   | "tree"
   | "campaigns"
   | "sync"
   | "pasteNotes";
 
-const TASKS = [
+/** A task added here is also in Find. */
+export const TASKS = [
   { id: "addMap", label: "Add map", icon: ImagePlus },
   { id: "placePin", label: "Place pin", icon: MapPin },
   { id: "drawRoute", label: "Draw route", icon: Route },
   { id: "drawArea", label: "Hide area", icon: EyeOff },
   { id: "fog", label: "Fog", icon: CloudFog },
+  { id: "sound", label: "Sound", icon: Volume2 },
   { id: "tree", label: "Map tree", icon: ListTree },
   { id: "campaigns", label: "Campaigns", icon: Users },
   { id: "sync", label: "Sync", icon: RefreshCw },
@@ -35,14 +39,15 @@ const TASKS = [
 ] as const;
 
 /** Tasks that work on the map on screen. */
-const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog"];
+export const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound"];
 
 export function TaskBar({
   active,
   onOcean,
   onPick,
 }: {
-  active: Task | null;
+  /** The open tool, a task here or not. */
+  active: string | null;
   onOcean: boolean;
   onPick: (t: Task) => void;
 }) {

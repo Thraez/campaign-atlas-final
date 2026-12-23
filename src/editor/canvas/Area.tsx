@@ -9,6 +9,7 @@ import type L from "leaflet";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
 import type { RegionV2 } from "@/atlas/content/schemaV2";
+import { DEFAULT_REGION_FILL_OPACITY } from "@/atlas/map/featureStyle";
 import { MIDPOINT_ICON, POINT_ICON } from "./handleIcon";
 import { stackBySize } from "./stackBySize";
 
@@ -82,10 +83,10 @@ export function Area({
         pathOptions={{
           color,
           weight: picked ? 3 : 1.5,
-          opacity: picked ? 1 : 0.8,
+          opacity: picked ? 1 : (region.strokeOpacity ?? 0.8),
           dashArray: hides ? "6 5" : undefined,
           fillColor: hides ? `url(#${HATCH_ID})` : color,
-          fillOpacity: hides ? 0.55 : 0.14,
+          fillOpacity: hides ? 0.55 : (region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY),
         }}
         eventHandlers={{
           add: (e) => {

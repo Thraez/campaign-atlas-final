@@ -14,6 +14,7 @@ export interface Verdicts {
   pin: (mapId: string, index: number) => string | null;
   route: (mapId: string, routeId: string) => string | null;
   region: (mapId: string, regionId: string) => string | null;
+  sound: (mapId: string, soundId: string) => string | null;
   /**
    * Whether an area hides what is inside it (rule 9): only when it is hidden
    * for its own sake. One under fog, or inside another hidden area, does not.
@@ -36,6 +37,7 @@ const WHY: Partial<Record<ShipReason, string>> = {
   "in-hidden-region": "It is in an area hidden from this campaign.",
   "note-hidden": "Its note is hidden from this campaign.",
   "link-hidden": "Its note is hidden from this campaign.",
+  "region-hidden": "The area it goes with is hidden from this campaign.",
   "waypoint-hidden": "It passes through a pin hidden from this campaign.",
 };
 
@@ -66,6 +68,7 @@ export function campaignVerdicts(
   for (const v of r.pins) if (!v.ships) hidden.set(`pin ${v.map} ${v.index}`, reason(v.reason));
   for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, reason(v.reason));
   for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, reason(v.reason));
+  for (const v of r.sound) if (!v.ships) hidden.set(`sound ${v.map} ${v.id}`, reason(v.reason));
   return {
     why: (kind, id, index) => {
       const v =
@@ -78,6 +81,7 @@ export function campaignVerdicts(
     pin: (map, i) => hidden.get(`pin ${map} ${i}`) ?? null,
     route: (map, id) => hidden.get(`route ${map} ${id}`) ?? null,
     region: (map, id) => hidden.get(`region ${map} ${id}`) ?? null,
+    sound: (map, id) => hidden.get(`sound ${map} ${id}`) ?? null,
     hides: (map, id) =>
       r.regions.some((v) => v.map === map && v.id === id && HIDES.includes(v.reason)),
     clashes: (id) => [
