@@ -7,6 +7,7 @@ import { checkSourceSet, checkSourceTexts, type SourceSet } from "@/atlas/conten
 import type { EditorNote } from "@/editor/api";
 import { areaContents } from "@/editor/model/areas";
 import * as c from "@/editor/model/commands";
+import { newlyShown } from "@/editor/model/newlyShown";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 
 const PATHS = [
@@ -165,6 +166,61 @@ describe("areas", () => {
     ];
     expect(() => c.addRegion("oskmark", "v", "V", line, new Set())(set)).toThrow("no area");
     expect(() => c.updateRegion("oskmark", "reedmere", { points: line })(set)).toThrow("no area");
+  });
+
+  it("refuses a shape folded back on itself: the build can't tell what it hides", () => {
+    const folded: Point[] = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [100, 0],
+    ];
+    expect(() => c.addRegion("oskmark", "v", "V", folded, new Set())(set)).toThrow("no size");
+  });
+
+  it("an area under fog is not one that hides", () => {
+    const area: Point[] = [
+      [280, 0],
+      [320, 0],
+      [320, 400],
+      [280, 400],
+    ];
+    const verdicts = (hidden: string[]) =>
+      campaignVerdicts(
+        run(set, c.addRegion("oskmark", "edge", "Edge", area, new Set(hidden))),
+        NOTES,
+        "sandbox",
+      );
+    expect(verdicts([]).region("oskmark", "edge")).toContain("fog");
+    expect(verdicts([]).hides("oskmark", "edge")).toBe(false);
+    expect(verdicts(["sandbox"]).hides("oskmark", "edge")).toBe(true);
+  });
+
+  it("says what deleting an area shows, and to whom", () => {
+    const hidden = run(set, c.addRegion("oskmark", "v", "V", WHOLE, new Set(["main"])));
+    const shown = run(hidden, c.deleteRegion("oskmark", "v"));
+    const names = (campaign: string) =>
+      newlyShown(
+        shown,
+        new Map(NOTES.map((n) => [n.id, n])),
+        "oskmark",
+        campaignVerdicts(hidden, NOTES, campaign),
+        campaignVerdicts(shown, NOTES, campaign),
+      );
+    expect(names("main").length).toBeGreaterThan(2);
+    expect(names("sandbox")).toEqual([]);
+  });
+
+  it("tells when a name would stop the build, and ids aren't made from names", () => {
+    expect(c.newRegionId(set)).toMatch(/^area-\d+$/);
+    const add = (name: string) =>
+      campaignVerdicts(
+        run(set, c.addRegion("oskmark", c.newRegionId(set), name, WHOLE, new Set(["main"]))),
+        NOTES,
+        "main",
+      ).clashes(c.newRegionId(set));
+    expect(add("Saltmeadow")).toEqual(["Saltmeadow"]);
+    expect(add("The quiet valley")).toEqual([]);
   });
 
   it("links and unlinks a note, and deletes an area a sound follows", () => {
