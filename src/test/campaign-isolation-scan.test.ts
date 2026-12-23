@@ -610,6 +610,19 @@ describe("check-campaign-isolation: Unicode normalisation", () => {
     expect(scan(o)).toBe(EXIT.structural);
   });
 
+  it("a curly quote or a dash reads as the plain one, either way round", () => {
+    const entry = (name: string) => ({ name, source: "s", field: "title" as const });
+    for (const [a, b] of [
+      ["The Duke's Vault", "The Duke\u2019s Vault"],
+      ["Salt-Gate", "Salt\u2013Gate"],
+      ['The "Pit" Below', "The \u201cPit\u201d Below"],
+    ]) {
+      expect(findSecretsInText(`at ${a}.`, [entry(b)]), a).toHaveLength(1);
+      expect(findSecretsInText(`at ${b}.`, [entry(a)]), b).toHaveLength(1);
+      expect(findSecretsInText(JSON.stringify(`at ${b}.`), [entry(a)]), b).toHaveLength(1);
+    }
+  });
+
   it("findSecretsInText matches either form against either form", () => {
     const nfc = "S\u00e9verine";
     const entry = (name: string) => ({ name, source: "t", field: "title" as const });
