@@ -2,7 +2,12 @@
  * What one campaign's players get, by the build's own resolver, so the
  * editor's "hidden" badges can't disagree with what is published.
  */
-import { resolveCampaign, type ShipReason, type WorldNote } from "@/atlas/content/resolveCampaign";
+import {
+  resolveCampaign,
+  type NameCollision,
+  type ShipReason,
+  type WorldNote,
+} from "@/atlas/content/resolveCampaign";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 
@@ -14,6 +19,9 @@ export interface Verdicts {
   pin: (mapId: string, index: number) => string | null;
   route: (mapId: string, routeId: string) => string | null;
   region: (mapId: string, regionId: string) => string | null;
+  note: (id: string) => string | null;
+  /** Hidden things that share a name with something this campaign sees. Publishing stops on them. */
+  collisions: NameCollision[];
 }
 
 const WHY: Partial<Record<ShipReason, string>> = {
@@ -27,6 +35,14 @@ const WHY: Partial<Record<ShipReason, string>> = {
   "in-hidden-region": "It is in an area hidden from this campaign.",
   "note-hidden": "Its note is hidden from this campaign.",
   "link-hidden": "Its note is hidden from this campaign.",
+  "world-hidden": "This campaign sees no map of the note's world yet.",
+  secret: "The note itself is DM only.",
+  "stale-entry":
+    "The note's own setting changed after this was chosen, so it stays hidden until you choose again.",
+  entry: "It is set to DM only for this campaign.",
+  "not-named": "This campaign hides every note until you show it here.",
+  "orphan-entry": "An old setting for a note with almost the same id hides it.",
+  "duplicate-id": "Something else has the same id.",
   "waypoint-hidden": "It passes through a pin hidden from this campaign.",
 };
 
@@ -44,7 +60,8 @@ export function campaignVerdicts(
       title: n.title,
       aliases: n.aliases,
       visibility: n.visibility,
-      atlas: {},
+      // The build's own rule for a note that is marked unpublished.
+      atlas: n.secret ? { publish: false } : {},
     },
   }));
   const r = resolveCampaign(
@@ -57,6 +74,7 @@ export function campaignVerdicts(
   for (const v of r.pins) if (!v.ships) hidden.set(`pin ${v.map} ${v.index}`, reason(v.reason));
   for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, reason(v.reason));
   for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, reason(v.reason));
+  for (const v of r.notes) if (!v.ships) hidden.set(`note ${v.id}`, reason(v.reason));
   return {
     why: (kind, id, index) => {
       const v =
@@ -69,5 +87,7 @@ export function campaignVerdicts(
     pin: (map, i) => hidden.get(`pin ${map} ${i}`) ?? null,
     route: (map, id) => hidden.get(`route ${map} ${id}`) ?? null,
     region: (map, id) => hidden.get(`region ${map} ${id}`) ?? null,
+    note: (id) => hidden.get(`note ${id}`) ?? null,
+    collisions: r.collisions,
   };
 }

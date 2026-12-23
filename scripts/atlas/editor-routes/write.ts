@@ -1,10 +1,12 @@
 /**
- * `POST /__atlas/v2/write` (ADR-0005): the YAML files one save touches.
+ * `POST /__atlas/v2/write` (ADR-0005): the files one save touches, the YAML
+ * source files and the notes (R-63, `notes.ts`).
  *
  * All or nothing: every path, every base hash and the whole set the files
  * would make are checked before any file is written, and a failed write puts
  * back what was already replaced. `text: null` deletes a file (undo of a new
- * world), `baseHash: null` says the file must not exist yet.
+ * world), `baseHash: null` says the file must not exist yet. A deleted note
+ * moves to its world's `archive/` folder instead.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +17,7 @@ import {
 } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
+import { checkNoteWrites, isNotePath, moveToArchive, readNoteFile } from "./notes";
 import {
   editorReply,
   EditorRouteError,
@@ -23,24 +26,27 @@ import {
   readEditorConfig,
   readSourceFiles,
   removeEmptyFolders,
+  type EditorConfig,
 } from "./contentRoot";
 
 export const WRITE_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
 
-interface FileWrite {
+export interface FileWrite {
   path: string;
   text: string | null;
   baseHash: string | null;
 }
 
-function readWrites(body: unknown): FileWrite[] {
+function readWrites(body: unknown, cfg: EditorConfig): FileWrite[] {
   const files = (body as { files?: unknown } | null)?.files;
   const bad = (why: string) => new EditorRouteError(400, "InvalidBody", why);
   if (!Array.isArray(files) || files.length === 0) throw bad("files must be a non-empty list");
   const seen = new Set<string>();
+  // A new world's first notes are saved together with it.
+  const worlds = new Set(files.map((f: unknown) => (f as { path?: unknown } | null)?.path));
   return files.map((f: unknown) => {
     const { path: p, text, baseHash } = (f ?? {}) as Record<string, unknown>;
-    if (typeof p !== "string" || !readSourcePath(p)) {
+    if (typeof p !== "string" || !(readSourcePath(p) || isNotePath(p, cfg, worlds))) {
       throw new EditorRouteError(403, "PathRefused", `${JSON.stringify(p)} can't be written`);
     }
     if (seen.has(p.toLowerCase())) throw bad(`${p} is listed twice`);
@@ -53,9 +59,15 @@ function readWrites(body: unknown): FileWrite[] {
 }
 
 export async function handleWrite(root: string, body: unknown): Promise<DevRouteReply> {
-  const writes = readWrites(body);
-  const { contentRoot } = readEditorConfig(root);
+  const cfg = readEditorConfig(root);
+  const { contentRoot } = cfg;
+  const writes = readWrites(body, cfg);
+  const notes = writes.filter((w) => !readSourcePath(w.path));
   const now = readSourceFiles(contentRoot);
+  for (const n of notes) {
+    const text = readNoteFile(contentRoot, n.path);
+    if (text !== null) now.set(n.path, text);
+  }
 
   const stale = writes.filter((w) => {
     const current = now.get(w.path);
@@ -67,8 +79,10 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
     });
   }
 
-  const next = new Map(now);
+  checkNoteWrites(root, cfg, notes, now);
+  const next = new Map([...now].filter(([p]) => readSourcePath(p)));
   for (const w of writes) {
+    if (!readSourcePath(w.path)) continue;
     if (w.text === null) next.delete(w.path);
     else next.set(w.path, w.text);
   }
@@ -80,7 +94,16 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
     });
   }
 
-  const targets = writes.map((w) => ({ ...w, abs: insideRoot(contentRoot, w.path) }));
+  const moves = notes.flatMap((n) => moveToArchive(cfg, n.path, n.text, now));
+  const made = moves.filter((m) => m.text !== null);
+  const removed = moves.filter((m) => m.text === null);
+  for (const m of removed) now.set(m.path, readNoteFile(contentRoot, m.path)!);
+  // The copy in the archive is there before the note goes, and goes after it is back.
+  const targets = [...made, ...writes, ...removed].map((w) => ({
+    path: w.path,
+    text: w.text,
+    abs: insideRoot(contentRoot, w.path),
+  }));
   const temps: string[] = [];
   const replaced: typeof targets = [];
   try {
@@ -107,7 +130,7 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
   } finally {
     for (const tmp of temps) fs.rmSync(tmp, { force: true });
   }
-  for (const w of writes) if (w.text === null) removeEmptyFolders(contentRoot, w.path);
+  for (const w of targets) if (w.text === null) removeEmptyFolders(contentRoot, w.path);
   return {
     status: 200,
     json: {

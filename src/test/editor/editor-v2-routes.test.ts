@@ -140,7 +140,7 @@ describe("write", () => {
 
   it.each([
     "../outside.yaml",
-    "skerrow/npcs/the-tide-warden.md",
+    "skerrow/_dm/the-tide-warden.md",
     "skerrow/_atlas/../../x/_atlas/world.yaml",
     "_dm/_atlas/world.yaml",
     "_atlas\\atlas.yaml",
@@ -158,6 +158,154 @@ describe("write", () => {
     } finally {
       releaseBuildLock();
     }
+  });
+});
+
+const MIRA = "skerrow/npcs/mira.md";
+const note = (top: string, body = "Hi.\n") => `---\n${top}\n---\n\n${body}`;
+const refused = async (r: Response) => ({ status: r.status, ...(await r.json()) });
+
+describe("notes", () => {
+  beforeEach(() => {
+    fs.writeFileSync(disk(MIRA), note("title: Mira\natlas:\n  type: npc\n  odd: 1"));
+  });
+
+  it("gives a note's whole text, and only a note's", async () => {
+    const r = await get(`${P.note}?path=${MIRA}`);
+    expect(await r.json()).toEqual({ path: MIRA, text: read(MIRA), hash: hashOf(read(MIRA)) });
+    for (const p of [
+      "",
+      ATLAS,
+      WORLD,
+      "../package.json",
+      "skerrow/../../x.md",
+      "README.md",
+      "nowhere/npcs/a.md",
+      "skerrow/archive/a.md",
+      "skerrow/_atlas/a.md",
+      "skerrow\\npcs\\mira.md",
+    ]) {
+      expect((await get(`${P.note}?path=${encodeURIComponent(p)}`)).status, p).toBe(403);
+    }
+    expect((await get(`${P.note}?path=skerrow/npcs/gone.md`)).status).toBe(404);
+    fs.writeFileSync(disk(MIRA), Buffer.from([0x2d, 0xe9, 0x0a]));
+    expect(await refused(await get(`${P.note}?path=${MIRA}`))).toMatchObject({
+      status: 422,
+      error: "NotText",
+    });
+  });
+
+  it("lists a note with broken properties instead of failing", async () => {
+    fs.writeFileSync(disk(MIRA), note("title: ["));
+    const { notes } = await (await get(P.notes)).json();
+    expect(notes.find((n: { path: string }) => n.path === MIRA)).toMatchObject({
+      visibility: "dm",
+      secret: true,
+    });
+  });
+
+  it("writes a note and a pin together, or neither", async () => {
+    const yaml = read(WORLD);
+    const text = note("title: Mira the Bold");
+    const files = [
+      { path: MIRA, text, baseHash: hashOf(read(MIRA)) },
+      { path: WORLD, text: yaml + "\n", baseHash: "sha256:old" },
+    ];
+    const r = await refused(await write(...files));
+    expect(r).toMatchObject({ status: 409, paths: [WORLD] });
+    expect(read(MIRA)).not.toBe(text);
+    files[1].baseHash = hashOf(yaml);
+    expect((await write(...files)).status).toBe(200);
+    expect(read(MIRA)).toBe(text);
+  });
+
+  it("refuses to save over a note changed on disk, or create over one", async () => {
+    const text = note("title: Mine");
+    for (const baseHash of ["sha256:old", null]) {
+      expect(await refused(await write({ path: MIRA, text, baseHash }))).toMatchObject({
+        status: 409,
+        paths: [MIRA],
+      });
+    }
+  });
+
+  it("refuses paths that aren't a note's", async () => {
+    for (const p of [
+      "skerrow/../../out.md",
+      "../out.md",
+      "skerrow/_atlas/a.md",
+      "skerrow/archive/a.md",
+      "skerrow/_dm/a.md",
+      "nowhere/a.md",
+      "skerrow/npcs/a.txt",
+      "skerrow/npcs/a.md:x.md",
+      "skerrow/npcs/nul.md",
+      "C:/skerrow/a.md",
+    ]) {
+      const r = await write({ path: p, text: note("title: Out"), baseHash: null });
+      expect(r.status, p).toBe(403);
+    }
+  });
+
+  it("refuses what the build would refuse", async () => {
+    const baseHash = hashOf(read(MIRA));
+    const cases: [string, string][] = [
+      [note("title: ["), "InvalidNote"],
+      [note("title: Mira", "%% open"), "InvalidNote"],
+      [note("title: Mira\natlas: { visibility: all }"), "InvalidNote"],
+      [note("title: M\natlas: { visibility: player }", "[x](notes/a.md)"), "InvalidNote"],
+      [note("title: M\natlas: { visibility: player, images: [images/no.png] }"), "NoPicture"],
+      [note("title: M\natlas: { visibility: player, images: [../x.png] }"), "NoPicture"],
+      [note("title: Mira\natlas: { id: hookhaven }"), "DuplicateId"],
+      [note("title: Mira\natlas: { source: vault }"), "Synced"],
+    ];
+    const ids = (await (await get(P.notes)).json()).notes.map((n: { id: string }) => n.id);
+    cases[6][0] = note(`title: Mira\natlas: { id: ${ids.find((i: string) => i !== "mira")} }`);
+    for (const [text, error] of cases) {
+      const r = await refused(await write({ path: MIRA, text, baseHash }));
+      expect(r, text).toMatchObject({ status: 422, error, paths: [MIRA] });
+    }
+    expect(hashOf(read(MIRA))).toBe(baseHash);
+  });
+
+  it("never writes or deletes a note from the vault", async () => {
+    fs.mkdirSync(path.join(root, ".local-atlas"));
+    const map = path.join(root, ".local-atlas/sync-map.json");
+    fs.writeFileSync(map, JSON.stringify({ "NPCs/Mira.md": { id: "mira", type: "npc" } }));
+    const { notes } = await (await get(P.notes)).json();
+    expect(notes.find((n: { id: string }) => n.id === "mira").synced).toBe(true);
+    const baseHash = hashOf(read(MIRA));
+    for (const text of [null, note("title: Mira\natlas: { id: other }")]) {
+      expect(await refused(await write({ path: MIRA, text, baseHash }))).toMatchObject({
+        status: 422,
+        error: "Synced",
+      });
+    }
+    // A record nobody can read may say anything: save no note until it is right.
+    fs.writeFileSync(map, "{");
+    const r = await write({ path: MIRA, text: note("title: Mira"), baseHash });
+    expect(await refused(r)).toMatchObject({ status: 422, error: "SyncMapUnreadable" });
+    expect(hashOf(read(MIRA))).toBe(baseHash);
+  });
+
+  it("moves a deleted note to the archive, and takes the copy out when it is back", async () => {
+    const text = read(MIRA);
+    fs.mkdirSync(disk("skerrow/archive"));
+    fs.writeFileSync(disk("skerrow/archive/mira.md"), "An older one.");
+    expect((await write({ path: MIRA, text: null, baseHash: hashOf(text) })).status).toBe(200);
+    expect(fs.existsSync(disk(MIRA))).toBe(false);
+    expect(read("skerrow/archive/mira-2.md")).toBe(text);
+    expect((await write({ path: MIRA, text, baseHash: null })).status).toBe(200);
+    expect(read(MIRA)).toBe(text);
+    expect(fs.readdirSync(disk("skerrow/archive"))).toEqual(["mira.md"]);
+  });
+
+  it("lists a world's pictures", async () => {
+    fs.writeFileSync(disk("skerrow/_atlas/images/notes.txt"), "x");
+    const { images } = await (await get(`${P.images}?world=skerrow`)).json();
+    expect(images.length).toBeGreaterThan(0);
+    expect(images.every((i: string) => /^images\/.+\.(png|jpe?g|webp)$/.test(i))).toBe(true);
+    expect((await get(`${P.images}?world=..`)).status).toBe(403);
   });
 });
 
@@ -220,8 +368,7 @@ describe("map images", () => {
     ).toBe(400);
     expect((await upload("..", "x.png", await picture().png().toBuffer())).status).toBe(403);
     expect(
-      (await get(`${P.image}?path=${encodeURIComponent("skerrow/npcs/the-tide-warden.md")}`))
-        .status,
+      (await get(`${P.image}?path=${encodeURIComponent("skerrow/_dm/the-tide-warden.md")}`)).status,
     ).toBe(403);
     expect(
       (await get(`${P.image}?path=${encodeURIComponent("../_atlas/images/a.png")}`)).status,

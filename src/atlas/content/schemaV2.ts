@@ -229,6 +229,11 @@ export interface NoteOverride {
   basedOn?: WrittenVisibility;
   /** Map ids the note belongs to. */
   belongsTo?: MapId[];
+  /**
+   * A picture in the world's `_atlas/` folder (`images/x.png`), shown before
+   * the note's own: how a note synced from the vault gets one (R-63).
+   */
+  picture?: string;
 }
 
 /** `<contentRoot>/<world>/_atlas/world.yaml`. */
@@ -380,7 +385,7 @@ const KEYS = {
   pinStyle: ["preset", "color", "icon", "shape", "labelMode", "labelMinZoom", "priority"],
   soundArea: ["id", "regionId", "points", "visibility", "name", "bed"],
   bed: ["src", "srcFallback", "gain"],
-  noteOverride: ["visibility", "basedOn", "belongsTo"],
+  noteOverride: ["visibility", "basedOn", "belongsTo", "picture"],
   calendar: ["name", "epochName", "daysPerWeek", "months"],
   month: ["name", "days"],
   credits: ["badges", "page"],
@@ -906,10 +911,16 @@ function readMap(r: Reader, v: unknown, p: string): MapV2 | undefined {
   );
 }
 
+const NOTE_PICTURE = /^images\/[^/\\:]+\.(png|jpe?g|webp)$/i;
+
 function readNoteOverride(r: Reader, v: unknown, p: string): NoteOverride | undefined {
   const o = r.obj(v, p, KEYS.noteOverride);
   if (!o) return undefined;
   const before = r.errors.length;
+  const picture = r.text(o, "picture", p, false);
+  if (picture !== undefined && !NOTE_PICTURE.test(picture)) {
+    r.fail(join(p, "picture"), "must be a PNG, JPEG or WebP file in images/");
+  }
   return r.okSince(
     before,
     compact<NoteOverride>({
@@ -917,6 +928,7 @@ function readNoteOverride(r: Reader, v: unknown, p: string): NoteOverride | unde
       // A string kept as written, like any visibility; missing is allowed (rule 6 makes it `dm`).
       basedOn: r.text(o, "basedOn", p, false),
       belongsTo: r.list(o, "belongsTo", p, false, (x, xp) => r.idValue(x, xp)),
+      picture,
     }),
   );
 }

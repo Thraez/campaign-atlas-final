@@ -30,6 +30,10 @@ export const DEV_API_PATHS = {
 export const DEV_EDITOR_V2_PATHS = {
   source: "/__atlas/v2/source",
   notes: "/__atlas/v2/notes",
+  /** GET one note's whole text. Notes are written through `write`. */
+  note: "/__atlas/v2/note",
+  /** GET the names of a world's pictures. */
+  images: "/__atlas/v2/images",
   /** GET one map image, POST a new one. */
   image: "/__atlas/v2/image",
   imageTrash: "/__atlas/v2/image-trash",

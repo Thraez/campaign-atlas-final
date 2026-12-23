@@ -61,6 +61,37 @@ describe("note pictures per campaign (R-61)", () => {
     expect(Object.keys(quessaly.assetCredits)).toEqual([src]);
   });
 
+  it("a picture chosen in world.yaml comes first, and only where the note ships (R-63)", async () => {
+    const root = world();
+    const yaml = at(root, "_atlas/world.yaml");
+    const text = fs.readFileSync(yaml, "utf8");
+    const entry = "  the-lantern-arch:\n    visibility: { main: player, sandbox: player }";
+    await sharp({ create: { width: 5, height: 4, channels: 3, background: "#a1b2c3" } })
+      .png()
+      .toFile(at(root, "_atlas/images/chosen.png"));
+    fs.writeFileSync(
+      yaml,
+      text.replace(
+        entry,
+        "  the-lantern-arch:\n    picture: images/chosen.png\n    visibility: { main: player, sandbox: dm }",
+      ),
+    );
+    expect(await build(root, "main")).toMatchObject({ ok: true });
+    const atlas = JSON.parse(fs.readFileSync(path.join(store(root, "main"), "atlas.json"), "utf8"));
+    const arch = atlas.entities.find((e: { id: string }) => e.id === "the-lantern-arch");
+    expect(arch.images).toHaveLength(2);
+    const first = path.join(root, ".atlas-campaigns", "main", arch.images[0]);
+    expect(await sharp(first).metadata()).toMatchObject({ width: 5, height: 4 });
+    vi.restoreAllMocks();
+    // Its name may not be mentioned there either.
+    fs.writeFileSync(
+      at(root, "places/saltmeadow.md"),
+      "---\ntitle: Saltmeadow\natlas:\n  type: region\n  visibility: player\n---\nSheep.\n",
+    );
+    expect(await build(root, "sandbox")).toMatchObject({ ok: true });
+    expect(images(root, "sandbox")).toEqual([]);
+  });
+
   it("a note hidden from the campaign brings no picture and no credit", async () => {
     const root = world();
     const yaml = at(root, "_atlas/world.yaml");

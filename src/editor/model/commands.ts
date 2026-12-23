@@ -94,7 +94,11 @@ export function subtree(set: SourceSet, id: string): Set<string> {
 
 // ── Building blocks ────────────────────────────────────────────────────────
 
-function withWorld(set: SourceSet, id: string, change: (w: WorldFileV2) => WorldFileV2): SourceSet {
+export function withWorld(
+  set: SourceSet,
+  id: string,
+  change: (w: WorldFileV2) => WorldFileV2,
+): SourceSet {
   const world = set.worlds.get(id);
   if (!world) throw new CommandError("That world is gone.");
   return { ...set, worlds: new Map(set.worlds).set(id, change(world)) };
@@ -185,7 +189,7 @@ export const newMapId = (set: SourceSet, name: string) =>
   freeId(name, (id) => findMap(set, id) !== undefined, "map");
 
 /** Names Windows keeps for devices: no file or folder can have them. */
-const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;
+export const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;
 
 /** A world id no world and no content folder uses. */
 export const newWorldId = (set: SourceSet, folders: readonly string[], name: string) =>
