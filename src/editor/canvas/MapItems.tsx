@@ -7,8 +7,10 @@ import { Fragment } from "react";
 import { Marker, Polygon, Polyline, Tooltip } from "react-leaflet";
 import type L from "leaflet";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
+import { visibilityFor } from "@/atlas/content/resolveCampaign";
 import type { Point } from "@/atlas/content/schema";
 import type { MapV2, RegionV2 } from "@/atlas/content/schemaV2";
+import { isPlayerVisible } from "@/atlas/content/visibility";
 import { pinIcon } from "@/atlas/map/pinIcon";
 import { resolvePinStyle, type PinOverride } from "@/atlas/pins/presets";
 import type { EditorNote } from "../api";
@@ -25,13 +27,14 @@ export type Selection =
 
 export const ROUTE_COLOR = "#e8b04a";
 
-/** Whether every campaign it names may see it; hidden from some counts as hidden here. */
-const shownToAll = ({ visibility: v }: RegionV2) =>
-  (typeof v === "object" ? Object.values(v) : [v]).every((x) => x === "player" || x === "rumor");
+/** An area hidden from only some campaigns counts as hiding while none is chosen. */
+const shownToAll = (r: RegionV2, campaigns: readonly string[]) =>
+  campaigns.every((c) => isPlayerVisible(visibilityFor(r.visibility, c)));
 
 export function MapItems({
   map,
   notes,
+  campaigns,
   verdicts,
   selection,
   still,
@@ -42,6 +45,8 @@ export function MapItems({
 }: {
   map: MapV2;
   notes: ReadonlyMap<string, EditorNote>;
+  campaigns: readonly string[];
+  /** What the chosen campaign gets, or null when none is chosen. */
   verdicts: Verdicts | null;
   selection: Selection | null;
   /** A tool is on: items are shown but take no clicks. */
@@ -63,7 +68,7 @@ export function MapItems({
             key={`${r.id}-${still}-${picked}`}
             height={map.height}
             region={r}
-            hides={verdicts ? !!verdicts.region(map.id, r.id) : !shownToAll(r)}
+            hides={verdicts ? verdicts.hides(map.id, r.id) : !shownToAll(r, campaigns)}
             picked={picked}
             still={still}
             onSelect={() => onSelect({ kind: "region", mapId: map.id, regionId: r.id })}

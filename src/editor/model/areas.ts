@@ -10,6 +10,7 @@ import {
   pathReachesPolygon,
   pointInOrOnPolygon,
   polygonContainsStrictly,
+  polygonHasArea,
   polygonsTouch,
 } from "@/atlas/geometry/polygon";
 import { fogShapeProblem } from "@/atlas/fog/fogShape";
@@ -26,7 +27,8 @@ export interface AreaContents {
 /** Why a drawn area can't be used, or null. */
 export const areaProblem = (points: readonly Point[]): string | null => {
   const problem = fogShapeProblem(points);
-  return problem && `The area ${problem}.`;
+  if (problem) return `The area ${problem}.`;
+  return polygonHasArea(points) ? null : "The area has no size: its outline folds back on itself.";
 };
 
 export function areaContents(
