@@ -14,6 +14,7 @@ import {
   stampSites,
   writeScansStamp,
 } from "./scansStamp";
+import { CAN_LINK_FILES, linkDir } from "../../src/test/helpers/links";
 
 const temps: string[] = [];
 afterAll(() => {
@@ -74,7 +75,7 @@ describe("scans-passed stamp (R-42)", () => {
     expect(stampProblem("a", dir)).toMatch(/not a file/);
   });
 
-  it("refuses a stamp that is a link, even to a valid stamp", () => {
+  it.runIf(CAN_LINK_FILES)("refuses a stamp that is a link, even to a valid stamp", () => {
     const dir = stamped();
     const real = path.join(path.dirname(dir), "real.json");
     fs.renameSync(stampPathFor(dir), real);
@@ -122,11 +123,11 @@ describe("scans-passed stamp (R-42)", () => {
 
   it("refuses a site holding a link, and writes no stamp for one", () => {
     const dir = stamped();
-    fs.symlinkSync("/etc/hosts", path.join(dir, "atlas", "hosts"));
+    linkDir(os.tmpdir(), path.join(dir, "atlas", "elsewhere"));
     expect(stampProblem("a", dir)).toMatch(/can't be hashed/);
 
     const fresh = site();
-    fs.symlinkSync("/etc/hosts", path.join(fresh, "hosts"));
+    linkDir(os.tmpdir(), path.join(fresh, "elsewhere"));
     expect(() => writeScansStamp({ campaign: "a", siteDir: fresh, scans: SCANS })).toThrow();
     expect(fs.existsSync(stampPathFor(fresh))).toBe(false);
   });
@@ -194,23 +195,27 @@ describe("stampSites: what the publish's stamp step writes (R-42)", () => {
     expect(fs.existsSync(stampPathFor(b))).toBe(false);
   });
 
-  it("removes the stamps it wrote when a later write fails", () => {
-    const { a, entries, before, scansNow } = two();
-    // b's site in a dir no stamp can be written to: a's stamp is written first.
-    const locked = path.join(path.dirname(path.dirname(a)), "locked");
-    const b = path.join(locked, "b");
-    fs.cpSync(entries[1].siteDir, b, { recursive: true });
-    entries[1] = { ...entries[1], siteDir: b };
-    before.set(b, digestSite(b));
-    fs.chmodSync(locked, 0o555);
-    try {
-      expect(() => stampSites({ entries, before, scansNow })).toThrow();
-      expect(fs.existsSync(stampPathFor(a))).toBe(false);
-      expect(fs.existsSync(stampPathFor(b))).toBe(false);
-    } finally {
-      fs.chmodSync(locked, 0o755);
-    }
-  });
+  // Windows ignores a folder's read-only bit, so the write would succeed there.
+  it.skipIf(process.platform === "win32")(
+    "removes the stamps it wrote when a later write fails",
+    () => {
+      const { a, entries, before, scansNow } = two();
+      // b's site in a dir no stamp can be written to: a's stamp is written first.
+      const locked = path.join(path.dirname(path.dirname(a)), "locked");
+      const b = path.join(locked, "b");
+      fs.cpSync(entries[1].siteDir, b, { recursive: true });
+      entries[1] = { ...entries[1], siteDir: b };
+      before.set(b, digestSite(b));
+      fs.chmodSync(locked, 0o555);
+      try {
+        expect(() => stampSites({ entries, before, scansNow })).toThrow();
+        expect(fs.existsSync(stampPathFor(a))).toBe(false);
+        expect(fs.existsSync(stampPathFor(b))).toBe(false);
+      } finally {
+        fs.chmodSync(locked, 0o755);
+      }
+    },
+  );
 });
 
 describe("stampGuard: the server's per-request recheck (R-42)", () => {

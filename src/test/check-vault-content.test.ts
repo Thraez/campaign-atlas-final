@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { run } from "../../scripts/check-vault-content";
 import { hashContent } from "@/atlas/save/localFsSave";
+import { linkDir } from "@/test/helpers/links";
 
 const REPO = path.resolve(__dirname, "../..");
 const NOTE = "---\ntitle: Corven\natlas:\n  id: corven\n---\nA smuggler.\n";
@@ -165,7 +166,7 @@ describe("check-vault-content", () => {
     config("public");
     const target = path.join(tmp, "elsewhere");
     fs.mkdirSync(target);
-    fs.symlinkSync(target, path.join(tmp, "content", "w", "linked"));
+    linkDir(target, path.join(tmp, "content", "w", "linked"));
     expect(await run({ root: tmp })).toBe(19);
     expect(vi.mocked(console.error).mock.calls.flat().join("\n")).toMatch(/content\/w\/linked/);
     config("private");

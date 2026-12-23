@@ -15,16 +15,12 @@ lossless WebP (#166), pins on the v2 standard (#172), safety tickets R-41..R-43 
 close clears `entity=` (#177), R-49 Sync follow-ups (#178), R-51 import reload toast (#179). Still
 open:
 
-- The real `content/` migration to v2 (`atlas:migrate-v2`): waits on Isak's cutover choice, A or B
-  (section 4).
-- Built 2026-12-03 but not pushed, reviewed or merged (paused since; the Atlas owner session lands
-  them when Isak restarts work, under the merge rule). Their tickets live on these branches (R-47:
-  that worktree), not on main yet:
-  - R-46 (fog flat shapes), plus the R-45 ticket: local branch `fix-fog-flat-sessionhaswork`.
-  - R-52 (player-local storage keyed per campaign): local branch `fix-localstorage-per-campaign`.
-  - R-50 (whole-editor tests get time to mount under load): local branch `fix-flaky-editor-tests`.
-  - R-47 (pin hygiene): uncommitted edits in worktree `.claude/worktrees/pin-hygiene`.
-- R-45 (`sessionHasWork`'s world-settings override): Isak's call; the proposal is in its ticket.
+- Phase 4, the editor core (ADR-0005 and ADR-0006 accepted 2026-12-23): tickets R-60 on, in
+  `docs/tracker/rebuild-2026-11/`.
+- R-46, R-47, R-50 and R-52 were remade on 2026-12-23 (branch `fix-r46-r52-remade`); the checkout
+  that held the first versions is gone. The old R-45 ticket went with it: `sessionHasWork` counts a
+  world-settings override for any world id. It stays as it is, since the old editor retires.
+- The real `content/` migration to v2 runs at the phase-6 cutover (option B, Isak 2026-12-23).
 - Branch cleanup (about 150 local branches from merged PRs): yes from Isak; waits on a permission
   (deleting needs his yes; each tip gets an `archive/` tag first, AGENTS.md "Git and deploy").
 
@@ -59,27 +55,17 @@ superseded by the rebuild.
 - Sync follow-ups from R-14: R-49 is done (#178) except item 3, the notes-before-sync-map ordering
   (`SyncMapNotSavedError` without a DM build; finding and a proposal in R-49): a design call for
   Isak; sync-map lock edge cases.
-- Fog editor: refuse fog shapes that go flat after integer rounding (R-46, built, not landed; see
-  section 1).
-- `sessionHasWork` counts a world-settings override for any world id (R-45, Isak's call).
 - `useMdImportFlow.ts` has two identical reload try/catches (`src/atlas/import/`); they could share
   a helper (optional follow-up from the #179 review).
-- Pin anchors differ by about 8 px between editor and player.
-- Campaigns on one origin share localStorage, the character key included (from R-35; R-52, built,
-  not landed; see section 1).
-- Derive `PIN_PRESET_IDS` from `PIN_PRESETS`, or add a test that they match.
-- Tighten the `PIN_COLOR` regex.
-- The migration's refusal message should give a hint.
 - Escape doesn't close the side note: not reproduced in R-48 (the aside and the sheet both close
   on Escape in tests); needs where it was seen (page, width, what had focus).
-- An unpaired `%%`, `{{secret:}}` or `:::dm` in a pin label passes the strict build (only caught at
-  publish).
-- Editor UI tests flake under load (`world-yaml-conflict-recovers.test.tsx`, discard-all-world-settings);
-  they pass when run alone. R-50, built, not landed; see section 1.
 - R-42 follow-ups: the publish lock, and per-request cost of the stamp check.
 - arch-05 follow-up: the baseline is the local HEAD.
 
 ## 4. Waiting on Isak
+
+Decided 2026-12-23 (Isak): ADR-0005, ADR-0006 and both ADR-0003 addenda accepted; the content
+migration waits for the new editor (option B); the lost fixes are remade here.
 
 Decided 2026-12-03 (Isak):
 
@@ -87,7 +73,7 @@ Decided 2026-12-03 (Isak):
   `polish2-mocks`.)
 - Map reveal the first time a player enters a map: maybe. If built, only over the areas set to have
   no fog of war (provisional reading of his words; check it with him before building).
-- Run the real `content/` migration: yes; waits on the cutover choice below. The details stay as
+- Run the real `content/` migration: yes, at the phase-6 cutover. The details stay as
   decided in R-20: maps without a scale are refused, the ocean lays maps side by side, assets are
   copied in place. Deleting the old `.atlas-campaigns/` afterwards is still his call (also under
   "His own hands").
@@ -100,18 +86,9 @@ Waiting on Isak's choice ("the owner" in older notes means Isak):
 
 - arch-2026-11/03 (editor player-lens), parked: choose (1) lens-only: `projectMapForPlayer` takes a
   `FogOverlay` and `isLit`, and the dead branches are dropped; or (2) the lens uses `resolveCampaign`.
-- The cutover choice: the real `content/` migration is the live cutover, because publish only builds
-  v1 and the old editor and Sync write v1. (A) migrate and switch the live site now, with editing
-  frozen until phases 4-6 bring the new editor; or (B) migrate at the phase-6 cutover, with the new
-  editor. Recommended: B.
-- Accept the ADR-0003 addendum "Pin label and style" (proposed, #172).
 
 Decisions:
 
-- Accept ADR-0005 and ADR-0006 (Proposed, #173; their open questions are in the ADRs); they unblock
-  phase 4.
-- ADR-0003 addendum (per-map zoom min and max in v2 output; rotation pivot at the centre), both
-  provisional.
 - H-01: the deploy depends on `atlas:publish`'s exit code.
 - The world's new name (audit-2026-10/05); still "Astrath Deep Realm".
 - Updates that install themselves, or keep "ask first".
@@ -159,8 +136,6 @@ Look and test on real hardware (local v2 sites: `npm run atlas:publish:next`, th
 
 The plan is `docs/rebuild-2026-11/plan.md` (brought onto main 2026-12-03).
 
-- Phase 4, editor core: router, command store, E0-E5, place pin, E9, draw route with distance and
-  time. Blocked on ADR-0005/0006.
 - Phase 5, story on v2: region card and story panel, monument strip, people and Inside lists, route
   labels, deep links, Browse, Timeline, Credits, Landing (they still read `worlds[0]`).
 - Phase 6: E6-E8, E10 Sync, E11-E13, the parity list, cutover.

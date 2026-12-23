@@ -1,4 +1,9 @@
 import "@testing-library/jest-dom";
+import { configure } from "@testing-library/dom";
+
+// Mounting the whole editor can take several seconds when every worker is busy.
+// A wait ends as soon as its condition holds, so this only slows real failures.
+configure({ asyncUtilTimeout: 15_000 });
 
 // Radix UI Slider (and other components) use ResizeObserver — jsdom doesn't include it.
 global.ResizeObserver = class ResizeObserver {

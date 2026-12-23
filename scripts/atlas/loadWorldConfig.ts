@@ -26,6 +26,7 @@ import type {
   WaterConfig,
   WorldCalendar,
 } from "../../src/atlas/content/schema";
+import { fogShapeProblem } from "../../src/atlas/fog/fogShape";
 import { isValidVisibility, worldItemVisibility } from "./visibility";
 
 /** Pure helper: coerce a raw `credits` block to a CreditsConfig, defaulting both flags to true. */
@@ -186,7 +187,6 @@ function fogShapes(raw: unknown, where: string, key: "conceals" | "reveals"): Po
     const bad = (why: string) =>
       new WorldConfigError(`${where}: fog shape #${i} in "${key}" ${why}.`);
     if (!Array.isArray(poly)) throw bad("is not a list of [x, y] points");
-    if (poly.length < 3) throw bad("needs at least 3 points");
     const points = poly.map((pt: unknown) => {
       if (
         !Array.isArray(pt) ||
@@ -197,24 +197,10 @@ function fogShapes(raw: unknown, where: string, key: "conceals" | "reveals"): Po
       }
       return [pt[0], pt[1]] as Point;
     });
-    // A shape with no area hides nothing, so the DM's fog would silently not
-    // apply: stop instead.
-    if (new Set(points.map(([x, y]) => `${x},${y}`)).size < 3) {
-      throw bad("needs at least 3 distinct points");
-    }
-    if (allOnOneLine(points)) throw bad("has no area (its points are all on one line)");
+    const problem = fogShapeProblem(points);
+    if (problem) throw bad(problem);
     return points;
   });
-}
-
-/** True when every point lies on the line through the first two distinct
- *  points. (Not a shoelace test: a self-crossing shape can sum to 0 area.) */
-function allOnOneLine(points: Point[]): boolean {
-  const [ax, ay] = points[0];
-  const b = points.find(([x, y]) => x !== ax || y !== ay);
-  if (!b) return true;
-  const [bx, by] = b;
-  return points.every(([x, y]) => (bx - ax) * (y - ay) - (by - ay) * (x - ax) === 0);
 }
 
 /**

@@ -4,6 +4,7 @@
  * and the set of unlocked password-secret ids.
  * Mirrors notes/playerNotes.ts storage rules.
  */
+import { playerKey } from "@/lib/playerScope";
 import { getStorage } from "@/lib/safeStorage";
 
 const STORAGE_KEY = "atlas-unlocked-secrets-v1";
@@ -17,7 +18,7 @@ function load(): SecretState {
   const s = getStorage();
   if (!s) return { characterKey: null, unlocked: [] };
   try {
-    const raw = s.getItem(STORAGE_KEY);
+    const raw = s.getItem(playerKey(STORAGE_KEY));
     if (!raw) return { characterKey: null, unlocked: [] };
     const p = JSON.parse(raw);
     return {
@@ -35,7 +36,7 @@ function save(state: SecretState): void {
   const s = getStorage();
   if (!s) return;
   try {
-    s.setItem(STORAGE_KEY, JSON.stringify(state));
+    s.setItem(playerKey(STORAGE_KEY), JSON.stringify(state));
   } catch {
     // quota — ignore
   }
@@ -70,7 +71,7 @@ export function forgetAll(): void {
 export function _resetForTests(): void {
   const s = getStorage();
   try {
-    s?.removeItem(STORAGE_KEY);
+    s?.removeItem(playerKey(STORAGE_KEY));
   } catch {
     // ignore
   }

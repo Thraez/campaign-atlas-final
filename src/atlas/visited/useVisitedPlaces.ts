@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { subscribePlayerScope } from "@/lib/playerScope";
 import { loadVisited, markVisited } from "./visitedPlaces";
 
 export interface VisitedApi {
@@ -6,9 +7,14 @@ export interface VisitedApi {
   mark: (entityId: string) => void;
 }
 
-/** Reactive wrapper over the visited-places store. Reads once on mount. */
+/** Reactive wrapper over the visited-places store. Reads on mount, and again when
+ *  the loaded atlas names its campaign (each campaign has its own set). */
 export function useVisitedPlaces(): VisitedApi {
   const [visited, setVisited] = useState<Set<string>>(() => loadVisited());
+  useEffect(() => {
+    setVisited(loadVisited());
+    return subscribePlayerScope(() => setVisited(loadVisited()));
+  }, []);
   const mark = useCallback((entityId: string) => {
     if (!entityId) return;
     markVisited(entityId);

@@ -1,5 +1,6 @@
 import type { AtlasProject } from "./schema";
 import { parseAtlasProject, parseSearchIndex } from "./atlasGuard";
+import { setPlayerScope } from "@/lib/playerScope";
 import { toSearchText } from "@/atlas/search/search";
 
 let cache: AtlasProject | null = null;
@@ -14,6 +15,8 @@ export async function loadAtlasContent(force = false): Promise<AtlasProject> {
   // Validate at the boundary: a stale/corrupt artifact fails here with an
   // actionable message instead of crashing deep in a consumer.
   cache = parseAtlasProject(await res.json(), "atlas.json");
+  // Before any reader renders: notes, visited places and keys are per campaign.
+  setPlayerScope(cache.campaign?.id ?? null);
   return cache;
 }
 

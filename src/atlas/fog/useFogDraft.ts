@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FogOverlay, MapDocument, Point, Region, Route } from "@/atlas/content/schema";
+import { fogShapeProblem, roundFogShape } from "./fogShape";
 import type { UndoStackAPI } from "@/atlas/useUndoStack";
 
 export interface FogIssue {
@@ -48,9 +49,10 @@ export interface FogDraftAPI {
   removeConceal: (index: number) => void;
   clearConceals: () => void;
   // Convenience reveals from existing geometry
-  revealRegion: (r: Region) => void;
-  revealAroundRoute: (r: Route, points: Point[], padding: number) => void;
-  revealAroundPin: (center: Point, radius: number) => void;
+  /** Each reveal helper returns false, and adds nothing, when the shape has no area. */
+  revealRegion: (r: Region) => boolean;
+  revealAroundRoute: (r: Route, points: Point[], padding: number) => boolean;
+  revealAroundPin: (center: Point, radius: number) => boolean;
   reset: () => void;
   /** Phase 1B B0 — full-state snapshot for the save-boundary undo entry.
    *  null = "no local override" (fog state is purely canon). */
@@ -164,29 +166,31 @@ export function useFogDraft(map: MapDocument | undefined, undoStack?: UndoStackA
     setDraftPoints([]);
   }, []);
 
+  // Shapes land as they will be saved (whole pixels), and one that is flat
+  // after rounding is refused: the build stops on it.
   const addReveal = useCallback(
-    (poly: Point[]) => {
+    (raw: Point[]): boolean => {
+      const poly = roundFogShape(raw);
+      if (fogShapeProblem(poly)) return false;
       mutateDraft({ reveals: [...fog.reveals, poly] });
+      return true;
     },
     [mutateDraft, fog.reveals],
   );
 
   const addConceal = useCallback(
-    (poly: Point[]) => {
+    (raw: Point[]): boolean => {
+      const poly = roundFogShape(raw);
+      if (fogShapeProblem(poly)) return false;
       mutateDraft({ conceals: [...(fog.conceals ?? []), poly] });
+      return true;
     },
     [mutateDraft, fog.conceals],
   );
 
   const finishDraftPolygon = useCallback((): boolean => {
-    if (draftPoints.length < 3) {
-      return false;
-    }
-    if (tool === "fog-polygon") {
-      addConceal(draftPoints);
-    } else {
-      addReveal(draftPoints);
-    }
+    const added = tool === "fog-polygon" ? addConceal(draftPoints) : addReveal(draftPoints);
+    if (!added) return false; // the points stay, so the DM can add another
     setDraftPoints([]);
     setTool(null);
     return true;
@@ -196,11 +200,8 @@ export function useFogDraft(map: MapDocument | undefined, undoStack?: UndoStackA
     (radius: number): boolean => {
       if (draftPoints.length < 1 || radius <= 0) return false;
       const [cx, cy] = draftPoints[0];
-      if (tool === "fog-circle") {
-        addConceal(circlePolygon(cx, cy, radius));
-      } else {
-        addReveal(circlePolygon(cx, cy, radius));
-      }
+      const circle = circlePolygon(cx, cy, radius);
+      if (!(tool === "fog-circle" ? addConceal(circle) : addReveal(circle))) return false;
       setDraftPoints([]);
       setTool(null);
       return true;
@@ -228,25 +229,17 @@ export function useFogDraft(map: MapDocument | undefined, undoStack?: UndoStackA
 
   const clearConceals = useCallback(() => mutateDraft({ conceals: [] }), [mutateDraft]);
 
-  const revealRegion = useCallback(
-    (r: Region) => {
-      if (r.points.length >= 3) addReveal(r.points);
-    },
-    [addReveal],
-  );
+  const revealRegion = useCallback((r: Region): boolean => addReveal(r.points), [addReveal]);
 
   const revealAroundRoute = useCallback(
-    (_r: Route, points: Point[], padding: number) => {
-      const poly = bboxAroundLine(points, padding);
-      if (poly.length >= 3) addReveal(poly);
-    },
+    (_r: Route, points: Point[], padding: number): boolean =>
+      addReveal(bboxAroundLine(points, padding)),
     [addReveal],
   );
 
   const revealAroundPin = useCallback(
-    (center: Point, radius: number) => {
-      addReveal(circlePolygon(center[0], center[1], radius));
-    },
+    (center: Point, radius: number): boolean =>
+      addReveal(circlePolygon(center[0], center[1], radius)),
     [addReveal],
   );
 
@@ -264,12 +257,23 @@ export function useFogDraft(map: MapDocument | undefined, undoStack?: UndoStackA
         code: "fog-wrong-map",
         message: `Fog mapId "${fog.mapId}" doesn't match active map.`,
       });
-    fog.reveals.forEach((poly, i) => {
-      if (poly.length < 3)
+    (fog.conceals ?? []).forEach((poly, i) => {
+      const problem = fogShapeProblem(roundFogShape(poly));
+      if (problem)
         out.push({
           severity: "blocking",
-          code: "fog-reveal-too-few-points",
-          message: `Reveal #${i + 1} has fewer than 3 points`,
+          code: "fog-conceal-no-area",
+          message: `Fog shape #${i + 1} ${problem}`,
+          index: i,
+        });
+    });
+    fog.reveals.forEach((poly, i) => {
+      const problem = fogShapeProblem(roundFogShape(poly));
+      if (problem)
+        out.push({
+          severity: "blocking",
+          code: poly.length < 3 ? "fog-reveal-too-few-points" : "fog-reveal-no-area",
+          message: `Reveal #${i + 1} ${problem}`,
           index: i,
         });
       if (map) {
@@ -327,11 +331,10 @@ export function fogToYamlObject(f: FogOverlay): Record<string, unknown> {
   const out: Record<string, unknown> = {
     mapId: f.mapId,
     enabled: f.enabled,
-    reveals: f.reveals.map((poly) => poly.map(([x, y]) => [Math.round(x), Math.round(y)])),
+    reveals: f.reveals.map(roundFogShape),
   };
   if (f.color) out.color = f.color;
-  if (f.conceals?.length)
-    out.conceals = f.conceals.map((poly) => poly.map(([x, y]) => [Math.round(x), Math.round(y)]));
+  if (f.conceals?.length) out.conceals = f.conceals.map(roundFogShape);
   if (f.featherPx !== undefined) out.featherPx = Math.round(f.featherPx);
   return out;
 }

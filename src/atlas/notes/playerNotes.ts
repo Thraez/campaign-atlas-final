@@ -12,6 +12,7 @@
  * observability; the expected private-browsing capability probe stays quiet.
  */
 import { logger } from "@/lib/logger";
+import { playerKey } from "@/lib/playerScope";
 import { getStorage } from "@/lib/safeStorage";
 
 const STORAGE_KEY = "atlas-player-notes-v1";
@@ -29,7 +30,7 @@ export function loadAllNotes(): NoteMap {
   const s = getStorage();
   if (!s) return {};
   try {
-    const raw = s.getItem(STORAGE_KEY);
+    const raw = s.getItem(playerKey(STORAGE_KEY));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -65,7 +66,7 @@ export function saveNote(entityId: string, text: string): void {
     } else {
       map[entityId] = { text: trimmed, updatedAt: new Date().toISOString() };
     }
-    s.setItem(STORAGE_KEY, JSON.stringify(map));
+    s.setItem(playerKey(STORAGE_KEY), JSON.stringify(map));
   } catch (e) {
     // Quota or serialization issue — the note isn't persisted but the viewer
     // keeps working. Surface it for observability rather than dropping silently.
@@ -141,7 +142,7 @@ export function importNotesJson(json: string): ImportResult {
     return { imported: 0, errors };
   }
   try {
-    s.setItem(STORAGE_KEY, JSON.stringify(existing));
+    s.setItem(playerKey(STORAGE_KEY), JSON.stringify(existing));
   } catch (e) {
     errors.push(`Save failed: ${(e as Error).message}`);
     return { imported: 0, errors };
@@ -156,7 +157,7 @@ export function _resetNotesForTests(): void {
   const s = getStorage();
   if (!s) return;
   try {
-    s.removeItem(STORAGE_KEY);
+    s.removeItem(playerKey(STORAGE_KEY));
   } catch {
     /* ignore */
   }

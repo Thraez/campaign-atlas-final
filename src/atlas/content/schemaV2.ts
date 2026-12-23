@@ -41,7 +41,9 @@ import type {
   WaterConfig,
   WorldCalendar,
 } from "./schema";
-import type { PinPresetId } from "../pins/presets";
+import { fogShapeProblem } from "../fog/fogShape";
+import { PIN_PRESETS, type PinPresetId } from "../pins/presets";
+import { findDmMarkup, stripDmFromShippingString } from "./dmMarkup";
 
 export type CampaignId = string;
 export type MapId = string;
@@ -306,29 +308,10 @@ const PIN_LABEL_MODES: readonly NonNullable<PinPlacementStyle["labelMode"]>[] = 
   "hover",
 ];
 /** Pin preset ids (src/atlas/pins/presets.ts `PinPresetId`). */
-const PIN_PRESET_IDS = [
-  "settlement",
-  "capital",
-  "village",
-  "region",
-  "ruin",
-  "dungeon",
-  "cave",
-  "npc",
-  "faction",
-  "temple",
-  "shop",
-  "port",
-  "hazard",
-  "mystery",
-  "resonance_site",
-  "player_base",
-  "event",
-  "item",
-  "custom",
-] as const satisfies readonly PinPresetId[];
+const PIN_PRESET_IDS = Object.keys(PIN_PRESETS) as PinPresetId[];
 /** A pin colour: hex, or an rgb()/hsl() call. Free text here would ship to players unscanned. */
-const PIN_COLOR = /^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([0-9.,%\s/]+\))$/;
+const PIN_COLOR =
+  /^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|hsl)a?\(\s*\d+(\.\d+)?%?(\s*[,/]\s*|\s+)\d+(\.\d+)?%?(\s*[,/]\s*|\s+)\d+(\.\d+)?%?((\s*[,/]\s*)\d*\.?\d+%?)?\s*\))$/;
 /** A pin icon: a lucide icon name. */
 const PIN_ICON = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const GRID_KINDS: readonly GridKind[] = ["square", "hex"];
@@ -793,6 +776,12 @@ function readPin(r: Reader, v: unknown, p: string): PinV2 | undefined {
   const o = r.obj(v, p, KEYS.pin);
   if (!o) return undefined;
   const before = r.errors.length;
+  const label = r.text(o, "label", p, false);
+  // What is left after the build strips whole DM blocks ships to players, so
+  // an unpaired `%%` or `:::dm`, or a secret marker, is an error here.
+  if (label !== undefined && findDmMarkup(stripDmFromShippingString(label) ?? "")) {
+    r.fail(join(p, "label"), "has an unclosed DM block or a secret marker");
+  }
   return r.okSince(
     before,
     compact<PinV2>({
@@ -800,7 +789,7 @@ function readPin(r: Reader, v: unknown, p: string): PinV2 | undefined {
       x: r.num(o, "x", p, true) as number,
       y: r.num(o, "y", p, true) as number,
       visibility: r.visibility(o, "visibility", p, false),
-      label: r.text(o, "label", p, false),
+      label,
       pin: readPinStyle(r, o, p),
     }),
   );
@@ -1033,7 +1022,11 @@ function readCampaignMap(r: Reader, v: unknown, p: string): CampaignMapV2 | unde
   const o = r.obj(v, p, KEYS.campaignMap);
   if (!o) return undefined;
   const before = r.errors.length;
-  const polygons = (key: string) => r.list(o, key, p, false, (x, xp) => r.polygon(x, xp));
+  const polygons = (key: string) => r.list(o, key, p, false, (x, xp) => {
+      const shape = r.polygon(x, xp);
+      const problem = shape && fogShapeProblem(shape);
+      return problem ? r.fail(xp, problem) : shape;
+    });
   return r.okSince(
     before,
     compact<CampaignMapV2>({

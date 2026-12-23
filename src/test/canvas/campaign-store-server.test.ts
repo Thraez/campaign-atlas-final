@@ -19,6 +19,7 @@ import {
 } from "../../../scripts/vite-plugin-campaign-stores";
 import { DEV_CANVAS_PATHS } from "../../../scripts/atlas/devRoutes";
 import { EDITOR_CODE_FINGERPRINTS } from "../../../scripts/check-no-secrets";
+import { CAN_LINK_FILES } from "@/test/helpers/links";
 
 const ROOT = path.resolve(__dirname, "../../..");
 let tmp: string;
@@ -33,7 +34,7 @@ beforeAll(() => {
   fs.writeFileSync(path.join(main, "notes.txt"), "no");
   fs.writeFileSync(path.join(tmp, "secret.json"), '{"dm":true}');
   fs.mkdirSync(path.join(main, "dir.json"));
-  fs.symlinkSync(path.join(tmp, "secret.json"), path.join(main, "escape.json"));
+  if (CAN_LINK_FILES) fs.symlinkSync(path.join(tmp, "secret.json"), path.join(main, "escape.json"));
   stores = new Map([["main", main]]);
 });
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
