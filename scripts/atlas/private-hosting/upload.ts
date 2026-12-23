@@ -11,11 +11,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { scanDir } from "../../check-no-secrets.js";
 import { siteDigest } from "../scansStamp.js";
+import { HOST_FILE_LIMIT_BYTES } from "../../../src/atlas/assets/assetSize.js";
 import { DeployRefusal, type DeployableSite } from "./sites.js";
 
 /** Pages limits (developers.cloudflare.com/pages/platform/limits, read 2026-12-23). */
 export const MAX_FILES = 20_000;
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_FILE_BYTES = HOST_FILE_LIMIT_BYTES;
 
 /** Names Pages reads as instructions: a scanned site holds none, so one is a mistake or worse. */
 const PAGES_CONTROL = [

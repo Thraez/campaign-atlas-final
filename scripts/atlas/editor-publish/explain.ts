@@ -82,7 +82,10 @@ export function explainScan(c: Content, r: ScanReport): Finding[] {
   if (r.code === MISSING_ARTIFACT_EXIT) {
     return [{ message: MISSING_ARTIFACT_MSG, detail: r.lines.join("\n").trim(), campaign }];
   }
-  const said = r.lines.filter((l) => l.trim());
+  const said = r.lines.filter(
+    // The size check also lists what is only worth knowing.
+    (l) => l.trim() && (r.scan !== "audit-assets" || /\(error\)|:: FAIL$/.test(l)),
+  );
   const found = said.filter((l) => /^\s/.test(l));
   return unique(
     (found.length > 0 ? found : said.length > 0 ? said : [r.label]).map((l) => {
