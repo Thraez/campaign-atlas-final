@@ -4,6 +4,7 @@ import {
   Check,
   ChevronRight,
   Eye,
+  EyeOff,
   Loader2,
   Redo2,
   Search,
@@ -14,8 +15,27 @@ import type { BreadcrumbItem } from "@/atlas/ocean/mapTree";
 import type { SaveState } from "../store";
 import { selectOf } from "../panels/fields";
 
+type HiddenHere = () => { from: string; why: string } | null;
+
+/** A component of its own: it asks after every campaign is worked out (R-68), not before. */
+function HiddenChip({ here }: { here: HiddenHere }) {
+  const hidden = here();
+  if (!hidden) return null;
+  return (
+    <span
+      title={hidden.why}
+      className="ml-2 flex shrink-0 items-center gap-1 rounded-full border border-primary/60 px-2 py-0.5 text-xs text-primary"
+    >
+      <EyeOff className="h-3.5 w-3.5" aria-hidden />
+      Hidden from {hidden.from}
+      <span className="sr-only">. {hidden.why}</span>
+    </span>
+  );
+}
+
 export function TopBar({
   crumbs,
+  hiddenHere,
   campaigns,
   campaign,
   save,
@@ -33,6 +53,8 @@ export function TopBar({
   onPublish,
 }: {
   crumbs: BreadcrumbItem[];
+  /** Whose players don't get the map on screen, and why. */
+  hiddenHere: HiddenHere;
   campaigns: { id: string; name: string }[];
   /** "" shows everything as is. */
   campaign: string;
@@ -51,8 +73,8 @@ export function TopBar({
   onPublish: () => void;
 }) {
   return (
-    <header className="z-chrome flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-card px-3 py-1">
-      <nav aria-label="Where you are" className="flex min-w-40 flex-1 items-center">
+    <header className="z-chrome flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b bg-card px-3 py-1">
+      <nav aria-label="Where you are" className="flex min-w-0 max-w-full flex-auto items-center">
         <ol className="flex min-w-0 items-center">
           {crumbs.map((c, i) => {
             const last = i === crumbs.length - 1;
@@ -78,66 +100,69 @@ export function TopBar({
             );
           })}
         </ol>
+        <HiddenChip here={hiddenHere} />
       </nav>
-      <SaveChip save={save} onRetry={onRetry} onReload={onReload} onKeepMine={onKeepMine} />
-      <div className="flex shrink-0">
-        <Button
-          variant="ghost"
-          size="icon"
-          disabled={!undo}
-          onClick={onUndo}
-          aria-label={undo ? `Undo: ${undo}` : "Undo"}
-          title={undo ? `Undo: ${undo} (Ctrl+Z)` : "Nothing to undo"}
-        >
-          <Undo2 />
+      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <SaveChip save={save} onRetry={onRetry} onReload={onReload} onKeepMine={onKeepMine} />
+        <div className="flex shrink-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!undo}
+            onClick={onUndo}
+            aria-label={undo ? `Undo: ${undo}` : "Undo"}
+            title={undo ? `Undo: ${undo} (Ctrl+Z)` : "Nothing to undo"}
+          >
+            <Undo2 />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!redo}
+            onClick={onRedo}
+            aria-label={redo ? `Redo: ${redo}` : "Redo"}
+            title={redo ? `Redo: ${redo} (Ctrl+Shift+Z)` : "Nothing to redo"}
+          >
+            <Redo2 />
+          </Button>
+        </div>
+        <Button variant="secondary" size="sm" onClick={onFind} title="Find (Ctrl+K)">
+          <Search /> Find
+          <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground xl:inline">
+            Ctrl K
+          </kbd>
+        </Button>
+        <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+          <Eye className={`h-4 w-4 ${campaign ? "text-primary" : ""}`} aria-hidden />
+          <span className="hidden xl:inline" aria-hidden>
+            Show
+          </span>
+          <select
+            aria-label="Show what a campaign can see"
+            className={`${selectOf("w-44 xl:w-52")} text-foreground ${campaign ? "border-primary" : ""}`}
+            value={campaign}
+            onChange={(e) => onCampaign(e.target.value)}
+          >
+            <option value="">Everything (DM)</option>
+            {campaigns.map((c) => (
+              <option key={c.id} value={c.id}>
+                Seen by {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button variant="secondary" size="sm" onClick={onPreview}>
+          Preview as players
         </Button>
         <Button
-          variant="ghost"
-          size="icon"
-          disabled={!redo}
-          onClick={onRedo}
-          aria-label={redo ? `Redo: ${redo}` : "Redo"}
-          title={redo ? `Redo: ${redo} (Ctrl+Shift+Z)` : "Nothing to redo"}
+          variant="outline"
+          size="sm"
+          className="border-primary text-primary hover:bg-primary/15 hover:text-primary"
+          onClick={onPublish}
         >
-          <Redo2 />
+          Publish
         </Button>
       </div>
-      <Button variant="secondary" size="sm" onClick={onFind} title="Find (Ctrl+K)">
-        <Search /> Find
-        <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground xl:inline">
-          Ctrl K
-        </kbd>
-      </Button>
-      <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-        <Eye className={`h-4 w-4 ${campaign ? "text-primary" : ""}`} aria-hidden />
-        <span className="hidden xl:inline" aria-hidden>
-          Show
-        </span>
-        <select
-          aria-label="Show what a campaign can see"
-          className={`${selectOf("w-44 xl:w-52")} text-foreground ${campaign ? "border-primary" : ""}`}
-          value={campaign}
-          onChange={(e) => onCampaign(e.target.value)}
-        >
-          <option value="">Everything (DM)</option>
-          {campaigns.map((c) => (
-            <option key={c.id} value={c.id}>
-              Seen by {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Button variant="secondary" size="sm" onClick={onPreview}>
-        Preview as players
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="border-primary text-primary hover:bg-primary/15 hover:text-primary"
-        onClick={onPublish}
-      >
-        Publish
-      </Button>
     </header>
   );
 }

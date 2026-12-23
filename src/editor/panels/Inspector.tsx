@@ -57,6 +57,8 @@ export interface InspectorActions {
 }
 
 interface Props {
+  /** The map on screen, or null for the ocean. */
+  here: string | null;
   set: SourceSet;
   notes: ReadonlyMap<string, EditorNote>;
   verdictsFor: (campaign: string) => Verdicts;
@@ -177,6 +179,7 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
 }
 
 function MapInspector({
+  here,
   set,
   verdictsFor,
   actions,
@@ -186,6 +189,7 @@ function MapInspector({
   world,
 }: Props & { map: MapV2; world: string }) {
   const { run } = actions;
+  const away = map.id !== here;
   const inside = cmd.subtree(set, map.id);
   const update = (label: string, patch: cmd.MapPatch) => run(label, cmd.updateMap(map.id, patch));
   const children = cmd.allMaps(set).flatMap(({ map: m }) => (m.parent === map.id ? [m] : []));
@@ -193,7 +197,12 @@ function MapInspector({
   const units = [...new Set<string>([...UNITS, map.scale.unitLabel])].filter((u) => u !== "px");
   const at = { kind: "map", mapId: map.id } as const;
   return (
-    <Panel title={map.name}>
+    <Panel title={map.name} onClose={away ? () => actions.select(null) : undefined}>
+      {away && (
+        <Button className="w-full" onClick={() => actions.open(map.id)}>
+          Open this map
+        </Button>
+      )}
       <TextField
         label="Name"
         value={map.name}

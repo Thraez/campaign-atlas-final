@@ -8,22 +8,17 @@ import { TaskBar, TASKS } from "@/editor/shell/TaskBar";
 
 afterEach(() => localStorage.clear());
 
-it("the task bar has every task once, and says why some are off on the ocean", () => {
-  const { rerender } = render(<TaskBar active={null} onOcean onPick={() => {}} />);
+it("the task bar has every task once, and none is ever off", () => {
+  render(<TaskBar active={null} onPick={() => {}} />);
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toHaveLength(TASKS.length);
-  for (const { label } of TASKS) screen.getByRole("button", { name: label });
-  expect(screen.getByRole("button", { name: "Fog" })).toHaveAccessibleDescription(
-    "Open a map first",
-  );
-  rerender(<TaskBar active={null} onOcean={false} onPick={() => {}} />);
-  expect(screen.queryByText("Open a map first")).toBeNull();
-  within(screen.getByRole("group", { name: "On this map" })).getByRole("button", { name: "Fog" });
+  for (const { label } of TASKS) expect(screen.getByRole("button", { name: label })).toBeEnabled();
+  within(screen.getByRole("group", { name: "On a map" })).getByRole("button", { name: "Fog" });
 });
 
 it("a task that closes gives the keyboard back to its button, unless it is in use elsewhere", () => {
   const bar = (active: string | null) => (
     <>
-      <TaskBar active={active} onOcean={false} onPick={() => {}} />
+      <TaskBar active={active} onPick={() => {}} />
       <input aria-label="Elsewhere" />
     </>
   );

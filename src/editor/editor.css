@@ -28,6 +28,26 @@
 .editor-fold[open] > summary > svg {
   transform: rotate(90deg);
 }
+/* Chrome draws its own green one as soon as a progress bar has a size. */
+.editor-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999px;
+  background: hsl(var(--secondary));
+}
+.editor-progress::-webkit-progress-bar {
+  background: hsl(var(--secondary));
+}
+.editor-progress::-webkit-progress-value {
+  background: hsl(var(--primary));
+}
+.editor-progress::-moz-progress-bar {
+  background: hsl(var(--primary));
+}
 .editor-handle {
   border: 2px solid hsl(var(--primary));
   background: hsl(var(--background));

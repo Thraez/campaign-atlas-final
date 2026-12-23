@@ -5,7 +5,7 @@ import type { CampaignFileV2, MapState, MapV2 } from "@/atlas/content/schemaV2";
 import { litShare, shareText } from "../model/fog";
 import { hasScale } from "../model/scale";
 import { FogAtOnce } from "./FogAtOnce";
-import { Choice, Fold, Group, Hint, NumberField, Panel, SelectField } from "./fields";
+import { Choice, Group, Hint, NumberField, Panel, SelectField } from "./fields";
 import { MAP_STATE_OPTIONS } from "./WhoSees";
 
 export interface FogTool {

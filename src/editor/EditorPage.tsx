@@ -17,16 +17,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { toast } from "sonner";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { AtlasCanvas, type CanvasCamera, type CanvasView } from "@/atlas/canvas/AtlasCanvas";
 import { boxOf, placementCorners } from "@/atlas/canvas/canvasGeometry";
@@ -66,12 +56,15 @@ import { NotePanel } from "./panels/NotePanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
 import { SyncPanel } from "./panels/SyncPanel";
+import { WhichMapPanel } from "./panels/WhichMapPanel";
 import { PreviewScreen } from "./publish/PreviewScreen";
 import { PublishScreen } from "./publish/PublishScreen";
 import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
+import { ConfirmDelete } from "./shell/ConfirmDelete";
+import { DETAILS_ID, focusDetailsIfLost } from "./shell/focusBack";
 import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { MapKey } from "./shell/MapKey";
@@ -82,6 +75,8 @@ import { useNoteActions, useNoteView } from "./useNotes";
 
 type Tool =
   | { kind: "addMap" }
+  /** A task for one map, picked on the ocean: it starts once a map is open. */
+  | { kind: "whichMap"; task: Task }
   | { kind: "tree"; toUnplaced?: boolean }
   | { kind: "sync" }
   | { kind: "pasteNotes" }
@@ -100,6 +95,7 @@ type Tool =
 
 /** Tools that stay open while the DM goes to another map. */
 const STAYS: readonly Tool["kind"][] = [
+  "whichMap",
   "tree",
   "placePin",
   "fog",
@@ -200,7 +196,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [asking, setAsking] = useState<Selection | null>(null);
   const [askingCampaign, setAskingCampaign] = useState<string | null>(null);
   const [screen, setScreen] = useState<"preview" | "publish" | null>(null);
-  const [finding, setFinding] = useState(false);
+  /** Open while set: `from` had the focus before. */
+  const [finding, setFinding] = useState<{ from: Element | null } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
 
   // Undo or Delete can take the chosen campaign away.
@@ -320,23 +317,29 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     [store],
   );
   /** After a delete, which asks nothing first: say it, with the way back. */
-  const sayDeleted = (what: string) => {
-    const now = store.getState();
-    if (now.status !== "ready") return;
-    toast(what, {
-      id: STEP_TOAST.id,
-      duration: 8000,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          // Only while it is still the last thing done.
-          const s = store.getState();
-          if (s.status === "ready" && s.set === now.set) step("undo");
-          else toast("You have done more since. Press Undo at the top until it is back.");
+  const sayDeleted = useCallback(
+    (what: string) => {
+      // The button that did it is often gone with the thing.
+      focusDetailsIfLost();
+      const now = store.getState();
+      if (now.status !== "ready") return;
+      toast(what, {
+        id: STEP_TOAST.id,
+        duration: 8000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            // Only while it is still the last thing done.
+            const s = store.getState();
+            const last = s.status === "ready" && s.set === now.set && s.undo === now.undo;
+            if (last) step("undo");
+            else toast("You have done more since. Press Undo at the top until it is back.");
+          },
         },
-      },
-    });
-  };
+      });
+    },
+    [store, step],
+  );
   const noteView = useNoteView(state, set, verdictsFor);
   const showNote = useMemo(
     () => ({
@@ -349,8 +352,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         else if (area) setPicked({ kind: "region", mapId, regionId: area.id });
       },
       close: () => setTool(null),
+      deleted: (n: EditorNote) =>
+        sayDeleted(`${n.title} is deleted. Its text is in the archive folder.`),
     }),
-    [open],
+    [open, sayDeleted],
   );
   const noteActions = useNoteActions(store, showNote);
 
@@ -369,6 +374,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     },
     [store],
   );
+
+  const finishAlign = (mapId: string) => {
+    setTool(null);
+    setPicked({ kind: "map", mapId });
+  };
 
   const setRect = (r: Rect): boolean => {
     if (!aligned) return false;
@@ -547,10 +557,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     else if (tool?.kind === "fog" && tool.points.length > 2) paint([tool.points]);
   };
 
+  /** The task that is open, if it has a button on the task bar. */
+  const task = tool?.kind === "whichMap" ? tool.task : tool?.kind;
+
   const pickTask = (t: Task) => {
-    if (tool?.kind === t) return setTool(null);
+    if (task === t) return setTool(null);
     setPicked(null);
-    if (t === "placePin") setTool({ kind: "placePin", note: null });
+    startTask(t);
+  };
+  const startTask = (t: Task) => {
+    if (!here && NEEDS_MAP.includes(t)) setTool({ kind: "whichMap", task: t });
+    else if (t === "placePin") setTool({ kind: "placePin", note: null });
     else if (t === "drawRoute") {
       if (!here) return;
       setTool({
@@ -577,6 +594,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     } else setTool({ kind: t });
   };
 
+  // However the DM got to the map: the list, a click, zooming in, Find.
+  const waiting = here && tool?.kind === "whichMap" ? tool.task : null;
+  useEffect(() => {
+    if (waiting) startTask(waiting);
+    // Once, on arriving. The rest is this render's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
+
   // Keys. Through a ref, so the listener is added once and sees this render.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
@@ -587,14 +612,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
       );
+      // Text has an undo of its own. A list or a colour has none.
+      const writing =
+        typing && !el?.closest("select, input[type=color], input[type=file], input[type=radio]");
       if (asking || askingCampaign || finding || screen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         // Leaving a field saves what is typed in it.
         el?.blur();
-        return setFinding(true);
+        return setFinding({ from: el });
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !writing) {
         e.preventDefault();
         // The points being drawn aren't in the store yet.
         if (tool && "points" in tool && tool.points.length > 0) {
@@ -602,7 +630,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         } else step(e.shiftKey ? "redo" : "undo");
       } else if (e.key === "Escape") {
         if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
-        else if (tool) setTool(align && align.mode !== "drag" ? { ...align, mode: "drag" } : null);
+        else if (align && align.mode === "drag") finishAlign(align.mapId);
+        else if (tool) setTool(align ? { ...align, mode: "drag" } : null);
         else setPicked(null);
       } else if (
         e.key === "Enter" &&
@@ -651,11 +680,33 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     tool?.kind === "drawRoute" ||
     (tool?.kind === "placePin" && !!tool.note && !!here);
   const asked = asking && cmd.findMap(set, asking.mapId)?.map;
+  const askedCampaign = campaigns.find((c) => c.id === askingCampaign);
   const askedCount = asked ? cmd.subtree(set, asked.id).size - 1 : 0;
 
   /** The campaigns whose players get something. */
   const namesOf = (why: (v: Verdicts) => string | null) =>
     campaigns.filter((c) => why(verdictsFor(c.id)) === null).map((c) => c.name);
+
+  /** Whose players don't get the map on screen. The top bar asks, as below. */
+  const hiddenHere = () => {
+    if (!viewId || !warm) return null;
+    const of = campaigns.filter((c) => !campaign || c.id === campaign);
+    const without = of.flatMap((c) => {
+      const why = judgedSet.campaigns.has(c.id) ? judged(c.id).map(viewId) : null;
+      return why ? [{ name: c.name, why }] : [];
+    });
+    if (without.length === 0) return null;
+    const all = !campaign && without.length === campaigns.length;
+    return {
+      from: all
+        ? "players"
+        : without.length > 2
+          ? `${without.length} of ${campaigns.length} campaigns`
+          : without.map((w) => w.name).join(" and "),
+      why:
+        without.length === 1 ? without[0].why : without.map((w) => `${w.name}: ${w.why}`).join(" "),
+    };
+  };
 
   /** Asked by the map, not here: it takes a while in a big atlas. */
   const unseen =
@@ -687,12 +738,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   /** What Find offers. One entry each; a task of the task bar is there by itself. */
   const finderEntries = (): FinderEntry[] => [
-    ...TASKS.filter((t) => here || !NEEDS_MAP.includes(t.id)).map((t) => ({
+    ...TASKS.map((t) => ({
       id: `task ${t.id}`,
       label: t.label,
       kind: "Task",
       run: () => {
-        if (tool?.kind !== t.id) pickTask(t.id);
+        if (task !== t.id) pickTask(t.id);
       },
     })),
     { id: "ocean", label: "Ocean", kind: "Map", run: () => open(null) },
@@ -745,7 +796,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           onEnterZoom={(enterZoom) =>
             run("Set where it opens", cmd.updateMap(align.mapId, { enterZoom }))
           }
-          onDone={() => setTool(null)}
+          onDone={() => finishAlign(align.mapId)}
         />
       );
     }
@@ -756,6 +807,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           here={viewId}
           isPublic={state.hosting === "public"}
           onAdd={addMap}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "whichMap") {
+      return (
+        <WhichMapPanel
+          title={TASKS.find((t) => t.id === tool.task)!.label}
+          set={set}
+          onOpen={open}
+          onAddMap={() => setTool({ kind: "addMap" })}
           onClose={() => setTool(null)}
         />
       );
@@ -787,6 +849,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     if (tool?.kind === "placePin") {
       return (
         <PlacePinPanel
+          set={set}
+          onOpen={open}
+          onAddMap={() => setTool({ kind: "addMap" })}
           notes={state.notes}
           mapName={here?.name ?? null}
           placed={placed}
@@ -979,6 +1044,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     }
     return (
       <Inspector
+        // Another thing starts at the top of its panel, not where the last one was scrolled to.
+        key={JSON.stringify(picked ?? viewId)}
+        here={viewId}
         set={set}
         notes={notes}
         verdictsFor={verdictsFor}
@@ -1043,13 +1111,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       {warm && judgedSet.atlas.campaigns.map((c) => <Judge key={c} id={c} verdictsFor={judged} />)}
       <TopBar
         crumbs={breadcrumbOf(tree, viewId)}
+        hiddenHere={hiddenHere}
         campaigns={campaigns}
         campaign={campaign}
         save={state.save}
         undo={state.undo}
         redo={state.redo}
         onOpen={open}
-        onFind={() => setFinding(true)}
+        onFind={() => setFinding({ from: document.activeElement })}
         onCampaign={chooseCampaign}
         onUndo={() => step("undo")}
         onRedo={() => step("redo")}
@@ -1070,9 +1139,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       <div className="flex min-h-0 flex-1">
         <TaskBar
           active={
-            tool?.kind === "note" || tool?.kind === "newNote" ? "notes" : (tool?.kind ?? null)
+            task === "note" || task === "newNote"
+              ? "notes"
+              : (TASKS.find((t) => t.id === task)?.id ?? null)
           }
-          onOcean={!here}
           onPick={pickTask}
         />
         <main ref={stage} className="relative isolate min-w-0 flex-1">
@@ -1230,65 +1300,43 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           />
         </main>
         <aside
+          id={DETAILS_ID}
+          tabIndex={-1}
           aria-label="Details"
           data-wide={tool?.kind === "note"}
-          className={`${tool?.kind === "note" ? "w-[28rem]" : "w-80 xl:w-[21rem]"} shrink-0 border-l bg-card`}
+          className={`${tool?.kind === "note" ? "w-[28rem]" : "w-80 xl:w-[21rem]"} shrink-0 border-l bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
         >
           {panel()}
         </aside>
       </div>
-      {finding && <Finder entries={finderEntries()} onClose={() => setFinding(false)} />}
-      <AlertDialog open={!!asked} onOpenChange={(o) => !o && setAsking(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {asked?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {askedCount > 0
-                ? `The ${askedCount === 1 ? "map" : `${askedCount} maps`} inside it and everything on them go too. `
-                : "Its pins, routes and areas go too. "}
-              Your notes stay. You can undo this.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (asking) doRemove(asking);
-                setAsking(null);
-              }}
-            >
-              Delete map
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog
-        open={askingCampaign !== null}
-        onOpenChange={(o) => !o && setAskingCampaign(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Delete {set.campaigns.get(askingCampaign ?? "")?.name}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Its fog and what you chose to show its players go too. Your maps and notes stay. You
-              can undo this.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (askingCampaign) run("Delete campaign", cmd.deleteCampaign(askingCampaign));
-                setAskingCampaign(null);
-              }}
-            >
-              Delete campaign
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {finding && (
+        <Finder entries={finderEntries()} from={finding.from} onClose={() => setFinding(null)} />
+      )}
+      {asking && asked && (
+        <ConfirmDelete
+          name={asked.name}
+          what={`${
+            askedCount > 0
+              ? `The ${askedCount === 1 ? "map" : `${askedCount} maps`} inside it and everything on them go too.`
+              : "Its pins, routes and areas go too."
+          } Your notes stay.`}
+          submit="Delete map"
+          onDelete={() => doRemove(asking)}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {askedCampaign && (
+        <ConfirmDelete
+          name={askedCampaign.name}
+          what="Its fog and what you chose to show its players go too. Your maps and notes stay."
+          submit="Delete campaign"
+          onDelete={() => {
+            if (run("Delete campaign", cmd.deleteCampaign(askedCampaign.id)))
+              sayDeleted(`${askedCampaign.name} is deleted. Your maps and notes stay.`);
+          }}
+          onClose={() => setAskingCampaign(null)}
+        />
+      )}
     </div>
   );
 }

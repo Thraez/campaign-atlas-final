@@ -31,6 +31,7 @@ export function Area({
   height,
   region,
   hides,
+  partly = false,
   picked,
   still,
   onSelect,
@@ -39,7 +40,10 @@ export function Area({
   /** The map's height in pixels. */
   height: number;
   region: RegionV2;
+  /** Hidden from the players looked at: striped. */
   hides: boolean;
+  /** Hidden from some campaigns, not from all: a dashed edge only. */
+  partly?: boolean;
   picked: boolean;
   still: boolean;
   onSelect: () => void;
@@ -84,7 +88,7 @@ export function Area({
           color,
           weight: picked ? 3 : 1.5,
           opacity: picked ? 1 : (region.strokeOpacity ?? 0.8),
-          dashArray: hides ? "6 5" : undefined,
+          dashArray: hides || partly ? "6 5" : undefined,
           fillColor: hides ? `url(#${HATCH_ID})` : color,
           fillOpacity: hides ? 0.55 : (region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY),
         }}
@@ -97,7 +101,13 @@ export function Area({
         }}
       >
         {!still && !picked && (
-          <Tooltip sticky>{hides ? `${region.name} (hidden)` : region.name}</Tooltip>
+          <Tooltip sticky>
+            {hides
+              ? `${region.name} (hidden)`
+              : partly
+                ? `${region.name} (hidden from some campaigns)`
+                : region.name}
+          </Tooltip>
         )}
       </Polygon>
       {picked &&

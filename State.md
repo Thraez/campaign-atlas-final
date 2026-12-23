@@ -23,9 +23,9 @@ ticket merges on `npm run gate` plus an Opus review; push and merge follow Isak'
 | 3 Shared canvas                           | Ocean/frame/map-tree component; viewer on it; campaign links                                                                             | Ocean > continent > city > back on the local test world. **Safe stop**              | done (R-30..R-36 merged), pending Isak's look                                                                                 |
 | 4 Editor core                             | Router, command store, E0-E5, Place pin, E9, Draw route with distance/time; v2 test world only; ADR-0005, ADR-0006                       | Add a map inside a map, pin it, draw a route, reload                                | built (R-60), pending Isak's look                                                                                             |
 | 5 Story                                   | Region card and story panel, monument strip, people and Inside lists, route labels, deep links, Browse, Timeline, Credits, Landing on v2 | Read a region, a person, a monument; follow three links                             | built (R-61), pending Isak's look                                                                                             |
-| 6 Editor jobs, parity, cutover            | E13, E6, E7, E8, E10 Sync, E11, E12, parity items; cutover last                                                                          | Every job on the parity list in the new editor. **Safe stop**                       | -                                                                                                                             |
-| H Private hosting                         | H-01..H-04, ADR-0007; Cloudflare Pages per campaign, repo Private                                                                        | Each campaign site refuses a stranger; repo Private                                 | trigger below                                                                                                                 |
-| 7 Retire                                  | Delete the old editor, the v1 path, the down-migration, arch-06                                                                          | `grep` finds no `AtlasPlacementEditor`, `worlds[0]`, `placementOverrides`           | -                                                                                                                             |
+| 6 Editor jobs, parity, cutover            | E13, E6, E7, E8, E10 Sync, E11, E12, parity items; cutover last                                                                          | Every job on the parity list in the new editor. **Safe stop**                       | built on `phase6-all`, parity items open                                                                                      |
+| H Private hosting                         | H-01..H-04, ADR-0007; Cloudflare Pages per campaign, repo Private                                                                        | Each campaign site refuses a stranger; repo Private                                 | built, off; the owner's clicks open                                                                                           |
+| 7 Retire                                  | Delete the old editor, the v1 path, the down-migration, arch-06                                                                          | `grep` finds no `AtlasPlacementEditor`, `worlds[0]`, `placementOverrides`           | planned (R-70)                                                                                                                |
 | T Tiles (only if triggered)               | Pyramid step; fog scan replaced in the same PR; ADR-0008                                                                                 | A real map over about 8k px that was slow on a phone, now smooth                    | -                                                                                                                             |
 
 Safe stops: after phase 3 (the viewer shows the ocean and map tree on the local test world; the live
@@ -35,6 +35,20 @@ also a stop. Phase 3 and 4 tickets are written before phase 2 ends.
 Phase H runs before the first real Sync (`tidemarrow/01`), which stays blocked by H-04 (R-01's
 guard refuses a real Sync while `hosting: public`). Earliest after phase 2, blocks no other phase.
 Phase T starts only on a measured problem on a real map.
+
+### Phase 6 now (2026-12-23)
+
+Everything is on the branch `phase6-all`, not merged to `main`: R-62..R-69, the switchover's preparation (R-67),
+private hosting (H-01..H-04, off), the plan for the old editor's removal (R-70) and a player-safety review
+(five leaks found and fixed). Its whole test suite passes; the full gate has not run on it yet. The live site and
+the old editor are unchanged until the switch in R-67.
+
+Being built, each on its own branch cut from `phase6-all`: R-71 map tools and lists (`phase6-ux-map`), R-72 notes,
+secrets and pictures (`phase6-ux-notes`), R-73 Sync, Publish and shortcuts (`phase6-ux-sync`), R-74 look and feel
+(`phase6-ux-look`), R-75 review (`phase6-review`), R-76 v2 safety tests (`phase6-safetytests`).
+
+After them: combine, gate, rehearse the switch again, switch (R-67), retire the old editor (R-70). The PRs merge in
+this order: `fix-r46-r52-remade`, `phase4-editor`, `phase5-story`, `test-audit`, `phase6-all`.
 
 ### PR outcomes (all merged and published)
 

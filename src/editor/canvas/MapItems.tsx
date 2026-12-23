@@ -1,7 +1,8 @@
 /**
  * What is on the map in view: pins, routes and areas, which can be picked and
  * dragged. What the chosen campaign can't see is drawn faded; an area that
- * hides what is inside it is hatched.
+ * hides what is inside it is hatched. While none is chosen, what is hidden from
+ * every campaign is marked, so nothing looks safer than it is.
  */
 import { Fragment } from "react";
 import { Marker, Polygon, Polyline, Tooltip } from "react-leaflet";
@@ -30,7 +31,7 @@ export type Selection =
 export const ROUTE_COLOR = "#e8b04a";
 export const SOUND_COLOR = "#7fd1ae";
 
-/** An area hidden from only some campaigns counts as hiding while none is chosen. */
+/** By the area's own setting alone: its note and its map can still hide it. */
 const shownToAll = (r: RegionV2, campaigns: readonly string[]) =>
   campaigns.every((c) => isPlayerVisible(visibilityFor(r.visibility, c)));
 
@@ -54,7 +55,7 @@ export function MapItems({
   campaigns: readonly string[];
   /** What the chosen campaign gets, or null when none is chosen. */
   verdicts: Verdicts | null;
-  /** While none is chosen: whether a pin or a route is hidden from every campaign. */
+  /** While none is chosen: whether something is hidden from every campaign. */
   unseen: ((why: (v: Verdicts) => string | null) => boolean) | null;
   selection: Selection | null;
   /** A tool is on: items are shown but take no clicks. */
@@ -74,12 +75,16 @@ export function MapItems({
     <>
       {map.regions?.map((r) => {
         const picked = selection?.kind === "region" && selection.regionId === r.id;
+        const some = !shownToAll(r, campaigns);
+        // Not worked out yet: what the area itself says will do.
+        const all = unseen ? unseen((v) => v.region(map.id, r.id)) : some;
         return (
           <Area
             key={`${r.id}-${still}-${picked}`}
             height={map.height}
             region={r}
-            hides={verdicts ? verdicts.hides(map.id, r.id) : !shownToAll(r, campaigns)}
+            hides={verdicts ? verdicts.hides(map.id, r.id) : all}
+            partly={!verdicts && !all && some}
             picked={picked}
             still={still}
             onSelect={() => onSelect({ kind: "region", mapId: map.id, regionId: r.id })}

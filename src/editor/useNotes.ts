@@ -1,7 +1,7 @@
 /** The note panels' actions, on the editor's store (R-63). */
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { editorApi } from "./api";
+import { editorApi, type EditorNote } from "./api";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { forgetNote, newNote, type NotePlace } from "./model/noteCommands";
 import type { Verdicts } from "./model/verdicts";
@@ -30,6 +30,7 @@ export function useNoteActions(
     place: (id: string) => void;
     go: (place: NotePlace) => void;
     close: () => void;
+    deleted: (note: EditorNote) => void;
   },
 ): NoteActions {
   return useMemo(() => {
@@ -54,7 +55,9 @@ export function useNoteActions(
       remove: (note) => {
         void store.openNote(note.path).then((problem) => {
           if (problem) return toast.error(problem);
-          if (run("Delete note", forgetNote(note), new Map([[note.path, null]]))) show.close();
+          if (!run("Delete note", forgetNote(note), new Map([[note.path, null]]))) return;
+          show.close();
+          show.deleted(note);
         });
       },
       pictures: (world) => editorApi.images(world),

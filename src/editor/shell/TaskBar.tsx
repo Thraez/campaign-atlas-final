@@ -43,25 +43,23 @@ export const TASKS = [
   { id: "pasteNotes", label: "Paste notes", icon: ClipboardPaste },
 ] as const;
 
-/** Tasks that work on the map on screen. */
+/** Tasks that work on the map on screen. On the ocean they ask which map first. */
 export const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound"];
 
 /** The bar's parts, in this order. A task that is in neither list is about the whole atlas. */
 const ADDS: readonly Task[] = ["addMap", "placePin", "notes"];
 const PARTS = [
   { title: "Add", has: (t: Task) => ADDS.includes(t) },
-  { title: "On this map", has: (t: Task) => NEEDS_MAP.includes(t) },
+  { title: "On a map", has: (t: Task) => NEEDS_MAP.includes(t) },
   { title: "The atlas", has: (t: Task) => !ADDS.includes(t) && !NEEDS_MAP.includes(t) },
 ];
 
 export function TaskBar({
   active,
-  onOcean,
   onPick,
 }: {
   /** The open tool, a task here or not. */
   active: string | null;
-  onOcean: boolean;
   onPick: (t: Task) => void;
 }) {
   // A panel that closes takes the keyboard's place on the page with it: it goes
@@ -80,35 +78,26 @@ export function TaskBar({
       aria-label="Tasks"
       className="editor-scroll flex w-24 shrink-0 flex-col gap-2 border-r bg-card p-2"
     >
-      {PARTS.map(({ title, has }) => {
-        const off = onOcean && has("fog");
-        return (
-          <div key={title} role="group" aria-label={title} className="space-y-0.5">
-            <p
-              id={off ? "open-a-map" : undefined}
-              className={`px-1 text-center text-[11px] leading-tight ${off ? "text-foreground" : "text-muted-foreground"}`}
+      {PARTS.map(({ title, has }) => (
+        <div key={title} role="group" aria-label={title} className="space-y-0.5">
+          <p className="px-1 text-center text-[11px] leading-tight text-muted-foreground">
+            {title}
+          </p>
+          {TASKS.filter((t) => has(t.id)).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              data-task={id}
+              aria-pressed={active === id}
+              onClick={() => onPick(id)}
+              className={`flex w-full flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === id ? PICKED : "hover:bg-secondary"}`}
             >
-              {off ? "Open a map first" : title}
-            </p>
-            {TASKS.filter((t) => has(t.id)).map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                data-task={id}
-                aria-pressed={active === id}
-                aria-describedby={off ? "open-a-map" : undefined}
-                disabled={off}
-                title={off ? "Open a map first" : undefined}
-                onClick={() => onPick(id)}
-                className={`flex w-full flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 ${active === id ? PICKED : "enabled:hover:bg-secondary"}`}
-              >
-                <Icon className="h-5 w-5" aria-hidden />
-                {label}
-              </button>
-            ))}
-          </div>
-        );
-      })}
+              <Icon className="h-5 w-5" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+      ))}
     </nav>
   );
 }

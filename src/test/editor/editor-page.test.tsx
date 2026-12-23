@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EditorPage from "@/editor/EditorPage";
 import { TEST_NOTES } from "../helpers/editorSet";
@@ -67,7 +67,6 @@ it("a world's settings and its player keys are reached from the ocean", async ()
 });
 
 it("a sound given to an area is added, picked, and undone", async () => {
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sound" }).disabled).toBe(true);
   await find("Quessaly");
   fireEvent.click(screen.getByRole("button", { name: "Sound" }));
   await screen.findByRole("option", { name: "frog-chorus.ogg" });
@@ -101,4 +100,126 @@ it("a pin deleted without a question says so, with a way back", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await screen.findByText("Undone: Delete pin");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Undo" }).disabled).toBe(true);
+});
+
+const task = (name: string) =>
+  within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("button", { name });
+const where = () => screen.getByRole("navigation", { name: "Where you are" });
+const details = () => screen.getByRole("complementary", { name: "Details" });
+
+it.each(["Draw route", "Hide area", "Fog", "Sound"])(
+  "%s starts on the ocean, asks which map, and goes on there",
+  async (name) => {
+    fireEvent.click(task(name));
+    const asks = await panel(name);
+    within(asks).getByText("On which map?");
+    expect(task(name).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(asks).getByRole("button", { name: "Tallowford" }));
+    await waitFor(() => expect(screen.queryByText("On which map?")).toBeNull());
+    await panel(name);
+    expect(where().textContent).toContain("Tallowford");
+  },
+);
+
+it("the question which map goes away with its task, or with Escape", async () => {
+  fireEvent.click(task("Fog"));
+  await screen.findByText("On which map?");
+  fireEvent.click(task("Fog"));
+  expect(screen.queryByText("On which map?")).toBeNull();
+  fireEvent.click(task("Fog"));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByText("On which map?")).toBeNull();
+});
+
+it("Place pin asks which map on the ocean, and keeps the note already picked", async () => {
+  await find("saltmeadow");
+  const asks = await panel("Place saltmeadow");
+  fireEvent.click(within(asks).getByRole("button", { name: "Tallowford" }));
+  await screen.findByText("Click Tallowford where saltmeadow is.");
+});
+
+it("Ctrl+Z on a list just changed undoes that, and leaves text to its field", async () => {
+  await find("Oskmark");
+  const who = () => screen.getByLabelText<HTMLSelectElement>("Lantern Road: who sees it");
+  who().focus();
+  fireEvent.change(who(), { target: { value: "dm" } });
+  expect(who().value).toBe("dm");
+  fireEvent.keyDown(screen.getByLabelText("Name"), { key: "z", ctrlKey: true });
+  expect(who().value).toBe("dm");
+  fireEvent.keyDown(who(), { key: "z", ctrlKey: true });
+  await waitFor(() => expect(who().value).toBe("player"));
+});
+
+it("the top bar says whose players don't get the map on screen", async () => {
+  await find("Quessaly");
+  expect(where().textContent).not.toContain("Hidden");
+  await find("Brindlecross");
+  await waitFor(() => expect(where().textContent).toContain("Hidden from Sandbox"));
+  // Still there with a tool open, and gone when the chosen campaign sees the map.
+  fireEvent.click(task("Fog"));
+  expect(where().textContent).toContain("Hidden from Sandbox");
+  const show = screen.getByLabelText("Show what a campaign can see");
+  fireEvent.change(show, { target: { value: "main" } });
+  expect(where().textContent).not.toContain("Hidden");
+  fireEvent.change(show, { target: { value: "" } });
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.change(await screen.findByLabelText("Lantern Road: who sees it"), {
+    target: { value: "dm" },
+  });
+  await waitFor(() => expect(where().textContent).toContain("Hidden from players"));
+});
+
+it("a map that was placed is picked, and can be opened", async () => {
+  await find("Tallowford");
+  fireEvent.click(screen.getByRole("button", { name: "Move, resize or turn it" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+  const placed = await panel("Tallowford");
+  expect(where().textContent).not.toContain("Tallowford");
+  fireEvent.click(within(placed).getByRole("button", { name: "Open this map" }));
+  await waitFor(() => expect(where().textContent).toContain("Tallowford"));
+  expect(screen.queryByRole("button", { name: "Open this map" })).toBeNull();
+});
+
+it("the keyboard's place comes back after Find, and is never lost to a delete", async () => {
+  const button = screen.getByRole("button", { name: /^Find/ });
+  button.focus();
+  fireEvent.click(button);
+  fireEvent.keyDown(await screen.findByRole("combobox"), { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(button));
+  await find("the-lantern-arch");
+  const gone = screen.getByRole("button", { name: "Delete pin" });
+  gone.focus();
+  fireEvent.click(gone);
+  await waitFor(() => expect(document.activeElement).toBe(details()));
+});
+
+it("deleting a campaign asks, says so, and gives the keyboard a place", async () => {
+  const { Toaster } = await import("@/components/ui/sonner");
+  render(<Toaster />);
+  fireEvent.click(task("Campaigns"));
+  const button = await screen.findByRole("button", { name: "Delete Sandbox" });
+  button.focus();
+  fireEvent.click(button);
+  fireEvent.click(await screen.findByRole("button", { name: "Keep it" }));
+  await waitFor(() => expect(document.activeElement).toBe(button));
+  fireEvent.click(button);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete campaign" }));
+  await screen.findByText("Sandbox is deleted. Your maps and notes stay.");
+  await waitFor(() => expect(document.activeElement).toBe(details()));
+});
+
+it("the Undo in a message about a delete never takes back something done later", async () => {
+  const { toast } = await import("sonner");
+  const { Toaster } = await import("@/components/ui/sonner");
+  render(<Toaster />);
+  toast.dismiss();
+  await find("the-lantern-arch");
+  fireEvent.click(await screen.findByRole("button", { name: "Delete pin" }));
+  await screen.findByText(/^The pin of the-lantern-arch is deleted/);
+  const who = () => screen.getByLabelText<HTMLSelectElement>("Lantern Road: who sees it");
+  fireEvent.change(who(), { target: { value: "dm" } });
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByText(/^You have done more since/);
+  expect(who().value).toBe("dm");
+  screen.getByRole("button", { name: "Undo: Change who sees the map" });
 });
