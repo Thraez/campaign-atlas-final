@@ -138,7 +138,7 @@ describe("siteIdentityFindings: an allowlist over the whole head and manifest", 
   it("checks a naming tag whatever its attribute order", () => {
     const d = site((h) =>
       h.replace(
-        /<meta property="og:title" content="[^"]*">/,
+        /<meta property="og:title" content="[^"]*"\s*\/?>/,
         '<meta content="Astrath Deeprealm" property="og:title">',
       ),
     );

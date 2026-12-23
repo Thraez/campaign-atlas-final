@@ -259,8 +259,6 @@ describe("what else could say too much (R-61)", () => {
 
   it("a campaign with one of two worlds doesn't show that there is another", async () => {
     const root = world();
-    const calendar = "calendar:\n  name: Tides\n  months: [{ name: Ebb, days: 30 }]\n";
-    fs.appendFileSync(at(root, "_atlas/world.yaml"), calendar);
     for (const [c, own] of [
       ["main", true],
       ["sandbox", false],
@@ -268,7 +266,7 @@ describe("what else could say too much (R-61)", () => {
       const r = await build(root, c);
       expect(r, r.error).toMatchObject({ ok: true });
       const atlas = atlasOf(root, c);
-      expect(atlas.calendar?.name).toBe("Tides");
+      expect(atlas.calendar?.name).toBe("Lamplight Reckoning");
       expect("calendar" in atlas.worlds[0], c).toBe(own);
     }
   });

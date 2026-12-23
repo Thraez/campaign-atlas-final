@@ -42,32 +42,32 @@ export function brandIndexHtml(html: string, name: string): string {
     ["title", /<title>[^<]*<\/title>/, `<title>${n}</title>`],
     [
       "description",
-      /<meta name="description" content="[^"]*"/,
+      /<meta\s+name="description"\s+content="[^"]*"/,
       `<meta name="description" content="${d}"`,
     ],
     [
       "apple-mobile-web-app-title",
-      /<meta name="apple-mobile-web-app-title" content="[^"]*"/,
+      /<meta\s+name="apple-mobile-web-app-title"\s+content="[^"]*"/,
       `<meta name="apple-mobile-web-app-title" content="${n}"`,
     ],
     [
       "og:title",
-      /<meta property="og:title" content="[^"]*"/,
+      /<meta\s+property="og:title"\s+content="[^"]*"/,
       `<meta property="og:title" content="${n}"`,
     ],
     [
       "twitter:title",
-      /<meta name="twitter:title" content="[^"]*"/,
+      /<meta\s+name="twitter:title"\s+content="[^"]*"/,
       `<meta name="twitter:title" content="${n}"`,
     ],
     [
       "og:description",
-      /<meta property="og:description" content="[^"]*"/,
+      /<meta\s+property="og:description"\s+content="[^"]*"/,
       `<meta property="og:description" content="${d}"`,
     ],
     [
       "twitter:description",
-      /<meta name="twitter:description" content="[^"]*"/,
+      /<meta\s+name="twitter:description"\s+content="[^"]*"/,
       `<meta name="twitter:description" content="${d}"`,
     ],
   ];
@@ -76,12 +76,8 @@ export function brandIndexHtml(html: string, name: string): string {
     if (!re.test(out)) throw new Error(`index.html has no ${label} tag to name the campaign in`);
     out = out.replace(re, () => to);
   }
-  // The site sits behind a sign-in (H-01): without the cookie the manifest is refused.
-  const manifest = '<link rel="manifest" ';
-  if (!out.includes(manifest)) throw new Error("index.html has no manifest link");
-  out = out.replace(manifest, `${manifest}crossorigin="use-credentials" `);
   // The v1 share image shows the v1 world; a campaign site ships none.
-  return out.replace(/[ \t]*<meta (?:property="og:image"|name="twitter:image")[^>]*>\r?\n?/g, "");
+  return out.replace(/[ \t]*<meta\s+(?:property="og:image"|name="twitter:image")[^>]*>\r?\n?/g, "");
 }
 
 /** The manifest fields that name the site. */

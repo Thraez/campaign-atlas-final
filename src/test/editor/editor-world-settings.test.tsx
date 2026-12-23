@@ -56,8 +56,14 @@ describe("world commands", () => {
 describe("the world panel", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function Harness({ onRun }: { onRun?: (label: string) => void }) {
-    const [set, setSet] = useState(testSet);
+  function Harness({
+    onRun,
+    start = testSet,
+  }: {
+    onRun?: (label: string) => void;
+    start?: () => SourceSet;
+  }) {
+    const [set, setSet] = useState(start);
     const run = (label: string, c: Command) => {
       onRun?.(label);
       setSet(runCommand(set, c));
@@ -78,7 +84,7 @@ describe("the world panel", () => {
   };
 
   it("names the world, the months and the epoch", () => {
-    render(<Harness />);
+    render(<Harness start={() => runCommand(testSet(), w.setCalendar(Q, { months: [] }))} />);
     type("Name", "Reedland");
     fireEvent.click(screen.getByRole("button", { name: "Add a month" }));
     type("Month 1", "Longnight");
