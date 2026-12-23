@@ -90,6 +90,7 @@ import {
 import { DEV_API_PATHS, DEV_API_PREFIX } from "./atlas/devRoutes";
 import { EDITOR_V2_ROUTES } from "./atlas/editor-routes";
 import { syncWritesAllowed } from "./atlas/hosting";
+import { liveContentIsV2 } from "./atlas/liveContent";
 import { readDmWorldIds, readRepoSyncMapFile, saveWorldSyncMap } from "./atlas/syncMapFile";
 import {
   assertWorldId,
@@ -633,11 +634,27 @@ function vaultNoteRefusal(
   };
 }
 
+/** The old editor's writes to the repo. It writes schema v1, and publishes `public/atlas/`. */
+const V1_WRITES: ReadonlySet<string> = new Set([
+  DEV_API_PATHS.save,
+  DEV_API_PATHS.vaultImageCopy,
+  DEV_API_PATHS.assetsImages,
+  DEV_API_PATHS.publishCheck,
+  DEV_API_PATHS.publishPush,
+]);
+const V2_CONTENT_REFUSAL = {
+  error: "ContentIsV2",
+  detail:
+    "This atlas has moved to the new editor. Open /atlas/edit again; nothing was saved from here.",
+};
+
 export async function handleSaveRequest(
   body: unknown,
   repoRoot: string,
   opts?: HandleSaveOpts,
 ): Promise<HandlerResult> {
+  // Also the command-line sync's way in (R-67).
+  if (liveContentIsV2(repoRoot)) return { status: 403, payload: V2_CONTENT_REFUSAL };
   if (!body || typeof body !== "object" || !Array.isArray((body as { files?: unknown }).files)) {
     return {
       status: 400,
@@ -2049,6 +2066,11 @@ async function runRoute(
   res: DevResponse,
   next: () => void,
 ): Promise<void> {
+  if (route.method !== "GET" && V1_WRITES.has(route.path) && liveContentIsV2(root)) {
+    req.resume();
+    sendJson(res, 403, V2_CONTENT_REFUSAL);
+    return;
+  }
   if (route.takesBuildLock && !tryAcquireBuildLock()) {
     sendJson(res, 423, {
       error: "Locked",

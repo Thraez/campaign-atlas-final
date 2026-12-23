@@ -18,7 +18,7 @@ export default defineConfig({
   // (src/App.tsx, src/pages/Landing.tsx, etc.) compiles under tests.
   // Tests run as if the editor build is enabled; per-test gate behavior is
   // exercised via runtime mocks of isDmToolsEnabled().
-  define: { __INCLUDE_EDITOR__: "true" },
+  define: { __INCLUDE_EDITOR__: "true", __LIVE_CONTENT_V2__: "false" },
   test: {
     globals: true,
     setupFiles: ["./src/test/setup.ts"],

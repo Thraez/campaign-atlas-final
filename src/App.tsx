@@ -18,7 +18,8 @@ const AtlasPlacementEditor = __INCLUDE_EDITOR__
 const CanvasHarness = __INCLUDE_EDITOR__
   ? lazy(() => import("./atlas/canvas-harness/CanvasHarnessPage.tsx"))
   : null;
-// The new editor (ADR-0006): same gate, beside the old one until cutover.
+// The new editor (ADR-0006): same gate. At /atlas/edit-next, and at /atlas/edit
+// once content/ is schema v2.
 const EditorNext = __INCLUDE_EDITOR__ ? lazy(() => import("./editor/EditorPage.tsx")) : null;
 const AtlasTimeline = lazy(() => import("./pages/AtlasTimeline.tsx"));
 const AtlasBrowse = lazy(() => import("./pages/AtlasBrowse.tsx"));
@@ -55,7 +56,12 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/atlas" element={<AtlasViewer />} />
-            {AtlasPlacementEditor && <Route path="/atlas/edit" element={<AtlasEditorRoute />} />}
+            {AtlasPlacementEditor && (
+              <Route
+                path="/atlas/edit"
+                element={__LIVE_CONTENT_V2__ ? <EditorNextRoute /> : <AtlasEditorRoute />}
+              />
+            )}
             {EditorNext && <Route path="/atlas/edit-next" element={<EditorNextRoute />} />}
             {CanvasHarness && <Route path="/__canvas" element={<CanvasHarness />} />}
             <Route path="/atlas/timeline" element={<AtlasTimeline />} />
