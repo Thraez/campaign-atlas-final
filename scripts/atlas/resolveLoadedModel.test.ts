@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { liveContentIsV2 } from "./liveContent";
 import { loadAtlasModel } from "./loadAtlasModel";
 import type {
   AtlasModel,
@@ -85,22 +86,26 @@ describe("loaded content resolves for campaign main", () => {
     expect(r.orphanEntries).toEqual([]);
   });
 
-  it("takes today's content/ straight in: every map ships, a note ships exactly when its frontmatter does", () => {
-    const { model, notes } = loadAtlasModel(path.join(REPO, "content"), REAL_CONFIG, {
-      root: REPO,
-    });
-    expect(model.schemaVersion).toBe(1);
-    const r = resolveCampaign(model, notes, "main");
-    expect(r.worlds.map((w) => [w.id, w.ships])).toEqual([[REAL_CONFIG.defaultWorld, true]]);
-    expect(r.maps.length).toBeGreaterThan(0);
-    expect(r.maps.every((m) => m.ships)).toBe(true);
-    expect(r.notes.map((n) => n.id)).toEqual(notes.map((n) => n.note.id));
-    for (const [i, n] of r.notes.entries()) {
-      const { visibility, atlas } = notes[i].note;
-      expect(n.ships).toBe(!noteIsSecret(visibility, atlas));
-    }
-    expect(r.orphanEntries).toEqual([]);
-  });
+  // Only while the live content is still v1; gone at retire (R-67).
+  it.skipIf(liveContentIsV2(REPO))(
+    "takes today's content/ straight in: every map ships, a note ships exactly when its frontmatter does",
+    () => {
+      const { model, notes } = loadAtlasModel(path.join(REPO, "content"), REAL_CONFIG, {
+        root: REPO,
+      });
+      expect(model.schemaVersion).toBe(1);
+      const r = resolveCampaign(model, notes, "main");
+      expect(r.worlds.map((w) => [w.id, w.ships])).toEqual([[REAL_CONFIG.defaultWorld, true]]);
+      expect(r.maps.length).toBeGreaterThan(0);
+      expect(r.maps.every((m) => m.ships)).toBe(true);
+      expect(r.notes.map((n) => n.id)).toEqual(notes.map((n) => n.note.id));
+      for (const [i, n] of r.notes.entries()) {
+        const { visibility, atlas } = notes[i].note;
+        expect(n.ships).toBe(!noteIsSecret(visibility, atlas));
+      }
+      expect(r.orphanEntries).toEqual([]);
+    },
+  );
 
   it("takes the v2 loader's model straight in", () => {
     const { model, notes } = loadAtlasModel(

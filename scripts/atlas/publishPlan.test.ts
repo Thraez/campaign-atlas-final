@@ -21,6 +21,7 @@ import { stampPathFor, stampProblem } from "./scansStamp";
 import { linkDir } from "../../src/test/helpers/links";
 
 const ROOT = path.resolve(__dirname, "../..");
+const V1_SITE = path.join(ROOT, "src/test/fixtures/migrate-v2-site");
 const V2_CONTENT = path.resolve(__dirname, "../../src/test/fixtures/scan-registry/v2/content");
 
 const temps: string[] = [];
@@ -82,8 +83,8 @@ describe("parsePublishArgs", () => {
 describe("publishPlan: v1 content", () => {
   it("is today's chain: snapshot, player build, one site build into dist, the scans", () => {
     const plan = publishPlan({
-      root: ROOT,
-      configPath: path.join(ROOT, "atlas.config.json"),
+      root: V1_SITE,
+      configPath: path.join(V1_SITE, "atlas.config.json"),
       scratchDir: "/scratch",
     });
     expect(runs(plan)).toEqual([
@@ -166,8 +167,8 @@ describe("publishPlan: v2 content", () => {
 
   it("writes no stamp for v1 content (atlas:serve:next serves only v2 sites)", () => {
     const plan = publishPlan({
-      root: ROOT,
-      configPath: path.join(ROOT, "atlas.config.json"),
+      root: V1_SITE,
+      configPath: path.join(V1_SITE, "atlas.config.json"),
       scratchDir: "/scratch",
     });
     expect(plan.some((s) => s.stamp)).toBe(false);

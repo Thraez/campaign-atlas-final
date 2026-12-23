@@ -19,6 +19,9 @@ import {
   validateWorldFileV2,
 } from "../../../src/atlas/content/schemaV2";
 import { parseFrontmatter } from "../../../src/atlas/content/frontmatter";
+import { resolveDeepLink } from "../../../src/atlas/resolveDeepLink";
+import { buildAtlas } from "../../build-atlas";
+import { liveContentIsV2 } from "../liveContent";
 import { checkMigration, checkMigrationDown, readConfig } from "./checkMigration";
 import {
   MigrationRefused,
@@ -674,6 +677,30 @@ describe("--check: the migration changes nothing a player sees", () => {
     expect(r.roundTrip).toEqual(declared);
   }, 180_000);
 
+  it("old links to the site show the same map, note and spot after the switch", async () => {
+    const d = tmp();
+    fs.copyFileSync(path.join(FIXTURE, "atlas.config.json"), path.join(d, "atlas.config.json"));
+    writeMigration(up(FIXTURE), path.join(d, "content"), path.join(FIXTURE, "content"));
+    const v1 = (await buildAtlas(FIXTURE, { player: true, strict: true })).project;
+    const v2 = (await buildAtlas(d, { player: true, strict: true, campaign: "main" })).project;
+    const ids = new Set(v2.maps.map((m) => m.id));
+    const at = { currentMapId: null, defaultMapId: v1.maps[0].id, hasDesktopAside: true };
+    const ocean = { height: v2.ocean!.height, isMap: (id: string) => ids.has(id) };
+    const camera = { center: { x: 120, y: 340 }, zoom: 1 };
+    const none = { center: null, zoom: null };
+    expect(v1.placements.length).toBeGreaterThan(3);
+    for (const link of [
+      ...v1.maps.map((m) => ({ mapId: m.id, entityId: null, ...camera })),
+      ...v1.placements.map((p) => ({ mapId: p.mapId, entityId: p.entityId, ...camera })),
+      ...v1.placements.map((p) => ({ mapId: p.mapId, entityId: p.entityId, ...none })),
+      ...v1.placements.map((p) => ({ mapId: null, entityId: p.entityId, ...none })),
+    ]) {
+      expect(resolveDeepLink(link, v2, { ...at, ocean }), JSON.stringify(link)).toEqual(
+        resolveDeepLink(link, v1, at),
+      );
+    }
+  }, 180_000);
+
   it("fails when the migrated copy shows players a dm region", async () => {
     const r = await checkMigration({
       root: FIXTURE,
@@ -700,20 +727,25 @@ describe("--check: the migration changes nothing a player sees", () => {
     expect(r.ok).toBe(true);
   }, 180_000);
 
-  it("a temp copy of today's content/: no difference", async () => {
-    const d = tmp();
-    const config = readConfig(path.join(ROOT, "atlas.config.json"));
-    fs.cpSync(path.join(ROOT, config.contentRoot), path.join(d, "content"), { recursive: true });
-    fs.cpSync(path.join(ROOT, "public/atlas/assets"), path.join(d, "public/atlas/assets"), {
-      recursive: true,
-    });
-    fs.writeFileSync(
-      path.join(d, "atlas.config.json"),
-      JSON.stringify({ ...config, contentRoot: "content" }),
-    );
-    const r = await checkMigration({ root: d, configPath: "atlas.config.json", roundTrip: true });
-    expect(r).toMatchObject({ ok: true, failures: [], player: [], dmMissing: [], roundTrip: [] });
-  }, 180_000);
+  // Only while the live content is still v1; gone at retire (R-67).
+  it.skipIf(liveContentIsV2(ROOT))(
+    "a temp copy of today's content/: no difference",
+    async () => {
+      const d = tmp();
+      const config = readConfig(path.join(ROOT, "atlas.config.json"));
+      fs.cpSync(path.join(ROOT, config.contentRoot), path.join(d, "content"), { recursive: true });
+      fs.cpSync(path.join(ROOT, "public/atlas/assets"), path.join(d, "public/atlas/assets"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(d, "atlas.config.json"),
+        JSON.stringify({ ...config, contentRoot: "content" }),
+      );
+      const r = await checkMigration({ root: d, configPath: "atlas.config.json", roundTrip: true });
+      expect(r).toMatchObject({ ok: true, failures: [], player: [], dmMissing: [], roundTrip: [] });
+    },
+    180_000,
+  );
 });
 
 /** A picture of one colour, with a comment-like EXIF block unless `plain`. */

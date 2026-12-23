@@ -90,6 +90,7 @@ import {
 import { DEV_API_PATHS, DEV_API_PREFIX } from "./atlas/devRoutes";
 import { EDITOR_V2_ROUTES } from "./atlas/editor-routes";
 import { syncWritesAllowed } from "./atlas/hosting";
+import { serveDmMapImages } from "./atlas/dmMapImages";
 import { liveContentIsV2 } from "./atlas/liveContent";
 import { readDmWorldIds, readRepoSyncMapFile, saveWorldSyncMap } from "./atlas/syncMapFile";
 import {
@@ -1713,7 +1714,9 @@ function localAtlasOverlay(urlPath: string): DevRoute["handle"] {
   return async ({ root }) => {
     const localPath = path.resolve(root, ".local-atlas", path.posix.basename(urlPath));
     try {
-      const text = await fs.readFile(localPath, "utf8");
+      const raw = await fs.readFile(localPath, "utf8");
+      const isV2Atlas = urlPath === "/atlas/atlas.json" && liveContentIsV2(root);
+      const text = isV2Atlas ? serveDmMapImages(raw) : raw;
       return { status: 200, text, headers: { "Cache-Control": "no-store" } };
     } catch {
       return { next: true };

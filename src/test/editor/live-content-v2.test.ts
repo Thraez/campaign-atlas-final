@@ -13,7 +13,11 @@ import {
 } from "../../../scripts/vite-plugin-atlas-save";
 import { DEV_API_PATHS } from "../../../scripts/atlas/devRoutes";
 import { readEditorConfig } from "../../../scripts/atlas/editor-routes/contentRoot";
+import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { editorConfigFile, liveContentIsV2 } from "../../../scripts/atlas/liveContent";
+import { runBuild } from "../../../scripts/build-atlas";
+import { parseAtlasProject } from "@/atlas/content/atlasGuard";
+import { normalizeAtlasAssetUrl } from "@/atlas/url";
 import { loadCampaignStores } from "../../../scripts/vite-plugin-campaign-stores";
 
 const REPO = process.cwd();
@@ -100,4 +104,25 @@ describe("after the switch (v2 content)", () => {
     }
     expect(fs.existsSync(path.join(root, "content", "vale"))).toBe(false);
   });
+
+  it("the DM's /atlas shows the map images of the live content", async () => {
+    const built = await runBuild({ player: false, strict: false }, root);
+    expect(built, built.error).toMatchObject({ ok: true });
+    const router = createDevRouter([...DEV_ROUTES, ...EDITOR_V2_ROUTES], root);
+    const server = http.createServer((q, s) => router(q, s, () => s.end("next")));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const atlas = parseAtlasProject(await (await fetch(`${origin}/atlas/atlas.json`)).json());
+      const srcs = atlas.maps.flatMap((m) => m.layers.map((l) => l.src));
+      expect(srcs.length).toBeGreaterThan(2);
+      for (const src of srcs) {
+        const res = await fetch(normalizeAtlasAssetUrl(src, `${origin}/`));
+        expect(res.status, src).toBe(200);
+        expect(res.headers.get("content-type"), src).toMatch(/^image\//);
+      }
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  }, 60_000);
 });
