@@ -27,7 +27,7 @@ import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
 import { editorApi, imageUrl, type EditorNote } from "./api";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
-import { MapItems, type Selection } from "./canvas/MapItems";
+import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
 import { FogBrush, FogView } from "./canvas/FogLayer";
 import { GridView } from "./canvas/GridView";
@@ -38,8 +38,9 @@ import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
 import { newlyShown } from "./model/newlyShown";
 import type { Rect } from "./model/rect";
+import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
 import { buildEditorTree, layerPath } from "./model/tree";
-import { campaignVerdicts } from "./model/verdicts";
+import { campaignVerdicts, type Verdicts } from "./model/verdicts";
 import { AddMapPanel, type AddMapRequest } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
 import { DrawAreaPanel } from "./panels/AreaPanels";
@@ -51,6 +52,7 @@ import { LayersPanel } from "./panels/LayersPanel";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
+import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
 import { TaskBar, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
@@ -63,6 +65,7 @@ type Tool =
   | { kind: "drawRoute"; points: Point[]; fields: cmd.RouteFields }
   | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
   | ({ kind: "fog"; points: Point[] } & FogTool)
+  | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "campaigns" }
   | { kind: "world"; world: string }
   | { kind: "layers"; layerId: string | null }
@@ -391,7 +394,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           });
         }
       }
-    } else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
+    } else if (s.kind === "sound") run("Delete sound", deleteSound(map.id, s.soundId));
+    else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
     setPicked(null);
   };
   const remove = (s: Selection) => {
@@ -424,6 +428,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     }
   };
 
+  const finishSound = () => {
+    if (tool?.kind !== "sound" || !here || !tool.src) return;
+    if (!tool.regionId && tool.points.length < 3) return;
+    const id = newSoundId(set);
+    if (run("Add sound", addSound(here.id, id, tool.src, tool.regionId || tool.points))) {
+      setTool(null);
+      setPicked({ kind: "sound", mapId: here.id, soundId: id });
+    }
+  };
+
   const paint = (shape: Point[][]) => {
     if (tool?.kind !== "fog" || !here) return;
     const label = tool.how === "reveal" ? "Reveal" : "Cover";
@@ -436,6 +450,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const finish = () => {
     if (tool?.kind === "drawRoute") finishRoute();
     else if (tool?.kind === "drawArea") finishArea();
+    else if (tool?.kind === "sound") finishSound();
     else if (tool?.kind === "fog" && tool.points.length > 2) paint([tool.points]);
   };
 
@@ -458,6 +473,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       if (!here) return;
       const hiddenFrom = new Set(set.atlas.campaigns);
       setTool({ kind: "drawArea", points: [], name: "", hiddenFrom });
+    } else if (t === "sound") {
+      if (here) setTool({ kind: "sound", points: [], src: "", regionId: "" });
     } else if (t === "fog") {
       if (!here) return;
       const radius = Math.max(2, Math.round(Math.max(here.width, here.height) / 24));
@@ -524,15 +541,21 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       ? set.campaigns.get(campaign)!.maps[here.id]
       : null;
   const painting = tool?.kind === "fog" && fog?.state === "fogged" ? tool : null;
+  const drawingSound = tool?.kind === "sound" && tool.src && !tool.regionId ? tool : null;
   const clicking =
     !!align ||
     !!placing ||
     !!painting ||
+    !!drawingSound ||
     tool?.kind === "drawArea" ||
     tool?.kind === "drawRoute" ||
     (tool?.kind === "placePin" && !!tool.note && !!here);
   const asked = asking && cmd.findMap(set, asking.mapId)?.map;
   const askedCount = asked ? cmd.subtree(set, asked.id).size - 1 : 0;
+
+  /** The campaigns whose players get something. */
+  const namesOf = (why: (v: Verdicts) => string | null) =>
+    campaigns.filter((c) => why(verdictsFor(c.id)) === null).map((c) => c.name);
 
   const openLayers = (mapId: string) => {
     if (mapId !== viewId) open(mapId);
@@ -669,6 +692,27 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
       );
     }
+    if (tool?.kind === "sound" && here) {
+      return (
+        <SoundPanel
+          map={here}
+          world={cmd.findMap(set, here.id)!.world}
+          tool={tool}
+          points={tool.points.length}
+          seenBy={(id) => namesOf((v) => v.region(here.id, id))}
+          onTool={(patch) =>
+            setTool({ ...tool, ...patch, ...("regionId" in patch && { points: [] }) })
+          }
+          onPick={(soundId) => {
+            setTool(null);
+            setPicked({ kind: "sound", mapId: here.id, soundId });
+          }}
+          onFinish={finishSound}
+          onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
     if (tool?.kind === "campaigns") {
       return (
         <CampaignsPanel
@@ -686,7 +730,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         <LayersPanel
           key={here.id}
           map={here}
-          seenBy={campaigns.filter((c) => !verdictsFor(c.id).map(here.id)).map((c) => c.name)}
+          seenBy={namesOf((v) => v.map(here.id))}
           isPublic={state.hosting === "public"}
           picked={tool.layerId}
           run={run}
@@ -794,6 +838,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 verdicts={verdicts}
                 selection={picked}
                 still={clicking}
+                sounds={tool?.kind === "sound"}
                 onSelect={(s) => {
                   setTool(null);
                   setPicked(s);
@@ -801,6 +846,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 onMovePin={(i, p) => run("Move pin", cmd.movePin(here.id, i, p))}
                 onReshape={(id, points) =>
                   run("Reshape area", cmd.updateRegion(here.id, id, { points }))
+                }
+                onReshapeSound={(id, points) =>
+                  run("Reshape sound", updateSound(here.id, id, { points }))
                 }
                 onMoveWaypoint={(id, i, p) =>
                   run("Move route point", cmd.moveWaypoint(here.id, id, i, p))
@@ -836,6 +884,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 color={AREA_COLOR}
                 closed
                 onPoints={(points) => setTool({ ...tool, points })}
+                onFinish={finish}
+              />
+            )}
+            {drawingSound && here && (
+              <DrawPointsLayer
+                size={here}
+                points={drawingSound.points}
+                color={SOUND_COLOR}
+                closed
+                onPoints={(points) => setTool({ ...drawingSound, points })}
                 onFinish={finish}
               />
             )}

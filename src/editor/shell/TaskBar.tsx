@@ -1,7 +1,8 @@
 /** The labelled task bar (ADR-0006, E0). Only tasks that work are on it. */
-import { CloudFog, EyeOff, ImagePlus, ListTree, MapPin, Route, Users } from "lucide-react";
+import { CloudFog, EyeOff, ImagePlus, ListTree, MapPin, Route, Users, Volume2 } from "lucide-react";
 
-export type Task = "addMap" | "placePin" | "drawRoute" | "drawArea" | "fog" | "tree" | "campaigns";
+export type Task =
+  "addMap" | "placePin" | "drawRoute" | "drawArea" | "fog" | "sound" | "tree" | "campaigns";
 
 const TASKS = [
   { id: "addMap", label: "Add map", icon: ImagePlus },
@@ -9,12 +10,13 @@ const TASKS = [
   { id: "drawRoute", label: "Draw route", icon: Route },
   { id: "drawArea", label: "Hide area", icon: EyeOff },
   { id: "fog", label: "Fog", icon: CloudFog },
+  { id: "sound", label: "Sound", icon: Volume2 },
   { id: "tree", label: "Map tree", icon: ListTree },
   { id: "campaigns", label: "Campaigns", icon: Users },
 ] as const;
 
 /** Tasks that work on the map on screen. */
-const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog"];
+const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound"];
 
 export function TaskBar({
   active,

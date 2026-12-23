@@ -21,6 +21,7 @@ export const MAP_STATE_OPTIONS: { value: MapState; label: string }[] = [
 ];
 
 export function WhoSees({
+  title = "Who sees it",
   set,
   visibility,
   whyHidden,
@@ -28,6 +29,7 @@ export function WhoSees({
   onVisibility,
   onMapState,
 }: {
+  title?: string;
   set: SourceSet;
   visibility: VisibilityValue | undefined;
   /** For a campaign: why its players don't get this, or null when they do. */
@@ -38,7 +40,7 @@ export function WhoSees({
   onMapState?: (campaign: string, s: MapState) => void;
 }) {
   return (
-    <Group title="Who sees it">
+    <Group title={title}>
       <ul className="space-y-3">
         {set.atlas.campaigns.map((id) => {
           const campaign = set.campaigns.get(id);

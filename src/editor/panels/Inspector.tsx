@@ -33,6 +33,7 @@ import {
 import { PinLook } from "./PinLook";
 import { MapSettings } from "./MapSettings";
 import { RouteFields } from "./RouteFields";
+import { SoundInspector } from "./SoundPanels";
 import { WhoSees } from "./WhoSees";
 
 export interface InspectorActions {
@@ -67,6 +68,24 @@ export function Inspector({ selection, ...p }: Props & { selection: Selection | 
   if (selection.kind === "region") {
     const region = found.map.regions?.find((r) => r.id === selection.regionId);
     if (region) return <AreaInspector {...p} map={found.map} world={found.world} region={region} />;
+  }
+  if (selection.kind === "sound") {
+    const sound = found.map.sound?.find((s) => s.id === selection.soundId);
+    if (sound) {
+      return (
+        <SoundInspector
+          key={sound.id}
+          {...found}
+          set={p.set}
+          sound={sound}
+          verdictsFor={p.verdictsFor}
+          run={p.actions.run}
+          onClose={() => p.actions.select(null)}
+        >
+          <RemoveButton label="Delete sound" onClick={() => p.actions.remove(selection)} />
+        </SoundInspector>
+      );
+    }
   }
   return <MapInspector {...p} map={found.map} world={found.world} />;
 }

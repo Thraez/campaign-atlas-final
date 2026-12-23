@@ -16,6 +16,7 @@ import { resolvePinStyle, type PinOverride } from "@/atlas/pins/presets";
 import type { EditorNote } from "../api";
 import type { Verdicts } from "../model/verdicts";
 import { routePoints } from "../model/routePoints";
+import { soundName, soundPoints } from "../model/sound";
 import { Area } from "./Area";
 import { POINT_ICON } from "./handleIcon";
 
@@ -23,9 +24,11 @@ export type Selection =
   | { kind: "map"; mapId: string }
   | { kind: "pin"; mapId: string; index: number }
   | { kind: "route"; mapId: string; routeId: string }
-  | { kind: "region"; mapId: string; regionId: string };
+  | { kind: "region"; mapId: string; regionId: string }
+  | { kind: "sound"; mapId: string; soundId: string };
 
 export const ROUTE_COLOR = "#e8b04a";
+export const SOUND_COLOR = "#7fd1ae";
 
 /** An area hidden from only some campaigns counts as hiding while none is chosen. */
 const shownToAll = (r: RegionV2, campaigns: readonly string[]) =>
@@ -38,10 +41,12 @@ export function MapItems({
   verdicts,
   selection,
   still,
+  sounds,
   onSelect,
   onMovePin,
   onMoveWaypoint,
   onReshape,
+  onReshapeSound,
 }: {
   map: MapV2;
   notes: ReadonlyMap<string, EditorNote>;
@@ -51,11 +56,14 @@ export function MapItems({
   selection: Selection | null;
   /** A tool is on: items are shown but take no clicks. */
   still: boolean;
+  /** Show every sound area, not just the picked one. */
+  sounds: boolean;
   onSelect: (s: Selection) => void;
   onMovePin: (index: number, at: Point) => void;
   onMoveWaypoint: (routeId: string, index: number, at: Point) => void;
   /** False: refused, so the area keeps its shape. */
   onReshape: (regionId: string, points: Point[]) => boolean;
+  onReshapeSound: (soundId: string, points: Point[]) => boolean;
 }) {
   const at = (p: Point) => toLatLng(map.height, p);
   const dropped = (e: L.LeafletEvent) => fromLatLng(map.height, (e.target as L.Marker).getLatLng());
@@ -73,6 +81,25 @@ export function MapItems({
             still={still}
             onSelect={() => onSelect({ kind: "region", mapId: map.id, regionId: r.id })}
             onReshape={(points) => onReshape(r.id, points)}
+          />
+        );
+      })}
+      {map.sound?.map((s) => {
+        const picked = selection?.kind === "sound" && selection.soundId === s.id;
+        const points = soundPoints(map, s);
+        if (points.length < 3 || !(picked || sounds)) return null;
+        // One that goes with an area has that area's corners: they move there.
+        const fixed = still || (picked && s.regionId !== undefined);
+        return (
+          <Area
+            key={`sound ${s.id}-${fixed}-${picked}`}
+            height={map.height}
+            region={{ id: s.id, name: `${soundName(s)} (sound)`, color: SOUND_COLOR, points }}
+            hides={false}
+            picked={picked}
+            still={fixed}
+            onSelect={() => onSelect({ kind: "sound", mapId: map.id, soundId: s.id })}
+            onReshape={(next) => onReshapeSound(s.id, next)}
           />
         );
       })}
