@@ -34,7 +34,6 @@ import { ClickLayer, DrawPointsLayer, EmptyClickLayer } from "./canvas/ToolLayer
 import "./editor.css";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
-import { newlyShown } from "./model/newlyShown";
 import type { Rect } from "./model/rect";
 import { buildEditorTree, layerPath } from "./model/tree";
 import { campaignVerdicts } from "./model/verdicts";
@@ -50,6 +49,7 @@ import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
 import { TaskBar, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
+import { warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
 
 type Tool =
@@ -210,8 +210,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   const run = useCallback(
     (label: string, command: cmd.Command): boolean => {
+      const before = store.getState();
       const problem = store.run(label, command);
       if (problem) toast.error(problem);
+      else warnNewlyShown(store, before);
       return problem === null;
     },
     [store],
@@ -328,37 +330,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
         );
       }
-    } else if (s.kind === "region") {
-      const before = set.atlas.campaigns.map((c) => [c, verdictsFor(c)] as const);
-      if (run("Delete area", cmd.deleteRegion(map.id, s.regionId))) {
-        const now = store.getState();
-        if (now.status !== "ready") return;
-        const shown = before.flatMap(([c, old]) => {
-          const names = newlyShown(
-            now.set,
-            notes,
-            map.id,
-            old,
-            campaignVerdicts(now.set, now.notes, c),
-          );
-          return names.length > 0
-            ? [`${now.set.campaigns.get(c)?.name ?? c}: ${names.join(", ")}`]
-            : [];
-        });
-        if (shown.length > 0) {
-          toast.warning(`Players now see what this area hid. ${shown.join(". ")}.`, {
-            duration: 15000,
-            action: {
-              label: "Undo",
-              onClick: () => {
-                const s = store.getState();
-                if (s.status === "ready" && s.undo === "Delete area") store.undo();
-              },
-            },
-          });
-        }
-      }
-    } else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
+    } else if (s.kind === "region") run("Delete area", cmd.deleteRegion(map.id, s.regionId));
+    else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
     setPicked(null);
   };
   const remove = (s: Selection) => {
