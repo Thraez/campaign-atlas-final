@@ -47,7 +47,7 @@ export type SaveState =
 
 export type EditorState =
   | { status: "loading" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; code?: string }
   | {
       status: "ready";
       set: SourceSet;
@@ -198,7 +198,8 @@ export class EditorStore {
         redo: null,
       });
     } catch (e) {
-      this.set({ status: "error", message: e instanceof Error ? e.message : String(e) });
+      const code = e instanceof ApiError ? e.code : undefined;
+      this.set({ status: "error", message: e instanceof Error ? e.message : String(e), code });
     }
   }
 

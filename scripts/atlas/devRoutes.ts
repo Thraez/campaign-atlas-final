@@ -38,6 +38,8 @@ export const DEV_EDITOR_V2_PATHS = {
   image: "/__atlas/v2/image",
   imageTrash: "/__atlas/v2/image-trash",
   write: "/__atlas/v2/write",
+  /** POST the first campaign's name: an empty content folder becomes an atlas. */
+  start: "/__atlas/v2/start",
   /** Sync and Paste notes (R-65): GET what is possible, POST the ticked notes. */
   import: "/__atlas/v2/import",
   importCheck: "/__atlas/v2/import/check",
@@ -54,9 +56,18 @@ export const DEV_EDITOR_V2_PATHS = {
   audio: "/__atlas/v2/audio",
   /** GET and POST a world's player keys, apart from the source files. */
   keys: "/__atlas/v2/keys",
+  /** Earlier versions: GET the list, POST keeps the atlas as it is now. */
+  history: "/__atlas/v2/history",
+  /** GET what differs from one of them. */
+  historyVersion: "/__atlas/v2/history/version",
+  /** POST: the zip of `npm run atlas:backup`. */
+  fullCopy: "/__atlas/v2/full-copy",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
   page: "/atlas/edit-next",
 } as const;
+
+/** The error code of a content folder that holds nothing yet: the editor offers to start an atlas. */
+export const NO_ATLAS_YET = "NoAtlasYet";
 
 /**
  * The shared canvas's dev harness (R-31): the page and the read-only server of

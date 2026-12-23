@@ -1,6 +1,7 @@
 /**
  * The new editor's API on its real dev-server routes, over a temporary copy of
- * the test world: what the store and the panels save is what would be on disk.
+ * the test world, or over `files` (path in the content folder -> what is in it):
+ * what the store and the panels save is what would be on disk.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -9,11 +10,16 @@ import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { ApiError, type EditorApi, type FileWrite } from "@/editor/api";
 
-export function editorServer() {
+export function editorServer(files?: Record<string, string | Buffer>) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "editor-api-")));
-  fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
+  if (!files) fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
   fs.copyFileSync("atlas.next.config.json", path.join(root, "atlas.next.config.json"));
   const at = (rel: string) => path.join(root, "content-next", rel);
+  const put = (rel: string, text: string | Buffer) => {
+    fs.mkdirSync(path.dirname(at(rel)), { recursive: true });
+    fs.writeFileSync(at(rel), text);
+  };
+  for (const [rel, text] of Object.entries(files ?? {})) put(rel, text);
 
   async function call<T>(
     method: string,
@@ -59,10 +65,9 @@ export function editorServer() {
     at,
     has: (rel: string) => fs.existsSync(at(rel)),
     read: (rel: string) => fs.readFileSync(at(rel), "utf8"),
-    put: (rel: string, text: string) => {
-      fs.mkdirSync(path.dirname(at(rel)), { recursive: true });
-      fs.writeFileSync(at(rel), text);
-    },
+    put,
+    /** Any of the routes, for what `api` doesn't have. */
+    call,
     close: () => fs.rmSync(root, { recursive: true, force: true }),
   };
 }

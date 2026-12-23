@@ -111,6 +111,19 @@ function readFile<T>(
   return undefined;
 }
 
+/** One file by its own rules, or null when it can't be read. */
+export function parseSourceText(
+  path: string,
+  text: string,
+): AtlasFileV2 | WorldFileV2 | CampaignFileV2 | null {
+  const kind = readSourcePath(path)?.kind;
+  if (!kind) return null;
+  const read = <T>(validate: (raw: unknown) => SchemaV2Result<T>) =>
+    readFile(path, text, validate, []) ?? null;
+  if (kind === "atlas") return read(validateAtlasFileV2);
+  return kind === "world" ? read(validateWorldFileV2) : read(validateCampaignFileV2);
+}
+
 /** Parse and check a whole set of files. */
 export function checkSourceTexts(files: ReadonlyMap<string, string>): SourceCheck {
   const issues: ModelIssue[] = [];

@@ -12,7 +12,7 @@ import { SIGN_IN_NAVIGATION, SIGN_IN_PRECACHE, storableStatuses } from "./script
 import { atlasSavePlugin } from "./scripts/vite-plugin-atlas-save";
 import { campaignStoresPlugin } from "./scripts/vite-plugin-campaign-stores";
 import { prunePlayerFilesPlugin } from "./scripts/vite-plugin-prune-player-files";
-import { liveContentIsV2 } from "./scripts/atlas/liveContent";
+import { newEditorOwnsLive } from "./scripts/atlas/liveContent";
 import { sitePublicDir } from "./scripts/atlas/campaignSitePublicDir";
 import {
   brandIndexHtml,
@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __INCLUDE_EDITOR__: JSON.stringify(includeEditor),
       // /atlas/edit opens the new editor once content/ is schema v2 (R-67).
-      __LIVE_CONTENT_V2__: JSON.stringify(liveContentIsV2(__dirname)),
+      __LIVE_CONTENT_V2__: JSON.stringify(newEditorOwnsLive(__dirname)),
     },
     // public/, or a campaign site's staged public dir (R-19, atlas:publish with a
     // v2 config): the app's static files and that campaign's store only. Refused

@@ -68,6 +68,9 @@ beforeEach(async () => {
   fs.mkdirSync(vault);
   fs.cpSync(path.join(REPO, "content-next"), disk(""), { recursive: true });
   setHosting("private");
+  // The live content is still v1, so the new editor works on the test world.
+  fs.mkdirSync(path.join(root, "content"));
+  fs.writeFileSync(path.join(root, "content", "world.yaml"), "world: {}\n");
   inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSells rope by the ell.\n");
   inVault(TIDES, "---\ntitle: The Quiet Tides\n---\nThey come in twice.\n");
   const router = createDevRouter(EDITOR_V2_ROUTES, root);

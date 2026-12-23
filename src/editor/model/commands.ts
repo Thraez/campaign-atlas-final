@@ -702,7 +702,7 @@ function withCampaign(
 }
 
 /** Change the visibility of every map and of everything on the maps. */
-function mapVisibility(
+export function mapVisibility(
   set: SourceSet,
   change: (v: VisibilityValue | undefined) => VisibilityValue | undefined,
 ): SourceSet {
@@ -731,7 +731,7 @@ function mapVisibility(
 }
 
 /** The same for the `notes:` entries, which each world file keeps apart. */
-function mapNoteVisibility(
+export function mapNoteVisibility(
   set: SourceSet,
   change: (v: VisibilityValue) => VisibilityValue,
 ): SourceSet {

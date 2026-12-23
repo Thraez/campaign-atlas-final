@@ -18,6 +18,7 @@ import {
 } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
+import { keepVersionBefore } from "../editor-history/versions";
 import { trashNote } from "./image";
 import { checkNoteWrites, isNotePath, moveToArchive, readNoteFile } from "./notes";
 import {
@@ -65,6 +66,7 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
   const cfg = readEditorConfig(root);
   const { contentRoot } = cfg;
   const writes = readWrites(body, cfg);
+  await keepVersionBefore(root, cfg);
   const notes = writes.filter((w) => !readSourcePath(w.path));
   const now = readSourceFiles(contentRoot);
   for (const n of notes) {

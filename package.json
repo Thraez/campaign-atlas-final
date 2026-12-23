@@ -28,6 +28,7 @@
     "test:ci": "tsx scripts/dev/run-sharded-tests.ts",
     "test:shard": "tsx scripts/dev/run-sharded-tests.ts --shard",
     "test:changed": "tsx scripts/dev/run-sharded-tests.ts --changed",
+    "atlas:new": "tsx scripts/atlas/new-atlas.ts",
     "atlas:build": "tsx scripts/build-atlas.ts",
     "atlas:migrate-v2": "tsx scripts/atlas/migrate-v2.ts",
     "atlas:build:player": "tsx scripts/build-atlas.ts --player --strict",

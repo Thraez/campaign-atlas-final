@@ -34,7 +34,9 @@ import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
 import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
+import { NO_ATLAS_YET } from "../../scripts/atlas/devRoutes";
 import { editorApi, imageUrl, type EditorNote } from "./api";
+import { StartScreen } from "./start/StartScreen";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
@@ -42,6 +44,7 @@ import { FogBrush, FogView } from "./canvas/FogLayer";
 import { GridView } from "./canvas/GridView";
 import { ClickLayer, DrawPointsLayer, EmptyClickLayer } from "./canvas/ToolLayers";
 import "./editor.css";
+import { HistoryPanel } from "./history/HistoryPanel";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
@@ -92,7 +95,7 @@ type Tool =
   | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | ({ kind: "sound"; points: Point[] } & SoundTool)
-  | { kind: "campaigns" }
+  | { kind: "campaigns" | "history" }
   | { kind: "world" | "keys"; world: string }
   | { kind: "layers"; layerId: string | null }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
@@ -103,6 +106,7 @@ const STAYS: readonly Tool["kind"][] = [
   "placePin",
   "fog",
   "campaigns",
+  "history",
   "sync",
   "pasteNotes",
   "notes",
@@ -145,6 +149,7 @@ export default function EditorPage() {
 
   if (state.status === "loading") return <AtlasLoader />;
   if (state.status === "error") {
+    if (state.code === NO_ATLAS_YET) return <StartScreen onStarted={() => store.load()} />;
     return (
       <main className="flex h-screen flex-col items-center justify-center gap-4 p-6 text-center">
         <h1 className="font-display text-xl">The editor can't open the atlas</h1>
@@ -649,6 +654,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         if (tool?.kind !== t.id) pickTask(t.id);
       },
     })),
+    {
+      id: "history",
+      label: "Earlier versions",
+      kind: "Task",
+      words: ["history", "restore", "backup", "bring back", "mistake", "full copy"],
+      run: () => setTool({ kind: "history" }),
+    },
     { id: "ocean", label: "Ocean", kind: "Map", run: () => open(null) },
     ...cmd.allMaps(set).map(({ map }) => ({
       id: `map ${map.id}`,
@@ -882,6 +894,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           onClose={() => setTool(null)}
         />
       );
+    }
+    if (tool?.kind === "history") {
+      return <HistoryPanel store={store} state={state} onClose={() => setTool(null)} />;
     }
     if (tool?.kind === "sync" || tool?.kind === "pasteNotes") {
       const shared = {
