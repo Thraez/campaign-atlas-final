@@ -19,7 +19,9 @@
  * - player and DM: Harbor Road's `{ entityId: harbor }` waypoint takes
  *   Harbor's first pin on the map (100,100), not its last (220,220);
  * - player: the redacted-link warning about the rumor's link to the DM note
- *   is no longer in the shipped report (review fix; the console keeps it).
+ *   is no longer in the shipped report (review fix; the console keeps it);
+ * - player: that link leaves no empty entry in `links`, nor in the count of
+ *   unresolved links (R-79).
  *
  * Editing the fixture changes the site on purpose: rerun with `-u` and review
  * the snapshot diff before committing it.

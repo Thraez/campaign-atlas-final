@@ -301,6 +301,7 @@ export function projectEntityWithReport(
   const redacted = redactSecretLinkSpans(body, ctx, "all");
   body = redacted.text;
   const redactedLinks = redacted.links;
+  const shippedLinks = links.filter((l) => !isSecretId(ctx, l.resolvedId));
   for (const l of links) {
     if (isSecretId(ctx, l.resolvedId)) {
       l.resolvedId = undefined;
@@ -377,7 +378,8 @@ export function projectEntityWithReport(
     bodyHtml,
     frontmatter: {},
     sourcePath: "",
-    links,
+    // Without the redacted ones: an empty entry each would count them for players.
+    links: shippedLinks,
     profile: stripDmProfile(compacted),
     relationships,
   };

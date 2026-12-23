@@ -277,6 +277,33 @@ function hiddenFileLinkTargets(
     .map((name) => ({ id: `${HIDDEN_ITEM_ID}file:${name}`, title: name, aliases: [] }));
 }
 
+/**
+ * Every name of the hidden notes behind the links a player build took out: a
+ * link to one no longer stops a v2 build (R-79), so what is left must not say
+ * the name either. The resolver lists the titles of the notes it knows, but no
+ * file name, and nothing of a folder-excluded note. A file name counts with
+ * spaces for its dashes too, as prose writes it.
+ */
+function redactedNoteNames(
+  redactedIds: ReadonlySet<string>,
+  notes: readonly AllParsed[],
+  excluded: readonly { relPath: string; id: string; title: string; aliases: string[] }[],
+): string[] {
+  const fileTargets = new Map(hiddenFileLinkTargets(notes, excluded).map((f) => [f.title, f.id]));
+  const hidden = [
+    ...notes
+      .filter((n) => n.isSecret)
+      .map((n) => ({ ...n, file: n.rel, aliases: n.parsed.atlas.aliases ?? [] })),
+    ...excluded.map((n) => ({ ...n, file: n.relPath })),
+  ];
+  return hidden.flatMap(({ id, title, aliases, file }) => {
+    const name = path.basename(file.replace(/\\/g, "/"), ".md");
+    const target = fileTargets.get(name);
+    if (!redactedIds.has(id) && !(target && redactedIds.has(target))) return [];
+    return [title, ...aliases, ...(target ? [name, name.replace(/[-_]+/g, " ")] : [])];
+  });
+}
+
 /** Matches `name` in any case, with dashes, underscores and spaces interchangeable. */
 function looseNamePattern(name: string): RegExp {
   const parts = name
@@ -942,7 +969,7 @@ export async function buildAtlas(
   // Player builds add every other item the campaign doesn't ship (a hidden
   // world, map, region, route or sound area: R-17), by id and name, as secret
   // link targets: a `[[Hookhaven]]` in a shipped note is redacted like a link
-  // to a hidden note, and counts as a cross-ref leak (strict fails, exit 8).
+  // to a hidden note, and counts as a cross-ref leak (checkBuildGates).
   const projectionCtx = createProjectionContext(
     allParsed.map((p) => ({
       id: p.id,
@@ -993,6 +1020,7 @@ export async function buildAtlas(
   // PASS 2: build the DM-side entity for every note that ships (secrets
   // drop out of player builds here).
   let crossRefLeaks = 0;
+  const redactedIds = new Set<string>();
   for (const item of allParsed) {
     if (res && !res.noteShips(item.id)) {
       visibilityExcluded += 1;
@@ -1088,6 +1116,7 @@ export async function buildAtlas(
       // secret note. The projection already redacted it; count and warn.
       for (const l of projected.report.redactedLinks) {
         crossRefLeaks += 1;
+        redactedIds.add(l.resolvedId);
         const targetVis = allEntityVisibility.get(l.resolvedId) ?? "dm";
         const w = `entity "${item.entity.id}": wikilink "${l.target}" resolves to ${targetVis} entity "${l.resolvedId}" — spoiler leak, redacted from player output`;
         warnings.push(w);
@@ -1870,9 +1899,16 @@ export async function buildAtlas(
   // set names (or another campaign's name) may be in its atlas.json or search
   // index, as text or as a path, and no campaign field may name another
   // campaign. The same checks as check-derived-secrets --must-not-ship, on the
-  // exact JSON to be written.
+  // exact JSON to be written. Only this search looks for the names behind
+  // removed links: the must-not-ship file has to equal the resolver's set
+  // (check-campaign-isolation).
   if (store && !report.failure) {
-    const secrets = mustNotShipSecrets(store.mustNotShip, "must-not-ship");
+    const { names } = store.mustNotShip;
+    const behindLinks = redactedNoteNames(redactedIds, allParsed, scan.excluded);
+    const secrets = mustNotShipSecrets(
+      { ...store.mustNotShip, names: [...names, ...behindLinks] },
+      "must-not-ship",
+    );
     const otherIds = store.mustNotShip.otherCampaigns.map((c) => c.id);
     const hits = [
       ...foreignCampaignRefs(project, otherIds, store.campaign).map((h) => `atlas.json: ${h}`),

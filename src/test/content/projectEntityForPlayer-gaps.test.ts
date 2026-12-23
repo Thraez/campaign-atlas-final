@@ -41,9 +41,7 @@ describe("projectEntityForPlayer — branch gaps (N34)", () => {
     expect(p.body).not.toContain("SecretNote");
     expect(p.body).toContain("…");
     expect(p.bodyHtml).not.toContain("SecretNote");
-    expect(p.links[0].target).toBe("");
-    expect(p.links[0].resolvedId).toBeUndefined();
-    expect(p.links[0].broken).toBe(true);
+    expect(p.links).toEqual([]);
   });
 
   it("same-note anchor [[#Heading]] is never treated as a secret leak", () => {
@@ -69,9 +67,7 @@ describe("projectEntityForPlayer — branch gaps (N34)", () => {
     expect(p.body).not.toContain("SecretNote");
     expect(p.body).toContain("…");
     expect(p.bodyHtml).not.toContain("SecretNote");
-    expect(p.links[0].target).toBe("");
-    expect(p.links[0].resolvedId).toBeUndefined();
-    expect(p.links[0].broken).toBe(true);
+    expect(p.links).toEqual([]);
   });
 
   it("ambiguous folder-path basename (two entities share the same title) never resolves — stays broken", () => {
