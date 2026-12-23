@@ -3,7 +3,7 @@ import type { Finding } from "../../../src/editor/publish/types";
 import { MISSING_ARTIFACT_MSG, MSG } from "../publishScan";
 import { MISSING_ARTIFACT_EXIT } from "../scanRegistry";
 import type { ScanReport } from "../scanReport";
-import { locate, type Content } from "./content";
+import { locate, readText, type Content } from "./content";
 
 /** The rest of a long list says nothing new. */
 const MAX_FINDINGS = 30;
@@ -74,6 +74,40 @@ export function explainBuild(
       };
     }),
   );
+}
+
+const REDACTED_LINK =
+  /^\s*! entity "([^"]+)": wikilink "(.+)" resolves to \S+ entity ".*" — spoiler leak, redacted/;
+
+/** Warnings of a build that passed: each link it took out because its target is hidden. */
+export function hiddenLinkWarnings(c: Content, lines: string[]): Finding[] {
+  const found = new Map<string, { note: string; target: string; campaigns: string[] }>();
+  let campaign = "";
+  for (const l of lines.flatMap((x) => x.split("\n"))) {
+    const at = /^--- campaign (\S+) ---$/.exec(l.trim())?.[1];
+    if (at) campaign = c.campaigns.find((x) => x.id === at)?.name ?? at;
+    const [, note, target] = REDACTED_LINK.exec(l) ?? [];
+    if (!note) continue;
+    const key = JSON.stringify([note, target]);
+    const one = found.get(key) ?? { note, target, campaigns: [] };
+    if (campaign && !one.campaigns.includes(campaign)) one.campaigns.push(campaign);
+    found.set(key, one);
+  }
+  return [...found.values()].map(({ note, target, campaigns }) => {
+    const k = c.known.find((x) => x.target.kind === "note" && x.target.note === note);
+    const title = c.loaded.notes.find((n) => n.note.id === note)?.note.title ?? note;
+    const whose = campaigns.length > 0 ? ` of ${campaigns.join(" and ")}` : "";
+    const line = k
+      ? readText(c.root, k.file)
+          .split("\n")
+          .findIndex((x) => x.includes(`[[${target}`))
+      : -1;
+    return {
+      message: `${title} links to "${target}", which is hidden from the players${whose}. They see "…" in place of the link.`,
+      ...(k ? { file: k.file, target: k.target } : {}),
+      line: line < 0 ? undefined : line + 1,
+    };
+  });
 }
 
 /** Findings of one failed scan. */

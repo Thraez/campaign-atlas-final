@@ -176,6 +176,33 @@ describe("the publish check", () => {
     expect(notChecked(root, contentRoot)).toMatch(/changed after it was checked/);
   });
 
+  it("warns about each link the build took out, once, with the campaigns it is hidden from", async () => {
+    const line = (note: string, to: string) =>
+      `  ! entity "${note}": wikilink "${to}" resolves to dm entity "x" — spoiler leak, redacted from player output`;
+    const { run } = fakeRun({
+      build: async () => ({
+        code: 0,
+        lines: [
+          "--- campaign main ---",
+          line("saltmeadow", "The Ninth Lantern"),
+          line("saltmeadow", "The Ninth Lantern"),
+          "--- campaign sandbox ---",
+          line("saltmeadow", "The Ninth Lantern"),
+        ],
+      }),
+    });
+    const job = await check(run);
+    expect(job.state).toBe("done");
+    expect(job.check!.warnings.filter((w) => /Ninth Lantern/.test(w.message))).toEqual([
+      expect.objectContaining({
+        message: expect.stringMatching(
+          /hidden from the players of Lantern Road and Sandbox\. They see "…"/,
+        ),
+        target: { kind: "note", note: "saltmeadow" },
+      }),
+    ]);
+  });
+
   it("stops at the first red step, names the place, and isn't green", async () => {
     const { ran, run } = fakeRun({
       build: async () => ({

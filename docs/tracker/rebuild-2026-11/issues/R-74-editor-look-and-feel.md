@@ -82,5 +82,5 @@ adding and deleting a sound; deleting a route and its undo; adding and saving a 
 a note. The contrast of the text in the top bar, the task bar and most task panels was measured on the page: all
 of it at least 4.5 to 1. Not measured: Write note, Map tree, Sync, Paste notes, and the text on the map itself.
 
-`phase6-all` at 2b1f9e80 is merged in, without conflicts. `Area.tsx` was changed by both sides: `stackBySize` now
+`phase6-all` at 35ad8ee3 is merged in, without conflicts. `Area.tsx` was changed by both sides: `stackBySize` now
 comes from `src/atlas/map/`, and the marks are this branch's.

@@ -124,7 +124,7 @@ describe("writing", () => {
     await saved();
     expect(server.has("quessaly/lore/tin-bridge.md")).toBe(true);
     // Players get this note and not the new one.
-    expect(screen.getByText(/publishing stops until you show them Tin Bridge/)).toBeTruthy();
+    expect(screen.getByText(/They see "…" in place of the link\./)).toBeTruthy();
     await click("Open Tin Bridge");
     const back = await screen.findByRole("region", { name: "Tin Bridge" });
     expect(within(back).getByRole("button", { name: "Haskel Thimbleby" })).toBeTruthy();
