@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { CampaignFileV2, CampaignNotesMode } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import * as cmd from "../model/commands";
+import type { Verdicts } from "../model/verdicts";
 import { Field, Group, Hint, Panel, SelectField, TextField } from "./fields";
 import { Input } from "@/components/ui/input";
 
@@ -13,21 +14,23 @@ const NOTES: { value: CampaignNotesMode; label: string }[] = [
   { value: "vault", label: "Shown if the note says players" },
 ];
 
-function found(set: SourceSet, c: CampaignFileV2): string {
-  const states = Object.values(c.maps).map((m) => m.state);
-  const seen = states.filter((s) => s !== "unknown").length;
-  const fogged = states.filter((s) => s === "fogged").length;
-  return `Found ${seen} of ${cmd.allMaps(set).length} maps${fogged ? `, ${fogged} with fog` : ""}.`;
+function sees(set: SourceSet, c: CampaignFileV2, v: Verdicts): string {
+  const maps = cmd.allMaps(set).map(({ map }) => map.id);
+  const shown = maps.filter((id) => v.map(id) === null);
+  const fogged = shown.filter((id) => c.maps[id].state === "fogged").length;
+  return `Sees ${shown.length} of ${maps.length} maps${fogged ? `, ${fogged} with fog` : ""}.`;
 }
 
 export function CampaignsPanel({
   set,
+  verdictsFor,
   run,
   onShow,
   onDelete,
   onClose,
 }: {
   set: SourceSet;
+  verdictsFor: (campaign: string) => Verdicts;
   run: (label: string, c: cmd.Command) => boolean;
   /** Look at the atlas as this campaign. */
   onShow: (id: string) => void;
@@ -68,7 +71,7 @@ export function CampaignsPanel({
               )
             }
           />
-          <Hint>{found(set, c)}</Hint>
+          <Hint>{sees(set, c, verdictsFor(c.id))}</Hint>
           <div className="flex gap-2">
             <Button variant="secondary" size="sm" className="flex-1" onClick={() => onShow(c.id)}>
               Show what they see

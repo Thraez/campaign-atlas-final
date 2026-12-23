@@ -36,3 +36,7 @@ First ticket of phase 6 (`ux-flows.md` flows d and e, screen E13), on `content-n
 
 Automated: `editor-campaigns-areas-fog.test.ts` (against the build's resolver) and
 `editor-fog.test.ts` (against the build's `isLit`, 60 random strokes).
+
+By hand in the browser (2026-12-23, Windows): draw a hidden area, add, move and remove corners; paint
+fog with strokes and single clicks for one campaign; add a campaign, delete it with the question,
+undo that.

@@ -592,6 +592,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       return (
         <CampaignsPanel
           set={set}
+          verdictsFor={verdictsFor}
           run={run}
           onShow={setCampaign}
           onDelete={setAskingCampaign}
@@ -621,7 +622,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       .allMaps(set)
       .flatMap(({ map: m }) =>
         m.parent === map.id && verdicts?.why("map", m.id) === "frame-fogged"
-          ? [`${m.name} (map)`]
+          ? [`${m.name} (map, shown once its whole frame is clear)`]
           : [],
       ),
   ];
@@ -686,6 +687,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
               <MapItems
                 map={here}
                 notes={notes}
+                campaigns={set.atlas.campaigns}
                 verdicts={verdicts}
                 selection={picked}
                 still={clicking}
