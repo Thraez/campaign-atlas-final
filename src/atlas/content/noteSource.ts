@@ -9,6 +9,7 @@
 import { localBodyUrls } from "./bodyUrls";
 import { findDmMarkup, stripDmBlocks, stripDmFromShippingString } from "./dmMarkup";
 import { findWikilinks, type ResolveContext } from "./parseWikilinks";
+import { normaliseTags } from "./frontmatterRewrite";
 import { readNote, type Note } from "./readNote";
 import { extractImageEmbedFilenames, resolveImageEmbeds } from "./renderEntityMarkdown";
 import type { EntityVisibility } from "./schema";
@@ -59,6 +60,7 @@ export interface NoteEntry {
   id: string;
   title: string;
   aliases: string[];
+  tags: string[];
   type: string;
   world: string;
   /** Relative to the content root. */
@@ -97,6 +99,7 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     id: note.id,
     title: note.title,
     aliases: note.aliases,
+    tags: normaliseTags(note.atlas.tags ?? note.data.tags),
     type: note.type ?? "note",
     world: path.includes("/") ? path.slice(0, path.indexOf("/")) : "",
     path,

@@ -3,8 +3,8 @@
  * dragged. What the chosen campaign can't see is drawn faded; an area that
  * hides what is inside it is hatched.
  */
-import { Fragment } from "react";
-import { Marker, Polygon, Polyline, Tooltip } from "react-leaflet";
+import { useMemo } from "react";
+import { Marker, Tooltip } from "react-leaflet";
 import type L from "leaflet";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import { visibilityFor } from "@/atlas/content/resolveCampaign";
@@ -15,10 +15,11 @@ import { pinIcon } from "@/atlas/map/pinIcon";
 import { resolvePinStyle, type PinOverride } from "@/atlas/pins/presets";
 import type { EditorNote } from "../api";
 import type { Verdicts } from "../model/verdicts";
-import { routePoints } from "../model/routePoints";
+import { stopsOf } from "../model/mapEdits";
 import { soundName, soundPoints } from "../model/sound";
 import { Area } from "./Area";
-import { POINT_ICON } from "./handleIcon";
+import { ROUTE_COLOR, RouteItem, type RouteEdits } from "./RouteItem";
+import type { Shown } from "./ViewTools";
 
 export type Selection =
   | { kind: "map"; mapId: string }
@@ -27,7 +28,7 @@ export type Selection =
   | { kind: "region"; mapId: string; regionId: string }
   | { kind: "sound"; mapId: string; soundId: string };
 
-export const ROUTE_COLOR = "#e8b04a";
+export { ROUTE_COLOR };
 export const SOUND_COLOR = "#7fd1ae";
 
 /** An area hidden from only some campaigns counts as hiding while none is chosen. */
@@ -42,9 +43,10 @@ export function MapItems({
   selection,
   still,
   sounds,
+  off,
+  routeEdits,
   onSelect,
   onMovePin,
-  onMoveWaypoint,
   onReshape,
   onReshapeSound,
 }: {
@@ -58,23 +60,28 @@ export function MapItems({
   still: boolean;
   /** Show every sound area, not just the picked one. */
   sounds: boolean;
+  /** Not drawn while the DM works, unless it is picked. */
+  off: ReadonlySet<Shown>;
+  routeEdits: RouteEdits;
   onSelect: (s: Selection) => void;
   onMovePin: (index: number, at: Point) => void;
-  onMoveWaypoint: (routeId: string, index: number, at: Point) => void;
   /** False: refused, so the area keeps its shape. */
   onReshape: (regionId: string, points: Point[]) => boolean;
   onReshapeSound: (soundId: string, points: Point[]) => boolean;
 }) {
+  // Not at a pin that can't be seen just now.
+  const stops = useMemo(() => (off.has("pins") ? [] : stopsOf(map)), [map, off]);
   const at = (p: Point) => toLatLng(map.height, p);
   const dropped = (e: L.LeafletEvent) => fromLatLng(map.height, (e.target as L.Marker).getLatLng());
   return (
     <>
       {map.regions?.map((r) => {
         const picked = selection?.kind === "region" && selection.regionId === r.id;
+        if (off.has("areas") && !picked) return null;
         return (
           <Area
             key={`${r.id}-${still}-${picked}`}
-            height={map.height}
+            size={map}
             region={r}
             hides={verdicts ? verdicts.hides(map.id, r.id) : !shownToAll(r, campaigns)}
             picked={picked}
@@ -93,7 +100,7 @@ export function MapItems({
         return (
           <Area
             key={`sound ${s.id}-${fixed}-${picked}`}
-            height={map.height}
+            size={map}
             region={{ id: s.id, name: `${soundName(s)} (sound)`, color: SOUND_COLOR, points }}
             hides={false}
             picked={picked}
@@ -105,53 +112,26 @@ export function MapItems({
       })}
       {map.routes?.map((r) => {
         const picked = selection?.kind === "route" && selection.routeId === r.id;
-        const line = routePoints(map, r).map(at);
-        const pick = { click: () => onSelect({ kind: "route", mapId: map.id, routeId: r.id }) };
+        if (off.has("routes") && !picked) return null;
         return (
-          <Fragment key={r.id}>
-            <Polyline
-              positions={line}
-              interactive={false}
-              pathOptions={{
-                color: r.color ?? ROUTE_COLOR,
-                weight: (r.weight ?? 3) + (picked ? 2 : 0),
-                opacity: verdicts?.route(map.id, r.id) ? 0.35 : 0.95,
-                dashArray: r.dashed ? "8 6" : undefined,
-              }}
-            />
-            {/* A wide unseen line, so a thin route is easy to hit. */}
-            <Polyline
-              key={still ? "still" : "live"}
-              positions={line}
-              interactive={!still}
-              bubblingMouseEvents={false}
-              pathOptions={{ weight: 16, opacity: 0 }}
-              eventHandlers={pick}
-            >
-              {!still && <Tooltip sticky>{r.name}</Tooltip>}
-            </Polyline>
-            {picked &&
-              !still &&
-              r.waypoints.map((w, i) =>
-                Array.isArray(w) ? (
-                  <Marker
-                    key={i}
-                    position={at(w)}
-                    icon={POINT_ICON}
-                    draggable
-                    keyboard={false}
-                    title="Drag to move this point"
-                    eventHandlers={{ dragend: (e) => onMoveWaypoint(r.id, i, dropped(e)) }}
-                  />
-                ) : null,
-              )}
-          </Fragment>
+          <RouteItem
+            key={r.id}
+            map={map}
+            route={r}
+            stops={stops}
+            picked={picked}
+            still={still}
+            faded={!!verdicts?.route(map.id, r.id)}
+            edits={routeEdits}
+            onSelect={() => onSelect({ kind: "route", mapId: map.id, routeId: r.id })}
+          />
         );
       })}
       {map.pins?.map((p, i) => {
         const note = notes.get(p.note);
         const name = p.label ?? note?.title ?? p.note;
         const picked = selection?.kind === "pin" && selection.index === i;
+        if (off.has("pins") && !picked) return null;
         const hidden = !!verdicts?.pin(map.id, i);
         return (
           <Marker

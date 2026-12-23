@@ -6,13 +6,23 @@
 import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { MapV2 } from "@/atlas/content/schemaV2";
+import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
 import type { Command } from "../model/commands";
 import { layersInOrder, moveLayer, removeLayer, updateLayer } from "../model/layers";
-import { Group, Hint, NumberField, Panel, Problem, PublicWarning, RangeField } from "./fields";
+import {
+  Group,
+  Hint,
+  NumberField,
+  Panel,
+  Problem,
+  PublicWarning,
+  RangeField,
+  TextField,
+} from "./fields";
+import { PlacePicture } from "./PlacePicture";
 
 const ACCEPT = "image/png,image/jpeg,image/webp";
-const fileName = (src: string) => src.replace(/^.*\//, "");
+const nameOf = (l: LayerV2) => l.name ?? l.src.replace(/^.*\//, "");
 
 interface Pending {
   file: File;
@@ -25,6 +35,7 @@ export function LayersPanel({
   seenBy,
   isPublic,
   picked,
+  urlOf,
   run,
   onPick,
   onImage,
@@ -35,6 +46,8 @@ export function LayersPanel({
   seenBy: string[];
   isPublic: boolean;
   picked: string | null;
+  /** Where the editor reads a picture from. */
+  urlOf: (src: string) => string;
   run: (label: string, c: Command) => boolean;
   onPick: (layerId: string | null) => void;
   /** Upload and use a picture. Resolves to why it failed, or null. */
@@ -124,7 +137,7 @@ export function LayersPanel({
                 onClick={() => onPick(l.id === picked ? null : l.id)}
                 className={`min-w-0 flex-1 truncate rounded px-2 py-1.5 text-left hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${l.id === picked ? "bg-primary/20" : ""}`}
               >
-                {fileName(l.src)}
+                {nameOf(l)}
               </button>
               {layers.length > 1 && (
                 <>
@@ -133,7 +146,7 @@ export function LayersPanel({
                     size="icon"
                     className="h-8 w-8"
                     disabled={i === 0}
-                    aria-label={`Move ${fileName(l.src)} up`}
+                    aria-label={`Move ${nameOf(l)} up`}
                     onClick={() => run("Reorder pictures", moveLayer(map.id, l.id, 1))}
                   >
                     <ArrowUp />
@@ -143,7 +156,7 @@ export function LayersPanel({
                     size="icon"
                     className="h-8 w-8"
                     disabled={i === layers.length - 1}
-                    aria-label={`Move ${fileName(l.src)} down`}
+                    aria-label={`Move ${nameOf(l)} down`}
                     onClick={() => run("Reorder pictures", moveLayer(map.id, l.id, -1))}
                   >
                     <ArrowDown />
@@ -164,7 +177,14 @@ export function LayersPanel({
         </Button>
       </Group>
       {layer ? (
-        <Group title={fileName(layer.src)}>
+        <Group title={nameOf(layer)}>
+          <TextField
+            key={layer.id}
+            label="What you call it (players never see this)"
+            value={layer.name ?? ""}
+            placeholder={nameOf(layer)}
+            onCommit={(name) => update({ name })}
+          />
           <RangeField
             label="How solid it is"
             value={layer.opacity ?? 1}
@@ -178,9 +198,16 @@ export function LayersPanel({
                 <NumberField label="Width" value={layer.width} onCommit={resize("width")} />
                 <NumberField label="Height" value={layer.height} onCommit={resize("height")} />
               </div>
+              <PlacePicture
+                key={`place ${layer.id}`}
+                map={map}
+                layer={layer}
+                url={urlOf(layer.src)}
+                onPlace={update}
+              />
               <Hint>
-                Or drag it on the map, and a corner to resize it. Hold Shift on a corner to stretch
-                it.
+                Or drag it on the map, and a corner to resize it. On a corner, Shift stretches it
+                and Alt keeps its middle in place.
               </Hint>
             </>
           )}

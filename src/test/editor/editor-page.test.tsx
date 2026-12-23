@@ -88,3 +88,18 @@ it("a map's pictures open from its inspector", async () => {
   await panel("Pictures of Oskmark");
   screen.getByText(/use invented maps only/);
 });
+
+it("the list of what is on a map opens from the map, and stays while its things are picked", async () => {
+  await find("Oskmark");
+  fireEvent.click(screen.getByRole("button", { name: "List them all" }));
+  await panel("On Oskmark");
+  const row = screen.getByRole("button", { name: /^Reedmere/ });
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Change Reedmere" }));
+  await panel("Reedmere");
+  fireEvent.click(screen.getByRole("button", { name: "Copy area" }));
+  await panel("Reedmere copy");
+  fireEvent.click(screen.getByRole("button", { name: "Undo: Copy area" }));
+  await panel("Oskmark");
+});

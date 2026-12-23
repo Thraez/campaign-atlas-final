@@ -1,7 +1,7 @@
 /**
  * The map being aligned (ADR-0006, E4 and E5), see-through over what it sits
  * on: drag it to move, a corner to scale (Shift frees the proportions of a
- * frame), the top handle to turn (15 degree steps; Alt frees it). Each drag
+ * frame, Alt scales from the centre), the top handle to turn (15 degree steps; Alt frees it). Each drag
  * reports once, when it ends. The canvas leaves the map out while this is on.
  *
  * `mode` "draw" draws a new rectangle instead; "match" collects two pairs of
@@ -193,7 +193,8 @@ export function AlignLayer({
                 mousedown: (e) =>
                   drag(
                     e,
-                    (to, m) => show(dragCorner(saved, i, to, !(mayStretch && m.shiftKey))),
+                    (to, m) =>
+                      show(dragCorner(saved, i, to, !(mayStretch && m.shiftKey), m.altKey)),
                     finish,
                   ),
               }}

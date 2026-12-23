@@ -58,6 +58,7 @@ export const TEST_NOTES: EditorNote[] = [
   id,
   title: id,
   aliases: [],
+  tags: [],
   type: "place",
   world: "quessaly",
   visibility: "player",

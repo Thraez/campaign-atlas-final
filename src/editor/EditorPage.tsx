@@ -30,6 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { AtlasCanvas, type CanvasCamera, type CanvasView } from "@/atlas/canvas/AtlasCanvas";
 import { boxOf, placementCorners } from "@/atlas/canvas/canvasGeometry";
+import { RulerLayer } from "@/atlas/ruler/RulerLayer";
 import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
 import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
@@ -40,17 +41,21 @@ import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
 import { FogBrush, FogView } from "./canvas/FogLayer";
 import { GridView } from "./canvas/GridView";
+import { cameraFor } from "./canvas/cameraFor";
+import { MarkedShape, type Mark } from "./canvas/MarkedShape";
+import { SHOW_ALL, SmallMap, ViewTools } from "./canvas/ViewTools";
 import { ClickLayer, DrawPointsLayer, EmptyClickLayer } from "./canvas/ToolLayers";
 import "./editor.css";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
+import { stopsOf } from "./model/mapEdits";
 import type { NotePlace } from "./model/noteCommands";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
-import { buildEditorTree, layerPath } from "./model/tree";
+import { buildEditorTree, drawnLayers, layerPath } from "./model/tree";
 import { campaignVerdicts, type Verdicts } from "./model/verdicts";
-import { AddMapPanel, type AddMapRequest } from "./panels/AddMapPanel";
+import { AddMapPanel } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
 import { DrawAreaPanel } from "./panels/AreaPanels";
 import { CampaignsPanel } from "./panels/CampaignsPanel";
@@ -61,6 +66,7 @@ import { KeysPanel } from "./panels/KeysPanel";
 import { LayersPanel } from "./panels/LayersPanel";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PasteNotesPanel } from "./panels/PasteNotesPanel";
+import { OnMapPanel } from "./panels/OnMapPanel";
 import { NewNotePanel, NotesPanel } from "./panels/NotesPanel";
 import { NotePanel } from "./panels/NotePanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
@@ -77,6 +83,8 @@ import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
 import { warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
+import { uploadMaps, type AddMapsRequest } from "./uploadMaps";
+import { useMapEdits } from "./useMapEdits";
 import { useNoteActions, useNoteView } from "./useNotes";
 
 type Tool =
@@ -92,6 +100,7 @@ type Tool =
   | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | ({ kind: "sound"; points: Point[] } & SoundTool)
+  | { kind: "onMap" | "ruler" }
   | { kind: "campaigns" }
   | { kind: "world" | "keys"; world: string }
   | { kind: "layers"; layerId: string | null }
@@ -100,6 +109,7 @@ type Tool =
 /** Tools that stay open while the DM goes to another map. */
 const STAYS: readonly Tool["kind"][] = [
   "tree",
+  "onMap",
   "placePin",
   "fog",
   "campaigns",
@@ -197,6 +207,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [askingCampaign, setAskingCampaign] = useState<string | null>(null);
   const [screen, setScreen] = useState<"preview" | "publish" | null>(null);
   const [finding, setFinding] = useState(false);
+  const [viewing, setViewing] = useState(SHOW_ALL);
+  const [mark, setMark] = useState<Mark | null>(null);
   const stage = useRef<HTMLDivElement>(null);
 
   // Undo or Delete can take the chosen campaign away.
@@ -212,6 +224,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     setTool(null);
     setPicked(null);
   }, [gone]);
+  // A row that was pointed at goes with its panel, and never says so.
+  const kind = tool?.kind;
+  useEffect(() => setMark(null), [kind]);
   const align = tool?.kind === "align" ? tool : null;
   const aligned = align ? cmd.findMap(set, align.mapId) : undefined;
   const rect = align && alignRect(state, align.mapId);
@@ -236,8 +251,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     };
   }, [judgedSet, judgedNotes]);
   // A campaign added just now is not in the older set yet.
-  const verdictsFor = (id: string) =>
-    judgedSet.campaigns.has(id) ? judged(id) : campaignVerdicts(set, state.notes, id);
+  const verdictsFor = useCallback(
+    (id: string) =>
+      judgedSet.campaigns.has(id) ? judged(id) : campaignVerdicts(set, state.notes, id),
+    [judged, judgedSet, set, state.notes],
+  );
   const [warm, setWarm] = useState(false);
   useEffect(() => startTransition(() => setWarm(true)), []);
   const verdicts = campaign ? verdictsFor(campaign) : null;
@@ -266,10 +284,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       buildEditorTree(set, imageUrl, {
         omit,
         omitLayer: viewId && placingId ? { mapId: viewId, layerId: placingId } : undefined,
+        noPictures: (viewing.off.has("pictures") && viewId) || undefined,
         // The map on screen stays clear: it is being worked on.
         hidden: (id) => id !== viewId && !!verdicts?.map(id),
       }),
-    [set, omit, placingId, verdicts, viewId],
+    [set, omit, placingId, verdicts, viewId, viewing.off],
   );
   const placed = useMemo(
     () => new Set(cmd.allMaps(set).flatMap(({ map }) => (map.pins ?? []).map((p) => p.note))),
@@ -291,6 +310,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     [store],
   );
 
+  const mapEdits = useMapEdits(store, run, setPicked);
+  /** Bring a place on the map in view to the middle of the screen. */
+  const look = (points: Point[]) => {
+    if (points.length === 0 || !here) return;
+    setCamera((now) => cameraFor(points, here, now, stage.current));
+    setGlide((g) => g + 1);
+  };
+
   const open = useCallback((mapId: string | null) => {
     setView(mapId === null ? { kind: "ocean" } : { kind: "map", mapId });
     setCamera("fit");
@@ -298,7 +325,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     setPicked(null);
     setTool((t) => {
       if (!t || !STAYS.includes(t.kind)) return null;
-      return t.kind === "fog" ? (mapId === null ? null : { ...t, points: [] }) : t;
+      if (mapId === null && (t.kind === "fog" || t.kind === "onMap")) return null;
+      return t.kind === "fog" ? { ...t, points: [] } : t;
     });
   }, []);
 
@@ -360,56 +388,21 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         );
   };
 
-  const addMap = async (r: AddMapRequest): Promise<string | null> => {
-    const before = store.getState();
-    if (before.status !== "ready") return "The atlas isn't loaded.";
-    const where = r.where;
-    const world =
-      where.kind === "inside"
-        ? cmd.findMap(before.set, where.parent)?.world
-        : "id" in where.world
-          ? where.world.id
-          : cmd.newWorldId(before.set, before.folders, where.world.newName);
-    if (!world) return "That map is gone.";
-    let image;
-    try {
-      image = await store.upload(world, r.file);
-    } catch (e) {
-      return e instanceof Error ? e.message : String(e);
+  const addMaps = async (r: AddMapsRequest): Promise<string | null> => {
+    const parent = r.where.kind === "inside" ? r.where.parent : null;
+    // Where the DM is looking, when that is where they go.
+    const at = camera !== "fit" && viewId === parent ? camera.center : undefined;
+    const done = await uploadMaps(store, r, at);
+    if ("problem" in done) return done.problem;
+    if (done.ids.length === 1) startAlign(done.ids[0]);
+    else {
+      open(parent);
+      setTool(null);
+      const list = parent === null ? "Maps on the ocean" : "Maps inside it";
+      toast(
+        `Added ${done.ids.length} maps, side by side. Under "${list}", press Move beside a name to place it.`,
+      );
     }
-    const now = store.getState();
-    if (now.status !== "ready") return "The atlas isn't loaded.";
-    const id = cmd.newMapId(now.set, r.name);
-    // Where the DM is looking, when that is where the map goes.
-    const at =
-      camera !== "fit" && viewId === (where.kind === "inside" ? where.parent : null)
-        ? camera.center
-        : undefined;
-    const problem = store.run(
-      `Add ${r.name}`,
-      cmd.addMap({
-        id,
-        name: r.name,
-        image,
-        scale: r.scaleFor(image.width),
-        where:
-          where.kind === "inside"
-            ? { kind: "inside", parent: where.parent, at }
-            : {
-                kind: "ocean",
-                world: {
-                  id: world,
-                  newName: "newName" in where.world ? where.world.newName : undefined,
-                },
-                at,
-              },
-      }),
-    );
-    if (problem) {
-      await store.discard(image);
-      return problem;
-    }
-    startAlign(id);
     return null;
   };
 
@@ -608,6 +601,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     !!placing ||
     !!painting ||
     !!drawingSound ||
+    tool?.kind === "ruler" ||
     tool?.kind === "drawArea" ||
     tool?.kind === "drawRoute" ||
     (tool?.kind === "placePin" && !!tool.note && !!here);
@@ -649,6 +643,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         if (tool?.kind !== t.id) pickTask(t.id);
       },
     })),
+    ...(here
+      ? [{ id: "ruler", label: "Ruler", kind: "Task", run: () => setTool({ kind: "ruler" }) }]
+      : []),
     { id: "ocean", label: "Ocean", kind: "Map", run: () => open(null) },
     ...cmd.allMaps(set).map(({ map }) => ({
       id: `map ${map.id}`,
@@ -709,7 +706,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           set={set}
           here={viewId}
           isPublic={state.hosting === "public"}
-          onAdd={addMap}
+          onAdd={addMaps}
           onClose={() => setTool(null)}
         />
       );
@@ -836,6 +833,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           points={tool.points.length}
           underFog={underFog(here)}
           pinName={(i) => pinName(here, i)}
+          run={run}
+          onMark={setMark}
+          onLook={look}
           onPaint={paint}
           onCampaign={chooseCampaign}
           onState={(s) => run("Change whether it is found", cmd.setMapState(campaign, here.id, s))}
@@ -867,6 +867,34 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           }}
           onFinish={finishSound}
           onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "onMap" && here) {
+      return (
+        <OnMapPanel
+          key={here.id}
+          set={set}
+          notes={notes}
+          map={here}
+          world={cmd.findMap(set, here.id)!.world}
+          unplaced={unplaced}
+          verdictsFor={verdictsFor}
+          picked={picked}
+          onGo={(x) => {
+            setPicked(x.kind === "map" ? null : x.selection);
+            look(x.points);
+          }}
+          onEdit={(x) => {
+            setMark(null);
+            if (x.kind === "map") return open(x.selection.mapId);
+            setTool(null);
+            setPicked(x.selection);
+            look(x.points);
+          }}
+          onPlace={(note) => setTool({ kind: "placePin", note })}
+          onMark={setMark}
           onClose={() => setTool(null)}
         />
       );
@@ -906,6 +934,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           seenBy={namesOf((v) => v.map(here.id))}
           isPublic={state.hosting === "public"}
           picked={tool.layerId}
+          urlOf={(src) => imageUrl(layerPath(cmd.findMap(set, here.id)!.world, src))}
           run={run}
           onPick={(layerId) => setTool({ ...tool, layerId })}
           onImage={addImage}
@@ -943,6 +972,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           layers: openLayers,
           world: openWorld,
           select: setPicked,
+          edits: mapEdits,
+          list: () => setTool({ kind: "onMap" }),
           remove,
         }}
         noteView={noteView}
@@ -1029,7 +1060,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           onOcean={!here}
           onPick={pickTask}
         />
-        <main ref={stage} className="relative isolate min-w-0 flex-1">
+        <main
+          ref={stage}
+          className={`${tool?.kind === "ruler" ? "atlas-ruler " : ""}relative isolate min-w-0 flex-1`}
+        >
           <AtlasCanvas
             tree={tree}
             view={here ? view : { kind: "ocean" }}
@@ -1077,9 +1111,26 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 onReshapeSound={(id, points) =>
                   run("Reshape sound", updateSound(here.id, id, { points }))
                 }
-                onMoveWaypoint={(id, i, p) =>
-                  run("Move route point", cmd.moveWaypoint(here.id, id, i, p))
-                }
+                off={viewing.off}
+                routeEdits={mapEdits.route(here.id)}
+              />
+            )}
+            {here && mark && (tool?.kind === "onMap" || tool?.kind === "fog") && (
+              <MarkedShape height={here.height} mark={mark} />
+            )}
+            {here && (
+              <RulerLayer
+                active={tool?.kind === "ruler"}
+                mapId={here.id}
+                mapHeight={here.height}
+                scale={here.scale}
+              />
+            )}
+            {here && viewing.smallMap && tree.byId.has(here.id) && (
+              <SmallMap
+                map={tree.byId.get(here.id)!.map}
+                layers={drawnLayers(cmd.findMap(set, here.id)!.world, here, imageUrl)}
+                stage={stage}
               />
             )}
             {!clicking && <EmptyClickLayer onClick={() => setPicked(null)} />}
@@ -1100,6 +1151,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 points={tool.points}
                 color={tool.fields.color}
                 dashed={!!tool.fields.dashed}
+                stops={viewing.off.has("pins") ? undefined : stopsOf(here)}
                 onPoints={(points) => setTool({ ...tool, points })}
                 onFinish={finishRoute}
               />
@@ -1176,6 +1228,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
               />
             )}
           </AtlasCanvas>
+          {here && (
+            <ViewTools
+              ruler={tool?.kind === "ruler"}
+              view={viewing}
+              onRuler={() => setTool(tool?.kind === "ruler" ? null : { kind: "ruler" })}
+              onView={setViewing}
+            />
+          )}
         </main>
         <aside
           aria-label="Details"

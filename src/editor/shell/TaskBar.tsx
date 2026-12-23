@@ -4,6 +4,7 @@ import {
   CloudFog,
   EyeOff,
   ImagePlus,
+  List,
   ListTree,
   MapPin,
   PenLine,
@@ -21,6 +22,7 @@ export type Task =
   | "drawArea"
   | "fog"
   | "sound"
+  | "onMap"
   | "tree"
   | "campaigns"
   | "sync"
@@ -35,6 +37,7 @@ export const TASKS = [
   { id: "drawArea", label: "Hide area", icon: EyeOff },
   { id: "fog", label: "Fog", icon: CloudFog },
   { id: "sound", label: "Sound", icon: Volume2 },
+  { id: "onMap", label: "On this map", icon: List },
   { id: "tree", label: "Map tree", icon: ListTree },
   { id: "campaigns", label: "Campaigns", icon: Users },
   { id: "sync", label: "Sync", icon: RefreshCw },
@@ -42,7 +45,7 @@ export const TASKS = [
 ] as const;
 
 /** Tasks that work on the map on screen. */
-export const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound"];
+export const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound", "onMap"];
 
 export function TaskBar({
   active,
