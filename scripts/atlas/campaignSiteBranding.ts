@@ -76,6 +76,10 @@ export function brandIndexHtml(html: string, name: string): string {
     if (!re.test(out)) throw new Error(`index.html has no ${label} tag to name the campaign in`);
     out = out.replace(re, () => to);
   }
+  // The site sits behind a sign-in (H-01): without the cookie the manifest is refused.
+  const manifest = '<link rel="manifest" ';
+  if (!out.includes(manifest)) throw new Error("index.html has no manifest link");
+  out = out.replace(manifest, `${manifest}crossorigin="use-credentials" `);
   // The v1 share image shows the v1 world; a campaign site ships none.
   return out.replace(/[ \t]*<meta (?:property="og:image"|name="twitter:image")[^>]*>\r?\n?/g, "");
 }
@@ -155,7 +159,7 @@ const shellUrl = (v: string) => shellUrls().has(v) || v === PWA_MANIFEST || VITE
 type Check = RegExp | ((v: string) => boolean);
 const passes = (c: Check, v: string) => (c instanceof RegExp ? c.test(v) : c(v));
 
-const CROSSORIGIN = /^(|anonymous)$/;
+const CROSSORIGIN = /^(|anonymous|use-credentials)$/;
 
 /**
  * Every tag other than `<meta>` the site build writes, with each attribute it

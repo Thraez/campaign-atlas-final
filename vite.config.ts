@@ -8,6 +8,7 @@ import {
   PRECACHE_GLOB_PATTERNS,
   precacheShippedOnlyPlugin,
 } from "./scripts/pwaPrecache";
+import { SIGN_IN_NAVIGATION, SIGN_IN_PRECACHE, storableStatuses } from "./scripts/pwaSignIn";
 import { atlasSavePlugin } from "./scripts/vite-plugin-atlas-save";
 import { campaignStoresPlugin } from "./scripts/vite-plugin-campaign-stores";
 import { prunePlayerFilesPlugin } from "./scripts/vite-plugin-prune-player-files";
@@ -91,6 +92,8 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: "prompt",
         injectRegister: null, // we register manually in src/main.tsx
+        // A campaign site's manifest is behind a sign-in: ask for it with the cookie.
+        useCredentials: siteName !== null,
         devOptions: { enabled: false },
         includeAssets: [
           "icons/icon-192.png",
@@ -131,9 +134,12 @@ export default defineConfig(({ mode }) => {
           // OAuth-style callbacks must always hit the network.
           navigateFallbackDenylist: [/^\/~oauth/, /^\/auth/],
           cleanupOutdatedCaches: true,
+          ...(siteName ? SIGN_IN_PRECACHE : {}),
           // Allow caching the larger published atlas.json safely.
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           runtimeCaching: [
+            // First match wins, so a campaign site never reaches the next rule.
+            ...(siteName ? [SIGN_IN_NAVIGATION] : []),
             // HTML navigations: network-first so users see new builds.
             {
               urlPattern: ({ request }) => request.mode === "navigate",
@@ -154,7 +160,7 @@ export default defineConfig(({ mode }) => {
                 cacheName: ATLAS_DATA_CACHE,
                 networkTimeoutSeconds: 4,
                 expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 30 },
-                cacheableResponse: { statuses: [0, 200] },
+                cacheableResponse: { statuses: storableStatuses(siteName !== null, [0, 200]) },
               },
             },
             // Local atlas assets (maps/images/icons/audio committed to /public/atlas/assets).
@@ -166,7 +172,7 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: ATLAS_ASSETS_CACHE,
                 expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 60 },
-                cacheableResponse: { statuses: [0, 200, 206] },
+                cacheableResponse: { statuses: storableStatuses(siteName !== null, [0, 200, 206]) },
                 rangeRequests: true,
               },
             },
