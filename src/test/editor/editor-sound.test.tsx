@@ -5,6 +5,7 @@ import type { Point } from "@/atlas/content/schema";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import * as c from "@/editor/model/commands";
 import * as s from "@/editor/model/sound";
+import { typedSound } from "@/editor/model/soundFile";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { SoundInspector, SoundPanel, type SoundTool } from "@/editor/panels/SoundPanels";
 import { runCommand, testSet, TEST_NOTES } from "../helpers/editorSet";
@@ -92,6 +93,25 @@ describe("sound commands", () => {
   });
 });
 
+describe("a typed sound file", () => {
+  const known = [SRC, "audio/Rain.ogg", "audio/Rain.mp3"];
+  it("is found without its folder, ending or capitals", () => {
+    for (const t of ["frog-chorus", " Frog-Chorus.OGG ", "audio/frog-chorus", SRC]) {
+      expect(typedSound(t, known)).toEqual({ src: SRC });
+    }
+    expect(typedSound("rain.mp3", known)).toEqual({ src: "audio/Rain.mp3" });
+  });
+  it("is refused when it is unknown, unclear or not a safe address", () => {
+    expect(typedSound("rain", known)).toEqual({ problem: expect.stringContaining("Rain.mp3") });
+    expect(typedSound("toad", known)).toEqual({ problem: expect.stringContaining("toad") });
+    for (const t of ["http://x.test/a.ogg", "file:///c/a.ogg", "https://"]) {
+      expect(typedSound(t, known)).toEqual({ problem: expect.stringContaining("https://") });
+    }
+    const web = "https://x.test/a.ogg";
+    expect(typedSound(web, known)).toEqual({ src: web });
+  });
+});
+
 describe("sound panels", () => {
   beforeEach(() => {
     engine.crossfadeTo.mockClear();
@@ -159,5 +179,34 @@ describe("sound panels", () => {
     engine.dispose.mockClear();
     view.unmount();
     expect(engine.dispose).toHaveBeenCalled();
+  });
+
+  it("takes a typed name for either file, and changes nothing for an unknown one", async () => {
+    const set = runCommand(testSet(), s.addSound(M, "sound-1", SRC, SHAPE));
+    const run = vi.fn((_label: string, _c: c.Command) => true);
+    render(
+      <SoundInspector
+        set={set}
+        map={map(set)}
+        world="quessaly"
+        sound={last(set)}
+        verdictsFor={(id) => campaignVerdicts(set, TEST_NOTES, id)}
+        run={run}
+        onClose={() => {}}
+      >
+        {null}
+      </SoundInspector>,
+    );
+    await screen.findAllByText(/Deep Drums.ogg/);
+    const type = (label: string, value: string) => {
+      const el = screen.getByLabelText(label);
+      fireEvent.change(el, { target: { value } });
+      fireEvent.keyDown(el, { key: "Enter" });
+    };
+    type("Or type its name or web address", "toad");
+    screen.getByText(/no sound file called "toad"/);
+    expect(run).not.toHaveBeenCalled();
+    type("Or type the second file's name or web address", "Frog-Chorus");
+    expect(last(runCommand(set, run.mock.calls[0][1])).bed.srcFallback).toBe(SRC);
   });
 });

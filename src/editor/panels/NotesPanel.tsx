@@ -1,27 +1,20 @@
 /** Write note (R-63): find a note to open, or start a new one. */
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EditorNote } from "../api";
 import { Field, Hint, Panel, Problem, SelectField } from "./fields";
-import { NoteFinder } from "./NoteFinder";
+import { NotesList } from "./NotesList";
 import { PUBLIC_NOTE, typeOptions, type NoteView } from "./noteUi";
 
 export function NotesPanel({
-  view,
-  onOpen,
-  onNew,
   onClose,
-}: {
-  view: NoteView;
-  onOpen: (note: EditorNote) => void;
-  onNew: (title: string) => void;
-  onClose: () => void;
-}) {
+  ...list
+}: ComponentProps<typeof NotesList> & { onClose: () => void }) {
   return (
     <Panel title="Notes" onClose={onClose}>
-      <NoteFinder notes={view.notes} onPick={onOpen} onNew={onNew} />
+      <NotesList {...list} />
     </Panel>
   );
 }

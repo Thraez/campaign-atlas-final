@@ -17,6 +17,8 @@ export interface NotePatch {
   aliases?: string[];
   tags?: string[];
   images?: string[];
+  /** `atlas.secrets`, whole (`secrets.ts`). */
+  secrets?: unknown[];
 }
 
 type Data = Record<string, unknown>;
@@ -94,8 +96,9 @@ const isKey = (line: string, key: string, indent: number) =>
 function blockEnd(lines: string[], start: number, indent: number, limit: number): number {
   let end = start + 1;
   for (let i = start + 1; i < limit; i++) {
-    if (isFiller(lines[i])) continue;
     const d = indentOf(lines[i]);
+    // A `# heading` in a text of several lines is part of it, not a comment.
+    if (isFiller(lines[i]) && !(d > indent + 2 && lines[i].trim())) continue;
     if (d < indent || (d === indent && !/^\s*-\s/.test(lines[i]))) break;
     end = i + 1;
   }
@@ -108,7 +111,7 @@ function blockEnd(lines: string[], start: number, indent: number, limit: number)
  */
 function editLines(lines: string[], c: Change, eol: string): string[] | null {
   const dumpLines = (v: Data) =>
-    dump(v, Object.hasOwn(v, "atlas") ? 2 : 1)
+    dump(v, c.key === "secrets" ? -1 : Object.hasOwn(v, "atlas") ? 2 : 1)
       .trimEnd()
       .split("\n")
       .map((l) => l + eol);

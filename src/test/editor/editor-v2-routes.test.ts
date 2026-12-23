@@ -405,6 +405,53 @@ describe("map images", () => {
     expect(fs.readFileSync(disk(rel))).toEqual(bytes);
   });
 
+  it("with ifUnused, refuses an image that a note or a map on disk still uses", async () => {
+    const trash = (rel: string) =>
+      post(P.imageTrash, { path: rel, hash: hashOf(fs.readFileSync(disk(rel))), ifUnused: true });
+    const onMap = await trash("skerrow/_atlas/images/hookhaven.png");
+    expect(onMap.status).toBe(422);
+    expect((await onMap.json()).detail).toContain("Hookhaven");
+    const spare = "skerrow/_atlas/images/spare.png";
+    fs.copyFileSync(disk("skerrow/_atlas/images/hookhaven.png"), disk(spare));
+    const note = disk("skerrow/npcs/spare-hand.md");
+    const refused = async (text: string) => {
+      fs.writeFileSync(note, text);
+      const r = await trash(spare);
+      expect(r.status).toBe(422);
+      expect(fs.existsSync(disk(spare))).toBe(true);
+    };
+    await refused("---\ntitle: Spare Hand\n---\n\n%% ![[Spare.png]] %%\n");
+    await refused("---\ntitle: Spare Hand\natlas:\n  images: [images/spare.png]\n---\n");
+    // Its properties can't be read, but they name the file.
+    await refused("---\ntitle: [Spare\natlas:\n  images: [images/spare.png]\n---\n");
+    fs.writeFileSync(note, "---\ntitle: Spare Hand\n---\n");
+    const world = read(WORLD);
+    fs.writeFileSync(disk(WORLD), "schemaVersion: [");
+    expect((await trash(spare)).status).toBe(422);
+    fs.writeFileSync(disk(WORLD), world);
+    expect((await trash(spare)).status).toBe(200);
+    expect(fs.existsSync(disk(spare))).toBe(false);
+  });
+
+  it("serves a small preview and leaves the image as it is", async () => {
+    const rel = "quessaly/_atlas/images/quessaly-world.png";
+    const before = fs.readFileSync(disk(rel));
+    const names = () => fs.readdirSync(path.dirname(disk(rel)));
+    const were = names();
+    const r = await get(`${P.image}?path=${rel}&small=1`);
+    expect(r.headers.get("content-type")).toBe("image/webp");
+    const meta = await sharp(Buffer.from(await r.arrayBuffer())).metadata();
+    expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(256);
+    expect(fs.readFileSync(disk(rel))).toEqual(before);
+    expect(names()).toEqual(were);
+    expect((await get(`${P.image}?path=quessaly/_atlas/world.yaml&small=1`)).status).toBe(403);
+    // No preview can be made of this one: the file itself comes.
+    fs.writeFileSync(disk(rel), "not an image");
+    const whole = await get(`${P.image}?path=${rel}&small=1`);
+    expect(whole.headers.get("content-type")).toBe("image/png");
+    expect(await whole.text()).toBe("not an image");
+  });
+
   it("doesn't give a new image the name of one in the trash", async () => {
     const rel = "skerrow/_atlas/images/hookhaven.png";
     await post(P.imageTrash, { path: rel, hash: hashOf(fs.readFileSync(disk(rel))) });
@@ -418,6 +465,9 @@ describe("a world's files", () => {
     fs.writeFileSync(disk("quessaly/_atlas/audio/Deep Drums.ogg"), "x");
     const body = await (await get(`${P.files}?world=quessaly`)).json();
     expect(body.images).toContain("images/quessaly-world.png");
+    expect(body.sizes["images/quessaly-world.png"]).toBe(
+      fs.statSync(disk("quessaly/_atlas/images/quessaly-world.png")).size,
+    );
     expect(body.audio).toEqual(["audio/frog-chorus.ogg", "audio/reed-whisper.ogg"]);
     expect(body.unusableAudio).toEqual(["Deep Drums.ogg"]);
     expect((await get(`${P.files}?world=_dm`)).status).toBe(403);

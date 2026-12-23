@@ -48,8 +48,8 @@ export function editorServer() {
       width: 8,
       height: 4,
     }),
-    trash: async (image, restore) => {
-      await call("POST", P.imageTrash, {}, { ...image, restore });
+    trash: async (image, restore, ifUnused) => {
+      await call("POST", P.imageTrash, {}, { ...image, restore, ifUnused });
     },
   };
   return {

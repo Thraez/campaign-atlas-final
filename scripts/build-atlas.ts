@@ -1027,9 +1027,9 @@ export async function buildAtlas(
       const markerIds = new Set(secretMarkerIds(item.parsed.body));
       for (const s of entitySpecs) {
         if (!markerIds.has(s.id)) {
-          warnings.push(
-            `${item.rel} (entity "${item.id}"): secret "${s.id}" has no inline marker in the body — it will only appear in the secrets tab`,
-          );
+          const w = `${item.rel} (entity "${item.id}"): secret "${s.id}" has no inline marker in the body — it will only appear in the secrets tab`;
+          warnings.push(w);
+          hiddenFromPlayer.add(w);
         }
         secretLockType.set(`${item.id}::${s.id}`, s.for ? "character" : "password");
       }
@@ -1690,7 +1690,11 @@ export async function buildAtlas(
       charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>(),
     );
     if (secrets.length > 0) entity.secrets = secrets;
-    for (const w of secWarn) warnings.push(w);
+    for (const w of secWarn) {
+      warnings.push(w);
+      // It can name the character a secret was for.
+      hiddenFromPlayer.add(w);
+    }
   }
 
   // Live asset inventory: every entity image + map layer src, deduped.

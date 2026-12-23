@@ -42,12 +42,14 @@ export const filesRoute: DevRoute = {
       };
       const usable = (n: string) => readAudioPath(`${world}/_atlas/audio/${n}`) !== null;
       const audio = names("audio");
+      const images = names("images").filter((n) => readMapImagePath(`${world}/_atlas/images/${n}`));
+      const size = (n: string) =>
+        fs.statSync(insideRoot(contentRoot, `${world}/_atlas/images/${n}`)).size;
       return {
         status: 200,
         json: {
-          images: names("images")
-            .filter((n) => readMapImagePath(`${world}/_atlas/images/${n}`))
-            .map((n) => `images/${n}`),
+          images: images.map((n) => `images/${n}`),
+          sizes: Object.fromEntries(images.map((n) => [`images/${n}`, size(n)])),
           audio: audio.filter(usable).map((n) => `audio/${n}`),
           unusableAudio: audio.filter((n) => !usable(n)),
         },

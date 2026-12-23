@@ -1,14 +1,11 @@
 /** A world's own settings (R-66): its name, water, calendar and credits. */
-import { useState } from "react";
-import { KeyRound, Plus, Trash2 } from "lucide-react";
+import { Images, KeyRound, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { WorldCalendar } from "@/atlas/content/schema";
 import type { WorldFileV2 } from "@/atlas/content/schemaV2";
 import { DEFAULT_WATER } from "@/atlas/ocean/resolveWater";
 import type { Command } from "../model/commands";
-import { renameWorld, setAssetCredit, setCalendar, setCredits, setWater } from "../model/world";
-import { useWorldFiles } from "../useWorldFiles";
+import { renameWorld, setCalendar, setCredits, setWater } from "../model/world";
 import {
   CheckField,
   ColorField,
@@ -16,7 +13,6 @@ import {
   Hint,
   NumberField,
   Panel,
-  Problem,
   RangeField,
   TextField,
 } from "./fields";
@@ -27,12 +23,15 @@ export function WorldPanel({
   world,
   run,
   onKeys,
+  onPictures,
   onClose,
 }: {
   world: WorldFileV2;
   run: Run;
   /** Open this world's player keys. */
   onKeys: () => void;
+  /** Open the list of its pictures. */
+  onPictures: () => void;
   onClose: () => void;
 }) {
   const { id, name } = world.world;
@@ -77,7 +76,7 @@ export function WorldPanel({
         <Hint>The colour of the water itself is set on each map.</Hint>
       </Group>
       <Calendar key={id} world={id} calendar={world.calendar} run={run} />
-      <Credits key={`credits ${id}`} world={world} run={run} />
+      <Credits world={world} run={run} onPictures={onPictures} />
     </Panel>
   );
 }
@@ -169,11 +168,16 @@ function Calendar({
   );
 }
 
-const CREDITS_SHOWN = 30;
-
-function Credits({ world, run }: { world: WorldFileV2; run: Run }) {
+function Credits({
+  world,
+  run,
+  onPictures,
+}: {
+  world: WorldFileV2;
+  run: Run;
+  onPictures: () => void;
+}) {
   const { id } = world.world;
-  const [open, setOpen] = useState(false);
   return (
     <Group title="Credits">
       <CheckField
@@ -186,79 +190,9 @@ function Credits({ world, run }: { world: WorldFileV2; run: Run }) {
         checked={world.credits?.page !== false}
         onChange={(page) => run("Change the credits", setCredits(id, { page }))}
       />
-      <Button
-        variant="outline"
-        size="sm"
-        className="w-full"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {open ? "Close the list of pictures" : "Credit each picture"}
+      <Button variant="secondary" size="sm" className="w-full" onClick={onPictures}>
+        <Images /> Pictures and their credits
       </Button>
-      {open && <AssetCredits world={world} run={run} />}
     </Group>
-  );
-}
-
-function AssetCredits({ world, run }: { world: WorldFileV2; run: Run }) {
-  const { id } = world.world;
-  const { files, problem } = useWorldFiles(id);
-  const [query, setQuery] = useState("");
-  const [bareOnly, setBareOnly] = useState(false);
-  const credits = world.assetCredits ?? {};
-  const all = [
-    ...new Set([
-      ...(files?.images ?? []),
-      ...world.maps.flatMap((m) => m.layers.map((l) => l.src)),
-      ...Object.keys(credits),
-    ]),
-  ].sort();
-  const found = all.filter(
-    (src) =>
-      src.toLowerCase().includes(query.trim().toLowerCase()) && !(bareOnly && credits[src]?.credit),
-  );
-  const usedBy = (src: string) =>
-    world.maps.filter((m) => m.layers.some((l) => l.src === src)).map((m) => m.name);
-  return (
-    <div className="space-y-3">
-      {problem && <Problem>{problem}</Problem>}
-      <Input
-        className="h-9"
-        aria-label="Find a picture"
-        placeholder="Find a picture"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <CheckField label="Only those with no credit" checked={bareOnly} onChange={setBareOnly} />
-      <ul className="space-y-4">
-        {found.slice(0, CREDITS_SHOWN).map((src) => {
-          const maps = usedBy(src);
-          return (
-            <li key={src} className="space-y-1">
-              <TextField
-                label={src.replace(/^images\//, "") + (maps.length ? ` (${maps.join(", ")})` : "")}
-                placeholder="Art by"
-                value={credits[src]?.credit ?? ""}
-                onCommit={(credit) => run("Credit a picture", setAssetCredit(id, src, { credit }))}
-              />
-              {credits[src] && (
-                <CheckField
-                  label="Show it to players"
-                  checked={credits[src].enabled}
-                  onChange={(enabled) =>
-                    run("Credit a picture", setAssetCredit(id, src, { enabled }))
-                  }
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {found.length === 0 && <Hint>No picture matches.</Hint>}
-      {found.length > CREDITS_SHOWN && (
-        <Hint>{found.length - CREDITS_SHOWN} more. Type to narrow the list.</Hint>
-      )}
-      <Hint>Only the credits of pictures your players get are published.</Hint>
-    </div>
   );
 }

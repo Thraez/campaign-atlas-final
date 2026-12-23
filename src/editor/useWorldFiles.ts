@@ -6,12 +6,18 @@ import { call } from "./api";
 export interface WorldFiles {
   /** As the source files write them: `images/x.png`, `audio/x.ogg`. */
   images: string[];
+  /** Each image's size in bytes. */
+  sizes: Record<string, number>;
   audio: string[];
   /** Files in the sound folder whose name or kind can't be used. */
   unusableAudio: string[];
 }
 
-export function useWorldFiles(world: string): { files: WorldFiles | null; problem: string | null } {
+/** `version`: read them again when it changes. */
+export function useWorldFiles(
+  world: string,
+  version = 0,
+): { files: WorldFiles | null; problem: string | null } {
   const [state, setState] = useState<{ files: WorldFiles | null; problem: string | null }>({
     files: null,
     problem: null,
@@ -30,6 +36,6 @@ export function useWorldFiles(world: string): { files: WorldFiles | null; proble
       live = false;
       window.removeEventListener("focus", again);
     };
-  }, [world]);
+  }, [world, version]);
   return state;
 }

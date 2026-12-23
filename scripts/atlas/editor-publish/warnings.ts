@@ -6,6 +6,7 @@ import { scanContentFolder } from "../../../src/atlas/content/scanContentFolder"
 import type { Finding } from "../../../src/editor/publish/types";
 import { notesShippingNowhere } from "../build/notesShippingNowhere";
 import { readContentFiles } from "../readContentFiles";
+import { secretWarnings } from "./secretWarnings";
 import { locate, readText, type Content, type Known } from "./content";
 
 /** `NO_SCALE` of the editor's `model/scale.ts`: a scale left for later. */
@@ -48,6 +49,7 @@ export function publishWarnings(c: Content): Finding[] {
       });
     }
   }
+  out.push(...secretWarnings(c));
   for (const m of model.worlds.flatMap((w) => w.maps)) {
     const k = known({ kind: "map", mapId: m.id });
     if (k && k.shipsTo.size > 0 && m.scale?.unitLabel === NO_UNIT) {
