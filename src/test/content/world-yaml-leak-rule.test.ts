@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * eval-46: one rule for "a player-visible region or route leaks the entity it
  * names". The build already applied it; Publish Check and the region/route

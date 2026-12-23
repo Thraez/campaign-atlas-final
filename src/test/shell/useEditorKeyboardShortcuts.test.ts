@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // src/test/shell/useEditorKeyboardShortcuts.test.ts
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";

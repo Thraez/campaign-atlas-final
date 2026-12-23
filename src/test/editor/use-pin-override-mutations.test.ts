@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // src/test/editor/use-pin-override-mutations.test.ts
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";

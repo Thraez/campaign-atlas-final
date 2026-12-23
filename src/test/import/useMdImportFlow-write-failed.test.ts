@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Ticket eval-2026-10/33: when the import's save is rolled back (207
  * WriteFailed), nothing was written, so the sync map must not record the

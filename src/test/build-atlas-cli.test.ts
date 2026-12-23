@@ -6,18 +6,14 @@
  * process shows: argument parsing, the files written, and the exit status.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runScript } from "./helpers/runScript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SCRIPT = path.resolve(ROOT, "scripts/build-atlas.ts");
 const FIXTURE = path.resolve(__dirname, "fixtures/atlas-build");
-const IS_WIN = process.platform === "win32";
-const TSX = path.resolve(ROOT, "node_modules", ".bin", IS_WIN ? "tsx.cmd" : "tsx");
-const execFileAsync = promisify(execFile);
 
 let tmp: string;
 beforeAll(() => {
@@ -27,23 +23,7 @@ afterAll(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-async function cli(args: string[]): Promise<{ status: number; stdout: string }> {
-  try {
-    const { stdout } = await execFileAsync(TSX, [SCRIPT, ...args], {
-      cwd: ROOT,
-      encoding: "utf8",
-      shell: IS_WIN,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    return { status: 0, stdout: String(stdout) };
-  } catch (e) {
-    const err = e as { code?: number; stdout?: string };
-    return {
-      status: typeof err.code === "number" ? err.code : 1,
-      stdout: String(err.stdout ?? ""),
-    };
-  }
-}
+const cli = async (args: string[]) => runScript(SCRIPT, args);
 
 describe("build-atlas CLI smoke", () => {
   it("player build writes minified atlas.json and search-index.json and exits 0", async () => {

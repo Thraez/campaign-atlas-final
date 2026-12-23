@@ -83,7 +83,8 @@ campaign. Done (R-30..R-36; R-37..R-40 as P-02, P-03, P-01, P-04). Safe stop. Th
 
 Phase 3 is done. R-41..R-44, R-48, R-49 and R-51 are done (#168, #171, #169, #176, #177, #178, #179).
 R-46, R-47, R-50 and R-52 were remade on 2026-12-23 with
-[R-53 The gate runs on Windows](issues/R-53-gate-on-windows.md).
+[R-53 The gate runs on Windows](issues/R-53-gate-on-windows.md),
+[R-54 A faster test suite](issues/R-54-test-audit.md).
 
 Provisional calls (rotation pivot, zoom-out minimum, handoff rule, local serving, `c=`) are in
 `State.md`. Phase 4's are in R-60; ADR-0005 and ADR-0006 were

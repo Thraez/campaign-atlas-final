@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * P-05, the soft handoff's placement maths (pure): at a zoom handoff the
  * child map's picture lands exactly where its frame was on screen (zooming in

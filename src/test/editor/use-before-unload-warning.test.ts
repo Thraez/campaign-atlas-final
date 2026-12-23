@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useBeforeUnloadWarning } from "@/atlas/editor/useBeforeUnloadWarning";

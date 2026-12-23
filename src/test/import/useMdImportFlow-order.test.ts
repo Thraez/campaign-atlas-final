@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * code-retro 03: Sync records what it wrote even when the rebuild fails,
  * checks for conflicts before copying any image, and follows a moved note.

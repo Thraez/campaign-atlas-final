@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Unit tests for the player-local notes storage layer.
  * Verifies load/save/delete roundtrip, export/import roundtrip,
@@ -30,6 +31,10 @@ describe("player-notes: basic roundtrip", () => {
     expect(n).not.toBeNull();
     expect(n!.text).toBe("Players found the hidden door behind the bar.");
     expect(typeof n!.updatedAt).toBe("string");
+  });
+
+  it("loadNote with no id returns null", () => {
+    expect(loadNote("")).toBeNull();
   });
 
   it("loadNote on a never-saved id returns null", () => {

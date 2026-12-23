@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { usePublishFlow } from "./usePublishFlow";

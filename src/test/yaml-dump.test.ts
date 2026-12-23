@@ -96,4 +96,8 @@ describe("dumpYaml", () => {
     expect(out).not.toContain("---");
     expect(out).not.toContain("...");
   });
+
+  it("never wraps the output in markdown code fences", () => {
+    expect(dumpYaml({ body: "```code```" })).not.toMatch(/^```/m);
+  });
 });

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // src/test/editor/use-pins-tab-filters.test.ts
 import { describe, it, expect } from "vitest";
 import { renderHook, act } from "@testing-library/react";

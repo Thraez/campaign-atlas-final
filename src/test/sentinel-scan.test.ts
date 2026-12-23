@@ -8,7 +8,6 @@
  * clean — proving the build filter strips DM content end-to-end.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { execFileSync, type ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,40 +18,13 @@ import {
   DM_CONTENT_SENTINELS,
   EDITOR_CODE_FINGERPRINTS,
 } from "../../scripts/check-no-secrets";
+import { runScript } from "./helpers/runScript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SCRIPT = path.resolve(ROOT, "scripts/check-no-secrets.ts");
 // The build runs in-process; the check scripts still run as CLIs.
 const buildCli = (args: string[]) => runBuildCli(args, ROOT);
 const FIXTURE = path.resolve(__dirname, "fixtures/sentinel-vault");
-
-interface RunResult {
-  status: number;
-  stdout: string;
-  stderr: string;
-}
-
-const IS_WIN = process.platform === "win32";
-
-function run(script: string, args: string[], opts: ExecFileSyncOptions = {}): RunResult {
-  try {
-    const stdout = execFileSync(IS_WIN ? "npx.cmd" : "npx", ["tsx", script, ...args], {
-      cwd: ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: IS_WIN,
-      ...opts,
-    });
-    return { status: 0, stdout: String(stdout), stderr: "" };
-  } catch (e) {
-    const err = e as { status?: number; stdout?: Buffer | string; stderr?: Buffer | string };
-    return {
-      status: err.status ?? 1,
-      stdout: String(err.stdout ?? ""),
-      stderr: String(err.stderr ?? ""),
-    };
-  }
-}
 
 let tmpRoot: string;
 beforeAll(() => {
@@ -74,7 +46,7 @@ describe.sequential("sentinel scanner", () => {
     const r = scanDir(dir);
     expect(r.dmHits.length).toBeGreaterThan(0);
     expect(r.editorHits).toHaveLength(0);
-    const cli = run(SCRIPT, [dir]);
+    const cli = runScript(SCRIPT, [dir]);
     expect(cli.status).toBe(8);
   });
 
@@ -84,7 +56,7 @@ describe.sequential("sentinel scanner", () => {
     const r = scanDir(dir);
     expect(r.editorHits.length).toBeGreaterThan(0);
     expect(r.dmHits).toHaveLength(0);
-    const cli = run(SCRIPT, [dir]);
+    const cli = runScript(SCRIPT, [dir]);
     expect(cli.status).toBe(9);
   });
 
@@ -101,19 +73,19 @@ describe.sequential("sentinel scanner", () => {
     const dir = path.join(tmpRoot, "both");
     plant(dir, "a.html", DM_CONTENT_SENTINELS[1]);
     plant(dir, "b.js", EDITOR_CODE_FINGERPRINTS[2]);
-    const cli = run(SCRIPT, [dir]);
+    const cli = runScript(SCRIPT, [dir]);
     expect(cli.status).toBe(10);
   });
 
   it("clean dir exits 0", async () => {
     const dir = path.join(tmpRoot, "clean");
     plant(dir, "ok.html", "<html>hello world</html>");
-    const cli = run(SCRIPT, [dir]);
+    const cli = runScript(SCRIPT, [dir]);
     expect(cli.status, cli.stderr).toBe(0);
   });
 
   it("missing target exits 0 with skipping message", async () => {
-    const cli = run(SCRIPT, [path.join(tmpRoot, "does-not-exist")]);
+    const cli = runScript(SCRIPT, [path.join(tmpRoot, "does-not-exist")]);
     expect(cli.status).toBe(0);
     expect(cli.stdout).toMatch(/skipping/i);
   });
