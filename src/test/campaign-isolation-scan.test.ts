@@ -687,6 +687,20 @@ describe("check-campaign-isolation: assets (exit 25)", () => {
     expect(scan(o)).toBe(EXIT.assets);
   });
 
+  it("a note picture that is a hidden map's image", () => {
+    const o = output();
+    const chart = path.join(o.root, "content", "vale", "_atlas", "images", "hookhaven-chart.png");
+    const picture = path.join(o.store, "assets", "images", "fedcba9876543210.png");
+    put(chart, "chart");
+    put(picture, "another picture");
+    entities(o)[0].images = ["atlas/assets/images/fedcba9876543210.png"];
+    write(o);
+    expect(scan(o), errors()).toBe(0);
+    put(picture, "chart");
+    expect(scan(o)).toBe(EXIT.assets);
+    expect(errors()).toContain("a map hidden from this campaign");
+  });
+
   it("an unreferenced audio file in the store", () => {
     const o = output();
     put(path.join(o.store, "assets", "audio", "deadbeef.ogg"), "ogg");
