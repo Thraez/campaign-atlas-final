@@ -1,0 +1,109 @@
+/**
+ * What a note's `[[links]]` lead to, and how the note reads (R-63), by the
+ * build's own link rules and renderer.
+ */
+import { resolveWikilink } from "@/atlas/content/parseWikilinks";
+import {
+  createProjectionContext,
+  projectEntityForPlayer,
+} from "@/atlas/content/projectEntityForPlayer";
+import { readNote } from "@/atlas/content/readNote";
+import { DEFAULT_RESOLVE_ASSET, renderEntityMarkdown } from "@/atlas/content/renderEntityMarkdown";
+import { imageUrl, type EditorNote } from "../api";
+import { layerPath } from "./tree";
+
+const contextOf = (notes: readonly EditorNote[], hidden: (n: EditorNote) => boolean) =>
+  createProjectionContext(notes.map((n) => ({ ...n, isSecret: hidden(n) })));
+
+export interface LinkIndex {
+  /** The id of the note a link leads to. */
+  idOf: (target: string) => string | undefined;
+  /** The notes that link to a note, itself left out. */
+  into: (id: string) => EditorNote[];
+}
+
+export function linkIndex(notes: readonly EditorNote[]): LinkIndex {
+  const ctx = contextOf(notes, (n) => n.secret);
+  const idOf = (target: string) => resolveWikilink(target, undefined, ctx).resolvedId;
+  return {
+    idOf,
+    into: (id) => notes.filter((n) => n.id !== id && n.links.some((t) => idOf(t) === id)),
+  };
+}
+
+export interface LinkProblem {
+  target: string;
+  /** The note it leads to; none when there is no such note. */
+  note?: EditorNote;
+  /** The campaigns whose players get this note but not that one. */
+  campaigns: string[];
+}
+
+/** Links that lead nowhere, and links players could follow to a note hidden from them. */
+export function linkProblems(
+  note: EditorNote,
+  notes: readonly EditorNote[],
+  index: LinkIndex,
+  campaigns: readonly string[],
+  seen: (campaign: string, id: string) => boolean,
+): LinkProblem[] {
+  const byId = new Map(notes.map((n) => [n.id, n]));
+  const hidden = note.playerLinks.flatMap((target): LinkProblem[] => {
+    const to = byId.get(index.idOf(target) ?? "");
+    if (!to || to.id === note.id) return [];
+    const those = campaigns.filter((c) => seen(c, note.id) && !seen(c, to.id));
+    return those.length > 0 ? [{ target, note: to, campaigns: those }] : [];
+  });
+  const nowhere = note.links
+    .filter((t) => index.idOf(t) === undefined)
+    .map((target) => ({ target, campaigns: [] }));
+  return [...hidden, ...nowhere];
+}
+
+const pictureUrl = (world: string) => (file: string) =>
+  imageUrl(layerPath(world, `images/${file}`));
+
+/** The note's text as the DM's own atlas shows it. */
+export const dmHtml = (note: EditorNote, raw: string): string =>
+  renderEntityMarkdown(readNote(raw, note.path).body, {
+    showDmNotes: true,
+    resolveAsset: pictureUrl(note.world),
+  });
+
+/** The note's text as a player reads it, who doesn't get the `hidden` notes. */
+export function playerHtml(
+  note: EditorNote,
+  raw: string,
+  notes: readonly EditorNote[],
+  hidden: (n: EditorNote) => boolean,
+): string {
+  const { bodyHtml } = projectEntityForPlayer(
+    {
+      id: note.id,
+      title: note.title,
+      type: note.type,
+      world: note.world,
+      visibility: note.visibility,
+      aliases: note.aliases,
+      tags: [],
+      images: [],
+      body: readNote(raw, note.path).body,
+      bodyHtml: "",
+      frontmatter: {},
+      sourcePath: note.path,
+      links: [],
+      backlinks: [],
+    },
+    contextOf(notes, hidden),
+  );
+  // The build renames pictures when it copies them; here they come from the dev server.
+  const from = `src="${DEFAULT_RESOLVE_ASSET("")}`;
+  return bodyHtml
+    .split(from)
+    .map((part, i) => {
+      if (i === 0) return part;
+      const end = part.indexOf('"');
+      return `src="${pictureUrl(note.world)(decodeURI(part.slice(0, end)))}${part.slice(end)}`;
+    })
+    .join("");
+}

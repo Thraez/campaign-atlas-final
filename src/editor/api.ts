@@ -25,6 +25,8 @@ export interface FileWrite {
   path: string;
   text: string | null;
   baseHash: string | null;
+  /** A new note that was undone: kept in the trash, not in the archive. */
+  undone?: boolean;
 }
 
 export interface UploadedImage {

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
+import path from "node:path";
 import * as c from "@/editor/model/commands";
 import * as n from "@/editor/model/noteCommands";
 import { noteBody, patchNote, withNoteBody } from "@/editor/model/noteText";
@@ -130,10 +131,17 @@ describe("a new note", () => {
     expect(note("mira")).toBeUndefined();
     await store.flush();
     expect(server.has(MIRA)).toBe(false);
+    // Kept in the trash: in the archive its name would count as a secret.
+    expect(server.has("quessaly/archive")).toBe(false);
+    const trash = path.join(server.root, ".local-atlas/editor-trash");
+    expect(fs.readdirSync(trash)).toEqual([expect.stringMatching(/quessaly-npcs-mira\.md$/)]);
     store.redo();
     await store.flush();
     expect(server.read(MIRA)).toBe(m.text);
-    expect(server.has("quessaly/archive")).toBe(false);
+    // Deleting it is another matter.
+    store.run("Delete note", n.forgetNote(note("mira")), new Map([[MIRA, null]]));
+    await store.flush();
+    expect(server.has("quessaly/archive/mira.md")).toBe(true);
   });
 
   it("goes with the others of its kind, under a free name", () => {

@@ -378,6 +378,14 @@ export class EditorStore {
     });
   }
 
+  /** The note was made here and then undone, not deleted: no step back has a text for it. */
+  private wasUndone(path: string): boolean {
+    return (
+      this.redoSteps.some((s) => typeof s.texts.get(path) === "string") &&
+      !this.undoSteps.some((s) => typeof s.texts.get(path) === "string")
+    );
+  }
+
   private heldMessage(texts: NoteTexts): string | null {
     for (const [path, { text, why }] of this.held) {
       if (texts.get(path) === text && this.savedNotes.get(path)?.text !== text) {
@@ -441,7 +449,12 @@ export class EditorStore {
       if (files.length + notes.length > 0) {
         const hashes = await this.api.write([
           ...files.map(({ path, text, baseHash }) => ({ path, text, baseHash })),
-          ...notes.map(({ path, text, old }) => ({ path, text, baseHash: old.hash })),
+          ...notes.map(({ path, text, old }) => ({
+            path,
+            text,
+            baseHash: old.hash,
+            ...(text === null && this.wasUndone(path) && { undone: true }),
+          })),
         ]);
         this.writes++;
         const hashOf = new Map(hashes.map((h) => [h.path, h.hash]));

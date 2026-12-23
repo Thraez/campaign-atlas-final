@@ -59,7 +59,7 @@ export async function cleanMapImage(buf: Buffer): Promise<CleanImage> {
   }
   const { format, width, height } = meta;
   if (!width || !height) throw refuse("that image has no size");
-  if ((meta.pages ?? 1) > 1) throw refuse("an animated image can't be a map");
+  if ((meta.pages ?? 1) > 1) throw refuse("an animated image can't be used");
   let bytes: Buffer;
   if (format === "jpeg" || format === "webp") {
     const r = format === "jpeg" ? stripJpegMetadata(buf) : stripWebpMetadata(buf);
@@ -78,7 +78,7 @@ export async function cleanMapImage(buf: Buffer): Promise<CleanImage> {
       throw refuse("this PNG can't be stored without changing its pixels; save it as 8-bit RGB");
     }
   } else {
-    throw refuse(`a map must be PNG, JPEG or WebP, not ${format ?? "this format"}`);
+    throw refuse(`an image must be PNG, JPEG or WebP, not ${format ?? "this format"}`);
   }
   const left = await sharp(bytes).metadata();
   if (left.exif || left.xmp || left.iptc) {
@@ -143,6 +143,15 @@ export async function handleUpload(
       },
     };
   }
+}
+
+/** Keep a new note that was undone, for as long as an image. Not in `archive/`: its name isn't a secret. */
+export function trashNote(root: string, rel: string, text: string): void {
+  const dir = path.join(root, TRASH_DIR);
+  fs.mkdirSync(dir, { recursive: true });
+  pruneTrash(dir);
+  const hex = hashOf(text).slice("sha256:".length);
+  fs.writeFileSync(path.join(dir, `${hex}-${rel.replaceAll("/", "-")}`), text, "utf8");
 }
 
 function pruneTrash(dir: string): void {

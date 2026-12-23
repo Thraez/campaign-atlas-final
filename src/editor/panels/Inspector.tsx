@@ -1,5 +1,6 @@
 /** The inspector (ADR-0006, E9): what is picked, or the map on screen. */
 import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { EntityVisibility } from "@/atlas/content/schema";
 import type { MapState, MapV2, RegionV2 } from "@/atlas/content/schemaV2";
@@ -7,6 +8,7 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import type { Selection } from "../canvas/MapItems";
 import * as cmd from "../model/commands";
+import { noteOfMap } from "../model/noteCommands";
 import { routePoints } from "../model/routePoints";
 import { hasScale, UNITS } from "../model/scale";
 import type { Verdicts } from "../model/verdicts";
@@ -24,6 +26,8 @@ import {
   SelectField,
   TextField,
 } from "./fields";
+import type { NoteActions, NoteView } from "./noteUi";
+import { PlaceNote } from "./PlaceNote";
 import { RouteFields } from "./RouteFields";
 import { WhoSees } from "./WhoSees";
 
@@ -41,13 +45,15 @@ interface Props {
   notes: ReadonlyMap<string, EditorNote>;
   verdictsFor: (campaign: string) => Verdicts;
   actions: InspectorActions;
+  noteView: NoteView;
+  noteActions: NoteActions;
 }
 
 export function Inspector({ selection, ...p }: Props & { selection: Selection | null }) {
   const found = selection && cmd.findMap(p.set, selection.mapId);
   if (!selection || !found) return <OceanInspector {...p} />;
   if (selection.kind === "pin" && found.map.pins?.[selection.index]) {
-    return <PinInspector {...p} map={found.map} index={selection.index} />;
+    return <PinInspector {...p} map={found.map} world={found.world} index={selection.index} />;
   }
   if (selection.kind === "route" && found.map.routes?.some((r) => r.id === selection.routeId)) {
     return <RouteInspector {...p} map={found.map} routeId={selection.routeId} />;
@@ -109,6 +115,8 @@ function MapInspector({
   set,
   verdictsFor,
   actions,
+  noteView,
+  noteActions,
   map,
   world,
 }: Props & { map: MapV2; world: string }) {
@@ -125,6 +133,16 @@ function MapInspector({
         label="Name"
         value={map.name}
         onCommit={(name) => update("Rename map", { name: name.trim() })}
+      />
+      <PlaceNote
+        note={noteOfMap(noteView.notes, map, world)}
+        view={noteView}
+        actions={noteActions}
+        whoSees={false}
+        onWrite={() => {
+          const made = noteActions.create({ world, title: map.name, type: "place", id: map.id });
+          if (made) noteActions.edit(made.path);
+        }}
       />
       <SelectField
         label="Where it sits"
@@ -235,9 +253,12 @@ function PinInspector({
   notes,
   verdictsFor,
   actions,
+  noteView,
+  noteActions,
   map,
+  world,
   index,
-}: Props & { map: MapV2; index: number }) {
+}: Props & { map: MapV2; world: string; index: number }) {
   const pin = map.pins![index];
   const note = notes.get(pin.note);
   const at = { kind: "pin", mapId: map.id, index } as const;
@@ -276,6 +297,16 @@ function PinInspector({
         visibility={pin.visibility}
         whyHidden={(c) => verdictsFor(c).pin(map.id, index)}
         onVisibility={(c, v) => actions.run("Change who sees the pin", cmd.setVisibility(at, c, v))}
+      />
+      <PlaceNote
+        note={note}
+        view={noteView}
+        actions={noteActions}
+        onWrite={() => {
+          const title = pin.label ?? pin.note;
+          const made = noteActions.create({ world, title, type: "place", id: pin.note });
+          if (made) noteActions.edit(made.path);
+        }}
       />
       <RemoveButton label="Delete pin" onClick={() => actions.remove(at)} />
     </Panel>
@@ -319,6 +350,8 @@ function AreaInspector({
   notes,
   verdictsFor,
   actions,
+  noteView,
+  noteActions,
   map,
   world,
   region,
@@ -360,6 +393,25 @@ function AreaInspector({
           ...own.map((n) => ({ value: n.id, label: n.title })),
         ]}
         onChange={(v) => update("Change the area's note", { entityId: v || undefined })}
+      />
+      <PlaceNote
+        note={region.entityId === undefined ? undefined : notes.get(region.entityId)}
+        view={noteView}
+        actions={noteActions}
+        onWrite={() => {
+          const seen = set.atlas.campaigns.some((c) => !verdictsFor(c).region(map.id, id));
+          const made = noteActions.create(
+            { world, title: region.name, type: "place" },
+            { command: (entityId) => cmd.updateRegion(map.id, id, { entityId }) },
+          );
+          if (!made) return;
+          if (seen) {
+            toast(
+              `Players no longer see ${region.name}: an area is hidden until its note is shown.`,
+            );
+          }
+          noteActions.edit(made.path);
+        }}
       />
       <Field label="Colour">
         {(fieldId) => (

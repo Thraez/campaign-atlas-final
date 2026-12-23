@@ -125,6 +125,15 @@ ships both. The first v2 schema had neither, so the migration refused (or, with
   its label, so a hidden pin's custom label isn't a sentinel. The pin itself (and so its label)
   doesn't ship; a label text that matches nothing else isn't scanned for.
 
+## Addendum: A note's picture in `world.yaml`
+
+Status: proposed (2026-12-23), made provisionally by R-63.
+
+A `notes:` entry takes an optional `picture`: a PNG, JPEG or WebP file in the world's `_atlas/images/`
+(`images/x.png`). The build puts it before the note's own pictures. The editor can't write a note that
+Sync brought from the vault, so this is how such a note, a monument above all, gets a picture. It
+ships only where the note ships, under the rules for note pictures (R-61).
+
 ## History
 
 - 2026-11-08: proposed with five open questions; Isak accepted every recommendation the same day,
@@ -135,3 +144,4 @@ ships both. The first v2 schema had neither, so the migration refused (or, with
   5-8 are in ADR-0004.
 - 2026-12-03: addendum "Pin label and style" proposed (pins keep `label` and `pin` in v2).
 - 2026-12-23: Isak accepted that addendum and the zoom range one.
+- 2026-12-23: addendum "A note's picture in `world.yaml`" proposed (R-63).

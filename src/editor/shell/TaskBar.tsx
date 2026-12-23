@@ -1,11 +1,13 @@
 /** The labelled task bar (ADR-0006, E0). Only tasks that work are on it. */
-import { CloudFog, EyeOff, ImagePlus, ListTree, MapPin, Route, Users } from "lucide-react";
+import { CloudFog, EyeOff, ImagePlus, ListTree, MapPin, PenLine, Route, Users } from "lucide-react";
 
-export type Task = "addMap" | "placePin" | "drawRoute" | "drawArea" | "fog" | "tree" | "campaigns";
+export type Task =
+  "addMap" | "placePin" | "notes" | "drawRoute" | "drawArea" | "fog" | "tree" | "campaigns";
 
 const TASKS = [
   { id: "addMap", label: "Add map", icon: ImagePlus },
   { id: "placePin", label: "Place pin", icon: MapPin },
+  { id: "notes", label: "Write note", icon: PenLine },
   { id: "drawRoute", label: "Draw route", icon: Route },
   { id: "drawArea", label: "Hide area", icon: EyeOff },
   { id: "fog", label: "Fog", icon: CloudFog },

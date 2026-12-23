@@ -6,7 +6,8 @@
  * would make are checked before any file is written, and a failed write puts
  * back what was already replaced. `text: null` deletes a file (undo of a new
  * world), `baseHash: null` says the file must not exist yet. A deleted note
- * moves to its world's `archive/` folder instead.
+ * moves to its world's `archive/` folder instead, or with `undone` (undo of a
+ * new note) to the editor's trash.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,6 +18,7 @@ import {
 } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
+import { trashNote } from "./image";
 import { checkNoteWrites, isNotePath, moveToArchive, readNoteFile } from "./notes";
 import {
   editorReply,
@@ -35,6 +37,7 @@ export interface FileWrite {
   path: string;
   text: string | null;
   baseHash: string | null;
+  undone?: boolean;
 }
 
 function readWrites(body: unknown, cfg: EditorConfig): FileWrite[] {
@@ -45,7 +48,7 @@ function readWrites(body: unknown, cfg: EditorConfig): FileWrite[] {
   // A new world's first notes are saved together with it.
   const worlds = new Set(files.map((f: unknown) => (f as { path?: unknown } | null)?.path));
   return files.map((f: unknown) => {
-    const { path: p, text, baseHash } = (f ?? {}) as Record<string, unknown>;
+    const { path: p, text, baseHash, undone } = (f ?? {}) as Record<string, unknown>;
     if (typeof p !== "string" || !(readSourcePath(p) || isNotePath(p, cfg, worlds))) {
       throw new EditorRouteError(403, "PathRefused", `${JSON.stringify(p)} can't be written`);
     }
@@ -54,7 +57,7 @@ function readWrites(body: unknown, cfg: EditorConfig): FileWrite[] {
     if (typeof text !== "string" && text !== null) throw bad(`${p}: text must be a string or null`);
     if (typeof baseHash !== "string" && baseHash !== null) throw bad(`${p}: baseHash is missing`);
     if (text === null && p === ATLAS_FILE) throw bad(`${p} can't be deleted`);
-    return { path: p, text, baseHash };
+    return { path: p, text, baseHash, undone: undone === true };
   });
 }
 
@@ -94,7 +97,11 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
     });
   }
 
-  const moves = notes.flatMap((n) => moveToArchive(cfg, n.path, n.text, now));
+  const moves = notes.flatMap((n) => {
+    if (n.text !== null || !n.undone) return moveToArchive(cfg, n.path, n.text, now);
+    if (now.has(n.path)) trashNote(root, n.path, now.get(n.path)!);
+    return [];
+  });
   const made = moves.filter((m) => m.text !== null);
   const removed = moves.filter((m) => m.text === null);
   for (const m of removed) now.set(m.path, readNoteFile(contentRoot, m.path)!);
