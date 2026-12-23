@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, Star } from "lucide-react";
+import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import type { AtlasProject, Entity } from "@/atlas/content/schema";
 import { useAtlasContent } from "@/atlas/content/useAtlasContent";
 import { AtlasLoadState } from "@/atlas/content/AtlasLoadState";
@@ -95,7 +96,7 @@ export default function AtlasCredits() {
       <a href="#credits-main" className="skip-to-main">
         Skip to content
       </a>
-      <AtlasNavMenu publishedAt={project.publishedAt} />
+      <AtlasNavMenu publishedAt={project.publishedAt} showTimeline={hasDatedEntries(project)} />
       <main id="credits-main" className="flex-1 max-w-2xl mx-auto w-full px-4 py-8">
         <div className="flex items-center gap-2 mb-6">
           <Link

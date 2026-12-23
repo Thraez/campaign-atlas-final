@@ -50,9 +50,7 @@ superseded by the rebuild.
 
 ## 3. Small fixes without a ticket (write one before building)
 
-- Breadcrumb cut mid-word at 768 and 1024 px (found in round-2 Q-04).
 - v1 toolbar buttons only 21-23 px wide at 375 px.
-- Picker page looks unrelated to the atlas.
 - Leaflet's wheel zoom-out animation can show the clip edge briefly (round-2 Q-02, not fixed).
 - Sync follow-ups from R-14: R-49 is done (#178) except item 3, the notes-before-sync-map ordering
   (`SyncMapNotSavedError` without a DM build; finding and a proposal in R-49): a design call for

@@ -95,7 +95,15 @@ export function MapBreadcrumb({
             <li
               key={keyOf(c)}
               className={`flex items-center gap-1 min-w-0 ${
-                last ? "shrink-0 max-w-full" : compact ? "max-w-[30%]" : "shrink-0"
+                // Too long for the bar: the earlier levels shorten first, and every
+                // cut ends in an ellipsis instead of mid-word.
+                compact
+                  ? last
+                    ? "shrink-0 max-w-full"
+                    : "max-w-[30%]"
+                  : last
+                    ? "min-w-16"
+                    : "min-w-10 shrink-[4]"
               }`}
             >
               {(i > 0 || hidden.length > 0) && sep}
@@ -106,6 +114,7 @@ export function MapBreadcrumb({
               ) : (
                 <button
                   type="button"
+                  title={labelOf(c)}
                   onClick={() => onGo(targetOf(c))}
                   className={`atlas-focus-ring rounded-sm truncate text-muted-foreground hover:text-foreground underline-offset-2 hover:underline ${tap}`}
                 >

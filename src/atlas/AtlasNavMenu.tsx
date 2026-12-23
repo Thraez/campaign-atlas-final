@@ -28,6 +28,8 @@ interface AtlasNavMenuProps {
   footer?: React.ReactNode;
   /** When true, show the Credits nav link. Only shown when credits.page is on AND ≥1 credit exists. */
   showCredits?: boolean;
+  /** False when nothing in the atlas has a date. */
+  showTimeline?: boolean;
   /** The world's display name. Falls back to "Atlas" when absent. */
   worldName?: string;
   /**
@@ -49,6 +51,7 @@ export function AtlasNavMenu({
   publishedAt,
   footer,
   showCredits,
+  showTimeline = true,
   worldName,
   tools,
 }: AtlasNavMenuProps) {
@@ -85,7 +88,7 @@ export function AtlasNavMenu({
         <nav className="flex-1 p-2 space-y-1" aria-label="Atlas navigation">
           <NavItem to="/atlas" icon={MapPin} label="Map" />
           <NavItem to="/atlas/browse" icon={LayoutGrid} label="Browse" />
-          <NavItem to="/atlas/timeline" icon={CalendarClock} label="Timeline" />
+          {showTimeline && <NavItem to="/atlas/timeline" icon={CalendarClock} label="Timeline" />}
           <NavItem to="/atlas/secrets" icon={KeyRound} label="Your secrets" />
           {showCredits && <NavItem to="/atlas/credits" icon={Star} label="Credits" />}
           {editorEnabled && <NavItem to="/atlas/edit" icon={MapPin} label="Edit pins" badge="DM" />}

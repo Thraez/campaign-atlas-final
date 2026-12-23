@@ -10,6 +10,7 @@ import {
 import { MapContainer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import { loadAtlasContent, loadSearchIndex, type SearchIndexEntry } from "@/atlas/content/loader";
 import { AtlasLoadState } from "@/atlas/content/AtlasLoadState";
 import { logger } from "@/lib/logger";
@@ -937,6 +938,7 @@ export default function AtlasViewer() {
           <AtlasNavMenu
             publishedAt={data.project.publishedAt}
             showCredits={showCredits}
+            showTimeline={hasDatedEntries(data.project)}
             worldName={titleName}
             tools={
               phoneBar
@@ -1066,12 +1068,14 @@ export default function AtlasViewer() {
               Browse
             </Link>
           </Button>
-          <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
-            <Link to="/atlas/timeline" title="Timeline of dated entries">
-              <CalendarClock className="h-4 w-4 mr-1" aria-hidden="true" />
-              Timeline
-            </Link>
-          </Button>
+          {hasDatedEntries(data.project) && (
+            <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
+              <Link to="/atlas/timeline" title="Timeline of dated entries">
+                <CalendarClock className="h-4 w-4 mr-1" aria-hidden="true" />
+                Timeline
+              </Link>
+            </Button>
+          )}
           <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
             <Link to="/atlas/secrets" title="Your character's secrets">
               <KeyRound className="h-4 w-4 mr-1" aria-hidden="true" />
@@ -1385,6 +1389,7 @@ export default function AtlasViewer() {
         {searchOpen &&
           (searchIndex ? (
             <SearchPalette
+              showTimeline={hasDatedEntries(data.project)}
               query={query}
               setQuery={setQuery}
               index={searchIndex}

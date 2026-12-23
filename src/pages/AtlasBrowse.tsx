@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Compass, Hash, LayoutGrid, MapPin, Tag } from "lucide-react";
+import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import type { Entity } from "@/atlas/content/schema";
 import { useAtlasContent } from "@/atlas/content/useAtlasContent";
 import { AtlasLoadState } from "@/atlas/content/AtlasLoadState";
@@ -159,7 +160,11 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
         Skip to content
       </a>
       <header className="atlas-toolbar flex items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border">
-        <AtlasNavMenu publishedAt={project.publishedAt} worldName={worldName} />
+        <AtlasNavMenu
+          publishedAt={project.publishedAt}
+          worldName={worldName}
+          showTimeline={hasDatedEntries(project)}
+        />
         <Link
           to="/atlas"
           className="font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0"
@@ -180,9 +185,11 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
           // On a phone it takes the room the hidden links leave.
           className="h-8 min-w-0 flex-1 sm:w-64 sm:flex-none text-sm"
         />
-        <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-          <Link to="/atlas/timeline">Timeline</Link>
-        </Button>
+        {hasDatedEntries(project) && (
+          <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+            <Link to="/atlas/timeline">Timeline</Link>
+          </Button>
+        )}
         <Button asChild variant="ghost" size="sm">
           <Link to="/atlas">
             <ArrowLeft className="h-4 w-4 mr-1" />
@@ -196,7 +203,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
       {mode !== "type" && allTypes.length > 1 && (
         <div className="flex flex-wrap gap-1 px-3 md:px-4 py-2 border-b border-border/50 bg-muted/20">
           <FilterChip pressed={activeType === null} onClick={() => setActiveType(null)}>
-            all <span className="opacity-60">{facetFilteredEntries.length}</span>
+            all <span className="ml-1 opacity-60">{facetFilteredEntries.length}</span>
           </FilterChip>
           {allTypes.map(([t, n]) => {
             const label = playerTypeLabel(t);
@@ -207,7 +214,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
                 pressed={activeType === t}
                 onClick={() => setActiveType(activeType === t ? null : t)}
               >
-                {label} <span className="opacity-60">{n}</span>
+                {label} <span className="ml-1 opacity-60">{n}</span>
               </FilterChip>
             );
           })}

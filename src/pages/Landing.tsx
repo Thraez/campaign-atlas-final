@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { Compass, Map, MapPin, BookOpen, CalendarClock, ChevronRight } from "lucide-react";
+import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import { Badge } from "@/components/ui/badge";
 import { isDmToolsEnabled } from "@/atlas/dmTools";
 import { atlasName } from "@/atlas/content/atlasName";
@@ -92,7 +93,7 @@ export default function Landing() {
           name: atlasName(project),
           entities: project.entities.length,
           places: project.placements.length,
-          dated: project.entities.some((e) => typeof e.dateValue === "number"),
+          dated: hasDatedEntries(project),
           publishedAt: project.publishedAt ?? null,
         });
       } catch {

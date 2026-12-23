@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, CalendarClock, Compass, Filter, X } from "lucide-react";
+import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import type { Entity } from "@/atlas/content/schema";
 import { useAtlasContent } from "@/atlas/content/useAtlasContent";
 import { AtlasLoadState } from "@/atlas/content/AtlasLoadState";
@@ -138,7 +139,11 @@ export default function AtlasTimeline() {
         Skip to content
       </a>
       <header className="atlas-toolbar flex items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border">
-        <AtlasNavMenu publishedAt={project.publishedAt} worldName={worldName} />
+        <AtlasNavMenu
+          publishedAt={project.publishedAt}
+          worldName={worldName}
+          showTimeline={hasDatedEntries(project)}
+        />
         <Link
           to="/atlas"
           className="font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0"

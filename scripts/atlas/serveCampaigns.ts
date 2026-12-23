@@ -212,8 +212,8 @@ export function pickerHtml(campaigns: { name: string; port: number }[]): string 
   const items = campaigns
     .map(
       (c) =>
-        `<li><a href="http://127.0.0.1:${c.port}/">${escapeHtml(c.name)}</a>` +
-        ` <span class="port">127.0.0.1:${c.port}</span></li>`,
+        `<li><a href="http://127.0.0.1:${c.port}/">${escapeHtml(c.name)}` +
+        ` <span class="port">127.0.0.1:${c.port}</span></a></li>`,
     )
     .join("\n      ");
   return `<!doctype html>
@@ -225,13 +225,17 @@ export function pickerHtml(campaigns: { name: string; port: number }[]): string 
     <meta name="robots" content="noindex" />
     <title>Choose a campaign</title>
     <style>
-      body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 2rem 1rem; background: #f6f3ec; color: #2a2620; }
+      :root { color-scheme: dark; }
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 4rem 1rem; background: #0f1319; color: #e8eaed; }
       main { max-width: 32rem; margin: 0 auto; }
-      .note { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; background: #e9dfc8; font-size: 0.85rem; }
-      ul { list-style: none; padding: 0; }
+      h1 { font: 600 1.9rem/1.2 Cinzel, Georgia, serif; margin: 0.75rem 0 1.5rem; }
+      .note { display: inline-block; margin: 0; padding: 0.15rem 0.6rem; border: 1px solid #323a46; border-radius: 999px; color: #9aa4b2; font-size: 0.8rem; }
+      ul { list-style: none; padding: 0; margin: 0; }
       li { margin: 0.75rem 0; }
-      a { font-size: 1.2rem; color: #6b3d12; }
-      .port { color: #7a7064; font-size: 0.85rem; margin-left: 0.5rem; }
+      a { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border: 1px solid #323a46; border-radius: 8px; background: #171c24; color: #f5a623; font-size: 1.15rem; text-decoration: none; overflow-wrap: anywhere; }
+      a:hover { border-color: #f5a623; }
+      a:focus-visible { outline: 2px solid #f5a623; outline-offset: 2px; }
+      .port { flex: none; color: #9aa4b2; font-size: 0.8rem; }
     </style>
   </head>
   <body>

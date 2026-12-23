@@ -376,7 +376,7 @@ describe("pickerHtml", () => {
       { name: "Lantern Road", port: 4301 },
       { name: `<script>"&'`, port: 4302 },
     ]);
-    expect(html).toContain(`<a href="http://127.0.0.1:4301/">Lantern Road</a>`);
+    expect(html).toContain(`<a href="http://127.0.0.1:4301/">Lantern Road `);
     expect(html).toContain("&lt;script&gt;&quot;&amp;&#39;");
     expect(html).not.toContain("<script>");
     expect(html).toContain(PICKER_NOTE);

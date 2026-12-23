@@ -292,12 +292,18 @@ describe("AtlasBrowse — N124: Timeline link in the toolbar", () => {
   });
 
   it("renders a Timeline link alongside the Map link", async () => {
-    renderBrowse("/atlas/browse", makeProject([makeEntity()]));
+    renderBrowse("/atlas/browse", makeProject([makeEntity({ dateValue: 1 })]));
     await screen.findByText("Tideshore");
     const timelineLink = screen.getByRole("link", { name: "Timeline" });
     expect(timelineLink).toHaveAttribute("href", "/atlas/timeline");
     const mapLink = screen.getByRole("link", { name: /Map/ });
     expect(mapLink).toHaveAttribute("href", "/atlas");
+  });
+
+  it("leaves the Timeline link out when nothing has a date", async () => {
+    renderBrowse("/atlas/browse", makeProject([makeEntity()]));
+    await screen.findByText("Tideshore");
+    expect(screen.queryByRole("link", { name: "Timeline" })).toBeNull();
   });
 });
 

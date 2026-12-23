@@ -21,6 +21,8 @@ import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
 import { loadVisitedOrdered } from "@/atlas/visited/visitedPlaces";
 
 interface SearchPaletteProps {
+  /** False when nothing in the atlas has a date. */
+  showTimeline?: boolean;
   query: string;
   setQuery: (q: string) => void;
   index: SearchIndexEntry[];
@@ -81,6 +83,7 @@ export function SearchPalette({
   placements,
   onPick,
   onClose,
+  showTimeline = true,
 }: SearchPaletteProps) {
   const placedIds = useMemo(() => new Set(placements.map((p) => p.entityId)), [placements]);
   const [activeType, setActiveType] = useState<string | null>(null);
@@ -258,13 +261,15 @@ export function SearchPalette({
             onChange={(e) => setQuery(e.target.value)}
             className="border-0 focus-visible:ring-0 p-0 h-auto"
           />
-          <Link
-            to="/atlas/timeline"
-            onClick={onClose}
-            className="text-[11px] text-muted-foreground hover:text-foreground whitespace-nowrap"
-          >
-            Timeline →
-          </Link>
+          {showTimeline && (
+            <Link
+              to="/atlas/timeline"
+              onClick={onClose}
+              className="text-[11px] text-muted-foreground hover:text-foreground whitespace-nowrap"
+            >
+              Timeline →
+            </Link>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-1 px-3 py-2 border-b border-border/50 bg-muted/20">
