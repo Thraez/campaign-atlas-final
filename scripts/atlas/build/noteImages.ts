@@ -35,14 +35,16 @@ const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
 /**
  * A picture as a note writes it, as a path in its world's `_atlas/` folder.
  * v1's `atlas/assets/images/x.png` reads as `images/x.png`, so a note keeps
- * working when the migration moves the file.
+ * working when the migration moves the file (`migrate/worldAssets.ts`, which
+ * puts a map in `images/` too, and v1's other picture folders under it).
  */
 export function noteImagePath(raw: string): string {
   return raw
     .trim()
     .replace(/\\/g, "/")
     .replace(/^\/+/, "")
-    .replace(/^(?:atlas\/)?assets\/images\//, "images/");
+    .replace(/^(?:atlas\/)?assets\/(?:images|maps)\//, "images/")
+    .replace(/^(?:atlas\/)?assets\/(portraits|handouts|icons|locations)\//, "images/$1/");
 }
 
 export interface NoteWithBody {

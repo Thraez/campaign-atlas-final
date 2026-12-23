@@ -9,7 +9,8 @@
  * file it names (v1 reads them from `public/` and its fog masks and hashed
  * audio, v2 from the campaign's store). A name that resolves to no file is
  * kept as `asset-missing:<name>`, so it shows as a difference unless both
- * sides miss the same file.
+ * sides miss the same file. The migration removes metadata from the images it
+ * copies (R-67), so a v1 image is compared without its own.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -17,7 +18,13 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { BuildAtlasResult } from "../../build-atlas";
 import { decryptSecret, type SecretBlob } from "../../../src/atlas/secrets/secretCrypto";
-import { V1_CAMPAIGN_ID, V1_CAMPAIGN_NAME } from "../../../src/atlas/content/v1Model";
+import {
+  DEFAULT_RESOLVE_ASSET,
+  extractImageEmbedFilenames,
+  renameImageEmbeds,
+} from "../../../src/atlas/content/renderEntityMarkdown";
+import { withoutMetadata } from "./worldAssets";
+import { V1_CAMPAIGN_ID } from "../../../src/atlas/content/v1Model";
 
 /**
  * Everything a v2 build of migrated content may say differently from the v1
@@ -30,7 +37,7 @@ export const ALLOWED_DIFFERENCES = {
   /**
    * Top-level `atlas.json` keys: build stamps and the version; the ocean,
    * whose `onOcean` may place only maps the output ships; the campaign,
-   * exactly `EXPECTED_CAMPAIGN`.
+   * `main` with the name of the first world it ships (R-67).
    */
   atlas: ["version", "publishedAt", "schemaVersion", "ocean", "campaign"],
   /**
@@ -39,17 +46,26 @@ export const ALLOWED_DIFFERENCES = {
    * gives every map the same range.
    */
   map: ["zoom"],
+  /**
+   * `buildReport` counts: v2 checks a note's pictures as it copies them and
+   * doesn't count them (R-61). Its warnings are compared, less v1's about the
+   * leading `/` it writes for every embedded picture (`EMBED_WARNING`).
+   */
+  buildReport: ["localAssets"],
 } as const;
 
-/** The one campaign a migrated output may name: v1's. */
-export const EXPECTED_CAMPAIGN = { id: V1_CAMPAIGN_ID, name: V1_CAMPAIGN_NAME } as const;
+const EMBED_WARNING = /^entity \S+ \(embedded image\): asset path "\/atlas\/assets\/images\//;
 
 /** Where an output uses an allowed difference in a form it may not. */
 export function allowedViolations(project: unknown, label: string): string[] {
   const p = asWritten(project) as Record<string, unknown>;
   const out: string[] = [];
-  if (p.campaign !== undefined && !isDeepStrictEqual(p.campaign, EXPECTED_CAMPAIGN)) {
-    out.push(`${label} atlas.json campaign: ${JSON.stringify(p.campaign)} is not "main"/"Main"`);
+  const world = (Array.isArray(p.worlds) ? p.worlds : [])[0] as { name?: unknown } | undefined;
+  const campaign = { id: V1_CAMPAIGN_ID, name: world?.name };
+  if (p.campaign !== undefined && !isDeepStrictEqual(p.campaign, campaign)) {
+    out.push(
+      `${label} atlas.json campaign: ${JSON.stringify(p.campaign)} is not ${JSON.stringify(campaign)}`,
+    );
   }
   for (const m of Array.isArray(p.maps) ? (p.maps as Record<string, unknown>[]) : []) {
     const z = m?.zoom as { min?: unknown; max?: unknown } | undefined;
@@ -92,13 +108,20 @@ export function allowedViolations(project: unknown, label: string): string[] {
  * - `disabledFog`: a map fog that is off and reveals nothing (v1 ships it,
  *   v2 says "open") is no fog.
  * - `pinOrder`: placements are a set; v2 lists them by map, v1 by note.
+ * - `credits`: v1 ships every credit line under the DM's own file name, so one
+ *   for a file nothing shows is there too, and a fogged map's names the
+ *   original instead of the masked image. v2 ships the credits of what it
+ *   shows, by the name it ships under (R-61).
  */
-export const EQUIVALENT_FORMS = ["secrets", "disabledFog", "pinOrder"] as const;
+export const EQUIVALENT_FORMS = ["secrets", "disabledFog", "pinOrder", "credits"] as const;
 
 const sha = (b: Buffer) => crypto.createHash("sha256").update(b).digest("hex");
 
 /** A string in an output that names an asset file. */
 const isAssetRef = (s: string) => /^(?:atlas\/)?assets\/[^\s]+$/.test(s);
+
+/** The same inside a note's text or HTML, as the build writes it. */
+const ASSET_IN_TEXT = /\/atlas\/assets\/[^\s"'()<>]+/g;
 
 /** Bytes for an asset name, from a build's planned output; undefined when none. */
 export type AssetResolver = (ref: string) => Buffer | undefined;
@@ -115,7 +138,10 @@ export function v1Assets(build: BuildAtlasResult): AssetResolver {
     if (path.relative(pub, abs).startsWith("..")) return undefined;
     const p = planned.get(abs);
     if (p) return p;
-    return fs.existsSync(abs) && fs.statSync(abs).isFile() ? fs.readFileSync(abs) : undefined;
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return undefined;
+    const bytes = fs.readFileSync(abs);
+    const stripped = withoutMetadata(bytes, abs);
+    return stripped.ok ? stripped.bytes : bytes;
   };
 }
 
@@ -128,6 +154,57 @@ export function v2Assets(build: BuildAtlasResult): AssetResolver {
   };
 }
 
+/** An asset's name as the hash of its bytes, or as `asset-missing:` with the name. */
+function assetKey(ref: string, resolve: AssetResolver, used?: Set<string>): string {
+  const bytes = resolve(ref);
+  if (!bytes) return `asset-missing:${ref}`;
+  const h = sha(bytes);
+  used?.add(h);
+  return `asset:${h}`;
+}
+
+type Credits = Record<string, unknown>;
+
+/** Takes each world's credit registry out of a normalized `atlas.json`, by world id. */
+function takeCredits(project: unknown): Map<string, Credits> {
+  const out = new Map<string, Credits>();
+  const { worlds } = project as { worlds?: { id?: unknown; assetCredits?: Credits }[] };
+  for (const w of worlds ?? []) {
+    out.set(String(w.id), w.assetCredits ?? {});
+    delete w.assetCredits;
+  }
+  return out;
+}
+
+/**
+ * Credits that differ, `EQUIVALENT_FORMS` `credits` apart: every credit of a
+ * file the original shows must be there, and the migrated may only have the
+ * original's credits.
+ */
+function creditDifferences(
+  original: Map<string, Credits>,
+  migrated: Map<string, Credits>,
+  shown: ReadonlySet<string>,
+): string[] {
+  const out: string[] = [];
+  for (const id of new Set([...original.keys(), ...migrated.keys()])) {
+    const a = original.get(id) ?? {};
+    const b = migrated.get(id) ?? {};
+    const at = `atlas.json world ${id} credit of`;
+    for (const [k, credit] of Object.entries(a)) {
+      if (!(k in b) && (!k.startsWith("asset") || shown.has(k.slice("asset:".length)))) {
+        out.push(`${at} ${k}: only in the original`);
+      } else if (k in b && !isDeepStrictEqual(credit, b[k])) out.push(`${at} ${k}: differs`);
+    }
+    for (const [k, credit] of Object.entries(b)) {
+      if (!(k in a) && !Object.values(a).some((c) => isDeepStrictEqual(c, credit))) {
+        out.push(`${at} ${k}: only in the migrated`);
+      }
+    }
+  }
+  return out;
+}
+
 /** `value` with every asset name replaced by its bytes' hash; `used` collects the hashes. */
 export function normalizeAssets(
   value: unknown,
@@ -135,17 +212,29 @@ export function normalizeAssets(
   used: Set<string>,
 ): unknown {
   if (typeof value === "string") {
-    if (!isAssetRef(value)) return value;
-    const bytes = resolve(value);
-    if (!bytes) return `asset-missing:${value}`;
-    const h = sha(bytes);
-    used.add(h);
-    return `asset:${h}`;
+    if (isAssetRef(value)) return assetKey(value, resolve, used);
+    const key = (ref: string) => assetKey(ref, resolve, used);
+    const embeds = extractImageEmbedFilenames(value).map(
+      (name) => [name, key(DEFAULT_RESOLVE_ASSET(name).slice(1))] as const,
+    );
+    return renameImageEmbeds(value, new Map(embeds)).replace(ASSET_IN_TEXT, (ref) =>
+      key(ref.slice(1)),
+    );
   }
   if (Array.isArray(value)) return value.map((v) => normalizeAssets(v, resolve, used));
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = normalizeAssets(v, resolve, used);
+    for (const [k, v] of Object.entries(value)) {
+      out[k] =
+        k === "assetCredits" && v && typeof v === "object"
+          ? Object.fromEntries(
+              Object.entries(v).map(([src, credit]) => [
+                isAssetRef(src) ? assetKey(src, resolve) : src,
+                credit,
+              ]),
+            )
+          : normalizeAssets(v, resolve, used);
+    }
     return out;
   }
   return value;
@@ -181,6 +270,13 @@ function withoutAllowed(project: unknown): unknown {
       if (fog && fog.enabled === false && (fog.reveals ?? []).length === 0) delete c.fog;
       return c;
     });
+  }
+  const report = p.buildReport as Record<string, unknown> | undefined;
+  if (report) {
+    for (const k of ALLOWED_DIFFERENCES.buildReport) delete report[k];
+    if (Array.isArray(report.warnings)) {
+      report.warnings = report.warnings.filter((w) => !EMBED_WARNING.test(String(w)));
+    }
   }
   if (Array.isArray(p.placements)) {
     p.placements = p.placements
@@ -245,6 +341,7 @@ export function comparePlayerOutputs(
   ];
   const a = normalizeAssets(withoutAllowed(original.project), originalAssets, usedA);
   const b = normalizeAssets(withoutAllowed(migrated.project), migratedAssets, usedB);
+  differences.push(...creditDifferences(takeCredits(a), takeCredits(b), usedA));
   differences.push(...diffPaths(a, b).map((d) => `atlas.json ${d}`));
   const sa = normalizeAssets(asWritten(original.searchIndex), originalAssets, usedA);
   const sb = normalizeAssets(asWritten(migrated.searchIndex), migratedAssets, usedB);
