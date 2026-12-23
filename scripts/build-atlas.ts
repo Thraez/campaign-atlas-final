@@ -31,6 +31,7 @@ import {
 import { tokenizeWikilinks, renderLinkTokens } from "./atlas/parseWikilinks";
 import {
   createProjectionContext,
+  looseNameKey,
   projectEntityWithReport,
   type ProjectionReport,
 } from "../src/atlas/content/projectEntityForPlayer";
@@ -248,6 +249,32 @@ function hiddenItemLinkTargets(
     out.push({ id: `${HIDDEN_ITEM_ID}${value}`, title: value, aliases: [] });
   }
   return out;
+}
+
+/**
+ * The file names of the notes a v2 player build hides, as link targets:
+ * Obsidian links by file name, so `[[old-manor]]` can name a hidden note whose
+ * title is something else. A name some note already answers to is left out: it
+ * resolves to that note.
+ */
+function hiddenFileLinkTargets(
+  notes: readonly AllParsed[],
+  excluded: readonly { relPath: string; id: string; title: string; aliases: string[] }[],
+): ExcludedNoteName[] {
+  const taken = new Set(
+    [
+      ...notes.flatMap((n) => [n.id, n.title, ...(n.parsed.atlas.aliases ?? [])]),
+      ...excluded.flatMap((n) => [n.id, n.title, ...n.aliases]),
+    ].map(looseNameKey),
+  );
+  const files = [
+    ...notes.filter((n) => n.isSecret).map((n) => n.rel),
+    ...excluded.map((n) => n.relPath),
+  ];
+  return files
+    .map((f) => path.basename(f.replace(/\\/g, "/"), ".md"))
+    .filter((name) => !taken.has(looseNameKey(name)))
+    .map((name) => ({ id: `${HIDDEN_ITEM_ID}file:${name}`, title: name, aliases: [] }));
 }
 
 const URL_ATTR =
@@ -972,7 +999,10 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
       ...excludedNotes,
       // v2 only: v1 output stays as it was.
       ...(res && v2
-        ? hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes)
+        ? [
+            ...hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes),
+            ...hiddenFileLinkTargets(allParsed, scan.excluded),
+          ]
         : []),
     ],
   );

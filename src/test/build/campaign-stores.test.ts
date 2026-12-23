@@ -428,6 +428,42 @@ describe("R-17: a note body linking an item hidden in the campaign", () => {
   });
 });
 
+describe("a link by file name to a hidden note with another title", () => {
+  const vault = (rel: string, visibility: string) => {
+    const root = testWorld();
+    const file = content(root, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      `---\ntitle: Vorn\natlas:\n  type: npc\n  visibility: ${visibility}\n---\nx\n`,
+    );
+    fs.appendFileSync(content(root, "quessaly/places/saltmeadow.md"), "\n[[old-manor|here]]\n");
+    return root;
+  };
+
+  it.each([
+    ["a hidden note", "quessaly/npcs/old-manor.md", "dm"],
+    ["a note in _dm", "quessaly/_dm/old-manor.md", "player"],
+  ])("%s: strict fails (exit 8), else the link is redacted", async (_, rel, visibility) => {
+    const root = vault(rel, visibility);
+    silence();
+    const strict = await runBuild({ player: true, strict: true, campaign: "main" }, root);
+    const loose = await runBuild({ player: true, strict: false, campaign: "main" }, root);
+    vi.restoreAllMocks();
+    expect(strict).toMatchObject({ ok: false, exitCode: 8 });
+    expect(loose, loose.error).toMatchObject({ ok: true });
+    expect(wordsIn(storeOf(root, "main"), ["old-manor"])).toEqual([]);
+  });
+
+  it("a note players get may be linked by its file name", async () => {
+    const root = vault("quessaly/npcs/old-manor.md", "player");
+    silence();
+    const r = await runBuild({ player: true, strict: true, campaign: "main" }, root);
+    vi.restoreAllMocks();
+    expect(r, r.error).toMatchObject({ ok: true });
+  });
+});
+
 describe("pin label and style (ADR-0003 addendum)", () => {
   type Placement = { entityId: string; label: string; pin?: unknown };
   const placementsOf = (root: string): Placement[] =>
