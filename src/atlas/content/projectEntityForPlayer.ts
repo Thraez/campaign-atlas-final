@@ -261,8 +261,8 @@ export function projectEntityForPlayer(entity: Entity, ctx: ProjectionContext): 
 /**
  * Project one entity for players. `entity.body` is the authored markdown
  * (DM blocks and secret markers may still be in it). Secret markers render as
- * sealed-box placeholders only for ids in `entity.secrets`; the build projects
- * before its encrypt pass, so player builds drop every marker.
+ * sealed-box placeholders only for ids in `entity.secrets`, which the
+ * build fills first with the secrets it could lock; every other marker is dropped.
  */
 export function projectEntityWithReport(
   entity: Entity,

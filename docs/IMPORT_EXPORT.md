@@ -74,13 +74,13 @@ to `"private"`; `publish-atlas.yml` then refuses to publish unless the GitHub re
 
 The parser supports two forms for the same data: a **flat top-level form** (what most Obsidian vaults already use) and a **namespaced `atlas.*` form** (what the visual editor writes). Use whichever you prefer in any given file — the build accepts both. The namespaced form wins when both are present.
 
-| Flat key (Obsidian-natural) | Namespaced equivalent | What the build does with it |
-|---|---|---|
-| `tags: [npc, scholar]` | `atlas.tags` | Search index, tag pages, filters |
-| `aliases: ["Kell", "Kellan"]` | `atlas.aliases` | Wikilink resolution (`[[Kell]]` → entity) |
-| `type: region` | `atlas.type` | Pin icon / preset (npc, region, settlement, …) |
-| `summary: "..."` | `atlas.summary` | Shown in entity card and search results |
-| `race: "high elf"` | `atlas.race` | Rendered next to type on NPC cards |
+| Flat key (Obsidian-natural)   | Namespaced equivalent | What the build does with it                    |
+| ----------------------------- | --------------------- | ---------------------------------------------- |
+| `tags: [npc, scholar]`        | `atlas.tags`          | Search index, tag pages, filters               |
+| `aliases: ["Kell", "Kellan"]` | `atlas.aliases`       | Wikilink resolution (`[[Kell]]` → entity)      |
+| `type: region`                | `atlas.type`          | Pin icon / preset (npc, region, settlement, …) |
+| `summary: "..."`              | `atlas.summary`       | Shown in entity card and search results        |
+| `race: "high elf"`            | `atlas.race`          | Rendered next to type on NPC cards             |
 
 Fields **only** read under `atlas.*` (no flat-form fallback): `visibility`, `publish`, `id`, `canon`, `date`, `dateValue`, `world`, `images`, `placements`, `profile`, `relationships`. These are atlas-mode concepts; the visual editor manages them and they're rare to hand-author.
 
@@ -108,12 +108,12 @@ The wizard at `/atlas/edit` → **Import** tab is for:
 
 The wizard categorizes each `.md` file:
 
-| Class | Rule | Build behavior |
-|---|---|---|
-| **Ignored** | Under an excluded folder, or `publish: false` | Skipped entirely. Identity walked for cross-ref leak detection. |
-| **Wiki-only** | No `atlas.placements` or legacy `atlas.x/y` | Ships as a wiki entry but no map pin. |
-| **Placeable** | Has placements or legacy coords | Ships with one or more pins. |
-| **Player-published** | `visibility: player` or `rumor`, plus the above | Visible to players in the final build. |
+| Class                | Rule                                            | Build behavior                                                  |
+| -------------------- | ----------------------------------------------- | --------------------------------------------------------------- |
+| **Ignored**          | Under an excluded folder, or `publish: false`   | Skipped entirely. Identity walked for cross-ref leak detection. |
+| **Wiki-only**        | No `atlas.placements` or legacy `atlas.x/y`     | Ships as a wiki entry but no map pin.                           |
+| **Placeable**        | Has placements or legacy coords                 | Ships with one or more pins.                                    |
+| **Player-published** | `visibility: player` or `rumor`, plus the above | Visible to players in the final build.                          |
 
 ### Vault folder names
 
@@ -146,7 +146,12 @@ The import wizard today produces YAML patches for manual paste; it does **not** 
   "timestamp": "2026-05-14T15:00:00Z",
   "files": [
     { "path": "content/world/settlements/Foo.md", "action": "created", "hash": "..." },
-    { "path": "content/world/_atlas/world.yaml",  "action": "modified", "hashBefore": "...", "hashAfter": "..." }
+    {
+      "path": "content/world/_atlas/world.yaml",
+      "action": "modified",
+      "hashBefore": "...",
+      "hashAfter": "..."
+    }
   ],
   "summary": "Imported 12 entities, 4 placements, 0 new maps."
 }
@@ -242,7 +247,7 @@ npm run atlas:audit-assets
 
 Reports:
 
-- Images >1 MB (PWA cache cap is 8 MB; large maps eat budget fast).
+- Images over 1 MB; over 4 MB stops the publish. A map's own picture gets a warning over 4 MB and stops the publish over 25 MB, which is what the private host takes per file.
 - Unreferenced assets in `public/atlas/assets/` (potential orphans).
 - Per-map asset size totals.
 

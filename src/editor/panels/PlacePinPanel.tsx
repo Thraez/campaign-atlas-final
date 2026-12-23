@@ -15,7 +15,7 @@ export function PlacePinPanel({
   notes: readonly EditorNote[];
   /** null: the ocean is on screen, which holds no pins. */
   mapName: string | null;
-  /** Ids of notes that have a pin on some map. */
+  /** Ids of notes that are on some map. */
   placed: ReadonlySet<string>;
   picked: string | null;
   onPick: (id: string) => void;

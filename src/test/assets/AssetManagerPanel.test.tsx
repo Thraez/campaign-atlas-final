@@ -80,7 +80,9 @@ describe("AssetManagerPanel", () => {
     render(<AssetManagerPanel project={fixture()} onPatch={vi.fn()} />);
     await waitFor(() => expect(screen.getAllByText(/5\.00 MB/)).toHaveLength(2));
     expect(screen.getAllByText(/optimize this image/i)).toHaveLength(2);
-    expect(screen.getAllByText(/over the 4 MB limit/i)).toHaveLength(2);
+    // The note's picture is past its limit; the map's may be 25 MB.
+    expect(screen.getAllByText(/over the 4 MB limit/i)).toHaveLength(1);
+    expect(screen.getAllByText(/\(over 4 MB\)/i)).toHaveLength(1);
   });
 
   it("does not show a size or crash when the asset fetch fails", async () => {

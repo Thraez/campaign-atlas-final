@@ -13,7 +13,7 @@ import { publishPlan, runPlan, toolArgv, type PublishStep } from "../publishPlan
 import { siteDigest, stampProblem } from "../scansStamp";
 import { runChild, type RunChild } from "./child";
 import { configPathOf, readContent, type Content } from "./content";
-import { explainBuild } from "./explain";
+import { explainBuild, hiddenLinkWarnings } from "./explain";
 import { JobFailure, type JobControl } from "./jobs";
 import { previewDirOf } from "./preview";
 import { publishedStores, readStore, type Published } from "./published";
@@ -101,6 +101,7 @@ export async function runCheck(
       const { code, lines } = await run(argv, { cwd: root, signal: c.signal, env: step.env });
       if (step.label === "player build") {
         if (code !== 0) throw new JobFailure(explainBuild(content, code, lines));
+        check.warnings.push(...hiddenLinkWarnings(content, lines));
         c.job.check = { ...check, ...changesSince(before, content, stores) };
       } else if (code !== 0) {
         throw new JobFailure([

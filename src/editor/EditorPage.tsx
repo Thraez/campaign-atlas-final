@@ -51,6 +51,7 @@ import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
 import { stopsOf } from "./model/mapEdits";
 import type { NotePlace } from "./model/noteCommands";
+import { ALL_NOTES, notesOnMaps } from "./model/noteList";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
 import { buildEditorTree, drawnLayers, layerPath } from "./model/tree";
@@ -69,6 +70,7 @@ import { PasteNotesPanel } from "./panels/PasteNotesPanel";
 import { OnMapPanel } from "./panels/OnMapPanel";
 import { NewNotePanel, NotesPanel } from "./panels/NotesPanel";
 import { NotePanel } from "./panels/NotePanel";
+import { PicturesPanel } from "./panels/PicturesPanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
 import { SyncPanel } from "./panels/SyncPanel";
@@ -102,7 +104,9 @@ type Tool =
   | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "onMap" | "ruler" }
   | { kind: "campaigns" }
-  | { kind: "world" | "keys"; world: string }
+  | { kind: "world" | "pictures"; world: string }
+  /** `back`: the note to go back to. */
+  | { kind: "keys"; world: string; back?: string }
   | { kind: "layers"; layerId: string | null }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
@@ -118,6 +122,7 @@ const STAYS: readonly Tool["kind"][] = [
   "notes",
   "newNote",
   "note",
+  "pictures",
 ];
 
 type Ready = Extract<EditorState, { status: "ready" }>;
@@ -209,6 +214,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [finding, setFinding] = useState(false);
   const [viewing, setViewing] = useState(SHOW_ALL);
   const [mark, setMark] = useState<Mark | null>(null);
+  const [noteFilter, setNoteFilter] = useState(ALL_NOTES);
   const stage = useRef<HTMLDivElement>(null);
 
   // Undo or Delete can take the chosen campaign away.
@@ -290,10 +296,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       }),
     [set, omit, placingId, verdicts, viewId, viewing.off],
   );
-  const placed = useMemo(
-    () => new Set(cmd.allMaps(set).flatMap(({ map }) => (map.pins ?? []).map((p) => p.note))),
-    [set],
-  );
+  const placed = useMemo(() => notesOnMaps(set, state.notes), [set, state.notes]);
   const unplaced = useMemo(
     () => state.notes.filter((n: EditorNote) => !placed.has(n.id)),
     [state.notes, placed],
@@ -343,6 +346,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     () => ({
       edit: (path: string) => setTool({ kind: "note", path }),
       place: (note: string) => setTool({ kind: "placePin", note }),
+      keys: (world: string, back: string) => setTool({ kind: "keys", world, back }),
       go: ({ mapId, pin, area }: NotePlace) => {
         open(mapId);
         setTool(null);
@@ -669,6 +673,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           setTool({ kind: "keys", world: w.id });
         },
       },
+      {
+        id: `pictures ${w.id}`,
+        label: `Pictures of ${w.name}`,
+        kind: "World",
+        run: () => {
+          setPicked(null);
+          setTool({ kind: "pictures", world: w.id });
+        },
+      },
     ]),
     ...state.notes.map((n) => ({
       id: `note ${n.world}/${n.id}`,
@@ -752,6 +765,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       return (
         <NotesPanel
           view={noteView}
+          onMap={placed}
+          actions={noteActions}
+          filter={noteFilter}
+          onFilter={setNoteFilter}
           onOpen={(n) => noteActions.edit(n.path)}
           onNew={(title) => setTool({ kind: "newNote", title, then: "edit" })}
           onClose={() => setTool(null)}
@@ -949,14 +966,35 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           world={world}
           run={run}
           onKeys={() => setTool({ kind: "keys", world: world.world.id })}
+          onPictures={() => setTool({ kind: "pictures", world: world.world.id })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    const pictured = tool?.kind === "pictures" && set.worlds.get(tool.world);
+    if (pictured) {
+      return (
+        <PicturesPanel
+          key={pictured.world.id}
+          world={pictured}
+          notes={state.notes}
+          version={state.pictures}
+          run={run}
+          onDelete={(path) => store.deletePicture(path)}
+          onOpen={(u) => (u.path ? noteActions.edit(u.path) : openLayers(u.id))}
           onClose={() => setTool(null)}
         />
       );
     }
     const keysOf = tool?.kind === "keys" && set.worlds.get(tool.world)?.world;
     if (keysOf) {
+      const { back } = tool;
       return (
-        <KeysPanel world={keysOf.id} name={keysOf.name} onClose={() => openWorld(keysOf.id)} />
+        <KeysPanel
+          world={keysOf.id}
+          name={keysOf.name}
+          onClose={() => (back ? noteActions.edit(back) : openWorld(keysOf.id))}
+        />
       );
     }
     return (
@@ -1239,7 +1277,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         </main>
         <aside
           aria-label="Details"
-          className={`${tool?.kind === "note" ? "w-[28rem]" : "w-80"} shrink-0 border-l bg-card`}
+          className={`${tool?.kind === "note" ? "w-[28rem] xl:w-[34rem]" : "w-80"} shrink-0 border-l bg-card`}
         >
           {panel()}
         </aside>

@@ -12,7 +12,7 @@ import type { RegionV2 } from "@/atlas/content/schemaV2";
 import { DEFAULT_REGION_FILL_OPACITY } from "@/atlas/map/featureStyle";
 import { boundsOf, shift } from "../model/shift";
 import { MIDPOINT_ICON, MOVE_ICON, POINT_ICON } from "./handleIcon";
-import { stackBySize } from "./stackBySize";
+import { stackBySize } from "@/atlas/map/stackBySize";
 
 export const AREA_COLOR = "#9fb6c9";
 /** The fill of an area that hides things; the pattern is drawn by `AreaHatch`. */

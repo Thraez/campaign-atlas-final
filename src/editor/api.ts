@@ -83,7 +83,8 @@ export interface EditorApi {
   images(world: string): Promise<string[]>;
   write(files: FileWrite[]): Promise<{ path: string; hash: string | null }[]>;
   upload(world: string, file: File): Promise<UploadedImage>;
-  trash(image: { path: string; hash: string }, restore: boolean): Promise<void>;
+  /** With `ifUnused` the server refuses when a saved note or map uses the image. */
+  trash(image: { path: string; hash: string }, restore: boolean, ifUnused?: boolean): Promise<void>;
 }
 
 export const editorApi: EditorApi = {
@@ -104,9 +105,12 @@ export const editorApi: EditorApi = {
       `${PATHS.image}?world=${encodeURIComponent(world)}&name=${encodeURIComponent(file.name)}`,
       file,
     ),
-  trash: async (image, restore) => {
-    await post(PATHS.imageTrash, JSON.stringify({ ...image, restore }));
+  trash: async (image, restore, ifUnused) => {
+    await post(PATHS.imageTrash, JSON.stringify({ ...image, restore, ifUnused }));
   },
 };
 
 export const imageUrl = (path: string) => `${PATHS.image}?path=${encodeURIComponent(path)}`;
+
+/** The same image as a small preview, for lists. */
+export const smallImageUrl = (path: string) => `${imageUrl(path)}&small=1`;

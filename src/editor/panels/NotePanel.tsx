@@ -1,6 +1,7 @@
 /** The note editor (R-63, ux-flows f): one note's text, what it is, who sees it and where it is. */
-import { useEffect, useMemo, useState } from "react";
-import { MapPin, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Eye, EyeOff, MapPin, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -15,6 +16,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { categoryForType } from "@/atlas/content/entityCategory";
+import { secretMarkerIds } from "@/atlas/content/dmMarkup";
+import { noteSecrets, type LockKind } from "@/atlas/content/noteSecrets";
 import { noteProblem } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import type { EntityVisibility } from "@/atlas/content/schema";
@@ -29,10 +32,13 @@ import {
   setNotePicture,
 } from "../model/noteCommands";
 import { linkIndex, linkProblems, type LinkIndex } from "../model/noteLinks";
-import { patchNote, withNoteBody, type NotePatch } from "../model/noteText";
+import { noteBody, patchNote, withNoteBody, type NotePatch } from "../model/noteText";
+import { addSecret, changeSecret, placeSecret, removeSecret } from "../model/secrets";
+import { useCharacters } from "../useCharacters";
 import { Group, Hint, Panel, Problem, SELECT, SelectField, TextField } from "./fields";
 import { NoteBody } from "./NoteBody";
 import { NotePicture } from "./NotePicture";
+import { NoteSecrets, type SecretActions } from "./NoteSecrets";
 import {
   campaignName,
   nothing,
@@ -173,10 +179,62 @@ function NoteEditor({
     }
   };
 
+  /** The text as it reads on the site, instead of the box to write in. */
+  const [reading, setReading] = useState(synced);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const caret = useRef<number | null>(null);
+  /** The secret that was just added: its fields come into view, ready to fill in. */
+  const [newSecret, setNewSecret] = useState<string | null>(null);
+  const characters = useCharacters(note.world);
+  const setText = (label: string, text: string) =>
+    actions.run(label, nothing, new Map([[path, text]]));
+  const secretActions: SecretActions = {
+    add: (lock: LockKind) => {
+      const added = addSecret(raw, lock, caret.current);
+      if (setText("Add a secret", added.raw)) setNewSecret(added.id);
+    },
+    change: (s, label, p) => setText(label, changeSecret(raw, s.index, p)),
+    type: (s, reveal) => actions.type(path, changeSecret(raw, s.index, { reveal })),
+    endTyping: actions.endTyping,
+    remove: (s) => void setText("Remove a secret", removeSecret(raw, s.index)),
+    place: (s) =>
+      void setText(
+        "Put a secret in the text",
+        withNoteBody(raw, placeSecret(noteBody(raw), s.id, caret.current).value),
+      ),
+    find: (s) => {
+      // The preview has no text box: go back to writing first.
+      if (!box.current) flushSync(() => setReading(false));
+      const el = box.current;
+      if (!el) return;
+      const id = secretMarkerIds(el.value).find((x) => x.trim() === s.id) ?? s.id;
+      const at = el.value.indexOf(`{{secret:${id}}}`);
+      el.focus();
+      el.setSelectionRange(at, at + id.length + "{{secret:}}".length);
+      el.scrollIntoView({ block: "nearest" });
+    },
+    keys: () => actions.keys(note.world, path),
+  };
+  const seenBy = set.atlas.campaigns.filter((c) => sees(view, c, note.id));
+  const hasSecrets = noteSecrets(raw).length > 0;
+
   const isMonument = note.type.toLowerCase() === "monument";
   const summary = atlas.summary ?? data.summary;
   return (
     <Panel title={note.title} onClose={onClose}>
+      <p className="flex items-start gap-2 text-xs">
+        {seenBy.length > 0 ? (
+          <>
+            <Eye className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+            Players of {seenBy.map((c) => campaignName(set, c)).join(" and ")} get this note.
+          </>
+        ) : (
+          <>
+            <EyeOff className="h-4 w-4 shrink-0" aria-hidden />
+            Hidden: no players get this note.
+          </>
+        )}
+      </p>
       {synced ? (
         <p className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
           From your vault: change the text in Obsidian, then Sync. You can still place this note,
@@ -184,7 +242,7 @@ function NoteEditor({
         </p>
       ) : (
         <>
-          {view.isPublic && note.secret && (
+          {view.isPublic && (note.secret || hasSecrets) && (
             <p className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
               {PUBLIC_NOTE}
             </p>
@@ -208,6 +266,13 @@ function NoteEditor({
         note={note}
         raw={raw}
         view={view}
+        actions={actions}
+        characters={characters}
+        reading={reading}
+        onReading={setReading}
+        box={box}
+        caret={caret}
+        onSecret={secretActions.add}
         onType={(body) => actions.type(path, withNoteBody(raw, body))}
         onLeave={actions.endTyping}
         onCreate={(title, body) => {
@@ -219,6 +284,14 @@ function NoteEditor({
         }}
       />
       <LinkProblems note={note} index={index} view={view} actions={actions} />
+      <NoteSecrets
+        raw={raw}
+        readOnly={synced}
+        seen={seenBy.length > 0}
+        characters={characters}
+        added={newSecret}
+        actions={secretActions}
+      />
       <WhoSeesNote note={note} view={view} run={actions.run}>
         {!synced && (
           <SelectField
@@ -292,8 +365,7 @@ function LinkProblems({
         to ? (
           <Problem key={target}>
             Players of {campaigns.map((c) => campaignName(set, c)).join(" and ")} get this note but
-            not {to.title}. They see &quot;…&quot; in place of the link, and publishing stops until
-            you show them {to.title} or take the link out.{" "}
+            not {to.title}. They see &quot;…&quot; in place of the link.{" "}
             <button type="button" className="underline" onClick={() => actions.edit(to.path)}>
               Open {to.title}
             </button>
@@ -533,8 +605,8 @@ function DeleteNote({
               {areas.length > 0 && <p>These areas lose their note: {areas.join(", ")}.</p>}
               {from.length > 0 && (
                 <p>
-                  These notes link to it: {from.map((n) => n.title).join(", ")}. If players see such
-                  a link, publishing stops until you take it out.
+                  These notes link to it: {from.map((n) => n.title).join(", ")}. Players see
+                  &quot;…&quot; in place of such a link.
                 </p>
               )}
               <p>

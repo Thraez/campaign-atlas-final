@@ -11,6 +11,7 @@ import { PassThrough } from "node:stream";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Plugin, UserConfig } from "vite";
+import { TEST_WORLD_CONFIG } from "../../../scripts/atlas/liveContent";
 import {
   createCampaignStoreMiddleware,
   loadCampaignStores,
@@ -163,7 +164,7 @@ describe("campaign store server", () => {
   });
 
   it("reads the campaign list from the v2 config", () => {
-    const real = loadCampaignStores(ROOT);
+    const real = loadCampaignStores(ROOT, TEST_WORLD_CONFIG);
     expect([...real.keys()].sort()).toEqual(["main", "sandbox"]);
     expect(real.get("main")).toBe(path.join(ROOT, ".atlas-campaigns", "main", "atlas"));
   });

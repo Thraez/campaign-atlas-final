@@ -2,8 +2,10 @@
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { editorApi } from "./api";
+import { noteProblem } from "@/atlas/content/noteSource";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { forgetNote, newNote, type NotePlace } from "./model/noteCommands";
+import { patchNote } from "./model/noteText";
 import type { Verdicts } from "./model/verdicts";
 import { nothing, type NoteActions, type NoteView } from "./panels/noteUi";
 import type { EditorState, EditorStore } from "./store";
@@ -28,6 +30,7 @@ export function useNoteActions(
   show: {
     edit: (path: string) => void;
     place: (id: string) => void;
+    keys: (world: string, back: string) => void;
     go: (place: NotePlace) => void;
     close: () => void;
   },
@@ -56,6 +59,18 @@ export function useNoteActions(
           if (problem) return toast.error(problem);
           if (run("Delete note", forgetNote(note), new Map([[note.path, null]]))) show.close();
         });
+      },
+      patch: async ({ path }, label, patch) => {
+        const failed = await store.openNote(path);
+        const now = store.getState();
+        const text = now.status === "ready" ? now.texts.get(path) : null;
+        const problem =
+          failed ?? (typeof text === "string" ? noteProblem(text, path) : "That note is gone.");
+        if (problem || typeof text !== "string") {
+          toast.error(problem);
+          return false;
+        }
+        return run(label, nothing, new Map([[path, patchNote(text, patch)]]));
       },
       pictures: (world) => editorApi.images(world),
       upload: (world, file) => store.upload(world, file),

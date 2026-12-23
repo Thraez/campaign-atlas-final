@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "@/atlas/content/schema";
-import { stackBySize } from "@/editor/canvas/stackBySize";
+import { stackBySize } from "@/atlas/map/stackBySize";
 
 const square = (n: number): Point[] => [
   [0, 0],
