@@ -4,6 +4,10 @@ import { Button } from "@/components/ui/button";
 import type { EntityVisibility } from "@/atlas/content/schema";
 import type { MapState, MapV2, RegionV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import {
+  DEFAULT_REGION_FILL_OPACITY,
+  DEFAULT_REGION_STROKE_OPACITY,
+} from "@/atlas/map/featureStyle";
 import type { EditorNote } from "../api";
 import type { Selection } from "../canvas/MapItems";
 import * as cmd from "../model/commands";
@@ -22,9 +26,11 @@ import {
   NumberField,
   Panel,
   Problem,
+  RangeField,
   SelectField,
   TextField,
 } from "./fields";
+import { PinLook } from "./PinLook";
 import { MapSettings } from "./MapSettings";
 import { RouteFields } from "./RouteFields";
 import { WhoSees } from "./WhoSees";
@@ -317,6 +323,13 @@ function PinInspector({
           }
         />
       </div>
+      <PinLook
+        pin={pin}
+        type={note?.type}
+        onStyle={(style) =>
+          actions.run("Change how the pin looks", cmd.setPinStyle(map.id, index, style))
+        }
+      />
       <WhoSees
         set={set}
         visibility={pin.visibility}
@@ -417,6 +430,16 @@ function AreaInspector({
           />
         )}
       </Field>
+      <RangeField
+        label="Strength of the fill"
+        value={region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY}
+        onCommit={(fillOpacity) => update("Change the area's look", { fillOpacity })}
+      />
+      <RangeField
+        label="Strength of the line"
+        value={region.strokeOpacity ?? DEFAULT_REGION_STROKE_OPACITY}
+        onCommit={(strokeOpacity) => update("Change the area's look", { strokeOpacity })}
+      />
       <WhoSees
         set={set}
         visibility={region.visibility}

@@ -7,7 +7,7 @@
  *
  * New maps, pins, routes and areas start hidden from players (`dm`).
  */
-import type { GridOverlay, MapScale, Point } from "@/atlas/content/schema";
+import type { GridOverlay, MapScale, PinPlacementStyle, Point } from "@/atlas/content/schema";
 import type {
   CampaignFileV2,
   CampaignMapV2,
@@ -421,6 +421,17 @@ export const setPinLabel =
       label.trim() ? { ...p, label: label.trim() } : p,
     );
 
+/** How a pin looks, where it differs from what its note's kind gives it. */
+export const setPinStyle =
+  (mapId: string, index: number, style: PinPlacementStyle | undefined): Command =>
+  (set) => {
+    const { priority } = style ?? {};
+    if (priority !== undefined && !(priority >= 0 && priority <= 10)) {
+      throw new CommandError("The importance goes from 0 to 10.");
+    }
+    return withPin(set, mapId, index, ({ pin: _old, ...p }) => (style ? { ...p, pin: style } : p));
+  };
+
 /** The routes that stop at this pin. A stop names a note, and means its first pin on the map. */
 export function routesAtPin(map: MapV2, index: number): RouteV2[] {
   const note = map.pins?.[index]?.note;
@@ -478,7 +489,7 @@ function withRoute(
   });
 }
 
-export type RouteFields = Pick<RouteV2, "name" | "mode" | "speed" | "color" | "dashed">;
+export type RouteFields = Pick<RouteV2, "name" | "mode" | "speed" | "color" | "weight" | "dashed">;
 
 /**
  * `route-1`, `area-2`: not made from the name. An id goes out with what players
@@ -501,6 +512,9 @@ function checkRoute(r: Partial<RouteFields>): void {
   if (r.name !== undefined && !r.name.trim()) throw new CommandError("Give the route a name.");
   if (r.speed !== undefined && !(r.speed > 0)) {
     throw new CommandError("The speed must be more than 0.");
+  }
+  if (r.weight !== undefined && !(r.weight > 0 && r.weight <= 20)) {
+    throw new CommandError("A line is between 0 and 20 pixels thick.");
   }
 }
 
