@@ -1,14 +1,20 @@
 /** The labelled task bar (ADR-0006, E0). Only tasks that work are on it. */
-import { ImagePlus, ListTree, MapPin, Route } from "lucide-react";
+import { CloudFog, EyeOff, ImagePlus, ListTree, MapPin, Route, Users } from "lucide-react";
 
-export type Task = "addMap" | "placePin" | "drawRoute" | "tree";
+export type Task = "addMap" | "placePin" | "drawRoute" | "drawArea" | "fog" | "tree" | "campaigns";
 
 const TASKS = [
   { id: "addMap", label: "Add map", icon: ImagePlus },
   { id: "placePin", label: "Place pin", icon: MapPin },
   { id: "drawRoute", label: "Draw route", icon: Route },
+  { id: "drawArea", label: "Hide area", icon: EyeOff },
+  { id: "fog", label: "Fog", icon: CloudFog },
   { id: "tree", label: "Map tree", icon: ListTree },
+  { id: "campaigns", label: "Campaigns", icon: Users },
 ] as const;
+
+/** Tasks that work on the map on screen. */
+const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog"];
 
 export function TaskBar({
   active,
@@ -22,7 +28,7 @@ export function TaskBar({
   return (
     <nav aria-label="Tasks" className="flex w-24 shrink-0 flex-col gap-1 border-r bg-card p-2">
       {TASKS.map(({ id, label, icon: Icon }) => {
-        const off = id === "drawRoute" && onOcean;
+        const off = onOcean && NEEDS_MAP.includes(id);
         return (
           <button
             key={id}

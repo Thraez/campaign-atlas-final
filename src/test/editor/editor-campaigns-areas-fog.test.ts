@@ -1,0 +1,213 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import type { Point } from "@/atlas/content/schema";
+import { checkSourceSet, checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
+import type { EditorNote } from "@/editor/api";
+import { areaContents } from "@/editor/model/areas";
+import * as c from "@/editor/model/commands";
+import { campaignVerdicts } from "@/editor/model/verdicts";
+
+const PATHS = [
+  "_atlas/atlas.yaml",
+  "_atlas/campaigns/main.yaml",
+  "_atlas/campaigns/sandbox.yaml",
+  "quessaly/_atlas/world.yaml",
+  "skerrow/_atlas/world.yaml",
+];
+const NOTE_IDS = ["saltmeadow", "the-lantern-arch", "oskmark", "haskel-thimbleby"];
+const NOTES = [...NOTE_IDS, "mossbeck-well", "marra-quillon", "gilda-moth"].map(
+  (id): EditorNote => ({
+    id,
+    title: id,
+    aliases: [],
+    type: "place",
+    world: "quessaly",
+    visibility: "player",
+  }),
+);
+
+let set: SourceSet;
+beforeEach(() => {
+  const r = checkSourceTexts(
+    new Map(PATHS.map((p) => [p, fs.readFileSync(path.join("content-next", p), "utf8")])),
+  );
+  if (r.ok === false) throw new Error(r.issues[0].message);
+  set = r.set;
+});
+/** Run a command, and check the build would take the result. */
+const run = (s: SourceSet, command: c.Command): SourceSet => {
+  const next = command(s);
+  const check = checkSourceSet(next);
+  if (check.ok === false) throw new Error(check.issues[0].message);
+  return next;
+};
+/** Everything a campaign's players get, by the build's own resolver. */
+const sees = (s: SourceSet, campaign: string) => {
+  const v = campaignVerdicts(s, NOTES, campaign);
+  return c
+    .allMaps(s)
+    .flatMap(({ map: m }) => [
+      ...(v.map(m.id) ? [] : [m.id]),
+      ...(m.pins ?? []).flatMap((p, i) => (v.pin(m.id, i) ? [] : [`${m.id} pin ${p.note}`])),
+      ...(m.regions ?? []).flatMap((r) => (v.region(m.id, r.id) ? [] : [`${m.id} area ${r.id}`])),
+      ...(m.routes ?? []).flatMap((r) => (v.route(m.id, r.id) ? [] : [`${m.id} route ${r.id}`])),
+    ]);
+};
+const findAll = (s: SourceSet, campaign: string) =>
+  c.allMaps(s).reduce((now, { map }) => run(now, c.setMapState(campaign, map.id, "open")), s);
+
+describe("campaigns", () => {
+  it("one that starts hidden sees nothing, even once it has found every map", () => {
+    const before = [sees(set, "main"), sees(set, "sandbox")];
+    const next = run(set, c.addCampaign("new", " Red Tide ", null));
+    expect(next.campaigns.get("new")).toEqual({
+      id: "new",
+      name: "Red Tide",
+      notes: "hidden",
+      maps: {},
+    });
+    expect(sees(next, "new")).toEqual([]);
+    expect(sees(findAll(next, "new"), "new")).toEqual([]);
+    expect([sees(next, "main"), sees(next, "sandbox")]).toEqual(before);
+  });
+
+  it.each(["main", "sandbox"])("a copy of %s sees exactly what it sees", (from) => {
+    const before = [sees(set, "main"), sees(set, "sandbox")];
+    const next = run(set, c.addCampaign("copy", "Copy", from));
+    expect(sees(next, "copy")).toEqual(sees(set, from));
+    expect(sees(next, "copy").length).toBeGreaterThan(3);
+    expect([sees(next, "main"), sees(next, "sandbox")]).toEqual(before);
+    // From here on they are apart.
+    const apart = run(next, c.setMapState("copy", "oskmark", "unknown"));
+    expect(sees(apart, from)).toEqual(sees(set, from));
+  });
+
+  it("deleting one leaves no mention of it, and the others see what they saw", () => {
+    const next = run(set, c.deleteCampaign("sandbox"));
+    expect(JSON.stringify([next.atlas, ...next.worlds.values()])).not.toContain("sandbox");
+    expect(sees(next, "main")).toEqual(sees(set, "main"));
+    expect(() => c.deleteCampaign("main")(next)).toThrow("Keep at least one");
+  });
+
+  it("keeps what only the deleted one saw hidden from a later campaign", () => {
+    const only = run(set, c.setVisibility({ kind: "map", mapId: "tallowford" }, "main", "dm"));
+    const next = run(run(only, c.deleteCampaign("sandbox")), c.addCampaign("x", "X", "main"));
+    expect(sees(next, "x")).not.toContain("tallowford");
+  });
+
+  it("picks an id that can be a file on every system", () => {
+    expect(c.newCampaignId(set, "Con")).toBe("con-2");
+    expect(c.newCampaignId(set, "Main")).toBe("main-2");
+    expect(() => c.addCampaign("y", "  ", null)(set)).toThrow("name");
+  });
+});
+
+describe("areas", () => {
+  const WHOLE: Point[] = [
+    [0, 0],
+    [600, 0],
+    [600, 400],
+    [0, 400],
+  ];
+  const osk = (s: SourceSet) => c.findMap(s, "oskmark")!.map;
+
+  it("the list of what an area hides is what the build then hides", () => {
+    const area: Point[] = [
+      [0, 0],
+      [330, 0],
+      [330, 400],
+      [0, 400],
+    ];
+    const next = run(set, c.addRegion("oskmark", "valley", "Valley", area, new Set(["main"])));
+    const children = c.allMaps(next).map((m) => m.map);
+    const inside = areaContents(osk(next), children, { id: "valley", points: area });
+    const before = campaignVerdicts(set, NOTES, "main");
+    const after = campaignVerdicts(next, NOTES, "main");
+    let hid = 0;
+    const check = (listed: boolean, was: string | null, is: string | null) => {
+      if (was) return;
+      expect(!!is).toBe(listed);
+      if (is) hid++;
+    };
+    osk(next).pins?.forEach((_, i) =>
+      check(inside.pins.includes(i), before.pin("oskmark", i), after.pin("oskmark", i)),
+    );
+    for (const m of children.filter((x) => x.parent === "oskmark")) {
+      check(inside.maps.includes(m.id), before.map(m.id), after.map(m.id));
+    }
+    for (const r of osk(set).regions ?? []) {
+      check(
+        inside.regions.includes(r.id),
+        before.region("oskmark", r.id),
+        after.region("oskmark", r.id),
+      );
+    }
+    expect(hid).toBeGreaterThan(0);
+    // Not ticked: the other campaign sees the area and what is in it.
+    expect(sees(next, "sandbox").filter((x) => !x.endsWith("area valley"))).toEqual(
+      sees(set, "sandbox"),
+    );
+  });
+
+  it("hides from every campaign by default, later ones too", () => {
+    const all = new Set(set.atlas.campaigns);
+    const next = run(set, c.addRegion("oskmark", "v", "V", WHOLE, all));
+    expect(osk(next).regions!.at(-1)!.visibility).toBe("dm");
+  });
+
+  it("refuses a shape that would hide nothing or everything by mistake", () => {
+    const line: Point[] = [
+      [0, 0],
+      [5, 5],
+      [10, 10],
+    ];
+    expect(() => c.addRegion("oskmark", "v", "V", line, new Set())(set)).toThrow("no area");
+    expect(() => c.updateRegion("oskmark", "reedmere", { points: line })(set)).toThrow("no area");
+  });
+
+  it("links and unlinks a note, and deletes an area a sound follows", () => {
+    let next = run(set, c.updateRegion("oskmark", "reedmere", { entityId: "saltmeadow" }));
+    expect(osk(next).regions![0].entityId).toBe("saltmeadow");
+    next = run(next, c.updateRegion("oskmark", "reedmere", { entityId: undefined }));
+    expect(osk(next).regions![0]).not.toHaveProperty("entityId");
+    const { world, map, sound } = c
+      .allMaps(set)
+      .flatMap((m) => (m.map.sound ?? []).map((sound) => ({ ...m, sound })))
+      .find((x) => x.sound.regionId)!;
+    next = run(set, c.deleteRegion(map.id, sound.regionId!));
+    const kept = c.findMap(next, map.id)!.map.sound!.find((s) => s.id === sound.id)!;
+    expect(kept).toMatchObject({ visibility: "dm" });
+    expect(kept.points).toEqual(map.regions!.find((r) => r.id === sound.regionId)!.points);
+    expect(kept).not.toHaveProperty("regionId");
+    expect(world).toBeTruthy();
+  });
+});
+
+describe("fog", () => {
+  const box = (x0: number, y0: number, x1: number, y1: number): Point[] => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+
+  it("reveals for one campaign what was under fog, and covers it again", () => {
+    const east = box(290, 0, 600, 400);
+    const hidden = sees(set, "sandbox");
+    const shown = run(set, c.paintFog("sandbox", "oskmark", [east], "reveal"));
+    expect(sees(shown, "sandbox").length).toBeGreaterThan(hidden.length);
+    const again = run(shown, c.paintFog("sandbox", "oskmark", [box(300, 0, 600, 400)], "cover"));
+    expect(sees(again, "sandbox")).toEqual(hidden);
+    expect(again.campaigns.get("sandbox")!.maps.oskmark.featherPx).toBe(8);
+    expect(again.campaigns.get("main")).toBe(set.campaigns.get("main"));
+  });
+
+  it("only paints on a map with fog on it", () => {
+    expect(() => c.paintFog("main", "oskmark", [box(0, 0, 9, 9)], "cover")(set)).toThrow("no fog");
+    const next = run(set, c.setMapState("main", "oskmark", "fogged"));
+    expect(sees(next, "main").filter((x) => x.startsWith("oskmark pin"))).toEqual([]);
+    run(next, c.setFogEdge("main", "oskmark", 0));
+  });
+});

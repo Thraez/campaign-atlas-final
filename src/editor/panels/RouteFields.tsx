@@ -2,7 +2,7 @@
 import type { RouteMode } from "@/atlas/content/schema";
 import type { RouteFields as Fields } from "../model/commands";
 import { ROUTE_COLOR } from "../canvas/MapItems";
-import { Field, NumberField, SelectField, TextField } from "./fields";
+import { ColorInput, Field, NumberField, SelectField, TextField } from "./fields";
 
 const MODES: { value: RouteMode; label: string; perHour: Record<"mi" | "km", number> | null }[] = [
   { value: "foot", label: "On foot", perHour: { mi: 3, km: 5 } },
@@ -56,7 +56,8 @@ export function RouteFields({
           {(id) => (
             <ColorInput
               id={id}
-              value={fields.color ?? ROUTE_COLOR}
+              value={fields.color}
+              fallback={ROUTE_COLOR}
               onCommit={(color) => onChange({ color })}
             />
           )}
@@ -72,30 +73,5 @@ export function RouteFields({
         </label>
       </div>
     </div>
-  );
-}
-
-/** A colour well that reports when it closes, not for every shade passed on the way. */
-function ColorInput({
-  id,
-  value,
-  onCommit,
-}: {
-  id: string;
-  value: string;
-  onCommit: (v: string) => void;
-}) {
-  return (
-    <input
-      key={value}
-      id={id}
-      type="color"
-      defaultValue={/^#[0-9a-f]{6}$/i.test(value) ? value : ROUTE_COLOR}
-      ref={(el) => {
-        // React's onChange is the browser's `input`; `change` fires once, at the end.
-        if (el) el.onchange = () => onCommit(el.value);
-      }}
-      className="h-9 w-14 cursor-pointer rounded-md border border-input bg-background p-1"
-    />
   );
 }

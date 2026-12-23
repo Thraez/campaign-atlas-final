@@ -173,3 +173,30 @@ export function SelectField({
     </Field>
   );
 }
+
+/** A colour well that reports when it closes, not for every shade passed on the way. */
+export function ColorInput({
+  id,
+  value,
+  fallback,
+  onCommit,
+}: {
+  id: string;
+  value: string | undefined;
+  fallback: string;
+  onCommit: (v: string) => void;
+}) {
+  return (
+    <input
+      key={value}
+      id={id}
+      type="color"
+      defaultValue={value && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback}
+      ref={(el) => {
+        // React's onChange is the browser's `input`; `change` fires once, at the end.
+        if (el) el.onchange = () => onCommit(el.value);
+      }}
+      className="h-9 w-14 cursor-pointer rounded-md border border-input bg-background p-1"
+    />
+  );
+}

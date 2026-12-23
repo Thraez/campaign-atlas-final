@@ -1,35 +1,33 @@
 /**
- * What is on the map in view: pins and routes, which can be picked and
- * dragged, and areas, which are only shown until Hide area (E6) is built.
- * What the chosen campaign can't see is drawn faded.
+ * What is on the map in view: pins, routes and areas, which can be picked and
+ * dragged. What the chosen campaign can't see is drawn faded; an area that
+ * hides what is inside it is hatched.
  */
 import { Fragment } from "react";
 import { Marker, Polygon, Polyline, Tooltip } from "react-leaflet";
 import type L from "leaflet";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
-import type { MapV2, RouteV2 } from "@/atlas/content/schemaV2";
+import type { MapV2, RegionV2 } from "@/atlas/content/schemaV2";
 import { pinIcon } from "@/atlas/map/pinIcon";
 import { resolvePinStyle, type PinOverride } from "@/atlas/pins/presets";
 import type { EditorNote } from "../api";
 import type { Verdicts } from "../model/verdicts";
+import { routePoints } from "../model/routePoints";
+import { Area } from "./Area";
 import { POINT_ICON } from "./handleIcon";
 
 export type Selection =
   | { kind: "map"; mapId: string }
   | { kind: "pin"; mapId: string; index: number }
-  | { kind: "route"; mapId: string; routeId: string };
+  | { kind: "route"; mapId: string; routeId: string }
+  | { kind: "region"; mapId: string; regionId: string };
 
 export const ROUTE_COLOR = "#e8b04a";
 
-/** A route's points; a stop at a note's pin is that pin's place. */
-export function routePoints(map: MapV2, route: RouteV2): Point[] {
-  return route.waypoints.flatMap((w) => {
-    if (Array.isArray(w)) return [w];
-    const pin = map.pins?.find((p) => p.note === w.entityId);
-    return pin ? [[pin.x, pin.y] as Point] : [];
-  });
-}
+/** Whether every campaign it names may see it; hidden from some counts as hidden here. */
+const shownToAll = ({ visibility: v }: RegionV2) =>
+  (typeof v === "object" ? Object.values(v) : [v]).every((x) => x === "player" || x === "rumor");
 
 export function MapItems({
   map,
@@ -40,6 +38,7 @@ export function MapItems({
   onSelect,
   onMovePin,
   onMoveWaypoint,
+  onReshape,
 }: {
   map: MapV2;
   notes: ReadonlyMap<string, EditorNote>;
@@ -50,24 +49,28 @@ export function MapItems({
   onSelect: (s: Selection) => void;
   onMovePin: (index: number, at: Point) => void;
   onMoveWaypoint: (routeId: string, index: number, at: Point) => void;
+  /** False: refused, so the area keeps its shape. */
+  onReshape: (regionId: string, points: Point[]) => boolean;
 }) {
   const at = (p: Point) => toLatLng(map.height, p);
   const dropped = (e: L.LeafletEvent) => fromLatLng(map.height, (e.target as L.Marker).getLatLng());
   return (
     <>
-      {map.regions?.map((r) => (
-        <Polygon
-          key={r.id}
-          positions={r.points.map(at)}
-          interactive={false}
-          pathOptions={{
-            color: r.color ?? "#9fb6c9",
-            weight: 1,
-            opacity: 0.6,
-            fillOpacity: 0.08,
-          }}
-        />
-      ))}
+      {map.regions?.map((r) => {
+        const picked = selection?.kind === "region" && selection.regionId === r.id;
+        return (
+          <Area
+            key={`${r.id}-${still}-${picked}`}
+            height={map.height}
+            region={r}
+            hides={verdicts ? !!verdicts.region(map.id, r.id) : !shownToAll(r)}
+            picked={picked}
+            still={still}
+            onSelect={() => onSelect({ kind: "region", mapId: map.id, regionId: r.id })}
+            onReshape={(points) => onReshape(r.id, points)}
+          />
+        );
+      })}
       {map.routes?.map((r) => {
         const picked = selection?.kind === "route" && selection.routeId === r.id;
         const line = routePoints(map, r).map(at);

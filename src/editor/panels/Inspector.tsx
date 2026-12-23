@@ -2,15 +2,27 @@
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EntityVisibility } from "@/atlas/content/schema";
-import type { MapState, MapV2 } from "@/atlas/content/schemaV2";
+import type { MapState, MapV2, RegionV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
-import { routePoints, type Selection } from "../canvas/MapItems";
+import type { Selection } from "../canvas/MapItems";
 import * as cmd from "../model/commands";
+import { routePoints } from "../model/routePoints";
 import { hasScale, UNITS } from "../model/scale";
 import type { Verdicts } from "../model/verdicts";
 import { RouteLength } from "./DrawRoutePanel";
-import { Group, Hint, NumberField, Panel, SelectField, TextField } from "./fields";
+import { AREA_COLOR } from "../canvas/Area";
+import { InsideList } from "./AreaPanels";
+import {
+  ColorInput,
+  Field,
+  Group,
+  Hint,
+  NumberField,
+  Panel,
+  SelectField,
+  TextField,
+} from "./fields";
 import { RouteFields } from "./RouteFields";
 import { WhoSees } from "./WhoSees";
 
@@ -38,6 +50,10 @@ export function Inspector({ selection, ...p }: Props & { selection: Selection | 
   }
   if (selection.kind === "route" && found.map.routes?.some((r) => r.id === selection.routeId)) {
     return <RouteInspector {...p} map={found.map} routeId={selection.routeId} />;
+  }
+  if (selection.kind === "region") {
+    const region = found.map.regions?.find((r) => r.id === selection.regionId);
+    if (region) return <AreaInspector {...p} map={found.map} world={found.world} region={region} />;
   }
   return <MapInspector {...p} map={found.map} world={found.world} />;
 }
@@ -293,6 +309,69 @@ function RouteInspector({
         }
       />
       <RemoveButton label="Delete route" onClick={() => actions.remove(at)} />
+    </Panel>
+  );
+}
+
+function AreaInspector({
+  set,
+  notes,
+  verdictsFor,
+  actions,
+  map,
+  world,
+  region,
+}: Props & { map: MapV2; world: string; region: RegionV2 }) {
+  const { id } = region;
+  const at = { kind: "region", mapId: map.id, regionId: id } as const;
+  const update = (label: string, patch: cmd.RegionPatch) =>
+    actions.run(label, cmd.updateRegion(map.id, id, patch));
+  const hides = set.atlas.campaigns.some((c) => verdictsFor(c).region(map.id, id));
+  const own = [...notes.values()].filter((n) => n.world === world);
+  return (
+    <Panel title={region.name} onClose={() => actions.select(null)}>
+      <Hint>
+        An area on {map.name}. Drag a corner to move it, a small dot to add one; right-click a
+        corner to remove it.
+      </Hint>
+      <TextField
+        key={id}
+        label="Name"
+        value={region.name}
+        onCommit={(name) => update("Rename area", { name: name.trim() })}
+      />
+      <SelectField
+        label="Its note"
+        value={region.entityId ?? ""}
+        options={[
+          { value: "", label: "None" },
+          ...(region.entityId && !own.some((n) => n.id === region.entityId)
+            ? [{ value: region.entityId, label: `${region.entityId} (missing)` }]
+            : []),
+          ...own.map((n) => ({ value: n.id, label: n.title })),
+        ]}
+        onChange={(v) => update("Change the area's note", { entityId: v || undefined })}
+      />
+      <Field label="Colour">
+        {(fieldId) => (
+          <ColorInput
+            id={fieldId}
+            value={region.color}
+            fallback={AREA_COLOR}
+            onCommit={(color) => update("Colour area", { color })}
+          />
+        )}
+      </Field>
+      <WhoSees
+        set={set}
+        visibility={region.visibility}
+        whyHidden={(c) => verdictsFor(c).region(map.id, id)}
+        onVisibility={(c, v) =>
+          actions.run("Change who sees the area", cmd.setVisibility(at, c, v))
+        }
+      />
+      <InsideList set={set} notes={notes} map={map} area={region} hides={hides} />
+      <RemoveButton label="Delete area" onClick={() => actions.remove(at)} />
     </Panel>
   );
 }

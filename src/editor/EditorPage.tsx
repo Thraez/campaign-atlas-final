@@ -23,19 +23,26 @@ import { AtlasCanvas, type CanvasCamera, type CanvasView } from "@/atlas/canvas/
 import { boxOf, placementCorners } from "@/atlas/canvas/canvasGeometry";
 import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
+import type { MapV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
 import { editorApi, imageUrl, type EditorNote } from "./api";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, type Selection } from "./canvas/MapItems";
-import { ClickLayer, DrawRouteLayer, EmptyClickLayer } from "./canvas/ToolLayers";
+import { AREA_COLOR, AreaHatch } from "./canvas/Area";
+import { FogBrush, FogView } from "./canvas/FogLayer";
+import { ClickLayer, DrawPointsLayer, EmptyClickLayer } from "./canvas/ToolLayers";
 import "./editor.css";
 import * as cmd from "./model/commands";
+import { strokeShape } from "./model/fog";
 import type { Rect } from "./model/rect";
 import { buildEditorTree, layerPath } from "./model/tree";
 import { campaignVerdicts } from "./model/verdicts";
 import { AddMapPanel, type AddMapRequest } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
+import { DrawAreaPanel } from "./panels/AreaPanels";
+import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
+import { FogPanel, type FogTool } from "./panels/FogPanel";
 import { Inspector } from "./panels/Inspector";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
@@ -49,7 +56,13 @@ type Tool =
   | { kind: "tree" }
   | { kind: "placePin"; note: string | null }
   | { kind: "drawRoute"; points: Point[]; fields: cmd.RouteFields }
+  | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
+  | ({ kind: "fog"; points: Point[] } & FogTool)
+  | { kind: "campaigns" }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
+
+/** Tools that stay open while the DM goes to another map. */
+const STAYS: readonly Tool["kind"][] = ["tree", "placePin", "fog", "campaigns"];
 
 type Ready = Extract<EditorState, { status: "ready" }>;
 
@@ -123,10 +136,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [glide, setGlide] = useState(0);
   const [tool, setTool] = useState<Tool | null>(null);
   const [picked, setPicked] = useState<Selection | null>(null);
-  const [campaign, setCampaign] = useState("");
+  const [chosen, setCampaign] = useState("");
   const [opacity, setOpacity] = useState(0.6);
   const [asking, setAsking] = useState<Selection | null>(null);
+  const [askingCampaign, setAskingCampaign] = useState<string | null>(null);
   const stage = useRef<HTMLDivElement>(null);
+
+  // Undo or Delete can take the chosen campaign away.
+  const campaign = set.campaigns.has(chosen) ? chosen : "";
 
   const here = view.kind === "map" ? (cmd.findMap(set, view.mapId)?.map ?? null) : null;
   // Undo can take away the map on screen, or the one being placed.
@@ -158,6 +175,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     };
   }, [set, state.notes]);
   const verdicts = campaign ? verdictsFor(campaign) : null;
+
+  const campaigns = useMemo(
+    () => set.atlas.campaigns.map((id) => ({ id, name: set.campaigns.get(id)?.name ?? id })),
+    [set],
+  );
 
   const viewId = here?.id ?? null;
   const omit = align && !alignLost ? align.mapId : undefined;
@@ -193,7 +215,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     setCamera("fit");
     setGlide((g) => g + 1);
     setPicked(null);
-    setTool((t) => (t?.kind === "tree" || t?.kind === "placePin" ? t : null));
+    setTool((t) => {
+      if (!t || !STAYS.includes(t.kind)) return null;
+      return t.kind === "fog" ? (mapId === null ? null : { ...t, points: [] }) : t;
+    });
   }, []);
 
   /** Show the map on what it sits on, with the handles. */
@@ -296,7 +321,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
         );
       }
-    } else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
+    } else if (s.kind === "region") run("Delete area", cmd.deleteRegion(map.id, s.regionId));
+    else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
     setPicked(null);
   };
   const remove = (s: Selection) => {
@@ -319,6 +345,31 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     }
   };
 
+  const finishArea = () => {
+    if (tool?.kind !== "drawArea" || !here || tool.points.length < 3) return;
+    const { name, points, hiddenFrom } = tool;
+    const id = cmd.newRegionId(set, name);
+    if (run(`Add ${name}`, cmd.addRegion(here.id, id, name, points, hiddenFrom))) {
+      setTool(null);
+      setPicked({ kind: "region", mapId: here.id, regionId: id });
+    }
+  };
+
+  const paint = (shape: Point[][]) => {
+    if (tool?.kind !== "fog" || !here) return;
+    const label = tool.how === "reveal" ? "Reveal" : "Cover";
+    if (run(label, cmd.paintFog(campaign, here.id, shape, tool.how)) && tool.points.length > 0) {
+      setTool({ ...tool, points: [] });
+    }
+  };
+
+  /** Close the line or shape being drawn. */
+  const finish = () => {
+    if (tool?.kind === "drawRoute") finishRoute();
+    else if (tool?.kind === "drawArea") finishArea();
+    else if (tool?.kind === "fog" && tool.points.length > 2) paint([tool.points]);
+  };
+
   const pickTask = (t: Task) => {
     if (tool?.kind === t) return setTool(null);
     setPicked(null);
@@ -334,6 +385,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           speed: usualSpeed("foot", here.scale.unitLabel),
         },
       });
+    } else if (t === "drawArea") {
+      if (!here) return;
+      const hiddenFrom = new Set(set.atlas.campaigns);
+      setTool({ kind: "drawArea", points: [], name: "New area", hiddenFrom });
+    } else if (t === "fog") {
+      if (!here) return;
+      const radius = Math.max(2, Math.round(Math.max(here.width, here.height) / 24));
+      setTool({ kind: "fog", points: [], how: "reveal", by: "brush", radius });
+      const [only, ...more] = set.atlas.campaigns;
+      if (!campaign && only && more.length === 0) setCampaign(only);
     } else setTool({ kind: t });
   };
 
@@ -345,24 +406,26 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
       );
-      if (asking) return;
+      if (asking || askingCampaign) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
         e.preventDefault();
-        // The points of a route being drawn aren't in the store yet.
-        if (tool?.kind === "drawRoute" && tool.points.length > 0) {
+        // The points being drawn aren't in the store yet.
+        if (tool && "points" in tool && tool.points.length > 0) {
           if (!e.shiftKey) setTool({ ...tool, points: tool.points.slice(0, -1) });
         } else if (e.shiftKey) store.redo();
         else store.undo();
       } else if (e.key === "Escape") {
-        if (tool) setTool(align && align.mode !== "drag" ? { ...align, mode: "drag" } : null);
+        if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
+        else if (tool) setTool(align && align.mode !== "drag" ? { ...align, mode: "drag" } : null);
         else setPicked(null);
       } else if (
         e.key === "Enter" &&
-        tool?.kind === "drawRoute" &&
+        tool &&
+        "points" in tool &&
         !typing &&
         !el?.closest("button")
       ) {
-        finishRoute();
+        finish();
       } else if (e.key === "Delete" && !typing && !tool && picked) {
         remove(picked);
       }
@@ -387,8 +450,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   const viewSize = here ?? set.atlas.ocean;
   // Tools that use clicks on the canvas keep it on this view.
+  const fog =
+    here && campaign && Object.hasOwn(set.campaigns.get(campaign)!.maps, here.id)
+      ? set.campaigns.get(campaign)!.maps[here.id]
+      : null;
+  const painting = tool?.kind === "fog" && fog?.state === "fogged" ? tool : null;
   const clicking =
-    !!align || tool?.kind === "drawRoute" || (tool?.kind === "placePin" && !!tool.note && !!here);
+    !!align ||
+    !!painting ||
+    tool?.kind === "drawArea" ||
+    tool?.kind === "drawRoute" ||
+    (tool?.kind === "placePin" && !!tool.note && !!here);
   const asked = asking && cmd.findMap(set, asking.mapId)?.map;
   const askedCount = asked ? cmd.subtree(set, asked.id).size - 1 : 0;
 
@@ -474,6 +546,59 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
       );
     }
+    if (tool?.kind === "drawArea" && here) {
+      return (
+        <DrawAreaPanel
+          set={set}
+          notes={notes}
+          map={here}
+          points={tool.points}
+          name={tool.name}
+          hiddenFrom={tool.hiddenFrom}
+          onName={(name) => {
+            setTool({ ...tool, name });
+            return true;
+          }}
+          onHiddenFrom={(hiddenFrom) => setTool({ ...tool, hiddenFrom })}
+          onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
+          onFinish={finish}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "fog" && here) {
+      return (
+        <FogPanel
+          map={here}
+          campaigns={campaigns}
+          campaign={set.campaigns.get(campaign)}
+          tool={tool}
+          points={tool.points.length}
+          underFog={underFog(here)}
+          onCampaign={setCampaign}
+          onState={(s) => run("Change whether it is found", cmd.setMapState(campaign, here.id, s))}
+          onTool={(patch) => setTool({ ...tool, points: [], ...patch })}
+          onEdge={(px) => run("Set the fog's edge", cmd.setFogEdge(campaign, here.id, px))}
+          onCoverAll={() =>
+            run("Cover the map", cmd.paintFog(campaign, here.id, [wholeMap(here)], "cover"))
+          }
+          onFinish={finish}
+          onNewCampaign={() => setTool({ kind: "campaigns" })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "campaigns") {
+      return (
+        <CampaignsPanel
+          set={set}
+          run={run}
+          onShow={setCampaign}
+          onDelete={setAskingCampaign}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
     return (
       <Inspector
         set={set}
@@ -485,14 +610,28 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     );
   };
 
+  /** What the chosen campaign would see on a map if it weren't under fog. */
+  const underFog = (map: MapV2): string[] => [
+    ...(map.pins ?? []).flatMap((p, i) =>
+      verdicts?.why("pin", map.id, i) === "fogged"
+        ? [p.label ?? notes.get(p.note)?.title ?? p.note]
+        : [],
+    ),
+    ...cmd
+      .allMaps(set)
+      .flatMap(({ map: m }) =>
+        m.parent === map.id && verdicts?.why("map", m.id) === "frame-fogged"
+          ? [`${m.name} (map)`]
+          : [],
+      ),
+  ];
+
   return (
     <div className="flex h-screen flex-col overflow-hidden [color-scheme:dark]">
+      <AreaHatch />
       <TopBar
         crumbs={breadcrumbOf(tree, viewId)}
-        campaigns={set.atlas.campaigns.map((id) => ({
-          id,
-          name: set.campaigns.get(id)?.name ?? id,
-        }))}
+        campaigns={campaigns}
         campaign={campaign}
         save={state.save}
         undo={state.undo}
@@ -534,6 +673,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                   }
             }
           >
+            {here && fog?.state === "fogged" && (
+              <FogView
+                key={here.id}
+                size={here}
+                fog={fog}
+                // Lighter to work in: the DM has to see what is under it.
+                opacity={tool?.kind === "fog" ? 0.6 : 0.75}
+              />
+            )}
             {here && (
               <MapItems
                 map={here}
@@ -546,6 +694,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                   setPicked(s);
                 }}
                 onMovePin={(i, p) => run("Move pin", cmd.movePin(here.id, i, p))}
+                onReshape={(id, points) =>
+                  run("Reshape area", cmd.updateRegion(here.id, id, { points }))
+                }
                 onMoveWaypoint={(id, i, p) =>
                   run("Move route point", cmd.moveWaypoint(here.id, id, i, p))
                 }
@@ -564,13 +715,41 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
               />
             )}
             {tool?.kind === "drawRoute" && here && (
-              <DrawRouteLayer
+              <DrawPointsLayer
                 size={here}
                 points={tool.points}
                 color={tool.fields.color}
                 dashed={!!tool.fields.dashed}
                 onPoints={(points) => setTool({ ...tool, points })}
                 onFinish={finishRoute}
+              />
+            )}
+            {tool?.kind === "drawArea" && here && (
+              <DrawPointsLayer
+                size={here}
+                points={tool.points}
+                color={AREA_COLOR}
+                closed
+                onPoints={(points) => setTool({ ...tool, points })}
+                onFinish={finish}
+              />
+            )}
+            {painting?.by === "shape" && here && (
+              <DrawPointsLayer
+                size={here}
+                points={painting.points}
+                color="#f4ead2"
+                closed
+                onPoints={(points) => setTool({ ...painting, points })}
+                onFinish={finish}
+              />
+            )}
+            {painting?.by === "brush" && here && (
+              <FogBrush
+                size={here}
+                radius={painting.radius}
+                covers={painting.how === "cover"}
+                onStroke={(points) => paint(strokeShape(points, painting.radius))}
               />
             )}
             {align && aligned && rect && !alignLost && (
@@ -618,9 +797,43 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <AlertDialog
+        open={askingCampaign !== null}
+        onOpenChange={(o) => !o && setAskingCampaign(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete {set.campaigns.get(askingCampaign ?? "")?.name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Its fog and what you chose to show its players go too. Your maps and notes stay. You
+              can undo this.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (askingCampaign) run("Delete campaign", cmd.deleteCampaign(askingCampaign));
+                setAskingCampaign(null);
+              }}
+            >
+              Delete campaign
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
+
+const wholeMap = ({ width, height }: { width: number; height: number }): Point[] => [
+  [0, 0],
+  [width, 0],
+  [width, height],
+  [0, height],
+];
 
 function breadcrumbOf(tree: ReturnType<typeof buildEditorTree>, viewId: string | null) {
   return viewId === null ? [{ kind: "ocean" as const }] : breadcrumb(tree, viewId);

@@ -1,0 +1,53 @@
+/**
+ * What an area hides (E6): the things on its map the build drops with it
+ * (`resolveCampaign.ts`, rule 9), by the same geometry, so the list the DM
+ * reads can't disagree with what players get.
+ */
+import type { Point } from "@/atlas/content/schema";
+import type { MapV2 } from "@/atlas/content/schemaV2";
+import { frameQuads } from "@/atlas/content/resolveCampaign";
+import {
+  pathReachesPolygon,
+  pointInOrOnPolygon,
+  polygonContainsStrictly,
+  polygonsTouch,
+} from "@/atlas/geometry/polygon";
+import { fogShapeProblem } from "@/atlas/fog/fogShape";
+import { routePoints } from "./routePoints";
+
+export interface AreaContents {
+  pins: number[];
+  /** Child maps, by id. */
+  maps: string[];
+  routes: string[];
+  regions: string[];
+}
+
+/** Why a drawn area can't be used, or null. */
+export const areaProblem = (points: readonly Point[]): string | null => {
+  const problem = fogShapeProblem(points);
+  return problem && `The area ${problem}.`;
+};
+
+export function areaContents(
+  map: MapV2,
+  childMaps: readonly MapV2[],
+  area: { id?: string; points: readonly Point[] },
+): AreaContents {
+  const { points } = area;
+  if (areaProblem(points)) return { pins: [], maps: [], routes: [], regions: [] };
+  const touches = (other: readonly Point[]) =>
+    polygonsTouch(other, points) && !polygonContainsStrictly(other, points);
+  return {
+    pins: (map.pins ?? []).flatMap((p, i) => (pointInOrOnPolygon(p.x, p.y, points) ? [i] : [])),
+    maps: childMaps
+      .filter((m) => m.parent === map.id && m.frame && frameQuads(m.frame)?.some(touches))
+      .map((m) => m.id),
+    routes: (map.routes ?? [])
+      .filter((r) => pathReachesPolygon(routePoints(map, r), points))
+      .map((r) => r.id),
+    regions: (map.regions ?? [])
+      .filter((r) => r.id !== area.id && touches(r.points))
+      .map((r) => r.id),
+  };
+}

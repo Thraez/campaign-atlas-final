@@ -14,7 +14,7 @@ const LEVELS: { value: EntityVisibility; label: string }[] = [
   { value: "rumor", label: "Players, as a rumour" },
   { value: "dm", label: "DM only" },
 ];
-const STATES: { value: MapState; label: string }[] = [
+export const MAP_STATE_OPTIONS: { value: MapState; label: string }[] = [
   { value: "unknown", label: "Not found yet" },
   { value: "open", label: "Found" },
   { value: "fogged", label: "Found, with fog" },
@@ -75,13 +75,7 @@ export function WhoSees({
                     value={state}
                     onChange={(e) => onMapState?.(id, e.target.value as MapState)}
                   >
-                    {/* Fog can't be drawn here yet, so it is only offered where it is on. */}
-                    {STATES.filter(
-                      (s) =>
-                        s.value !== "fogged" ||
-                        state === "fogged" ||
-                        (campaign?.maps[mapId!]?.reveals?.length ?? 0) > 0,
-                    ).map((s) => (
+                    {MAP_STATE_OPTIONS.map((s) => (
                       <option key={s.value} value={s.value}>
                         {s.label}
                       </option>

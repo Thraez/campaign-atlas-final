@@ -33,3 +33,9 @@
   outline: 2px dashed hsl(var(--foreground) / 0.6);
   outline-offset: -8px;
 }
+.editor-handle--middle {
+  border-radius: 50%;
+  border-width: 1px;
+  opacity: 0.75;
+  cursor: copy;
+}

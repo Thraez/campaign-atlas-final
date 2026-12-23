@@ -5,23 +5,29 @@
  * what to save. A command that can't be done throws `CommandError`, whose
  * message is shown to the DM as is.
  *
- * New maps, pins and routes start hidden from players (`dm`).
+ * New maps, pins, routes and areas start hidden from players (`dm`).
  */
 import type { MapScale, Point } from "@/atlas/content/schema";
 import type {
+  CampaignFileV2,
   CampaignMapV2,
   FrameV2,
   MapState,
   MapV2,
   OceanPlacementV2,
   PinV2,
+  RegionV2,
   RouteV2,
+  SoundAreaV2,
   VisibilityValue,
   WorldFileV2,
 } from "@/atlas/content/schemaV2";
 import type { EntityVisibility } from "@/atlas/content/schema";
 import { visibilityFor } from "@/atlas/content/resolveCampaign";
+import { isPlayerVisible, isValidVisibility } from "@/atlas/content/visibility";
 import { isSafeWorldId, type SourceSet } from "@/atlas/content/v2SourceSet";
+import { areaProblem } from "./areas";
+import { paint } from "./fog";
 
 export class CommandError extends Error {}
 
@@ -178,12 +184,16 @@ export function defaultZoom(width: number, height: number) {
 export const newMapId = (set: SourceSet, name: string) =>
   freeId(name, (id) => findMap(set, id) !== undefined, "map");
 
+/** Names Windows keeps for devices: no file or folder can have them. */
+const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;
+
 /** A world id no world and no content folder uses. */
 export const newWorldId = (set: SourceSet, folders: readonly string[], name: string) =>
   freeId(
     name,
     (id) =>
       !isSafeWorldId(id) ||
+      DEVICE.test(id) ||
       set.worlds.has(id) ||
       folders.some((f) => f.toLowerCase() === id.toLowerCase()),
     "world",
@@ -502,12 +512,107 @@ export const deleteRoute =
   (set) =>
     withRoute(set, mapId, routeId, () => null);
 
+// ── Areas ──────────────────────────────────────────────────────────────────
+
+function withRegion(
+  set: SourceSet,
+  mapId: string,
+  regionId: string,
+  change: (r: RegionV2) => RegionV2 | null,
+): SourceSet {
+  return withMap(set, mapId, (m) => {
+    if (!m.regions?.some((r) => r.id === regionId)) throw new CommandError("That area is gone.");
+    return {
+      ...m,
+      regions: m.regions.flatMap((r) => {
+        const next = r.id === regionId ? change(r) : r;
+        return next ? [next] : [];
+      }),
+    };
+  });
+}
+
+export const newRegionId = (set: SourceSet, name: string) => {
+  const taken = new Set(allMaps(set).flatMap(({ map }) => (map.regions ?? []).map((r) => r.id)));
+  return freeId(name, (id) => taken.has(id), "area");
+};
+
+/** The points of an area as saved. An area with no size would hide things by accident. */
+function areaPoints(points: readonly Point[]): Point[] {
+  const out = points.map(roundPoint);
+  const problem = areaProblem(out);
+  if (problem) throw new CommandError(problem);
+  return out;
+}
+
+/** Draw an area. The campaigns in `hiddenFrom` see neither it nor what is inside it. */
+export const addRegion =
+  (
+    mapId: string,
+    id: string,
+    name: string,
+    points: readonly Point[],
+    hiddenFrom: ReadonlySet<string>,
+  ): Command =>
+  (set) => {
+    if (!name.trim()) throw new CommandError("Give the area a name.");
+    const { campaigns } = set.atlas;
+    const region: RegionV2 = {
+      id,
+      name: name.trim(),
+      points: areaPoints(points),
+      visibility: campaigns.every((c) => hiddenFrom.has(c))
+        ? "dm"
+        : Object.fromEntries(campaigns.map((c) => [c, hiddenFrom.has(c) ? "dm" : "player"])),
+    };
+    return withMap(set, mapId, (m) => ({ ...m, regions: [...(m.regions ?? []), region] }));
+  };
+
+export type RegionPatch = Partial<Pick<RegionV2, "name" | "color" | "points" | "entityId">>;
+
+/** `entityId: undefined` in the patch takes the note away. */
+export const updateRegion =
+  (mapId: string, regionId: string, patch: RegionPatch): Command =>
+  (set) => {
+    if (patch.name !== undefined && !patch.name.trim()) {
+      throw new CommandError("Give the area a name.");
+    }
+    return withRegion(set, mapId, regionId, (r) => {
+      const next = { ...r, ...patch, ...(patch.points && { points: areaPoints(patch.points) }) };
+      if (next.entityId === undefined) delete next.entityId;
+      return next;
+    });
+  };
+
+/** Delete an area. A sound area that followed it keeps its shape, for the DM only. */
+export const deleteRegion =
+  (mapId: string, regionId: string): Command =>
+  (set) => {
+    const points = needMap(set, mapId).map.regions?.find((r) => r.id === regionId)?.points;
+    return withMap(
+      withRegion(set, mapId, regionId, () => null),
+      mapId,
+      (m) =>
+        m.sound?.some((s) => s.regionId === regionId)
+          ? {
+              ...m,
+              sound: m.sound.map((s): SoundAreaV2 => {
+                if (s.regionId !== regionId) return s;
+                const { regionId: _gone, ...rest } = s;
+                return { ...rest, points, visibility: "dm" };
+              }),
+            }
+          : m,
+    );
+  };
+
 // ── Who sees it ────────────────────────────────────────────────────────────
 
 export type VisibilityTarget =
   | { kind: "map"; mapId: string }
   | { kind: "pin"; mapId: string; index: number }
-  | { kind: "route"; mapId: string; routeId: string };
+  | { kind: "route"; mapId: string; routeId: string }
+  | { kind: "region"; mapId: string; regionId: string };
 
 /** The value written out per campaign, with one campaign changed. */
 function perCampaign(
@@ -530,21 +635,186 @@ export const setVisibility =
     });
     if (target.kind === "map") return withMap(set, target.mapId, change);
     if (target.kind === "pin") return withPin(set, target.mapId, target.index, change);
+    if (target.kind === "region") return withRegion(set, target.mapId, target.regionId, change);
     return withRoute(set, target.mapId, target.routeId, change);
   };
+
+// ── Campaigns ──────────────────────────────────────────────────────────────
+
+function withCampaign(
+  set: SourceSet,
+  id: string,
+  change: (c: CampaignFileV2) => CampaignFileV2,
+): SourceSet {
+  const c = set.campaigns.get(id);
+  if (!c) throw new CommandError("That campaign is gone.");
+  return { ...set, campaigns: new Map(set.campaigns).set(id, change(c)) };
+}
+
+/** Change the visibility of every map and of everything on the maps. */
+function mapVisibility(
+  set: SourceSet,
+  change: (v: VisibilityValue | undefined) => VisibilityValue | undefined,
+): SourceSet {
+  const item = <T extends { visibility?: VisibilityValue }>(x: T): T => {
+    const visibility = change(x.visibility);
+    return visibility === x.visibility ? x : { ...x, visibility };
+  };
+  const list = <T extends { visibility?: VisibilityValue }>(xs: T[]): T[] => {
+    const next = xs.map(item);
+    return next.some((x, i) => x !== xs[i]) ? next : xs;
+  };
+  const worlds = new Map<string, WorldFileV2>();
+  for (const [id, w] of set.worlds) {
+    const maps = list(w.maps).map((m) => {
+      const next = { ...m };
+      if (m.pins) next.pins = list(m.pins);
+      if (m.regions) next.regions = list(m.regions);
+      if (m.routes) next.routes = list(m.routes);
+      if (m.sound) next.sound = list(m.sound);
+      const same = (["pins", "regions", "routes", "sound"] as const).every((k) => next[k] === m[k]);
+      return same ? m : next;
+    });
+    worlds.set(id, maps.some((m, i) => m !== w.maps[i]) ? { ...w, maps } : w);
+  }
+  return { ...set, worlds };
+}
+
+/** The same for the `notes:` entries, which each world file keeps apart. */
+function mapNoteVisibility(
+  set: SourceSet,
+  change: (v: VisibilityValue) => VisibilityValue,
+): SourceSet {
+  const worlds = new Map(set.worlds);
+  for (const [id, w] of set.worlds) {
+    if (!w.notes) continue;
+    const notes = Object.fromEntries(
+      Object.entries(w.notes).map(([note, n]) => {
+        const visibility = change(n.visibility);
+        return [note, visibility === n.visibility ? n : { ...n, visibility }];
+      }),
+    );
+    if (Object.keys(notes).some((n) => notes[n] !== w.notes![n])) worlds.set(id, { ...w, notes });
+  }
+  return { ...set, worlds };
+}
+
+export const newCampaignId = (set: SourceSet, name: string) =>
+  freeId(name, (id) => set.campaigns.has(id) || DEVICE.test(id), "campaign");
+
+const needName = (name: string): string => {
+  if (!name.trim()) throw new CommandError("Give the campaign a name.");
+  return name.trim();
+};
+
+/**
+ * A new campaign. `copyFrom` null starts it with everything hidden: "player"
+ * written once means every campaign, the new one too, so such a value is first
+ * written out for the campaigns there were. Otherwise it sees what `copyFrom`
+ * sees, fog included.
+ */
+export const addCampaign =
+  (id: string, name: string, copyFrom: string | null): Command =>
+  (set) => {
+    if (set.campaigns.has(id)) throw new CommandError(`There is already a campaign "${id}".`);
+    const from = copyFrom === null ? undefined : set.campaigns.get(copyFrom);
+    if (copyFrom !== null && !from) throw new CommandError("The campaign to copy is gone.");
+    const old = set.atlas.campaigns;
+    const next = from
+      ? mapNoteVisibility(
+          mapVisibility(set, (v) =>
+            typeof v === "object" && Object.hasOwn(v, from.id) ? { ...v, [id]: v[from.id] } : v,
+          ),
+          (v) =>
+            typeof v === "object" && Object.hasOwn(v, from.id) ? { ...v, [id]: v[from.id] } : v,
+        )
+      : mapVisibility(set, (v) =>
+          typeof v === "string" && isValidVisibility(v) && isPlayerVisible(v)
+            ? Object.fromEntries(old.map((c) => [c, v]))
+            : v,
+        );
+    return {
+      ...next,
+      atlas: { ...next.atlas, campaigns: [...old, id] },
+      campaigns: new Map(next.campaigns).set(id, {
+        id,
+        name: needName(name),
+        notes: from?.notes ?? "hidden",
+        maps: from ? { ...from.maps } : {},
+      }),
+    };
+  };
+
+export const updateCampaign =
+  (id: string, patch: Partial<Pick<CampaignFileV2, "name" | "notes">>): Command =>
+  (set) =>
+    withCampaign(set, id, (c) => ({
+      ...c,
+      ...patch,
+      ...(patch.name !== undefined && { name: needName(patch.name) }),
+    }));
+
+/** Delete a campaign and every mention of it. Maps and notes stay. */
+export const deleteCampaign =
+  (id: string): Command =>
+  (set) => {
+    if (set.atlas.campaigns.length < 2) throw new CommandError("Keep at least one campaign.");
+    const drop = <V extends VisibilityValue | undefined>(v: V): V => {
+      if (typeof v !== "object" || !Object.hasOwn(v, id)) return v;
+      const { [id]: _gone, ...rest } = v as Record<string, EntityVisibility>;
+      return (Object.keys(rest).length > 0 ? rest : "dm") as V;
+    };
+    const next = mapNoteVisibility(mapVisibility(set, drop), drop);
+    const campaigns = new Map(next.campaigns);
+    campaigns.delete(id);
+    return {
+      ...next,
+      campaigns,
+      atlas: { ...next.atlas, campaigns: next.atlas.campaigns.filter((c) => c !== id) },
+    };
+  };
+
+function withCampaignMap(
+  set: SourceSet,
+  campaign: string,
+  mapId: string,
+  change: (m: CampaignMapV2 | undefined) => CampaignMapV2,
+): SourceSet {
+  return withCampaign(set, campaign, (c) => ({
+    ...c,
+    maps: {
+      ...c.maps,
+      [mapId]: change(Object.hasOwn(c.maps, mapId) ? c.maps[mapId] : undefined),
+    },
+  }));
+}
 
 /** Whether a campaign has found a map. Its fog shapes are kept for when it is fogged again. */
 export const setMapState =
   (campaign: string, mapId: string, state: MapState): Command =>
+  (set) =>
+    withCampaignMap(set, campaign, mapId, (old) => ({ ...old, state }));
+
+/** Reveal or cover a shape on a fogged map. */
+export const paintFog =
+  (campaign: string, mapId: string, shape: Point[][], how: "reveal" | "cover"): Command =>
   (set) => {
-    const c = set.campaigns.get(campaign);
-    if (!c) throw new CommandError("That campaign is gone.");
-    const old: CampaignMapV2 | undefined = Object.hasOwn(c.maps, mapId) ? c.maps[mapId] : undefined;
-    return {
-      ...set,
-      campaigns: new Map(set.campaigns).set(campaign, {
-        ...c,
-        maps: { ...c.maps, [mapId]: { ...old, state } },
-      }),
-    };
+    const { map } = needMap(set, mapId);
+    return withCampaignMap(set, campaign, mapId, (old) => {
+      if (old?.state !== "fogged") throw new CommandError("This map has no fog.");
+      const { conceals: _old, ...rest } = old;
+      const { reveals, conceals } = paint(old, shape, how, map);
+      return { ...rest, reveals, ...(conceals.length > 0 && { conceals }) };
+    });
+  };
+
+/** How far the edge of the fog fades, in pixels. */
+export const setFogEdge =
+  (campaign: string, mapId: string, featherPx: number): Command =>
+  (set) => {
+    if (!(featherPx >= 0)) throw new CommandError("The edge can't be less than 0.");
+    return withCampaignMap(set, campaign, mapId, (old) => ({
+      ...(old ?? { state: "fogged" }),
+      featherPx,
+    }));
   };

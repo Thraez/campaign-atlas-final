@@ -1,6 +1,6 @@
-/** The click tools: Place pin, and Draw route's line while it is drawn. */
+/** The click tools: Place pin, and a line or shape while it is drawn. */
 import { useEffect, useState } from "react";
-import { Marker, Polyline, useMapEvents } from "react-leaflet";
+import { Marker, Polygon, Polyline, useMapEvents } from "react-leaflet";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
 import { POINT_ICON } from "./handleIcon";
@@ -42,18 +42,21 @@ export function EmptyClickLayer({ onClick }: { onClick: () => void }) {
   return null;
 }
 
-export function DrawRouteLayer({
+/** Click points along a line, or with `closed` around a shape. */
+export function DrawPointsLayer({
   size,
   points,
-  color,
-  dashed,
+  color = ROUTE_COLOR,
+  dashed = false,
+  closed = false,
   onPoints,
   onFinish,
 }: {
   size: { width: number; height: number };
   points: Point[];
-  color: string | undefined;
-  dashed: boolean;
+  color?: string;
+  dashed?: boolean;
+  closed?: boolean;
   onPoints: (p: Point[]) => void;
   onFinish: () => void;
 }) {
@@ -65,8 +68,9 @@ export function DrawRouteLayer({
       const p = fromLatLng(size.height, e.latlng);
       const last = points.at(-1);
       // A double click is two clicks on one spot, then the finish.
-      const same = last && map.latLngToContainerPoint(at(last)).distanceTo(e.containerPoint) < 4;
-      if (onMap(p, size) && !same) onPoints([...points, p]);
+      const gap = (q: Point) => map.latLngToContainerPoint(at(q)).distanceTo(e.containerPoint);
+      if (closed && points.length > 2 && gap(points[0]) < 10) return onFinish();
+      if (onMap(p, size) && !(last && gap(last) < 4)) onPoints([...points, p]);
     },
     dblclick: onFinish,
     mousemove: (e) => setPointer(fromLatLng(size.height, e.latlng)),
@@ -77,9 +81,16 @@ export function DrawRouteLayer({
       map.doubleClickZoom.enable();
     };
   }, [map]);
-  const style = { color: color ?? ROUTE_COLOR, weight: 3, dashArray: dashed ? "8 6" : undefined };
+  const style = { color, weight: 3, dashArray: dashed ? "8 6" : undefined };
   return (
     <>
+      {closed && (
+        <Polygon
+          positions={(pointer ? [...points, pointer] : points).map(at)}
+          interactive={false}
+          pathOptions={{ stroke: false, fillColor: color, fillOpacity: 0.2 }}
+        />
+      )}
       <Polyline
         key={String(dashed)}
         positions={points.map(at)}
@@ -90,7 +101,7 @@ export function DrawRouteLayer({
         <Polyline
           positions={[at(points[points.length - 1]), at(pointer)]}
           interactive={false}
-          pathOptions={{ color: ROUTE_COLOR, weight: 2, opacity: 0.6, dashArray: "3 6" }}
+          pathOptions={{ color, weight: 2, opacity: 0.6, dashArray: "3 6" }}
         />
       )}
       {points.map((p, i) => (

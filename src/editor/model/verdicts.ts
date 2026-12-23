@@ -7,10 +7,13 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 
 export interface Verdicts {
+  /** The build's own word for why a map or a pin doesn't ship. */
+  why: (kind: "map" | "pin", mapId: string, index?: number) => ShipReason | null;
   /** null when it ships; otherwise why not. */
   map: (mapId: string) => string | null;
   pin: (mapId: string, index: number) => string | null;
   route: (mapId: string, routeId: string) => string | null;
+  region: (mapId: string, regionId: string) => string | null;
 }
 
 const WHY: Partial<Record<ShipReason, string>> = {
@@ -23,6 +26,7 @@ const WHY: Partial<Record<ShipReason, string>> = {
   fogged: "It is under fog.",
   "in-hidden-region": "It is in an area hidden from this campaign.",
   "note-hidden": "Its note is hidden from this campaign.",
+  "link-hidden": "Its note is hidden from this campaign.",
   "waypoint-hidden": "It passes through a pin hidden from this campaign.",
 };
 
@@ -52,9 +56,18 @@ export function campaignVerdicts(
   for (const v of r.maps) if (!v.ships) hidden.set(`map ${v.id}`, reason(v.reason));
   for (const v of r.pins) if (!v.ships) hidden.set(`pin ${v.map} ${v.index}`, reason(v.reason));
   for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, reason(v.reason));
+  for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, reason(v.reason));
   return {
+    why: (kind, id, index) => {
+      const v =
+        kind === "map"
+          ? r.maps.find((m) => m.id === id)
+          : r.pins.find((p) => p.map === id && p.index === index);
+      return v && !v.ships ? v.reason : null;
+    },
     map: (id) => hidden.get(`map ${id}`) ?? null,
     pin: (map, i) => hidden.get(`pin ${map} ${i}`) ?? null,
     route: (map, id) => hidden.get(`route ${map} ${id}`) ?? null,
+    region: (map, id) => hidden.get(`region ${map} ${id}`) ?? null,
   };
 }
