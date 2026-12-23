@@ -101,6 +101,32 @@ const newMap = (over: Partial<c.NewMap> = {}): c.NewMap => ({
   ...over,
 });
 
+describe("Keep mine when another window added a campaign", () => {
+  it("a campaign that starts hidden there still sees nothing of ours", async () => {
+    const other = new EditorStore(server.api, async () => "old-img");
+    await other.load();
+    other.run("Add", c.addCampaign("third", "Red Tide", null));
+    for (const m of ["skerrow-isles", "hookhaven"]) {
+      other.run("Find", c.setMapState("third", m, "open"));
+    }
+    await other.flush();
+    const seen = (campaign: string) => {
+      const v = campaignVerdicts(diskSet(), [], campaign);
+      return ["skerrow-isles", "hookhaven"].filter((m) => v.map(m) === null);
+    };
+    expect(seen("third")).toEqual([]);
+
+    store.run("Rename", c.updateMap("hookhaven", { name: "Hook" }));
+    await store.flush();
+    expect(ready().save.kind).toBe("conflict");
+    expect(await store.keepMine()).toBeNull();
+    expect(ready().save.kind).toBe("saved");
+    expect(diskSet().worlds.get("skerrow")!.maps[1].name).toBe("Hook");
+    expect(seen("third")).toEqual([]);
+    expect(seen("main")).toEqual(["skerrow-isles", "hookhaven"]);
+  });
+});
+
 describe("saving", () => {
   it("writes only the file a command changed, and keeps its opening comment", async () => {
     const before = new Map(server.disk);

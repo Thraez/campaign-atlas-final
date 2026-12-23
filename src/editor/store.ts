@@ -26,7 +26,7 @@ import {
 } from "@/atlas/content/v2SourceSet";
 import type { AtlasFileV2, CampaignFileV2, WorldFileV2 } from "@/atlas/content/schemaV2";
 import { ApiError, type EditorApi, type EditorNote, type SourceReply } from "./api";
-import { allMaps, CommandError, type Command } from "./model/commands";
+import { allMaps, CommandError, spelledOutFor, type Command } from "./model/commands";
 import { layerPath } from "./model/tree";
 
 export type SaveState =
@@ -403,9 +403,15 @@ export class EditorStore {
       }
       return out;
     };
+    const atlas = mine.has(ATLAS_FILE) ? s.set.atlas : disk.set.atlas;
+    // Our "player" was written before a campaign added elsewhere: it isn't for that one.
+    const oldCampaigns = s.set.atlas.campaigns;
+    const ours = atlas.campaigns.every((c) => oldCampaigns.includes(c))
+      ? s.set
+      : spelledOutFor(s.set, oldCampaigns);
     const merged: SourceSet = {
-      atlas: mine.has(ATLAS_FILE) ? s.set.atlas : disk.set.atlas,
-      worlds: pick(s.set.worlds, disk.set.worlds, worldFile),
+      atlas,
+      worlds: pick(ours.worlds, disk.set.worlds, worldFile),
       campaigns: pick(s.set.campaigns, disk.set.campaigns, campaignFile),
     };
     const check = checkSourceSet(merged);
