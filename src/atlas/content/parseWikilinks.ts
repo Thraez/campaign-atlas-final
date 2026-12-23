@@ -42,7 +42,7 @@ export interface FoundWikilink {
   inCode: boolean;
 }
 
-function resolveWikilink(rawTarget: string, rawDisplay: string | undefined, ctx: ResolveContext): ResolvedLink {
+export function resolveWikilink(rawTarget: string, rawDisplay: string | undefined, ctx: ResolveContext): ResolvedLink {
   const display = rawDisplay?.trim() || undefined;
   const t = rawTarget.replace(/\\$/, "").trim();
   // Heading (and block-ref) anchors: only the part before the first `#` is

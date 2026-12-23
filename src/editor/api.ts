@@ -1,5 +1,5 @@
 /** The new editor's calls to its dev-server routes (ADR-0005). */
-import type { EntityVisibility } from "@/atlas/content/schema";
+import type { NoteEntry } from "@/atlas/content/noteSource";
 import { DEV_EDITOR_V2_PATHS as PATHS } from "../../scripts/atlas/devRoutes";
 
 export interface SourceFile {
@@ -15,19 +15,18 @@ export interface SourceReply {
   files: SourceFile[];
 }
 
-export interface EditorNote {
-  id: string;
-  title: string;
-  aliases: string[];
-  type: string;
-  world: string;
-  visibility: EntityVisibility;
+/** A note as the lists show it. Its text is read when it is opened. */
+export interface EditorNote extends NoteEntry {
+  /** The hash of the file. */
+  hash: string;
 }
 
 export interface FileWrite {
   path: string;
   text: string | null;
   baseHash: string | null;
+  /** A new note that was undone: kept in the trash, not in the archive. */
+  undone?: boolean;
 }
 
 export interface UploadedImage {
@@ -78,6 +77,10 @@ export const post = <T>(url: string, body: BodyInit) => call<T>(url, { method: "
 export interface EditorApi {
   source(): Promise<SourceReply>;
   notes(): Promise<EditorNote[]>;
+  /** One note's whole text. */
+  note(path: string): Promise<SourceFile>;
+  /** The pictures in a world's folder, as `images/<file>`. */
+  images(world: string): Promise<string[]>;
   write(files: FileWrite[]): Promise<{ path: string; hash: string | null }[]>;
   upload(world: string, file: File): Promise<UploadedImage>;
   trash(image: { path: string; hash: string }, restore: boolean): Promise<void>;
@@ -86,6 +89,9 @@ export interface EditorApi {
 export const editorApi: EditorApi = {
   source: () => call(PATHS.source),
   notes: async () => (await call<{ notes: EditorNote[] }>(PATHS.notes)).notes,
+  note: (path) => call(`${PATHS.note}?path=${encodeURIComponent(path)}`),
+  images: async (world) =>
+    (await call<{ images: string[] }>(`${PATHS.images}?world=${encodeURIComponent(world)}`)).images,
   write: async (files) =>
     (
       await post<{ files: { path: string; hash: string | null }[] }>(

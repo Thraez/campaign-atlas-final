@@ -5,12 +5,15 @@ import { imageRoute, trashRoute, uploadRoute } from "./image";
 import { importCheckRoute, importRoute, importStatusRoute, importUndoRoute } from "./import";
 import { PUBLISH_ROUTES } from "./publish";
 import { keysRoute, saveKeysRoute } from "./keys";
-import { notesRoute, sourceRoute } from "./source";
+import { imagesRoute, noteRoute, notesRoute } from "./notes";
+import { sourceRoute } from "./source";
 import { writeRoute } from "./write";
 
 export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
   sourceRoute,
   notesRoute,
+  noteRoute,
+  imagesRoute,
   imageRoute,
   uploadRoute,
   trashRoute,

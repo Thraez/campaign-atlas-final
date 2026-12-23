@@ -49,8 +49,7 @@ export function scanContentFolder(
   files: readonly ContentFile[],
   rules: ContentRules,
 ): ContentScan {
-  const include = rules.include.map((g) => globToRegExp(g));
-  const exclude = rules.exclude.map((g) => globToRegExp(g, { failClosed: true }));
+  const reads = contentFilter(rules);
   const notes: Note[] = [];
   const excluded: Note[] = [];
   for (const f of files) {
@@ -58,10 +57,17 @@ export function scanContentFolder(
     if (note.parseError !== undefined) {
       throw new Error(`${f.relPath}: malformed frontmatter: ${note.parseError}`);
     }
-    if (isExcluded(f.contentPath, include, exclude)) excluded.push(note);
-    else notes.push(note);
+    if (reads(f.contentPath)) notes.push(note);
+    else excluded.push(note);
   }
   return { notes, excluded };
+}
+
+/** Whether the build reads the note at a content-root-relative path. */
+export function contentFilter(rules: ContentRules): (contentPath: string) => boolean {
+  const include = rules.include.map((g) => globToRegExp(g));
+  const exclude = rules.exclude.map((g) => globToRegExp(g, { failClosed: true }));
+  return (contentPath) => !isExcluded(contentPath, include, exclude);
 }
 
 function isExcluded(contentPath: string, include: RegExp[], exclude: RegExp[]): boolean {

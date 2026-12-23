@@ -61,4 +61,11 @@ export const TEST_NOTES: EditorNote[] = [
   type: "place",
   world: "quessaly",
   visibility: "player",
+  path: `quessaly/places/${id}.md`,
+  hash: id,
+  secret: false,
+  synced: false,
+  links: [],
+  playerLinks: [],
+  pictures: [],
 }));

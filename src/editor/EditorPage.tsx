@@ -37,6 +37,7 @@ import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
 import { newlyShown } from "./model/newlyShown";
+import type { NotePlace } from "./model/noteCommands";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
 import { buildEditorTree, layerPath } from "./model/tree";
@@ -52,6 +53,8 @@ import { KeysPanel } from "./panels/KeysPanel";
 import { LayersPanel } from "./panels/LayersPanel";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PasteNotesPanel } from "./panels/PasteNotesPanel";
+import { NewNotePanel, NotesPanel } from "./panels/NotesPanel";
+import { NotePanel } from "./panels/NotePanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
 import { SyncPanel } from "./panels/SyncPanel";
@@ -65,6 +68,7 @@ import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
 import { EditorStore, type EditorState } from "./store";
+import { useNoteActions, useNoteView } from "./useNotes";
 
 type Tool =
   | { kind: "addMap" }
@@ -72,6 +76,9 @@ type Tool =
   | { kind: "sync" }
   | { kind: "pasteNotes" }
   | { kind: "placePin"; note: string | null }
+  | { kind: "notes" }
+  | { kind: "newNote"; title: string; then: "edit" | "place" }
+  | { kind: "note"; path: string }
   | { kind: "drawRoute"; points: Point[]; fields: cmd.RouteFields }
   | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
   | ({ kind: "fog"; points: Point[] } & FogTool)
@@ -89,6 +96,9 @@ const STAYS: readonly Tool["kind"][] = [
   "campaigns",
   "sync",
   "pasteNotes",
+  "notes",
+  "newNote",
+  "note",
 ];
 
 type Ready = Extract<EditorState, { status: "ready" }>;
@@ -271,6 +281,22 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       }),
     [store],
   );
+  const noteView = useNoteView(state, set, verdictsFor);
+  const showNote = useMemo(
+    () => ({
+      edit: (path: string) => setTool({ kind: "note", path }),
+      place: (note: string) => setTool({ kind: "placePin", note }),
+      go: ({ mapId, pin, area }: NotePlace) => {
+        open(mapId);
+        setTool(null);
+        if (pin !== undefined) setPicked({ kind: "pin", mapId, index: pin });
+        else if (area) setPicked({ kind: "region", mapId, regionId: area.id });
+      },
+      close: () => setTool(null),
+    }),
+    [open],
+  );
+  const noteActions = useNoteActions(store, showNote);
 
   /** Show the map on what it sits on, with the handles. */
   const startAlign = useCallback(
@@ -516,6 +542,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     keys.current = (e) => {
+      // A dialog or a menu took it.
+      if (e.defaultPrevented) return;
       const el = e.target instanceof HTMLElement ? e.target : null;
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
@@ -705,6 +733,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           }}
           onPlaceNote={(note) => setTool({ kind: "placePin", note })}
           onWorld={openWorld}
+          onNewNote={() => setTool({ kind: "newNote", title: "", then: "edit" })}
           onClose={() => setTool(null)}
         />
       );
@@ -717,7 +746,46 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           placed={placed}
           picked={tool.note}
           onPick={(note) => setTool({ ...tool, note })}
+          onNew={(title) => setTool({ kind: "newNote", title, then: "place" })}
           onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "notes") {
+      return (
+        <NotesPanel
+          view={noteView}
+          onOpen={(n) => noteActions.edit(n.path)}
+          onNew={(title) => setTool({ kind: "newNote", title, then: "edit" })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "newNote") {
+      const { place, edit, create } = noteActions;
+      return (
+        <NewNotePanel
+          view={noteView}
+          title={tool.title}
+          world={(here && cmd.findMap(set, here.id)?.world) || set.atlas.worlds[0]}
+          submit={tool.then === "place" ? "Write it, then place it" : "Write it"}
+          onCreate={(n) => {
+            const made = create(n);
+            if (made)
+              (tool.then === "place" ? place : edit)(tool.then === "place" ? made.id : made.path);
+          }}
+          onOpen={(n) => (tool.then === "place" ? place(n.id) : edit(n.path))}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "note") {
+      return (
+        <NotePanel
+          path={tool.path}
+          view={noteView}
+          actions={noteActions}
+          onClose={showNote.close}
         />
       );
     }
@@ -877,6 +945,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           select: setPicked,
           remove,
         }}
+        noteView={noteView}
+        noteActions={noteActions}
       />
     );
   };
@@ -951,7 +1021,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       )}
       {screen === "publish" && <PublishScreen {...screenProps} />}
       <div className="flex min-h-0 flex-1">
-        <TaskBar active={tool?.kind ?? null} onOcean={!here} onPick={pickTask} />
+        <TaskBar
+          active={
+            tool?.kind === "note" || tool?.kind === "newNote" ? "notes" : (tool?.kind ?? null)
+          }
+          onOcean={!here}
+          onPick={pickTask}
+        />
         <main ref={stage} className="relative isolate min-w-0 flex-1">
           <AtlasCanvas
             tree={tree}
@@ -1100,7 +1176,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             )}
           </AtlasCanvas>
         </main>
-        <aside aria-label="Details" className="w-80 shrink-0 border-l bg-card">
+        <aside
+          aria-label="Details"
+          className={`${tool?.kind === "note" ? "w-[28rem]" : "w-80"} shrink-0 border-l bg-card`}
+        >
           {panel()}
         </aside>
       </div>

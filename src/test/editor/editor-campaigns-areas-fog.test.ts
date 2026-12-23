@@ -4,11 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Point } from "@/atlas/content/schema";
 import { checkSourceSet, checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
-import type { EditorNote } from "@/editor/api";
 import { areaContents } from "@/editor/model/areas";
 import * as c from "@/editor/model/commands";
 import { newlyShown } from "@/editor/model/newlyShown";
 import { campaignVerdicts } from "@/editor/model/verdicts";
+import { editorNote } from "@/test/helpers/editorNote";
 
 const PATHS = [
   "_atlas/atlas.yaml",
@@ -18,15 +18,8 @@ const PATHS = [
   "skerrow/_atlas/world.yaml",
 ];
 const NOTE_IDS = ["saltmeadow", "the-lantern-arch", "oskmark", "haskel-thimbleby"];
-const NOTES = [...NOTE_IDS, "mossbeck-well", "marra-quillon", "gilda-moth"].map(
-  (id): EditorNote => ({
-    id,
-    title: id,
-    aliases: [],
-    type: "place",
-    world: "quessaly",
-    visibility: "player",
-  }),
+const NOTES = [...NOTE_IDS, "mossbeck-well", "marra-quillon", "gilda-moth"].map((id) =>
+  editorNote({ id }),
 );
 
 let set: SourceSet;

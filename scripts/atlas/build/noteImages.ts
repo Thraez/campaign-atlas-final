@@ -19,7 +19,10 @@ import {
   extractImageEmbedFilenames,
   renameImageEmbeds,
 } from "../../../src/atlas/content/renderEntityMarkdown";
+import { noteImagePath } from "../../../src/atlas/content/noteSource";
 import { fileInside, fingerprint, hashName, STORE_DIR, type StoreFiles } from "./campaignStore";
+
+export { noteImagePath };
 
 /** Where copied note pictures go, relative to the store. `![[name]]` resolves here too. */
 const IMAGES_DIR = "assets/images";
@@ -31,19 +34,6 @@ const FORMATS: Record<string, string> = {
 };
 
 const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
-
-/**
- * A picture as a note writes it, as a path in its world's `_atlas/` folder.
- * v1's `atlas/assets/images/x.png` reads as `images/x.png`, so a note keeps
- * working when the migration moves the file.
- */
-export function noteImagePath(raw: string): string {
-  return raw
-    .trim()
-    .replace(/\\/g, "/")
-    .replace(/^\/+/, "")
-    .replace(/^(?:atlas\/)?assets\/images\//, "images/");
-}
 
 export interface NoteWithBody {
   entity: Entity;

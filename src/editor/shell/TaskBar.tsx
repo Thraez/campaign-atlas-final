@@ -6,6 +6,7 @@ import {
   ImagePlus,
   ListTree,
   MapPin,
+  PenLine,
   RefreshCw,
   Route,
   Users,
@@ -15,6 +16,7 @@ import {
 export type Task =
   | "addMap"
   | "placePin"
+  | "notes"
   | "drawRoute"
   | "drawArea"
   | "fog"
@@ -28,6 +30,7 @@ export type Task =
 export const TASKS = [
   { id: "addMap", label: "Add map", icon: ImagePlus },
   { id: "placePin", label: "Place pin", icon: MapPin },
+  { id: "notes", label: "Write note", icon: PenLine },
   { id: "drawRoute", label: "Draw route", icon: Route },
   { id: "drawArea", label: "Hide area", icon: EyeOff },
   { id: "fog", label: "Fog", icon: CloudFog },

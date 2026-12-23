@@ -2,7 +2,12 @@
  * What one campaign's players get, by the build's own resolver, so the
  * editor's "hidden" badges can't disagree with what is published.
  */
-import { resolveCampaign, type ShipReason, type WorldNote } from "@/atlas/content/resolveCampaign";
+import {
+  resolveCampaign,
+  type NameCollision,
+  type ShipReason,
+  type WorldNote,
+} from "@/atlas/content/resolveCampaign";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 
@@ -15,6 +20,9 @@ export interface Verdicts {
   route: (mapId: string, routeId: string) => string | null;
   region: (mapId: string, regionId: string) => string | null;
   sound: (mapId: string, soundId: string) => string | null;
+  note: (id: string) => string | null;
+  /** Hidden things that share a name with something this campaign sees. Publishing stops on them. */
+  collisions: NameCollision[];
   /**
    * Whether an area hides what is inside it (rule 9): only when it is hidden
    * for its own sake. One under fog, or inside another hidden area, does not.
@@ -38,6 +46,14 @@ const WHY: Partial<Record<ShipReason, string>> = {
   "note-hidden": "Its note is hidden from this campaign.",
   "link-hidden": "Its note is hidden from this campaign.",
   "region-hidden": "The area it goes with is hidden from this campaign.",
+  "world-hidden": "This campaign sees no map of the note's world yet.",
+  secret: "The note itself is DM only.",
+  "stale-entry":
+    "The note's own setting changed after this was chosen, so it stays hidden until you choose again.",
+  entry: "It is set to DM only for this campaign.",
+  "not-named": "This campaign hides every note until you show it here.",
+  "orphan-entry": "An old setting for a note with almost the same id hides it.",
+  "duplicate-id": "Something else has the same id.",
   "waypoint-hidden": "It passes through a pin hidden from this campaign.",
 };
 
@@ -55,7 +71,8 @@ export function campaignVerdicts(
       title: n.title,
       aliases: n.aliases,
       visibility: n.visibility,
-      atlas: {},
+      // The build's own rule for a note that is marked unpublished.
+      atlas: n.secret ? { publish: false } : {},
     },
   }));
   const r = resolveCampaign(
@@ -69,6 +86,7 @@ export function campaignVerdicts(
   for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, reason(v.reason));
   for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, reason(v.reason));
   for (const v of r.sound) if (!v.ships) hidden.set(`sound ${v.map} ${v.id}`, reason(v.reason));
+  for (const v of r.notes) if (!v.ships) hidden.set(`note ${v.id}`, reason(v.reason));
   return {
     why: (kind, id, index) => {
       const v =
@@ -82,6 +100,8 @@ export function campaignVerdicts(
     route: (map, id) => hidden.get(`route ${map} ${id}`) ?? null,
     region: (map, id) => hidden.get(`region ${map} ${id}`) ?? null,
     sound: (map, id) => hidden.get(`sound ${map} ${id}`) ?? null,
+    note: (id) => hidden.get(`note ${id}`) ?? null,
+    collisions: r.collisions,
     hides: (map, id) =>
       r.regions.some((v) => v.map === map && v.id === id && HIDES.includes(v.reason)),
     clashes: (id) => [

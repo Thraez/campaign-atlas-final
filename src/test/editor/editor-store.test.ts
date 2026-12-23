@@ -11,6 +11,7 @@ import { readNumber } from "@/editor/model/number";
 import { buildEditorTree } from "@/editor/model/tree";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { EditorStore } from "@/editor/store";
+import { editorNote } from "@/test/helpers/editorNote";
 
 const PATHS = [
   "_atlas/atlas.yaml",
@@ -35,6 +36,8 @@ function fakeServer() {
       files: [...disk].map(([p, text]) => ({ path: p, text, hash: hash(text) })),
     }),
     notes: async () => [],
+    note: async (p) => ({ path: p, text: "", hash: "" }),
+    images: async () => [],
     write: vi.fn(async (files: FileWrite[]) => {
       calls.push("write");
       const stale = files.filter((f) => {
@@ -205,8 +208,7 @@ describe("coming back to the window", () => {
 
   it("takes the notes as they are now, and leaves the rest alone when nothing changed", async () => {
     const before = ready().set;
-    const note = { id: "n", title: "N", aliases: [], type: "npc", world: "skerrow" };
-    server.api.notes = async () => [{ ...note, visibility: "player" }];
+    server.api.notes = async () => [editorNote({ id: "n", world: "skerrow" })];
     await store.refresh();
     expect(ready().notes).toHaveLength(1);
     expect(ready().set).toBe(before);

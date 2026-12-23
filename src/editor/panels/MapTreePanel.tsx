@@ -5,7 +5,8 @@
  * offer the same without dragging.
  */
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { EyeOff, Globe, Map as MapIcon, Waves } from "lucide-react";
+import { EyeOff, FilePlus2, Globe, Map as MapIcon, Waves } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
@@ -25,6 +26,7 @@ export function MapTreePanel({
   onToOcean,
   onPlaceNote,
   onWorld,
+  onNewNote,
   onClose,
 }: {
   set: SourceSet;
@@ -40,6 +42,7 @@ export function MapTreePanel({
   onPlaceNote: (noteId: string) => void;
   /** Open a world's settings. */
   onWorld: (id: string) => void;
+  onNewNote: () => void;
   onClose: () => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
@@ -137,6 +140,9 @@ export function MapTreePanel({
           unplaced.length === 1 ? "1 note with no place" : `${unplaced.length} notes with no place`
         }
       >
+        <Button size="sm" variant="secondary" className="w-full" onClick={onNewNote}>
+          <FilePlus2 /> New note
+        </Button>
         <ul ref={unplacedList}>
           {unplaced.map((n) => (
             <li key={`${n.world}/${n.id}`}>

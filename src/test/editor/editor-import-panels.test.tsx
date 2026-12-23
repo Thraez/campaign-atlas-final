@@ -44,6 +44,13 @@ const line = (over: Partial<ImportLine>): ImportLine => ({
 const note = (id: string, title: string): EditorNote => ({
   id,
   title,
+  path: `quessaly/places/${id}.md`,
+  hash: id,
+  secret: false,
+  synced: false,
+  links: [],
+  playerLinks: [],
+  pictures: [],
   aliases: [],
   type: "npc",
   world: "quessaly",
@@ -78,6 +85,7 @@ const result: ImportResult = {
 
 let api: { [K in keyof ImportApi]: ReturnType<typeof vi.fn> } & ImportApi;
 let store: EditorStore;
+const readNote = vi.fn<EditorApi["note"]>();
 
 beforeEach(async () => {
   saved.settings = {};
@@ -117,6 +125,8 @@ beforeEach(async () => {
     },
     upload: () => Promise.reject(new Error("no")),
     trash: async () => {},
+    note: readNote,
+    images: async () => [],
   };
   store = new EditorStore(editor, async () => "h", api);
   await store.load();
@@ -378,6 +388,25 @@ describe("the store", () => {
     expect(ready().undo).toBe("Sync 1 note");
   });
 
+  it("shows an opened note as the import wrote it, and as it was after Undo", async () => {
+    const disk = { text: "# Pip\n\nOld.\n", hash: "old" };
+    readNote.mockImplementation(async (p) => ({ path: p, ...disk }));
+    notes = [note("pip", "Pip")];
+    notes[0].hash = "old";
+    await store.refresh();
+    const { path: file } = notes[0];
+    expect(await store.openNote(file)).toBeNull();
+    Object.assign(disk, { text: "# Pip\n\nNew.\n", hash: "new" });
+    notes = [{ ...notes[0], hash: "new" }];
+    await store.importNotes("Sync 1 note", req, []);
+    expect(ready().texts.get(file)).toContain("New.");
+    Object.assign(disk, { text: "# Pip\n\nOld.\n", hash: "old" });
+    notes = [{ ...notes[0], hash: "old" }];
+    expect(await store.undo()).toBeNull();
+    expect(ready().texts.get(file)).toContain("Old.");
+    expect(ready().save.kind).toBe("saved");
+  });
+
   it("drops an import that can't be undone any more, but keeps it when the server is away", async () => {
     await store.importNotes("Sync 1 note", req, []);
     api.undo.mockRejectedValueOnce(new ApiError(0, "away"));
@@ -399,6 +428,7 @@ it("the map tree opens at the notes with no place", () => {
       toUnplaced
       onOpen={() => {}}
       onNest={() => {}}
+      onNewNote={() => undefined}
       onWorld={() => undefined}
       onToOcean={() => {}}
       onPlaceNote={() => {}}

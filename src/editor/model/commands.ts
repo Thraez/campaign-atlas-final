@@ -189,7 +189,7 @@ export const newMapId = (set: SourceSet, name: string) =>
   freeId(name, (id) => findMap(set, id) !== undefined, "map");
 
 /** Names Windows keeps for devices: no file or folder can have them. */
-const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;
+export const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)$/;
 
 /** A world id no world and no content folder uses. */
 export const newWorldId = (set: SourceSet, folders: readonly string[], name: string) =>
