@@ -6,7 +6,16 @@
  * EDITOR-ONLY: routed behind `__INCLUDE_EDITOR__` in `src/App.tsx`; the
  * folder is in `src/test/helpers/editorOnlyPaths.ts`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -166,6 +175,15 @@ function alignRect(state: Ready, mapId: string): Rect | null {
   return p ? { ...p, width: map.width * p.scale, height: map.height * p.scale } : null;
 }
 
+/**
+ * Works out one campaign's verdicts, before the panels ask for them. Renders
+ * nothing. One component each, so React can take a click between two campaigns.
+ */
+function Judge({ id, verdictsFor }: { id: string; verdictsFor: (id: string) => Verdicts }) {
+  verdictsFor(id);
+  return null;
+}
+
 function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const { set } = state;
   const [view, setView] = useState<CanvasView>({ kind: "ocean" });
@@ -205,14 +223,23 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   }, [alignLost]);
 
   const notes = useMemo(() => new Map(state.notes.map((n) => [n.id, n])), [state.notes]);
-  const verdictsFor = useMemo(() => {
-    const cache = new Map<string, ReturnType<typeof campaignVerdicts>>();
+  // In a big atlas what a campaign sees takes a while to work out (R-68), so an
+  // edit shows first and these follow it.
+  const judgedSet = useDeferredValue(set);
+  const judgedNotes = useDeferredValue(state.notes);
+  const judged = useMemo(() => {
+    const cache = new Map<string, Verdicts>();
     return (id: string) => {
-      const v = cache.get(id) ?? campaignVerdicts(set, state.notes, id);
+      const v = cache.get(id) ?? campaignVerdicts(judgedSet, judgedNotes, id);
       cache.set(id, v);
       return v;
     };
-  }, [set, state.notes]);
+  }, [judgedSet, judgedNotes]);
+  // A campaign added just now is not in the older set yet.
+  const verdictsFor = (id: string) =>
+    judgedSet.campaigns.has(id) ? judged(id) : campaignVerdicts(set, state.notes, id);
+  const [warm, setWarm] = useState(false);
+  useEffect(() => startTransition(() => setWarm(true)), []);
   const verdicts = campaign ? verdictsFor(campaign) : null;
 
   /** A fog shape half drawn for one campaign must not end up with another. */
@@ -966,6 +993,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   return (
     <div className="flex h-screen flex-col overflow-hidden [color-scheme:dark]">
       <AreaHatch />
+      {warm && judgedSet.atlas.campaigns.map((c) => <Judge key={c} id={c} verdictsFor={judged} />)}
       <TopBar
         crumbs={breadcrumbOf(tree, viewId)}
         campaigns={campaigns}

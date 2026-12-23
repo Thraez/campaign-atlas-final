@@ -492,9 +492,10 @@ export async function runBuild(
 ): Promise<BuildResult> {
   const started = Date.now();
   const results: BuildAtlasResult[] = [];
+  const sanitized = new Map<string, string>();
   try {
     for (const campaign of campaignsToBuild(root, flags)) {
-      const result = await buildAtlas(root, { ...flags, campaign });
+      const result = await buildAtlas(root, { ...flags, campaign }, sanitized);
       results.push(result);
       if (campaign !== undefined && flags.campaign === undefined) {
         console.log(`\n--- campaign ${campaign} ---`);
@@ -716,7 +717,12 @@ export function formatBuildReport(r: BuildAtlasReport): string {
  * audio picker manifest). Gate failures land in `report.failure`; an
  * unreadable world config or a fog-on-tiled-layer map throws.
  */
-export async function buildAtlas(root: string, flags: BuildFlags): Promise<BuildAtlasResult> {
+export async function buildAtlas(
+  root: string,
+  flags: BuildFlags,
+  /** Shared by the campaigns of one run (`ProjectionContext.sanitized`). */
+  sanitized?: Map<string, string>,
+): Promise<BuildAtlasResult> {
   const ROOT = path.resolve(root);
   const configPath = path.resolve(ROOT, flags.configPath ?? "atlas.config.json");
   const cfg = loadConfig(configPath);
@@ -956,6 +962,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
         : []),
     ],
   );
+  projectionCtx.sanitized = sanitized;
 
   // Warnings only: each note's visibility label (folder-excluded notes show
   // their own tag, or dm), and every literal name of a secret note so player

@@ -594,6 +594,12 @@ export function resolveCampaign(
   const worldFileById = new Map<WorldId, WorldModel>();
   for (const w of model.worlds) if (worldCounts.get(w.world.id) === 1) worldFileById.set(w.world.id, w);
   const noteIdCounts = countBy(notes.map(({ note }) => note.id));
+  const noteIdsByWorld = new Map<WorldId, Set<NoteId>>();
+  for (const { world, note } of notes) {
+    const ids = noteIdsByWorld.get(world);
+    if (ids) ids.add(note.id);
+    else noteIdsByWorld.set(world, new Set([note.id]));
+  }
 
   // Rule 9 for frames needs the parent's hiding regions; a region hides by a
   // hidden linked note, which needs note verdicts, world verdicts (rule 5)
@@ -711,7 +717,7 @@ export function resolveCampaign(
     for (const w of model.worlds) {
       if (!isRecord(w.notes)) continue;
       for (const key of Object.keys(w.notes)) {
-        const owned = notes.some((n) => n.world === w.world.id && n.note.id === key);
+        const owned = noteIdsByWorld.get(w.world.id)?.has(key) === true;
         if (owned && worldFileById.get(w.world.id) === w) continue;
         orphanEntries.push({ world: w.world.id, entry: key });
         warnings.push(`world "${w.world.id}": notes: entry "${key}" matches no note of that world`);
@@ -719,6 +725,7 @@ export function resolveCampaign(
       }
     }
     const orphanBlocks = (note: ResolverNote): boolean =>
+      orphansByKey.size > 0 &&
       [...new Set(orphanKeys(note.id).flatMap((k) => orphansByKey.get(k) ?? []))].some(
         (e) =>
           !isRecord(e) ||
@@ -871,14 +878,14 @@ export function resolveCampaign(
       regionShips.set(r.id, (regionShips.get(r.id) ?? true) && v.ships);
       regions.push({ id: r.id, map: map.id, ...v });
       if (!v.ships && r.entityId !== undefined && noteIdShips(r.entityId)) {
-        const keys = regionExempt.get(regionKey(map.id, r.id)) ?? new Set<string>();
+        const keys = regionExempt.get(itemKey(map.id, r.id)) ?? new Set<string>();
         for (const n of notesById.get(r.entityId) ?? []) {
           for (const name of [n.note.id, n.note.title, ...(n.note.aliases ?? [])]) {
             const k = normalizeName(name);
             if (k) keys.add(k);
           }
         }
-        regionExempt.set(regionKey(map.id, r.id), keys);
+        regionExempt.set(itemKey(map.id, r.id), keys);
       }
     }
 
@@ -939,9 +946,12 @@ export function resolveCampaign(
 
   // --- Must-not-ship and collisions (rule 8) --------------------------------
   // Items are matched by map and id; a duplicate id ships only if every copy does.
-  const allShip = (list: readonly ItemVerdict[], map: MapId, id: string) =>
-    list.filter((x) => x.map === map && x.id === id).every((x) => x.ships);
-  
+  const dropped = (list: readonly ItemVerdict[]) =>
+    new Set(list.filter((x) => !x.ships).map((x) => itemKey(x.map, x.id)));
+  const droppedRegions = dropped(regions);
+  const droppedRoutes = dropped(routes);
+  const droppedSound = dropped(sound);
+
   const shippedIndex = new Map<string, { kind: ResolvedKind; id: string }>();
   const addShipped = (kind: ResolvedKind, id: string, names: readonly (string | undefined)[]) => {
     for (const n of [id, ...names]) {
@@ -1000,17 +1010,17 @@ export function resolveCampaign(
       }
 
       for (const r of map.regions ?? []) {
-        if (onMap && allShip(regions, map.id, r.id)) addShipped("region", r.id, [r.name]);
-        else addHidden("region", r.id, [r.name], regionExempt.get(regionKey(map.id, r.id)));
+        if (onMap && !droppedRegions.has(itemKey(map.id, r.id))) addShipped("region", r.id, [r.name]);
+        else addHidden("region", r.id, [r.name], regionExempt.get(itemKey(map.id, r.id)));
       }
       for (const route of map.routes ?? []) {
-        if (onMap && allShip(routes, map.id, route.id)) addShipped("route", route.id, [route.name]);
+        if (onMap && !droppedRoutes.has(itemKey(map.id, route.id))) addShipped("route", route.id, [route.name]);
         else addHidden("route", route.id, [route.name]);
       }
       // A shipped sound area's id and name are rewritten in player output, so
       // only hidden ones count.
       for (const area of map.sound ?? []) {
-        if (!(onMap && allShip(sound, map.id, area.id))) addHidden("sound", area.id, [area.name]);
+        if (!(onMap && !droppedSound.has(itemKey(map.id, area.id)))) addHidden("sound", area.id, [area.name]);
       }
     }
   }
@@ -1075,6 +1085,8 @@ export function resolveCampaign(
 /** How names compare for collisions and exemptions: Unicode-folded, trimmed, case-blind. */
 export function normalizeName(name: string | undefined): string {
   if (typeof name !== "string") return "";
+  // Already in that form, as most ids are: a third of the resolver's time went here.
+  if (/^[a-z0-9-]*$/.test(name)) return name;
   return name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
@@ -1093,8 +1105,8 @@ export function normalizePath(path: string): string {
     .toLowerCase();
 }
 
-function regionKey(map: MapId, region: string): string {
-  return `${map}\u0000${region}`;
+function itemKey(map: MapId, id: string): string {
+  return `${map}\u0000${id}`;
 }
 
 function countBy(values: readonly string[]): Map<string, number> {

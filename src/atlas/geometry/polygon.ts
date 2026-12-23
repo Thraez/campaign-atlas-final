@@ -132,7 +132,7 @@ export function pointOnPolygonEdge(x: number, y: number, poly: readonly Point[])
 
 /** Inside (even-odd) or on the edge: how a hiding region tests a pin (rule 9, edge counts as inside). */
 export function pointInOrOnPolygon(x: number, y: number, poly: readonly Point[]): boolean {
-  return pointOnPolygonEdge(x, y, poly) || pointInPolygon(x, y, poly as Point[]);
+  return pointInPolygon(x, y, poly as Point[]) || pointOnPolygonEdge(x, y, poly);
 }
 
 /** Inside (even-odd) and not on any edge. */
@@ -147,6 +147,24 @@ export function pointStrictlyInPolygon(x: number, y: number, poly: readonly Poin
  * edge stays in one face, so with both ends outside it is outside.
  */
 export function pathReachesPolygon(points: readonly Point[], poly: readonly Point[]): boolean {
+  // Far apart, which most are: nothing to test. The margin is well over `ON_LINE`'s.
+  const bp = bboxOf(points as Point[]);
+  const bq = bboxOf(poly as Point[]);
+  if (!bp || !bq) return false;
+  const span =
+    Math.max(bp.maxX, bq.maxX) -
+    Math.min(bp.minX, bq.minX) +
+    Math.max(bp.maxY, bq.maxY) -
+    Math.min(bp.minY, bq.minY);
+  const margin = 1e-6 * (span + 1);
+  if (
+    bp.minX > bq.maxX + margin ||
+    bq.minX > bp.maxX + margin ||
+    bp.minY > bq.maxY + margin ||
+    bq.minY > bp.maxY + margin
+  ) {
+    return false;
+  }
   if (points.some(([x, y]) => pointInOrOnPolygon(x, y, poly))) return true;
   const edges = ring(poly);
   for (let i = 0; i + 1 < points.length; i++) {

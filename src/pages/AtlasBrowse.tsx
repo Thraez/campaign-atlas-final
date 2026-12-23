@@ -22,6 +22,7 @@ import {
 } from "@/atlas/browse/browseFilterParams";
 import { entityHref } from "@/atlas/deepLink";
 import { atlasName } from "@/atlas/content/atlasName";
+import { CardList, EAGER_CARDS } from "@/atlas/browse/CardList";
 import { WorldChips } from "@/atlas/browse/WorldChips";
 
 type Mode = "browse" | "tag" | "type";
@@ -118,10 +119,14 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(e);
     });
-    return Array.from(groups.entries());
+    let before = 0;
+    return Array.from(groups, ([letter, list]) => {
+      before += list.length;
+      return { letter, list, before: before - list.length };
+    });
   }, [entries]);
 
-  const activeLetters = useMemo(() => new Set(grouped.map(([l]) => l)), [grouped]);
+  const activeLetters = useMemo(() => new Set(grouped.map((g) => g.letter)), [grouped]);
 
   const placedIds = useMemo(
     () => new Set((project?.placements ?? []).map((p) => p.entityId)),
@@ -149,7 +154,11 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   const scrollToSection = (letter: string) => {
     document
       .getElementById(sectionId(letter))
-      ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      // A long list isn't scrolled through: that would render every card on the way.
+      ?.scrollIntoView({
+        behavior: reduceMotion || entries.length > EAGER_CARDS ? "auto" : "smooth",
+        block: "start",
+      });
   };
 
   if (error || !project) {
@@ -157,6 +166,56 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   }
 
   const worldName = atlasName(project);
+
+  const card = (e: Entity) => (
+    <div
+      key={e.id}
+      className="relative rounded border border-border bg-card hover:bg-accent/40 transition px-3 py-2 max-md:py-2.5"
+    >
+      <div className="flex items-baseline gap-2">
+        {/* Stretched link: the title link's ::after overlay makes
+            the whole card navigate to the entity, while the type
+            and tag chips below stay as separate, non-nested links
+            (z-10 lifts them above the overlay). Nesting <a> in <a>
+            is invalid HTML and breaks the chip clicks. */}
+        <Link
+          to={entityHref(e.id, project.campaign?.id)}
+          className="font-medium text-sm truncate after:absolute after:inset-0 after:content-['']"
+        >
+          {e.title}
+        </Link>
+        {playerTypeLabel(e.type) && (
+          <Link
+            to={`/atlas/type/${encodeURIComponent(e.type)}`}
+            className="relative z-10 text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground max-md:-my-3 max-md:-ml-2 max-md:p-3 max-md:pl-2"
+          >
+            {playerTypeLabel(e.type)}
+          </Link>
+        )}
+        {placedIds.has(e.id) && (
+          <MapPin
+            className="h-3 w-3 text-primary ml-auto flex-shrink-0"
+            role="img"
+            aria-label="On the map"
+          />
+        )}
+      </div>
+      {e.summary && (
+        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{e.summary}</p>
+      )}
+      {e.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-1.5">
+          {e.tags.slice(0, 5).map((t) => (
+            <Link key={t} to={`/atlas/tag/${encodeURIComponent(t)}`} className="relative z-10">
+              <Badge variant="outline" className="text-[10px] hover:bg-accent">
+                #{t}
+              </Badge>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
@@ -292,71 +351,12 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
             ) : (
               <div className="flex gap-2 items-start">
                 <div className="flex-1 min-w-0 space-y-6">
-                  {grouped.map(([letter, list]) => (
+                  {grouped.map(({ letter, list, before }) => (
                     <section key={letter} id={sectionId(letter)}>
                       <h2 className="font-display text-2xl text-primary border-b border-border pb-1 mb-3">
                         {letter}
                       </h2>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {list.map((e) => (
-                          <div
-                            key={e.id}
-                            className="relative rounded border border-border bg-card hover:bg-accent/40 transition px-3 py-2 max-md:py-2.5"
-                          >
-                            <div className="flex items-baseline gap-2">
-                              {/* Stretched link: the title link's ::after overlay makes
-                                the whole card navigate to the entity, while the type
-                                and tag chips below stay as separate, non-nested links
-                                (z-10 lifts them above the overlay). Nesting <a> in <a>
-                                is invalid HTML and breaks the chip clicks. */}
-                              <Link
-                                to={entityHref(e.id, project.campaign?.id)}
-                                className="font-medium text-sm truncate after:absolute after:inset-0 after:content-['']"
-                              >
-                                {e.title}
-                              </Link>
-                              {playerTypeLabel(e.type) && (
-                                <Link
-                                  to={`/atlas/type/${encodeURIComponent(e.type)}`}
-                                  className="relative z-10 text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground max-md:-my-3 max-md:-ml-2 max-md:p-3 max-md:pl-2"
-                                >
-                                  {playerTypeLabel(e.type)}
-                                </Link>
-                              )}
-                              {placedIds.has(e.id) && (
-                                <MapPin
-                                  className="h-3 w-3 text-primary ml-auto flex-shrink-0"
-                                  role="img"
-                                  aria-label="On the map"
-                                />
-                              )}
-                            </div>
-                            {e.summary && (
-                              <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                                {e.summary}
-                              </p>
-                            )}
-                            {e.tags.length > 0 && (
-                              <div className="flex flex-wrap gap-1 mt-1.5">
-                                {e.tags.slice(0, 5).map((t) => (
-                                  <Link
-                                    key={t}
-                                    to={`/atlas/tag/${encodeURIComponent(t)}`}
-                                    className="relative z-10"
-                                  >
-                                    <Badge
-                                      variant="outline"
-                                      className="text-[10px] hover:bg-accent"
-                                    >
-                                      #{t}
-                                    </Badge>
-                                  </Link>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
+                      <CardList list={list} before={before} card={card} />
                     </section>
                   ))}
                 </div>

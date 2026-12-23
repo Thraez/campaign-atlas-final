@@ -32,11 +32,15 @@ const api = {
 
 let store: EditorStore;
 beforeEach(async () => {
+  vi.useFakeTimers();
   vi.spyOn(toast, "warning").mockReturnValue(1);
   store = new EditorStore(api, async () => "img");
   await store.load();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const run = (command: c.Command) => {
   const before = store.getState();
@@ -47,6 +51,7 @@ const frame = (x: number, y: number) => ({ x, y, width: 60, height: 45, rotation
 
 it("names what an edit shows, per campaign, and Undo takes it back", () => {
   run(c.setFrame("mirefold", frame(400, 20)));
+  vi.runAllTimers();
   expect(toast.warning).toHaveBeenCalledOnce();
   const [text, options] = vi.mocked(toast.warning).mock.calls[0];
   // Under sandbox's fog, so only main sees it.
@@ -60,5 +65,22 @@ it("names what an edit shows, per campaign, and Undo takes it back", () => {
 it("says nothing when nothing more is shown, or when a map is opened on purpose", () => {
   run(c.updateMap("oskmark", { name: "Osk" }));
   run(c.setMapState("sandbox", "oskmark", "open"));
+  vi.runAllTimers();
   expect(toast.warning).not.toHaveBeenCalled();
+});
+
+it("follows the edit: a next edit doesn't lose it, an undo drops it", () => {
+  run(c.setFrame("mirefold", frame(400, 20)));
+  expect(toast.warning).not.toHaveBeenCalled();
+  run(c.updateMap("oskmark", { name: "Osk" }));
+  expect(toast.warning).toHaveBeenCalledOnce();
+  vi.runAllTimers();
+  expect(toast.warning).toHaveBeenCalledOnce();
+
+  run(c.setFrame("mirefold", frame(220, 350)));
+  vi.runAllTimers();
+  run(c.setFrame("mirefold", frame(400, 20)));
+  void store.undo();
+  vi.runAllTimers();
+  expect(toast.warning).toHaveBeenCalledOnce();
 });
