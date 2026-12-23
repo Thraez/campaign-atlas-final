@@ -252,7 +252,7 @@ function hiddenItemLinkTargets(
 }
 
 /**
- * The file names of the notes a v2 player build hides, as link targets:
+ * The file names of the notes a player build hides, as link targets:
  * Obsidian links by file name, so `[[old-manor]]` can name a hidden note whose
  * title is something else. A name some note already answers to is left out: it
  * resolves to that note.
@@ -953,13 +953,11 @@ export async function buildAtlas(
     })),
     [
       ...excludedNotes,
-      // v2 only: v1 output stays as it was.
+      // v2 only: v1 names no hidden map, region or route here.
       ...(res && v2
-        ? [
-            ...hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes),
-            ...hiddenFileLinkTargets(allParsed, scan.excluded),
-          ]
+        ? hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes)
         : []),
+      ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded) : []),
     ],
   );
   projectionCtx.sanitized = sanitized;
