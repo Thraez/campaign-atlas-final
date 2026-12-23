@@ -112,7 +112,9 @@ export default function Landing() {
       <header className="border-b border-border">
         <div className="max-w-5xl mx-auto px-6 py-5 flex items-center gap-3">
           <Compass className="h-6 w-6 text-primary shrink-0" aria-hidden />
-          <h1 className="font-display text-xl text-primary truncate">{world?.name ?? "Atlas"}</h1>
+          <h1 className="font-display text-xl text-primary min-w-0 break-words">
+            {world?.name ?? "Atlas"}
+          </h1>
           {dmOn && (
             <Badge variant="outline" className="ml-auto text-[10px] shrink-0">
               Your copy
@@ -136,7 +138,7 @@ export default function Landing() {
           )}
         </section>
 
-        <section className="grid gap-4 md:grid-cols-2">
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {tiles.map(({ to, title, desc, icon: Icon, badge }) => (
             <Link
               key={to}
@@ -147,7 +149,7 @@ export default function Landing() {
                 <Icon className="h-5 w-5 text-primary mt-0.5 shrink-0" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-display text-lg">{title}</h3>
+                    <h3 className="font-display text-lg min-w-0 break-words">{title}</h3>
                     {badge && (
                       <Badge variant="secondary" className="text-[10px]">
                         {badge}

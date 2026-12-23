@@ -71,7 +71,7 @@ describe("AtlasTimeline — empty state", () => {
 
   it("shows filter-no-match message when dated entries exist but filter excludes all", async () => {
     renderTimeline(makeProject([makeEntity()]));
-    const input = await screen.findByPlaceholderText("Filter events…");
+    const input = await screen.findByLabelText("Filter events");
     fireEvent.change(input, { target: { value: "xyzzy-no-match" } });
     await screen.findByText(/No events match your filter/i);
     expect(screen.queryByText(/No dated entries yet/i)).toBeNull();
@@ -79,7 +79,7 @@ describe("AtlasTimeline — empty state", () => {
 
   it("clear-filter button resets query and restores entries", async () => {
     renderTimeline(makeProject([makeEntity()]));
-    const input = await screen.findByPlaceholderText("Filter events…");
+    const input = await screen.findByLabelText("Filter events");
     fireEvent.change(input, { target: { value: "xyzzy-no-match" } });
     await screen.findByText(/No events match your filter/i);
     const clearBtn = screen.getByText("Clear filter", { selector: "button" });
@@ -106,7 +106,7 @@ describe("AtlasTimeline — URL filter state", () => {
       summary: "A diplomatic agreement.",
     });
     renderTimeline(makeProject([battle, treaty]), "/atlas/timeline?q=Battle");
-    const input = await screen.findByPlaceholderText("Filter events…");
+    const input = await screen.findByLabelText("Filter events");
     expect((input as HTMLInputElement).value).toBe("Battle");
     expect(screen.getByText("Battle of Stone Bridge")).toBeTruthy();
     expect(screen.queryByText("Treaty of Thornwall")).toBeNull();
@@ -125,7 +125,7 @@ describe("AtlasTimeline — URL filter state", () => {
     });
     renderTimeline(makeProject([battle, treaty]));
     await screen.findByText("Battle of Stone Bridge");
-    const input = screen.getByPlaceholderText("Filter events…");
+    const input = screen.getByLabelText("Filter events");
     fireEvent.change(input, { target: { value: "Treaty" } });
     expect(screen.getByText("Treaty of Thornwall")).toBeTruthy();
     expect(screen.queryByText("Battle of Stone Bridge")).toBeNull();
@@ -134,7 +134,7 @@ describe("AtlasTimeline — URL filter state", () => {
   it("the clear-X button on the input clears the query", async () => {
     const battle = makeEntity();
     renderTimeline(makeProject([battle]), "/atlas/timeline?q=Battle");
-    const input = await screen.findByPlaceholderText("Filter events…");
+    const input = await screen.findByLabelText("Filter events");
     expect((input as HTMLInputElement).value).toBe("Battle");
     const clearX = screen.getByLabelText("Clear filter");
     fireEvent.click(clearX);

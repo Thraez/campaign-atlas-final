@@ -56,6 +56,10 @@ monument `the-lantern-arch` (a picture and a credit) is pinned inside it; `odd-f
 it by a `lives_in` relationship (ships in `main` only); note `oskmark` has the name of the map
 `oskmark` and so tells that map's story. Their links make a chain to follow.
 
+Timeline (R-69): both worlds have a calendar of their own and dated notes: `oskmark` (a year only),
+`pellam-ferry` (a year and a month) and `the-lantern-arch` in `quessaly`, `the-tide-warden` in
+`skerrow`. So `main` picks between two dated worlds and `sandbox` has one.
+
 Plain items, for the counts: region `saltmeadow` and route `gull-road` on `quessaly-world`,
 region `gannet-rock` on `skerrow-isles` (hidden in `sandbox` with its map).
 

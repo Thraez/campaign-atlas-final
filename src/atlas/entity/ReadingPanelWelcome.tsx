@@ -18,12 +18,14 @@ export function ReadingPanelWelcome({
   worldSummary,
   starters,
   onOpenEntity,
+  onSearch,
 }: {
   worldName: string;
   /** Optional one-paragraph hook for the world. */
   worldSummary?: string;
   starters: Entity[];
   onOpenEntity: (id: string) => void;
+  onSearch?: () => void;
 }) {
   return (
     <div className="flex-1 overflow-auto p-5" data-testid="reading-panel-welcome">
@@ -69,9 +71,15 @@ export function ReadingPanelWelcome({
         )}
 
         <p className="text-xs text-muted-foreground border-t border-border pt-3">
-          Or pick a pin on the map, or press{" "}
-          <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px]">/</kbd>{" "}
-          to search.
+          Or pick a pin on the map, or{" "}
+          <button
+            type="button"
+            onClick={onSearch}
+            className="text-primary underline-offset-2 hover:underline"
+          >
+            search the atlas
+          </button>
+          .
         </p>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { resolvePinStyle, pinSvg, type PinPreset, type PinOverride } from "./presets";
 import type { MapPlacement, Entity } from "@/atlas/content/schema";
 
@@ -55,7 +56,9 @@ export function PinLegend({ placements, entityById }: PinLegendProps) {
                   __html: pinSvg({ color: preset.color, shape: preset.shape }),
                 }}
               />
-              <span className="text-[11px] text-foreground leading-tight">{preset.label}</span>
+              <span className="text-[11px] text-foreground leading-tight">
+                {preset.id === "npc" ? playerTypeLabel("npc") : preset.label}
+              </span>
             </div>
           ))}
         </div>

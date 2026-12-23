@@ -122,7 +122,7 @@ describe("pin layer re-renders (ticket 11)", () => {
   it("a search keystroke doesn't call setIcon on any pin", async () => {
     await renderViewer();
     fireEvent.click(document.querySelector('[aria-label="Search atlas (Ctrl+K)"]')!);
-    const input = await waitFor(() => screen.getByPlaceholderText(/Search titles, lore body/));
+    const input = await waitFor(() => screen.getByPlaceholderText(/Search titles/));
     fireEvent.change(input, { target: { value: "s" } });
     fireEvent.change(input, { target: { value: "sa" } });
     await waitFor(() => expect(input).toHaveValue("sa"));

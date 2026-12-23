@@ -47,6 +47,7 @@
  * src/test/canvas/canvas-imports.test.ts.
  */
 import { useRef, useState, type ReactNode } from "react";
+import L from "leaflet";
 import { MapContainer } from "react-leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { FlatCRS } from "../map/flatCRS";
@@ -185,6 +186,9 @@ export function AtlasCanvas({
   className,
 }: AtlasCanvasProps) {
   const reduceMotion = useReduceMotion();
+  // Shapes are drawn half a screen past each edge (Leaflet's own is a tenth), so
+  // a wheel zoom out doesn't show where they were cut off (R-69).
+  const [renderer] = useState(() => L.svg({ padding: 0.5 }));
   const resolved = resolveView(tree, view);
 
   // A new "fit" request (camera turning to "fit") re-fits the same view.
@@ -279,6 +283,7 @@ export function AtlasCanvas({
         zoomControl
         keyboard
         keyboardPanDelta={80}
+        renderer={renderer}
         attributionControl={false}
         style={{
           width: "100%",

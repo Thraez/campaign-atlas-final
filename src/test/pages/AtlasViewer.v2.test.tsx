@@ -123,7 +123,7 @@ describe("AtlasViewer, v2 output", () => {
       expect(canvasView()).toBe("ocean");
       expect(crumbs()).toEqual(["Ocean"]);
       expect(screen.queryByRole("combobox", { name: /choose map/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/map: zoom in or click/)).toBeInTheDocument();
+      expect(screen.getByText(/map: zoom in or (click|tap)/)).toBeInTheDocument();
       expect(document.querySelector("header")!.textContent).toContain(projects[c].campaign!.name);
     },
   );

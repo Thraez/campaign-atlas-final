@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MapPlacement } from "@/atlas/content/schema";
 import type { SearchIndexEntry } from "@/atlas/content/loader";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search, MapPin, CalendarClock } from "lucide-react";
 import { Link } from "react-router";
@@ -27,6 +28,8 @@ interface SearchPaletteProps {
   setQuery: (q: string) => void;
   index: SearchIndexEntry[];
   placements: MapPlacement[];
+  /** False on the ocean: there is no "this map" to keep to. */
+  onMap?: boolean;
   onPick: (id: string, fly: boolean) => void;
   onClose: () => void;
 }
@@ -84,6 +87,7 @@ export function SearchPalette({
   onPick,
   onClose,
   showTimeline = true,
+  onMap = true,
 }: SearchPaletteProps) {
   const placedIds = useMemo(() => new Set(placements.map((p) => p.entityId)), [placements]);
   const [activeType, setActiveType] = useState<string | null>(null);
@@ -216,6 +220,8 @@ export function SearchPalette({
       return;
     }
     if (results.length === 0) return;
+    // Enter on a filter, a result or the Timeline link presses that.
+    if (e.key === "Enter" && !(e.target instanceof HTMLInputElement)) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((i) => (i + 1) % results.length);
@@ -228,6 +234,15 @@ export function SearchPalette({
       const r = results[idx];
       if (r) onPick(r.e.id, placedIds.has(r.e.id));
     }
+  };
+  const filtered = !!activeType || !!activeTag || thisMapOnly || recentOnly;
+  const clearFilters = () => {
+    setActiveType(null);
+    setActiveTag(null);
+    setThisMapOnly(false);
+    setRecentOnly(false);
+    // The button goes away: carry on typing.
+    dialogRef.current?.querySelector("input")?.focus();
   };
   const countLabel = resultTotal === 1 ? "1 match" : `${resultTotal} matches`;
 
@@ -250,22 +265,23 @@ export function SearchPalette({
         onKeyDown={handleKeyDown}
       >
         <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-          <Search className="h-4 w-4 text-muted-foreground" />
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <Input
             autoFocus
             aria-label="Search"
             aria-activedescendant={activeResultId}
             aria-controls="sp-results-listbox"
-            placeholder='Search titles, lore body, tags… "exact phrase"'
+            placeholder="Search titles, stories and tags…"
+            title='"Quotes" find an exact phrase'
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="border-0 focus-visible:ring-0 p-0 h-auto"
+            className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 p-0 h-auto max-md:h-10"
           />
           {showTimeline && (
             <Link
               to="/atlas/timeline"
               onClick={onClose}
-              className="text-[11px] text-muted-foreground hover:text-foreground whitespace-nowrap"
+              className="atlas-phone-target inline-flex items-center text-[11px] text-muted-foreground hover:text-foreground whitespace-nowrap"
             >
               Timeline →
             </Link>
@@ -273,24 +289,20 @@ export function SearchPalette({
         </div>
 
         <div className="flex flex-wrap gap-1 px-3 py-2 border-b border-border/50 bg-muted/20">
-          <FilterChip
-            pressed={thisMapOnly}
-            onClick={() => setThisMapOnly((v) => !v)}
-            className="inline-flex items-center gap-1"
-            title={
-              thisMapOnly
-                ? "Showing only entities placed on the current map"
-                : "Search within all maps"
-            }
-          >
-            <MapPin className="h-3 w-3" /> {thisMapOnly ? "this map" : "all maps"}
-          </FilterChip>
+          {onMap && (
+            <FilterChip
+              pressed={thisMapOnly}
+              onClick={() => setThisMapOnly((v) => !v)}
+              title="Only what is on the map in view"
+            >
+              <MapPin className="h-3 w-3" aria-hidden="true" /> this map only
+            </FilterChip>
+          )}
           {recentlyRevealed && recentlyRevealed.size > 0 && (
             <FilterChip
               pressed={recentOnly}
               onClick={() => setRecentOnly((v) => !v)}
-              className="inline-flex items-center gap-1"
-              title={`${recentlyRevealed.size} entities revealed since the last publish`}
+              title={`${recentlyRevealed.size} new since the last update`}
             >
               <CalendarClock className="h-3 w-3" /> recent ({recentlyRevealed.size})
             </FilterChip>
@@ -310,7 +322,7 @@ export function SearchPalette({
                     pressed={activeType === t}
                     onClick={() => setActiveType(activeType === t ? null : t)}
                   >
-                    {label} <span className="opacity-60">{n}</span>
+                    {label} <span className="opacity-80">{n}</span>
                   </FilterChip>
                 );
               })}
@@ -322,7 +334,7 @@ export function SearchPalette({
                   pressed={activeTag === t}
                   onClick={() => setActiveTag(activeTag === t ? null : t)}
                 >
-                  #{t} <span className="opacity-60">{n}</span>
+                  #{t} <span className="opacity-80">{n}</span>
                 </FilterChip>
               ))}
             </>
@@ -332,7 +344,7 @@ export function SearchPalette({
         {results.length > 0 && !isRecentlyViewed && (
           <div className="px-3 py-1 text-[10px] text-muted-foreground border-b border-border/50 bg-muted/10">
             {countLabel}
-            {resultTotal > 40 && <span className="ml-1 opacity-70">(showing first 40)</span>}
+            {resultTotal > 40 && <span className="ml-1">(showing first 40)</span>}
           </div>
         )}
 
@@ -355,7 +367,20 @@ export function SearchPalette({
           className="max-h-[60vh] overflow-y-auto"
         >
           {results.length === 0 ? (
-            <div className="p-6 text-sm text-muted-foreground text-center">No matches.</div>
+            <div className="p-6 text-sm text-muted-foreground text-center space-y-3">
+              <p>
+                {query.trim()
+                  ? `Nothing found for "${query.trim()}".`
+                  : "Nothing here with these filters."}
+              </p>
+              {filtered ? (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : (
+                <p className="text-xs">Try a shorter word, or part of a name.</p>
+              )}
+            </div>
           ) : (
             <>
               {isRecentlyViewed && (

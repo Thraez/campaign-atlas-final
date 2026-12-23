@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, CalendarClock, Compass, Filter, X } from "lucide-react";
+import { hasCredits } from "@/atlas/content/hasCredits";
 import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import type { Entity } from "@/atlas/content/schema";
 import { useAtlasContent } from "@/atlas/content/useAtlasContent";
@@ -13,6 +14,7 @@ import { AtlasNavMenu } from "@/atlas/AtlasNavMenu";
 import { FilterChip } from "@/atlas/FilterChip";
 import { isDmToolsEnabled } from "@/atlas/dmTools";
 import { playerTypeLabel } from "@/atlas/content/typeLabel";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { compileQuery, entitySearchDoc, searchMatches } from "@/atlas/search/search";
 import {
   parseBrowseFilterParams,
@@ -31,6 +33,7 @@ interface YearGroup {
 export default function AtlasTimeline() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { project, error } = useAtlasContent();
+  usePageTitle("Timeline");
 
   const { q: query, type: activeType, world: worldParam } = parseBrowseFilterParams(searchParams);
 
@@ -138,36 +141,39 @@ export default function AtlasTimeline() {
       <a href="#timeline-main" className="skip-to-main">
         Skip to content
       </a>
-      <header className="atlas-toolbar flex items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border">
+      <header className="atlas-toolbar flex flex-wrap items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border">
         <AtlasNavMenu
           publishedAt={project.publishedAt}
           worldName={worldName}
           showTimeline={hasDatedEntries(project)}
+          showCredits={hasCredits(project)}
         />
         <Link
           to="/atlas"
-          className="font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0"
+          className="font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0 max-sm:-mx-2 max-sm:min-h-10 max-sm:min-w-10 max-sm:justify-center max-sm:shrink-0"
         >
           <Compass className="h-5 w-5 shrink-0" aria-hidden="true" />
           {/* On a phone the menu names the world, and the filter needs the room. */}
           <span className="sr-only sm:not-sr-only sm:truncate">{worldName}</span>
         </Link>
-        <span className="text-muted-foreground">/</span>
-        <span className="flex items-center gap-1.5 text-sm font-medium">
-          <CalendarClock className="h-4 w-4" /> Timeline
+        <span className="text-muted-foreground max-sm:hidden" aria-hidden="true">
+          /
         </span>
-        <div className="hidden sm:block sm:flex-1" />
-        <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+        <h1 className="flex items-center gap-1.5 text-sm font-medium">
+          <CalendarClock className="h-4 w-4 max-sm:hidden" aria-hidden="true" /> Timeline
+        </h1>
+        <div className="relative min-w-0 ml-auto flex-1 basis-20 sm:max-w-64">
           <Input
-            placeholder="Filter events…"
+            placeholder="Filter…"
+            aria-label="Filter events"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-8 text-sm pr-7"
+            className="h-8 max-md:h-10 text-sm pr-7 max-md:pr-10"
           />
           {query && (
             <button
               onClick={() => setQuery("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-0 top-1/2 flex h-8 w-8 max-md:h-10 max-md:w-10 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground"
               aria-label="Clear filter"
             >
               <X className="h-3.5 w-3.5" />
@@ -179,7 +185,7 @@ export default function AtlasTimeline() {
         </Button>
         <Button asChild variant="ghost" size="sm">
           <Link to="/atlas">
-            <ArrowLeft className="h-4 w-4 mr-1" />
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Map
           </Link>
         </Button>
@@ -194,7 +200,7 @@ export default function AtlasTimeline() {
 
       {allTypes.length > 1 && (
         <div className="flex flex-wrap gap-1 px-3 md:px-4 py-2 border-b border-border/50 bg-muted/20 items-center">
-          <Filter className="h-3.5 w-3.5 text-muted-foreground mr-1" />
+          <Filter className="h-3.5 w-3.5 text-muted-foreground mr-1" aria-hidden="true" />
           <FilterChip pressed={activeType === null} onClick={() => setActiveType(null)}>
             all
           </FilterChip>
@@ -207,7 +213,7 @@ export default function AtlasTimeline() {
                 pressed={activeType === t}
                 onClick={() => setActiveType(activeType === t ? null : t)}
               >
-                {label} <span className="opacity-60">{n}</span>
+                {label} <span className="opacity-80">{n}</span>
               </FilterChip>
             );
           })}
