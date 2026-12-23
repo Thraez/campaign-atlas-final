@@ -69,11 +69,15 @@ export function FogBrush({
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.code !== "Space") return;
-      if (e.target instanceof HTMLElement && e.target.closest("input, select, textarea, button")) {
-        return;
-      }
-      e.preventDefault();
-      panning.current = e.type === "keydown";
+      const down = e.type === "keydown";
+      // Over the map Space is ours, even while the last button pressed still
+      // has the focus: it would be pressed again.
+      const typing =
+        e.target instanceof HTMLElement &&
+        e.target.closest("input:not([type=range]), select, textarea");
+      if (down && (typing || !map.getContainer().matches(":hover"))) return;
+      if (down || panning.current) e.preventDefault();
+      panning.current = down;
     };
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", key);
@@ -81,7 +85,7 @@ export function FogBrush({
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
     };
-  }, []);
+  }, [map]);
 
   useMapEvents({
     zoom: () => setZoom(map.getZoom()),
