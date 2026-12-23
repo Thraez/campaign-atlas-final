@@ -104,6 +104,7 @@ export class EditorStore {
   private refreshing = false;
   /** An import is being undone or redone: undo and redo wait for it. */
   private movingImport = false;
+  private readonly undoneImports = new Set<string>();
 
   constructor(
     private readonly api: EditorApi,
@@ -232,6 +233,11 @@ export class EditorStore {
     return this.movingImport ? Promise.resolve(null) : this.moveImport(id, true);
   }
 
+  /** Whether an import was undone, here or with Undo, and not redone. */
+  importUndone(id: string): boolean {
+    return this.undoneImports.has(id);
+  }
+
   private async moveImport(id: string, undo: boolean): Promise<string | null> {
     this.movingImport = true;
     const from = undo ? "undoSteps" : "redoSteps";
@@ -241,6 +247,8 @@ export class EditorStore {
       // The server looks at the maps on disk: a pin just taken off must be off there too.
       await this.saveFirst();
       await this.imports.undo(id, undo);
+      if (undo) this.undoneImports.add(id);
+      else this.undoneImports.delete(id);
       const step = this[from].find(isIt);
       this[from] = this[from].filter((s) => !isIt(s));
       if (step) this[to] = [...this[to], step];

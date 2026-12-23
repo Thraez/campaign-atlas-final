@@ -368,6 +368,7 @@ describe("the store", () => {
     expect(ready().notes).toHaveLength(1);
     notes = [];
     expect(await store.undo()).toBeNull();
+    expect(store.importUndone("1-a")).toBe(true);
     expect(ready()).toMatchObject({ undo: "Rename", redo: "Sync 1 note", notes: [] });
     await store.undo();
     expect(ready().undo).toBeNull();

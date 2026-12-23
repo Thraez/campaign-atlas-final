@@ -297,7 +297,8 @@ export function PasteNotesPanel({
           </Button>
         </fieldset>
       )}
-      {done && (
+      {done && store.importUndone(done.result.run.id) && <p role="status">Undone.</p>}
+      {done && !store.importUndone(done.result.run.id) && (
         <ImportDone
           result={done.result}
           unplaced={unplaced.filter((n) => done.ids.has(n.id))}

@@ -247,7 +247,8 @@ export function SyncPanel({
           {status?.canSync === false && <Hint>Off while the atlas is public.</Hint>}
         </fieldset>
       )}
-      {done && (
+      {done && store.importUndone(done.result.run.id) && <p role="status">Undone.</p>}
+      {done && !store.importUndone(done.result.run.id) && (
         <ImportDone
           result={done.result}
           unplaced={unplaced.filter((n) => done.ids.has(n.id))}
@@ -257,7 +258,7 @@ export function SyncPanel({
           onUndo={() => void undo(done.result.run.id)}
         />
       )}
-      {!done && !list && last?.kind === "sync" && (
+      {!done && !list && last?.kind === "sync" && !store.importUndone(last.id) && (
         <Group title="Last sync">
           <p>
             {notesCount(last.count)}, {new Date(last.at).toLocaleString()}
