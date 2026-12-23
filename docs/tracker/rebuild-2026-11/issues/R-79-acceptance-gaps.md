@@ -16,6 +16,8 @@ hidden names (exit 12) still stops a publish.
 
 ### story-region-covers-frame: A region drawn over a city's frame blocks clicking into the city
 
+State: fixed in 2b1f9e80; `world-1` too.
+
 What is wrong: Reproduced with real Leaflet in jsdom, using ChildFrames then WrappedWorld in AtlasCanvas's order. The SVG paths came out as city frame, small region, big region, all filled and interactive, so the region is on top and takes the click, and a big region covers a small one listed before it. Nothing in the player code restacks vectors: the only bringToBack is for image paper, and stackBySize is used only in src/editor/canvas/Area.tsx. The test world has no shipped region over a shipped frame, so earlier walks could not see it. Ways round it exist: zooming in, the keyboard, and the Maps list in the region's story when the region has a note. I still rate it blocking: cities inside kingdoms are the normal layout, the map's own legend tells players to click a map, and GOALS promises entry by clicking the frame.
 
 Fix: Move src/editor/canvas/stackBySize.ts to a player-safe module such as src/atlas/map/ and call it in the region `add` handler at src/atlas/map/WrappedWorld.tsx:71. Keep src/editor/canvas/Area.tsx importing the shared copy. Add a real-Leaflet test with a region over a frame and a small region inside a big one.
@@ -28,6 +30,8 @@ Fix: The files belong to the Sync/Publish team, but their branch doesn't cover t
 
 ### safety-hidden-link-blocks-publish: One link to a note hidden from a campaign stops preview and publish for every campaign
 
+State: fixed: v2 builds warn, and Publish lists each link with the campaigns it is hidden from. A link that names a hidden map or area is treated the same, since the build redacts it the same way (provisional).
+
 What is wrong: The behaviour is deliberate but contradicts the spec, and no ADR settles it. I reproduced the link case: a player note linking to a dm note fails the strict build with exit 8. campaign-stores.test.ts also pins that a sandbox-only hidden target fails the all-campaign build and writes nothing for any campaign. checkBuildGates (scripts/build-atlas.ts:2160) has the matching relationship and region exits, 5 and 6; I read those but did not run them. Against it: GOALS.md:80 (a link to an unpublished note is plain text), and ux-flows.md flows (f) and (i), 'Warnings only: player wikilinks to unpublished notes'. R-64 provisional call 6 records the block and leaves it for Isak. The note panel explains it clearly (NotePanel.tsx:287-299), so it is not a silent trap, and nothing leaks. It still hits normal use: synced player lore will link to 03/04 notes, which arrive as dm, and those links can only be removed in Obsidian.
 
 Fix: Ask Isak first, since this relaxes a safety gate (R-64 call 6). If yes: in checkBuildGates (scripts/build-atlas.ts:2195, 2203 and 2219) make exits 5, 6 and 8 warnings for v2 player builds only where the target was already redacted or dropped. Keep them hard for unknown targets, and keep the must-not-ship search (exit 12, line 1874) and all scans. List them per campaign in scripts/atlas/editor-publish/warnings.ts. Update the NotePanel.tsx:287 and delete-dialog texts, and the exit 8 test in campaign-stores.test.ts.
@@ -39,6 +43,8 @@ What is wrong: Reproduced with an invented vault through planImport/planWrites/a
 Fix: In src/atlas/import/buildImportChanges.ts (create and update branches), write the vault file name to a DM-only frontmatter field when it differs from title and id. In scripts/build-atlas.ts, use it in hiddenFileLinkTargets (:261) for hidden notes and in createProjectionContext (:945) so links to visible notes resolve. Add it to the resolver's must-not-ship names and to check-derived-secrets. Also have importPlan.ts finishPlan report links that match a vault note which is unticked or in a skipped folder. Add a test that syncs, builds strictly and scans. It must be in before the first real sync.
 
 ### publish-map-4mb-cap: A map image over 4 MB can't be previewed or published
+
+State: fixed in 2b1f9e80: a map may be 25 MB, with a warning over 4 MB; all maps together have their own budget (warning at 200 MB, stop at 800 MB: provisional).
 
 What is wrong: Could not disprove. auditAssets has no exception for maps, and no caller in the scan registry raises the limit; run() returned exit 13 for a 5.62 MB PNG I put under assets/maps. Exit 13 fails the scan, so Publish stops, and Preview runs the same scans. It is closer than claimed: I ran the repo's redactLayer on the six maps now in public/atlas (1448x1086, 2.1 to 2.4 MB) with only a 5% strip fogged, and got PNGs of 3.55 to 3.96 million bytes, against a limit of 4.19 million. A slightly larger map of that kind would fail once fogged. maps:optimize exists but works on public/atlas/assets and cannot touch the baked fog PNG. ux-flows flow a asks for a warning on a very large image; the editor's upload only refuses above 256 MB. No ADR or ticket keeps the 4 MB limit for maps on purpose, and no team worktree has changed these files. Caveat: I did not test the 80 MB total; it is in the code and applies per campaign store.
 
@@ -215,6 +221,8 @@ What is wrong: Reproduced: after a sync with .local-atlas removed, all three unc
 Fix: Write the vault path and vault hash beside atlas.source in each synced note (src/atlas/import/buildImportChanges.ts) and rebuild missing map entries from them in readAtlasSide / scripts/atlas/syncMapFile.ts; make sure the build never ships those fields. Smaller first step: in importPlan.ts, warn when the atlas holds notes marked as from the vault that have no map entry.
 
 ### notes-area-notes-unplaced: No Locations list, and notes attached to an area count as having no place (team)
+
+State: fixed in R-72: one list of notes, and a note attached to an area counts as placed.
 
 What is wrong: On phase6-all, EditorPage.tsx:274-280 builds 'placed' from map pins only, and that set feeds both the map tree's list and Sync's 'no place yet'. So a note attached to an area through region.entityId is wrongly listed. No Locations list exists under src/editor, though GOALS asks for one that counts every placed note. The notes team has it in progress: ux-notes adds NotesList.tsx and notesOnMaps (pins and areas), staged but not merged. I didn't confirm the claim about a map's own story note.
 

@@ -452,6 +452,25 @@ describe("map images", () => {
     expect(await whole.text()).toBe("not an image");
   });
 
+  it("a picture can be deleted after its small preview was shown", async () => {
+    // Windows won't delete a file that the image library still has open.
+    const big = sharp({ create: { width: 1500, height: 900, channels: 3, background: "#3a6" } });
+    const files = {
+      "a.png": await big.clone().png().toBuffer(),
+      "b.jpg": await big.clone().jpeg().toBuffer(),
+      "c.webp": await big.clone().webp().toBuffer(),
+    };
+    for (const [name, bytes] of Object.entries(files)) {
+      const { path: rel, hash } = await (await upload("skerrow", name, bytes)).json();
+      const r = await get(`${P.image}?path=${rel}&small=1`);
+      expect(r.headers.get("content-type")).toBe("image/webp");
+      await r.arrayBuffer();
+      const gone = await post(P.imageTrash, { path: rel, hash, ifUnused: true });
+      expect([name, gone.status]).toEqual([name, 200]);
+      expect(fs.existsSync(disk(rel))).toBe(false);
+    }
+  });
+
   it("doesn't give a new image the name of one in the trash", async () => {
     const rel = "skerrow/_atlas/images/hookhaven.png";
     await post(P.imageTrash, { path: rel, hash: hashOf(fs.readFileSync(disk(rel))) });

@@ -18,6 +18,7 @@ import { gridLines } from "./geometry";
 import { isPressKey, nameShape } from "./shapeKeys";
 import { RegionShape, RouteShape } from "./featureShapes";
 import { routeTooltipLines } from "./featureStyle";
+import { stackBySize } from "./stackBySize";
 import { PlacementMarkers } from "./PlacementMarkers";
 import { MapImageLayers } from "./MapImageLayers";
 
@@ -71,7 +72,12 @@ export const WrappedWorld = memo(function WrappedWorld({
           // Peek only for an entity the loaded atlas holds; anything else keeps
           // the name-only tooltip.
           const peekId = ent && onPinPeek && peekEnabled ? ent.id : undefined;
-          const add = (e: LeafletEvent) => nameShape(e.target as Path, `${region.name}, area`);
+          const add = (e: LeafletEvent) => {
+            const shape = e.target as Path;
+            nameShape(shape, `${region.name}, area`);
+            const path = shape.getElement?.();
+            if (path) stackBySize(path, region.points);
+          };
           return (
             <RegionShape
               key={`${region.id}-${dx}`}

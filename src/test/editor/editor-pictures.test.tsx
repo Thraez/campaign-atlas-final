@@ -82,13 +82,13 @@ describe("the list", () => {
   const deleted = vi.fn(async () => null);
   const opened = vi.fn<(u: PictureUse) => void>();
   const labels: string[] = [];
-  function Harness({ start }: { start: SourceSet }) {
+  function Harness({ start, notes = NOTES }: { start: SourceSet; notes?: EditorNote[] }) {
     const [set, setSet] = useState(start);
     return (
       <>
         <PicturesPanel
           world={world(set)}
-          notes={NOTES}
+          notes={notes}
           version={0}
           run={(label: string, c: Command) => {
             labels.push(label);
@@ -120,8 +120,35 @@ describe("the list", () => {
     expect(raven.querySelector("img")!.getAttribute("src")).toContain("&small=1");
     fireEvent.click(within(raven).getByRole("button", { name: "Mira Voss" }));
     expect(opened).toHaveBeenCalledWith(expect.objectContaining({ path: NOTES[0].path }));
-    expect((await row("oskmark.png")).textContent).toContain("Maps are kept at full quality");
+    const map = (await row("oskmark.png")).textContent;
+    expect(map).toContain("8.58 MB, large");
+    expect(map).toContain("Maps are kept at full quality");
     expect((await row("spare.png")).textContent).toContain("Not used");
+  });
+
+  it("holds a picture to the limits it is published under", async () => {
+    let bytes = 3e6;
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        images: ["images/oskmark.png"],
+        sizes: { "images/oskmark.png": bytes },
+        audio: [],
+        unusableAudio: [],
+      }),
+    );
+    const said = async (notes: EditorNote[]) => {
+      render(<Harness start={testSet()} notes={notes} />);
+      const text = (await row("oskmark.png")).textContent;
+      cleanup();
+      return text;
+    };
+    expect(await said([])).not.toContain("large");
+    bytes = 27e6;
+    expect(await said([])).toContain("A map can be 25 MB at most");
+    // A note that shows the map's picture ships its own copy, under the limit for notes.
+    bytes = 9e6;
+    const shows = editorNote({ id: "mira", title: "Mira Voss", pictures: ["images/oskmark.png"] });
+    expect(await said([shows])).toContain("In a note it can be 4 MB at most");
   });
 
   it("finds by note, and filters", async () => {

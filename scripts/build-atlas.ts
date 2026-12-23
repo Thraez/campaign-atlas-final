@@ -1844,7 +1844,7 @@ export async function buildAtlas(
     errors,
     assetErrors: assetFindings.filter((f) => f.severity === "error").map(formatFinding),
   };
-  report.failure = checkBuildGates(flags, report);
+  report.failure = checkBuildGates(flags, report, v2);
   const assets: BuildAssetWrites = {
     fog: fogWrites,
     audio: audioPlan,
@@ -2155,12 +2155,16 @@ function buildSearchIndex(pending: Pending[]): SearchIndexEntry[] {
  * (exit 1); strict / strict-player builds additionally fail on invalid
  * visibility (3), missing assets (4), bad extensions (9), duplicate slugs (2),
  * relationship leaks (5), region leaks (6), route leaks (7), cross-ref
- * leaks (8), and sound areas with a missing or shared id (22); every player
+ * leaks (8, v1 only), and sound areas with a missing or shared id (22); every player
  * build, strict or not, fails on the resolver's gates: name collisions (10),
  * orphan `notes:` entries (11) and malformed hidden regions (12). Returns the
  * first failure, or undefined when every gate passes.
  */
-function checkBuildGates(flags: BuildFlags, d: BuildAtlasReport): BuildFailure | undefined {
+function checkBuildGates(
+  flags: BuildFlags,
+  d: BuildAtlasReport,
+  v2: boolean,
+): BuildFailure | undefined {
   if (d.errors.length > 0) return { exitCode: 1, message: "validation errors" };
   const strictPlayer = flags.player && flags.strict;
   // Strict + player must NEVER ship a build with invalid visibility values,
@@ -2215,11 +2219,12 @@ function checkBuildGates(flags: BuildFlags, d: BuildAtlasReport): BuildFailure |
       message: `Strict player mode: ${d.routeLeaks} route leak(s) to DM-only/unknown entities. Failing build.`,
     };
   }
-  // Strict + player must never ship a wikilink from a public entry to a
-  // DM/hidden entity — the display TEXT inside the link reveals the secret
-  // name even after we redact the href. Build fails so the DM rewrites the
-  // sentence.
-  if (strictPlayer && d.crossRefLeaks > 0) {
+  // A wikilink from a public entry to a DM/hidden entity. The projection has
+  // already put "…" in place of the whole link, text and all, so v2 only warns
+  // (the DM's decision, 2026-12-23, R-79): Publish lists them, and the search
+  // for hidden names in what ships (exit 12) and every scan still run. v1
+  // fails, so that the DM rewrites the sentence.
+  if (strictPlayer && !v2 && d.crossRefLeaks > 0) {
     return {
       exitCode: 8,
       message: `Strict player mode: ${d.crossRefLeaks} cross-reference leak(s): wikilinks from player-visible entries to DM/hidden entities. Failing build.`,

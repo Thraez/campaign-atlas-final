@@ -37,6 +37,13 @@ What the old note editor could do and the new one couldn't: lines 1, 6, 7, 19 to
 - A dated note in a world whose calendar has no months stopped the build.
 - A note that belongs to an area was listed as having no place, in the map tree and after Sync.
 
+From the review (2026-12-24), both real:
+
+- On Windows a JPEG or WebP couldn't be deleted once its small preview had been shown: the image library kept
+  the file open. The preview is now made from the file's bytes.
+- Pressing Enter twice at the end of a hidden text rewrote all the note's properties and lost the comments in
+  them. Now only the secrets' own lines change.
+
 ## Where things are
 
 - `src/atlas/content/noteSecrets.ts`: reads a note's secrets and says why the build would leave one out. The
@@ -61,6 +68,20 @@ What the old note editor could do and the new one couldn't: lines 1, 6, 7, 19 to
 7. By date, each world has its own turn: years of two worlds can't be compared.
 8. What a template keeps for the DM is in a DM-only part.
 9. A deleted picture's credit stays in `world.yaml`, so undo brings it back whole.
+10. While a hidden text ends in blank lines, the texts of that note's secrets are written in quotes, on one line
+    each. Without blank lines at the end they are plain lines again.
+11. The picture list uses the limits of the publish check: 25 MB for a picture only maps use, 4 MB for all
+    others. A map's picture that a note shows too counts as a note's, since the note ships its own copy.
+
+## Merged with phase6-all (35ad8ee3, 2026-12-24)
+
+No conflict in the text of any file. Read again where both sides had changed a file:
+
+- `build-atlas.ts`: secrets are locked before the player projection (this branch), and a link to a hidden note
+  only warns in v2 (R-79).
+- `editor-publish/warnings.ts`: the secret warnings stay; hidden links now come from the build.
+- `NotePanel.tsx`: the secrets, and the new words about hidden links.
+- The picture list still called a map over 4 MB "too large", while R-79 lets a map be 25 MB. Fixed (call 11).
 
 ## Known limits
 
@@ -79,5 +100,8 @@ the build agree on 16 kinds of secret), `editor-note-secrets.test.tsx`, `editor-
 
 In headless Chrome (2026-12-23), at 1400x850, and the note, its menu, secrets and pictures at 1024x768 too:
 each tool above. In the players' preview a wrong password was refused, the right one opened the text, and the
-character's key opened hers on the Secrets page and in the note. Not tried there: uploading a picture, a
-picture over the size limit, and a note from the vault.
+character's key opened hers on the Secrets page and in the note.
+
+Again on 2026-12-24, after the merge: a WebP and a 6.5 MB JPEG uploaded into a note, the size warning in the
+list, both deleted after their previews had been shown, a note from the vault (its secret can be read, not
+changed), and Publish's check to its end: every check passed, 44 of 44.

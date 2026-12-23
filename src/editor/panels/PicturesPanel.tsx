@@ -14,7 +14,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatBytes, SIZE_ERROR_BYTES, SIZE_WARN_BYTES } from "@/atlas/assets/assetSize";
+import {
+  formatBytes,
+  MAP_SIZE_ERROR_BYTES,
+  MAP_SIZE_WARN_BYTES,
+  SIZE_ERROR_BYTES,
+  SIZE_WARN_BYTES,
+} from "@/atlas/assets/assetSize";
 import type { WorldFileV2 } from "@/atlas/content/schemaV2";
 import { smallImageUrl, type EditorNote } from "../api";
 import type { Command } from "../model/commands";
@@ -50,13 +56,18 @@ function Uses({ uses, onOpen }: { uses: PictureUse[]; onOpen: OpenUse }) {
   );
 }
 
-function Size({ bytes, onMap }: { bytes: number; onMap: boolean }) {
-  if (bytes <= SIZE_WARN_BYTES) return <Hint>{formatBytes(bytes)}</Hint>;
-  const how = bytes > SIZE_ERROR_BYTES ? "too large" : "large";
+/** The limits of the publish check. `mapOnly`: no note shows it, so only the limits for maps count. */
+function Size({ bytes, mapOnly }: { bytes: number; mapOnly: boolean }) {
+  if (bytes <= (mapOnly ? MAP_SIZE_WARN_BYTES : SIZE_WARN_BYTES)) {
+    return <Hint>{formatBytes(bytes)}</Hint>;
+  }
+  const most = mapOnly ? MAP_SIZE_ERROR_BYTES : SIZE_ERROR_BYTES;
+  const tooLarge = bytes > most;
+  const limit = `${mapOnly ? "A map" : "In a note it"} can be ${most / 1024 / 1024} MB at most.`;
   return (
     <p className="text-xs leading-relaxed text-primary">
-      {formatBytes(bytes)}, {how}.{" "}
-      {onMap
+      {formatBytes(bytes)}, {tooLarge ? `too large. ${limit}` : "large."}{" "}
+      {mapOnly && !tooLarge
         ? "Maps are kept at full quality, so this is normal for a big one."
         : "It loads slowly on a phone. Save a smaller copy and use that."}
     </p>
@@ -202,7 +213,10 @@ export function PicturesPanel({
                 <div className="min-w-0 flex-1 space-y-1 text-xs">
                   <p className="break-words text-sm">{nameOf(src)}</p>
                   {bytes !== undefined && (
-                    <Size bytes={bytes} onMap={uses.some((u) => u.kind === "map")} />
+                    <Size
+                      bytes={bytes}
+                      mapOnly={uses.length > 0 && uses.every((u) => u.kind === "map")}
+                    />
                   )}
                   {uses.length > 0 ? (
                     <Uses uses={uses} onOpen={openUse} />

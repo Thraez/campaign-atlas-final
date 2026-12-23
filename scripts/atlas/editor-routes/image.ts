@@ -251,7 +251,8 @@ async function smallImage(abs: string): Promise<Buffer | null> {
   const kept = previews.get(key);
   if (kept) return kept;
   try {
-    const bytes = await sharp(abs)
+    // The bytes, not the path: given a path, sharp keeps the file open and Windows then can't delete it.
+    const bytes = await sharp(fs.readFileSync(abs))
       .resize(SMALL_PX, SMALL_PX, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: 75 })
       .toBuffer();

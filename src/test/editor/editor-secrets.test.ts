@@ -60,6 +60,62 @@ describe("changing secrets", () => {
     }
   });
 
+  it.each(["\n", "\r\n"])("typing blank lines keeps every other line of the note (%j)", (eol) => {
+    // Comments, an inline list and a property after the secret, as the DM wrote them.
+    const start = `---
+# keep me
+tags: [a,   b]
+atlas:
+  type: npc
+  visibility: player # why
+  secrets:
+    - id: s-1
+      for: Ada
+      reveal: Old.
+
+  # about the summary
+  summary: Short
+
+mood: odd # last
+---
+
+Text.
+`.replace(/\n/g, eol);
+    const [head, tail] = start.split(/ {2}secrets:[^]*Old\.\r?\n/);
+    const typed = "One.\n\n\n Two. \n\n "
+      .split("")
+      .map((_, i, all) => all.slice(0, i + 1).join(""));
+    const odd = ["\n", "\n\n", " \n ", "a\n  \n\n", "ends in: |+\n\n", "a\n\t\n", "Done."];
+    let raw = start;
+    for (const reveal of [...typed, ...typed.toReversed(), ...odd]) {
+      raw = changeSecret(raw, 0, { reveal });
+      expect(only(raw)).toMatchObject({ who: "Ada", reveal });
+      expect(raw.startsWith(head)).toBe(true);
+      expect(raw.trimEnd().endsWith(tail.trim())).toBe(true);
+      // Another property goes in without harm to the text above it.
+      const other = patchNote(raw, { id: "mira" });
+      expect(only(other).reveal).toBe(reveal);
+      expect(other).toContain("visibility: player # why");
+    }
+    expect(raw.split(eol).filter((l) => !l.trim()).length).toBeLessThanOrEqual(
+      start.split(eol).filter((l) => !l.trim()).length,
+    );
+  });
+
+  it("the same when the secret is the last property", () => {
+    const start =
+      "---\n# keep me\ntitle: X\natlas:\n  visibility: player # why\n  secrets:\n    - id: s-1\n      for: Ada\n      reveal: Old.\n---\nText.\n";
+    let raw = start;
+    for (const reveal of ["One.\n", "One.\n\n", "One.\n\n ", "One.\n\n\n", "One.\n\nTwo."]) {
+      raw = changeSecret(raw, 0, { reveal });
+      expect(only(raw).reveal).toBe(reveal);
+      expect(raw).toContain("---\n# keep me\ntitle: X\natlas:\n  visibility: player # why\n");
+      expect(only(patchNote(raw, { id: "mira" })).reveal).toBe(reveal);
+      expect(patchNote(raw, { id: "mira" })).toContain("# keep me");
+    }
+    expect(raw).not.toMatch(/\n\s*\n---/);
+  });
+
   it("is for a character or behind a password, never both", () => {
     let { raw } = addSecret(NOTE, "character", null);
     raw = changeSecret(raw, 0, { who: "Ada", reveal: "Hidden." });
