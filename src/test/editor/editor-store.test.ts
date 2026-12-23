@@ -6,6 +6,7 @@ import path from "node:path";
 import { checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
 import { ApiError, type EditorApi, type FileWrite } from "@/editor/api";
 import * as c from "@/editor/model/commands";
+import { readNumber } from "@/editor/model/number";
 import { buildEditorTree } from "@/editor/model/tree";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { EditorStore } from "@/editor/store";
@@ -196,7 +197,58 @@ describe("a file changed on disk", () => {
   });
 });
 
+describe("coming back to the window", () => {
+  const p = "_atlas/campaigns/main.yaml";
+  const outside = () =>
+    server.disk.set(p, server.disk.get(p)!.replace("Lantern Road", "Lantern Way"));
+
+  it("takes the notes as they are now, and leaves the rest alone when nothing changed", async () => {
+    const before = ready().set;
+    const note = { id: "n", title: "N", aliases: [], type: "npc", world: "skerrow" };
+    server.api.notes = async () => [{ ...note, visibility: "player" }];
+    await store.refresh();
+    expect(ready().notes).toHaveLength(1);
+    expect(ready().set).toBe(before);
+    expect(ready().save.kind).toBe("saved");
+    // A note that can't be read just now doesn't empty the list.
+    server.api.notes = async () => Promise.reject(new ApiError(500, "bad note"));
+    await store.refresh();
+    expect(ready().notes).toHaveLength(1);
+  });
+
+  it("says a file changed on disk; Reload takes it", async () => {
+    outside();
+    await store.refresh();
+    expect(ready().save).toEqual({ kind: "conflict", paths: [p] });
+    await store.reload();
+    expect(ready().set.campaigns.get("main")!.name).toBe("Lantern Way");
+  });
+
+  it("Keep mine puts our version back", async () => {
+    outside();
+    await store.refresh();
+    expect(await store.keepMine()).toBeNull();
+    expect(ready().save.kind).toBe("saved");
+    expect(diskSet().campaigns.get("main")!.name).toBe("Lantern Road");
+  });
+
+  it("isn't fooled by our own save", async () => {
+    store.run("A", c.updateMap("hookhaven", { name: "A" }));
+    await Promise.all([store.refresh(), store.flush()]);
+    expect(ready().save.kind).toBe("saved");
+    await store.refresh();
+    expect(ready().save.kind).toBe("saved");
+  });
+});
+
 describe("maps", () => {
+  it("dropping a map on the map it is already in changes nothing", () => {
+    const before = ready().set;
+    expect(store.run("Move", c.nestMap("hookhaven", "skerrow-isles"))).toBeNull();
+    expect(ready().set).toBe(before);
+    expect(ready().undo).toBeNull();
+  });
+
   it("adds a map inside another, hidden from every campaign, and undo trashes its image", async () => {
     await store.upload("skerrow", new File(["x"], "cove.png"));
     expect(store.run("Add map", c.addMap(newMap()))).toBeNull();
@@ -283,7 +335,75 @@ describe("maps", () => {
   });
 });
 
+describe("numbers as people type them", () => {
+  it.each([
+    ["3,000", 3000],
+    ["1,234,567.5", 1234567.5],
+    ["1.234,5", 1234.5],
+    ["12 000", 12000],
+    ["2,5", 2.5],
+    ["0,125", 0.125],
+    ["-4.25", -4.25],
+    ["300", 300],
+  ])("%s is %d", (text, n) => expect(readNumber(text)).toBe(n));
+  it.each(["", "wide", "3 miles", "1,2,3"])("%j is not one", (t) =>
+    expect(readNumber(t)).toBeNaN(),
+  );
+});
+
 describe("pins, routes and who sees them", () => {
+  it("refuses a pin label the build would refuse, so saving never gets stuck", async () => {
+    const before = ready().set;
+    expect(store.run("Name", c.setPinLabel("hookhaven", 0, "The 50%% Inn"))).toMatch(/label/);
+    expect(ready().set).toBe(before);
+    expect(store.run("Name", c.setPinLabel("hookhaven", 0, "The Inn"))).toBeNull();
+    await store.flush();
+    expect(ready().save.kind).toBe("saved");
+  });
+
+  it("deleting a pin a route stops at keeps the line, for the DM only", () => {
+    const pin = map("hookhaven")!.pins![0];
+    store.run("Other", c.addPin("hookhaven", pin.note, [7, 8]));
+    store.run(
+      "R",
+      c.addRoute("hookhaven", "walk", { name: "Walk" }, [
+        [1, 1],
+        [2, 2],
+      ]),
+    );
+    const set = ready().set;
+    const world = set.worlds.get("skerrow")!;
+    const withStop = {
+      ...set,
+      worlds: new Map(set.worlds).set("skerrow", {
+        ...world,
+        maps: world.maps.map((m) =>
+          m.id !== "hookhaven"
+            ? m
+            : {
+                ...m,
+                routes: m.routes!.map((r) => ({
+                  ...r,
+                  visibility: "player",
+                  waypoints: [[1, 1] as [number, number], { entityId: pin.note }],
+                })),
+              },
+        ),
+      }),
+    };
+    const after = (index: number) =>
+      c.findMap(c.deletePin("hookhaven", index)(withStop), "hookhaven")!.map.routes!.at(-1)!;
+    expect(after(0)).toMatchObject({
+      visibility: "dm",
+      waypoints: [
+        [1, 1],
+        [pin.x, pin.y],
+      ],
+    });
+    // The second pin of the same note isn't the one the route stops at.
+    expect(after(1)).toMatchObject({ visibility: "player" });
+  });
+
   it("adds, moves and deletes a pin", () => {
     store.run("Pin", c.addPin("hookhaven", "gilda-moth", [10.04, 20.06]));
     expect(map("hookhaven")!.pins![1]).toEqual({

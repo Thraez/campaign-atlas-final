@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { readNumber } from "../model/number";
 
 export function Panel({
   title,
@@ -139,9 +140,8 @@ export function NumberField({
       value={shown(value)}
       placeholder={placeholder}
       onCommit={(t) => {
-        const text = t.trim().replace(",", ".");
-        if (text === "") return optional ? onCommit(undefined) : false;
-        const n = Number(text);
+        if (t.trim() === "") return optional ? onCommit(undefined) : false;
+        const n = readNumber(t);
         return Number.isFinite(n) ? onCommit(n) : false;
       }}
     />

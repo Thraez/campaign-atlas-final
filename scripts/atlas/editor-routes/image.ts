@@ -4,7 +4,8 @@
  *
  * An upload is stored without its metadata (GPS included) and without loss:
  * a JPEG or WebP keeps its image data byte for byte, a PNG is re-encoded and
- * checked pixel for pixel. A clashing name gets a suffix, never an overwrite.
+ * checked pixel for pixel. A clashing name gets a suffix, never an overwrite;
+ * a name whose image is in the trash counts as taken, since undo needs it.
  *
  * Nothing is deleted: removing a map moves its image to
  * `.local-atlas/editor-trash/`, and files there go after 30 days. (ADR-0005
@@ -100,6 +101,15 @@ function imageStem(name: string): string {
   return stem || "map";
 }
 
+/** Whether an image with this name is in the trash: undo may still bring it back there. */
+function nameInTrash(root: string, world: string, file: string): boolean {
+  const dir = path.join(root, TRASH_DIR);
+  if (!fs.existsSync(dir)) return false;
+  return fs
+    .readdirSync(dir)
+    .some((f) => /^[0-9a-f]{64}-/.test(f) && f.slice(65) === `${world}-${file}`);
+}
+
 export async function handleUpload(
   root: string,
   world: string,
@@ -112,6 +122,7 @@ export async function handleUpload(
   const stem = imageStem(name);
   for (let n = 1; ; n++) {
     const file = `${stem}${n === 1 ? "" : `-${n}`}.${image.ext}`;
+    if (nameInTrash(root, world, file)) continue;
     const rel = `${world}/_atlas/images/${file}`;
     const abs = insideRoot(contentRoot, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -167,7 +178,8 @@ export async function handleTrash(root: string, body: unknown): Promise<DevRoute
     throw new EditorRouteError(409, "Conflict", `${at.file} exists again`, { paths: [rel] });
   }
   fs.mkdirSync(path.dirname(to), { recursive: true });
-  pruneTrash(dir);
+  // Never on a restore: the image being brought back may be an old one.
+  if (restore !== true) pruneTrash(dir);
   fs.copyFileSync(from, to);
   const today = new Date();
   fs.utimesSync(to, today, today);

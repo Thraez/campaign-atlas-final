@@ -181,6 +181,27 @@ export function checkSourceSet(set: SourceSet): SourceCheck {
     : { ok: true, set, model: r.model, warnings: r.warnings };
 }
 
+/**
+ * One file's own rules (`schemaV2.ts`) on a value that didn't come from text:
+ * what `checkSourceSet` takes for granted. Null when the file is fine.
+ */
+export function checkSourceValue(
+  path: string,
+  value: AtlasFileV2 | WorldFileV2 | CampaignFileV2,
+): ModelIssue | null {
+  const kind = readSourcePath(path)?.kind;
+  if (!kind) return { file: path, path: WHOLE_FILE, message: "is not an atlas source file" };
+  const r =
+    kind === "atlas"
+      ? validateAtlasFileV2(value)
+      : kind === "world"
+        ? validateWorldFileV2(value)
+        : validateCampaignFileV2(value);
+  if (r.ok === true) return null;
+  const { path: at, message } = (r as { errors: { path: string; message: string }[] }).errors[0];
+  return { file: path, path: at, message };
+}
+
 /** Coordinates and small per-campaign maps go on one line; the rest is one key per line. */
 const FLOW_LEVEL: Record<SourcePath["kind"], number> = { atlas: 2, world: 5, campaign: 4 };
 

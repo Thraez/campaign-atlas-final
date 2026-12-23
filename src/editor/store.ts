@@ -19,6 +19,7 @@ import {
   campaignFile,
   checkSourceSet,
   checkSourceTexts,
+  checkSourceValue,
   sourceText,
   worldFile,
   type SourceSet,
@@ -94,6 +95,9 @@ export class EditorStore {
   private images = new Map<string, TrackedImage>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private saving: Promise<void> | null = null;
+  /** How many saves have reached the disk: `refresh` drops an answer older than one. */
+  private writes = 0;
+  private refreshing = false;
 
   constructor(
     private readonly api: EditorApi,
@@ -171,6 +175,11 @@ export class EditorStore {
       throw e;
     }
     if (next === before) return null;
+    const old = filesOf(before);
+    for (const [path, value] of filesOf(next)) {
+      const issue = old.get(path) === value ? null : checkSourceValue(path, value);
+      if (issue) return `That can't be saved: ${issue.path} ${issue.message}.`;
+    }
     const check = checkSourceSet(next);
     if (check.ok === false) return check.issues[0].message;
     this.undoSteps = [...this.undoSteps, { label, set: before }].slice(-UNDO_LIMIT);
@@ -272,6 +281,7 @@ export class EditorStore {
         const hashes = await this.api.write(
           files.map(({ path, text, baseHash }) => ({ path, text, baseHash })),
         );
+        this.writes++;
         const hashOf = new Map(hashes.map((h) => [h.path, h.hash]));
         for (const f of files) {
           const hash = hashOf.get(f.path);
@@ -313,6 +323,36 @@ export class EditorStore {
     }
   }
 
+  /**
+   * The window is in front again: take the notes as they are now, and say so
+   * when a source file was changed by something else meanwhile. A save on its
+   * way checks that itself.
+   */
+  async refresh(): Promise<void> {
+    if (this.state.status !== "ready" || this.refreshing) return;
+    this.refreshing = true;
+    const writes = this.writes;
+    try {
+      const [source, notes] = await Promise.all([
+        this.api.source().catch(() => null),
+        // A note half written in another program: keep the list we have.
+        this.api.notes().catch(() => null),
+      ]);
+      const s = this.getState();
+      if (s.status !== "ready") return;
+      if (notes && JSON.stringify(notes) !== JSON.stringify(s.notes)) this.patch({ notes });
+      if (!source || s.save.kind !== "saved" || this.writes !== writes) return;
+      const disk = new Map(source.files.map((f) => [f.path, f.hash]));
+      const paths = [...new Set([...disk.keys(), ...this.saved.keys()])].filter(
+        (p) => disk.get(p) !== this.saved.get(p)?.hash,
+      );
+      if (paths.length > 0) this.patch({ save: { kind: "conflict", paths } });
+      else this.patch({ folders: source.folders });
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
   /** After a conflict: take what is on disk, dropping what isn't saved. */
   reload(): Promise<void> {
     return this.load();
@@ -320,7 +360,8 @@ export class EditorStore {
 
   /**
    * After a conflict: write our files over the ones on disk, and take the
-   * disk's version of the files we hadn't changed. Returns why it couldn't.
+   * disk's version of the files we hadn't changed and that the conflict didn't
+   * name. Returns why it couldn't.
    */
   async keepMine(): Promise<string | null> {
     const s = this.state;
@@ -331,15 +372,19 @@ export class EditorStore {
     } catch (e) {
       return e instanceof Error ? e.message : String(e);
     }
+    const known = filesOf(s.set);
     const mine = new Set(this.dirty(s.set).map((d) => d.path));
+    // One we don't know is never ours to delete.
+    if (s.save.kind === "conflict") {
+      for (const p of s.save.paths) if (known.has(p)) mine.add(p);
+    }
     const disk = checkSourceTexts(new Map(source.files.map((f) => [f.path, f.text])));
     if (disk.ok === false) {
       // The disk's files are broken: ours replace the ones we know. One we
       // don't know is left alone, never deleted; the server then says why.
-      const ours = filesOf(s.set);
       this.saved = new Map(
         source.files
-          .filter((f) => ours.has(f.path))
+          .filter((f) => known.has(f.path))
           .map((f) => [f.path, { value: {} as FileValue, text: f.text, hash: f.hash }]),
       );
       this.patch({ save: { kind: "saving" } });

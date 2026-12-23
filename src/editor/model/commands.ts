@@ -281,6 +281,8 @@ export const nestMap =
   (set) => {
     const child = needMap(set, mapId);
     const parent = needMap(set, parentId);
+    // Already there: a new frame would throw away where it was placed.
+    if (child.map.parent === parentId) return set;
     if (subtree(set, mapId).has(parentId)) {
       throw new CommandError(`${child.map.name} can't go inside itself or a map inside it.`);
     }
@@ -389,10 +391,42 @@ export const setPinLabel =
       label.trim() ? { ...p, label: label.trim() } : p,
     );
 
+/** The routes that stop at this pin. A stop names a note, and means its first pin on the map. */
+export function routesAtPin(map: MapV2, index: number): RouteV2[] {
+  const note = map.pins?.[index]?.note;
+  if (note === undefined || map.pins!.findIndex((p) => p.note === note) !== index) return [];
+  return (map.routes ?? []).filter((r) =>
+    r.waypoints.some((w) => !Array.isArray(w) && w.entityId === note),
+  );
+}
+
+/**
+ * Delete a pin. A route that stopped at it keeps its line, with a plain point
+ * there, and becomes DM only: the pin may have been what hid it from players.
+ */
 export const deletePin =
   (mapId: string, index: number): Command =>
-  (set) =>
-    withPin(set, mapId, index, () => null);
+  (set) => {
+    const { map } = needMap(set, mapId);
+    const pin = map.pins?.[index];
+    const stops = new Set(routesAtPin(map, index));
+    const next = withPin(set, mapId, index, () => null);
+    if (!pin || stops.size === 0) return next;
+    return withMap(next, mapId, (m) => ({
+      ...m,
+      routes: m.routes?.map((r) =>
+        stops.has(r)
+          ? {
+              ...r,
+              visibility: "dm",
+              waypoints: r.waypoints.map((w) =>
+                !Array.isArray(w) && w.entityId === pin.note ? ([pin.x, pin.y] as Point) : w,
+              ),
+            }
+          : r,
+      ),
+    }));
+  };
 
 // ── Routes ─────────────────────────────────────────────────────────────────
 
