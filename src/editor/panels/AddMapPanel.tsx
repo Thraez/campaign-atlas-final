@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { allMaps } from "../model/commands";
+import { readNumber } from "../model/number";
 import { NO_SCALE, UNITS } from "../model/scale";
 import type { MapScale } from "@/atlas/content/schema";
 import { Field, Group, Hint, Panel, Problem, selectOf, SelectField } from "./fields";
@@ -79,7 +80,7 @@ export function AddMapPanel({
   const submit = async () => {
     if (!file) return setProblem("Choose an image first.");
     if (!name.trim()) return setProblem("Give the map a name.");
-    const across = width.trim() === "" ? null : Number(width.replace(",", "."));
+    const across = width.trim() === "" ? null : readNumber(width);
     if (across !== null && !(across > 0)) return setProblem("The width must be a number above 0.");
     if (parent === "" && world === NEW && !worldName.trim()) {
       return setProblem("Give the new world a name.");

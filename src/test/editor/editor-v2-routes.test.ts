@@ -244,4 +244,23 @@ describe("map images", () => {
     expect((await post(P.imageTrash, { path: rel, hash, restore: true })).status).toBe(200);
     expect(fs.readFileSync(disk(rel))).toEqual(bytes);
   });
+
+  it("brings back an image that has been in the trash for months", async () => {
+    const rel = "skerrow/_atlas/images/hookhaven.png";
+    const bytes = fs.readFileSync(disk(rel));
+    const hash = hashOf(bytes);
+    await post(P.imageTrash, { path: rel, hash });
+    const dir = path.join(root, TRASH_DIR);
+    const old = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    fs.utimesSync(path.join(dir, fs.readdirSync(dir)[0]), old, old);
+    expect((await post(P.imageTrash, { path: rel, hash, restore: true })).status).toBe(200);
+    expect(fs.readFileSync(disk(rel))).toEqual(bytes);
+  });
+
+  it("doesn't give a new image the name of one in the trash", async () => {
+    const rel = "skerrow/_atlas/images/hookhaven.png";
+    await post(P.imageTrash, { path: rel, hash: hashOf(fs.readFileSync(disk(rel))) });
+    const r = await upload("skerrow", "hookhaven.png", await picture().png().toBuffer());
+    expect((await r.json()).src).toBe("images/hookhaven-2.png");
+  });
 });

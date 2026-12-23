@@ -45,3 +45,17 @@ Automated: `src/test/editor/editor-v2-routes.test.ts`, `editor-store.test.ts`,
 `editor-rect.test.ts`. By hand in the browser (2026-12-23, Windows): add a map inside a map, move,
 resize, turn and match it; place and drag a pin; draw a route; reload, all still there; undo; the
 campaign view; delete, image in the trash; `atlas:publish:next` on the result, every scan passed.
+
+After the review (2026-12-23), each with a test unless it says "by hand":
+
+- A new image never takes the name of one in the trash, and a restore never prunes the trash, so
+  undo always brings back the right picture.
+- Every command runs the changed files' own rules too, so a bad pin label is refused instead of
+  blocking all later saves.
+- When the window is in front again the editor re-reads the notes and compares the files on disk
+  (by hand too). "Keep mine" then writes our version of every file the chip named.
+- Deleting a pin a route stops at keeps the line with a plain point there; the route becomes DM only
+  and the editor says so (provisional: the pin may have been what hid it from players).
+- `3,000` is three thousand; `2,5` is still two and a half.
+- Ctrl+Z while drawing a route takes back the last point (by hand).
+- Dropping a map on the map it is already in changes nothing.

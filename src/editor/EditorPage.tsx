@@ -73,9 +73,13 @@ export default function EditorPage() {
       void store.flush();
       e.preventDefault();
     };
+    // Back from Obsidian, or from anything else that edits the files.
+    const back = () => void store.refresh();
     window.addEventListener("beforeunload", leave);
+    window.addEventListener("focus", back);
     return () => {
       window.removeEventListener("beforeunload", leave);
+      window.removeEventListener("focus", back);
       if (store.hasUnsaved()) void store.flush();
     };
   }, [store]);
@@ -285,8 +289,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       if (run(`Delete ${map.name}`, cmd.deleteMap(map.id)) && viewId === map.id) {
         open(map.parent ?? null);
       }
-    } else if (s.kind === "pin") run("Delete pin", cmd.deletePin(map.id, s.index));
-    else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
+    } else if (s.kind === "pin") {
+      const routes = cmd.routesAtPin(map, s.index).map((r) => r.name);
+      if (run("Delete pin", cmd.deletePin(map.id, s.index)) && routes.length > 0) {
+        toast(
+          `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
+        );
+      }
+    } else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
     setPicked(null);
   };
   const remove = (s: Selection) => {
@@ -338,7 +348,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       if (asking) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
         e.preventDefault();
-        if (e.shiftKey) store.redo();
+        // The points of a route being drawn aren't in the store yet.
+        if (tool?.kind === "drawRoute" && tool.points.length > 0) {
+          if (!e.shiftKey) setTool({ ...tool, points: tool.points.slice(0, -1) });
+        } else if (e.shiftKey) store.redo();
         else store.undo();
       } else if (e.key === "Escape") {
         if (tool) setTool(align && align.mode !== "drag" ? { ...align, mode: "drag" } : null);
@@ -420,6 +433,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           unplaced={unplaced}
           onOpen={open}
           onNest={(id, parent) => {
+            if (cmd.findMap(set, id)?.map.parent === parent) return;
             if (run("Move map", cmd.nestMap(id, parent))) startAlign(id);
           }}
           onToOcean={(id) => {
