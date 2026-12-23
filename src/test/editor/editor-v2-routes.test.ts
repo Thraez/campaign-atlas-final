@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -291,6 +292,55 @@ describe("a world's files", () => {
       "../secrets/_atlas/audio/x.ogg",
     ]) {
       expect((await at(p)).status, p).toBe(403);
+    }
+  });
+});
+
+describe("player keys", () => {
+  const KEYS = "quessaly/_dm/character-keys.yaml";
+  const load = (world: string) => get(`${P.keys}?world=${encodeURIComponent(world)}`);
+  const save = (body: unknown) => post(P.keys, body);
+
+  it("saves, reads back, and refuses a stale save", async () => {
+    expect(await (await load("quessaly")).json()).toEqual({ text: null });
+    const text = "Nib: k3y\n";
+    expect((await save({ world: "quessaly", text, baseHash: null })).status).toBe(200);
+    const r = await load("quessaly");
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual({ text });
+    expect((await save({ world: "quessaly", text: "A: b\n", baseHash: null })).status).toBe(409);
+    expect(read(KEYS)).toBe(text);
+    expect(fs.readdirSync(disk("quessaly/_dm")).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+    // Nor do they turn up in what the editor loads.
+    expect(await (await get(P.source)).text()).not.toContain("k3y");
+    expect(await (await get(P.notes)).text()).not.toContain("k3y");
+  });
+
+  it("refuses other places, and text that would lose a key", async () => {
+    for (const world of ["", "nowhere", "_atlas", "..", "quessaly/../skerrow"]) {
+      expect((await load(world)).status, world).toBe(403);
+      expect((await save({ world, text: "A: b\n", baseHash: null })).status, world).toBe(403);
+    }
+    for (const text of ["A: [b]\n", "- a\n", "A: 'b", 5]) {
+      expect((await save({ world: "quessaly", text, baseHash: null })).status).toBe(400);
+    }
+    expect((await save({ world: "quessaly", text: "A: b\n" })).status).toBe(400);
+    expect(fs.existsSync(disk(KEYS))).toBe(false);
+  });
+
+  it("waits for a build that is running", async () => {
+    expect(tryAcquireBuildLock()).toBe(true);
+    try {
+      expect((await save({ world: "quessaly", text: "A: b\n", baseHash: null })).status).toBe(423);
+    } finally {
+      releaseBuildLock();
+    }
+  });
+
+  it("git ignores the file and what a broken save leaves", () => {
+    for (const f of [KEYS, `${KEYS}.tmp`]) {
+      const r = spawnSync("git", ["check-ignore", "-q", `content-next/${f}`], { cwd: REPO });
+      expect(r.status, f).toBe(0);
     }
   });
 });

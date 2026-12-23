@@ -38,6 +38,8 @@ export const DEV_EDITOR_V2_PATHS = {
   files: "/__atlas/v2/files",
   /** GET one sound file. */
   audio: "/__atlas/v2/audio",
+  /** GET and POST a world's player keys, apart from the source files. */
+  keys: "/__atlas/v2/keys",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
   page: "/atlas/edit-next",
 } as const;

@@ -1,6 +1,6 @@
 /** A world's own settings (R-66): its name, water, calendar and credits. */
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { WorldCalendar } from "@/atlas/content/schema";
@@ -26,10 +26,13 @@ type Run = (label: string, c: Command) => boolean;
 export function WorldPanel({
   world,
   run,
+  onKeys,
   onClose,
 }: {
   world: WorldFileV2;
   run: Run;
+  /** Open this world's player keys. */
+  onKeys: () => void;
   onClose: () => void;
 }) {
   const { id, name } = world.world;
@@ -42,6 +45,9 @@ export function WorldPanel({
         value={name}
         onCommit={(v) => run("Rename world", renameWorld(id, v))}
       />
+      <Button variant="secondary" size="sm" className="w-full" onClick={onKeys}>
+        <KeyRound /> Player keys
+      </Button>
       <Group title="Water around its maps">
         <CheckField
           label="The water moves"

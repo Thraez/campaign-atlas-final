@@ -65,7 +65,7 @@ describe("the world panel", () => {
     };
     return (
       <>
-        <WorldPanel world={world(set)} run={run} onClose={() => {}} />
+        <WorldPanel world={world(set)} run={run} onKeys={() => {}} onClose={() => {}} />
         <pre data-testid="world">{JSON.stringify(world(set))}</pre>
       </>
     );

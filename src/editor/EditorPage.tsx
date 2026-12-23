@@ -48,6 +48,7 @@ import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
 import { Inspector } from "./panels/Inspector";
+import { KeysPanel } from "./panels/KeysPanel";
 import { LayersPanel } from "./panels/LayersPanel";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
@@ -67,7 +68,7 @@ type Tool =
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "campaigns" }
-  | { kind: "world"; world: string }
+  | { kind: "world" | "keys"; world: string }
   | { kind: "layers"; layerId: string | null }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
@@ -741,7 +742,22 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       );
     }
     const world = tool?.kind === "world" && set.worlds.get(tool.world);
-    if (world) return <WorldPanel world={world} run={run} onClose={() => setTool(null)} />;
+    if (world) {
+      return (
+        <WorldPanel
+          world={world}
+          run={run}
+          onKeys={() => setTool({ kind: "keys", world: world.world.id })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    const keysOf = tool?.kind === "keys" && set.worlds.get(tool.world)?.world;
+    if (keysOf) {
+      return (
+        <KeysPanel world={keysOf.id} name={keysOf.name} onClose={() => openWorld(keysOf.id)} />
+      );
+    }
     return (
       <Inspector
         set={set}
