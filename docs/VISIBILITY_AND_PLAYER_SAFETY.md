@@ -284,6 +284,8 @@ Folders listed under `exclude` in `atlas.config.json` (default: `_drafts`, `_dm`
 - Files in those folders never enter the build pipeline.
 - Their titles, ids, and aliases are loaded into the cross-reference index _only_ to catch wikilinks from public entries — but they ship nothing.
 
+The name scans (`check-derived-secrets`, `check-image-privacy`) count those titles, ids and aliases as secret. One exception, decided per v2 campaign: a name of a note in `<world>/archive/` is let through where a note that ships to that campaign has the same title or id, so a deleted note can be written again. Its other names, and everything in `_dm`, `_drafts` and `deprecated`, stay secret. Test: `src/test/build/archived-note-twin.test.ts`.
+
 This means `_dm/Secret-Prep.md` and `_drafts/Wip.md` are safe to keep alongside published content.
 
 ## Rumor semantics

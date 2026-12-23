@@ -186,6 +186,8 @@ Fix: Add a hint in src/editor/panels/AreaPanels.tsx DrawAreaPanel (near line 110
 
 ### safety-archived-name-blocks: Deleting a note and writing a new one with the same name blocks publishing
 
+State: fixed: per v2 campaign, the name scans let an archived note's name through only where a note that ships to that campaign has the same title or id. Provisional: an alias passes only when that shipping note has it too; every other name of the archived note, `_dm/`, `_drafts/`, and v1 or legacy output stay as strict as before. Deleting an archived copy for good from the editor is still to do.
+
 What is wrong: Reproduced: with an archived copy of saltmeadow the strict build exits 0, but the derived-names search then hits its title in atlas.json and search-index.json of both campaigns, so the scan step would refuse. archived-note-twin.test.ts states this 'must not stop publishing' but runs only runBuild. Partly known: R-65 'Known limits' says the name trips the scans until the archived copy is removed, and the delete dialog warns that the name counts as secret (NotePanel.tsx:541). For a plain mention, blocking is therefore intended and fails safe. For a new note reusing the name it contradicts the project's own test. I found no editor control that removes an archived copy except undoing the delete.
 
 Fix: In scripts/check-derived-secrets.ts deriveSecretsFromVault (lines 129-160), skip a name from an archive/ note when a shipping note has the same title or id. Limit it to archive/, never _dm or drafts, and decide per campaign so a note hidden from one campaign still counts there. Extend src/test/build/archived-note-twin.test.ts to run the scan on the output. Later: an editor action to delete an archived copy for good, with confirmation.

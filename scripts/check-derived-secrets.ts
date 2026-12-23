@@ -24,6 +24,12 @@
  * positives manageable — a DM who names a secret "Door" or "The North"
  * is on their own.
  *
+ * One exception, per v2 campaign: a name of a note in a world's `archive/`
+ * (deleted in the editor) is let through where a note that ships to that
+ * campaign has the same title or id (`twinNames`). `_dm/`, `_drafts/` and
+ * everything else stay secret, and so does an archived name in a run that
+ * names no v2 campaign.
+ *
  * A v2 campaign store (R-17) also has a must-not-ship file beside it, the
  * resolver's list of what that campaign hides: `--must-not-ship <file>` adds
  * its ids and names (same whole-word rule) and its image paths. A path is a
@@ -43,8 +49,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { listTextFiles } from "./atlas/playerArtifact";
 import { readContentFiles } from "./atlas/readContentFiles";
-import { scanContentFolder } from "../src/atlas/content/scanContentFolder";
-import { normalizePath } from "../src/atlas/content/resolveCampaign";
+import { loadAtlasModel } from "./atlas/loadAtlasModel";
+import type { Note } from "../src/atlas/content/readNote";
+import { contentFilter, scanContentFolder } from "../src/atlas/content/scanContentFolder";
+import { normalizePath, resolveCampaign } from "../src/atlas/content/resolveCampaign";
 import { readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
 
 interface Config {
@@ -138,7 +146,45 @@ export function isReportableName(name: string): boolean {
   return true;
 }
 
-export function deriveSecretsFromVault(configPath: string): SecretEntry[] {
+/** A title with dashes and underscores read as spaces, as prose often writes it. */
+const spacedTitle = (title: string) => title.replace(/[-_]+/g, " ").trim();
+
+/** The form two names are the same in: the one the scan compares them in. */
+const nameKey = (name: string) => comparable(name.trim()).toLowerCase();
+
+/** The notes that ship to a v2 campaign; none for v1 content or a campaign it doesn't list. */
+function shippingNotes(cfg: Config, configPath: string, campaign: string): Note[] {
+  const root = path.dirname(configPath);
+  const { model, notes } = loadAtlasModel(path.resolve(root, cfg.contentRoot), cfg, { root });
+  if (model.schemaVersion !== 2 || !model.campaigns.some((c) => c.id === campaign)) return [];
+  // As the build decides: an id ships only when every note with that id does.
+  const hidden = new Set(
+    resolveCampaign(model, notes, campaign).notes.flatMap((v) => (v.ships ? [] : [v.id])),
+  );
+  return notes.map((n) => n.note).filter((n) => !hidden.has(n.id));
+}
+
+/**
+ * Which names of an archived note are no secret, given the notes that ship: a
+ * shipping note's own title or id, and an alias it shares with a shipping note
+ * of the same title or id. Any other name it had stays secret.
+ */
+function twinNames(archived: Note, shipping: readonly Note[]): Set<string> {
+  const own = new Set([nameKey(archived.title), nameKey(archived.id)]);
+  return new Set(
+    shipping.flatMap((n) => {
+      const names = [n.title, spacedTitle(n.title), n.id];
+      const isTwin = own.has(nameKey(n.title)) || own.has(nameKey(n.id));
+      return [...names, ...(isTwin ? n.aliases : [])].map(nameKey);
+    }),
+  );
+}
+
+/**
+ * Every name the vault keeps from players. `campaign`: the v2 campaign whose
+ * output is scanned; without one, no archived name is let through.
+ */
+export function deriveSecretsFromVault(configPath: string, campaign?: string): SecretEntry[] {
   const cfg = loadConfig(configPath);
   const contentDir = path.resolve(path.dirname(configPath), cfg.contentRoot);
   // The build's own content-folder scan: every note it reads that is secret,
@@ -161,24 +207,43 @@ export function deriveSecretsFromVault(configPath: string): SecretEntry[] {
       (n) => n.relPath.toLowerCase() !== rootReadme || Object.keys(n.data).length > 0,
     ),
   ];
+  // `<world>/archive/...`, where the editor moves a deleted note, and only when
+  // the archive folder is all that keeps it out: `_dm/` anywhere on its path
+  // (or any other excluded folder) keeps it secret.
+  const reads = contentFilter({ include: cfg.include ?? [], exclude: cfg.exclude ?? [] });
+  const excluded = new Set(scan.excluded);
+  const isArchived = (note: Note) => {
+    if (!excluded.has(note)) return false;
+    const [world, folder, ...rest] = path
+      .relative(contentDir, path.resolve(path.dirname(configPath), note.relPath))
+      .split(path.sep);
+    return folder?.toLowerCase() === "archive" && reads([world, ...rest].join("/"));
+  };
+  const archived = new Set(campaign === undefined ? [] : secretNotes.filter(isArchived));
+  // Loading the whole model is only worth it when there is an archived note.
+  const shipping =
+    campaign !== undefined && archived.size > 0 ? shippingNotes(cfg, configPath, campaign) : [];
+
   const secrets: SecretEntry[] = [];
   for (const note of secretNotes) {
     const rel = note.relPath;
     const { title, id } = note;
-    if (isReportableName(title)) {
+    const open = archived.has(note) ? twinNames(note, shipping) : new Set<string>();
+    const isReportable = (name: string) => isReportableName(name) && !open.has(nameKey(name));
+    if (isReportable(title)) {
       secrets.push({ name: title, source: rel, field: "title" });
     }
     // Also a frontmatter title with dashes and underscores read as spaces,
     // as prose often writes such a name ("Khal-Azum Rift" / "Khal Azum Rift").
-    const spaced = title.replace(/[-_]+/g, " ").trim();
-    if (spaced !== title && isReportableName(spaced)) {
+    const spaced = spacedTitle(title);
+    if (spaced !== title && isReportable(spaced)) {
       secrets.push({ name: spaced, source: rel, field: "title" });
     }
-    if (isReportableName(id)) {
+    if (isReportable(id)) {
       secrets.push({ name: id, source: rel, field: "id" });
     }
     for (const alias of note.aliases) {
-      if (isReportableName(alias)) {
+      if (isReportable(alias)) {
         secrets.push({ name: alias, source: rel, field: "alias" });
       }
     }
@@ -468,12 +533,15 @@ export function run(opts: RunOpts): number {
     console.error(`atlas:check-derived-secrets: config "${configAbs}" does not exist`);
     return 1;
   }
-  const secrets = deriveSecretsFromVault(configAbs);
+  const secrets: SecretEntry[] = [];
   const structural: string[] = [];
-  if (opts.mustNotShip) {
+  if (!opts.mustNotShip) {
+    secrets.push(...deriveSecretsFromVault(configAbs));
+  } else {
     // Fail closed: a store whose must-not-ship file can't be read isn't checked.
     try {
       const m = readMustNotShip(path.resolve(process.cwd(), opts.mustNotShip));
+      secrets.push(...deriveSecretsFromVault(configAbs, m.campaign));
       secrets.push(...mustNotShipSecrets(m, path.basename(opts.mustNotShip)));
       structural.push(...campaignStructureHits(targetAbs, m));
     } catch (err) {

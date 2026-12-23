@@ -394,6 +394,7 @@ export const SCANS: ScanEntry[] = [
             dir: a.dir,
             config: ctx.configPath,
             ...(a.layout === "store" ? { referencedBy: a.dir } : {}),
+            ...(a.mustNotShip ? { campaign: a.campaign } : {}),
           }),
         // The filename check matches secret names derived from content/.
         [file(ctx.configPath), dir(ctx.contentDir)],
