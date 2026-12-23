@@ -162,6 +162,15 @@ describe.each(LAYOUTS)("check-fog-safety on a v2 %s", (layout) => {
 });
 
 describe("check-fog-safety on a built v2 site", () => {
+  it("a site without its atlas.json exits 17, also with one a folder too high", async () => {
+    const c = copyOf(p, "built-site");
+    fs.renameSync(path.join(c.atlasDir, "atlas.json"), path.join(c.dir, "atlas.json"));
+    expect(await scanFog(c)).toBe(17);
+    expect(checkPlayerSecrets({ dir: c.dir, layout: c.layout })).not.toBe(0);
+    fs.rmSync(path.join(c.dir, "atlas.json"));
+    expect(await scanFog(c)).toBe(17);
+  });
+
   const GAP = "the fog between two lit strips, every corner lit";
   const ISLAND = "a fog shape inside a lit area, every corner lit";
   it.each<[string, number, (a: Atlas) => void]>([

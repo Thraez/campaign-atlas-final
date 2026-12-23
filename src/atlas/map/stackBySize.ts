@@ -11,6 +11,8 @@ const areaOf = (points: readonly Point[]) =>
 /**
  * Put an area's shape under the frames of the maps inside, so those can still
  * be entered, and the largest area lowest, so one inside another can be picked.
+ *
+ * PLAYER-SAFE: the player bundle imports this file. Import nothing editor-only.
  */
 export function stackBySize(path: Element, points: readonly Point[]) {
   const size = areaOf(points);

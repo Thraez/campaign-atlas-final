@@ -1,5 +1,5 @@
 /**
- * A small invented v2 project for the tests of the scans, in a temp folder:
+ * A small invented v2 project for the tests of the build and the scans, in a temp folder:
  * one world, one map, two campaigns. Built once, each test plants its fault
  * in a copy of the output (`copyOf`).
  *
@@ -17,7 +17,7 @@ import { runBuildCli } from "../helpers/buildInProcess";
 
 export const KEY = "lintel-key-77";
 
-const WORLD = `schemaVersion: 2
+export const WORLD = `schemaVersion: 2
 world:
   id: vale
   name: Vale
@@ -123,14 +123,20 @@ export interface ScanProject {
   remove(): void;
 }
 
-/** The project in a fresh temp folder; built for the players unless `build` is false. */
-export async function scanProject({ build = true } = {}): Promise<ScanProject> {
+/**
+ * The project in a fresh temp folder, `files` added to it or put in place of
+ * its own; built for the players unless `build` is false.
+ */
+export async function scanProject({
+  build = true,
+  files = {},
+}: { build?: boolean; files?: Record<string, string> } = {}): Promise<ScanProject> {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "scan-project-")));
   const put = (rel: string, body: string | Buffer) => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     fs.writeFileSync(path.join(root, rel), body);
   };
-  for (const [rel, text] of Object.entries(FILES)) put(rel, text);
+  for (const [rel, text] of Object.entries({ ...FILES, ...files })) put(rel, text);
   put("content/vale/_atlas/images/vale.png", await png({ r: 70, g: 120, b: 60, alpha: 1 }));
   for (const bed of ["mill-wheel", "bees"]) put(`content/vale/_atlas/audio/${bed}.ogg`, bed);
   const p: ScanProject = {
