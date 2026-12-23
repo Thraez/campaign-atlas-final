@@ -61,23 +61,22 @@ export function campaignVerdicts(
     worldNotes,
     campaign,
   );
-  const hidden = new Map<string, string>();
-  for (const v of r.maps) if (!v.ships) hidden.set(`map ${v.id}`, reason(v.reason));
-  for (const v of r.pins) if (!v.ships) hidden.set(`pin ${v.map} ${v.index}`, reason(v.reason));
-  for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, reason(v.reason));
-  for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, reason(v.reason));
+  const hidden = new Map<string, ShipReason>();
+  for (const v of r.maps) if (!v.ships) hidden.set(`map ${v.id}`, v.reason);
+  for (const v of r.pins) if (!v.ships) hidden.set(`pin ${v.map} ${v.index}`, v.reason);
+  for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, v.reason);
+  for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, v.reason);
+  const words = (key: string) => {
+    const why = hidden.get(key);
+    return why ? reason(why) : null;
+  };
   return {
-    why: (kind, id, index) => {
-      const v =
-        kind === "map"
-          ? r.maps.find((m) => m.id === id)
-          : r.pins.find((p) => p.map === id && p.index === index);
-      return v && !v.ships ? v.reason : null;
-    },
-    map: (id) => hidden.get(`map ${id}`) ?? null,
-    pin: (map, i) => hidden.get(`pin ${map} ${i}`) ?? null,
-    route: (map, id) => hidden.get(`route ${map} ${id}`) ?? null,
-    region: (map, id) => hidden.get(`region ${map} ${id}`) ?? null,
+    why: (kind, id, index) =>
+      hidden.get(kind === "map" ? `map ${id}` : `pin ${id} ${index}`) ?? null,
+    map: (id) => words(`map ${id}`),
+    pin: (map, i) => words(`pin ${map} ${i}`),
+    route: (map, id) => words(`route ${map} ${id}`),
+    region: (map, id) => words(`region ${map} ${id}`),
     hides: (map, id) =>
       r.regions.some((v) => v.map === map && v.id === id && HIDES.includes(v.reason)),
     clashes: (id) => [

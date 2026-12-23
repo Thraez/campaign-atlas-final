@@ -48,8 +48,8 @@ The atlas reads Obsidian-flavored markdown. Most Obsidian features work; a few d
 | One map at a time in the viewer | today; the ocean and map tree replace it (ADR-0002) | Switch maps via the viewer's map picker. |
 | No tile pyramid | not yet | Large maps (>4K px on the long side) work but eat memory on mobile. Plan: `scripts/atlas/tile-map.ts` slices maps into Leaflet tiles. Not built yet. |
 | No multi-map composite canvas | Today only; world maps move onto one ocean canvas (ADR-0002, `docs/GOALS.md`); below the world level maps nest. | See the [non-goals list](NON_GOALS.md) under "Full GIS-style multi-map alignment" for what stays out. |
-| `atlas.json` loaded whole | not yet | For 5+ maps with rich entity content, per-map data chunking is the planned scale-out. Today the whole atlas loads on first visit. |
-| Pin clustering at low zoom | not yet | At 200+ pins on the overview map, the cluster gets unreadable. Add Leaflet markercluster or priority-based culling. The schema's `pin.priority` is already in place. |
+| `atlas.json` loaded whole | fine up to about 5,000 notes | The whole atlas loads on first visit. Measured (R-68): 210 maps and 3,800 player notes are 11.5 MB, 1.5 MB gzipped, and open in 1 to 2 seconds on a desktop. Phones and slow connections were not measured. Loading data per map is the way out if an atlas outgrows this. |
+| Pin clustering at low zoom | not yet | It is about reading the map, not speed: 600 pins on one map open and zoom in under a second (R-68), but past about 200 they crowd each other when zoomed out. Add Leaflet markercluster or priority-based culling. The schema's `pin.priority` is already in place. |
 
 ## Soundscapes
 

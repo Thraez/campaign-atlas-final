@@ -282,6 +282,8 @@ function isV2WorldDir(atlasDir: string): boolean {
 export function collectReferences(contentDir: string): AssetReference[] {
   const out: AssetReference[] = [];
   const { mdFiles, yamlFiles } = walkContent(contentDir);
+  /** Read once per world, not once per note: a big world.yaml takes a moment. */
+  const v2Worlds = new Map<string, boolean>();
   for (const file of mdFiles) {
     let text: string;
     try {
@@ -298,7 +300,8 @@ export function collectReferences(contentDir: string): AssetReference[] {
     // v2: a note's pictures are in its world's `_atlas/images/` (R-61).
     const world = path.relative(contentDir, file).split(path.sep)[0];
     const atlasDir = path.join(contentDir, world, "_atlas");
-    const v2 = isV2WorldDir(atlasDir);
+    const v2 = v2Worlds.get(atlasDir) ?? isV2WorldDir(atlasDir);
+    v2Worlds.set(atlasDir, v2);
     for (const r of raws) {
       const norm = normalizeRefPath(r);
       if (!norm) continue;

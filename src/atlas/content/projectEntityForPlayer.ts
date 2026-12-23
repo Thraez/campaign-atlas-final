@@ -71,6 +71,11 @@ export interface ProjectionContext {
   resolveByBasename: (basename: string) => string | undefined;
   /** Entity id → visibility, for filterRelationshipsForPlayer. */
   entityVisibility: Map<string, EntityVisibility>;
+  /**
+   * Rendered HTML -> the same, sanitized. A build of several campaigns shares
+   * one: most bodies are the same in each, and sanitizing is its slowest step.
+   */
+  sanitized?: Map<string, string>;
 }
 
 /** A name with case, dashes, underscores and runs of spaces folded away. */
@@ -308,7 +313,8 @@ export function projectEntityWithReport(
   // 4. Render bodyHtml; broken links render as plain display text.
   const html = markdownToHtml(tokenized);
   const linked = renderLinkTokens(html, links, { hideBroken: true });
-  const bodyHtml = sanitizeAtlasHtml(linked);
+  const bodyHtml = ctx.sanitized?.get(linked) ?? sanitizeAtlasHtml(linked);
+  ctx.sanitized?.set(linked, bodyHtml);
 
   // 5. Shipping-string scrubs + meta-tag scrub + alias dedup
   const strip = (s: string | undefined) => stripDmFromShippingString(s);

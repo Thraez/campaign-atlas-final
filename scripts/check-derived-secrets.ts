@@ -245,7 +245,22 @@ export function findSecretsInText(text: string, secrets: SecretEntry[]): SecretE
 /** Text and names are compared in one Unicode form (NFC), so a decomposed `é` matches. */
 const nfc = (s: string) => s.normalize("NFC");
 
-type SecretPattern = { s: SecretEntry; re: RegExp };
+/** `words`: the name's runs of letters and digits, folded (`wordsOf`); none for a path. */
+type SecretPattern = { s: SecretEntry; name: string; words: string[] };
+
+/**
+ * The runs of letters and digits in `text`, folded so that two runs a
+ * case-blind pattern reads as equal are equal. `wholeWordPattern` matches a
+ * name only where each of its runs is a whole run of the text, so a name with
+ * a run the text lacks can't be in it. That spares a search of the whole text
+ * for nearly every name; a name that passes still gets its pattern.
+ */
+function wordsOf(text: string): Set<string> {
+  const out = new Set<string>();
+  // Lower case first, then upper: `ẞ`, `ß`, `ſ`, `ς` and the Kelvin sign fold with their kin.
+  for (const [run] of text.matchAll(/[\p{L}\p{N}]+/giu)) out.add(run.toLowerCase().toUpperCase());
+  return out;
+}
 
 /**
  * One pattern per entry, and for a name holding `"` or `\` a second one for
@@ -254,11 +269,13 @@ type SecretPattern = { s: SecretEntry; re: RegExp };
 function secretPatterns(secrets: SecretEntry[]): SecretPattern[] {
   return secrets.flatMap((s) => {
     const name = nfc(s.name);
-    if (s.field === "path") return [{ s, re: pathPattern(name) }];
-    const out = [{ s, re: wholeWordPattern(name) }];
+    if (s.field === "path") return [{ s, name, words: [] }];
     const escaped = JSON.stringify(name).slice(1, -1);
-    if (escaped !== name) out.push({ s, re: wholeWordPattern(escaped) });
-    return out;
+    return (escaped === name ? [name] : [name, escaped]).map((n) => ({
+      s,
+      name: n,
+      words: [...wordsOf(n)],
+    }));
   });
 }
 
@@ -269,11 +286,12 @@ function findWith(raw: string, patterns: SecretPattern[]): SecretEntry[] {
     .replace(/\\/g, "/")
     .replace(/\/{2,}/g, "/")
     .toLowerCase();
-  return [
-    ...new Set(
-      patterns.filter(({ s, re }) => re.test(s.field === "path" ? asPath : text)).map((p) => p.s),
-    ),
-  ];
+  const words = wordsOf(text);
+  const found = ({ s, name, words: own }: SecretPattern) =>
+    s.field === "path"
+      ? asPath.includes(name) && pathPattern(name).test(asPath)
+      : own.every((w) => words.has(w)) && wholeWordPattern(name).test(text);
+  return [...new Set(patterns.filter(found).map((p) => p.s))];
 }
 
 const CAMPAIGN_FIELD = /^campaign(s|_?ids?)?$/i;
