@@ -1,5 +1,5 @@
 /** The inspector (ADR-0006, E9): what is picked, or the map on screen. */
-import { Trash2 } from "lucide-react";
+import { Globe, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EntityVisibility } from "@/atlas/content/schema";
 import type { MapState, MapV2, RegionV2 } from "@/atlas/content/schemaV2";
@@ -10,6 +10,7 @@ import * as cmd from "../model/commands";
 import { routePoints } from "../model/routePoints";
 import { hasScale, UNITS } from "../model/scale";
 import type { Verdicts } from "../model/verdicts";
+import { resizeOcean } from "../model/world";
 import { RouteLength } from "./DrawRoutePanel";
 import { AREA_COLOR } from "../canvas/Area";
 import { InsideList } from "./AreaPanels";
@@ -30,6 +31,8 @@ export interface InspectorActions {
   run: (label: string, c: cmd.Command) => boolean;
   open: (mapId: string | null) => void;
   align: (mapId: string) => void;
+  /** Open a world's own settings. */
+  world: (id: string) => void;
   select: (s: Selection | null) => void;
   /** Delete what is picked, asking first where it takes other things with it. */
   remove: (s: Selection) => void;
@@ -82,6 +85,9 @@ function MapList({ maps, actions }: { maps: MapV2[]; actions: InspectorActions }
 
 function OceanInspector({ set, actions }: Props) {
   const top = set.atlas.onOcean.flatMap((p) => cmd.findMap(set, p.map)?.map ?? []);
+  const { width, height } = set.atlas.ocean;
+  const resize = (w: number | undefined, h: number | undefined) =>
+    w !== undefined && h !== undefined && actions.run("Resize the ocean", resizeOcean(w, h));
   return (
     <Panel title="The ocean">
       <Hint>Every world lies here. Click a map, or zoom in on it, to go there.</Hint>
@@ -91,6 +97,31 @@ function OceanInspector({ set, actions }: Props) {
         ) : (
           <Hint>None yet. Use Add map to put the first one here.</Hint>
         )}
+      </Group>
+      {set.atlas.worlds.length > 0 && (
+        <Group title="World settings">
+          <ul className="space-y-1">
+            {set.atlas.worlds.map((id) => (
+              <li key={id}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start px-2"
+                  onClick={() => actions.world(id)}
+                >
+                  <Globe /> <span className="truncate">{set.worlds.get(id)?.world.name ?? id}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Group>
+      )}
+      <Group title="Size of the ocean">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="Width" value={width} onCommit={(w) => resize(w, height)} />
+          <NumberField label="Height" value={height} onCommit={(h) => resize(width, h)} />
+        </div>
+        <Hint>In pixels. The maps stay where they are; room is added right and below.</Hint>
       </Group>
     </Panel>
   );
@@ -224,6 +255,9 @@ function MapInspector({
           . The image is {map.width} by {map.height} pixels.
         </Hint>
       </Group>
+      <Button variant="ghost" size="sm" className="w-full" onClick={() => actions.world(world)}>
+        <Globe /> Settings of the world {set.worlds.get(world)?.world.name}
+      </Button>
       <RemoveButton label="Delete map" onClick={() => actions.remove(at)} />
     </Panel>
   );

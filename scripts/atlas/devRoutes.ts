@@ -34,6 +34,10 @@ export const DEV_EDITOR_V2_PATHS = {
   image: "/__atlas/v2/image",
   imageTrash: "/__atlas/v2/image-trash",
   write: "/__atlas/v2/write",
+  /** GET the names of a world's images and sounds. */
+  files: "/__atlas/v2/files",
+  /** GET one sound file. */
+  audio: "/__atlas/v2/audio",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
   page: "/atlas/edit-next",
 } as const;

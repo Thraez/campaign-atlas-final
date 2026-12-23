@@ -264,3 +264,33 @@ describe("map images", () => {
     expect((await r.json()).src).toBe("images/hookhaven-2.png");
   });
 });
+
+describe("a world's files", () => {
+  it("lists its images and sounds, and names the sounds it can't use", async () => {
+    fs.writeFileSync(disk("quessaly/_atlas/audio/Deep Drums.ogg"), "x");
+    const body = await (await get(`${P.files}?world=quessaly`)).json();
+    expect(body.images).toContain("images/quessaly-world.png");
+    expect(body.audio).toEqual(["audio/frog-chorus.ogg", "audio/reed-whisper.ogg"]);
+    expect(body.unusableAudio).toEqual(["Deep Drums.ogg"]);
+    expect((await get(`${P.files}?world=_dm`)).status).toBe(403);
+    expect((await get(`${P.files}?world=../..`)).status).toBe(403);
+  });
+
+  it("serves a sound, and nothing else", async () => {
+    const at = (p: string) => get(`${P.audio}?path=${encodeURIComponent(p)}`);
+    const r = await at("quessaly/_atlas/audio/frog-chorus.ogg");
+    expect(r.headers.get("content-type")).toBe("audio/ogg");
+    expect(Buffer.from(await r.arrayBuffer())).toEqual(
+      fs.readFileSync(disk("quessaly/_atlas/audio/frog-chorus.ogg")),
+    );
+    expect((await at("quessaly/_atlas/audio/none.ogg")).status).toBe(404);
+    for (const p of [
+      "quessaly/_atlas/world.yaml",
+      "quessaly/_atlas/audio/../world.yaml",
+      "quessaly/_dm/audio/x.ogg",
+      "../secrets/_atlas/audio/x.ogg",
+    ]) {
+      expect((await at(p)).status, p).toBe(403);
+    }
+  });
+});

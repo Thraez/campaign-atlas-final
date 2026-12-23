@@ -21,7 +21,8 @@ export function TaskBar({
   onOcean,
   onPick,
 }: {
-  active: Task | null;
+  /** The open tool, a task here or not. */
+  active: string | null;
   onOcean: boolean;
   onPick: (t: Task) => void;
 }) {

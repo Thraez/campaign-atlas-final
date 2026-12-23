@@ -47,6 +47,7 @@ import { Inspector } from "./panels/Inspector";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
+import { WorldPanel } from "./panels/WorldPanel";
 import { TaskBar, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
 import { EditorStore, type EditorState } from "./store";
@@ -59,6 +60,7 @@ type Tool =
   | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | { kind: "campaigns" }
+  | { kind: "world"; world: string }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
 /** Tools that stay open while the DM goes to another map. */
@@ -464,6 +466,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const asked = asking && cmd.findMap(set, asking.mapId)?.map;
   const askedCount = asked ? cmd.subtree(set, asked.id).size - 1 : 0;
 
+  const openWorld = (world: string) => {
+    setPicked(null);
+    setTool({ kind: "world", world });
+  };
+
   const panel = () => {
     if (align && aligned && rect) {
       return (
@@ -513,6 +520,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             if (run("Move map", cmd.moveToOcean(id))) startAlign(id);
           }}
           onPlaceNote={(note) => setTool({ kind: "placePin", note })}
+          onWorld={openWorld}
           onClose={() => setTool(null)}
         />
       );
@@ -599,13 +607,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
       );
     }
+    const world = tool?.kind === "world" && set.worlds.get(tool.world);
+    if (world) return <WorldPanel world={world} run={run} onClose={() => setTool(null)} />;
     return (
       <Inspector
         set={set}
         notes={notes}
         verdictsFor={verdictsFor}
         selection={picked ?? (viewId ? { kind: "map", mapId: viewId } : null)}
-        actions={{ run, open, align: startAlign, select: setPicked, remove }}
+        actions={{ run, open, align: startAlign, world: openWorld, select: setPicked, remove }}
       />
     );
   };
@@ -650,11 +660,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         }
       />
       <div className="flex min-h-0 flex-1">
-        <TaskBar
-          active={tool && tool.kind !== "align" ? tool.kind : null}
-          onOcean={!here}
-          onPick={pickTask}
-        />
+        <TaskBar active={tool?.kind ?? null} onOcean={!here} onPick={pickTask} />
         <main ref={stage} className="relative isolate min-w-0 flex-1">
           <AtlasCanvas
             tree={tree}

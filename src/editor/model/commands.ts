@@ -7,7 +7,7 @@
  *
  * New maps, pins, routes and areas start hidden from players (`dm`).
  */
-import type { MapScale, Point } from "@/atlas/content/schema";
+import type { GridOverlay, MapScale, Point } from "@/atlas/content/schema";
 import type {
   CampaignFileV2,
   CampaignMapV2,
@@ -33,7 +33,7 @@ export class CommandError extends Error {}
 
 export type Command = (set: SourceSet) => SourceSet;
 
-const round = (n: number, places: number) => {
+export const round = (n: number, places: number) => {
   const f = 10 ** places;
   return Math.round(n * f) / f + 0;
 };
@@ -70,7 +70,7 @@ export function findMap(set: SourceSet, id: string): FoundMap | undefined {
   return allMaps(set).find((m) => m.map.id === id);
 }
 
-function needMap(set: SourceSet, id: string): FoundMap {
+export function needMap(set: SourceSet, id: string): FoundMap {
   const m = findMap(set, id);
   if (!m) throw new CommandError("That map is gone.");
   return m;
@@ -94,13 +94,17 @@ export function subtree(set: SourceSet, id: string): Set<string> {
 
 // ── Building blocks ────────────────────────────────────────────────────────
 
-function withWorld(set: SourceSet, id: string, change: (w: WorldFileV2) => WorldFileV2): SourceSet {
+export function withWorld(
+  set: SourceSet,
+  id: string,
+  change: (w: WorldFileV2) => WorldFileV2,
+): SourceSet {
   const world = set.worlds.get(id);
   if (!world) throw new CommandError("That world is gone.");
   return { ...set, worlds: new Map(set.worlds).set(id, change(world)) };
 }
 
-function withMap(set: SourceSet, id: string, change: (m: MapV2) => MapV2): SourceSet {
+export function withMap(set: SourceSet, id: string, change: (m: MapV2) => MapV2): SourceSet {
   const { world } = needMap(set, id);
   return withWorld(set, world, (w) => ({
     ...w,
@@ -268,7 +272,22 @@ export const setFrame =
       return { ...m, frame: next, ...(follows && { enterZoom: defaultEnterZoom(next) }) };
     });
 
-export type MapPatch = Partial<Pick<MapV2, "name" | "scale" | "zoom" | "enterZoom">>;
+export type MapPatch = Partial<
+  Pick<
+    MapV2,
+    "name" | "scale" | "zoom" | "enterZoom" | "grid" | "oceanColor" | "wrapX" | "soundscape"
+  >
+>;
+
+/** Every cell is a line on the page: too many would freeze it, for players too. */
+const MOST_CELLS = 150;
+
+function checkGrid(map: MapV2, grid: GridOverlay): void {
+  const least = Math.max(map.width, map.height) / MOST_CELLS;
+  if (!(grid.size >= least)) {
+    throw new CommandError(`A cell has to be at least ${Math.ceil(least)} pixels on this map.`);
+  }
+}
 
 export const updateMap =
   (mapId: string, patch: MapPatch): Command =>
@@ -282,6 +301,7 @@ export const updateMap =
     if (patch.zoom && patch.zoom.min > patch.zoom.max) {
       throw new CommandError("The furthest zoom can't be closer than the closest zoom.");
     }
+    if (patch.grid) checkGrid(needMap(set, mapId).map, patch.grid);
     return withMap(set, mapId, (m) => ({ ...m, ...patch }));
   };
 
@@ -360,7 +380,7 @@ export const deleteMap =
 
 // ── Pins ───────────────────────────────────────────────────────────────────
 
-function withPin(
+export function withPin(
   set: SourceSet,
   mapId: string,
   index: number,
@@ -514,7 +534,7 @@ export const deleteRoute =
 
 // ── Areas ──────────────────────────────────────────────────────────────────
 
-function withRegion(
+export function withRegion(
   set: SourceSet,
   mapId: string,
   regionId: string,
@@ -538,7 +558,7 @@ export const newRegionId = (set: SourceSet, name: string) => {
 };
 
 /** The points of an area as saved. An area with no size would hide things by accident. */
-function areaPoints(points: readonly Point[]): Point[] {
+export function areaPoints(points: readonly Point[]): Point[] {
   const out = points.map(roundPoint);
   const problem = areaProblem(out);
   if (problem) throw new CommandError(problem);
@@ -568,7 +588,9 @@ export const addRegion =
     return withMap(set, mapId, (m) => ({ ...m, regions: [...(m.regions ?? []), region] }));
   };
 
-export type RegionPatch = Partial<Pick<RegionV2, "name" | "color" | "points" | "entityId">>;
+export type RegionPatch = Partial<
+  Pick<RegionV2, "name" | "color" | "points" | "entityId" | "fillOpacity" | "strokeOpacity">
+>;
 
 /** `entityId: undefined` in the patch takes the note away. */
 export const updateRegion =
@@ -615,7 +637,7 @@ export type VisibilityTarget =
   | { kind: "region"; mapId: string; regionId: string };
 
 /** The value written out per campaign, with one campaign changed. */
-function perCampaign(
+export function perCampaign(
   set: SourceSet,
   old: VisibilityValue | undefined,
   campaign: string,
