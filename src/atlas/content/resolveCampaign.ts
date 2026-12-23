@@ -61,6 +61,7 @@
  * `warnings` and `staleEntries` name DM content: callers keep them out of
  * every player artifact.
  */
+import { vaultNameOf } from "./vaultFileName";
 import { isLit } from "../fog/effectiveLit";
 import {
   pathReachesPolygon,
@@ -1051,6 +1052,15 @@ export function resolveCampaign(
     if (seenCollision.has(dedupe)) continue;
     seenCollision.add(dedupe);
     collisions.push({ name: c.value, hidden: c.hidden, shipped });
+  }
+  // A hidden note's Obsidian file name (R-79). Unlike a title it may be one a
+  // shipped item has: Obsidian allows "Corven.md" in a DM folder and a player one.
+  for (const list of notesById.values()) {
+    if (list.every((n) => n.ships)) continue;
+    for (const n of list) {
+      const name = vaultNameOf(n.note.atlas);
+      if (name !== undefined && !shippedIndex.has(normalizeName(name))) names.add(name);
+    }
   }
 
   return {

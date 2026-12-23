@@ -24,6 +24,12 @@
  * positives manageable — a DM who names a secret "Door" or "The North"
  * is on their own.
  *
+ * Also searched for (R-79): the Obsidian file name Sync recorded in a secret
+ * note (`atlas.vaultName`), and the names of the vault's DM-only notes, which
+ * are in no content folder: `.local-atlas/vault-names.json` beside the config,
+ * written by Sync. Without that file (another computer, CI) the latter are not
+ * searched for.
+ *
  * A v2 campaign store (R-17) also has a must-not-ship file beside it, the
  * resolver's list of what that campaign hides: `--must-not-ship <file>` adds
  * its ids and names (same whole-word rule) and its image paths. A path is a
@@ -43,6 +49,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { listTextFiles } from "./atlas/playerArtifact";
 import { readContentFiles } from "./atlas/readContentFiles";
+import { unknownVaultNames, VAULT_NAMES_FILE } from "./atlas/vaultNames";
+import { looseNameKey } from "../src/atlas/content/looseNameKey";
+import { vaultNameOf } from "../src/atlas/content/vaultFileName";
 import { scanContentFolder } from "../src/atlas/content/scanContentFolder";
 import { normalizePath } from "../src/atlas/content/resolveCampaign";
 import { readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
@@ -108,6 +117,11 @@ export interface SecretEntry {
   source: string;
   /** Field that produced this entry (title/alias/id; path from a must-not-ship file). */
   field: "title" | "alias" | "id" | "path";
+  /**
+   * Search only what the atlas says, not the site's own code or JSON keys: a
+   * vault's DM notes have names like "Timeline", which are words of the app.
+   */
+  textOnly?: true;
 }
 
 export interface DerivedScanHit {
@@ -161,6 +175,13 @@ export function deriveSecretsFromVault(configPath: string): SecretEntry[] {
       (n) => n.relPath.toLowerCase() !== rootReadme || Object.keys(n.data).length > 0,
     ),
   ];
+  // Obsidian allows one file name in two folders: a player note's is no secret.
+  const openNames = new Set(
+    scan.notes
+      .filter((n) => !n.isSecret)
+      .flatMap((n) => [n.id, n.title, ...n.aliases, vaultNameOf(n.atlas) ?? ""])
+      .map(looseNameKey),
+  );
   const secrets: SecretEntry[] = [];
   for (const note of secretNotes) {
     const rel = note.relPath;
@@ -181,6 +202,16 @@ export function deriveSecretsFromVault(configPath: string): SecretEntry[] {
       if (isReportableName(alias)) {
         secrets.push({ name: alias, source: rel, field: "alias" });
       }
+    }
+    const vaultName = vaultNameOf(note.atlas);
+    if (vaultName && isReportableName(vaultName) && !openNames.has(looseNameKey(vaultName))) {
+      secrets.push({ name: vaultName, source: rel, field: "alias" });
+    }
+  }
+  const all = [...scan.notes, ...scan.excluded];
+  for (const name of unknownVaultNames(path.dirname(configPath), contentDir, all)) {
+    if (isReportableName(name)) {
+      secrets.push({ name, source: VAULT_NAMES_FILE, field: "title", textOnly: true });
     }
   }
   // De-duplicate ignoring case (the scan does); keep the first source for the report.
@@ -360,7 +391,8 @@ export function foreignCampaignRefs(
 
 export function scanArtifactForSecrets(dir: string, secrets: SecretEntry[]): DerivedScanResult {
   const hits: DerivedScanHit[] = [];
-  const patterns = secretPatterns(secrets);
+  const patterns = secretPatterns(secrets.filter((s) => !s.textOnly));
+  const textPatterns = secretPatterns(secrets.filter((s) => s.textOnly));
   const files = listTextFiles(dir, "check-derived-secrets").files;
   for (const full of files) {
     let text: string;
@@ -376,8 +408,27 @@ export function scanArtifactForSecrets(dir: string, secrets: SecretEntry[]): Der
       continue;
     }
     for (const match of findWith(text, patterns)) hits.push({ file: full, match });
+    if (textPatterns.length === 0 || CODE_FILE.test(full)) continue;
+    const said = full.endsWith(".json") ? jsonStrings(text) : text;
+    for (const match of findWith(said, textPatterns)) hits.push({ file: full, match });
   }
   return { derivedCount: secrets.length, filesScanned: files.length, hits };
+}
+
+const CODE_FILE = /\.(?:[mc]?js|css|map)$/i;
+
+/** Every string value in a JSON file, one per line, without the keys; the raw text when it doesn't parse. */
+function jsonStrings(text: string): string {
+  const out: string[] = [];
+  try {
+    JSON.parse(text, (_key, v: unknown) => {
+      if (typeof v === "string") out.push(v);
+      return v;
+    });
+  } catch {
+    return text;
+  }
+  return out.join("\n");
 }
 
 function wholeWordPattern(name: string): RegExp {

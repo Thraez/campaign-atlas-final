@@ -35,6 +35,9 @@ import {
   projectEntityWithReport,
   type ProjectionReport,
 } from "../src/atlas/content/projectEntityForPlayer";
+import type { Note } from "../src/atlas/content/readNote";
+import { vaultNameOf, vaultNameTargets } from "../src/atlas/content/vaultFileName";
+import { unknownVaultNames } from "./atlas/vaultNames";
 import { projectAssetCredits } from "./atlas/loadWorldConfig";
 import { sanitizeAtlasHtml } from "../src/atlas/sanitizeHtml";
 import { searchBodyText } from "../src/atlas/search/search";
@@ -152,6 +155,8 @@ type AllParsed = {
   id: string;
   visibility: EntityVisibility;
   isSecret: boolean;
+  /** Its Obsidian file name, when Sync recorded one. */
+  vaultName?: string;
 };
 
 /** Result of `buildEntity`: one source entity plus its per-file counters. */
@@ -259,17 +264,24 @@ function hiddenItemLinkTargets(
  */
 function hiddenFileLinkTargets(
   notes: readonly AllParsed[],
-  excluded: readonly { relPath: string; id: string; title: string; aliases: string[] }[],
+  excluded: readonly Note[],
 ): ExcludedNoteName[] {
   const taken = new Set(
     [
-      ...notes.flatMap((n) => [n.id, n.title, ...(n.parsed.atlas.aliases ?? [])]),
+      ...notes.flatMap((n) => [
+        n.id,
+        n.title,
+        ...(n.parsed.atlas.aliases ?? []),
+        n.vaultName ?? "",
+      ]),
       ...excluded.flatMap((n) => [n.id, n.title, ...n.aliases]),
     ].map(looseNameKey),
   );
   const files = [
     ...notes.filter((n) => n.isSecret).map((n) => n.rel),
     ...excluded.map((n) => n.relPath),
+    // A synced note that was archived is still named by its Obsidian file name.
+    ...excluded.flatMap((n) => vaultNameOf(n.atlas) ?? []),
   ];
   return files
     .map((f) => path.basename(f.replace(/\\/g, "/"), ".md"))
@@ -881,7 +893,8 @@ export async function buildAtlas(
     }
     slugSeen.set(id, rel);
 
-    allParsed.push({ rel, parsed, title, id, visibility, isSecret });
+    const vaultName = vaultNameOf(note.atlas);
+    allParsed.push({ rel, parsed, title, id, visibility, isSecret, vaultName });
   }
 
   // Stage: resolve campaign. Player builds ship what the per-campaign
@@ -943,11 +956,22 @@ export async function buildAtlas(
   // world, map, region, route or sound area: R-17), by id and name, as secret
   // link targets: a `[[Hookhaven]]` in a shipped note is redacted like a link
   // to a hidden note, and counts as a cross-ref leak (strict fails, exit 8).
+  // Obsidian links by file name, so a synced note answers to that too, and a
+  // name only the vault's DM notes have is a secret target (R-79).
+  const vaultNames = vaultNameTargets(
+    allParsed.map((p) => ({ ...p, aliases: p.parsed.atlas.aliases })),
+  );
+  const dmVaultNames = res
+    ? unknownVaultNames(path.dirname(configPath), contentDir, [...scan.notes, ...scan.excluded])
+    : [];
   const projectionCtx = createProjectionContext(
     allParsed.map((p) => ({
       id: p.id,
       title: p.title,
-      aliases: p.parsed.atlas.aliases,
+      aliases: [
+        ...(p.parsed.atlas.aliases ?? []),
+        ...(vaultNames.has(p.id) ? [vaultNames.get(p.id)!] : []),
+      ],
       visibility: p.visibility,
       isSecret: p.isSecret,
     })),
@@ -958,6 +982,7 @@ export async function buildAtlas(
         ? hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes)
         : []),
       ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded) : []),
+      ...dmVaultNames.map((name) => ({ id: `${HIDDEN_ITEM_ID}vault:${name}`, title: name })),
     ],
   );
   projectionCtx.sanitized = sanitized;
@@ -966,13 +991,14 @@ export async function buildAtlas(
   // their own tag, or dm), and every literal name of a secret note so player
   // warnings can be scrubbed of it.
   const allEntityVisibility = new Map<string, EntityVisibility>();
-  const secretNames = new Set<string>();
+  const secretNames = new Set<string>(dmVaultNames);
   for (const p of allParsed) {
     allEntityVisibility.set(p.id, p.visibility);
     if (p.isSecret) {
       secretNames.add(p.title);
       secretNames.add(p.id);
       for (const a of p.parsed.atlas.aliases ?? []) secretNames.add(a);
+      if (vaultNames.has(p.id)) secretNames.add(vaultNames.get(p.id)!);
     }
   }
   // Everything the campaign's resolution says must not ship (a hidden world's

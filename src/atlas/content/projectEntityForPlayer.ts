@@ -7,6 +7,7 @@
  * Imports stay relative: the build runs this file under `tsx` from any
  * working directory, where the `@/` alias may not resolve.
  */
+import { looseNameKey } from "./looseNameKey";
 import { markdownToHtml } from "./markdownCore";
 import type { Entity, EntityVisibility, ExcludedNoteName } from "./schema";
 import {
@@ -78,14 +79,7 @@ export interface ProjectionContext {
   sanitized?: Map<string, string>;
 }
 
-/** A name with case, dashes, underscores and runs of spaces folded away. */
-export function looseNameKey(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[-_\s]+/g, " ")
-    .trim();
-}
+export { looseNameKey };
 
 /**
  * Title + alias → id index used to resolve wikilinks. Exact (case-insensitive)
