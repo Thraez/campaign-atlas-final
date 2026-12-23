@@ -742,6 +742,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           tool={tool}
           points={tool.points.length}
           underFog={underFog(here)}
+          pinName={(i) => pinName(here, i)}
+          onPaint={paint}
           onCampaign={chooseCampaign}
           onState={(s) => run("Change whether it is found", cmd.setMapState(campaign, here.id, s))}
           onTool={(patch) => setTool({ ...tool, points: [], ...patch })}
@@ -839,12 +841,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     );
   };
 
+  const pinName = (map: MapV2, index: number): string => {
+    const p = map.pins![index];
+    return p.label ?? notes.get(p.note)?.title ?? p.note;
+  };
+
   /** What the chosen campaign would see on a map if it weren't under fog. */
   const underFog = (map: MapV2): string[] => [
-    ...(map.pins ?? []).flatMap((p, i) =>
-      verdicts?.why("pin", map.id, i) === "fogged"
-        ? [p.label ?? notes.get(p.note)?.title ?? p.note]
-        : [],
+    ...(map.pins ?? []).flatMap((_, i) =>
+      verdicts?.why("pin", map.id, i) === "fogged" ? [pinName(map, i)] : [],
     ),
     ...cmd
       .allMaps(set)

@@ -1,8 +1,10 @@
 /** Fog (E7): what one campaign has found of the map in view. */
 import { Button } from "@/components/ui/button";
+import type { Point } from "@/atlas/content/schema";
 import type { CampaignFileV2, MapState, MapV2 } from "@/atlas/content/schemaV2";
 import { litShare } from "../model/fog";
 import { hasScale } from "../model/scale";
+import { FogAtOnce } from "./FogAtOnce";
 import { Group, Hint, NumberField, Panel, SelectField } from "./fields";
 import { MAP_STATE_OPTIONS } from "./WhoSees";
 
@@ -49,6 +51,8 @@ export function FogPanel({
   tool,
   points,
   underFog,
+  pinName,
+  onPaint,
   onCampaign,
   onState,
   onTool,
@@ -66,6 +70,9 @@ export function FogPanel({
   points: number;
   /** Names of what this campaign would see here if it weren't under fog. */
   underFog: string[];
+  pinName: (index: number) => string;
+  /** Reveal or cover a finished shape. */
+  onPaint: (shape: Point[][]) => void;
   onCampaign: (id: string) => void;
   onState: (s: MapState) => void;
   onTool: (patch: Partial<FogTool>) => void;
@@ -174,6 +181,13 @@ export function FogPanel({
               </Button>
             </>
           )}
+          <FogAtOnce
+            map={map}
+            pinName={pinName}
+            how={tool.how}
+            radius={tool.radius}
+            onPaint={onPaint}
+          />
           {underFog.length > 0 && (
             <Group title="Still under fog">
               <ul className="list-disc space-y-1 pl-4">
