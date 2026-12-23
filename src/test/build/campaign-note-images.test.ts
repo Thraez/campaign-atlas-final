@@ -9,6 +9,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { runBuild } from "../../../scripts/build-atlas";
 import { linkDir } from "@/test/helpers/links";
+import { pngWithText } from "@/test/helpers/pngWithText";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const temps: string[] = [];
@@ -81,6 +82,25 @@ describe("note pictures per campaign (R-61)", () => {
     expect(images(root, "sandbox")).toEqual([]);
     const atlas = fs.readFileSync(path.join(store(root, "sandbox"), "atlas.json"), "utf8");
     expect(atlas).not.toMatch(/Drawn for the test world|lantern-arch/);
+  });
+
+  it("text hidden in a picture or map file stays home; the pixels are the same", async () => {
+    const root = world();
+    for (const rel of [PICTURE, "_atlas/images/quessaly-world.png"]) {
+      const png = fs.readFileSync(at(root, rel));
+      fs.writeFileSync(at(root, rel), pngWithText(png, "the duke did it"));
+    }
+    const r = await build(root, "main");
+    expect(r, r.error).toMatchObject({ ok: true });
+    const assets = path.join(store(root, "main"), "assets");
+    const shipped = fs
+      .readdirSync(assets, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile() && f.name.endsWith(".png"))
+      .map((f) => fs.readFileSync(path.join(f.parentPath, f.name)));
+    expect(shipped.length).toBeGreaterThan(3);
+    expect(shipped.filter((b) => b.includes("the duke did it"))).toEqual([]);
+    const original = fs.readFileSync(path.join(ROOT, "content-next/quessaly", PICTURE));
+    expect(shipped.some((b) => b.equals(original))).toBe(true);
   });
 
   it("only a picture in the DM's own block stays home, and doesn't fail the build", async () => {
