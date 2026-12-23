@@ -15,7 +15,7 @@
  *   sound `reed-whisper` (sandbox), note `marra-quillon` (main).
  * - Every registry scan passes on both campaigns' outputs.
  * - A note body linking a hidden map or note: the link is redacted, the
- *   name and id are absent, and a strict build fails (exit 8).
+ *   name and id are absent, and a strict build warns.
  * - `--campaign` builds one; one campaign failing writes nothing at all.
  * - Review round 1: a hidden name, id or path (or another campaign's) in any
  *   shipped text fails every v2 player build (exit 12, nothing written);
@@ -418,13 +418,23 @@ describe("R-17: a note body linking an item hidden in the campaign", () => {
     expect(wordsIn(store, ["Brindlecross", "Hookhaven"])).toEqual(["Brindlecross", "Hookhaven"]);
   });
 
-  it("strict: the build fails (cross-ref leak, exit 8) and writes nothing for any campaign", async () => {
+  it("strict: builds every campaign with the links taken out, and says so to the DM only", async () => {
     const root = linkingWorld();
-    silence();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const r = await runBuild({ player: true, strict: true }, root);
+    const said = log.mock.calls.flat().join("\n");
     vi.restoreAllMocks();
-    expect(r).toMatchObject({ ok: false, exitCode: 8 });
-    expect(fs.existsSync(path.join(root, ".atlas-campaigns"))).toBe(false);
+    expect(r, r.error).toMatchObject({ ok: true });
+    expect(said).toMatch(/wikilink ".+" resolves to .+ redacted from player output/);
+    const main = storeOf(root, "main");
+    const sandbox = storeOf(root, "sandbox");
+    expect(wordsIn(main, ["Marra Quillon", "marra-quillon"])).toEqual([]);
+    expect(wordsIn(sandbox, ["Brindlecross", "brindlecross", "Hookhaven", "hookhaven"])).toEqual(
+      [],
+    );
+    // Nor does either say that something was taken out.
+    for (const s of [main, sandbox])
+      expect(wordsIn(s, ["crossRef", "redacted", "spoiler"])).toEqual([]);
   });
 });
 
@@ -444,13 +454,15 @@ describe("a link by file name to a hidden note with another title", () => {
   it.each([
     ["a hidden note", "quessaly/npcs/old-manor.md", "dm"],
     ["a note in _dm", "quessaly/_dm/old-manor.md", "player"],
-  ])("%s: strict fails (exit 8), else the link is redacted", async (_, rel, visibility) => {
+  ])("%s: the link is redacted, strict or not", async (_, rel, visibility) => {
     const root = vault(rel, visibility);
     silence();
     const strict = await runBuild({ player: true, strict: true, campaign: "main" }, root);
+    const words = wordsIn(storeOf(root, "main"), ["old-manor"]);
     const loose = await runBuild({ player: true, strict: false, campaign: "main" }, root);
     vi.restoreAllMocks();
-    expect(strict).toMatchObject({ ok: false, exitCode: 8 });
+    expect(strict, strict.error).toMatchObject({ ok: true });
+    expect(words).toEqual([]);
     expect(loose, loose.error).toMatchObject({ ok: true });
     expect(wordsIn(storeOf(root, "main"), ["old-manor"])).toEqual([]);
   });

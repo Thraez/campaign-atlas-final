@@ -32,7 +32,7 @@ export function publishWarnings(c: Content): Finding[] {
     if (note.type?.toLowerCase() === "monument" && !hasPicture(note.atlas)) {
       out.push({ message: `${note.title} is a monument without a picture.`, ...at });
     }
-    // A link to a note that is there but hidden fails the build, so it isn't one of these.
+    // A link to a note that is there but hidden comes from the build itself (`hiddenLinkWarnings`).
     const text = stripDmBlocks(note.body).text;
     const missing = findWikilinks(text, links)
       // `![[…]]` is a picture; the build checks those.

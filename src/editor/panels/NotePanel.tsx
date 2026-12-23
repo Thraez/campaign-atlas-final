@@ -292,8 +292,7 @@ function LinkProblems({
         to ? (
           <Problem key={target}>
             Players of {campaigns.map((c) => campaignName(set, c)).join(" and ")} get this note but
-            not {to.title}. They see &quot;…&quot; in place of the link, and publishing stops until
-            you show them {to.title} or take the link out.{" "}
+            not {to.title}. They see &quot;…&quot; in place of the link.{" "}
             <button type="button" className="underline" onClick={() => actions.edit(to.path)}>
               Open {to.title}
             </button>
@@ -533,8 +532,8 @@ function DeleteNote({
               {areas.length > 0 && <p>These areas lose their note: {areas.join(", ")}.</p>}
               {from.length > 0 && (
                 <p>
-                  These notes link to it: {from.map((n) => n.title).join(", ")}. If players see such
-                  a link, publishing stops until you take it out.
+                  These notes link to it: {from.map((n) => n.title).join(", ")}. Players see
+                  &quot;…&quot; in place of such a link.
                 </p>
               )}
               <p>
