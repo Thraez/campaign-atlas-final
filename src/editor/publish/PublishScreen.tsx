@@ -2,12 +2,14 @@
  * Publish (ADR-0006, E12): what changes for each campaign's players, every
  * step and safety check of the publish, and only then the button that sends it.
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Hint, Problem } from "../panels/fields";
 import { jobApi, type JobApi } from "./api";
 import { Findings, FullScreen, Steps, type ShowInEditor } from "./JobParts";
-import type { CampaignChanges, PlayerChange } from "./types";
+import { HOW } from "./report";
+import { KeepReport, LastReport, Passed, Tips } from "./ReportParts";
+import type { CampaignChanges, Job } from "./types";
 import { useJob } from "./useJob";
 
 export function PublishScreen({
@@ -35,9 +37,15 @@ export function PublishScreen({
     return start(() => saveNow.current());
   }, [start, forget]);
   const opened = useRef(false);
+  const [last, setLast] = useState<Job | null>(null);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
+    // Asked for before the new check ends and takes its place.
+    void api
+      .report()
+      .then(setLast)
+      .catch(() => {});
     // One still running, from before the page was loaded again, is picked up.
     void api
       .latest("check")
@@ -118,12 +126,15 @@ export function PublishScreen({
               <Findings findings={result.warnings} {...findings} />
             </section>
           )}
+          {result && <Tips tips={result.tips} {...findings} />}
         </main>
         <aside
           aria-label="Checks"
           className="flex w-96 shrink-0 flex-col gap-6 overflow-y-auto border-l bg-card p-4"
         >
           {check.job && <Steps job={check.job} />}
+          {result && <Passed passed={result.passed} />}
+          {check.job && (green || check.job.state === "failed") && <KeepReport job={check.job} />}
           <section aria-label="Send" className="space-y-3 border-t pt-4">
             {green && !sent && <p role="status">Every check passed.</p>}
             <Button
@@ -142,6 +153,7 @@ export function PublishScreen({
             {push.job && <Findings findings={push.job.findings} {...findings} />}
             {sent && <Sent {...sent} />}
           </section>
+          {last && <LastReport job={last} />}
         </aside>
       </div>
     </FullScreen>
@@ -171,8 +183,6 @@ function Sent({
     </div>
   );
 }
-
-const HOW: Record<PlayerChange["how"], string> = { new: "New", changed: "Changed", gone: "Gone" };
 
 function Changes({ of: c }: { of: CampaignChanges }) {
   const count = c.changes.length;

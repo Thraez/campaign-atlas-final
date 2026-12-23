@@ -3,6 +3,12 @@ import type { HoldReason, ImportLine, ImportResult } from "@/atlas/sync/importLi
 
 export type ImportKind = "sync" | "paste";
 
+/** Ticking it replaces text written here, and changes nothing else that needs a thought. */
+export const isOverwrite = (l: ImportLine) =>
+  l.canTick &&
+  (l.hold === "local-edits" || l.hold === "written-here") &&
+  (l.was === undefined || isShown(l.was) === isShown(l.visibility));
+
 const isShown = (v: string) => v === "player" || v === "rumor";
 export const whoSeesIt = (v: string): string =>
   v === "player" ? "Players" : v === "rumor" ? "Players, as a rumour" : "DM only";

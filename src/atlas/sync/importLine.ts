@@ -58,21 +58,27 @@ export interface ImportCheck {
   folders: string[];
 }
 
+/** What the DM chose for a note that comes in. Unset: as the rules have it. */
+export interface NoteChoice {
+  type?: string;
+  visibility?: string;
+  folder?: string;
+}
+
 /** A pasted or dropped note, with what the DM changed on the screen. */
-export interface NoteDraft {
+export interface NoteDraft extends NoteChoice {
   key: string;
   filename: string;
   text: string;
   title?: string;
-  type?: string;
-  visibility?: string;
-  folder?: string;
 }
 
 /** `vault` for Sync, `drafts` for Paste notes: one of them. */
 export interface ImportRequest {
   world: string;
   vault?: { root: string; folders: string[]; ignore: string[] };
+  /** With `vault`: what the DM chose for its new notes, by vault path. */
+  choices?: Record<string, NoteChoice>;
   drafts?: NoteDraft[];
 }
 

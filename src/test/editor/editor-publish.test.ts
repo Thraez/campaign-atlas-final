@@ -29,8 +29,10 @@ import {
   stopJob,
   type JobControl,
 } from "../../../scripts/atlas/editor-publish/jobs";
-import { publishedStores } from "../../../scripts/atlas/editor-publish/published";
+import { publishedStores, type Published } from "../../../scripts/atlas/editor-publish/published";
 import { commitAndPush, compareUrl } from "../../../scripts/atlas/editor-publish/push";
+import { readReport, saveReport } from "../../../scripts/atlas/editor-publish/report";
+import { publishTips } from "../../../scripts/atlas/editor-publish/tips";
 import { publishWarnings } from "../../../scripts/atlas/editor-publish/warnings";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { stampPathFor } from "../../../scripts/atlas/scansStamp";
@@ -128,8 +130,10 @@ function fakeRun(over: Partial<Record<"build" | "site" | "scans", RunChild>> = {
   };
   return { ran, run };
 }
-const check = (run: RunChild, published = async () => ({ ok: true as const, stores: null })) =>
-  finish("check", (c) => runCheck(c, root, { run, stage: () => {}, published }));
+const check = (
+  run: RunChild,
+  published = async (): Promise<Published> => ({ ok: true, stores: null }),
+) => finish("check", (c) => runCheck(c, root, { run, stage: () => {}, published }));
 
 describe("the publish check", () => {
   it("runs the whole chain in order, stamps the sites and is green", async () => {
@@ -293,6 +297,132 @@ describe("the publish check", () => {
     expect(git("status", "--porcelain")).toBe(`M content-next/${WORLD}`);
     await publishedStores(content, dir, signal, run);
     expect(ran).toEqual(["build"]);
+  });
+});
+
+describe("recently revealed", () => {
+  const RECORD = "_atlas/revealed.json";
+  const NOTE = "quessaly/places/plain-stone.md";
+  const record = () =>
+    fs.existsSync(disk(RECORD)) ? JSON.parse(fs.readFileSync(disk(RECORD), "utf8")) : null;
+  /** A published version whose players got every note players get now, but `less`. */
+  const publishedWithout = (...less: string[]) => {
+    const { known } = readContent(root);
+    const stores = path.join(root, ".local-atlas", "stores");
+    const store = path.join(stores, "main", "atlas");
+    fs.mkdirSync(store, { recursive: true });
+    const entities = known.flatMap((k) =>
+      k.target.kind === "note" && k.shipsTo.has("main") && !less.includes(k.target.note)
+        ? [{ id: k.target.note }]
+        : [],
+    );
+    fs.writeFileSync(path.join(store, "atlas.json"), JSON.stringify({ entities }));
+    return async () => ({ ok: true as const, stores });
+  };
+  const add = (visibility: string) =>
+    fs.writeFileSync(
+      disk(NOTE),
+      `---\ntitle: Plain Stone\natlas:\n  id: plain-stone\n  type: place\n  visibility: ${visibility}\n---\nGrey.\n`,
+    );
+
+  it("records what a campaign's players newly get, and the check stays green for it", async () => {
+    add("player");
+    // Sandbox was never published, so nothing is new to it.
+    const job = await check(fakeRun().run, publishedWithout("plain-stone"));
+    expect(job.findings).toEqual([]);
+    expect(record()).toEqual({ campaigns: { main: ["plain-stone"] } });
+    expect(notChecked(root, path.join(root, "content-next"))).toBeNull();
+  });
+
+  it("names no hidden note, and nothing on a first publish or without the old one", async () => {
+    add("dm");
+    await check(fakeRun().run, publishedWithout("plain-stone"));
+    expect(record()).toBeNull();
+    add("player");
+    await check(fakeRun().run);
+    expect(record()).toBeNull();
+    const lost = async () => ({ ok: false as const, why: "No connection." });
+    put(`content-next/${RECORD}`, '{"campaigns":{"main":["plain-stone"]}}');
+    await finish("check", (c) =>
+      runCheck(c, root, { run: fakeRun().run, stage: () => {}, published: lost }),
+    );
+    expect(record()).toBeNull();
+  });
+
+  it("keeps the published list when the content is what is published already", async () => {
+    add("player");
+    const list = '{\n  "campaigns": {\n    "main": [\n      "plain-stone"\n    ]\n  }\n}\n';
+    put(`content-next/${RECORD}`, list);
+    initRepo();
+    await check(fakeRun().run, publishedWithout());
+    expect(git("status", "--porcelain", "--", "content-next")).toBe("");
+    fs.rmSync(disk(RECORD));
+    await check(fakeRun().run, publishedWithout());
+    expect(git("status", "--porcelain", "--", "content-next")).toBe("");
+    edit(WORLD, (t) => t + "# more\n");
+    await check(fakeRun().run, publishedWithout());
+    expect(record()).toBeNull();
+  });
+
+  it("puts the list back when the check isn't green", async () => {
+    add("player");
+    const old = '{"campaigns":{"main":["old"]}}';
+    put(`content-next/${RECORD}`, old);
+    const { run } = fakeRun({ build: async () => ({ code: 8, lines: ["x"] }) });
+    await check(run, publishedWithout("plain-stone"));
+    expect(fs.readFileSync(disk(RECORD), "utf8")).toBe(old);
+  });
+});
+
+describe("tips, what passed, and the report", () => {
+  it("gives tips for notes players get, and none for the DM's", () => {
+    const note = (id: string, visibility: string) =>
+      fs.writeFileSync(
+        disk(`quessaly/places/${id}.md`),
+        `---\ntitle: ${id}\natlas:\n  id: ${id}\n  visibility: ${visibility}\n  relationships:\n    - { entity: nobody, type: knows }\n---\nGrey.\n`,
+      );
+    note("bare-stone", "player");
+    note("dark-stone", "dm");
+    const said = publishTips(readContent(root)).map((f) => f.message);
+    expect(said).toContain("bare-stone has no summary.");
+    expect(said).toContain("bare-stone has no type.");
+    expect(said.join()).toMatch(/bare-stone names a relationship with "nobody"/);
+    expect(said.join()).not.toContain("dark-stone");
+  });
+
+  it("lists what passed per kind of check, with its campaigns", async () => {
+    const report = (scan: string, campaign: string, code = 0) => ({
+      type: "scan",
+      report: { label: scan, scan, campaign, code, lines: [] },
+    });
+    const job = await check(
+      fakeRun({
+        scans: async (_, o) => {
+          o.onMessage!({ type: "scans", total: 3 });
+          o.onMessage!(report("check-fog-safety", "main"));
+          o.onMessage!(report("check-fog-safety", "sandbox"));
+          o.onMessage!(report("check-image-privacy", "main", 1));
+          return { code: 1, lines: [] };
+        },
+      }).run,
+    );
+    expect(job.state).toBe("failed");
+    expect(job.check!.passed).toEqual([
+      { what: "No map picture shows what is under fog", campaigns: ["Lantern Road", "Sandbox"] },
+    ]);
+  });
+
+  it("keeps the last check that ended, not one that was stopped", async () => {
+    expect(readReport(root)).toBeNull();
+    const work = (c: JobControl) => runCheck(c, root, { run: fakeRun().run, stage: () => {} });
+    const keep = (j: Job) => saveReport(root, j);
+    const first = startJob("check", work, keep);
+    await vi.waitFor(() => expect(readReport(root)?.endedAt).toBe(first.endedAt ?? "?"), 10_000);
+    expect(readReport(root)).toMatchObject({ kind: "check", state: "done" });
+    saveReport(root, { ...first, state: "stopped" });
+    expect(readReport(root)!.state).toBe("done");
+    put(".local-atlas/last-publish-check.json", "{");
+    expect(readReport(root)).toBeNull();
   });
 });
 

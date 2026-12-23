@@ -11,6 +11,8 @@ export async function runScans(
   content: Content,
   argv: string[],
   run: RunChild = runChild,
+  /** Told of each scan as it ends. */
+  onReport: (r: ScanReport) => void = () => {},
 ): Promise<ScanReport[]> {
   const reports: ScanReport[] = [];
   let total = 0;
@@ -21,8 +23,10 @@ export async function runScans(
       // tsx sends messages of its own on this channel.
       const m = raw as Partial<ScanMessage> | null;
       if (m?.type === "scans") total = m.total!;
-      else if (m?.type === "scan") reports.push(m.report!);
-      else return;
+      else if (m?.type === "scan") {
+        reports.push(m.report!);
+        onReport(m.report!);
+      } else return;
       c.detail(`${reports.length} of ${total}`);
     },
   });

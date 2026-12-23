@@ -37,6 +37,7 @@ function fakeApi(ends: Partial<Record<JobKind, Job>>, running: Job | null = null
     }),
     latest: vi.fn(async (kind: JobKind) => (started || running ? (ends[kind] ?? job(kind)) : null)),
     stop: vi.fn(async (kind: JobKind) => void calls.push(`stop ${kind}`)),
+    report: vi.fn(async () => null as Job | null),
   };
   if (running) {
     const after = api.latest;
@@ -121,14 +122,23 @@ const GREEN = job("check", {
   steps: [{ label: "Safety checks", state: "done" }],
   check: {
     warnings: [{ message: "Saltmeadow has no scale.", target: { kind: "map", mapId: "s" } }],
+    tips: [{ message: "The Inn has no summary.", target: { kind: "note", note: "b" } }],
+    passed: [{ what: "No DM-only picture", campaigns: ["Lantern Road", "Sandbox"] }],
     campaigns: [
       {
         id: "main",
         name: "Lantern Road",
         isNew: false,
         changes: [{ what: "pin", how: "new", name: "The Inn", on: "Oskmark" }],
+        gets: { notes: 12, maps: 3, pins: 1 },
       },
-      { id: "sandbox", name: "Sandbox", isNew: false, changes: [] },
+      {
+        id: "sandbox",
+        name: "Sandbox",
+        isNew: false,
+        changes: [],
+        gets: { notes: 1, maps: 1, pins: 0 },
+      },
     ],
   },
 });
@@ -159,6 +169,42 @@ describe("Publish", () => {
       "https://github.com/o/r/compare/x",
     );
     expect(calls).toEqual(["start check", "start push"]);
+  });
+
+  it("gives tips and what passed, and the report to copy", async () => {
+    const copied = vi.fn(async (_: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: copied } });
+    const { api } = fakeApi({ check: GREEN });
+    render(<PublishScreen api={api} {...props()} />);
+    const tips = await screen.findByRole("region", { name: "Tips" });
+    expect(tips).toHaveTextContent("The Inn has no summary.");
+    expect(screen.getByRole("region", { name: "Passed" })).toHaveTextContent(
+      "No DM-only pictureLantern Road, Sandbox",
+    );
+    fireEvent.click(button("Copy report"));
+    const text = copied.mock.calls[0][0];
+    expect(text).toMatch(/every check passed/);
+    expect(text).toContain("- Lantern Road: 12 notes, 3 maps, 1 pin. 1 change.");
+    expect(text).toContain("  - New pin: The Inn on Oskmark");
+    expect(text).toContain("## Tips\n\n- The Inn has no summary.");
+    expect(text).toContain("- No DM-only picture (Lantern Road, Sandbox)");
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the report of the check before this one", async () => {
+    const { api } = fakeApi({});
+    const old = job("check", {
+      state: "failed",
+      findings: [finding],
+      endedAt: "2026-12-20T10:00:00Z",
+    });
+    vi.mocked(api.report).mockResolvedValue(old);
+    render(<PublishScreen api={api} {...props()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show its report" }));
+    const report = screen.getByLabelText("Report of the last check");
+    expect(report).toHaveTextContent(/can't be published yet/);
+    expect(report).toHaveTextContent("Lantern Road: The name of something hidden");
+    expect(report).toHaveTextContent("content-next/a/b.md, line 7");
   });
 
   it("can't send when something is red", async () => {

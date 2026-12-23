@@ -11,6 +11,7 @@ import type {
   ImportRequest,
   ImportResult,
   ImportStatus,
+  NoteChoice,
 } from "@/atlas/sync/importLine";
 import { loadSettings, saveSettings, type SyncSettings } from "@/atlas/sync/useSyncSettings";
 import type { EditorNote } from "../api";
@@ -19,6 +20,7 @@ import type { EditorStore } from "../store";
 import { Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
 import { ImportDone, ImportList } from "./ImportList";
 import { notesCount, whoSeesIt } from "./importWords";
+import { SkipList } from "./SkipList";
 
 /** Ticked the first time: the vault's own folders for the world (docs/GOALS.md). */
 const USUAL = ["01_lore", "02_regions", "03_entities", "04_factions"];
@@ -99,6 +101,25 @@ export function SyncPanel({
     setDone(null);
     setProblem(null);
   };
+
+  const skip = (ignoreGlobs: string[]) => {
+    forget();
+    const next = { ...settings, ignoreGlobs };
+    setSettings(next);
+    void during("Saving", () => saveSettings(next));
+  };
+
+  /** Ask again with what the DM chose for one note. What was ticked stays ticked. */
+  const choose = (key: string, patch: NoteChoice) =>
+    during("Checking", async () => {
+      if (!list) return;
+      const of = list.req.choices ?? {};
+      const req = { ...list.req, choices: { ...of, [key]: { ...of[key], ...patch } } };
+      const found = await api.check(req);
+      setList({ req, check: found });
+      const can = new Set(found.lines.filter((l) => l.canTick).map((l) => l.key));
+      setTicked((t) => new Set([...t].filter((k) => can.has(k))));
+    });
 
   const check = () =>
     during("Checking", async () => {
@@ -210,6 +231,7 @@ export function SyncPanel({
             <Hint>A note that says itself who sees it keeps that.</Hint>
           </Group>
         )}
+        {folders.length > 0 && <SkipList entries={settings.ignoreGlobs ?? []} onChange={skip} />}
         <Button
           type="button"
           disabled={!vault || !world || chosen.size === 0}
@@ -231,7 +253,17 @@ export function SyncPanel({
       )}
       {list && lines.length > 0 && (
         <fieldset disabled={busy !== null} className="space-y-4">
-          <ImportList lines={lines} kind="sync" ticked={ticked} onTicked={setTicked} />
+          <ImportList
+            lines={lines}
+            kind="sync"
+            ticked={ticked}
+            onTicked={setTicked}
+            choices={{
+              of: list.req.choices ?? {},
+              folders: list.check.folders,
+              onChange: (key, patch) => void choose(key, patch),
+            }}
+          />
           {list.check.unchanged > 0 && (
             <Hint>
               {notesCount(list.check.unchanged)} skipped: nothing changed since last time.

@@ -1,9 +1,18 @@
 /** The notes an import would touch, to tick (R-65), and what an import did. */
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { ImportLine, ImportResult } from "@/atlas/sync/importLine";
+import type { ImportLine, ImportResult, NoteChoice } from "@/atlas/sync/importLine";
 import type { EditorNote } from "../api";
 import { Group, Hint } from "./fields";
-import { lineReasons, notesCount, resultText, whoText, type ImportKind } from "./importWords";
+import { NoteChoices } from "./NoteChoices";
+import {
+  isOverwrite,
+  lineReasons,
+  notesCount,
+  resultText,
+  whoText,
+  type ImportKind,
+} from "./importWords";
 
 const GROUPS: { title: string; has: (l: ImportLine) => boolean }[] = [
   { title: "Look at these first", has: (l) => l.hold !== undefined },
@@ -18,12 +27,20 @@ export function ImportList({
   kind,
   ticked,
   onTicked,
+  choices,
 }: {
   lines: readonly ImportLine[];
   kind: ImportKind;
   ticked: ReadonlySet<string>;
   onTicked: (keys: ReadonlySet<string>) => void;
+  /** To change what a new note becomes. */
+  choices?: {
+    of: Readonly<Record<string, NoteChoice>>;
+    folders: readonly string[];
+    onChange: (key: string, patch: NoteChoice) => void;
+  };
 }) {
+  const [open, setOpen] = useState<string | null>(null);
   const left = new Set(lines);
   const groups = GROUPS.map(({ title, has }) => {
     const mine = lines.filter((l) => left.has(l) && has(l));
@@ -32,6 +49,7 @@ export function ImportList({
   }).filter((g) => g.lines.length > 0);
   // Ticking everything never decides a note that has to be looked at, or removes one.
   const plain = lines.filter((l) => l.canTick && !l.hold && l.what !== "gone");
+  const overwrites = lines.filter(isOverwrite);
   return (
     <div className="space-y-4">
       {plain.length > 1 && (
@@ -46,6 +64,21 @@ export function ImportList({
           <Button variant="outline" size="sm" onClick={() => onTicked(new Set())}>
             Untick all
           </Button>
+        </div>
+      )}
+      {overwrites.length > 0 && (
+        <div className="space-y-1">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onTicked(new Set([...ticked, ...overwrites.map((l) => l.key)]))}
+          >
+            Tick all overwrites ({overwrites.length})
+          </Button>
+          <Hint>
+            These were written or edited here. Your vault's text then replaces the text here. You
+            can undo the sync.
+          </Hint>
         </div>
       )}
       {groups.map((g) => (
@@ -79,6 +112,29 @@ export function ImportList({
                       {r}
                     </p>
                   ))}
+                  {choices && canChoose(l) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      aria-expanded={open === l.key}
+                      onClick={() => setOpen(open === l.key ? null : l.key)}
+                    >
+                      Change type, who sees it or folder
+                      <span className="sr-only"> of {l.title || l.key}</span>
+                    </Button>
+                  )}
+                  {choices && canChoose(l) && open === l.key && (
+                    <div className="space-y-2 rounded border p-2">
+                      <NoteChoices
+                        line={l}
+                        choice={choices.of[l.key] ?? {}}
+                        folders={choices.folders}
+                        isNew
+                        onChange={(patch) => choices.onChange(l.key, patch)}
+                      />
+                    </div>
+                  )}
                 </div>
               </li>
             ))}
@@ -88,6 +144,10 @@ export function ImportList({
     </div>
   );
 }
+
+/** A new note, unless nothing chosen here could bring it in. */
+const canChoose = (l: ImportLine) =>
+  l.what === "new" && (l.canTick || l.hold === "bad-folder" || l.hold === "name-taken");
 
 export function ImportDone({
   result,

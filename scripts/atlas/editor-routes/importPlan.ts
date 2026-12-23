@@ -28,6 +28,7 @@ import type {
   ImportLine,
   ImportPick,
   ImportRequest,
+  NoteChoice,
   NoteDraft,
 } from "../../../src/atlas/sync/importLine";
 import {
@@ -191,7 +192,16 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       }
       throw refuse(409, "SyncMap", `Sync can't start: ${(e as Error).message}`);
     }
-    const rows = new Map(plan.rows.map((r) => [r.vaultRelPath!, r]));
+    const ctx = stagingContext(atlas.engine);
+    const rows = new Map(
+      plan.rows.map((r) => {
+        const key = r.vaultRelPath!;
+        const choice = req.choices && Object.hasOwn(req.choices, key) ? req.choices[key] : null;
+        // A note the atlas has is changed in the editor, not on its way in.
+        const row = choice && r.rowKind !== "update" ? withChoice(atlas, r, choice, ctx) : r;
+        return [key, row];
+      }),
+    );
     // A note the scan skipped (too large, unreadable) is still there.
     const gone = plan.gone.filter(
       (g) => !fs.existsSync(path.join(source.vaultRoot, ...g.vaultRelPath.split("/"))),
@@ -206,37 +216,35 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
   );
   const ctx = stagingContext(atlas.engine);
   const rows = new Map(
-    staged.map((row, i) => {
-      const d = drafts[i];
-      const isNew = row.rowKind !== "update";
-      const next = updateStagingRow(
-        row,
-        {
-          included: row.included,
-          inferredType: d.type?.trim() || undefined,
-          // An update keeps its file and who sees it; both are changed in the editor.
-          resolvedVisibility: isNew && isValidVisibility(d.visibility) ? d.visibility : undefined,
-        },
-        ctx,
-      );
-      const folder = isNew && d.folder ? d.folder : null;
-      return [
-        d.key,
-        folder === null
-          ? next
-          : updateStagingRow(
-              next,
-              {
-                targetPath: toLogical(
-                  `${atlas.worldId}/${folder}/${path.posix.basename(next.targetPath)}`,
-                ),
-              },
-              ctx,
-            ),
-      ];
-    }),
+    staged.map((row, i) => [drafts[i].key, withChoice(atlas, row, drafts[i], ctx)]),
   );
   return finishPlan(atlas, null, rows, new Map());
+}
+
+/** The row with what the DM chose. An update keeps its file and who sees it. */
+function withChoice(
+  atlas: AtlasSide,
+  row: StagingRow,
+  { type, visibility, folder }: NoteChoice,
+  ctx: ReturnType<typeof stagingContext>,
+): StagingRow {
+  const isNew = row.rowKind !== "update";
+  const next = updateStagingRow(
+    row,
+    {
+      included: row.included,
+      inferredType: type?.trim() || undefined,
+      resolvedVisibility: isNew && isValidVisibility(visibility) ? visibility : undefined,
+    },
+    ctx,
+  );
+  if (!isNew || !folder) return next;
+  const file = path.posix.basename(next.targetPath);
+  return updateStagingRow(
+    next,
+    { targetPath: toLogical(`${atlas.worldId}/${folder}/${file}`) },
+    ctx,
+  );
 }
 
 /** The draft's text with the title the DM typed. */

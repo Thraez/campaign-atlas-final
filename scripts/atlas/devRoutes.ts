@@ -46,6 +46,8 @@ export const DEV_EDITOR_V2_PATHS = {
   preview: "/__atlas/v2/preview",
   publishCheck: "/__atlas/v2/publish-check",
   publishPush: "/__atlas/v2/publish-push",
+  /** GET the last finished publish check. */
+  publishReport: "/__atlas/v2/publish-report",
   job: "/__atlas/v2/job",
   jobStop: "/__atlas/v2/job-stop",
   /** GET the names of a world's images and sounds. */

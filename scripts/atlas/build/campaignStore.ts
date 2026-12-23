@@ -30,6 +30,7 @@ import type {
 } from "../../../src/atlas/content/schema";
 import { stripImageMetadata } from "../pngMetadata";
 import { redactLayer } from "../redactFogMap";
+import { REVEALED_FILE } from "../revealed";
 import type { MustNotShip } from "../../../src/atlas/content/resolveCampaign";
 
 /** The store's dir name under a campaign's dir. */
@@ -258,6 +259,8 @@ export function storeAudioFile(files: StoreFiles, copyPath: string, bytes: Buffe
 export interface CampaignStore {
   atlasJson: string;
   searchIndexJson: string;
+  /** `revealed.json` (R-73); null when nothing is new to its players. */
+  revealedJson: string | null;
   files: StoreFiles;
   mustNotShip: MustNotShipFile;
 }
@@ -456,4 +459,7 @@ function writeStoreInto(storeDir: string, store: CampaignStore): void {
   }
   fs.writeFileSync(path.join(storeDir, "atlas.json"), store.atlasJson);
   fs.writeFileSync(path.join(storeDir, "search-index.json"), store.searchIndexJson);
+  if (store.revealedJson !== null) {
+    fs.writeFileSync(path.join(storeDir, REVEALED_FILE), store.revealedJson);
+  }
 }
