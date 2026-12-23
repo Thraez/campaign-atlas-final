@@ -4,7 +4,8 @@ import { CloudFog, EyeOff, ImagePlus, ListTree, MapPin, Route, Users, Volume2 } 
 export type Task =
   "addMap" | "placePin" | "drawRoute" | "drawArea" | "fog" | "sound" | "tree" | "campaigns";
 
-const TASKS = [
+/** A task added here is also in Find. */
+export const TASKS = [
   { id: "addMap", label: "Add map", icon: ImagePlus },
   { id: "placePin", label: "Place pin", icon: MapPin },
   { id: "drawRoute", label: "Draw route", icon: Route },
@@ -16,7 +17,7 @@ const TASKS = [
 ] as const;
 
 /** Tasks that work on the map on screen. */
-const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound"];
+export const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound"];
 
 export function TaskBar({
   active,

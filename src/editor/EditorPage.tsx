@@ -55,7 +55,8 @@ import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
-import { TaskBar, type Task } from "./shell/TaskBar";
+import { Finder, type FinderEntry } from "./shell/Finder";
+import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
 import { EditorStore, type EditorState } from "./store";
 
@@ -151,6 +152,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [opacity, setOpacity] = useState(0.6);
   const [asking, setAsking] = useState<Selection | null>(null);
   const [askingCampaign, setAskingCampaign] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
 
   // Undo or Delete can take the chosen campaign away.
@@ -493,7 +495,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
       );
-      if (asking || askingCampaign) return;
+      if (asking || askingCampaign || finding) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        // Leaving a field saves what is typed in it.
+        el?.blur();
+        return setFinding(true);
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
         e.preventDefault();
         // The points being drawn aren't in the store yet.
@@ -567,6 +575,60 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     setPicked(null);
     setTool({ kind: "world", world });
   };
+
+  const openNote = (note: EditorNote) => {
+    const at = cmd
+      .allMaps(set)
+      .map(({ map }) => ({ map, index: map.pins?.findIndex((p) => p.note === note.id) ?? -1 }))
+      .find((p) => p.index >= 0);
+    if (!at) return setTool({ kind: "placePin", note: note.id });
+    open(at.map.id);
+    setTool(null);
+    setPicked({ kind: "pin", mapId: at.map.id, index: at.index });
+  };
+
+  /** What Find offers. One entry each; a task of the task bar is there by itself. */
+  const finderEntries = (): FinderEntry[] => [
+    ...TASKS.filter((t) => here || !NEEDS_MAP.includes(t.id)).map((t) => ({
+      id: `task ${t.id}`,
+      label: t.label,
+      kind: "Task",
+      run: () => {
+        if (tool?.kind !== t.id) pickTask(t.id);
+      },
+    })),
+    { id: "ocean", label: "Ocean", kind: "Map", run: () => open(null) },
+    ...cmd.allMaps(set).map(({ map }) => ({
+      id: `map ${map.id}`,
+      label: map.name,
+      kind: "Map",
+      run: () => open(map.id),
+    })),
+    ...[...set.worlds.values()].flatMap(({ world: w }) => [
+      {
+        id: `world ${w.id}`,
+        label: `Settings of ${w.name}`,
+        kind: "World",
+        run: () => openWorld(w.id),
+      },
+      {
+        id: `keys ${w.id}`,
+        label: `Player keys of ${w.name}`,
+        kind: "World",
+        run: () => {
+          setPicked(null);
+          setTool({ kind: "keys", world: w.id });
+        },
+      },
+    ]),
+    ...state.notes.map((n) => ({
+      id: `note ${n.world}/${n.id}`,
+      label: n.title,
+      kind: placed.has(n.id) ? "Note on a map" : "Note to place",
+      words: n.aliases,
+      run: () => openNote(n),
+    })),
+  ];
 
   const panel = () => {
     if (align && aligned && rect) {
@@ -805,6 +867,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         redo={state.redo}
         onOpen={open}
         onTree={() => pickTask("tree")}
+        onFind={() => setFinding(true)}
         onCampaign={chooseCampaign}
         onUndo={() => store.undo()}
         onRedo={() => store.redo()}
@@ -970,6 +1033,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           {panel()}
         </aside>
       </div>
+      {finding && <Finder entries={finderEntries()} onClose={() => setFinding(false)} />}
       <AlertDialog open={!!asked} onOpenChange={(o) => !o && setAsking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

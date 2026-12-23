@@ -128,7 +128,7 @@ function OceanInspector({ set, actions }: Props) {
         )}
       </Group>
       {set.atlas.worlds.length > 0 && (
-        <Group title="World settings">
+        <Group title="Worlds">
           <ul className="space-y-1">
             {set.atlas.worlds.map((id) => (
               <li key={id}>
@@ -138,7 +138,10 @@ function OceanInspector({ set, actions }: Props) {
                   className="w-full justify-start px-2"
                   onClick={() => actions.world(id)}
                 >
-                  <Globe /> <span className="truncate">{set.worlds.get(id)?.world.name ?? id}</span>
+                  <Globe />{" "}
+                  <span className="truncate">
+                    Settings of {set.worlds.get(id)?.world.name ?? id}
+                  </span>
                 </Button>
               </li>
             ))}
