@@ -63,6 +63,8 @@ function fakeServer(opts: { files: Record<string, string>; onDisk?: Record<strin
         json: async () => ({ ok: true, target: "/atlas/assets/images/corven-1.png" }),
       };
     }
+    // R-49: Sync asks whether the sync map can be saved before it writes.
+    if (url.startsWith("/__atlas/local/sync-map/world?")) return { ok: true };
     throw new Error(`unexpected fetch to ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);

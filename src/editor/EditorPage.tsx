@@ -46,15 +46,19 @@ import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
 import { Inspector } from "./panels/Inspector";
 import { MapTreePanel } from "./panels/MapTreePanel";
+import { PasteNotesPanel } from "./panels/PasteNotesPanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
+import { SyncPanel } from "./panels/SyncPanel";
 import { TaskBar, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
 import { EditorStore, type EditorState } from "./store";
 
 type Tool =
   | { kind: "addMap" }
-  | { kind: "tree" }
+  | { kind: "tree"; toUnplaced?: boolean }
+  | { kind: "sync" }
+  | { kind: "pasteNotes" }
   | { kind: "placePin"; note: string | null }
   | { kind: "drawRoute"; points: Point[]; fields: cmd.RouteFields }
   | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
@@ -63,7 +67,14 @@ type Tool =
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
 /** Tools that stay open while the DM goes to another map. */
-const STAYS: readonly Tool["kind"][] = ["tree", "placePin", "fog", "campaigns"];
+const STAYS: readonly Tool["kind"][] = [
+  "tree",
+  "placePin",
+  "fog",
+  "campaigns",
+  "sync",
+  "pasteNotes",
+];
 
 type Ready = Extract<EditorState, { status: "ready" }>;
 
@@ -228,6 +239,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     });
   }, []);
 
+  /** Undo or redo; an import of notes can refuse, and says why. */
+  const step = useCallback(
+    (way: "undo" | "redo") =>
+      void store[way]().then((problem) => {
+        if (problem) toast.error(problem);
+      }),
+    [store],
+  );
+
   /** Show the map on what it sits on, with the handles. */
   const startAlign = useCallback(
     (mapId: string) => {
@@ -352,7 +372,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
               label: "Undo",
               onClick: () => {
                 const s = store.getState();
-                if (s.status === "ready" && s.undo === "Delete area") store.undo();
+                if (s.status === "ready" && s.undo === "Delete area") step("undo");
               },
             },
           });
@@ -448,8 +468,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         // The points being drawn aren't in the store yet.
         if (tool && "points" in tool && tool.points.length > 0) {
           if (!e.shiftKey) setTool({ ...tool, points: tool.points.slice(0, -1) });
-        } else if (e.shiftKey) store.redo();
-        else store.undo();
+        } else step(e.shiftKey ? "redo" : "undo");
       } else if (e.key === "Escape") {
         if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
         else if (tool) setTool(align && align.mode !== "drag" ? { ...align, mode: "drag" } : null);
@@ -539,6 +558,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           here={viewId}
           verdicts={verdicts}
           unplaced={unplaced}
+          toUnplaced={tool.toUnplaced}
           onOpen={open}
           onNest={(id, parent) => {
             if (cmd.findMap(set, id)?.map.parent === parent) return;
@@ -636,6 +656,21 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
       );
     }
+    if (tool?.kind === "sync" || tool?.kind === "pasteNotes") {
+      const shared = {
+        store,
+        worlds: set.atlas.worlds.map((id) => ({ id, name: set.worlds.get(id)?.world.name ?? id })),
+        world: (viewId !== null && cmd.findMap(set, viewId)?.world) || "",
+        unplaced,
+        onPlace: () => setTool({ kind: "tree", toUnplaced: true }),
+        onClose: () => setTool(null),
+      };
+      return tool.kind === "sync" ? (
+        <SyncPanel {...shared} />
+      ) : (
+        <PasteNotesPanel {...shared} isPublic={state.hosting === "public"} />
+      );
+    }
     return (
       <Inspector
         set={set}
@@ -676,8 +711,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         onOpen={open}
         onTree={() => pickTask("tree")}
         onCampaign={chooseCampaign}
-        onUndo={() => store.undo()}
-        onRedo={() => store.redo()}
+        onUndo={() => step("undo")}
+        onRedo={() => step("redo")}
         onRetry={() => void store.flush()}
         onReload={() => void store.reload()}
         onKeepMine={() =>

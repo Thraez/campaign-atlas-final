@@ -21,10 +21,10 @@
 import type { ImportFolderConfig, EntityVisibility } from "../content/schema";
 import { inferTypeFromTags } from "./inferTypeFromTags";
 import { defaultVisibilityForVaultPath, inferTypeFromPath } from "./inferType";
-import { slugify } from "@/atlas/content/slugify";
-import { readNote, type Note } from "@/atlas/content/readNote";
+import { slugify } from "../content/slugify";
+import { readNote, type Note } from "../content/readNote";
 import { lookupByPath, type SyncMap, type VaultNoteState } from "./syncMap";
-import { isPlayerVisible } from "@/atlas/content/visibility";
+import { isPlayerVisible } from "../content/visibility";
 import { detectExposureIncrease, resolveType } from "./mergeImportFrontmatter";
 
 /**
@@ -142,7 +142,11 @@ export interface StagingRow {
       | "rename-link"
       | "type-conflict"
       | "local-edits"
-      | "id-in-other-world";
+      | "id-in-other-world"
+      /** Another note in the same run has this id: at most one of them can be written (R-65). */
+      | "same-id"
+      /** Schema v2: the atlas note was written in the atlas, never synced (R-65). */
+      | "written-here";
     /**
      * For "id-in-other-world": the world that already has a note with this id.
      * Note ids are global across worlds (the build refuses a duplicate), so
@@ -154,6 +158,10 @@ export interface StagingRow {
   vaultRelPath?: string;
   /** Drift state vs the last publish of this note. Undefined for non-vault rows. */
   vaultState?: VaultNoteState;
+  /** The vault path this note had at its last sync, when it has moved since. */
+  renamedFrom?: string;
+  /** The atlas copy was written or edited in the atlas: writing this row replaces that. */
+  localEdits?: boolean;
   /** Hash of the raw vault bytes for this row (vault scans only). */
   vaultHash?: string;
   /** Set when tags/aliases arrived as a comma-jammed scalar string instead of a YAML list. */
@@ -352,7 +360,29 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
 }
 
 export function buildStagingRows(inputs: RawImportFile[], ctx: StagingContext): StagingRow[] {
-  return inputs.map((i) => buildStagingRow(i, ctx));
+  return holdSameIds(
+    inputs.map((i) => buildStagingRow(i, ctx)),
+    ctx,
+  );
+}
+
+/**
+ * Two notes with one id can't both be written: the build refuses the pair, or
+ * the second would replace the first. All are held, except the one the sync
+ * map says is that note already; the DM may tick one. A row already held keeps
+ * its reason, which can decide the visibility that is written.
+ */
+function holdSameIds(rows: StagingRow[], ctx: StagingContext): StagingRow[] {
+  const count = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.parseError) count.set(r.resolvedId, (count.get(r.resolvedId) ?? 0) + 1);
+  }
+  return rows.map((r) => {
+    if (r.parseError || (count.get(r.resolvedId) ?? 0) < 2) return r;
+    const known = r.vaultRelPath && ctx.syncMap && lookupByPath(ctx.syncMap, r.vaultRelPath);
+    if (known && known.id === r.resolvedId) return r;
+    return { ...r, included: false, needsReview: r.needsReview ?? { reason: "same-id" } };
+  });
 }
 
 export interface StagingRowPatch {

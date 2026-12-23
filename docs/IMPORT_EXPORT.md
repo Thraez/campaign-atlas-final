@@ -58,6 +58,11 @@ once on a one-world build. Its entries can't be split between worlds. The save g
 can't read (an unknown version, a malformed `worlds`, an entry without a string `id`) refuses every
 note save.
 
+**In the new editor (R-65).** `/atlas/edit-next` has its own Sync and Paste notes, on the v2 content
+root, with the same engine and the same guard: both `atlas.config.json` and `atlas.next.config.json`
+must say `private`. A dry run ("Check") always works. Each run can be undone; its record, with the
+notes' text, is in `.local-atlas/editor-imports/`.
+
 **A stale sync map.** A machine whose old `.local-atlas/sync-map.json` lists sample notes fails the
 scan (and can't save those notes while public). The scan's message says to delete the map.
 

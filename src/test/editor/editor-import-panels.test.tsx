@@ -1,0 +1,407 @@
+/** The Sync and Paste notes panels, and the store's import steps (R-65). */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import fs from "node:fs";
+import path from "node:path";
+import type {
+  ImportCheck,
+  ImportLine,
+  ImportPick,
+  ImportRequest,
+  ImportResult,
+  ImportRunSummary,
+  ImportStatus,
+} from "@/atlas/sync/importLine";
+import { ApiError, type EditorApi, type EditorNote } from "@/editor/api";
+import type { ImportApi } from "@/editor/importApi";
+import * as c from "@/editor/model/commands";
+import { MapTreePanel } from "@/editor/panels/MapTreePanel";
+import { PasteNotesPanel } from "@/editor/panels/PasteNotesPanel";
+import { SyncPanel } from "@/editor/panels/SyncPanel";
+import { EditorStore } from "@/editor/store";
+
+const saved = vi.hoisted(() => ({ settings: {} as Record<string, unknown> }));
+vi.mock("@/atlas/sync/useSyncSettings", () => ({
+  loadSettings: async () => saved.settings,
+  saveSettings: async (s: Record<string, unknown>) => {
+    saved.settings = s;
+  },
+}));
+
+const line = (over: Partial<ImportLine>): ImportLine => ({
+  key: "03_Entities/Pip.md",
+  what: "new",
+  title: "Pip Sorrel",
+  id: "pip-sorrel",
+  type: "npc",
+  path: "quessaly/npcs/pip-sorrel.md",
+  visibility: "dm",
+  canTick: true,
+  ticked: true,
+  stamp: "s1",
+  ...over,
+});
+const note = (id: string, title: string): EditorNote => ({
+  id,
+  title,
+  aliases: [],
+  type: "npc",
+  world: "quessaly",
+  visibility: "dm",
+});
+const WORLDS = [
+  { id: "quessaly", name: "Quessaly" },
+  { id: "skerrow", name: "Skerrow" },
+];
+
+let status: ImportStatus;
+let check: ImportCheck;
+let notes: EditorNote[];
+let writes: number;
+const run: ImportRunSummary = {
+  id: "1-a",
+  at: "2026-12-23T10:00:00.000Z",
+  world: "quessaly",
+  kind: "sync",
+  count: 1,
+  undone: false,
+};
+const result: ImportResult = {
+  run,
+  created: 1,
+  updated: 0,
+  renamed: 0,
+  removed: 0,
+  skippedImages: 0,
+  stale: [],
+};
+
+let api: { [K in keyof ImportApi]: ReturnType<typeof vi.fn> } & ImportApi;
+let store: EditorStore;
+
+beforeEach(async () => {
+  saved.settings = {};
+  status = { canSync: true, last: null };
+  check = { lines: [line({})], unchanged: 0, folders: ["lore", "npcs"] };
+  notes = [];
+  writes = 0;
+  api = {
+    status: vi.fn(async () => status),
+    vaultFolders: vi.fn(async () => [
+      { name: "03_Entities", noteCount: 4 },
+      { name: "01_Lore", noteCount: 1 },
+      { name: "10_DMNotesAndSecrets", noteCount: 9 },
+      { name: "Sketches", noteCount: 2 },
+    ]),
+    check: vi.fn(async (_req: ImportRequest) => check),
+    commit: vi.fn(async (_req: ImportRequest, _picks: ImportPick[]) => result),
+    undo: vi.fn(async (_id: string, undo: boolean) => ({ ...run, undone: undo })),
+  };
+  const files = [
+    "_atlas/atlas.yaml",
+    "_atlas/campaigns/main.yaml",
+    "_atlas/campaigns/sandbox.yaml",
+    "quessaly/_atlas/world.yaml",
+    "skerrow/_atlas/world.yaml",
+  ].map((p) => ({
+    path: p,
+    text: fs.readFileSync(path.join("content-next", p), "utf8"),
+    hash: p,
+  }));
+  const editor: EditorApi = {
+    source: async () => ({ hosting: "public", folders: [], files }),
+    notes: async () => notes,
+    write: async (list) => {
+      writes++;
+      return list.map((f) => ({ path: f.path, hash: `${f.path}${writes}` }));
+    },
+    upload: () => Promise.reject(new Error("no")),
+    trash: async () => {},
+  };
+  store = new EditorStore(editor, async () => "h", api);
+  await store.load();
+});
+afterEach(cleanup);
+
+const ready = () => {
+  const s = store.getState();
+  if (s.status !== "ready") throw new Error("not ready");
+  return s;
+};
+
+describe("Sync", () => {
+  const open = (over: Partial<Parameters<typeof SyncPanel>[0]> = {}) => {
+    const onPlace = vi.fn();
+    render(
+      <SyncPanel
+        store={store}
+        api={api}
+        worlds={WORLDS}
+        world="quessaly"
+        unplaced={[note("pip-sorrel", "Pip Sorrel"), note("other", "Other")]}
+        onPlace={onPlace}
+        onClose={() => {}}
+        {...over}
+      />,
+    );
+    return { onPlace };
+  };
+  const typeVault = async () => {
+    const box = await screen.findByLabelText("Vault folder on this computer");
+    await waitFor(() => expect(box).toBeEnabled());
+    fireEvent.change(box, { target: { value: '"C:\\Invented vault"' } });
+    fireEvent.blur(box);
+    await screen.findByLabelText(/03_Entities/);
+  };
+  const press = async (name: string | RegExp) => {
+    const b = await screen.findByRole("button", { name });
+    await waitFor(() => expect(b).toBeEnabled());
+    fireEvent.click(b);
+  };
+
+  it("checks the usual folders, syncs what is ticked, and places the new notes", async () => {
+    const { onPlace } = open();
+    await typeVault();
+    expect(api.vaultFolders).toHaveBeenCalledWith("C:\\Invented vault");
+    expect(screen.getByLabelText(/01_Lore/)).toBeChecked();
+    expect(screen.getByLabelText(/01_Lore/).closest("label")).toHaveTextContent("Players");
+    expect(screen.getByLabelText(/Sketches/)).not.toBeChecked();
+    expect(screen.queryByLabelText(/10_DMNotes/)).toBeNull();
+
+    await press("Check");
+    expect(await screen.findByLabelText(/Pip Sorrel/)).toBeChecked();
+    expect(saved.settings).toMatchObject({ vaultPath: "C:\\Invented vault" });
+
+    await press("Sync 1 note");
+    expect(await screen.findByText("1 new.")).toBeInTheDocument();
+    expect(api.commit).toHaveBeenCalledWith(
+      {
+        world: "quessaly",
+        vault: { root: "C:\\Invented vault", folders: ["03_Entities", "01_Lore"], ignore: [] },
+      },
+      [{ key: "03_Entities/Pip.md", stamp: "s1" }],
+    );
+    expect(ready().undo).toBe("Sync 1 note");
+    expect(screen.getByText("1 note with no place yet.")).toBeInTheDocument();
+    await press("Place them");
+    expect(onPlace).toHaveBeenCalled();
+    await press("Undo this sync");
+    await waitFor(() => expect(api.undo).toHaveBeenCalledWith("1-a", true));
+    expect(ready().undo).toBeNull();
+  });
+
+  it("says why each note is held, and Tick all leaves those and gone notes alone", async () => {
+    check = {
+      unchanged: 3,
+      folders: [],
+      lines: [
+        line({}),
+        line({ key: "b", title: "Bel", id: "bel", ticked: false }),
+        line({ key: "e", title: "Edited", hold: "local-edits", ticked: false, what: "update" }),
+        line({
+          key: "s",
+          title: "Secret",
+          hold: "vault-more-secret",
+          localEdits: true,
+          was: "player",
+          stale: true,
+          what: "update",
+          ticked: false,
+        }),
+        line({
+          key: "w",
+          title: "Elsewhere",
+          hold: "id-in-other-world",
+          otherWorld: "skerrow",
+          canTick: false,
+          ticked: false,
+        }),
+        line({ key: "g", title: "Lost", what: "gone", uses: 2, ticked: false }),
+        line({ key: "r", title: "Moved", what: "rename", renamedFrom: "a/Old.md" }),
+      ],
+    };
+    open();
+    await typeVault();
+    await press("Check");
+    expect(await screen.findByText(/You edited it here since the last sync/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Secret/).closest("li")).toHaveTextContent(
+      /DM only \(was: Players\).*keeps it from them.*written or edited here.*set per campaign/,
+    );
+    expect(screen.getByLabelText(/Elsewhere/)).toBeDisabled();
+    expect(screen.getByText(/The world "skerrow" already has/)).toBeInTheDocument();
+    expect(screen.getByText(/Your maps use it in 2 places/)).toBeInTheDocument();
+    expect(screen.getByText(/it was a\/Old\.md/)).toBeInTheDocument();
+    expect(screen.getByText(/3 notes skipped/)).toBeInTheDocument();
+    await press("Tick all");
+    expect(screen.getByRole("button", { name: "Sync 3 notes" })).toBeEnabled();
+    expect(screen.getByLabelText(/Lost/)).not.toBeChecked();
+    expect(screen.getByLabelText(/Edited/)).not.toBeChecked();
+  });
+
+  it("only checks while the atlas is public, and says what has to happen", async () => {
+    status = { canSync: false, last: null };
+    open();
+    expect(await screen.findByText(/Sync is off for now/)).toBeInTheDocument();
+    expect(screen.getByText(/repository private/)).toBeInTheDocument();
+    await typeVault();
+    await press("Check");
+    expect(await screen.findByRole("button", { name: "Sync 1 note" })).toBeDisabled();
+  });
+
+  it("needs a world, and says when there is nothing to do or the vault isn't there", async () => {
+    check = { lines: [], unchanged: 5, folders: [] };
+    open({ world: "" });
+    await typeVault();
+    expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Goes to the world"), { target: { value: "skerrow" } });
+    await press("Check");
+    expect(await screen.findByText(/Nothing to do/)).toBeInTheDocument();
+    api.check.mockRejectedValueOnce(new ApiError(400, "There is no folder at that path."));
+    await press("Check");
+    expect(await screen.findByRole("alert")).toHaveTextContent("no folder at that path");
+    expect(screen.queryByText(/Nothing to do/)).toBeNull();
+  });
+
+  it("remembers the vault and offers to undo the last sync; a refusal is said", async () => {
+    saved.settings = { vaultPath: "/vault", candidateFolders: ["Sketches"] };
+    status = { canSync: true, last: run };
+    open();
+    expect(await screen.findByLabelText(/Sketches/)).toBeChecked();
+    expect(screen.getByLabelText(/03_Entities/)).not.toBeChecked();
+    api.undo.mockRejectedValueOnce(
+      new ApiError(409, "Can't undo this import: x.md changed since."),
+    );
+    await press("Undo it");
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed since");
+  });
+});
+
+describe("Paste notes", () => {
+  const open = (isPublic = true) =>
+    render(
+      <PasteNotesPanel
+        store={store}
+        api={api}
+        worlds={WORLDS}
+        world="quessaly"
+        isPublic={isPublic}
+        unplaced={[]}
+        onPlace={() => {}}
+        onClose={() => {}}
+      />,
+    );
+  beforeEach(() => {
+    api.check.mockImplementation(async (req: ImportRequest) => ({
+      unchanged: 0,
+      folders: ["lore", "npcs"],
+      lines: req.drafts!.map((d) =>
+        line({
+          key: d.key,
+          title: d.title ?? d.filename.replace(".md", ""),
+          type: d.type ?? "lore",
+          visibility: d.visibility ?? "dm",
+          path: `quessaly/${d.folder ?? "lore"}/x.md`,
+          stamp: JSON.stringify(d),
+        }),
+      ),
+    }));
+  });
+
+  it("shows what pasted text becomes, DM only, lets the DM change it, and imports it", async () => {
+    open();
+    expect(screen.getByText(/public on the internet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Paste a note's text"), {
+      target: { value: "---\ntags: [x]\n---\n# The Low Bridge\nIt creaks.\n" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add this text" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("The Low Bridge");
+    expect(screen.getByLabelText("Who sees it")).toHaveValue("dm");
+    fireEvent.change(screen.getByLabelText("Who sees it"), { target: { value: "player" } });
+    fireEvent.change(await screen.findByLabelText("Type"), { target: { value: "npc" } });
+    await waitFor(() =>
+      expect(within(screen.getByLabelText("Folder")).getAllByRole("option")).toHaveLength(2),
+    );
+    fireEvent.change(screen.getByLabelText("Folder"), { target: { value: "npcs" } });
+    const button = screen.getByRole("button", { name: /^Import \d/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(await screen.findByText("1 new.")).toBeInTheDocument();
+    const [req, picks] = api.commit.mock.calls[0];
+    expect(req.drafts[0]).toMatchObject({ visibility: "player", type: "npc", folder: "npcs" });
+    expect(picks).toEqual([{ key: "note-1", stamp: JSON.stringify(req.drafts[0]) }]);
+    expect(screen.queryByLabelText("Title")).toBeNull();
+  });
+
+  it("takes dropped .md files, leaves others out, and waits for a tick on a held note", async () => {
+    api.check.mockImplementation(async (req: ImportRequest) => ({
+      unchanged: 0,
+      folders: [],
+      lines: req.drafts!.map((d) =>
+        line({ key: d.key, what: "update", hold: "written-here", ticked: false, was: "dm" }),
+      ),
+    }));
+    open(false);
+    expect(screen.queryByText(/public on the internet/)).toBeNull();
+    // jsdom's File has no text().
+    const pip = Object.assign(new File(["Hi"], "Pip.md"), { text: async () => "Hi" });
+    const files = [pip, new File(["x"], "map.png")];
+    fireEvent.drop(screen.getByRole("button", { name: /Drop .md files/ }), {
+      dataTransfer: { files },
+    });
+    expect(await screen.findByText(/The others were left out/)).toBeInTheDocument();
+    expect(await screen.findByText(/The atlas has its own note/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Who sees it")).toBeNull();
+    expect(screen.getByRole("button", { name: "Import 0 notes" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Import Pip Sorrel"));
+    expect(screen.getByRole("button", { name: "Import 1 note" })).toBeEnabled();
+  });
+});
+
+describe("the store", () => {
+  const req: ImportRequest = { world: "quessaly", drafts: [] };
+
+  it("makes an import one undo step among the others, and reads the notes again", async () => {
+    store.run("Rename", c.updateMap(c.allMaps(ready().set)[0].map.id, { name: "Renamed" }));
+    notes = [note("pip", "Pip")];
+    await store.importNotes("Sync 1 note", req, []);
+    expect(writes).toBe(1);
+    expect(ready().notes).toHaveLength(1);
+    notes = [];
+    expect(await store.undo()).toBeNull();
+    expect(ready()).toMatchObject({ undo: "Rename", redo: "Sync 1 note", notes: [] });
+    await store.undo();
+    expect(ready().undo).toBeNull();
+    await store.redo();
+    await store.redo();
+    expect(api.undo).toHaveBeenLastCalledWith("1-a", false);
+    expect(ready().undo).toBe("Sync 1 note");
+  });
+
+  it("drops an import that can't be undone any more, but keeps it when the server is away", async () => {
+    await store.importNotes("Sync 1 note", req, []);
+    api.undo.mockRejectedValueOnce(new ApiError(0, "away"));
+    expect(await store.undo()).toBe("away");
+    expect(ready().undo).toBe("Sync 1 note");
+    api.undo.mockRejectedValueOnce(new ApiError(409, "changed since"));
+    expect(await store.undo()).toBe("changed since");
+    expect(ready().undo).toBeNull();
+  });
+});
+
+it("the map tree opens at the notes with no place", () => {
+  render(
+    <MapTreePanel
+      set={ready().set}
+      here={null}
+      verdicts={null}
+      unplaced={[note("pip", "Pip")]}
+      toUnplaced
+      onOpen={() => {}}
+      onNest={() => {}}
+      onToOcean={() => {}}
+      onPlaceNote={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  expect(screen.getByRole("button", { name: /Pip/ })).toHaveFocus();
+});

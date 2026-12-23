@@ -1,6 +1,6 @@
-import type { EntityVisibility } from "@/atlas/content/schema";
-import type { Note } from "@/atlas/content/readNote";
-import { isPlayerVisible, isValidVisibility } from "@/atlas/content/visibility";
+import type { EntityVisibility } from "../content/schema";
+import type { Note } from "../content/readNote";
+import { isPlayerVisible, isValidVisibility } from "../content/visibility";
 import type { ParsedFrontmatter } from "./frontmatter";
 
 /**

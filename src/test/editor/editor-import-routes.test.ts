@@ -1,0 +1,456 @@
+// @vitest-environment node
+/**
+ * The new editor's Sync and Paste notes on disk (R-65): an invented vault and
+ * a copy of the test world, both in temporary folders. `loadAtlasModel` reads
+ * the result, so what an import writes is what the build accepts.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import sharp from "sharp";
+import { createDevRouter } from "../../../scripts/vite-plugin-atlas-save";
+import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
+import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
+import { loadAtlasModel } from "../../../scripts/atlas/loadAtlasModel";
+import type { ImportCheck, ImportLine, ImportResult } from "@/atlas/sync/importLine";
+
+let tmp: string;
+let root: string;
+let vault: string;
+let server: http.Server;
+let origin: string;
+
+const REPO = process.cwd();
+const disk = (rel: string) => path.join(root, "content-next", rel);
+const read = (rel: string) => fs.readFileSync(disk(rel), "utf8");
+const CONFIG = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
+const WORLD = "quessaly/_atlas/world.yaml";
+const PIP = "03_Entities/People/Pip Sorrel.md";
+const PIP_FILE = "quessaly/npcs/pip-sorrel.md";
+const TIDES = "01_Lore/The Quiet Tides.md";
+const TIDES_FILE = "quessaly/lore/the-quiet-tides.md";
+
+const inVault = (rel: string, text: string | Buffer) => {
+  fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+  fs.writeFileSync(path.join(vault, rel), text);
+};
+const setHosting = (hosting: string, files = ["atlas.config.json", "atlas.next.config.json"]) => {
+  for (const f of files) {
+    const cfg = JSON.parse(fs.readFileSync(path.join(REPO, f), "utf8"));
+    fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting }));
+  }
+};
+const syncMap = () => {
+  const file = path.join(root, ".local-atlas", "sync-map.json");
+  if (!fs.existsSync(file)) return {};
+  return JSON.parse(fs.readFileSync(file, "utf8")).worlds.quessaly ?? {};
+};
+/** Every file under the content root, to compare before and after. */
+const snapshot = () =>
+  Object.fromEntries(
+    fs
+      .readdirSync(disk(""), { recursive: true, withFileTypes: true })
+      .filter((d) => d.isFile())
+      .map((d) => {
+        const abs = path.join(d.parentPath, d.name);
+        return [path.relative(disk(""), abs), fs.readFileSync(abs).toString("base64")];
+      }),
+  );
+
+beforeEach(async () => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "editor-import-")));
+  root = path.join(tmp, "repo");
+  vault = path.join(tmp, "vault");
+  fs.mkdirSync(root);
+  fs.mkdirSync(vault);
+  fs.cpSync(path.join(REPO, "content-next"), disk(""), { recursive: true });
+  setHosting("private");
+  inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSells rope by the ell.\n");
+  inVault(TIDES, "---\ntitle: The Quiet Tides\n---\nThey come in twice.\n");
+  const router = createDevRouter(EDITOR_V2_ROUTES, root);
+  server = http.createServer((req, res) =>
+    router(req, res, () => {
+      res.statusCode = 404;
+      res.end();
+    }),
+  );
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterEach(async () => {
+  await new Promise((r) => server.close(r));
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+const post = async (p: string, body: unknown) => {
+  const r = await fetch(origin + p, {
+    method: "POST",
+    headers: { Origin: origin },
+    body: JSON.stringify(body),
+  });
+  return { status: r.status, body: await r.json() };
+};
+const target = (over = {}) => ({
+  world: "quessaly",
+  vault: { root: vault, folders: [], ignore: [] },
+  ...over,
+});
+const check = async (req: unknown = target()): Promise<ImportCheck> => {
+  const r = await post(P.importCheck, req);
+  expect(r.body).not.toHaveProperty("error");
+  return r.body;
+};
+const commit = (lines: ImportLine[], req: object = target()) =>
+  post(P.import, { ...req, picks: lines.map(({ key, stamp }) => ({ key, stamp })) });
+/** Check, then write the lines `pick` keeps (the ticked ones). */
+const sync = async (pick = (l: ImportLine) => l.ticked, req = target()): Promise<ImportResult> => {
+  const r = await commit((await check(req)).lines.filter(pick), req);
+  expect(r).toMatchObject({ status: 200 });
+  return r.body;
+};
+const line = (c: ImportCheck, key: string) => c.lines.find((l) => l.key === key)!;
+const undo = (id: string, way = true) => post(P.importUndo, { id, undo: way });
+const builds = () => loadAtlasModel(disk(""), CONFIG);
+
+describe("Sync", () => {
+  it("lists new notes with the folder rule's visibility and writes nothing", async () => {
+    const before = snapshot();
+    const c = await check();
+    expect(c.lines).toHaveLength(2);
+    expect(line(c, PIP)).toMatchObject({
+      what: "new",
+      title: "Pip Sorrel",
+      type: "npc",
+      path: PIP_FILE,
+      visibility: "dm",
+      ticked: true,
+    });
+    expect(line(c, TIDES)).toMatchObject({ path: TIDES_FILE, visibility: "player", ticked: true });
+    expect(snapshot()).toEqual(before);
+    expect(fs.existsSync(path.join(root, ".local-atlas"))).toBe(false);
+  });
+
+  it("writes the ticked notes, leaves world.yaml alone, and has nothing to do the second time", async () => {
+    const world = read(WORLD);
+    const r = await sync();
+    expect(r).toMatchObject({ created: 2, updated: 0, run: { kind: "sync", count: 2 } });
+    expect(read(PIP_FILE)).toContain("visibility: dm");
+    expect(read(PIP_FILE)).toContain("source: vault");
+    expect(read(TIDES_FILE)).toContain("visibility: player");
+    expect(read(WORLD)).toBe(world);
+    expect(Object.keys(syncMap()).sort()).toEqual([TIDES, PIP]);
+    const again = await check();
+    expect(again).toMatchObject({ lines: [], unchanged: 2 });
+  });
+
+  it("never writes a pin into a note, and the build reads the result", async () => {
+    inVault(
+      PIP,
+      "---\ntitle: Pip Sorrel\natlas:\n  type: npc\n  x: 4\n  y: 5\n  placements:\n    - mapId: main\n      x: 4\n      y: 5\n  images: [portrait.png]\n---\nHi ![[nowhere.png]]\n",
+    );
+    const r = await sync();
+    expect(r.skippedImages).toBe(2);
+    expect(read(PIP_FILE)).not.toMatch(/placements|x: 4|portrait|nowhere/);
+    expect(() => builds()).not.toThrow();
+  });
+
+  it("copies a picture into the world's folder and takes it back on undo", async () => {
+    const png = await sharp({
+      create: { width: 4, height: 4, channels: 3, background: "#a33" },
+    })
+      .png()
+      .toBuffer();
+    inVault("03_Entities/People/portrait.png", png);
+    inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\n![[portrait.png|200]]\n");
+    const before = snapshot();
+    const r = await sync();
+    expect(r.skippedImages).toBe(0);
+    expect(read(PIP_FILE)).toContain("![[pip-sorrel-1.webp]]");
+    const image = disk("quessaly/_atlas/images/pip-sorrel-1.webp");
+    expect(fs.existsSync(image)).toBe(true);
+    expect((await undo(r.run.id)).status).toBe(200);
+    expect(snapshot()).toEqual(before);
+    expect((await undo(r.run.id, false)).status).toBe(200);
+    expect(fs.existsSync(image)).toBe(true);
+  });
+
+  it("never copies a picture from a folder Sync skips", async () => {
+    inVault("10_DMNotesAndSecrets/lair.png", Buffer.from("x"));
+    inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\n![[lair.png]]\n");
+    expect((await sync()).skippedImages).toBe(1);
+    expect(read(PIP_FILE)).not.toContain("lair");
+  });
+
+  it("updates a changed note and says who sees it now", async () => {
+    await sync();
+    inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSells twine now.\n");
+    const c = await check();
+    expect(line(c, PIP)).toMatchObject({ what: "update", was: "dm", visibility: "dm" });
+    expect(await sync()).toMatchObject({ created: 0, updated: 1 });
+    expect(read(PIP_FILE)).toContain("twine");
+  });
+
+  it("follows a renamed note, keeps its file, and only the sync map changes", async () => {
+    await sync();
+    const before = snapshot();
+    fs.renameSync(path.join(vault, PIP), path.join(vault, "03_Entities/People/Pip.md"));
+    const c = await check();
+    expect(c.lines).toHaveLength(1);
+    expect(c.lines[0]).toMatchObject({ what: "rename", renamedFrom: PIP, ticked: true });
+    expect(await sync()).toMatchObject({ renamed: 1, created: 0 });
+    expect(snapshot()).toEqual(before);
+    expect(Object.keys(syncMap()).sort()).toEqual([TIDES, "03_Entities/People/Pip.md"]);
+    expect((await check()).lines).toEqual([]);
+  });
+
+  it("renames a note whose title is its file name, under the same id", async () => {
+    inVault("03_Entities/Old Barn.md", "Leans to the left.\n");
+    await sync();
+    fs.renameSync(
+      path.join(vault, "03_Entities/Old Barn.md"),
+      path.join(vault, "03_Entities/Red Barn.md"),
+    );
+    const c = await check();
+    expect(c.lines[0]).toMatchObject({ what: "rename", title: "Red Barn", id: "old-barn" });
+    await sync();
+    expect(read("quessaly/lore/old-barn.md")).toMatch(/title: Red Barn[\s\S]*id: old-barn/);
+    expect(syncMap()).not.toHaveProperty(["03_Entities/Old Barn.md"]);
+  });
+
+  it("lists a note gone from the vault unticked; ticked, it goes to the archive folder", async () => {
+    await sync();
+    fs.rmSync(path.join(vault, PIP));
+    const before = snapshot();
+    const c = await check();
+    expect(c.lines).toHaveLength(1);
+    expect(c.lines[0]).toMatchObject({ what: "gone", id: "pip-sorrel", ticked: false, uses: 0 });
+    const r = await sync(() => true);
+    expect(r.removed).toBe(1);
+    expect(fs.existsSync(disk(PIP_FILE))).toBe(false);
+    expect(fs.existsSync(disk("quessaly/archive/npcs/pip-sorrel.md"))).toBe(true);
+    expect(syncMap()).not.toHaveProperty([PIP]);
+    await undo(r.run.id);
+    expect(snapshot()).toEqual(before);
+    expect(syncMap()).toHaveProperty([PIP]);
+  });
+
+  it("doesn't call a note gone when its folder just isn't ticked", async () => {
+    await sync();
+    const c = await check(target({ vault: { root: vault, folders: ["01_Lore"], ignore: [] } }));
+    expect(c).toMatchObject({ lines: [], unchanged: 1 });
+  });
+
+  it("holds a note that was edited here since the last sync", async () => {
+    await sync();
+    fs.writeFileSync(disk(PIP_FILE), read(PIP_FILE).replace("rope", "string"));
+    inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSells twine.\n");
+    const l = line(await check(), PIP);
+    expect(l).toMatchObject({ hold: "local-edits", canTick: true, ticked: false });
+  });
+
+  it("keeps the vault's secrecy when a note was edited here as well", async () => {
+    await sync();
+    fs.writeFileSync(disk(TIDES_FILE), read(TIDES_FILE).replace("twice", "once"));
+    inVault(TIDES, "---\ntitle: The Quiet Tides\natlas:\n  visibility: dm\n---\nA secret.\n");
+    const l = line(await check(), TIDES);
+    expect(l).toMatchObject({
+      hold: "vault-more-secret",
+      localEdits: true,
+      visibility: "dm",
+      was: "player",
+    });
+    await sync((x) => x.key === TIDES);
+    expect(read(TIDES_FILE)).toContain("visibility: dm");
+    expect(read(TIDES_FILE)).toContain("A secret.");
+  });
+
+  it("says when a note's own setting in the editor no longer counts", async () => {
+    await sync();
+    fs.writeFileSync(
+      disk(WORLD),
+      `${read(WORLD).replace(/^notes:\n/m, "notes:\n  the-quiet-tides:\n    visibility: rumor\n    basedOn: player\n")}`,
+    );
+    expect(read(WORLD)).toContain("the-quiet-tides");
+    inVault(TIDES, "---\ntitle: The Quiet Tides\natlas:\n  visibility: dm\n---\nA secret.\n");
+    expect(line(await check(), TIDES).stale).toBe(true);
+    const r = await sync((x) => x.key === TIDES);
+    expect(r.stale).toEqual([{ id: "the-quiet-tides", title: "The Quiet Tides" }]);
+  });
+
+  it("can't bring in a note whose id another world has", async () => {
+    inVault(PIP, "---\ntitle: The Tide Warden\n---\nHi\n");
+    const l = line(await check(), PIP);
+    expect(l).toMatchObject({ hold: "id-in-other-world", otherWorld: "skerrow", canTick: false });
+    expect((await commit([l])).status).toBe(409);
+  });
+
+  it("holds a note the atlas wrote itself, and two notes with one id", async () => {
+    inVault(PIP, "---\ntitle: Gilda Moth\natlas:\n  visibility: player\n---\nFrom the vault.\n");
+    expect(line(await check(), PIP)).toMatchObject({ what: "update", hold: "written-here" });
+    inVault(PIP, "---\ntitle: Twin\ntags: [npc]\n---\nOne.\n");
+    inVault("03_Entities/Twin.md", "---\ntitle: Twin\n---\nTwo.\n");
+    const twins = (await check()).lines.filter((l) => l.id === "twin");
+    expect(twins.map((l) => [l.hold, l.ticked])).toEqual([
+      ["same-id", false],
+      ["same-id", false],
+    ]);
+    expect((await commit(twins)).status).toBe(422);
+    expect((await commit(twins.slice(0, 1))).status).toBe(200);
+  });
+
+  it("explains a missing vault, a note it can't read, and a list that is out of date", async () => {
+    const missing = target({ vault: { root: path.join(tmp, "nope"), folders: [], ignore: [] } });
+    const r = await post(P.importCheck, missing);
+    expect(r).toMatchObject({ status: 400, body: { error: "Vault" } });
+    expect(r.body.detail).toContain("no folder at that path");
+
+    inVault("01_Lore/Broken.md", "---\ntitle: [\n---\nHi\n");
+    const c = await check();
+    expect(line(c, "01_Lore/Broken.md")).toMatchObject({ hold: "unreadable", canTick: false });
+
+    inVault(PIP, "---\ntitle: Pip Sorrel\n---\nChanged after the check.\n");
+    const before = snapshot();
+    const late = await commit(c.lines.filter((l) => l.ticked));
+    expect(late).toMatchObject({ status: 409, body: { error: "Changed" } });
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("writes nothing when the sync map is locked", async () => {
+    const lines = (await check()).lines;
+    fs.mkdirSync(path.join(root, ".local-atlas"));
+    fs.writeFileSync(path.join(root, ".local-atlas", "sync-map.json.lock"), "other");
+    const before = snapshot();
+    const r = await commit(lines);
+    expect(r).toMatchObject({ status: 409, body: { error: "SyncMap" } });
+    expect(snapshot()).toEqual(before);
+  });
+});
+
+describe("the public repository guard (R-01)", () => {
+  it.each([[["atlas.config.json"]], [["atlas.next.config.json"]]])(
+    "checks but never syncs while %s says public",
+    async (files) => {
+      const status = async () => (await (await fetch(origin + P.import)).json()).canSync;
+      expect(await status()).toBe(true);
+      setHosting("public", files);
+      expect(await status()).toBe(false);
+      const before = snapshot();
+      const c = await check();
+      expect(c.lines).toHaveLength(2);
+      expect(await commit(c.lines)).toMatchObject({
+        status: 403,
+        body: { error: "HostingPublic" },
+      });
+      expect(snapshot()).toEqual(before);
+      expect(fs.existsSync(path.join(root, ".local-atlas"))).toBe(false);
+    },
+  );
+
+  it("lets a paste through, but not a paste or a redo of a vault note", async () => {
+    const r = await sync();
+    await undo(r.run.id);
+    setHosting("public");
+    const own = { world: "quessaly", drafts: [{ key: "a", filename: "Own.md", text: "Mine.\n" }] };
+    expect((await commit((await check(own)).lines, own)).status).toBe(200);
+    const marked = {
+      world: "quessaly",
+      drafts: [{ key: "a", filename: "Copy.md", text: "---\natlas:\n  source: vault\n---\nHi\n" }],
+    };
+    const before = snapshot();
+    expect((await commit((await check(marked)).lines, marked)).status).toBe(403);
+    expect((await undo(r.run.id, false)).status).toBe(403);
+    expect(snapshot()).toEqual(before);
+  });
+});
+
+describe("undo", () => {
+  it("puts the files and the sync map back, and does it again", async () => {
+    const before = snapshot();
+    const r = await sync();
+    const after = snapshot();
+    expect((await undo(r.run.id)).body.run.undone).toBe(true);
+    expect(snapshot()).toEqual(before);
+    expect(syncMap()).toEqual({});
+    await undo(r.run.id, false);
+    expect(snapshot()).toEqual(after);
+    expect(Object.keys(syncMap())).toHaveLength(2);
+  });
+
+  it("is refused when a file changed since, and touches nothing", async () => {
+    const r = await sync();
+    fs.appendFileSync(disk(PIP_FILE), "Edited here.\n");
+    const before = snapshot();
+    const u = await undo(r.run.id);
+    expect(u).toMatchObject({ status: 409, body: { error: "Changed" } });
+    expect(u.body.detail).toContain(PIP_FILE);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("is refused while a note it would remove has a pin", async () => {
+    const r = await sync();
+    fs.writeFileSync(
+      disk(WORLD),
+      read(WORLD).replace(/^( +)pins:\n/m, "$1pins:\n$1  - { note: pip-sorrel, x: 5, y: 5 }\n"),
+    );
+    const u = await undo(r.run.id);
+    expect(u).toMatchObject({ status: 409, body: { error: "InUse" } });
+    expect(u.body.detail).toContain("Pip Sorrel");
+  });
+
+  it("knows the last import, also after a reload", async () => {
+    const r = await sync();
+    const last = async () => (await (await fetch(origin + P.import)).json()).last;
+    expect(await last()).toEqual(r.run);
+    await undo(r.run.id);
+    expect(await last()).toBeNull();
+    expect((await undo("../../x")).status).toBe(409);
+  });
+});
+
+describe("Paste notes", () => {
+  const paste = (...drafts: object[]) => ({
+    world: "quessaly",
+    drafts: drafts.map((d, i) => ({ key: `d${i}`, filename: "note.md", text: "Hi\n", ...d })),
+  });
+
+  it("arrives as DM only, in the folder of its type, with what the DM chose", async () => {
+    const req = paste(
+      { title: "Tamsin Reed", type: "npc" },
+      { title: "Low Bridge", type: "place", visibility: "player", folder: "lore" },
+    );
+    const c = await check(req);
+    expect(c.lines[0]).toMatchObject({ path: "quessaly/npcs/tamsin-reed.md", visibility: "dm" });
+    expect(c.lines[1]).toMatchObject({ path: "quessaly/lore/low-bridge.md", visibility: "player" });
+    expect(c.folders).toEqual(expect.arrayContaining(["lore", "npcs", "places"]));
+    expect(await commit(c.lines, req)).toMatchObject({
+      status: 200,
+      body: { created: 2, run: { kind: "paste" } },
+    });
+    expect(read("quessaly/npcs/tamsin-reed.md")).not.toContain("source: vault");
+    expect(syncMap()).toEqual({});
+    expect(() => builds()).not.toThrow();
+  });
+
+  it("holds a note the atlas has, and refuses another world's id or a folder outside", async () => {
+    const c = await check(
+      paste(
+        { title: "Gilda Moth", text: "---\natlas:\n  visibility: player\n---\nHi\n" },
+        { title: "Marra Quillon" },
+        { title: "The Tide Warden" },
+        { title: "Out", folder: "../../x" },
+        { title: "Kept Out", folder: "archive" },
+      ),
+    );
+    expect(c.lines.map((l) => [l.hold, l.canTick])).toEqual([
+      ["written-here", true],
+      ["vault-more-secret", true],
+      ["id-in-other-world", false],
+      ["bad-folder", false],
+      ["bad-folder", false],
+    ]);
+  });
+});

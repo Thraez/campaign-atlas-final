@@ -164,6 +164,30 @@ async function withSyncMapFileLock<T>(repoRoot: string, fn: () => Promise<T>): P
 }
 
 /**
+ * Throws when `saveWorldSyncMap` for `worldId` would fail for a reason that is
+ * there already: a map that can't be read, or a lock another sync holds.
+ * `worlds` (null: no build) must list the world. Writes nothing (R-49 item 3).
+ */
+export async function checkSyncMapWritable(
+  repoRoot: string,
+  worldId: string,
+  worlds: readonly string[] | null,
+): Promise<void> {
+  if (!worlds?.includes(worldId)) {
+    throw new Error(
+      `"${worldId}" is not a world in the DM build (${worlds?.join(", ") || "no build"})`,
+    );
+  }
+  await readRepoSyncMapFile(repoRoot);
+  const lock = await fs
+    .stat(path.join(repoRoot, ".local-atlas", "sync-map.json.lock"))
+    .catch(() => null);
+  if (lock && Date.now() - lock.mtimeMs <= LOCK_STALE_MS) {
+    throw new Error("another sync is running; try again in a moment");
+  }
+}
+
+/**
  * Replaces one world's map in the repo's sync-map file and writes it back,
  * keeping every other world and top-level field (R-14). The whole
  * read-merge-write runs under a lock, so two saves for different worlds,

@@ -1,0 +1,524 @@
+/**
+ * What a Sync or a paste would do (R-65), as the lines the DM ticks, and the
+ * writes for the ticked ones. The rules are the sync engine's
+ * (`src/atlas/sync/sync.ts`); the atlas side comes from the source files on
+ * disk, not from a DM build that may be old. Nothing here writes.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import {
+  categoryForType,
+  CATEGORIES,
+  KNOWN_ENTITY_TYPES,
+} from "../../../src/atlas/content/entityCategory";
+import { rewriteFrontmatter } from "../../../src/atlas/content/frontmatterRewrite";
+import { readNote, type Note } from "../../../src/atlas/content/readNote";
+import { scanContentFolder, type ContentFile } from "../../../src/atlas/content/scanContentFolder";
+import type { EntityVisibility, ImportFolderConfig } from "../../../src/atlas/content/schema";
+import type { WorldFileV2 } from "../../../src/atlas/content/schemaV2";
+import { checkSourceTexts } from "../../../src/atlas/content/v2SourceSet";
+import { isPlayerVisible, isValidVisibility } from "../../../src/atlas/content/visibility";
+import { ImportCommitError } from "../../../src/atlas/import/buildImportChanges";
+import { updateStagingRow, type StagingRow } from "../../../src/atlas/import/stagingState";
+import { moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
+import { ConflictError } from "../../../src/atlas/save/localFsSave";
+import type {
+  HoldReason,
+  ImportCheck,
+  ImportLine,
+  ImportPick,
+  ImportRequest,
+  NoteDraft,
+} from "../../../src/atlas/sync/importLine";
+import {
+  commitSync,
+  planFiles,
+  planSync,
+  stagingContext,
+  SyncMapNotWritableError,
+  worldEntities,
+  type GoneNote,
+  type SyncWorld,
+} from "../../../src/atlas/sync/sync";
+import { VaultScanError, type SyncSource } from "../../../src/atlas/sync/vaultPort";
+import { readContentFiles } from "../readContentFiles";
+import {
+  createV2VaultPort,
+  fromLogical,
+  toLogical,
+  type StagedImport,
+  type V2VaultPort,
+} from "../v2VaultPort";
+import {
+  EditorRouteError,
+  hashOf,
+  readEditorConfig,
+  readSourceFiles,
+  type EditorConfig,
+} from "./contentRoot";
+
+/** The atlas side: every note on disk, and the world's file. */
+interface AtlasSide {
+  cfg: EditorConfig;
+  files: ContentFile[];
+  world: WorldFileV2;
+  worldId: string;
+  engine: SyncWorld;
+  port: V2VaultPort;
+}
+
+interface Planned {
+  check: ImportCheck;
+  atlas: AtlasSide;
+  source: SyncSource | null;
+  rows: Map<string, StagingRow>;
+  gone: Map<string, GoneNote>;
+}
+
+const refuse = (status: number, code: string, detail: string) =>
+  new EditorRouteError(status, code, detail);
+
+const visibilityOf = (n: Note) =>
+  n.isSecret && isPlayerVisible(n.visibility) ? "dm" : n.visibility;
+
+const worldOf = (contentPath: string) => contentPath.split("/")[0];
+
+function readAtlasSide(root: string, worldId: string): AtlasSide {
+  const cfg = readEditorConfig(root);
+  const checked = checkSourceTexts(readSourceFiles(cfg.contentRoot));
+  if (checked.ok === false) {
+    const { file, message } = checked.issues[0];
+    throw refuse(409, "BadAtlas", `The atlas has a mistake to fix first. ${file}: ${message}`);
+  }
+  const world = checked.set.worlds.get(worldId);
+  if (!world) throw refuse(400, "NoWorld", "Choose the world the notes go to.");
+
+  const files = readContentFiles(cfg.contentRoot, cfg.contentRoot);
+  const notes = scan(files, cfg).notes;
+  const mine = notes.filter((n) => worldOf(n.relPath) === worldId);
+  const folders = [
+    ...new Set(
+      mine.map((n) => n.relPath.split("/")).flatMap((p) => (p.length === 3 ? [p[1]] : [])),
+    ),
+  ];
+  const port = createV2VaultPort({ root, contentRoot: cfg.contentRoot, world: worldId });
+  const engine: SyncWorld = {
+    worldId,
+    importConfig: world.import ?? usualFolders(mine),
+    ...worldEntities(
+      {
+        worlds: [...checked.set.worlds.values()].map((w) => w.world),
+        entities: notes.map((n) => ({
+          id: n.id,
+          world: worldOf(n.relPath),
+          sourcePath: toLogical(n.relPath),
+          type: n.type ?? "note",
+          visibility: visibilityOf(n),
+        })),
+      } as unknown as Parameters<typeof worldEntities>[0],
+      worldId,
+    ),
+    // Read from the source files just now, so an empty world is really empty.
+    dmBuildSize: Math.max(1, notes.length),
+    v2: { hasPicture: port.hasPicture, folders },
+  };
+  return { cfg, files, world, worldId, engine, port };
+}
+
+function scan(files: ContentFile[], cfg: EditorConfig) {
+  try {
+    return scanContentFolder(files, cfg);
+  } catch (e) {
+    throw refuse(
+      409,
+      "BadAtlas",
+      `One of the atlas's own notes can't be read. ${(e as Error).message}`,
+    );
+  }
+}
+
+/** Without import folders in world.yaml: where the world keeps notes of a type, else its category's folder. */
+function usualFolders(notes: Note[]): ImportFolderConfig {
+  const byType = new Map<string, Map<string, number>>();
+  const add = (key: string, folder: string) => {
+    const counts = byType.get(key) ?? new Map<string, number>();
+    byType.set(key, counts.set(folder, (counts.get(folder) ?? 0) + 1));
+  };
+  for (const n of notes) {
+    const parts = n.relPath.split("/");
+    if (parts.length !== 3 || !n.type) continue;
+    add(n.type, parts[1]);
+    add(`category:${categoryForType(n.type)}`, parts[1]);
+  }
+  const most = (key: string) =>
+    [...(byType.get(key) ?? [])].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
+  const folderOf = (type: string) => {
+    const category = categoryForType(type);
+    return (
+      most(type) ??
+      most(`category:${category}`) ??
+      CATEGORIES.find((c) => c.id === category)!.folder
+    );
+  };
+  const types = new Set([...KNOWN_ENTITY_TYPES, ...notes.flatMap((n) => (n.type ? [n.type] : []))]);
+  return {
+    folders: Object.fromEntries([...types].map((t) => [t, folderOf(t)])),
+    defaultFolder: folderOf("lore"),
+  };
+}
+
+const VAULT_ERRORS: Record<string, string> = {
+  VaultNotFound: "There is no folder at that path. Check the vault folder.",
+  VaultNotDirectory: "That path is a file, not a folder. Check the vault folder.",
+  VaultTooLarge: "That is too much text to read at once. Tick fewer folders.",
+};
+
+export async function planImport(root: string, req: ImportRequest): Promise<Planned> {
+  const atlas = readAtlasSide(root, req.world);
+  if (req.vault) {
+    const source: SyncSource = {
+      vaultRoot: req.vault.root,
+      candidateFolders: req.vault.folders,
+      ignoreGlobs: req.vault.ignore,
+    };
+    let plan: Awaited<ReturnType<typeof planSync>>;
+    try {
+      // Always a dry run: a ticked rename is recorded with the rest.
+      plan = await planSync(atlas.port, atlas.engine, source, { dryRun: true });
+    } catch (e) {
+      if (e instanceof VaultScanError) {
+        throw refuse(400, "Vault", VAULT_ERRORS[e.message] ?? "The vault can't be read.");
+      }
+      throw refuse(409, "SyncMap", `Sync can't start: ${(e as Error).message}`);
+    }
+    const rows = new Map(plan.rows.map((r) => [r.vaultRelPath!, r]));
+    // A note the scan skipped (too large, unreadable) is still there.
+    const gone = plan.gone.filter(
+      (g) => !fs.existsSync(path.join(source.vaultRoot, ...g.vaultRelPath.split("/"))),
+    );
+    return finishPlan(atlas, source, rows, new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g])));
+  }
+  const drafts = req.drafts ?? [];
+  const staged = await planFiles(
+    atlas.port,
+    atlas.engine,
+    drafts.map((d) => ({ filename: d.filename, raw: titled(d) })),
+  );
+  const ctx = stagingContext(atlas.engine);
+  const rows = new Map(
+    staged.map((row, i) => {
+      const d = drafts[i];
+      const isNew = row.rowKind !== "update";
+      const next = updateStagingRow(
+        row,
+        {
+          included: row.included,
+          inferredType: d.type?.trim() || undefined,
+          // An update keeps its file and who sees it; both are changed in the editor.
+          resolvedVisibility: isNew && isValidVisibility(d.visibility) ? d.visibility : undefined,
+        },
+        ctx,
+      );
+      const folder = isNew && d.folder ? d.folder : null;
+      return [
+        d.key,
+        folder === null
+          ? next
+          : updateStagingRow(
+              next,
+              {
+                targetPath: toLogical(
+                  `${atlas.worldId}/${folder}/${path.posix.basename(next.targetPath)}`,
+                ),
+              },
+              ctx,
+            ),
+      ];
+    }),
+  );
+  return finishPlan(atlas, null, rows, new Map());
+}
+
+/** The draft's text with the title the DM typed. */
+function titled(d: NoteDraft): string {
+  const title = d.title?.trim();
+  if (!title) return d.text;
+  try {
+    return rewriteFrontmatter(d.text, { title });
+  } catch {
+    return d.text; // Unreadable frontmatter: the line says so.
+  }
+}
+
+function finishPlan(
+  atlas: AtlasSide,
+  source: SyncSource | null,
+  rows: Map<string, StagingRow>,
+  gone: Map<string, GoneNote>,
+): Planned {
+  const { files, engine, worldId } = atlas;
+  const taken = new Set(files.map((f) => f.contentPath.toLowerCase()));
+  const byPath = new Map(files.map((f) => [f.contentPath, f]));
+  const lines: ImportLine[] = [];
+  let unchanged = 0;
+
+  for (const [key, row] of rows) {
+    const quiet = row.vaultState === "unchanged" && row.needsReview?.reason !== "vault-more-secret";
+    if (quiet && row.renamedFrom === undefined) {
+      unchanged++;
+      continue;
+    }
+    const file = fromLogical(row.targetPath);
+    const isNew = row.rowKind !== "update";
+    let hold: HoldReason | undefined = row.needsReview?.reason;
+    let canTick = hold !== "id-in-other-world";
+    const block = (why: HoldReason) => {
+      hold = why;
+      canTick = false;
+    };
+    if (row.parseError !== undefined) block("unreadable");
+    else if (!row.resolvedId) block("no-name");
+    else if (!row.pathAllowed) block("bad-folder");
+    else if (isNew && canTick) {
+      // Two notes with one id are held by the engine; this is about two ids and one file.
+      if (row.rowKind === "path-collision" || taken.has(file.toLowerCase())) block("name-taken");
+      else if (hold !== "same-id") taken.add(file.toLowerCase());
+    }
+    // A rename with nothing else in it: only the sync map changes, so there is nothing to hold.
+    const onlyMoved = quiet && canTick;
+    if (onlyMoved) hold = undefined;
+    const was = isNew ? undefined : engine.entityMeta?.get(row.resolvedId)?.visibility;
+    const override = atlas.world.notes?.[row.resolvedId];
+    lines.push(
+      stamped(
+        {
+          key,
+          what: row.renamedFrom !== undefined ? "rename" : isNew ? "new" : "update",
+          title: row.title,
+          id: row.resolvedId,
+          type: row.inferredType,
+          path: file,
+          from: row.vaultRelPath,
+          renamedFrom: row.renamedFrom,
+          hold,
+          otherWorld: row.needsReview?.otherWorld,
+          localEdits: row.localEdits,
+          visibility: row.resolvedVisibility,
+          was,
+          stale:
+            !onlyMoved && override !== undefined && override.basedOn !== row.resolvedVisibility,
+          warning: row.parseError ?? row.frontmatterWarning,
+          canTick,
+          ticked: canTick && hold === undefined && (onlyMoved || row.included),
+        },
+        hashOf(row.rawContent),
+        byPath.get(file)?.raw,
+      ),
+    );
+  }
+
+  for (const [key, g] of gone) {
+    const file = byPath.get(fromLogical(g.path));
+    if (!file) continue;
+    const note = readNote(file.raw, file.relPath);
+    lines.push(
+      stamped(
+        {
+          key,
+          what: "gone",
+          title: note.title,
+          id: g.id,
+          type: note.type ?? "note",
+          path: file.contentPath,
+          from: g.vaultRelPath,
+          visibility: visibilityOf(note),
+          uses: usesOf(atlas.world, g.id),
+          canTick: true,
+          ticked: false,
+        },
+        "gone",
+        file.raw,
+      ),
+    );
+  }
+  const { folders, defaultFolder } = engine.importConfig;
+  const choices = new Set([...Object.values(folders), defaultFolder, ...engine.v2!.folders]);
+  return {
+    check: { lines, unchanged, folders: [...choices].sort() },
+    atlas: { ...atlas, worldId },
+    source,
+    rows,
+    gone,
+  };
+}
+
+function stamped(line: Omit<ImportLine, "stamp">, from: string, atlasText?: string): ImportLine {
+  const parts = [line, from, atlasText === undefined ? null : hashOf(atlasText)];
+  return { ...line, stamp: hashOf(JSON.stringify(parts)) };
+}
+
+/** How many pins, regions and route stops of a world name a note. */
+export function usesOf(world: WorldFileV2, id: string): number {
+  let n = 0;
+  for (const m of world.maps) {
+    n += (m.pins ?? []).filter((p) => p.note === id).length;
+    n += (m.regions ?? []).filter((r) => r.entityId === id).length;
+    for (const r of m.routes ?? []) {
+      n += r.waypoints.filter((w) => "entityId" in w && w.entityId === id).length;
+    }
+  }
+  return n;
+}
+
+export interface ImportWrites {
+  notes: { path: string; before: string | null; after: string | null }[];
+  images: StagedImport["images"];
+  /** The world's sync-map entries that change; null means no entry. */
+  syncMap: Record<string, { before: SyncMap[string] | null; after: SyncMap[string] | null }>;
+  picked: ImportLine[];
+  skippedImages: number;
+  stale: { id: string; title: string }[];
+}
+
+/** The writes for the picked lines. Plans again: a line that isn't as the DM saw it is refused. */
+export async function planWrites(
+  root: string,
+  req: ImportRequest,
+  picks: ImportPick[],
+): Promise<ImportWrites> {
+  const { check, atlas, source, rows, gone } = await planImport(root, req);
+  const { port, engine, cfg } = atlas;
+  const byKey = new Map(check.lines.map((l) => [l.key, l]));
+  const picked = [...new Map(picks.map((p) => [p.key, p])).values()].map((p) => {
+    const line = byKey.get(p.key);
+    if (!line || !line.canTick || line.stamp !== p.stamp) {
+      throw refuse(
+        409,
+        "Changed",
+        `Nothing was saved: "${line?.title ?? p.key}" changed since the list was made. Check again.`,
+      );
+    }
+    return line;
+  });
+  if (picked.length === 0) throw refuse(400, "InvalidBody", "No notes are ticked.");
+
+  const before = await port.loadSyncMap(engine.worldId);
+  let map = before;
+  const moves = new Map<string, string>();
+  const write: StagingRow[] = [];
+  for (const line of picked) {
+    if (line.what === "gone") {
+      const { [gone.get(line.key)!.vaultRelPath]: _gone, ...rest } = map;
+      map = rest;
+      moves.set(line.path, archivePath(line.path, atlas.files));
+      continue;
+    }
+    const row = rows.get(line.key)!;
+    if (row.renamedFrom !== undefined) map = moveSyncEntry(map, row.renamedFrom, row.vaultRelPath!);
+    if (row.vaultState !== "unchanged" || line.hold !== undefined) {
+      write.push({ ...row, included: true });
+    }
+  }
+  try {
+    if (source) {
+      await port.checkSyncMapWritable(engine.worldId).catch((e: unknown) => {
+        throw new SyncMapNotWritableError(e);
+      });
+    }
+    if (map !== before) await port.saveSyncMap(engine.worldId, map);
+    const skippedImages =
+      write.length > 0 ? (await commitSync(port, engine, write, source)).skippedImages : 0;
+
+    const old = new Map(atlas.files.map((f) => [f.contentPath, f.raw]));
+    const notes: ImportWrites["notes"] = [...port.staged.notes].map(([p, after]) => ({
+      path: p,
+      before: old.get(p) ?? null,
+      after,
+    }));
+    for (const [from, to] of moves) {
+      notes.push({ path: from, before: old.get(from)!, after: null });
+      notes.push({ path: to, before: null, after: old.get(from)! });
+    }
+    checkResult(cfg, atlas.files, notes, new Map(write.map((r) => [fromLogical(r.targetPath), r])));
+    return {
+      notes,
+      images: port.staged.images,
+      syncMap: changedEntries(before, port.staged.syncMap ?? before),
+      picked,
+      skippedImages,
+      stale: picked.filter((l) => l.stale).map(({ id, title }) => ({ id, title })),
+    };
+  } catch (e) {
+    if (e instanceof ConflictError) {
+      throw refuse(
+        409,
+        "Changed",
+        `Nothing was saved: ${fromLogical(e.failedPath)} changed. Check again.`,
+      );
+    }
+    if (e instanceof ImportCommitError) {
+      throw refuse(422, "Invalid", `Nothing was saved. ${e.message.replaceAll("content/", "")}`);
+    }
+    if (e instanceof SyncMapNotWritableError) throw refuse(409, "SyncMap", e.message);
+    throw e;
+  }
+}
+
+/** `<world>/npcs/x.md` to `<world>/archive/npcs/x.md`, which the build never reads. */
+function archivePath(file: string, files: ContentFile[]): string {
+  const taken = new Set(files.map((f) => f.contentPath.toLowerCase()));
+  const [world, ...rest] = file.split("/");
+  const stem = [world, "archive", ...rest].join("/").replace(/\.md$/i, "");
+  let to = `${stem}.md`;
+  for (let n = 2; taken.has(to.toLowerCase()); n++) to = `${stem}-${n}.md`;
+  return to;
+}
+
+function changedEntries(before: SyncMap, after: SyncMap): ImportWrites["syncMap"] {
+  const out: ImportWrites["syncMap"] = {};
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const pair = { before: before[key] ?? null, after: after[key] ?? null };
+    if (JSON.stringify(pair.before) !== JSON.stringify(pair.after)) out[key] = pair;
+  }
+  return out;
+}
+
+/**
+ * The content folder as it would be, read the way the build reads it: every
+ * written note is found, once, with the id the DM saw and never shown to more
+ * people than the list said; no note places itself; an archived one is out.
+ */
+function checkResult(
+  cfg: EditorConfig,
+  files: ContentFile[],
+  writes: ImportWrites["notes"],
+  rows: ReadonlyMap<string, StagingRow>,
+): void {
+  const next = new Map(files.map((f) => [f.contentPath, f]));
+  for (const w of writes) {
+    if (w.after === null) next.delete(w.path);
+    else next.set(w.path, { contentPath: w.path, relPath: w.path, raw: w.after });
+  }
+  const { notes } = scan([...next.values()], cfg);
+  const bad = (p: string, why: string) => refuse(422, "Invalid", `Nothing was saved: ${p} ${why}.`);
+  for (const w of writes) {
+    if (w.after === null) continue;
+    const note = notes.find((n) => n.relPath === w.path);
+    const row = rows.get(w.path);
+    if (!row) {
+      if (note) throw bad(w.path, "would still be read, so the archive folder can't be used");
+      continue;
+    }
+    if (!note) throw bad(w.path, "is in a folder the atlas doesn't read");
+    if (note.id !== row.resolvedId) throw bad(w.path, "would get another id");
+    if (notes.filter((n) => n.id === note.id).length > 1) {
+      throw bad(w.path, `has the id "${note.id}", which another note has too`);
+    }
+    if (!note.isSecret && !isPlayerVisible(row.resolvedVisibility as EntityVisibility)) {
+      throw bad(w.path, "would be shown to players");
+    }
+    if (["placements", "x", "y"].some((k) => note.atlas[k] !== undefined)) {
+      throw bad(w.path, "still places itself on a map");
+    }
+  }
+}

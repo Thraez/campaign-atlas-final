@@ -11,6 +11,8 @@
  *   save at a time. A change made during a save goes out with the next one.
  * - A map image follows the set: one no map uses any more goes to the trash
  *   after the save, and comes back before a save that uses it again (undo).
+ * - An import of notes (Sync, Paste notes) is one undo step too. The notes are
+ *   files the server wrote, so undoing one asks the server and can be refused.
  * - A file changed on disk by something else stops saving until the DM picks
  *   Reload or Keep mine.
  */
@@ -25,7 +27,9 @@ import {
   type SourceSet,
 } from "@/atlas/content/v2SourceSet";
 import type { AtlasFileV2, CampaignFileV2, WorldFileV2 } from "@/atlas/content/schemaV2";
+import type { ImportPick, ImportRequest, ImportResult } from "@/atlas/sync/importLine";
 import { ApiError, type EditorApi, type EditorNote, type SourceReply } from "./api";
+import { importApi, type ImportApi } from "./importApi";
 import { allMaps, CommandError, type Command } from "./model/commands";
 import { layerPath } from "./model/tree";
 
@@ -56,11 +60,11 @@ interface SavedFile {
   text: string;
   hash: string;
 }
-interface Step {
-  label: string;
-  /** The set on the other side of this step. */
-  set: SourceSet;
-}
+type Step =
+  /** `set` is the set on the other side of this step. */
+  | { label: string; set: SourceSet }
+  /** `importId` is the server's record of the import. */
+  | { label: string; importId: string };
 interface TrackedImage {
   hash: string;
   trashed: boolean;
@@ -98,10 +102,13 @@ export class EditorStore {
   /** How many saves have reached the disk: `refresh` drops an answer older than one. */
   private writes = 0;
   private refreshing = false;
+  /** An import is being undone or redone: undo and redo wait for it. */
+  private movingImport = false;
 
   constructor(
     private readonly api: EditorApi,
     private readonly hashImage: (path: string) => Promise<string>,
+    private readonly imports: ImportApi = importApi,
   ) {}
 
   readonly subscribe = (fn: () => void) => {
@@ -188,19 +195,81 @@ export class EditorStore {
     return null;
   }
 
-  undo(): void {
-    this.step("undoSteps", "redoSteps");
+  /** Resolves to why it couldn't, or null. A change to the maps is undone at once. */
+  undo(): Promise<string | null> {
+    return this.step("undoSteps", "redoSteps");
   }
-  redo(): void {
-    this.step("redoSteps", "undoSteps");
+  redo(): Promise<string | null> {
+    return this.step("redoSteps", "undoSteps");
   }
 
-  private step(from: "undoSteps" | "redoSteps", to: "undoSteps" | "redoSteps") {
+  private async step(
+    from: "undoSteps" | "redoSteps",
+    to: "undoSteps" | "redoSteps",
+  ): Promise<string | null> {
     const last = this[from].at(-1);
-    if (!last || this.state.status !== "ready") return;
+    if (!last || this.state.status !== "ready" || this.movingImport) return null;
+    if ("importId" in last) return this.moveImport(last.importId, from === "undoSteps");
     this[from] = this[from].slice(0, -1);
     this[to] = [...this[to], { label: last.label, set: this.state.set }];
     this.take(last.set);
+    return null;
+  }
+
+  /** Write the ticked notes. One undo step. Throws with the reason when nothing was saved. */
+  async importNotes(label: string, req: ImportRequest, picks: ImportPick[]): Promise<ImportResult> {
+    await this.saveFirst();
+    const result = await this.imports.commit(req, picks);
+    this.undoSteps = [...this.undoSteps, { label, importId: result.run.id }].slice(-UNDO_LIMIT);
+    this.redoSteps = [];
+    this.patch({});
+    await this.readNotes();
+    return result;
+  }
+
+  /** Undo one import, whatever was done after it. Resolves to why it couldn't, or null. */
+  undoImport(id: string): Promise<string | null> {
+    return this.movingImport ? Promise.resolve(null) : this.moveImport(id, true);
+  }
+
+  private async moveImport(id: string, undo: boolean): Promise<string | null> {
+    this.movingImport = true;
+    const from = undo ? "undoSteps" : "redoSteps";
+    const to = undo ? "redoSteps" : "undoSteps";
+    const isIt = (s: Step) => "importId" in s && s.importId === id;
+    try {
+      // The server looks at the maps on disk: a pin just taken off must be off there too.
+      await this.saveFirst();
+      await this.imports.undo(id, undo);
+      const step = this[from].find(isIt);
+      this[from] = this[from].filter((s) => !isIt(s));
+      if (step) this[to] = [...this[to], step];
+      this.patch({});
+      await this.readNotes();
+      return null;
+    } catch (e) {
+      // Changed since, so it never can be: let the DM undo what came before it.
+      if (e instanceof ApiError && e.status === 409) {
+        this[from] = this[from].filter((s) => !isIt(s));
+        this.patch({});
+      }
+      return e instanceof Error ? e.message : String(e);
+    } finally {
+      this.movingImport = false;
+    }
+  }
+
+  private async saveFirst(): Promise<void> {
+    await this.flush();
+    if (this.hasUnsaved()) {
+      throw new Error("Your last changes to the maps aren't saved yet. Save them first.");
+    }
+  }
+
+  private async readNotes(): Promise<void> {
+    // On failure the list is only old: the next focus reads it again.
+    const notes = await this.api.notes().catch(() => null);
+    if (notes) this.patch({ notes });
   }
 
   private take(set: SourceSet) {

@@ -1,0 +1,277 @@
+/**
+ * Sync (ADR-0006, flow g; R-65): the vault, the world, Check, the list to
+ * tick, Sync, and Undo. The rules are the server's (`editor-routes/import*`).
+ * The vault path is kept in `.local-atlas/`, on this computer only.
+ */
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { defaultVisibilityForVaultPath, isIgnoredPath } from "@/atlas/import/inferType";
+import type {
+  ImportCheck,
+  ImportRequest,
+  ImportResult,
+  ImportStatus,
+} from "@/atlas/sync/importLine";
+import { loadSettings, saveSettings, type SyncSettings } from "@/atlas/sync/useSyncSettings";
+import type { EditorNote } from "../api";
+import { importApi, type ImportApi, type VaultFolder } from "../importApi";
+import type { EditorStore } from "../store";
+import { Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
+import { ImportDone, ImportList } from "./ImportList";
+import { notesCount, whoSeesIt } from "./importWords";
+
+/** Ticked the first time: the vault's own folders for the world (docs/GOALS.md). */
+const USUAL = ["01_lore", "02_regions", "03_entities", "04_factions"];
+
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function SyncPanel({
+  store,
+  worlds,
+  world: startWorld,
+  unplaced,
+  onPlace,
+  onClose,
+  api = importApi,
+}: {
+  store: EditorStore;
+  worlds: readonly { id: string; name: string }[];
+  /** The world on screen, or "" for none. */
+  world: string;
+  unplaced: readonly EditorNote[];
+  /** Open the notes with no place. */
+  onPlace: () => void;
+  onClose: () => void;
+  api?: ImportApi;
+}) {
+  const [settings, setSettings] = useState<SyncSettings>({});
+  const [status, setStatus] = useState<ImportStatus | null>(null);
+  const [vault, setVault] = useState("");
+  const [folders, setFolders] = useState<VaultFolder[]>([]);
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [world, setWorld] = useState(startWorld || (worlds.length === 1 ? worlds[0].id : ""));
+  /** The list, with the request it answers. */
+  const [list, setList] = useState<{ req: ImportRequest; check: ImportCheck } | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [done, setDone] = useState<{ result: ImportResult; ids: ReadonlySet<string> } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const during = async (what: string, act: () => Promise<void>) => {
+    setBusy(what);
+    setProblem(null);
+    try {
+      await act();
+    } catch (e) {
+      setProblem(why(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const openVault = async (path: string, saved: readonly string[] | undefined) => {
+    setVault(path);
+    setFolders([]);
+    const found = (await api.vaultFolders(path)).filter((f) => !isIgnoredPath(f.name));
+    setFolders(found);
+    setChosen(
+      new Set(
+        found
+          .map((f) => f.name)
+          .filter((n) => (saved?.length ? saved.includes(n) : USUAL.includes(n.toLowerCase()))),
+      ),
+    );
+  };
+
+  useEffect(() => {
+    void during("Opening your vault", async () => {
+      const [now, saved] = await Promise.all([api.status(), loadSettings()]);
+      setStatus(now);
+      setSettings(saved);
+      if (saved.vaultPath) await openVault(saved.vaultPath, saved.candidateFolders);
+    });
+    // Once, when the panel opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const forget = () => {
+    setList(null);
+    setDone(null);
+    setProblem(null);
+  };
+
+  const check = () =>
+    during("Checking", async () => {
+      setDone(null);
+      setList(null);
+      const req: ImportRequest = {
+        world,
+        vault: { root: vault, folders: [...chosen], ignore: settings.ignoreGlobs ?? [] },
+      };
+      const found = await api.check(req);
+      setList({ req, check: found });
+      setTicked(new Set(found.lines.filter((l) => l.ticked).map((l) => l.key)));
+      const next = { ...settings, vaultPath: vault, candidateFolders: [...chosen] };
+      setSettings(next);
+      await saveSettings(next);
+    });
+
+  const sync = () =>
+    during("Syncing", async () => {
+      if (!list) return;
+      const picked = list.check.lines.filter((l) => ticked.has(l.key));
+      const result = await store.importNotes(
+        `Sync ${notesCount(picked.length)}`,
+        list.req,
+        picked.map(({ key, stamp }) => ({ key, stamp })),
+      );
+      setList(null);
+      setDone({ result, ids: new Set(picked.map((l) => l.id)) });
+      setStatus((s) => s && { ...s, last: result.run });
+    });
+
+  const undo = (id: string) =>
+    during("Undoing", async () => {
+      const failed = await store.undoImport(id);
+      if (failed) throw new Error(failed);
+      forget();
+      setStatus(await api.status());
+    });
+
+  const lines = list?.check.lines ?? [];
+  const last = status?.last;
+  return (
+    <Panel title="Sync" onClose={onClose}>
+      {status?.canSync === false && (
+        <div className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
+          <p>
+            Sync is off for now. The files of this atlas are public on the internet, and your
+            vault's notes would be too. You can still check what a sync would do.
+          </p>
+          <p>
+            To turn it on, first make the atlas's GitHub repository private (task H-04). Then set
+            "hosting" to "private" in both atlas config files, at the top of the project folder.
+          </p>
+        </div>
+      )}
+      <fieldset disabled={busy !== null} className="space-y-4">
+        <TextField
+          label="Vault folder on this computer"
+          value={vault}
+          placeholder="C:\Users\you\Documents\My vault"
+          onCommit={(v) => {
+            const path = v.trim().replace(/^"(.*)"$/, "$1");
+            forget();
+            if (path) void during("Opening your vault", () => openVault(path, undefined));
+            return true;
+          }}
+        />
+        <SelectField
+          label="Goes to the world"
+          value={world}
+          options={[
+            ...(world ? [] : [{ value: "", label: "Choose a world" }]),
+            ...worlds.map((w) => ({ value: w.id, label: w.name })),
+          ]}
+          onChange={(w) => {
+            forget();
+            setWorld(w);
+          }}
+        />
+        {folders.length > 0 && (
+          <Group title="Folders to read">
+            <ul className="space-y-1">
+              {folders.map((f) => (
+                <li key={f.name}>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                      checked={chosen.has(f.name)}
+                      onChange={(e) => {
+                        forget();
+                        const next = new Set(chosen);
+                        if (e.target.checked) next.add(f.name);
+                        else next.delete(f.name);
+                        setChosen(next);
+                      }}
+                    />
+                    <span className="min-w-0 flex-1 break-words">
+                      {f.name}
+                      <span className="block text-xs text-muted-foreground">
+                        {notesCount(f.noteCount)}. New ones:{" "}
+                        {whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <Hint>A note that says itself who sees it keeps that.</Hint>
+          </Group>
+        )}
+        <Button
+          type="button"
+          disabled={!vault || !world || chosen.size === 0}
+          onClick={() => void check()}
+        >
+          Check
+        </Button>
+        {vault && folders.length > 0 && chosen.size === 0 && <Hint>Tick a folder first.</Hint>}
+      </fieldset>
+      {busy && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {busy}…
+        </p>
+      )}
+      {problem && <Problem>{problem}</Problem>}
+
+      {list && lines.length === 0 && (
+        <p role="status">Nothing to do. Your vault and the atlas say the same.</p>
+      )}
+      {list && lines.length > 0 && (
+        <fieldset disabled={busy !== null} className="space-y-4">
+          <ImportList lines={lines} kind="sync" ticked={ticked} onTicked={setTicked} />
+          {list.check.unchanged > 0 && (
+            <Hint>
+              {notesCount(list.check.unchanged)} skipped: nothing changed since last time.
+            </Hint>
+          )}
+          <Button
+            type="button"
+            disabled={ticked.size === 0 || status?.canSync !== true}
+            onClick={() => void sync()}
+          >
+            Sync {notesCount(ticked.size)}
+          </Button>
+          {status?.canSync === false && <Hint>Off while the atlas is public.</Hint>}
+        </fieldset>
+      )}
+      {done && (
+        <ImportDone
+          result={done.result}
+          unplaced={unplaced.filter((n) => done.ids.has(n.id))}
+          undoLabel="Undo this sync"
+          busy={busy !== null}
+          onPlace={onPlace}
+          onUndo={() => void undo(done.result.run.id)}
+        />
+      )}
+      {!done && !list && last?.kind === "sync" && (
+        <Group title="Last sync">
+          <p>
+            {notesCount(last.count)}, {new Date(last.at).toLocaleString()}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy !== null}
+            onClick={() => void undo(last.id)}
+          >
+            Undo it
+          </Button>
+        </Group>
+      )}
+    </Panel>
+  );
+}

@@ -34,6 +34,10 @@ export const DEV_EDITOR_V2_PATHS = {
   image: "/__atlas/v2/image",
   imageTrash: "/__atlas/v2/image-trash",
   write: "/__atlas/v2/write",
+  /** Sync and Paste notes (R-65): GET what is possible, POST the ticked notes. */
+  import: "/__atlas/v2/import",
+  importCheck: "/__atlas/v2/import/check",
+  importUndo: "/__atlas/v2/import/undo",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
   page: "/atlas/edit-next",
 } as const;

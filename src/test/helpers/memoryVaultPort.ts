@@ -49,6 +49,8 @@ export interface MemoryVaultInit {
    * `HostingPublicError`, as the dev endpoint does.
    */
   hosting?: Hosting;
+  /** Why the sync map can't be written, as `checkSyncMapWritable` reports it (R-49). */
+  syncMapBlocked?: string;
 }
 
 export interface MemoryVaultPort extends VaultPort {
@@ -124,6 +126,10 @@ export function createMemoryVaultPort(init: MemoryVaultInit = {}): MemoryVaultPo
 
     async loadSyncMap(worldId: string) {
       return worldSyncMap(port.syncMapFile, worldId);
+    },
+
+    async checkSyncMapWritable() {
+      if (init.syncMapBlocked) throw new Error(init.syncMapBlocked);
     },
 
     async saveSyncMap(worldId: string, map: SyncMap) {

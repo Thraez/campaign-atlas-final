@@ -3,7 +3,8 @@
  *
  * Two rules, both required:
  *   1. the image must exist in the index;
- *   2. it must sit inside a folder the DM chose.
+ *   2. it must sit inside a folder the DM chose, and never in one Sync skips
+ *      (`IGNORED_FOLDERS`: the DM-only ones), whatever was chosen.
  *
  * Rule 2 is a secrecy rule, not a tidiness rule: an embed can name an image
  * living in a DM-only folder, and copying that out would publish it. Refusal
@@ -11,6 +12,7 @@
  */
 import { shouldConvertToWebp, webpTargetName } from "../assets/imageEncoding";
 import { slugify } from "../content/slugify";
+import { isIgnoredPath } from "./inferType";
 
 export type VaultImageResolution =
   { ok: true; relPath: string } | { ok: false; reason: "not-found" | "outside-candidates" };
@@ -40,7 +42,8 @@ export function resolveVaultImage(
   }
 
   if (!hit) return { ok: false, reason: "not-found" };
-  if (!inCandidates(hit, candidateFolders)) return { ok: false, reason: "outside-candidates" };
+  if (!inCandidates(hit, candidateFolders) || isIgnoredPath(hit))
+    return { ok: false, reason: "outside-candidates" };
   return { ok: true, relPath: hit };
 }
 
@@ -64,11 +67,16 @@ export function vaultImageTargetName(entityId: string, index: number, sourceName
  * Swap Obsidian image embeds for plain markdown images.
  * An embed with no entry in `copied` was refused or skipped; it is removed
  * rather than left as a broken link or a hint that something exists.
+ * `show` writes a copied image's target as markdown.
  */
-export function rewriteEmbeds(body: string, copied: Record<string, string>): string {
+export function rewriteEmbeds(
+  body: string,
+  copied: Record<string, string>,
+  show: (target: string) => string = (target) => `![](${target})`,
+): string {
   return body.replace(/!\[\[([^\]]+)\]\]/g, (_match, inner: string) => {
     const src = String(inner).split("|")[0].trim();
     const target = copied[src];
-    return target ? `![](${target})` : "";
+    return target ? show(target) : "";
   });
 }

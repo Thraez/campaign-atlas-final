@@ -2,12 +2,14 @@
  * The vault port: everything Sync from Obsidian touches outside its own logic.
  * `planSync` and `commitSync` (`./sync.ts`) talk only to this.
  *
- * Three adapters:
+ * Four adapters:
  *   - `createDevEndpointPort` (`./devEndpointPort.ts`): the editor, through the
  *     dev server's `/__atlas/*` routes.
  *   - `createMemoryVaultPort` (`src/test/helpers/memoryVaultPort.ts`): tests.
  *   - `createFsVaultPort` (`scripts/atlas/fsVaultPort.ts`): Node, for
  *     `npm run atlas:sync`.
+ *   - `createV2VaultPort` (`scripts/atlas/v2VaultPort.ts`): the new editor's
+ *     Sync on schema v2 content (R-65).
  *
  * Rules every adapter keeps:
  *   - The sync map is per world: an adapter reads and writes only the world
@@ -22,8 +24,8 @@
  *     image copy and a write with `origin: "sync"` throw `HostingPublicError`
  *     and write nothing (`./hosting.ts`). Scans and reads still work.
  */
-import type { FileChange } from "@/atlas/save/localFsSave";
-import type { SyncMap } from "@/atlas/import/syncMap";
+import type { FileChange } from "../save/localFsSave";
+import type { SyncMap } from "../import/syncMap";
 
 /** Which part of the vault a sync reads. */
 export interface SyncSource {
@@ -86,6 +88,12 @@ export interface VaultPort {
    * world; a pre-R-14 map reads as the v1 default world's, `syncMap.ts`).
    */
   loadSyncMap(worldId: string): Promise<SyncMap>;
+  /**
+   * Throws when `saveSyncMap` for this world would fail for a reason that is
+   * there already: a map that can't be read, a world the build doesn't have, a
+   * live lock. Writes nothing (R-49 item 3).
+   */
+  checkSyncMapWritable(worldId: string): Promise<void>;
   /** Replace one world's sync map, keeping every other world's. */
   saveSyncMap(worldId: string, map: SyncMap): Promise<void>;
   /** Remember when the last sync wrote something (editor settings `lastSyncAt`). */

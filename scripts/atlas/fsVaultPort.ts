@@ -23,7 +23,12 @@ import type { SyncSettings } from "../../src/atlas/sync/useSyncSettings";
 import { VaultScanError, type VaultPort } from "../../src/atlas/sync/vaultPort";
 import { HOSTING_PUBLIC_ERROR, HostingPublicError } from "../../src/atlas/sync/hosting";
 import { syncWritesAllowed } from "./hosting";
-import { readRepoSyncMapFile, saveWorldSyncMap } from "./syncMapFile";
+import {
+  checkSyncMapWritable,
+  readDmWorldIds,
+  readRepoSyncMapFile,
+  saveWorldSyncMap,
+} from "./syncMapFile";
 
 export interface FsVaultPortOptions {
   /** The atlas repo: `content/`, `public/` and `.local-atlas/` live here. */
@@ -119,6 +124,10 @@ export function createFsVaultPort(opts: FsVaultPortOptions): VaultPort {
 
     async loadSyncMap(worldId) {
       return worldSyncMap(await readRepoSyncMapFile(repoRoot), worldId);
+    },
+
+    async checkSyncMapWritable(worldId) {
+      await checkSyncMapWritable(repoRoot, worldId, await readDmWorldIds(repoRoot));
     },
 
     async saveSyncMap(worldId, map) {
