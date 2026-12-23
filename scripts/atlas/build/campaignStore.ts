@@ -111,6 +111,8 @@ export async function planMapImages(
   assetDirOf: (worldId: string) => string | undefined,
   files: StoreFiles,
   errors: string[],
+  /** Told each image's world, authored path and shipped path. */
+  onCopied?: (worldId: string, src: string, shipped: string) => void,
 ): Promise<MapDocument[]> {
   const fogged: { map: string; bytes: Buffer }[] = [];
   const out: MapDocument[] = [];
@@ -147,6 +149,7 @@ export async function planMapImages(
       if (!fog) {
         const rel = `${MAPS_DIR}/${hashName(bytes, layer.src, 16)}`;
         files.set(rel, bytes);
+        onCopied?.(m.worldId, layer.src, `${STORE_DIR}/${rel}`);
         layers.push({ ...layer, src: `${STORE_DIR}/${rel}` });
         continue;
       }
@@ -161,6 +164,7 @@ export async function planMapImages(
       }
       const rel = `${MAPS_DIR}/${hashName(baked, ".fog.png", 16)}`;
       files.set(rel, baked);
+      onCopied?.(m.worldId, layer.src, `${STORE_DIR}/${rel}`);
       layers.push({ ...layer, src: `${STORE_DIR}/${rel}` });
     }
     const next = m.layers ? { ...m, layers } : { ...m };
@@ -214,7 +218,7 @@ type Fingerprint = { width: number; height: number; rgba: string };
 const sha256 = (b: Buffer) => crypto.createHash("sha256").update(b).digest("hex");
 
 /** Size and a hash of the RGBA pixels, or null when sharp can't decode it. */
-async function fingerprint(bytes: Buffer): Promise<Fingerprint | null> {
+export async function fingerprint(bytes: Buffer): Promise<Fingerprint | null> {
   try {
     const { data, info } = await sharp(bytes)
       .toColourspace("srgb")
@@ -228,7 +232,7 @@ async function fingerprint(bytes: Buffer): Promise<Fingerprint | null> {
 }
 
 /** `<sha256 prefix><ext>`, the extension lower-cased (`.fog.png` kept whole). */
-function hashName(bytes: Buffer, src: string, length: number): string {
+export function hashName(bytes: Buffer, src: string, length: number): string {
   const hash = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, length);
   const ext = src.toLowerCase().endsWith(".fog.png") ? ".fog.png" : path.extname(src).toLowerCase();
   return `${hash}${ext}`;

@@ -86,7 +86,7 @@ describe("source and notes", () => {
       world: "skerrow",
       visibility: "dm",
     });
-    expect(notes.length).toBe(9);
+    expect(notes.length).toBe(13);
   });
 
   it("refuses a content root that isn't schema v2", async () => {

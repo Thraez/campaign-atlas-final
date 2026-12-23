@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { computePeekPosition, type PeekPosition } from "./computePeekPosition";
 
 const OPEN_DELAY = 200;
@@ -11,7 +11,18 @@ export interface PeekState {
   position: PeekPosition;
 }
 
-export function usePeekController({ pointerFine }: { pointerFine: boolean }) {
+export function usePeekController({
+  pointerFine,
+  extraHeight,
+}: {
+  pointerFine: boolean;
+  /** How much taller than the plain card this entry's card is, so it stays on the screen. */
+  extraHeight?: (entityId: string) => number;
+}) {
+  const extraRef = useRef(extraHeight);
+  useLayoutEffect(() => {
+    extraRef.current = extraHeight;
+  }, [extraHeight]);
   const [peek, setPeek] = useState<PeekState | null>(null);
   const openTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
@@ -35,7 +46,7 @@ export function usePeekController({ pointerFine }: { pointerFine: boolean }) {
     const position = computePeekPosition(
       rect,
       { width: window.innerWidth, height: window.innerHeight },
-      CARD,
+      { ...CARD, height: CARD.height + (extraRef.current?.(entityId) ?? 0) },
     );
     setPeek({ entityId, position });
   }, []);

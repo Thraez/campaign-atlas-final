@@ -1,5 +1,7 @@
 import { MapPin } from "lucide-react";
 import type { Entity } from "../content/schema";
+import { InsideBrief } from "../story/InsideLists";
+import type { Inside } from "../story/inside";
 import { normalizeAtlasAssetUrl } from "../url";
 import { AtlasImage } from "../content/AtlasImage";
 import { playerTypeLabel } from "../content/typeLabel";
@@ -11,6 +13,9 @@ export interface HoverPeekCardProps {
   onFlyToMap: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
+  /** The place's monuments and people (R-61). */
+  inside?: Inside;
+  onOpenEntity?: (id: string) => void;
 }
 
 export function HoverPeekCard({
@@ -20,6 +25,8 @@ export function HoverPeekCard({
   onFlyToMap,
   onMouseEnter,
   onMouseLeave,
+  inside,
+  onOpenEntity,
 }: HoverPeekCardProps) {
   const img =
     entity.images.length > 0 && entity.images[0] ? normalizeAtlasAssetUrl(entity.images[0]) : null;
@@ -71,6 +78,7 @@ export function HoverPeekCard({
       {entity.summary && (
         <p className="mt-2 text-xs leading-snug text-muted-foreground">{entity.summary}</p>
       )}
+      {inside && onOpenEntity && <InsideBrief inside={inside} onOpenEntity={onOpenEntity} />}
     </div>
   );
 }

@@ -82,7 +82,9 @@ function collectFromString(s: string, refs: Set<string>): void {
     const p = v === undefined ? null : toAssetPath(v);
     if (p) refs.add(p);
   };
-  add(s);
+  // Prose, HTML and markdown are not one path: read whole, a body ending in a
+  // picture named the rest of its last line too. The passes below read those.
+  if (!/[<>"\n]|\]\(/.test(s)) add(s);
   if (s.includes("atlas/")) {
     markdownDestinations(s).forEach(add);
     for (const m of s.matchAll(HTML_ATTR)) add(m[1] ?? m[2] ?? m[3]);

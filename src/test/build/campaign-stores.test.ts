@@ -198,7 +198,28 @@ describe("R-17: one player store per campaign", () => {
       for (const f of walk(store)) expect(fs.lstatSync(f).isSymbolicLink(), f).toBe(false);
       // Hashed names only: no DM file name ships.
       for (const a of assets)
-        expect(a).toMatch(/^assets\/(maps\/[0-9a-f]{16}(\.fog)?\.png|audio\/[0-9a-f]{8}\.ogg)$/);
+        expect(a).toMatch(
+          /^assets\/(maps\/[0-9a-f]{16}(\.fog)?\.png|images\/[0-9a-f]{16}\.png|audio\/[0-9a-f]{8}\.ogg)$/,
+        );
+    },
+  );
+
+  it.each(Object.keys(CAMPAIGNS) as Campaign[])(
+    "%s: every link in a note opens a note that ships, or is plain text (R-61)",
+    (c) => {
+      const { entities } = JSON.parse(
+        fs.readFileSync(path.join(storeOf(root, c), "atlas.json"), "utf8"),
+      ) as { entities: { id: string; body: string; bodyHtml: string }[] };
+      const ids = new Set(entities.map((e) => e.id));
+      let links = 0;
+      for (const e of entities) {
+        for (const [, id] of e.bodyHtml.matchAll(/data-entity-id="([^"]*)"/g)) {
+          links++;
+          expect(ids.has(id), `${e.id} -> ${id}`).toBe(true);
+        }
+        expect(e.bodyHtml, e.id).not.toContain("[[");
+      }
+      expect(links).toBeGreaterThanOrEqual(3);
     },
   );
 

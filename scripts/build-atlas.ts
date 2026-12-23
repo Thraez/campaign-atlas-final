@@ -76,6 +76,12 @@ import {
   type StoresRootGuard,
 } from "./atlas/build/campaignStore";
 import {
+  noteImagePath,
+  planNoteImages,
+  refuseHiddenMapImages,
+  rekeyAssetCredits,
+} from "./atlas/build/noteImages";
+import {
   findSecretsInText,
   foreignCampaignRefs,
   mustNotShipSecrets,
@@ -851,7 +857,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
   // Inline `![[image.png]]` embeds in entity bodies, collected alongside
   // resolveImageEmbeds() below and validated once runAssetCheck exists
   // further down — see the "Asset validation" section.
-  const embeddedAssetRefs: { raw: string; owner: string }[] = [];
+  const embeddedAssetRefs: { raw: string; owner: string; world: string }[] = [];
   // v2 player builds: markdown and HTML image refs in note bodies (R-17).
   // They have no per-campaign copy yet, so each one fails the build.
   const bodyImageRefs: { raw: string; owner: string }[] = [];
@@ -1041,6 +1047,27 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
     }
   }
 
+  // v2 player builds: the files the campaign's store holds (R-17), by path
+  // relative to the store: note pictures here, audio and map images later.
+  const storeFiles: StoreFiles = new Map();
+  /** Per world: an image's authored path to the one that ships. */
+  const shippedImages = new Map<string, Map<string, string>>();
+  const assetDirOf = (id: string) => sourceById.get(id)?.assetDir;
+  for (const w of model.worlds) {
+    for (const { entity } of pending) {
+      if (!v2 || entity.world !== w.world.id || !w.notes || !Object.hasOwn(w.notes, entity.id))
+        continue;
+      const inMapIds = (w.notes[entity.id].belongsTo ?? []).filter((m) =>
+        res ? res.mapShips(m) : true,
+      );
+      if (inMapIds.length > 0) entity.inMapIds = inMapIds;
+    }
+  }
+  if (flags.player && v2) {
+    // Before the projection renders the bodies, so the HTML has the new names.
+    await planNoteImages(pending, assetDirOf, storeFiles, shippedImages, errors);
+  }
+
   // Entity → visibility for the entities this build ships. Relationship,
   // region and route leak detection all read it.
   const entityVisibility = new Map<string, EntityVisibility>();
@@ -1059,6 +1086,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
       embeddedAssetRefs.push({
         raw: DEFAULT_RESOLVE_ASSET(filename),
         owner: `entity ${item.entity.id} (embedded image)`,
+        world: item.entity.world ?? "",
       });
     }
     if (flags.player && v2) {
@@ -1114,6 +1142,8 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
   }
 
   // Stage: assemble maps and items per world.
+  /** Maps this campaign doesn't get: no note may show their image. */
+  const hiddenMaps: MapDocument[] = [];
   // World files and model warnings name map, region and route ids, which are
   // slugs of their names, DM-only ones included (R-06), for every world. The
   // player build ships only a count; the DM build keeps the full text.
@@ -1199,6 +1229,7 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
 
     if (res) {
       // A map the resolver doesn't ship takes everything on it along.
+      hiddenMaps.push(...wMaps.filter((m) => !res.mapShips(m.id)));
       wMaps = wMaps.filter((m) => res.mapShips(m.id));
       const verdict = (r: Region) => (r.mapId ? res.regionVerdict(r.mapId, r.id) : undefined);
       wLeak = wRegions.filter((r) => {
@@ -1449,9 +1480,6 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
   // borrow another area's (the adapter skips malformed areas), so every area
   // such an id names is dropped, and a strict build fails on it (exit 22).
   let audioPlan: AudioPlan | undefined;
-  // v2 player builds: the files the campaign's store holds (R-17), by path
-  // relative to the store. Audio here, map images after the asset check.
-  const storeFiles: StoreFiles = new Map();
   if (flags.player && v2) {
     maps = maps.map((m) => {
       if (!m.soundscape) return m;
@@ -1584,8 +1612,18 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
     }
   };
 
-  for (const { entity } of pending) {
-    for (const img of entity.images) runAssetCheck(img, `entity ${entity.id}`);
+  // A v2 note's pictures are in its world's folder. The player build copied
+  // and checked them already (planNoteImages).
+  if (v2 && !flags.player) {
+    for (const { entity } of pending) {
+      const dir = assetDirOf(entity.world ?? "") ?? PUBLIC_DIR;
+      for (const img of entity.images)
+        runAssetCheck(noteImagePath(img), `entity ${entity.id}`, dir);
+    }
+  } else if (!v2) {
+    for (const { entity } of pending) {
+      for (const img of entity.images) runAssetCheck(img, `entity ${entity.id}`);
+    }
   }
   for (const m of maps) {
     const dir = sourceById.get(m.worldId)?.assetDir ?? PUBLIC_DIR;
@@ -1599,7 +1637,12 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
   // embed target shipped silently (missingAssets: 0) while the player build
   // carried a broken <img>. Collected during the per-entity loop above;
   // checked here now that runAssetCheck exists.
-  for (const ref of embeddedAssetRefs) runAssetCheck(ref.raw, ref.owner);
+  for (const ref of embeddedAssetRefs) {
+    if (!v2) runAssetCheck(ref.raw, ref.owner);
+    else if (!flags.player) {
+      runAssetCheck(noteImagePath(ref.raw), ref.owner, assetDirOf(ref.world) ?? PUBLIC_DIR);
+    }
+  }
 
   // Strict-player gate for unsupported extensions: ship-blocking because the
   // browser will refuse to render the file. Counted separately from missing
@@ -1612,24 +1655,14 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
 
   // v2 player builds: the campaign's store holds a copy of every file its
   // atlas.json names (R-17). Map images are copied from their world's
-  // `_atlas/` under hashed names. Note images and embeds have no per-world
-  // source yet, so a v2 player build that ships one fails (fail closed)
-  // rather than naming a file its store doesn't hold.
+  // `_atlas/` under hashed names; note pictures already were (R-61).
   if (flags.player && v2) {
     const storeErrors: string[] = [];
-    maps = await planMapImages(maps, (id) => sourceById.get(id)?.assetDir, storeFiles, storeErrors);
-    for (const { entity } of pending) {
-      for (const img of entity.images) {
-        if (img && !/^(https?:|data:|blob:)/i.test(img)) {
-          storeErrors.push(
-            `entity "${entity.id}": note images aren't published per campaign yet (${img})`,
-          );
-        }
-      }
-    }
-    for (const ref of embeddedAssetRefs) {
-      storeErrors.push(`${ref.owner}: note images aren't published per campaign yet (${ref.raw})`);
-    }
+    await refuseHiddenMapImages(hiddenMaps, assetDirOf, storeFiles, storeErrors);
+    maps = await planMapImages(maps, assetDirOf, storeFiles, storeErrors, (world, src, shipped) => {
+      if (!shippedImages.has(world)) shippedImages.set(world, new Map());
+      shippedImages.get(world)!.set(noteImagePath(src), shipped);
+    });
     for (const ref of bodyImageRefs) {
       storeErrors.push(
         `${ref.owner}: a note may link only to the web or an atlas note; local files aren't published per campaign yet (${ref.raw})`,
@@ -1668,7 +1701,9 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
       // Per-asset credit registry. In player builds, strip disabled/empty
       // entries so a DM-typed-but-disabled attribution never ships.
       const assetCredits: Record<string, AssetCredit> | undefined = projectAssetCredits(
-        w.assetCredits,
+        flags.player && v2
+          ? rekeyAssetCredits(w.assetCredits, shippedImages.get(w.id))
+          : w.assetCredits,
         flags.player,
       );
       return {
@@ -1678,6 +1713,8 @@ export async function buildAtlas(root: string, flags: BuildFlags): Promise<Build
         ...(flags.player ? {} : { importFolders: w.importConfig }),
         credits: w.credits satisfies CreditsConfig,
         ...(assetCredits ? { assetCredits } : {}),
+        // With one world, `project.calendar` already says it.
+        ...(v2 && w.calendar && sources.length > 1 ? { calendar: w.calendar } : {}),
       };
     }),
     // v2: the ocean, with the placements of the top-level maps that ship.

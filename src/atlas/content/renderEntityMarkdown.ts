@@ -45,6 +45,16 @@ export function extractImageEmbedFilenames(md: string): string[] {
   return out;
 }
 
+/** Rename the files of image embeds (`![[old.png|alt]]`), the alias kept. Every embed,
+ *  in code too: the build uses it to swap a DM file name for the one that ships. */
+export function renameImageEmbeds(md: string, names: ReadonlyMap<string, string>): string {
+  return md.replace(new RegExp(EMBED_RE.source, "g"), (whole, raw: string) => {
+    const pipeIdx = raw.indexOf("|");
+    const name = names.get((pipeIdx >= 0 ? raw.slice(0, pipeIdx) : raw).trim());
+    return name === undefined ? whole : `![[${name}${pipeIdx >= 0 ? raw.slice(pipeIdx) : ""}]]`;
+  });
+}
+
 export function resolveImageEmbeds(
   md: string,
   resolveAsset: (name: string) => string = DEFAULT_RESOLVE_ASSET

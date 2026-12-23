@@ -135,7 +135,7 @@ describe("atlas:tree on content-next/", () => {
       ["skerrow", true],
     ]);
     expect(flat(main)).toEqual({
-      "quessaly-world": "ships, open, pins 0 regions 1 routes 1 sound 0",
+      "quessaly-world": "ships, open, pins 1 regions 1 routes 1 sound 0",
       // Pin of marra-quillon hidden by notes: (entry); regions the-murkwater
       // (dm) and heron-flats (sandbox only) hide what is in or reaching into
       // them (rule 9); the-fenlands contains the-murkwater and ships.
@@ -147,14 +147,20 @@ describe("atlas:tree on content-next/", () => {
       "skerrow-isles": "ships, open, pins 0 regions 1 routes 0 sound 0",
       hookhaven: "ships, open, pins 1 regions 0 routes 0 sound 0",
     });
-    expect(main.notes.total).toBe(8);
-    expect([...main.notes.ships].sort()).toEqual([
-      "gilda-moth",
-      "haskel-thimbleby",
-      "mossbeck-well",
-      "pellam-ferry",
-      "the-tide-warden",
-    ]);
+    expect(main.notes.total).toBe(12);
+    expect([...main.notes.ships].sort()).toEqual(
+      [
+        "gilda-moth",
+        "odd-fennick",
+        "oskmark",
+        "saltmeadow",
+        "the-lantern-arch",
+        "haskel-thimbleby",
+        "mossbeck-well",
+        "pellam-ferry",
+        "the-tide-warden",
+      ].sort(),
+    );
   });
 
   it("sandbox: differs from main exactly as the README says", () => {
@@ -163,7 +169,7 @@ describe("atlas:tree on content-next/", () => {
       ["skerrow", false, "no-map-ships"], // rule 5
     ]);
     expect(flat(sandbox)).toEqual({
-      "quessaly-world": "ships, open, pins 0 regions 1 routes 1 sound 0",
+      "quessaly-world": "ships, open, pins 1 regions 1 routes 1 sound 0",
       // Fogged: haskel-thimbleby's pin under fog; reedmere hidden (and
       // reed-whisper with it); heron-flats and heron-trail ship here.
       oskmark: "ships, fogged, pins 1 regions 2 routes 1 sound 0",
@@ -174,12 +180,17 @@ describe("atlas:tree on content-next/", () => {
       "skerrow-isles": "unknown-state, unknown, pins 0 regions 0 routes 0 sound 0",
       hookhaven: "parent-hidden, open, pins 0 regions 0 routes 0 sound 0",
     });
-    expect(sandbox.notes.total).toBe(8);
-    expect([...sandbox.notes.ships].sort()).toEqual([
-      "haskel-thimbleby",
-      "marra-quillon",
-      "mossbeck-well",
-    ]);
+    expect(sandbox.notes.total).toBe(12);
+    expect([...sandbox.notes.ships].sort()).toEqual(
+      [
+        "haskel-thimbleby",
+        "oskmark",
+        "saltmeadow",
+        "the-lantern-arch",
+        "marra-quillon",
+        "mossbeck-well",
+      ].sort(),
+    );
   });
 
   it("each README case resolves as the table says", () => {

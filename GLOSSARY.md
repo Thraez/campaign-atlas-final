@@ -27,6 +27,8 @@ ADR-0003 and ADR-0004. Types in `src/atlas/content/schemaV2.ts`. Used by `conten
 - **Campaign**: one group of players over the same atlas, with its own map states, fog and visibility, and its own player output. Today's site is campaign `main`. _Avoid:_ "world" for a campaign; one campaign can span worlds.
 - **Campaign file**: `_atlas/campaigns/<id>.yaml`: a campaign's `id`, `name`, its `notes:` default and its map states and fog, keyed by map id [`CampaignFileV2`]. Every campaign in `atlas.yaml` has one.
 - **Map state**: a map's progress in one campaign: `unknown` (the party hasn't found it; doesn't ship), `fogged` (ships with that campaign's fog) or `open`. A map not listed in the campaign file is `unknown`. Separate from visibility, which is the DM's spoiler call: a map ships only when both allow it.
+- **Inside**: what a place's story lists: the monuments, people, places and maps in it, by position, by a relationship such as `lives_in`, or by `belongsTo` [`src/atlas/story/inside.ts`].
+- **Monument**: a note of type `monument` with a picture, shown in the strip of the place it is in.
 - **`notes:` block**: two things share the name. In `world.yaml`, per-note entries that narrow a note's frontmatter visibility per campaign (`visibility`, `basedOn`, `belongsTo`) [`NoteOverride`]. In a campaign file, `notes: vault | hidden`, how that campaign treats notes with no entry for it: `vault` uses the frontmatter value, `hidden` ships only notes whose entry names the campaign as `player` or `rumor`. A missing campaign `notes:` means `hidden`.
 
 ## Who sees what

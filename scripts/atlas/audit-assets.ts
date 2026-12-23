@@ -46,6 +46,7 @@ import {
 import { extractEmbedImageRefs, isExternalUrl, normalizeRefPath } from "./assetRefs";
 import { isReferenced, readPlayerImageRefs } from "./playerImageRefs";
 import { fileInside } from "./build/campaignStore";
+import { noteImagePath } from "./build/noteImages";
 
 export { SIZE_WARN_BYTES, SIZE_ERROR_BYTES, TOTAL_BUDGET_WARN_BYTES, TOTAL_BUDGET_ERROR_BYTES };
 // Shared with the player-image rule (playerImageRefs.ts); re-exported for callers of this module.
@@ -266,6 +267,14 @@ function isV2World(doc: unknown): boolean {
   return !!doc && typeof doc === "object" && (doc as Record<string, unknown>).schemaVersion === 2;
 }
 
+function isV2WorldDir(atlasDir: string): boolean {
+  try {
+    return isV2World(yaml.load(fs.readFileSync(path.join(atlasDir, "world.yaml"), "utf8")));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Walk content/ and gather every asset reference along with its source file.
  * Skips external URLs.
@@ -286,10 +295,23 @@ export function collectReferences(contentDir: string): AssetReference[] {
       ...extractFrontmatterImageRefs(text),
       ...extractEmbedImageRefs(text),
     ];
+    // v2: a note's pictures are in its world's `_atlas/images/` (R-61).
+    const world = path.relative(contentDir, file).split(path.sep)[0];
+    const atlasDir = path.join(contentDir, world, "_atlas");
+    const v2 = isV2WorldDir(atlasDir);
     for (const r of raws) {
       const norm = normalizeRefPath(r);
       if (!norm) continue;
-      out.push({ refPath: norm, source: rel });
+      if (!v2) {
+        out.push({ refPath: norm, source: rel });
+        continue;
+      }
+      const abs = fileInside(atlasDir, noteImagePath(r));
+      out.push({
+        refPath: abs ? path.relative(contentDir, abs).split(path.sep).join("/") : norm,
+        source: rel,
+        sourceFile: abs,
+      });
     }
   }
   for (const file of yamlFiles) {

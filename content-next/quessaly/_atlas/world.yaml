@@ -15,9 +15,13 @@ maps:
       - { id: base, src: images/quessaly-world.png, x: 0, y: 0, width: 600, height: 400 }
     scale: { unitsPerPixel: 5, unitLabel: mi }
     zoom: { min: -2, max: 3 }
+    pins:
+      # A monument inside the region saltmeadow: in its story card and panel.
+      - { note: the-lantern-arch, x: 150, y: 345, visibility: player }
     regions:
       - id: saltmeadow
         name: Saltmeadow
+        entityId: saltmeadow
         points: [[60, 320], [220, 300], [240, 380], [60, 390]]
         visibility: player
     routes:
@@ -161,7 +165,20 @@ maps:
     scale: { unitsPerPixel: 0.005, unitLabel: mi }
     zoom: { min: -1, max: 4 }
 
+assetCredits:
+  images/the-lantern-arch.png: { credit: Drawn for the test world, enabled: true }
+
 notes:
+  saltmeadow:
+    visibility: { main: player, sandbox: player }
+    basedOn: player
+  the-lantern-arch:
+    visibility: { main: player, sandbox: player }
+    basedOn: player
+  # Shares its name with the map oskmark, which ships in both.
+  oskmark:
+    visibility: { main: player, sandbox: player }
+    basedOn: player
   haskel-thimbleby:
     visibility: { main: player, sandbox: player }
     basedOn: player

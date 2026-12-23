@@ -8,6 +8,7 @@ import { AtlasNavMenu } from "@/atlas/AtlasNavMenu";
 import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { entityHref } from "@/atlas/deepLink";
 import { isPlayerVisible } from "@/atlas/content/visibility";
+import { creditsForView } from "@/atlas/map/viewCredits";
 
 /** One row on the credits page. Sourced either from an entity's coarse
  *  `credit` field or from a world-level `assetCredits` registry entry. */
@@ -53,7 +54,13 @@ function buildCreditRows(project: AtlasProject | null): CreditRow[] {
     }
   }
 
-  const registry = project.worlds[0]?.assetCredits ?? {};
+  // v2: every world's registry; its keys are the hashed names that ship, so a
+  // map's image is listed by the map's name.
+  const registry = creditsForView(project, null).assetCredits ?? {};
+  const mapOfSrc = new Map<string, string>();
+  for (const m of project.maps ?? []) {
+    for (const l of m.layers ?? []) if (!mapOfSrc.has(l.src)) mapOfSrc.set(l.src, m.name);
+  }
   const assetRows: CreditRow[] = [];
   for (const [src, entry] of Object.entries(registry)) {
     if (!entry.enabled || !entry.credit || entry.credit.trim() === "") continue;
@@ -62,7 +69,9 @@ function buildCreditRows(project: AtlasProject | null): CreditRow[] {
     const owner = owners[0];
     assetRows.push({
       key: `asset:${src}`,
-      title: owner ? owner.title : (src.split("/").pop() ?? src),
+      title: owner
+        ? owner.title
+        : ((project.ocean && mapOfSrc.get(src)) ?? src.split("/").pop() ?? src),
       typeLabel: owner?.type ? playerTypeLabel(owner.type) : undefined,
       href: owner ? entityHref(owner.id, project.campaign?.id) : undefined,
       credit: entry.credit,
