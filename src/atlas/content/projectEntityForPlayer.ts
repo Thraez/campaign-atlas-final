@@ -332,7 +332,7 @@ export function projectEntityWithReport(
       entityVisibility: ctx.entityVisibility,
     });
     const kept = relReport.kept.map((r) => {
-      const out = { ...r };
+      const out = { ...r, type: stripDmFromShippingString(r.type) || r.type };
       if (out.label) out.label = stripDmFromShippingString(out.label);
       if (out.description) out.description = stripDmFromShippingString(out.description);
       return out;
@@ -364,6 +364,9 @@ export function projectEntityWithReport(
     tags: scrubTags(stripArr(entity.tags ?? [])),
     summary: strip(entity.summary),
     race: strip(entity.race),
+    type: strip(entity.type) || "note",
+    canon: strip(entity.canon) as Entity["canon"],
+    credit: strip(entity.credit),
     body,
     bodyHtml,
     frontmatter: {},

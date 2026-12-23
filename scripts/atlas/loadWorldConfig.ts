@@ -26,6 +26,7 @@ import type {
   WaterConfig,
   WorldCalendar,
 } from "../../src/atlas/content/schema";
+import { stripDmFromShippingString } from "../../src/atlas/content/dmMarkup";
 import { fogShapeProblem } from "../../src/atlas/fog/fogShape";
 import { isValidVisibility, worldItemVisibility } from "./visibility";
 
@@ -60,8 +61,8 @@ export function resolveAssetCredits(raw: unknown): Record<string, AssetCredit> |
 
 /** Project the per-asset registry for a build target. Player builds keep ONLY
  *  enabled, non-empty entries — a DM-typed-but-disabled (or empty) attribution
- *  must never reach the player atlas.json. DM builds keep everything. Returns
- *  undefined when nothing remains. */
+ *  must never reach the player atlas.json, nor a DM block in one. DM builds keep
+ *  everything. Returns undefined when nothing remains. */
 export function projectAssetCredits(
   reg: Record<string, AssetCredit> | undefined,
   player: boolean,
@@ -70,7 +71,8 @@ export function projectAssetCredits(
   if (!player) return reg;
   const out: Record<string, AssetCredit> = {};
   for (const [src, c] of Object.entries(reg)) {
-    if (c.enabled && c.credit.trim() !== "") out[src] = c;
+    const credit = stripDmFromShippingString(c.credit) ?? "";
+    if (c.enabled && credit.trim() !== "") out[src] = { ...c, credit };
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

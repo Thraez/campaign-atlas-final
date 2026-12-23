@@ -77,6 +77,21 @@ describe("check-artifact-shape sees every DM syntax", () => {
     expect(r.violations.some((v) => v.message.includes(`unstripped ${syntax}`))).toBe(true);
   });
 
+  it("flags it in a field no other check names (a credit, a calendar, a unit)", () => {
+    const atlas = atlasWithSummary("Nothing hidden here.");
+    for (const extra of [
+      { worlds: [{ id: "w", name: "W", assetCredits: { "a.png": { credit: "By A %%x%%" } } }] },
+      { calendar: { months: [{ name: "Ebb %%x%%", days: 30 }] } },
+      { entities: [{ ...atlas.entities[0], credit: "By A {{secret:x}}" }] },
+    ]) {
+      const r = scanArtifactShape({ ...atlas, ...extra });
+      expect(
+        r.violations.some((v) => v.message.includes("unstripped")),
+        JSON.stringify(extra),
+      ).toBe(true);
+    }
+  });
+
   it("passes a clean field", () => {
     const r = scanArtifactShape(atlasWithSummary("Nothing hidden here."));
     expect(r.violations.filter((v) => v.message.includes("unstripped"))).toHaveLength(0);

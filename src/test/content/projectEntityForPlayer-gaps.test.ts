@@ -236,4 +236,21 @@ describe("projectEntityForPlayer — branch gaps (N89)", () => {
     expect(rel?.description).not.toContain("classified info");
     expect(rel?.description).toContain("old friends");
   });
+
+  it("DM blocks in the credit, type, canon and a relationship's type are stripped", () => {
+    const ally = ent({ id: "ally", title: "Ally" });
+    const e = {
+      ...ent({ id: "npc", title: "NPC", type: "npc %%spy%%",
+        relationships: [
+          { type: "ally %%for now%%", entity: "ally", visibility: "player" },
+        ] as Entity["relationships"],
+      }),
+      credit: "By A %%paid in favours%%",
+      canon: "canon %%not really%%" as Entity["canon"],
+    };
+    const p = projectEntityForPlayer(e, buildProjectionContext(new Map([[ally.id, ally], [e.id, e]])));
+    expect([p.type, p.credit, p.canon, p.relationships?.[0].type]).toEqual([
+      "npc", "By A", "canon", "ally",
+    ]);
+  });
 });

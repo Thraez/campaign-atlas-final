@@ -42,6 +42,16 @@ describe("projectAssetCredits (build projection)", () => {
     });
   });
 
+  it("player build drops a DM block in a credit", () => {
+    const marked = {
+      "a.png": { credit: "By A %%paid in favours%%", enabled: true },
+      "b.png": { credit: "%%by the DM%%", enabled: true },
+    };
+    expect(projectAssetCredits(marked, true)).toEqual({
+      "a.png": { credit: "By A", enabled: true },
+    });
+  });
+
   it("returns undefined when nothing survives the player projection", () => {
     expect(projectAssetCredits({ "x.png": { credit: "", enabled: false } }, true)).toBeUndefined();
     expect(projectAssetCredits(undefined, true)).toBeUndefined();
