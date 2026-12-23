@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { EyeOff, FilePlus2, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CATEGORIES, categoryForType, type CategoryId } from "@/atlas/content/entityCategory";
+import { CATEGORIES, type CategoryId } from "@/atlas/content/entityCategory";
 import type { EditorNote } from "../api";
 import {
   ALL_NOTES,
@@ -11,7 +11,6 @@ import {
   listNotes,
   misfiledNotes,
   noteDate,
-  notesOnMaps,
   NOTES_SHOWN,
   type Misfiled,
   type NoteFilter,
@@ -21,6 +20,7 @@ import { sees, typeName, type NoteActions, type NoteView } from "./noteUi";
 
 export function NotesList({
   view,
+  onMap,
   actions,
   filter,
   onFilter,
@@ -28,6 +28,8 @@ export function NotesList({
   onNew,
 }: {
   view: NoteView;
+  /** The ids of the notes that have a place (`notesOnMaps`). */
+  onMap: ReadonlySet<string>;
   actions: Pick<NoteActions, "patch">;
   filter: NoteFilter;
   onFilter: (f: NoteFilter) => void;
@@ -36,7 +38,6 @@ export function NotesList({
   onNew: (title: string) => void;
 }) {
   const { set, notes } = view;
-  const onMap = useMemo(() => notesOnMaps(set), [set]);
   const count = useMemo(() => countKinds(notes), [notes]);
   const found = useMemo(
     () => listNotes(set, notes, filter, onMap, typeName),
@@ -149,7 +150,6 @@ export function NotesList({
 }
 
 const FEW = 3;
-const kindOf = (type: string) => CATEGORIES.find((c) => c.id === categoryForType(type))!.singular;
 
 function FiledWrong({
   notes,
@@ -164,7 +164,7 @@ function FiledWrong({
   if (wrong.length === 0) return null;
   const file = async ({ note, type }: Misfiled) => {
     setBusy(true);
-    await patch(note, `File ${note.title} as ${kindOf(type)}`, { type });
+    await patch(note, `File ${note.title} as ${typeName(type)}`, { type });
     setBusy(false);
   };
   return (
@@ -196,10 +196,10 @@ function FiledWrong({
                 size="sm"
                 variant="secondary"
                 disabled={busy}
-                aria-label={`File as ${kindOf(m.type)}: ${m.note.title}`}
+                aria-label={`File as ${typeName(m.type)}: ${m.note.title}`}
                 onClick={() => void file(m)}
               >
-                File as {kindOf(m.type)}
+                File as {typeName(m.type)}
               </Button>
             )}
           </li>

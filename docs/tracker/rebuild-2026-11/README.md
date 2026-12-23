@@ -93,3 +93,10 @@ accepted 2026-12-23.
 Phase 3 is built. Phase 4 is built in [R-60 The new editor's core](issues/R-60-editor-core.md). Phase 5 is
 built in [R-61 Story pages](issues/R-61-story-pages.md). Phase H
 (H-01..H-04) starts after R-19 at the earliest and before the first real Sync (`tidemarrow/01`).
+
+Phase 6 is on the branch `phase6-all`: [R-62 Campaigns, areas, fog](issues/R-62-campaigns-areas-fog.md),
+[R-63 Notes](issues/R-63-note-editor.md), [R-64 Preview and Publish](issues/R-64-preview-and-publish.md),
+[R-65 Sync](issues/R-65-sync-in-the-new-editor.md), [R-66 World, sound, keys](issues/R-66-parity-world-sound-keys.md),
+[R-67 Switchover](issues/R-67-switchover.md) (prepared, not switched), [R-68 Scale](issues/R-68-scale.md),
+[R-69 Player polish](issues/R-69-player-polish.md). [R-70 Retire the old editor](issues/R-70-retire-old-editor.md) is
+planned. R-71..R-76 (parity, look, review, safety tests) are being built.

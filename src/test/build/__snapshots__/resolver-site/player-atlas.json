@@ -240,7 +240,7 @@
       "tags": [],
       "images": [],
       "body": "\n# Vault Keeper\n\nKeeps the vault. \n",
-      "bodyHtml": "<h1>Vault Keeper</h1>\n<p>Keeps the vault. </p>\n",
+      "bodyHtml": "<h1>Vault Keeper</h1>\n<p>Keeps the vault. <span class=\"atlas-secret-block\" data-secret-id=\"hidden-door\"></span></p>\n",
       "frontmatter": {},
       "sourcePath": "",
       "links": [],

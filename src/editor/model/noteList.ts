@@ -10,6 +10,7 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { parseAtlasDate } from "../../../scripts/atlas/calendarDate";
 import type { EditorNote } from "../api";
 import { allMaps } from "./commands";
+import { noteOfMap } from "./noteCommands";
 
 export interface NoteFilter {
   query: string;
@@ -30,14 +31,19 @@ export const ALL_NOTES: NoteFilter = {
   shown: NOTES_SHOWN,
 };
 
-/** The ids of the notes that have a pin or belong to an area. */
-export const notesOnMaps = (set: SourceSet): ReadonlySet<string> =>
-  new Set(
-    allMaps(set).flatMap(({ map }) => [
+/** The ids of the notes that have a pin, belong to an area or tell a map's story. */
+export function notesOnMaps(set: SourceSet, notes: readonly EditorNote[]): ReadonlySet<string> {
+  const maps = allMaps(set);
+  const called = new Set(maps.flatMap(({ map }) => [map.id, map.name.trim().toLowerCase()]));
+  const stories = notes.filter((n) => called.has(n.id) || called.has(n.title.trim().toLowerCase()));
+  return new Set(
+    maps.flatMap(({ world, map }) => [
       ...(map.pins ?? []).map((p) => p.note),
       ...(map.regions ?? []).flatMap((r) => (r.entityId ? [r.entityId] : [])),
+      ...[noteOfMap(stories, map, world)].flatMap((n) => (n ? [n.id] : [])),
     ]),
   );
+}
 
 /** When a note happened, by its own world's calendar, as the build reads it. */
 export function noteDate(

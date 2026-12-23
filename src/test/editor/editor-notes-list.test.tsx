@@ -44,7 +44,16 @@ describe("the order and the filters", () => {
   });
 
   it("a note that belongs to an area counts as on a map", () => {
-    expect(notesOnMaps(set).has("saltmeadow")).toBe(true);
+    const on = notesOnMaps(set, notes);
+    expect(on.has("saltmeadow")).toBe(true);
+    expect(on.has("c")).toBe(false);
+  });
+
+  it("so does the note that tells a map's story, in the map's own world only", () => {
+    const town = editorNote({ id: "t", title: " oskmark " });
+    const other = editorNote({ id: "u", title: "Oskmark", world: "skerrow" });
+    const on = notesOnMaps(set, [town, other]);
+    expect([on.has("t"), on.has("u")]).toEqual([true, false]);
   });
 });
 
@@ -126,15 +135,15 @@ describe("in the editor", () => {
     const before = server.read(STRAY);
     await open();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "File as Character: Tam Rell" }));
+      fireEvent.click(screen.getByRole("button", { name: "File as Person: Tam Rell" }));
     });
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Notes without a kind" })).toBeNull(),
     );
     await waitFor(() => expect(server.read(STRAY)).toContain("type: npc"), { timeout: 5000 });
     expect(server.read(STRAY).replace("  type: npc\n", "")).toBe(before);
-    fireEvent.click(screen.getByRole("button", { name: "Undo: File Tam Rell as Character" }));
-    await screen.findByRole("button", { name: "File as Character: Tam Rell" });
+    fireEvent.click(screen.getByRole("button", { name: "Undo: File Tam Rell as Person" }));
+    await screen.findByRole("button", { name: "File as Person: Tam Rell" });
     await waitFor(() => expect(server.read(STRAY)).toBe(before), { timeout: 5000 });
   });
 

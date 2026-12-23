@@ -1,5 +1,6 @@
 /** The note editor (R-63, ux-flows f): one note's text, what it is, who sees it and where it is. */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Eye, EyeOff, MapPin, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -178,13 +179,20 @@ function NoteEditor({
     }
   };
 
+  /** The text as it reads on the site, instead of the box to write in. */
+  const [reading, setReading] = useState(synced);
   const box = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<number | null>(null);
+  /** The secret that was just added: its fields come into view, ready to fill in. */
+  const [newSecret, setNewSecret] = useState<string | null>(null);
   const characters = useCharacters(note.world);
   const setText = (label: string, text: string) =>
     actions.run(label, nothing, new Map([[path, text]]));
   const secretActions: SecretActions = {
-    add: (lock: LockKind) => void setText("Add a secret", addSecret(raw, lock, caret.current).raw),
+    add: (lock: LockKind) => {
+      const added = addSecret(raw, lock, caret.current);
+      if (setText("Add a secret", added.raw)) setNewSecret(added.id);
+    },
     change: (s, label, p) => setText(label, changeSecret(raw, s.index, p)),
     type: (s, reveal) => actions.type(path, changeSecret(raw, s.index, { reveal })),
     endTyping: actions.endTyping,
@@ -195,8 +203,10 @@ function NoteEditor({
         withNoteBody(raw, placeSecret(noteBody(raw), s.id, caret.current).value),
       ),
     find: (s) => {
+      // The preview has no text box: go back to writing first.
+      if (!box.current) flushSync(() => setReading(false));
       const el = box.current;
-      if (!el) return void toast("Press Write above the text first.");
+      if (!el) return;
       const id = secretMarkerIds(el.value).find((x) => x.trim() === s.id) ?? s.id;
       const at = el.value.indexOf(`{{secret:${id}}}`);
       el.focus();
@@ -258,6 +268,8 @@ function NoteEditor({
         view={view}
         actions={actions}
         characters={characters}
+        reading={reading}
+        onReading={setReading}
         box={box}
         caret={caret}
         onSecret={secretActions.add}
@@ -277,6 +289,7 @@ function NoteEditor({
         readOnly={synced}
         seen={seenBy.length > 0}
         characters={characters}
+        added={newSecret}
         actions={secretActions}
       />
       <WhoSeesNote note={note} view={view} run={actions.run}>

@@ -46,7 +46,7 @@ import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
 import type { NotePlace } from "./model/noteCommands";
-import { ALL_NOTES } from "./model/noteList";
+import { ALL_NOTES, notesOnMaps } from "./model/noteList";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
 import { buildEditorTree, layerPath } from "./model/tree";
@@ -277,10 +277,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       }),
     [set, omit, placingId, verdicts, viewId],
   );
-  const placed = useMemo(
-    () => new Set(cmd.allMaps(set).flatMap(({ map }) => (map.pins ?? []).map((p) => p.note))),
-    [set],
-  );
+  const placed = useMemo(() => notesOnMaps(set, state.notes), [set, state.notes]);
   const unplaced = useMemo(
     () => state.notes.filter((n: EditorNote) => !placed.has(n.id)),
     [state.notes, placed],
@@ -771,6 +768,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       return (
         <NotesPanel
           view={noteView}
+          onMap={placed}
           actions={noteActions}
           filter={noteFilter}
           onFilter={setNoteFilter}

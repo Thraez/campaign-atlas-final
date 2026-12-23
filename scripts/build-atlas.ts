@@ -252,7 +252,7 @@ function hiddenItemLinkTargets(
 }
 
 /**
- * The file names of the notes a v2 player build hides, as link targets:
+ * The file names of the notes a player build hides, as link targets:
  * Obsidian links by file name, so `[[old-manor]]` can name a hidden note whose
  * title is something else. A name some note already answers to is left out: it
  * resolves to that note.
@@ -953,13 +953,11 @@ export async function buildAtlas(
     })),
     [
       ...excludedNotes,
-      // v2 only: v1 output stays as it was.
+      // v2 only: v1 names no hidden map, region or route here.
       ...(res && v2
-        ? [
-            ...hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes),
-            ...hiddenFileLinkTargets(allParsed, scan.excluded),
-          ]
+        ? hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes)
         : []),
+      ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded) : []),
     ],
   );
   projectionCtx.sanitized = sanitized;
@@ -1061,10 +1059,28 @@ export async function buildAtlas(
   const entityVisibility = new Map<string, EntityVisibility>();
   for (const { entity } of pending) entityVisibility.set(entity.id, entity.visibility);
 
+  // Async encrypt pass: convert raw AtlasSecretSpec entries into ciphertext blobs.
+  // Character secrets whose keys are missing are warned and dropped here.
+  // Before the player projection: it keeps the place in the text of each secret
+  // the entity has, so a sealed box shows there, and drops every other marker.
+  for (const { entity } of pending) {
+    const specs = secretSpecsByEntity.get(entity.id);
+    if (!specs || specs.length === 0) continue;
+    const { secrets, warnings: secWarn } = await buildEntitySecrets(
+      entity.id,
+      specs,
+      charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>(),
+    );
+    if (secrets.length > 0) entity.secrets = secrets;
+    for (const w of secWarn) {
+      warnings.push(w);
+      // It can name the character a secret was for.
+      hiddenFromPlayer.add(w);
+    }
+  }
+
   // Player builds: every entity goes through the one player projection
-  // (src/atlas/content/projectEntityForPlayer.ts). It runs before the encrypt
-  // pass, so no entity has `secrets` yet and every {{secret:id}} marker is
-  // dropped from the player HTML. Its report feeds the counters below.
+  // (src/atlas/content/projectEntityForPlayer.ts). Its report feeds the counters below.
   const projectionReports = new Map<string, ProjectionReport>();
 
   const backlinkMap = new Map<string, Map<string, string>>();
@@ -1676,25 +1692,6 @@ export async function buildAtlas(
     }
     // Validation errors fail the build (exit 1), so nothing is written.
     errors.push(...storeErrors);
-  }
-
-  // Async encrypt pass: convert raw AtlasSecretSpec entries into ciphertext blobs.
-  // DM builds skip encryption (plaintext stays in the vault only).
-  // Character secrets whose keys are missing are warned and dropped here.
-  for (const { entity } of pending) {
-    const specs = secretSpecsByEntity.get(entity.id);
-    if (!specs || specs.length === 0) continue;
-    const { secrets, warnings: secWarn } = await buildEntitySecrets(
-      entity.id,
-      specs,
-      charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>(),
-    );
-    if (secrets.length > 0) entity.secrets = secrets;
-    for (const w of secWarn) {
-      warnings.push(w);
-      // It can name the character a secret was for.
-      hiddenFromPlayer.add(w);
-    }
   }
 
   // Live asset inventory: every entity image + map layer src, deduped.

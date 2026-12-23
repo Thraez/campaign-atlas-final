@@ -16,6 +16,8 @@ export interface PictureUse {
   name: string;
   /** The note's file; none when the world's file sets a picture for a note that isn't there. */
   path?: string;
+  /** Only in the hidden text of one of its secrets. */
+  inSecret?: true;
 }
 
 /** Windows has one file for `A.png` and `a.png`, so a use of either counts for both. */
@@ -49,6 +51,10 @@ export function pictureUses(
       if (!entry.picture) continue;
       const n = here.find((x) => x.id === id);
       add(entry.picture, n ? noteUse(n) : { kind: "note", id, name: id });
+    }
+    // Last, so a note that shows the picture too isn't said to hide it.
+    for (const n of here) {
+      for (const src of n.secretPictures ?? []) add(src, { ...noteUse(n), inSecret: true });
     }
   }
   return (src) => uses.get(keyOf(src)) ?? [];

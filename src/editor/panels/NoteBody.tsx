@@ -60,6 +60,7 @@ import { noteBody } from "../model/noteText";
 import { layerPath } from "../model/tree";
 import { Field, Hint, SELECT } from "./fields";
 import { campaignName, sees, typeName, type NoteActions, type NoteView } from "./noteUi";
+import { caretBottom } from "./caretBottom";
 import { PictureChooser } from "./PictureChooser";
 
 /** A change to the text, given what is selected. */
@@ -96,6 +97,8 @@ export function NoteBody({
   view,
   actions,
   characters,
+  reading,
+  onReading,
   box,
   caret,
   onType,
@@ -110,6 +113,9 @@ export function NoteBody({
   actions: Pick<NoteActions, "pictures" | "upload">;
   /** Who has a player key; null when not known. */
   characters: readonly string[] | null;
+  /** Show the text as it reads, not the box to write in. */
+  reading: boolean;
+  onReading: (reading: boolean) => void;
   /** The text box, while it is there. */
   box: RefObject<HTMLTextAreaElement>;
   /** Where the caret is or was in it. */
@@ -120,7 +126,6 @@ export function NoteBody({
   onCreate: (title: string, body: string) => void;
   onSecret: (lock: LockKind) => void;
 }) {
-  const [reading, setReading] = useState(note.synced);
   return (
     <div className="space-y-2">
       <div role="group" aria-label="The text" className="flex gap-1">
@@ -130,7 +135,7 @@ export function NoteBody({
             size="sm"
             variant={reading === r ? "secondary" : "ghost"}
             aria-pressed={reading === r}
-            onClick={() => setReading(r)}
+            onClick={() => onReading(r)}
           >
             {r ? "Preview" : note.synced ? "Text" : "Write"}
           </Button>
@@ -280,6 +285,22 @@ function Writing({
   const count = items.length + (mayCreate ? 1 : 0);
   const at = Math.min(active, Math.max(0, count - 1));
 
+  // The list goes under the line being typed, over the text: the box is taller than the screen.
+  const list = useRef<HTMLUListElement>(null);
+  const [listTop, setListTop] = useState(0);
+  const listFrom = count > 0 ? linking?.triggerStart : undefined;
+  useLayoutEffect(() => {
+    if (listFrom === undefined || !box.current) return;
+    setListTop(caretBottom(box.current, listFrom) + 4);
+  }, [listFrom, box]);
+  useLayoutEffect(() => {
+    if (listFrom !== undefined) list.current?.scrollIntoView?.({ block: "nearest" });
+  }, [listFrom, listTop]);
+  // Keep the row the arrow keys are on in view.
+  useLayoutEffect(() => {
+    list.current?.children[at]?.scrollIntoView?.({ block: "nearest" });
+  }, [at]);
+
   /** Put a changed text in the box as if it was typed, so the box's own undo knows it. */
   const insert = (r: InsertResult) => {
     const el = box.current;
@@ -329,13 +350,13 @@ function Writing({
   return (
     <div className="space-y-2">
       {!readOnly && (
-        <div role="toolbar" aria-label="Formatting" className="flex flex-wrap gap-1">
+        <div role="toolbar" aria-label="Formatting" className="flex flex-wrap gap-0.5 xl:gap-1">
           {TOOLS.map(({ label, key, icon: Icon, change }) => (
             <Button
               key={label}
               size="icon"
               variant="ghost"
-              className="h-8 w-8"
+              className="h-8 w-7 xl:w-8"
               aria-label={label}
               title={key ? `${label} (Ctrl+${key.toUpperCase()})` : label}
               onMouseDown={stay}
@@ -347,7 +368,7 @@ function Writing({
           <Button
             size="icon"
             variant={picking ? "secondary" : "ghost"}
-            className="h-8 w-8"
+            className="h-8 w-7 xl:w-8"
             aria-label="Picture"
             aria-expanded={picking}
             title="Picture"
@@ -436,87 +457,91 @@ function Writing({
           />
         </div>
       )}
-      <textarea
-        ref={box}
-        aria-label="Text"
-        readOnly={readOnly}
-        value={value}
-        rows={16}
-        spellCheck
-        placeholder="Write here. Type [[ to link to another note, ![[ for a picture."
-        aria-expanded={!!linking && count > 0}
-        aria-controls={linking ? "note-links" : undefined}
-        aria-activedescendant={linking && count > 0 ? `note-link-${at}` : undefined}
-        className="w-full resize-y rounded-md border border-input bg-background p-3 text-[0.9375rem] leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onChange={(e) => {
-          setCaret(e.target.selectionStart);
-          setActive(0);
-          onType(e.target.value);
-        }}
-        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          setClosed(null);
-          onLeave();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            if (linking && count > 0) setClosed(linking.triggerStart);
-            else e.currentTarget.blur();
-          } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
-            const tool = TOOLS.find((t) => t.key === e.key.toLowerCase());
-            if (!tool || readOnly) return;
-            e.preventDefault();
-            act(tool.change);
-          } else if (linking && count > 0) {
-            if (e.key === "ArrowDown") setActive((at + 1) % count);
-            else if (e.key === "ArrowUp") setActive((at + count - 1) % count);
-            else if (e.key === "Enter" || e.key === "Tab") choose(at);
-            else return;
-            e.preventDefault();
-          }
-        }}
-      />
-      {linking && count > 0 && (
-        <ul
-          id="note-links"
-          role="listbox"
-          aria-label={forPicture ? "Pictures to show" : "Notes to link to"}
-          className="max-h-56 space-y-1 overflow-y-auto rounded-md border bg-popover p-1"
-        >
-          {items.map((n, i) => (
-            <li
-              key={n.key}
-              id={`note-link-${i}`}
-              role="option"
-              aria-selected={i === at}
-              className={row(i)}
-              onMouseDown={stay}
-              onClick={() => choose(i)}
-            >
-              {n.src && (
-                <img src={n.src} alt="" className="h-8 w-10 shrink-0 rounded object-cover" />
-              )}
-              <span className="min-w-0 flex-1 truncate">{n.label}</span>
-              {n.kind && <span className="text-xs text-muted-foreground">{n.kind}</span>}
-            </li>
-          ))}
-          {mayCreate && (
-            <li
-              id={`note-link-${items.length}`}
-              role="option"
-              aria-selected={items.length === at}
-              className={row(items.length)}
-              onMouseDown={stay}
-              onClick={() => choose(items.length)}
-            >
-              Create note &quot;{query}&quot;
-            </li>
-          )}
-        </ul>
-      )}
+      <div className="relative">
+        <textarea
+          ref={box}
+          aria-label="Text"
+          readOnly={readOnly}
+          value={value}
+          rows={16}
+          spellCheck
+          placeholder="Write here. Type [[ to link to another note, ![[ for a picture."
+          aria-expanded={!!linking && count > 0}
+          aria-controls={linking ? "note-links" : undefined}
+          aria-activedescendant={linking && count > 0 ? `note-link-${at}` : undefined}
+          className="w-full resize-y rounded-md border border-input bg-background p-3 text-[0.9375rem] leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onChange={(e) => {
+            setCaret(e.target.selectionStart);
+            setActive(0);
+            onType(e.target.value);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            setClosed(null);
+            onLeave();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              if (linking && count > 0) setClosed(linking.triggerStart);
+              else e.currentTarget.blur();
+            } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+              const tool = TOOLS.find((t) => t.key === e.key.toLowerCase());
+              if (!tool || readOnly) return;
+              e.preventDefault();
+              act(tool.change);
+            } else if (linking && count > 0) {
+              if (e.key === "ArrowDown") setActive((at + 1) % count);
+              else if (e.key === "ArrowUp") setActive((at + count - 1) % count);
+              else if (e.key === "Enter" || e.key === "Tab") choose(at);
+              else return;
+              e.preventDefault();
+            }
+          }}
+        />
+        {linking && count > 0 && (
+          <ul
+            ref={list}
+            id="note-links"
+            role="listbox"
+            aria-label={forPicture ? "Pictures to show" : "Notes to link to"}
+            style={{ top: listTop }}
+            className="absolute inset-x-2 z-20 max-h-56 space-y-1 overflow-y-auto rounded-md border bg-popover p-1 shadow-lg"
+          >
+            {items.map((n, i) => (
+              <li
+                key={n.key}
+                id={`note-link-${i}`}
+                role="option"
+                aria-selected={i === at}
+                className={row(i)}
+                onMouseDown={stay}
+                onClick={() => choose(i)}
+              >
+                {n.src && (
+                  <img src={n.src} alt="" className="h-8 w-10 shrink-0 rounded object-cover" />
+                )}
+                <span className="min-w-0 flex-1 truncate">{n.label}</span>
+                {n.kind && <span className="text-xs text-muted-foreground">{n.kind}</span>}
+              </li>
+            ))}
+            {mayCreate && (
+              <li
+                id={`note-link-${items.length}`}
+                role="option"
+                aria-selected={items.length === at}
+                className={row(items.length)}
+                onMouseDown={stay}
+                onClick={() => choose(items.length)}
+              >
+                Create note &quot;{query}&quot;
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
       {forPicture && pictures.list && items.length === 0 && (
         <Hint>No picture is called that. The picture button above can upload one.</Hint>
       )}

@@ -2,6 +2,7 @@
  * The secrets of a note (R-72): text for one character's player, or behind a
  * password. Players get it locked; everything here says who can open it.
  */
+import { useEffect, useRef } from "react";
 import { KeyRound, Lock, LocateFixed, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +38,7 @@ export function NoteSecrets({
   readOnly,
   seen,
   characters,
+  added,
   actions,
 }: {
   raw: string;
@@ -44,6 +46,8 @@ export function NoteSecrets({
   /** Whether any campaign's players get the note. */
   seen: boolean;
   characters: readonly string[] | null;
+  /** The id of the one that was just added. */
+  added: string | null;
   actions: SecretActions;
 }) {
   const secrets = noteSecrets(raw);
@@ -53,7 +57,7 @@ export function NoteSecrets({
       <Hint>
         {secrets.length === 0
           ? "Text that only one character's player can read, or that opens with a password."
-          : "The site gets these locked. The hidden text, the password and the character's name never leave this computer in the clear."}
+          : "The player site gets these locked: no hidden text, password or character's name can be read in it. Your own files keep them as you type them."}
       </Hint>
       {secrets.length > 0 && !seen && (
         <Hint>No players get this note yet, so nobody can open them.</Hint>
@@ -67,6 +71,7 @@ export function NoteSecrets({
               placed={isInText(raw, s.id)}
               readOnly={readOnly}
               characters={characters}
+              isNew={s.id !== "" && s.id === added}
               actions={actions}
             />
           </li>
@@ -94,6 +99,7 @@ function Secret({
   placed,
   readOnly,
   characters,
+  isNew,
   actions,
 }: {
   secret: NoteSecret;
@@ -101,8 +107,15 @@ function Secret({
   placed: boolean;
   readOnly: boolean;
   characters: readonly string[] | null;
+  isNew: boolean;
   actions: SecretActions;
 }) {
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!isNew) return;
+    card.current?.scrollIntoView?.({ block: "center" });
+    card.current?.querySelector<HTMLElement>("select, input")?.focus({ preventScroll: true });
+  }, [isNew]);
   const isCharacter = s.lock === "character";
   const title = !isCharacter
     ? "Secret behind a password"
@@ -112,7 +125,7 @@ function Secret({
   const known = characters ?? [];
   const names = s.who && !known.includes(s.who) ? [s.who, ...known] : known;
   return (
-    <section aria-label={title} className="space-y-3 rounded-md border p-3">
+    <section ref={card} aria-label={title} className="space-y-3 rounded-md border p-3">
       <header className="flex items-center gap-2">
         {isCharacter ? (
           <KeyRound className="h-4 w-4 shrink-0 text-primary" aria-hidden />

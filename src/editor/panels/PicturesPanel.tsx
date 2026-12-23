@@ -43,6 +43,7 @@ function Uses({ uses, onOpen }: { uses: PictureUse[]; onOpen: OpenUse }) {
           ) : (
             `${u.name} (it is gone; its settings are still in world.yaml)`
           )}
+          {u.inSecret && ", in a secret"}
         </li>
       ))}
     </ul>
@@ -266,7 +267,10 @@ export function PicturesPanel({
               <div className="space-y-2">
                 {askedUses.length > 0 ? (
                   <>
-                    <p>{nameOf(asking ?? "")} is still used. Without it, publishing would stop.</p>
+                    <p>
+                      {nameOf(asking ?? "")} is still used.
+                      {askedUses.some((u) => !u.inSecret) && " Without it, publishing would stop."}
+                    </p>
                     <Uses uses={askedUses} onOpen={openUse} />
                   </>
                 ) : (

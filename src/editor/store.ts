@@ -672,11 +672,13 @@ export class EditorStore {
     }
   }
 
-  /** The pictures notes show: deleting a map leaves one of those alone. */
+  /** The pictures notes show or name in a secret: deleting a map leaves one of those alone. */
   private notePictures(set: SourceSet): string[] {
     const notes = this.state.status === "ready" ? this.state.notes : [];
     return [
-      ...[...this.diskNotes, ...notes].flatMap((n) => n.pictures.map((p) => layerPath(n.world, p))),
+      ...[...this.diskNotes, ...notes].flatMap((n) =>
+        [...n.pictures, ...(n.secretPictures ?? [])].map((p) => layerPath(n.world, p)),
+      ),
       ...[...set.worlds].flatMap(([world, w]) =>
         Object.values(w.notes ?? {}).flatMap((n) =>
           n.picture ? [layerPath(world, n.picture)] : [],

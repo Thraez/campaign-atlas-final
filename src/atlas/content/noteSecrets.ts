@@ -28,10 +28,14 @@ export const isSecretEntry = (v: unknown): v is Entry =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-export const secretEntries = (raw: string): unknown[] => {
-  const { secrets } = readNote(raw, "").atlas;
-  return Array.isArray(secrets) ? secrets : [];
-};
+const listOf = ({ secrets }: Record<string, unknown>): unknown[] =>
+  Array.isArray(secrets) ? secrets : [];
+
+export const secretEntries = (raw: string): unknown[] => listOf(readNote(raw, "").atlas);
+
+/** The hidden texts of a note, from its `atlas` properties. */
+export const hiddenTexts = (atlas: Record<string, unknown>): string[] =>
+  listOf(atlas).flatMap((v) => (isSecretEntry(v) && str(v.reveal) ? [str(v.reveal)] : []));
 
 export const noteSecrets = (raw: string): NoteSecret[] =>
   secretEntries(raw).flatMap((v, index) => {

@@ -4,6 +4,8 @@ import fs from "node:fs";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { noteEntry } from "@/atlas/content/noteSource";
+import { readNote } from "@/atlas/content/readNote";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "@/editor/api";
 import type { Command } from "@/editor/model/commands";
@@ -33,6 +35,22 @@ describe("what uses a picture", () => {
     expect(uses("images/none.png")).toEqual([]);
     // The note is gone and its settings are not: still a use.
     expect(pictureUses(world(set), [])("images/raven.png")).toMatchObject([{ id: "fen" }]);
+  });
+
+  it("counts one named only in the hidden text of a secret, and says so", () => {
+    const raw = (reveal: string) =>
+      `---\ntitle: Mira\natlas:\n  images: [images/own.png]\n  secrets:\n    - id: s\n      for: Ada\n      reveal: ${JSON.stringify(reveal)}\n---\n`;
+    const entry = (reveal: string) =>
+      noteEntry(readNote(raw(reveal), "quessaly/npcs/mira.md"), "quessaly/npcs/mira.md", false);
+    const uses = (reveal: string) => pictureUses(world(testSet()), [entry(reveal)]);
+    const hidden = "See ![[Raven.png|300]] and ![x](images/old%20map.png)";
+    expect(uses(hidden)("images/raven.png")).toMatchObject([{ name: "Mira", inSecret: true }]);
+    expect(uses(hidden)("images/old map.png")).toHaveLength(1);
+    // It never counts as a picture the note shows, or it could become the one players see.
+    expect(entry(hidden).pictures).toEqual(["images/own.png"]);
+    expect(uses("![[own.png]]")("images/own.png")).toEqual([
+      { kind: "note", id: "mira", name: "Mira", path: "quessaly/npcs/mira.md" },
+    ]);
   });
 
   it("credits for all: one change, the texts kept", () => {
