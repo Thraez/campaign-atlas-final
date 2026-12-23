@@ -1,7 +1,8 @@
 import type { World } from "@/atlas/content/schema";
 import { FilterChip } from "@/atlas/FilterChip";
+import { FILTER_GROUP } from "./FilterRow";
 
-/** Filter by world, on an atlas that holds more than one. */
+/** Filter by world, on an atlas that holds more than one. Goes in a `FilterRow`. */
 export function WorldChips({
   worlds,
   active,
@@ -16,18 +17,19 @@ export function WorldChips({
 }) {
   if (worlds.length < 2) return null;
   return (
-    <div
-      role="group"
-      aria-label="World"
-      className="flex flex-wrap items-center gap-1 px-3 md:px-4 py-2 border-b border-border/50"
-    >
+    <div role="group" aria-label="World" className={FILTER_GROUP}>
       {allowAll && (
-        <FilterChip pressed={active === null} onClick={() => onPick(null)}>
-          all worlds
+        <FilterChip className="shrink-0" pressed={active === null} onClick={() => onPick(null)}>
+          every world
         </FilterChip>
       )}
       {worlds.map((w) => (
-        <FilterChip key={w.id} pressed={active === w.id} onClick={() => onPick(w.id)}>
+        <FilterChip
+          key={w.id}
+          className="shrink-0"
+          pressed={active === w.id}
+          onClick={() => onPick(w.id)}
+        >
           {w.name}
         </FilterChip>
       ))}

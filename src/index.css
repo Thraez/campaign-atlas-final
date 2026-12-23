@@ -67,6 +67,8 @@
        downloaded but never used, and is no longer loaded. */
     --font-display: "Cinzel", Georgia, serif;
     --font-body: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    /* Story text (R-78): a book face every system already has. Nothing to download. */
+    --font-prose: "Iowan Old Style", "Palatino Linotype", Palatino, "Noto Serif", Georgia, serif;
   }
 
   .dark {

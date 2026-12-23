@@ -1495,7 +1495,7 @@ describe("R-19: the handout names the site it was printed from", () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole("button", { name: /handout/i }));
-    expect(String(fakeDoc.write.mock.calls[0][0])).toContain("Lantern Road — player handout");
+    expect(String(fakeDoc.write.mock.calls[0][0])).toContain("Lantern Road · player handout");
     open.mockRestore();
   });
 });

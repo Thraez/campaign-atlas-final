@@ -11,7 +11,14 @@
 import { Workbox } from "workbox-window";
 import { logger } from "@/lib/logger";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
-import { ATLAS_ASSETS_CACHE, ATLAS_DATA_CACHE, CONTENT_CACHES } from "@/pwaCacheNames";
+import { DISPLAY_FONT_CSS } from "@/lib/displayFont";
+import {
+  ATLAS_ASSETS_CACHE,
+  ATLAS_DATA_CACHE,
+  CONTENT_CACHES,
+  FONT_CSS_CACHE,
+  FONT_FILES_CACHE,
+} from "@/pwaCacheNames";
 
 let wb: Workbox | null = null;
 let waitingWorker: ServiceWorker | null = null;
@@ -124,7 +131,7 @@ export interface ReloadResult {
 }
 
 /**
- * What "Reload latest atlas" should actually do.
+ * What "Get the latest atlas" should actually do.
  *
  * The old implementation only called `wb.update()`, which checks for a new
  * service-worker script. That misses the common case entirely: the DM
@@ -153,6 +160,7 @@ export async function reloadLatestAtlas(): Promise<ReloadResult> {
 }
 
 async function deleteContentCaches(): Promise<void> {
+  atlasAssets = null;
   if (!("caches" in window)) return;
   await Promise.all(
     CONTENT_CACHES.map((name) =>
@@ -180,20 +188,58 @@ const AUTO_SAVED_SHELL_KEY = "atlas-offline-auto-saved-shell";
  * - "notes": shell and notes are stored, but not every layer of this map;
  * - "notes-map-online": shell and notes are stored, but this map's pictures
  *   come from another site (or it has none of its own), so it can't be saved;
- * - "notes-and-map": shell, notes and every layer of this map.
+ * - "notes-and-map": shell, notes and every layer of this map;
+ * - "everything": shell, notes and every map, picture and sound the atlas names.
  * Portraits and audio are cached as they are opened, so any state but
  * "none" also means "pictures you have opened".
  */
-export type OfflineCoverage = "none" | "notes" | "notes-map-online" | "notes-and-map";
+export type OfflineCoverage =
+  "none" | "notes" | "notes-map-online" | "notes-and-map" | "everything";
 
 export type SaveForOfflineResult =
-  { ok: true } | { ok: false; reason: "offline" | "failed" | "unsupported" };
+  { ok: true } | { ok: false; reason: "offline" | "failed" | "full" | "unsupported" };
 
 function atlasDataUrls(): string[] {
   return [
     normalizeAtlasAssetUrl("atlas/atlas.json"),
     normalizeAtlasAssetUrl("atlas/search-index.json"),
   ];
+}
+
+/** The files this atlas names, from the stored `atlas.json`; null until read, or after it changes. */
+let atlasAssets: Promise<string[] | null> | null = null;
+
+/**
+ * Every map, picture and sound `atlas.json` names, read from its text so a
+ * picture inside a story counts too. Only what this site ships: the file is
+ * the player's own atlas.
+ */
+export function assetUrlsIn(atlasJson: string): string[] {
+  const found = atlasJson.match(/atlas\/assets\/[^"'\\\s)?#<>&]+/g) ?? [];
+  return [...new Set(found)].map((src) => normalizeAtlasAssetUrl(src));
+}
+
+function storedAtlasAssets(): Promise<string[] | null> {
+  atlasAssets ??= caches
+    .open(ATLAS_DATA_CACHE)
+    .then((c) => c.match(atlasDataUrls()[0]))
+    .then((res) => res!.text())
+    .then(assetUrlsIn)
+    .catch(() => null);
+  return atlasAssets;
+}
+
+/** Everything the atlas names is stored. One read of the cache's list, however many files. */
+async function wholeAtlasStored(): Promise<boolean> {
+  const wanted = await storedAtlasAssets();
+  if (!wanted || wanted.length === 0) return false;
+  const have = await storedPaths();
+  return wanted.every((u) => have.has(u));
+}
+
+async function storedPaths(): Promise<Set<string>> {
+  const keys = await (await caches.open(ATLAS_ASSETS_CACHE)).keys();
+  return new Set(keys.map((r) => new URL(r.url, window.location.href).pathname));
 }
 
 function isExternal(src: string): boolean {
@@ -250,6 +296,7 @@ export async function getOfflineCoverage(layerSrcs: readonly string[]): Promise<
   try {
     if ((await shellSignature()) === null) return "none";
     if (!(await allStored(ATLAS_DATA_CACHE, atlasDataUrls()))) return "none";
+    if (!layerSrcs.some(isExternal) && (await wholeAtlasStored())) return "everything";
     const local = localLayerUrls(layerSrcs);
     if (local.length === 0 || layerSrcs.some(isExternal)) return "notes-map-online";
     return (await allStored(ATLAS_ASSETS_CACHE, local)) ? "notes-and-map" : "notes";
@@ -259,22 +306,69 @@ export async function getOfflineCoverage(layerSrcs: readonly string[]): Promise<
   }
 }
 
+/** Files fetched at once: more only fight each other on a phone's connection. */
+const SAVES_AT_ONCE = 4;
+
 /**
- * Fetch each URL past the browser's HTTP cache and store it. `put` replaces
- * any older copy, so a re-save always refreshes a map whose file was replaced
- * under the same name (the `atlas-assets` route is CacheFirst).
+ * Ask the site for each URL and store it. "no-cache" checks with the server,
+ * so a map replaced under the same name is refreshed (`put` replaces the older
+ * copy; the `atlas-assets` route is CacheFirst), but a map the page has just
+ * downloaded is not downloaded a second time.
  */
-async function storeFresh(cacheName: string, urls: string[]): Promise<void> {
+async function storeFresh(
+  cacheName: string,
+  urls: string[],
+  onStored?: (bytes: number) => void,
+): Promise<void> {
   if (urls.length === 0) return;
   const cache = await caches.open(cacheName);
-  await Promise.all(
-    urls.map(async (url) => {
-      const res = await fetch(url, { cache: "reload" });
+  const queue = [...urls];
+  const work = async () => {
+    for (let url = queue.shift(); url; url = queue.shift()) {
+      const res = await fetch(url, { cache: "no-cache" });
       if (!res.ok) throw new Error(`${res.status} ${url}`);
+      const bytes = onStored ? Number(res.headers.get("content-length") ?? 0) : 0;
       await cache.put(url, res);
-    }),
+      onStored?.(bytes);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SAVES_AT_ONCE, urls.length) }, work));
+}
+
+/** Store the notes; `revealed.json` too, which not every site has. */
+async function storeNotes(): Promise<void> {
+  await storeFresh(ATLAS_DATA_CACHE, atlasDataUrls());
+  atlasAssets = null;
+  await storeFresh(ATLAS_DATA_CACHE, [normalizeAtlasAssetUrl("atlas/revealed.json")]).catch(
+    () => undefined,
   );
 }
+
+/**
+ * Keep the heading font as well: on a first visit it came in before the
+ * service worker could store it. A missing font only changes the look.
+ */
+async function storeDisplayFont(): Promise<void> {
+  try {
+    const css = await caches.open(FONT_CSS_CACHE);
+    if (await css.match(DISPLAY_FONT_CSS)) return;
+    const res = await fetch(DISPLAY_FONT_CSS);
+    if (!res.ok) return;
+    const files = [...(await res.clone().text()).matchAll(/url\((https:[^)]+)\)/g)].map(
+      (m) => m[1],
+    );
+    await storeFresh(FONT_FILES_CACHE, files);
+    await css.put(DISPLAY_FONT_CSS, res);
+  } catch (err) {
+    logger.debug("[pwa] the heading font was not stored", err);
+  }
+}
+
+const saveFailure = (err: unknown): SaveForOfflineResult => {
+  logger.warn("[pwa] could not save the atlas for offline use", err);
+  const full = err instanceof DOMException && err.name === "QuotaExceededError";
+  return { ok: false, reason: full ? "full" : "failed" };
+};
 
 /**
  * Store the notes and this map's layers in the same caches the service worker
@@ -287,12 +381,64 @@ export async function saveForOffline(layerSrcs: readonly string[]): Promise<Save
   }
   if (!("caches" in window)) return { ok: false, reason: "unsupported" };
   try {
-    await storeFresh(ATLAS_DATA_CACHE, atlasDataUrls());
+    await storeNotes();
     await storeFresh(ATLAS_ASSETS_CACHE, localLayerUrls(layerSrcs));
+    void storeDisplayFont();
     return { ok: true };
   } catch (err) {
-    logger.warn("[pwa] could not save the atlas for offline use", err);
-    return { ok: false, reason: "failed" };
+    return saveFailure(err);
+  } finally {
+    notifyCacheStateChange();
+  }
+}
+
+export interface SaveProgress {
+  done: number;
+  total: number;
+  /** Bytes the server said it sent, for the files stored so far. */
+  bytes: number;
+}
+
+/**
+ * "Save the whole atlas": the notes, then every map, picture and sound the
+ * atlas names, so moving between maps works with no network. A file already
+ * stored is left alone: its name changes when its content does. Stopping half
+ * way keeps what came in, and the next try goes on from there.
+ */
+export function saveWholeAtlas(
+  onProgress?: (p: SaveProgress) => void,
+): Promise<SaveForOfflineResult> {
+  // The menu can close and open again while a save runs: join it.
+  savingAll ??= saveAll(onProgress).finally(() => (savingAll = null));
+  return savingAll;
+}
+
+let savingAll: Promise<SaveForOfflineResult> | null = null;
+
+async function saveAll(onProgress?: (p: SaveProgress) => void): Promise<SaveForOfflineResult> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return { ok: false, reason: "offline" };
+  }
+  if (!("caches" in window)) return { ok: false, reason: "unsupported" };
+  try {
+    await storeNotes();
+    const all = await storedAtlasAssets();
+    if (!all) return { ok: false, reason: "failed" };
+    const have = await storedPaths();
+    const missing = all.filter((u) => !have.has(u));
+    const p: SaveProgress = { done: 0, total: missing.length, bytes: 0 };
+    onProgress?.({ ...p });
+    await storeFresh(ATLAS_ASSETS_CACHE, missing, (bytes) => {
+      p.done++;
+      p.bytes += bytes;
+      onProgress?.({ ...p });
+    });
+    void storeDisplayFont();
+    // Ask the browser not to clear it when the phone runs low on space.
+    void navigator.storage?.persist?.().catch(() => undefined);
+    return { ok: true };
+  } catch (err) {
+    return saveFailure(err);
   } finally {
     notifyCacheStateChange();
   }
@@ -300,7 +446,7 @@ export async function saveForOffline(layerSrcs: readonly string[]): Promise<Save
 
 /**
  * Delete the stored atlas content (notes, maps, pictures). The app shell stays,
- * so "Save this map for offline" can make it work offline again without
+ * so saving again can make it work offline again without
  * waiting for a new service worker.
  */
 export async function clearOfflineCache(): Promise<void> {
@@ -354,11 +500,6 @@ export function setOfflineMap(map: OfflineMap | null): void {
   void autoSaveForNewShell();
 }
 
-/** "Save this map for offline" for the map on screen. */
-export function saveCurrentMapForOffline(): Promise<SaveForOfflineResult> {
-  return saveForOffline(currentMap?.layerSrcs ?? []);
-}
-
 function readAutoSavedShell(): string | null {
   try {
     return window.localStorage.getItem(AUTO_SAVED_SHELL_KEY);
@@ -400,4 +541,64 @@ export async function autoSaveForNewShell(): Promise<void> {
   } finally {
     autoSaving = false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Installing on a phone or computer
+// ---------------------------------------------------------------------------
+
+/** Chrome's and Edge's install event; not in TypeScript's DOM types. */
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+}
+
+/**
+ * How this device can install the atlas: "prompt" when the browser offers it,
+ * "ios" where only the Share menu can, "none" when installed already or not
+ * possible.
+ */
+export type InstallWay = "prompt" | "ios" | "none";
+
+let installEvent: InstallPromptEvent | null = null;
+const installListeners = new Set<() => void>();
+
+const isInstalled = () =>
+  !!window.matchMedia?.("(display-mode: standalone)").matches ||
+  (navigator as { standalone?: boolean }).standalone === true;
+
+/** iPhone and iPad, whose browsers have no install event (an iPad calls itself a Mac). */
+const isIos = () =>
+  /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+
+export function getInstallWay(): InstallWay {
+  if (typeof window === "undefined" || isInstalled()) return "none";
+  if (installEvent) return "prompt";
+  return isIos() ? "ios" : "none";
+}
+
+export function subscribeInstall(fn: () => void): () => void {
+  installListeners.add(fn);
+  return () => installListeners.delete(fn);
+}
+
+/** Keep the browser's offer for the menu's Install item. Called once, before the first render. */
+export function watchInstallPrompt(): void {
+  const set = (e: InstallPromptEvent | null) => {
+    installEvent = e;
+    installListeners.forEach((fn) => fn());
+  };
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    set(e as InstallPromptEvent);
+  });
+  window.addEventListener("appinstalled", () => set(null));
+}
+
+/** Open the browser's own install question. It can be asked once per offer. */
+export async function promptInstall(): Promise<void> {
+  const e = installEvent;
+  installEvent = null;
+  installListeners.forEach((fn) => fn());
+  await e?.prompt();
 }

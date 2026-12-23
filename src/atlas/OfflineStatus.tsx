@@ -8,18 +8,30 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CloudOff, Cloud, RefreshCw, Trash2, CheckCircle2, Download } from "lucide-react";
+import {
+  CloudOff,
+  Cloud,
+  RefreshCw,
+  Trash2,
+  CheckCircle2,
+  Download,
+  Smartphone,
+} from "lucide-react";
 import {
   activateUpdate,
   clearOfflineCache,
+  getInstallWay,
   getOfflineCoverageSnapshot,
   onUpdateAvailable,
+  promptInstall,
   refreshOfflineCoverage,
   reloadLatestAtlas,
-  saveCurrentMapForOffline,
+  saveWholeAtlas,
   shouldEnableServiceWorker,
+  subscribeInstall,
   subscribeOfflineCoverage,
   type OfflineCoverage,
+  type SaveProgress,
 } from "@/pwa";
 
 interface CoverageText {
@@ -31,7 +43,7 @@ interface CoverageText {
   banner: string;
   /** Something works offline (cloud icon, check mark). */
   saved: boolean;
-  /** "Save this map for offline" would add something. */
+  /** "Save the whole atlas" would add something. */
   canSave: boolean;
 }
 
@@ -44,28 +56,34 @@ const COVERAGE_TEXT: Record<OfflineCoverage | "checking", CoverageText> = {
     canSave: false,
   },
   none: {
-    label: "Not saved for offline yet",
+    label: "Not saved on this device yet",
     banner: "Offline: the atlas isn't saved on this device",
     saved: false,
     canSave: true,
   },
   notes: {
-    label: "Works offline: the notes; pictures you have opened",
-    note: "This map is not saved yet",
-    banner: "Offline: showing the saved notes; this map isn't saved",
+    label: "Works offline: the stories, and pictures you have opened",
+    note: "The map in view is not saved yet",
+    banner: "Offline: showing the saved stories; this map isn't saved",
     saved: true,
     canSave: true,
   },
   "notes-map-online": {
-    label: "Works offline: the notes; pictures you have opened",
-    note: "This map's pictures come from another site and aren't saved",
-    banner: "Offline: showing the saved notes; this map needs the internet",
+    label: "Works offline: the stories, and pictures you have opened",
+    note: "The pictures of the map in view come from another site and can't be saved",
+    banner: "Offline: showing the saved stories; this map needs the internet",
     saved: true,
-    canSave: false,
+    canSave: true,
   },
   "notes-and-map": {
-    label: "Works offline: this map and the notes; pictures you have opened",
-    banner: "Offline: showing the saved map and notes",
+    label: "Works offline: the map in view, the stories, and pictures you have opened",
+    banner: "Offline: showing the saved map and stories",
+    saved: true,
+    canSave: true,
+  },
+  everything: {
+    label: "Works offline: the whole atlas",
+    banner: "Offline: the whole atlas is saved here",
     saved: true,
     canSave: false,
   },
@@ -102,9 +120,7 @@ export function UpdateNotice() {
       role="status"
       className="atlas-notice flex w-full items-center gap-2 rounded-lg border border-border bg-card/95 py-1.5 pl-4 pr-1 text-sm shadow-lg sm:w-auto sm:max-w-md"
     >
-      <span className="min-w-0 flex-1">
-        Atlas update available. Refresh to load the newest version.
-      </span>
+      <span className="min-w-0 flex-1">The atlas has changed. Refresh to see it.</span>
       <Button size="sm" className="h-10 shrink-0" onClick={activateUpdate}>
         <RefreshCw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
         Refresh
@@ -166,22 +182,32 @@ interface OfflineMenuProps {
 
 const SAVE_MESSAGES = {
   offline: "You're offline. Connect to save",
-  failed: "Couldn't save everything. Try again",
-  unsupported: "This browser can't save pages for offline use",
+  failed: "Couldn't save everything. What came in is kept; try again",
+  full: "This device is out of space. What came in is kept",
+  unsupported: "This browser can't keep pages for offline use",
 } as const;
+
+/** "Saving… 12 of 40 files, 18 MB" */
+function progressText({ done, total, bytes }: SaveProgress): string {
+  if (total === 0) return "Saving…";
+  const mb = bytes >= 1e6 ? `, ${Math.round(bytes / 1e6)} MB` : "";
+  return `Saving… ${done} of ${total} files${mb}`;
+}
 
 /** Compact dropdown trigger to be placed in the toolbar. */
 export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
   const enabled = shouldEnableServiceWorker();
   const [busy, setBusy] = useState<null | "save" | "reload" | "clear">(null);
   const [done, setDone] = useState<null | string>(null);
+  const [progress, setProgress] = useState<null | string>(null);
+  const install = useSyncExternalStore(subscribeInstall, getInstallWay);
   const text = useCoverageText();
 
   // Hide the message after a moment; the cleanup drops the timer on unmount
   // and when a newer message replaces it.
   useEffect(() => {
     if (done === null) return;
-    const timer = setTimeout(() => setDone(null), 1800);
+    const timer = setTimeout(() => setDone(null), 4000);
     return () => clearTimeout(timer);
   }, [done]);
 
@@ -191,9 +217,11 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
 
   const handleSave = async () => {
     setBusy("save");
-    const result = await saveCurrentMapForOffline();
+    setProgress("Saving…");
+    const result = await saveWholeAtlas((p) => setProgress(progressText(p)));
+    setProgress(null);
     setBusy(null);
-    flash(result.ok ? "This map is saved for offline" : SAVE_MESSAGES[result.reason]);
+    flash(result.ok ? "The whole atlas is saved here" : SAVE_MESSAGES[result.reason]);
   };
   const handleReload = async () => {
     setBusy("reload");
@@ -201,13 +229,13 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
     setBusy(null);
     // The page is reloading on success; this state rarely paints. Set it
     // anyway so the menu is never left looking stuck if the reload is slow.
-    flash(result.ok ? "Loading latest atlas…" : "You're offline. Reconnect to get the latest");
+    flash(result.ok ? "Getting the latest atlas…" : "You're offline. Reconnect to get the latest");
   };
   const handleClear = async () => {
     setBusy("clear");
     await clearOfflineCache();
     setBusy(null);
-    flash("Offline cache cleared");
+    flash("Removed from this device");
   };
 
   return (
@@ -216,7 +244,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
         <Button
           variant="ghost"
           size={row ? "default" : "icon"}
-          aria-label={row ? undefined : "Offline options"}
+          aria-label={row ? undefined : "Offline and install"}
           className={
             row
               ? `h-auto min-h-10 w-full justify-start gap-3 whitespace-normal px-3 font-normal ${className ?? ""}`
@@ -232,7 +260,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
           {row && (
             <>
               <span className="flex-1 text-left">
-                Offline options
+                Offline and install
                 <span className="block text-xs text-muted-foreground">{text.label}</span>
               </span>
             </>
@@ -259,11 +287,20 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
         <DropdownMenuSeparator />
         {text.canSave && (
           <DropdownMenuItem
-            className="atlas-phone-target"
-            onClick={handleSave}
+            className="flex-col items-start gap-0.5"
+            // Stays open: the progress shows here.
+            onSelect={(e) => {
+              e.preventDefault();
+              void handleSave();
+            }}
             disabled={busy !== null}
           >
-            <Download className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Save this map for offline
+            <span className="flex items-center">
+              <Download className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Save the whole atlas
+            </span>
+            <span className="pl-[1.375rem] text-[11px] text-muted-foreground">
+              Every map and picture, for a table with no signal
+            </span>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
@@ -271,7 +308,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
           onClick={handleReload}
           disabled={busy !== null}
         >
-          <RefreshCw className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Reload latest atlas
+          <RefreshCw className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Get the latest atlas
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={handleClear}
@@ -279,16 +316,29 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
           className="flex-col items-start gap-0.5"
         >
           <span className="flex items-center">
-            <Trash2 className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Clear offline cache
+            <Trash2 className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Remove the saved copy
           </span>
           <span className="pl-[1.375rem] text-[11px] text-muted-foreground">
-            Removes saved notes, maps and pictures; the app itself stays
+            Frees the space. Your own notes and visited places stay
           </span>
         </DropdownMenuItem>
-        {done && (
+        {install === "prompt" && (
+          <DropdownMenuItem className="atlas-phone-target" onClick={() => void promptInstall()}>
+            <Smartphone className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Install as an app
+          </DropdownMenuItem>
+        )}
+        {install === "ios" && (
+          <div className="flex items-start gap-2 px-2 py-1.5 text-[11px] text-muted-foreground">
+            <Smartphone className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+            <span>To install: tap Share in your browser, then Add to Home Screen.</span>
+          </div>
+        )}
+        {(progress ?? done) && (
           <>
             <DropdownMenuSeparator />
-            <div className="px-2 py-1.5 text-[11px] text-muted-foreground">{done}</div>
+            <div role="status" className="px-2 py-1.5 text-[11px] text-muted-foreground">
+              {progress ?? done}
+            </div>
           </>
         )}
       </DropdownMenuContent>

@@ -460,7 +460,7 @@ describe("offline coverage", () => {
     expect(await getOfflineCoverage(WORLD_LAYERS)).toBe("notes");
   });
 
-  it("is 'notes-and-map' after saving this map, fetched past the HTTP cache", async () => {
+  it("is 'notes-and-map' after saving this map, checked with the server", async () => {
     const fake = installFakeCaches();
     fake.precacheShell();
     const { getOfflineCoverage, saveForOffline } = await loadPwa();
@@ -468,10 +468,16 @@ describe("offline coverage", () => {
     const result = await saveForOffline(WORLD_LAYERS);
 
     expect(result).toEqual({ ok: true });
-    expect(fake.stored("atlas-data")).toEqual(["/atlas/atlas.json", "/atlas/search-index.json"]);
+    expect(fake.stored("atlas-data")).toEqual([
+      "/atlas/atlas.json",
+      "/atlas/revealed.json",
+      "/atlas/search-index.json",
+    ]);
     // Layer URLs go through the shared asset-URL helper: one leading slash.
     expect(fake.stored("atlas-assets")).toEqual(WORLD_URLS);
-    expect(fake.fetches.every((f) => f.init?.cache === "reload")).toBe(true);
+    expect(
+      fake.fetches.filter((f) => f.url.startsWith("/")).every((f) => f.init?.cache === "no-cache"),
+    ).toBe(true);
     expect(await getOfflineCoverage(WORLD_LAYERS)).toBe("notes-and-map");
   });
 
@@ -570,6 +576,73 @@ describe("offline coverage", () => {
   });
 });
 
+/** "Save the whole atlas": every file the stored atlas.json names. */
+describe("saving the whole atlas", () => {
+  const ATLAS = JSON.stringify({
+    maps: [{ layers: [{ src: "atlas/assets/maps/world-1.webp" }] }],
+    entities: [
+      {
+        bodyHtml: '<img src="/atlas/assets/images/inn.png"><a href="https://x.test/a.png">x</a>',
+        images: ["atlas/assets/images/inn.png"],
+      },
+    ],
+    soundscape: { src: "atlas/assets/audio/rain.ogg" },
+  });
+  const ALL = [
+    "/atlas/assets/audio/rain.ogg",
+    "/atlas/assets/images/inn.png",
+    "/atlas/assets/maps/world-1.webp",
+  ];
+  /** Answers like the real Cache API: atlas.json has a text, stored files have full URLs. */
+  function installAtlas(failing: string[] = []) {
+    const fake = installFakeCaches(failing);
+    fake.precacheShell();
+    const plain = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const res = (await plain(url, init)) as unknown as Record<string, unknown>;
+        if (url === "/atlas/atlas.json") res.body = { text: async () => ATLAS };
+        return { ...res, headers: new Headers({ "content-length": "1000" }) };
+      }),
+    );
+    window.location.href = `${ORIGIN}/`;
+    return fake;
+  }
+
+  beforeEach(() => setWorker("controlling"));
+
+  it("finds every map, picture and sound once, and nothing from another site", async () => {
+    const { assetUrlsIn } = await loadPwa();
+    expect(assetUrlsIn(ATLAS).sort()).toEqual(ALL);
+  });
+
+  it("stores them all, tells how far it is, and then says so", async () => {
+    const fake = installAtlas();
+    const { saveWholeAtlas, getOfflineCoverage } = await loadPwa();
+    const steps: string[] = [];
+    const result = await saveWholeAtlas((p) => steps.push(`${p.done}/${p.total} ${p.bytes}`));
+    expect(result).toEqual({ ok: true });
+    expect(steps).toEqual(["0/3 0", "1/3 1000", "2/3 2000", "3/3 3000"]);
+    expect(fake.stored("atlas-assets")).toEqual(ALL);
+    expect(await getOfflineCoverage(["atlas/assets/maps/world-1.webp"])).toBe("everything");
+  });
+
+  it("keeps what came in when a file fails, and the next try fetches only the rest", async () => {
+    const failing = ["/atlas/assets/maps/world-1.webp"];
+    const fake = installAtlas(failing);
+    const { saveWholeAtlas } = await loadPwa();
+    expect(await saveWholeAtlas()).toEqual({ ok: false, reason: "failed" });
+    failing.length = 0;
+    const before = fake.stored("atlas-assets");
+    fake.fetches.length = 0;
+    expect(await saveWholeAtlas()).toEqual({ ok: true });
+    const again = fake.fetches.map((f) => f.url).filter((u) => u.includes("/assets/"));
+    expect(again.filter((u) => before.includes(u))).toEqual([]);
+    expect(fake.stored("atlas-assets")).toEqual(ALL);
+  });
+});
+
 /** One read of the caches, shared by the menu and the offline banner. */
 describe("offline store", () => {
   beforeEach(() => {
@@ -615,7 +688,7 @@ describe("offline store", () => {
     pwa.setOfflineMap({ key: "world", layerSrcs: WORLD_LAYERS });
     await vi.waitFor(() => expect(pwa.getOfflineCoverageSnapshot()).toBe("notes"));
 
-    expect(await pwa.saveCurrentMapForOffline()).toEqual({ ok: true });
+    expect(await pwa.saveForOffline(WORLD_LAYERS)).toEqual({ ok: true });
     await vi.waitFor(() => expect(pwa.getOfflineCoverageSnapshot()).toBe("notes-and-map"));
 
     await pwa.clearOfflineCache();

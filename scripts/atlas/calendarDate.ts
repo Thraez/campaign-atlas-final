@@ -41,7 +41,9 @@ export function parseAtlasDate(
       const value = year * yearLength + dayOfYear;
       const monthName = months[safeMonth]?.name ?? `M${safeMonth + 1}`;
       const epoch = calendar.epochName ? ` ${calendar.epochName}` : "";
-      const label = m[2] || m[3] ? `${day} ${monthName}, ${year}${epoch}` : `${year}${epoch}`;
+      // Say only what the note says: a year and a month never become "the 1st".
+      const said = m[3] ? `${day} ${monthName}, ` : m[2] ? `${monthName}, ` : "";
+      const label = `${said}${year}${epoch}`;
       return { value, year, monthIndex: safeMonth, day, label };
     }
     // No calendar: use 365-day approximation for sorting.

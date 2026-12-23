@@ -1,25 +1,35 @@
 /**
- * The atlas search palette — the Cmd/Ctrl-K overlay that searches entity
- * titles, lore body, and tags, with type/tag/this-map/recently-revealed
- * filters and keyboard navigation.
+ * The atlas search palette: the Cmd/Ctrl-K overlay that searches names, stories,
+ * tags, kinds and places, and the player's own notes, with filters and keyboard
+ * navigation. On a phone it fills the screen, with the filters on one line.
  *
  * Extracted verbatim from AtlasViewer so it lives beside its collaborators
  * (`snippet`, and `search.ts`, which owns matching and ranking) and can be tested in isolation — it takes
  * plain props and calls callbacks, with no react-leaflet dependency.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { MapPlacement } from "@/atlas/content/schema";
 import type { SearchIndexEntry } from "@/atlas/content/loader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, MapPin, CalendarClock } from "lucide-react";
+import { Search, MapPin, Sparkles, X } from "lucide-react";
 import { Link } from "react-router";
 import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { FilterChip } from "@/atlas/FilterChip";
 import { snippet, highlightMatch } from "@/atlas/search/snippet";
-import { compileQuery, highlightTerm, searchEntries } from "@/atlas/search/search";
+import {
+  closeEntries,
+  compileQuery,
+  highlightTerms,
+  searchBodyText,
+  searchEntries,
+  toSearchText,
+} from "@/atlas/search/search";
 import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
 import { loadVisitedOrdered } from "@/atlas/visited/visitedPlaces";
+import { loadAllNotes } from "@/atlas/notes/playerNotes";
+import { AtlasImage } from "@/atlas/content/AtlasImage";
+import { normalizeAtlasAssetUrl } from "@/atlas/url";
 
 interface SearchPaletteProps {
   /** False when nothing in the atlas has a date. */
@@ -30,8 +40,42 @@ interface SearchPaletteProps {
   placements: MapPlacement[];
   /** False on the ocean: there is no "this map" to keep to. */
   onMap?: boolean;
+  /** Where an entry is, in words (`whereIs`); shown in its row and searched. */
+  whereOf?: (id: string) => string | null;
+  /** An entry's first picture, as in atlas.json. Without it rows have no pictures. */
+  imageOf?: (id: string) => string | undefined;
   onPick: (id: string, fly: boolean) => void;
   onClose: () => void;
+}
+
+/** One row: the entry, and what to show of it when a query found it. */
+interface Row {
+  e: SearchIndexEntry;
+  /** Heading above the first row that has it; rows of one group stand together. */
+  group?: string;
+  titleHtml?: string | null;
+  textHtml?: string | null;
+}
+
+const MAX_ROWS = 40;
+const RECENT_ROWS = 8;
+/** With fewer exact matches than this, near misses are offered too. */
+const FEW = 3;
+
+const IN_NOTES = "In your notes";
+
+/** The line under a title when no found text goes there. */
+function blurb(e: SearchIndexEntry): string {
+  return e.summary?.trim() || e.excerpt?.trim() || (e.bodyText ?? "").slice(0, 160).trim();
+}
+
+/** Mark what was found in the title and in the line under it. */
+function foundRow(e: SearchIndexEntry, terms: string[]): Row {
+  const titleHtml = highlightMatch(e.title, terms);
+  const inSummary = e.summary ? highlightMatch(e.summary, terms) : null;
+  // The summary says who someone is: only a hit the reader can't see yet replaces it.
+  const textHtml = inSummary ?? (titleHtml && blurb(e) ? null : snippet(e.bodyText, terms));
+  return { e, titleHtml, textHtml };
 }
 
 /**
@@ -88,6 +132,8 @@ export function SearchPalette({
   onClose,
   showTimeline = true,
   onMap = true,
+  whereOf,
+  imageOf,
 }: SearchPaletteProps) {
   const placedIds = useMemo(() => new Set(placements.map((p) => p.entityId)), [placements]);
   const [activeType, setActiveType] = useState<string | null>(null);
@@ -120,57 +166,96 @@ export function SearchPalette({
       .slice(0, 12);
   }, [index]);
 
+  /** The index with each entry's place, so "brindlecross innkeeper" finds her. */
+  const placed = useMemo(
+    () => (whereOf ? index.map((e) => ({ ...e, where: whereOf(e.id) })) : index),
+    [index, whereOf],
+  );
+  /** The player's own notes as docs, for the entries there are. Read once per opening. */
+  const [notes] = useState(loadAllNotes);
+  const noted = useMemo(
+    () =>
+      placed
+        .filter((e) => Object.hasOwn(notes, e.id) && notes[e.id].text.trim())
+        .map((e) => {
+          const noteText = searchBodyText(notes[e.id].text);
+          const searchText = `${e.searchText ?? ""} ${toSearchText(noteText)}`;
+          return { ...e, searchText, noteText, plain: e };
+        }),
+    [placed, notes],
+  );
+
+  const filtered = !!activeType || !!activeTag || thisMapOnly || recentOnly;
+
   const {
-    items: results,
+    rows: results,
     total: resultTotal,
-    isRecentlyViewed,
-  } = useMemo(() => {
-    let pool = index;
-    if (activeType) pool = pool.filter((e) => e.type === activeType);
-    if (activeTag) pool = pool.filter((e) => e.tags.includes(activeTag));
-    if (thisMapOnly) pool = pool.filter((e) => placedIds.has(e.id));
-    if (recentOnly && recentlyRevealed) pool = pool.filter((e) => recentlyRevealed.has(e.id));
+    exact,
+  } = useMemo((): { rows: Row[]; total: number; exact: boolean } => {
+    const passes = (e: SearchIndexEntry) =>
+      (!activeType || e.type === activeType) &&
+      (!activeTag || e.tags.includes(activeTag)) &&
+      (!thisMapOnly || placedIds.has(e.id)) &&
+      (!recentOnly || !recentlyRevealed || recentlyRevealed.has(e.id));
+    const pool = filtered ? placed.filter(passes) : placed;
 
     // Matching and ranking belong to the shared search module (same rule as
-    // Browse and Timeline); the palette only adds snippets and highlights.
-    // A blank query, or one of only empty quotes, shows recently viewed.
+    // Browse and Timeline); the palette adds the player's notes, near misses,
+    // snippets and marks.
     const q = compileQuery(query);
+    // Nothing typed (or only empty quotes): what was opened last, then what is new.
     if (q.isEmpty) {
-      const visitedIds = loadVisitedOrdered();
-      if (visitedIds.length > 0) {
-        const indexIdSet = new Set(pool.map((e) => e.id));
-        const visitedInPool = visitedIds.filter((id) => indexIdSet.has(id));
-        if (visitedInPool.length > 0) {
-          const idMap = new Map(pool.map((e) => [e.id, e]));
-          const items = visitedInPool.slice(0, 40).map((id) => ({
-            e: idMap.get(id)!,
-            snip: null as string | null,
-            titleHtml: null as string | null,
-          }));
-          return { items, total: visitedInPool.length, isRecentlyViewed: true };
-        }
+      if (!filtered) {
+        const byId = new Map(pool.map((e) => [e.id, e]));
+        const recent = loadVisitedOrdered()
+          .flatMap((id) => byId.get(id) ?? [])
+          .slice(0, RECENT_ROWS);
+        const fresh = pool.filter((e) => recentlyRevealed?.has(e.id) && !recent.includes(e));
+        const rows: Row[] = [
+          ...recent.map((e) => ({ e, group: "Recently viewed" })),
+          ...fresh.slice(0, MAX_ROWS).map((e) => ({ e, group: "New in the atlas" })),
+        ];
+        if (rows.length > 0) return { rows, total: rows.length, exact: false };
       }
-      return {
-        items: pool
-          .slice(0, 40)
-          .map((e) => ({ e, snip: null as string | null, titleHtml: null as string | null })),
-        total: pool.length,
-        isRecentlyViewed: false,
-      };
+      return { rows: pool.slice(0, MAX_ROWS).map((e) => ({ e })), total: pool.length, exact: true };
     }
 
-    const scored = searchEntries(pool, q);
-    const mark = highlightTerm(q);
-    return {
-      items: scored.slice(0, 40).map((e) => ({
-        e,
-        snip: snippet(e.bodyText ?? e.searchText, e.searchText, mark),
-        titleHtml: highlightMatch(e.title, mark),
-      })),
-      total: scored.length,
-      isRecentlyViewed: false,
-    };
-  }, [query, index, activeType, activeTag, thisMapOnly, placedIds, recentOnly, recentlyRevealed]);
+    const terms = highlightTerms(q);
+    const found = searchEntries(pool, q);
+    const rows = found.slice(0, MAX_ROWS).map((e) => foundRow(e, terms));
+    const have = new Set(found.map((e) => e.id));
+    const own = searchEntries(filtered ? noted.filter(passes) : noted, q).filter(
+      (n) => !have.has(n.id),
+    );
+    for (const n of own) {
+      have.add(n.id);
+      rows.push({
+        e: n.plain,
+        group: IN_NOTES,
+        titleHtml: highlightMatch(n.title, terms),
+        textHtml: snippet(n.noteText, terms),
+      });
+    }
+    const total = have.size;
+    if (total < FEW) {
+      for (const { e, marks } of closeEntries(pool, q, { all: total > 0 })) {
+        if (!have.has(e.id)) rows.push({ ...foundRow(e, marks), group: "Close to what you typed" });
+      }
+    }
+    return { rows, total, exact: true };
+  }, [
+    query,
+    placed,
+    noted,
+    filtered,
+    activeType,
+    activeTag,
+    thisMapOnly,
+    placedIds,
+    recentOnly,
+    recentlyRevealed,
+  ]);
+  const typed = query.trim() !== "";
 
   // Reset selection and scroll position when filters or query change.
   useEffect(() => {
@@ -235,7 +320,6 @@ export function SearchPalette({
       if (r) onPick(r.e.id, placedIds.has(r.e.id));
     }
   };
-  const filtered = !!activeType || !!activeTag || thisMapOnly || recentOnly;
   const clearFilters = () => {
     setActiveType(null);
     setActiveTag(null);
@@ -252,7 +336,7 @@ export function SearchPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-background/70 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-background/70 backdrop-blur-sm md:px-4 md:pt-[10vh]"
       onClick={onClose}
     >
       <div
@@ -260,12 +344,12 @@ export function SearchPalette({
         role="dialog"
         aria-modal="true"
         aria-label="Search the atlas"
-        className="w-full max-w-2xl bg-card border border-border rounded-lg shadow-2xl overflow-hidden"
+        className="flex w-full flex-col overflow-hidden bg-card max-md:h-[100dvh] max-md:pb-[env(safe-area-inset-bottom)] max-md:pl-[env(safe-area-inset-left)] max-md:pr-[env(safe-area-inset-right)] max-md:pt-[env(safe-area-inset-top)] md:max-w-2xl md:rounded-xl md:border md:border-border md:shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="flex shrink-0 items-center gap-2 border-b border-border py-2 pl-4 pr-2">
+          <Search className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
           <Input
             autoFocus
             aria-label="Search"
@@ -273,22 +357,57 @@ export function SearchPalette({
             aria-controls="sp-results-listbox"
             placeholder="Search titles, stories and tags…"
             title='"Quotes" find an exact phrase'
+            enterKeyHint="search"
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 p-0 h-auto max-md:h-10"
+            // 16px on every screen: below that an iPhone zooms the page in.
+            className="h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-base focus-visible:ring-0 focus-visible:ring-offset-0 md:text-base"
           />
-          {showTimeline && (
-            <Link
-              to="/atlas/timeline"
-              onClick={onClose}
-              className="atlas-phone-target inline-flex items-center text-[11px] text-muted-foreground hover:text-foreground whitespace-nowrap"
+          {query && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => {
+                setQuery("");
+                dialogRef.current?.querySelector("input")?.focus();
+              }}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
             >
-              Timeline →
-            </Link>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           )}
+          <button
+            type="button"
+            aria-label="Close search"
+            onClick={onClose}
+            className="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded px-2 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <span className="md:hidden">Close</span>
+            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] max-md:hidden">
+              Esc
+            </kbd>
+          </button>
         </div>
 
-        <div className="flex flex-wrap gap-1 px-3 py-2 border-b border-border/50 bg-muted/20">
+        {/* On a phone the filters are one line to swipe along, so what was found
+            starts near the top, above the keyboard. */}
+        <div
+          data-search-filters=""
+          className="flex shrink-0 gap-1 border-b border-border/50 bg-muted/20 px-3 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 max-md:overflow-x-auto md:flex-wrap md:py-2"
+        >
+          {recentlyRevealed && recentlyRevealed.size > 0 && (
+            <FilterChip
+              pressed={recentOnly}
+              onClick={() => setRecentOnly((v) => !v)}
+              title="New since the last update"
+            >
+              <Sparkles className="h-3 w-3" aria-hidden="true" /> new ({recentlyRevealed.size})
+            </FilterChip>
+          )}
           {onMap && (
             <FilterChip
               pressed={thisMapOnly}
@@ -298,16 +417,6 @@ export function SearchPalette({
               <MapPin className="h-3 w-3" aria-hidden="true" /> this map only
             </FilterChip>
           )}
-          {recentlyRevealed && recentlyRevealed.size > 0 && (
-            <FilterChip
-              pressed={recentOnly}
-              onClick={() => setRecentOnly((v) => !v)}
-              title={`${recentlyRevealed.size} new since the last update`}
-            >
-              <CalendarClock className="h-3 w-3" /> recent ({recentlyRevealed.size})
-            </FilterChip>
-          )}
-          <span className="w-full h-0" />
           {(allTypes.length > 1 || allTags.length > 0) && (
             <>
               <FilterChip pressed={activeType === null} onClick={() => setActiveType(null)}>
@@ -326,7 +435,7 @@ export function SearchPalette({
                   </FilterChip>
                 );
               })}
-              {allTags.length > 0 && <span className="w-full h-0" />}
+              {allTags.length > 0 && <span className="h-0 w-full max-md:hidden" />}
               {allTags.map(([t, n]) => (
                 <FilterChip
                   key={t}
@@ -339,12 +448,21 @@ export function SearchPalette({
               ))}
             </>
           )}
+          {showTimeline && (
+            <Link
+              to="/atlas/timeline"
+              onClick={onClose}
+              className="atlas-phone-target ml-auto inline-flex items-center whitespace-nowrap px-2 text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              Timeline →
+            </Link>
+          )}
         </div>
 
-        {results.length > 0 && !isRecentlyViewed && (
-          <div className="px-3 py-1 text-[10px] text-muted-foreground border-b border-border/50 bg-muted/10">
+        {typed && resultTotal > 0 && (
+          <div className="shrink-0 px-4 pt-2 text-[11px] text-muted-foreground">
             {countLabel}
-            {resultTotal > 40 && <span className="ml-1">(showing first 40)</span>}
+            {resultTotal > MAX_ROWS && <span className="ml-1">(showing first {MAX_ROWS})</span>}
           </div>
         )}
 
@@ -352,11 +470,13 @@ export function SearchPalette({
             Uses "result/results" (not "match/matches") to keep text distinct from the visible
             count label, so tests can target each element unambiguously. */}
         <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-          {!isRecentlyViewed
-            ? results.length === 0
+          {!exact
+            ? ""
+            : results.length === 0
               ? "No results"
-              : `${resultTotal} ${resultTotal === 1 ? "result" : "results"}`
-            : ""}
+              : resultTotal === 0
+                ? "Only near matches"
+                : `${resultTotal} ${resultTotal === 1 ? "result" : "results"}`}
         </div>
 
         <div
@@ -364,12 +484,12 @@ export function SearchPalette({
           id="sp-results-listbox"
           role="listbox"
           aria-label="Search results"
-          className="max-h-[60vh] overflow-y-auto"
+          className="min-h-0 overflow-y-auto overscroll-contain py-1 max-md:flex-1 md:max-h-[60vh]"
         >
           {results.length === 0 ? (
-            <div className="p-6 text-sm text-muted-foreground text-center space-y-3">
+            <div className="space-y-3 p-6 text-center text-sm text-muted-foreground">
               <p>
-                {query.trim()
+                {typed
                   ? `Nothing found for "${query.trim()}".`
                   : "Nothing here with these filters."}
               </p>
@@ -382,66 +502,126 @@ export function SearchPalette({
               )}
             </div>
           ) : (
-            <>
-              {isRecentlyViewed && (
-                <div className="px-3 py-1 text-[10px] text-muted-foreground uppercase tracking-wider border-b border-border/50 bg-muted/10">
-                  Recently viewed
-                </div>
-              )}
-              {results.map(({ e: r, snip, titleHtml }, i) => {
-                const placed = placedIds.has(r.id);
-                const active = i === activeIndex;
-                return (
-                  <button
-                    key={r.id}
-                    id={`sp-result-${r.id}`}
-                    role="option"
-                    aria-selected={active}
-                    data-index={i}
-                    onClick={() => onPick(r.id, placed)}
-                    onMouseEnter={() => setActiveIndex(i)}
-                    className={`w-full text-left px-3 py-2 border-b border-border/50 last:border-b-0 ${
-                      active ? "bg-accent/60" : "hover:bg-accent/40"
-                    }`}
+            results.map((row, i) => (
+              <Fragment key={row.e.id}>
+                {row.group && row.group !== results[i - 1]?.group && (
+                  <div
+                    role="presentation"
+                    className="px-4 pb-1 pt-3 text-[11px] uppercase tracking-wider text-muted-foreground"
                   >
-                    <div className="flex items-center gap-2">
-                      {titleHtml ? (
-                        <span
-                          className="font-medium text-sm"
-                          dangerouslySetInnerHTML={{ __html: sanitizeAtlasHtml(titleHtml) }}
-                        />
-                      ) : (
-                        <span className="font-medium text-sm">{r.title}</span>
-                      )}
-                      {playerTypeLabel(r.type) && (
-                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                          {playerTypeLabel(r.type)}
-                        </span>
-                      )}
-                      {r.dateLabel && (
-                        <span className="text-[10px] text-muted-foreground">· {r.dateLabel}</span>
-                      )}
-                      {placed && <MapPin className="h-3 w-3 text-primary ml-auto" />}
-                    </div>
-                    {snip ? (
-                      <div
-                        className="text-xs text-muted-foreground line-clamp-2"
-                        dangerouslySetInnerHTML={{ __html: sanitizeAtlasHtml(snip) }}
-                      />
-                    ) : (
-                      r.summary && (
-                        <div className="text-xs text-muted-foreground line-clamp-1">
-                          {r.summary}
-                        </div>
-                      )
-                    )}
-                  </button>
-                );
-              })}
-            </>
+                    {row.group}
+                  </div>
+                )}
+                <ResultRow
+                  row={row}
+                  index={i}
+                  active={i === activeIndex}
+                  placed={placedIds.has(row.e.id)}
+                  where={whereOf?.(row.e.id) ?? null}
+                  image={imageOf && (imageOf(row.e.id) ?? null)}
+                  onPick={onPick}
+                  onPoint={setActiveIndex}
+                />
+              </Fragment>
+            ))
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function ResultRow({
+  row: { e, titleHtml, textHtml },
+  index,
+  active,
+  placed,
+  where,
+  image,
+  onPick,
+  onPoint,
+}: {
+  row: Row;
+  index: number;
+  active: boolean;
+  placed: boolean;
+  where: string | null;
+  /** Absent: rows have no pictures. Null: this entry has none. */
+  image?: string | null;
+  onPick: (id: string, fly: boolean) => void;
+  onPoint: (index: number) => void;
+}) {
+  const type = playerTypeLabel(e.type);
+  const text = blurb(e);
+  const tile =
+    "h-11 w-11 shrink-0 rounded border border-border bg-muted/40 flex items-center justify-center";
+  return (
+    <button
+      type="button"
+      id={`sp-result-${e.id}`}
+      role="option"
+      aria-selected={active}
+      data-index={index}
+      onClick={() => onPick(e.id, placed)}
+      onMouseEnter={() => onPoint(index)}
+      className={`flex w-full items-start gap-3 px-4 py-2.5 text-left ${
+        active ? "bg-primary/15" : "hover:bg-primary/10"
+      }`}
+    >
+      {image ? (
+        <AtlasImage
+          src={normalizeAtlasAssetUrl(image)}
+          alt=""
+          loading="lazy"
+          className={`${tile} object-cover`}
+          fallbackClassName={tile}
+        />
+      ) : (
+        image === null && (
+          <span className={`${tile} font-display text-lg text-primary/70`} aria-hidden="true">
+            {e.title.charAt(0)}
+          </span>
+        )
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {titleHtml ? (
+            <span
+              className="text-[15px] font-medium"
+              dangerouslySetInnerHTML={{ __html: sanitizeAtlasHtml(titleHtml) }}
+            />
+          ) : (
+            <span className="text-[15px] font-medium">{e.title}</span>
+          )}
+          {type && (
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+              {type}
+            </span>
+          )}
+          {e.dateLabel && <span className="text-[11px] text-muted-foreground">{e.dateLabel}</span>}
+        </span>
+        {where && (
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate">{where}</span>
+          </span>
+        )}
+        {textHtml ? (
+          <span
+            className="line-clamp-2 font-prose text-sm leading-snug text-foreground/85"
+            dangerouslySetInnerHTML={{ __html: sanitizeAtlasHtml(textHtml) }}
+          />
+        ) : (
+          text && (
+            <span className="line-clamp-2 font-prose text-sm leading-snug text-foreground/85">
+              {text}
+            </span>
+          )
+        )}
+      </span>
+      {!where && placed && (
+        <MapPin className="mt-1 h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+      )}
+    </button>
   );
 }

@@ -32,7 +32,9 @@ const escapeHtml = (s: string): string =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
   );
 
-const description = (name: string): string => `Interactive fantasy world atlas for ${name}`;
+/** What a pasted link says under the name: true of every atlas, so it can tell nothing. */
+const description = (name: string): string =>
+  `The atlas of ${name}: maps to wander, and people and places to read about`;
 
 /** Rewrites every place `index.html`'s head names the site. Throws on a missing tag. */
 export function brandIndexHtml(html: string, name: string): string {
@@ -76,7 +78,9 @@ export function brandIndexHtml(html: string, name: string): string {
     if (!re.test(out)) throw new Error(`index.html has no ${label} tag to name the campaign in`);
     out = out.replace(re, () => to);
   }
-  // The v1 share image shows the v1 world; a campaign site ships none.
+  // The v1 share image shows the v1 world; a campaign site ships none, and a
+  // large card without a picture shows an empty box.
+  out = out.replace('content="summary_large_image"', 'content="summary"');
   return out.replace(/[ \t]*<meta\s+(?:property="og:image"|name="twitter:image")[^>]*>\r?\n?/g, "");
 }
 
@@ -107,7 +111,7 @@ const NEUTRAL_META: Record<string, string> = {
   "apple-mobile-web-app-capable": "yes",
   "apple-mobile-web-app-status-bar-style": "black-translucent",
   "og:type": "website",
-  "twitter:card": "summary_large_image",
+  "twitter:card": "summary",
 };
 
 /** Manifest keys holding the site's name, and the keys that name nothing. */

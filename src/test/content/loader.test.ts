@@ -38,3 +38,18 @@ describe("loadSearchIndex", () => {
     expect(index[0].searchText).toBeUndefined();
   });
 });
+
+describe("loadAtlasContent and the early request (R-78)", () => {
+  it("takes the early answer once, and asks again on a retry", async () => {
+    vi.resetModules();
+    const fetchFake = vi.fn(async () => ({ ok: false, status: 503 }));
+    vi.stubGlobal("fetch", fetchFake);
+    const { requestAtlasEarly } = await import("@/lib/earlyAtlas");
+    const { loadAtlasContent } = await import("@/atlas/content/loader");
+    requestAtlasEarly("/atlas/atlas.json");
+    await expect(loadAtlasContent()).rejects.toThrow("503");
+    expect(fetchFake).toHaveBeenCalledTimes(1);
+    await expect(loadAtlasContent()).rejects.toThrow("503");
+    expect(fetchFake).toHaveBeenCalledTimes(2);
+  });
+});
