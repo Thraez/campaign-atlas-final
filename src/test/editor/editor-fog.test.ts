@@ -56,6 +56,21 @@ describe("painting fog", () => {
     expect(near).toBeLessThan(probes.length / 4);
   });
 
+  it("a stroke round in a circle leaves its middle as it was", () => {
+    const ring = strokeShape(
+      Array.from({ length: 25 }, (_, i): Point => {
+        const turn = (i / 24) * 2 * Math.PI;
+        return [200 + 90 * Math.cos(turn), 150 + 90 * Math.sin(turn)];
+      }),
+      15,
+    );
+    const revealed = paint(NONE, ring, "reveal", SIZE);
+    expect([lit(revealed, 290, 150), lit(revealed, 200, 150)]).toEqual([true, false]);
+    const all = paint(NONE, [box(0, 0, 400, 300)], "reveal", SIZE);
+    const covered = paint(all, ring, "cover", SIZE);
+    expect([lit(covered, 290, 150), lit(covered, 200, 150)]).toEqual([false, true]);
+  });
+
   it("reads the shapes already in a file, overlapping or not", () => {
     const old = {
       reveals: [box(0, 0, 100, 100), box(50, 50, 150, 150)],

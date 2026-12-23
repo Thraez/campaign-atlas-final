@@ -116,7 +116,11 @@ function toShapes(tree: PolyTree): FogShapes {
   return out;
 }
 
-/** The fog after revealing (or covering again) a shape. */
+/**
+ * The fog after revealing (or covering again) a shape: one outline, or a brush
+ * stroke's outline with the holes it goes round (`strokeShape`). Even-odd over
+ * all of them together, so the middle of a loop isn't painted.
+ */
 export function paint(
   fog: Partial<FogShapes>,
   shape: readonly (readonly Point[])[],
@@ -124,7 +128,9 @@ export function paint(
   size: Size,
 ): FogShapes {
   const painted = pathsOf(
-    combine(ctIntersection, areaOf(shape), [rect(0, 0, size.width, size.height)]),
+    combine(ctIntersection, Clipper.SimplifyPolygons(shape.map(toPath), PolyFillType.pftEvenOdd), [
+      rect(0, 0, size.width, size.height),
+    ]),
   );
   const type = how === "reveal" ? ctUnion : ctDifference;
   return toShapes(combine(type, pathsOf(litTree(fog, size)), painted));
