@@ -62,7 +62,9 @@ export function whoText(line: ImportLine): string {
     : now;
 }
 
-export function resultText(r: ImportResult): string {
+export function resultText(
+  r: Pick<ImportResult, "created" | "updated" | "renamed" | "removed">,
+): string {
   const parts = [
     [r.created, "new"],
     [r.updated, "changed"],
