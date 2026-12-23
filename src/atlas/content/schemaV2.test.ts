@@ -305,6 +305,26 @@ describe("validateWorldFileV2", () => {
     expect(validateWorldFileV2(closed).ok).toBe(true);
   });
 
+  it("rejects DM text in a name or unit that ships as written", () => {
+    const world = worldSample();
+    world.world.name = "Astrath %%dm%%";
+    (world.maps[0].scale as Record<string, unknown>).unitLabel = "mi %%dm%%";
+    (world as Record<string, unknown>).calendar = {
+      name: "Tides %%dm%%",
+      epochName: "AE {{secret:x}}",
+      months: [{ name: "Ebb :::dm x :::", days: 30 }],
+    };
+    expect(paths(validateWorldFileV2(world)).sort()).toEqual([
+      "calendar.epochName",
+      "calendar.months[0].name",
+      "calendar.name",
+      "maps[0].scale.unitLabel",
+      "world.name",
+    ]);
+    const campaign = { id: "main", name: "Main %%dm%%", maps: {}, notes: "vault" };
+    expect(paths(validateCampaignFileV2(campaign))).toEqual(["name"]);
+  });
+
   it("drops an empty pin style", () => {
     const sample = worldSample();
     firstOf(sample, "pins").pin = {};

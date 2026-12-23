@@ -1,49 +1,50 @@
-// @vitest-environment node
-import sharp from "sharp";
+/**
+ * Safety review (R-61): a PNG loses its text, EXIF and trailing bytes without
+ * being re-encoded.
+ */
 import { describe, expect, it } from "vitest";
-import { stripPngMetadata } from "./pngMetadata";
+import sharp from "sharp";
+import { pngWithText } from "../../src/test/helpers/pngWithText";
+import { stripImageMetadata, stripPngMetadata } from "./pngMetadata";
 
-const base = () =>
-  sharp({
-    create: { width: 5, height: 3, channels: 4, background: { r: 9, g: 80, b: 7, alpha: 0.5 } },
-  });
-
-/** `png` with a chunk (bad CRC, which the walk doesn't read) before IEND. */
-function withChunk(png: Buffer, type: string, data: string): Buffer {
-  const c = Buffer.alloc(12 + data.length);
-  c.writeUInt32BE(data.length, 0);
-  c.write(type, 4, "latin1");
-  c.write(data, 8, "latin1");
-  return Buffer.concat([png.subarray(0, -12), c, png.subarray(-12)]);
-}
+const plain = () =>
+  sharp({ create: { width: 9, height: 7, channels: 4, background: "#83a4" } })
+    .png()
+    .toBuffer();
+const rgba = (b: Buffer) => sharp(b).ensureAlpha().raw().toBuffer();
 
 describe("stripPngMetadata", () => {
-  it("removes EXIF, text and trailing bytes, and keeps the pixels", async () => {
-    const plain = await base().png().toBuffer();
-    const exif = await base()
-      .withExif({ IFD0: { ImageDescription: "at home" } })
-      .png()
+  it("drops text and what follows the end, and nothing else", async () => {
+    const png = await plain();
+    const leaky = Buffer.concat([pngWithText(png, "the duke did it"), Buffer.from("trailer")]);
+    const r = stripPngMetadata(leaky);
+    expect(r.ok && r.bytes.equals(png)).toBe(true);
+  });
+
+  it("drops EXIF and keeps the pixels and colour profile", async () => {
+    const leaky = await sharp(await plain())
+      .withIccProfile("p3")
+      .withExif({ IFD0: { ImageDescription: "the duke did it" } })
       .toBuffer();
-    const dirty = Buffer.concat([withChunk(exif, "tEXt", "Author\0Someone"), Buffer.from("tail")]);
-    const r = stripPngMetadata(dirty);
-    if (!r.ok) throw new Error("expected ok");
-    expect(r.bytes.includes("at home")).toBe(false);
-    expect(r.bytes.includes("Someone")).toBe(false);
-    expect(r.bytes.includes("tail")).toBe(false);
-    expect((await sharp(r.bytes).metadata()).exif).toBeUndefined();
-    expect(await sharp(r.bytes).raw().toBuffer()).toEqual(await sharp(plain).raw().toBuffer());
+    const r = stripPngMetadata(leaky);
+    if (!r.ok) throw new Error("refused");
+    const meta = await sharp(r.bytes).metadata();
+    expect([meta.exif, !!meta.icc]).toEqual([undefined, true]);
+    expect((await rgba(r.bytes)).equals(await rgba(leaky))).toBe(true);
   });
 
-  it("gives a file with nothing to drop back as it is", async () => {
-    const plain = await base().png().toBuffer();
-    expect(stripPngMetadata(plain)).toEqual({ ok: true, bytes: plain });
-  });
-
-  it("refuses a rotated picture, a cut-off one and something else", async () => {
-    const turned = await base().withMetadata({ orientation: 3 }).png().toBuffer();
+  it("refuses a picture stored sideways, and one cut short", async () => {
+    const png = await plain();
+    const turned = await sharp(png).withMetadata({ orientation: 6 }).png().toBuffer();
     expect(stripPngMetadata(turned)).toMatchObject({ ok: false, code: "rotated" });
-    const plain = await base().png().toBuffer();
-    expect(stripPngMetadata(plain.subarray(0, -6))).toMatchObject({ ok: false, code: "malformed" });
-    expect(stripPngMetadata(Buffer.from("GIF89a..."))).toMatchObject({ ok: false });
+    expect(stripPngMetadata(png.subarray(0, -4))).toMatchObject({ ok: false, code: "malformed" });
+  });
+
+  it("stripImageMetadata picks the stripper by the bytes", async () => {
+    const png = await plain();
+    for (const b of [png, await sharp(png).jpeg().toBuffer(), await sharp(png).webp().toBuffer()]) {
+      expect(stripImageMetadata(b)?.ok).toBe(true);
+    }
+    expect(stripImageMetadata(Buffer.from("<svg/>"))).toBeNull();
   });
 });

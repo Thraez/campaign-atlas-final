@@ -471,6 +471,15 @@ class Reader {
     return v;
   }
 
+  /** Text that ships as written (a world's, campaign's or calendar's name): no DM markup in it. */
+  plain(o: Obj, key: string, path: string, required: boolean): string | undefined {
+    const v = this.text(o, key, path, required);
+    if (v !== undefined && findDmMarkup(v)) {
+      return this.fail(join(path, key), "must not hold DM text: players see it as written");
+    }
+    return v;
+  }
+
   /** An id field (an id, or a reference to one): never empty, even when optional. */
   id(o: Obj, key: string, path: string, required: boolean): string | undefined {
     if (o[key] === undefined) return required ? this.fail(join(path, key), "is required") : undefined;
@@ -662,7 +671,7 @@ function readScale(r: Reader, o: Obj, p: string): MapScale | undefined {
   const before = r.errors.length;
   return r.okSince(before, {
     unitsPerPixel: r.num(s, "unitsPerPixel", sp, true, "positive") as number,
-    unitLabel: r.text(s, "unitLabel", sp, true) as string,
+    unitLabel: r.plain(s, "unitLabel", sp, true) as string,
   });
 }
 
@@ -940,15 +949,15 @@ function readCalendar(r: Reader, v: unknown, p: string): WorldCalendar | undefin
   return r.okSince(
     before,
     compact<WorldCalendar>({
-      name: r.text(o, "name", p, false),
-      epochName: r.text(o, "epochName", p, false),
+      name: r.plain(o, "name", p, false),
+      epochName: r.plain(o, "epochName", p, false),
       daysPerWeek: r.num(o, "daysPerWeek", p, false, "positive"),
       months: r.list(o, "months", p, true, (x, xp) => {
         const m = r.obj(x, xp, KEYS.month);
         if (!m) return undefined;
         const b = r.errors.length;
         return r.okSince(b, {
-          name: r.text(m, "name", xp, true) as string,
+          name: r.plain(m, "name", xp, true) as string,
           days: r.num(m, "days", xp, true, "positive") as number,
         });
       }) as WorldCalendar["months"],
@@ -1016,7 +1025,7 @@ export function validateWorldFileV2(raw: unknown): SchemaV2Result<WorldFileV2> {
   const w = r.sub(o, "world", ROOT, true, KEYS.worldBlock);
   const file = compact<WorldFileV2>({
     schemaVersion: schemaVersion as 2,
-    world: (w && { id: r.id(w, "id", "world", true), name: r.text(w, "name", "world", true) }) as WorldFileV2["world"],
+    world: (w && { id: r.id(w, "id", "world", true), name: r.plain(w, "name", "world", true) }) as WorldFileV2["world"],
     calendar: optional(o, "calendar", (v, p) => readCalendar(r, v, p)),
     credits: optional(o, "credits", (v, p) => readCredits(r, v, p)),
     assetCredits: optional(o, "assetCredits", (v, p) => r.record(v, p, (x, xp) => readAssetCredit(r, x, xp))),
@@ -1061,7 +1070,7 @@ export function validateCampaignFileV2(raw: unknown): SchemaV2Result<CampaignFil
 
   const file: CampaignFileV2 = {
     id: r.id(o, "id", ROOT, true) as string,
-    name: r.text(o, "name", ROOT, true) as string,
+    name: r.plain(o, "name", ROOT, true) as string,
     maps: (o.maps === undefined
       ? Object.create(null)
       : r.record(o.maps, "maps", (x, xp) => readCampaignMap(r, x, xp))) as CampaignFileV2["maps"],

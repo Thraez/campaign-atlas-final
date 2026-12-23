@@ -49,7 +49,8 @@
  * characters removed, so `Hook<em>haven</em>`, `Hook&shy;haven` and
  * `Gloomharbour%20Vault` are hits). Shorter or common names (and other
  * campaigns' ids: `main` is in every bundle) are checked by structure only;
- * the report gives both counts.
+ * the report gives both counts. A sound file's own tags (a title, a comment)
+ * are searched too: the store copies sound files as they are.
  *
  * Assets (exit 25):
  *   - a store (`.atlas-campaigns/<id>/atlas/`): holds `atlas.json`,
@@ -59,6 +60,9 @@
  *   - a built site (`dist-campaigns/<id>/`): its `atlas/` dir holds exactly
  *     the files of its store (R-19 runs this). Vite's own `assets/` bundle is
  *     judged by the text search only.
+ *
+ * And in both, no note picture (`assets/images/`) is the image of a map this
+ * campaign doesn't get, by its bytes. The build also compares pixels.
  *
  * v2 per-campaign outputs only: v1 content has no must-not-ship file.
  *
@@ -84,6 +88,7 @@ import { loadAtlasModel, type LoadAtlasModelConfig } from "./atlas/loadAtlasMode
 import { listTextFiles, type ArtifactLayout } from "./atlas/playerArtifact";
 import { readPlayerImageRefs } from "./atlas/playerImageRefs";
 import { STORE_DIR, readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
+import { stripImageMetadata } from "./atlas/pngMetadata";
 import { siteIdentityFindings } from "./atlas/campaignSiteBranding";
 import {
   findSecretsInText,
@@ -567,6 +572,8 @@ interface Content {
   campaigns: AtlasCampaign[];
   /** The resolver's must-not-ship set for a campaign, as the build writes it. */
   mustNotShip: (campaign: string) => MustNotShip;
+  /** The image files of the maps a campaign doesn't get. */
+  hiddenMapImages: (campaign: string) => string[];
 }
 
 /** The content the config names. Throws when it can't load or is v1. */
@@ -580,7 +587,39 @@ function loadContent(configPath: string): Content {
   return {
     campaigns: loaded.model.campaigns.map((c) => ({ id: c.id, name: c.name })),
     mustNotShip: (id) => resolveCampaign(loaded.model, loaded.notes, id).mustNotShip,
+    hiddenMapImages: (id) => {
+      const hidden = new Set(
+        resolveCampaign(loaded.model, loaded.notes, id)
+          .maps.filter((m) => !m.ships)
+          .map((m) => m.id),
+      );
+      return loaded.model.worlds.flatMap((w) =>
+        w.maps
+          .filter((m) => hidden.has(m.id))
+          .flatMap((m) => m.layers.flatMap((l) => (l.src ? [l.src] : [])))
+          .map((src) => path.join(root, cfg.contentRoot, w.world.id, "_atlas", src))
+          .filter((f) => fs.existsSync(f)),
+      );
+    },
   };
+}
+
+const audioFiles = (dir: string) =>
+  fs.existsSync(dir) ? listFiles(dir).files.map((f) => path.join(dir, f)) : [];
+
+/** Note pictures in an atlas dir that are the image of a hidden map, byte for byte (metadata aside). */
+export function hiddenImageFindings(atlasDir: string, hiddenImages: readonly string[]): string[] {
+  const dir = path.join(atlasDir, "assets", "images");
+  if (!fs.existsSync(dir) || hiddenImages.length === 0) return [];
+  const imageData = (file: string) => {
+    const bytes = fs.readFileSync(file);
+    const stripped = stripImageMetadata(bytes);
+    return (stripped?.ok ? stripped.bytes : bytes).toString("base64");
+  };
+  const hidden = new Set(hiddenImages.map(imageData));
+  return listFiles(dir)
+    .files.filter((f) => hidden.has(imageData(path.join(dir, f))))
+    .map((f) => `assets/images/${f}: the image of a map hidden from this campaign`);
 }
 
 const pinKey = (p: PinLocation) => `${p.map} #${p.index} ${p.note} (${p.x}, ${p.y})`;
@@ -723,11 +762,26 @@ export function run(opts: RunOpts): number {
     }
   }
 
+  for (const f of audioFiles(path.join(atlasDir, "assets", "audio"))) {
+    const bytes = fs.readFileSync(f);
+    // Ogg and MP3 tags are UTF-8, Latin-1 or UTF-16, at any byte offset.
+    const read = [
+      bytes.toString("utf8"),
+      bytes.toString("latin1"),
+      bytes.toString("utf16le"),
+      bytes.subarray(1).toString("utf16le"),
+    ].join("\n");
+    for (const s of findSecretsInText(read, secrets)) {
+      textHits.push(`${path.relative(dir, f)}: "${s.name}" (${s.field}) in the sound file's tags`);
+    }
+  }
+
   // Assets.
   let assets: string[];
   try {
     assets =
       layout === "built-site" ? siteAssetFindings(atlasDir, storeDir) : storeAssetFindings(dir);
+    assets.push(...hiddenImageFindings(atlasDir, content.hiddenMapImages(campaign.id)));
   } catch (e) {
     assets = [`can't list the files: ${(e as Error).message}`];
   }

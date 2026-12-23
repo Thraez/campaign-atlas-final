@@ -48,9 +48,11 @@ The lord-mayor seems honorable.
 %% DM NOTE: He secretly funds the cult. %%
 ```
 
-In player builds: the `%% ... %%` is stripped from the body and from every shipping string (summary, aliases, tags, labels, region/route names, profile.player freeform fields).
+In player builds: the `%% ... %%` is stripped from the body and from every shipping string (summary, aliases, tags, labels, credits, type, region/route names, profile.player freeform fields). In schema v2 a world, campaign or calendar name and a scale unit may not hold one at all: the file is refused.
 
-If a `%%` is opened but never closed, the build fails with an error — an unclosed comment block can silently leak everything after it.
+An HTML comment (`<!-- ... -->`) is stripped the same way: no reader shows it, so a DM may take it for hidden.
+
+If a `%%` or `<!--` is opened but never closed, the build fails with an error — an unclosed comment block can silently leak everything after it.
 
 ### 3. Field-level DM callouts (`:::dm ... :::`)
 

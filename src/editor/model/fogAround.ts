@@ -1,7 +1,7 @@
 /** Fog shapes made from what is already on a map (R-66). */
 import type { Point } from "@/atlas/content/schema";
 import type { MapV2 } from "@/atlas/content/schemaV2";
-import { strokeShape } from "./fog";
+import { growShape, strokeShape } from "./fog";
 import { routePoints } from "./routePoints";
 
 export type FogTarget =
@@ -21,5 +21,5 @@ export function shapeAround(map: MapV2, target: FogTarget, radius: number): Poin
     return route ? strokeShape(routePoints(map, route), radius) : [];
   }
   const points = map.regions?.find((r) => r.id === target.id)?.points;
-  return points ? [points, ...strokeShape([...points, points[0]], MARGIN)] : [];
+  return points ? growShape(points, MARGIN) : [];
 }

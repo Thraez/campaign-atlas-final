@@ -81,6 +81,10 @@ export function litShare(fog: Partial<FogShapes>, size: Size): number {
   return Math.abs(area) / (size.width * size.height);
 }
 
+/** A share in words: a small spot is never "0%", which would say players see nothing. */
+export const shareText = (share: number): string =>
+  share > 0 && share < 0.01 ? "Less than 1%" : `${Math.round(share * 100)}%`;
+
 const keep = (path: Path): boolean =>
   Math.abs(Clipper.Area(path)) >= MIN_AREA && fogShapeProblem(toPoints(path)) === null;
 
@@ -116,7 +120,11 @@ function toShapes(tree: PolyTree): FogShapes {
   return out;
 }
 
-/** The fog after revealing (or covering again) a shape. */
+/**
+ * The fog after revealing (or covering again) a shape: one outline, or a brush
+ * stroke's outline with the holes it goes round (`strokeShape`). Even-odd over
+ * all of them together, so the middle of a loop isn't painted.
+ */
 export function paint(
   fog: Partial<FogShapes>,
   shape: readonly (readonly Point[])[],
@@ -124,7 +132,9 @@ export function paint(
   size: Size,
 ): FogShapes {
   const painted = pathsOf(
-    combine(ctIntersection, areaOf(shape), [rect(0, 0, size.width, size.height)]),
+    combine(ctIntersection, Clipper.SimplifyPolygons(shape.map(toPath), PolyFillType.pftEvenOdd), [
+      rect(0, 0, size.width, size.height),
+    ]),
   );
   const type = how === "reveal" ? ctUnion : ctDifference;
   return toShapes(combine(type, pathsOf(litTree(fog, size)), painted));
@@ -145,5 +155,18 @@ export function strokeShape(points: readonly Point[], radius: number): Point[][]
   offset.AddPath(toPath(path), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etOpenRound);
   const out: Paths = [];
   offset.Execute(out, r);
+  return Clipper.CleanPolygons(out, 1).map(toPoints);
+}
+
+/** A filled shape, larger by `by` all round. */
+export function growShape(points: readonly Point[], by: number): Point[][] {
+  const offset = new ClipperLib.ClipperOffset();
+  offset.AddPaths(
+    Clipper.SimplifyPolygon(toPath(points), PolyFillType.pftEvenOdd),
+    ClipperLib.JoinType.jtMiter,
+    ClipperLib.EndType.etClosedPolygon,
+  );
+  const out: Paths = [];
+  offset.Execute(out, by);
   return Clipper.CleanPolygons(out, 1).map(toPoints);
 }

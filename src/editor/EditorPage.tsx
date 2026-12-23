@@ -36,7 +36,6 @@ import "./editor.css";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
-import { newlyShown } from "./model/newlyShown";
 import type { NotePlace } from "./model/noteCommands";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
@@ -67,6 +66,7 @@ import { WorldPanel } from "./panels/WorldPanel";
 import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { TopBar } from "./shell/TopBar";
+import { warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
 import { useNoteActions, useNoteView } from "./useNotes";
 
@@ -255,8 +255,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   const run = useCallback(
     (label: string, command: cmd.Command): boolean => {
+      const before = store.getState();
       const problem = store.run(label, command);
       if (problem) toast.error(problem);
+      else warnNewlyShown(store, before);
       return problem === null;
     },
     [store],
@@ -418,37 +420,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
         );
       }
-    } else if (s.kind === "region") {
-      const before = set.atlas.campaigns.map((c) => [c, verdictsFor(c)] as const);
-      if (run("Delete area", cmd.deleteRegion(map.id, s.regionId))) {
-        const now = store.getState();
-        if (now.status !== "ready") return;
-        const shown = before.flatMap(([c, old]) => {
-          const names = newlyShown(
-            now.set,
-            notes,
-            map.id,
-            old,
-            campaignVerdicts(now.set, now.notes, c),
-          );
-          return names.length > 0
-            ? [`${now.set.campaigns.get(c)?.name ?? c}: ${names.join(", ")}`]
-            : [];
-        });
-        if (shown.length > 0) {
-          toast.warning(`Players now see what this area hid. ${shown.join(". ")}.`, {
-            duration: 15000,
-            action: {
-              label: "Undo",
-              onClick: () => {
-                const s = store.getState();
-                if (s.status === "ready" && s.undo === "Delete area") step("undo");
-              },
-            },
-          });
-        }
-      }
-    } else if (s.kind === "sound") run("Delete sound", deleteSound(map.id, s.soundId));
+    } else if (s.kind === "region") run("Delete area", cmd.deleteRegion(map.id, s.regionId));
+    else if (s.kind === "sound") run("Delete sound", deleteSound(map.id, s.soundId));
     else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
     setPicked(null);
   };

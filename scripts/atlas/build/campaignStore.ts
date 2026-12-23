@@ -28,6 +28,7 @@ import type {
   MapDocument,
   MapLayer,
 } from "../../../src/atlas/content/schema";
+import { stripImageMetadata } from "../pngMetadata";
 import { redactLayer } from "../redactFogMap";
 import type { MustNotShip } from "../../../src/atlas/content/resolveCampaign";
 
@@ -93,7 +94,8 @@ const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
 /**
  * Map layers with their images copied into the store: each local `src`
  * (relative to its world's `_atlas/`) becomes `atlas/assets/maps/<sha256>.<ext>`,
- * the bytes copied as they are (maps stay lossless). A layer whose image is
+ * its image data copied as it is (maps stay lossless) and its metadata left
+ * out (`stripImageMetadata`). A layer whose image is
  * outside `_atlas/`, unreadable, or tiled (`tileSrc`, not published per
  * campaign yet) is an error: the store must hold every file its atlas names.
  * External URLs are left as written.
@@ -147,6 +149,13 @@ export async function planMapImages(
         continue;
       }
       if (!fog) {
+        const stripped = stripImageMetadata(bytes);
+        if (stripped?.ok === false) {
+          errors.push(`${where}: image "${layer.src}" can't ship: ${stripped.reason}`);
+          layers.push(layer);
+          continue;
+        }
+        bytes = stripped?.bytes ?? bytes;
         const rel = `${MAPS_DIR}/${hashName(bytes, layer.src, 16)}`;
         files.set(rel, bytes);
         onCopied?.(m.worldId, layer.src, `${STORE_DIR}/${rel}`);

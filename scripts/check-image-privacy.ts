@@ -5,7 +5,8 @@
  * This script catches two image-specific leak vectors:
  *
  *   1. METADATA LEAK — an image file in the player build contains EXIF, IPTC,
- *      or XMP metadata (e.g. GPS coordinates, camera model, timestamps).
+ *      or XMP metadata (e.g. GPS coordinates, camera model, timestamps), or
+ *      any other bytes no decoder shows (PNG text, JPEG comments, a trailer).
  *      Invariant: every image saved via handleSaveRequest is stripped by the
  *      server; any surviving metadata means a file was placed outside that
  *      path (manual copy, build artefact, etc.).
@@ -34,6 +35,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { deriveSecretsFromVault } from "./check-derived-secrets";
 import { IMAGE_EXTENSIONS } from "./atlas/assetRefs";
+import { stripImageMetadata } from "./atlas/pngMetadata";
 import { isReferenced, readPlayerImageRefs } from "./atlas/playerImageRefs";
 const CONFIG_CANDIDATES = ["atlas.config.json"];
 /** Image types sharp cannot decode: their metadata goes unchecked (the filename
@@ -154,6 +156,10 @@ export async function run(opts: RunOpts): Promise<number> {
       if (meta.exif) leaking.push("exif");
       if (meta.iptc) leaking.push("iptc");
       if (meta.xmp) leaking.push("xmp");
+      const stripped = stripImageMetadata(buf);
+      if (leaking.length === 0 && stripped?.ok && stripped.bytes.length < buf.length) {
+        leaking.push("text, a comment or bytes after its end");
+      }
       if (leaking.length > 0) {
         violations.push(`METADATA LEAK: ${imgPath}\n    contains ${leaking.join(", ")}`);
       }

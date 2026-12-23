@@ -208,7 +208,20 @@ export function scanArtifactShape(atlas: unknown): ShapeResult {
     }
   }
 
+  checkEveryString(violations, atlas, "atlas");
   return { violations };
+}
+
+/**
+ * Any string the checks above don't name: a new field, or one nobody thought a
+ * DM would write a DM block in, is scanned from the day it ships.
+ */
+function checkEveryString(out: ShapeViolation[], value: unknown, at: string): void {
+  if (out.length > 0) return;
+  if (typeof value === "string") checkStringField(out, "", at, value);
+  else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) checkEveryString(out, v, `${at}.${k}`);
+  }
 }
 
 export interface SearchIndexResult {
@@ -223,6 +236,7 @@ export function scanSearchIndex(records: unknown): SearchIndexResult {
       typeof r.id === "string" ? r.id : typeof r.title === "string" ? r.title : "<unknown>";
     const fields: Array<[string, unknown]> = [
       ["title", r.title],
+      ["type", r.type],
       ["summary", r.summary],
       ["excerpt", r.excerpt],
       ["bodyText", r.bodyText],

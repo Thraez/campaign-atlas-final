@@ -610,6 +610,19 @@ describe("check-campaign-isolation: Unicode normalisation", () => {
     expect(scan(o)).toBe(EXIT.structural);
   });
 
+  it("a curly quote or a dash reads as the plain one, either way round", () => {
+    const entry = (name: string) => ({ name, source: "s", field: "title" as const });
+    for (const [a, b] of [
+      ["The Duke's Vault", "The Duke\u2019s Vault"],
+      ["Salt-Gate", "Salt\u2013Gate"],
+      ['The "Pit" Below', "The \u201cPit\u201d Below"],
+    ]) {
+      expect(findSecretsInText(`at ${a}.`, [entry(b)]), a).toHaveLength(1);
+      expect(findSecretsInText(`at ${b}.`, [entry(a)]), b).toHaveLength(1);
+      expect(findSecretsInText(JSON.stringify(`at ${b}.`), [entry(a)]), b).toHaveLength(1);
+    }
+  });
+
   it("findSecretsInText matches either form against either form", () => {
     const nfc = "S\u00e9verine";
     const entry = (name: string) => ({ name, source: "t", field: "title" as const });
@@ -653,6 +666,25 @@ describe("check-campaign-isolation: source maps are text (exit 24)", () => {
   });
 });
 
+describe("check-campaign-isolation: a sound file's tags (exit 24)", () => {
+  it.each([
+    ["utf8", (s: string) => Buffer.from(s, "utf8")],
+    ["utf16le", (s: string) => Buffer.from(s, "utf16le")],
+    [
+      "utf16le at an odd offset",
+      (s: string) => Buffer.concat([Buffer.from([0]), Buffer.from(s, "utf16le")]),
+    ],
+  ])("a hidden name in %s", (_, encode) => {
+    const o = output();
+    const title = (t: string) =>
+      fs.writeFileSync(path.join(o.store, BED_OGG), encode(` title=${t} `));
+    title("Meadow birds");
+    expect(scan(o), errors()).toBe(0);
+    title("Gloomharbour Vault");
+    expect(scan(o)).toBe(EXIT.text);
+  });
+});
+
 describe("decodeForSearch", () => {
   it("joins names split by inline markup, entities and invisible characters", () => {
     expect(decodeForSearch("Hook<em>haven</em>")).toContain("Hookhaven");
@@ -672,6 +704,20 @@ describe("check-campaign-isolation: assets (exit 25)", () => {
     const o = output();
     put(path.join(o.store, "assets", "maps", "fedcba9876543210.png"), "png");
     expect(scan(o)).toBe(EXIT.assets);
+  });
+
+  it("a note picture that is a hidden map's image", () => {
+    const o = output();
+    const chart = path.join(o.root, "content", "vale", "_atlas", "images", "hookhaven-chart.png");
+    const picture = path.join(o.store, "assets", "images", "fedcba9876543210.png");
+    put(chart, "chart");
+    put(picture, "another picture");
+    entities(o)[0].images = ["atlas/assets/images/fedcba9876543210.png"];
+    write(o);
+    expect(scan(o), errors()).toBe(0);
+    put(picture, "chart");
+    expect(scan(o)).toBe(EXIT.assets);
+    expect(errors()).toContain("a map hidden from this campaign");
   });
 
   it("an unreferenced audio file in the store", () => {

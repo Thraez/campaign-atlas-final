@@ -242,8 +242,17 @@ export function findSecretsInText(text: string, secrets: SecretEntry[]): SecretE
   return findWith(text, secretPatterns(secrets));
 }
 
-/** Text and names are compared in one Unicode form (NFC), so a decomposed `é` matches. */
-const nfc = (s: string) => s.normalize("NFC");
+/**
+ * Text and names are compared in one form: NFC, so a decomposed `é` matches,
+ * and plain quotes and hyphens, since a phone or Word types `’` and `–` where
+ * the hidden note's title has `'` and `-`.
+ */
+const comparable = (s: string) =>
+  s
+    .normalize("NFC")
+    .replace(/[\u2018\u2019\u201B\u02BC]/g, "'")
+    .replace(/[\u201C\u201D\u201F]/g, '"')
+    .replace(/[\u2010-\u2015]/g, "-");
 
 type SecretPattern = { s: SecretEntry; re: RegExp };
 
@@ -253,7 +262,7 @@ type SecretPattern = { s: SecretEntry; re: RegExp };
  */
 function secretPatterns(secrets: SecretEntry[]): SecretPattern[] {
   return secrets.flatMap((s) => {
-    const name = nfc(s.name);
+    const name = comparable(s.name);
     if (s.field === "path") return [{ s, re: pathPattern(name) }];
     const out = [{ s, re: wholeWordPattern(name) }];
     const escaped = JSON.stringify(name).slice(1, -1);
@@ -263,7 +272,7 @@ function secretPatterns(secrets: SecretEntry[]): SecretPattern[] {
 }
 
 function findWith(raw: string, patterns: SecretPattern[]): SecretEntry[] {
-  const text = nfc(raw);
+  const text = comparable(raw);
   const asPath = text
     .replace(/\\\\/g, "/")
     .replace(/\\/g, "/")

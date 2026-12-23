@@ -49,6 +49,12 @@ const sees = (s: SourceSet, campaign: string) => {
       ...(m.routes ?? []).flatMap((r) => (v.route(m.id, r.id) ? [] : [`${m.id} route ${r.id}`])),
     ]);
 };
+const shows = (before: SourceSet, now: SourceSet, campaign: string) =>
+  newlyShown(
+    new Map(NOTES.map((n) => [n.id, n])),
+    { set: before, verdicts: campaignVerdicts(before, NOTES, campaign) },
+    { set: now, verdicts: campaignVerdicts(now, NOTES, campaign) },
+  );
 const findAll = (s: SourceSet, campaign: string) =>
   c.allMaps(s).reduce((now, { map }) => run(now, c.setMapState(campaign, map.id, "open")), s);
 
@@ -192,16 +198,40 @@ describe("areas", () => {
   it("says what deleting an area shows, and to whom", () => {
     const hidden = run(set, c.addRegion("oskmark", "v", "V", WHOLE, new Set(["main"])));
     const shown = run(hidden, c.deleteRegion("oskmark", "v"));
-    const names = (campaign: string) =>
-      newlyShown(
-        shown,
-        new Map(NOTES.map((n) => [n.id, n])),
-        "oskmark",
-        campaignVerdicts(hidden, NOTES, campaign),
-        campaignVerdicts(shown, NOTES, campaign),
-      );
-    expect(names("main").length).toBeGreaterThan(2);
-    expect(names("sandbox")).toEqual([]);
+    expect(shows(hidden, shown, "main").length).toBeGreaterThan(2);
+    expect(shows(hidden, shown, "sandbox")).toEqual([]);
+  });
+
+  it("says what any other edit shows as a side effect, and not what the DM set", () => {
+    const after = (command: c.Command, from = set) => shows(from, run(from, command), "main");
+    // Out of the-murkwater: by moving the pin, or by moving the area's edge.
+    const well = osk(set).pins!.findIndex((p) => p.note === "mossbeck-well");
+    expect(after(c.movePin("oskmark", well, [400, 30]))).toEqual(["mossbeck-well"]);
+    const away: Point[] = [
+      [500, 10],
+      [510, 10],
+      [510, 20],
+    ];
+    const revealed = [
+      "mossbeck-well",
+      "Mirefold",
+      "Eel Path",
+      "Ferryman's Cut",
+      "Sunken Bell",
+      "Frog Chorus",
+    ];
+    const murk = c.updateRegion("oskmark", "the-murkwater", { points: away });
+    expect(after(murk).sort()).toEqual([...revealed].sort());
+    // Setting the area itself to be seen names what it hid, not the area.
+    const at = { kind: "region", mapId: "oskmark", regionId: "the-murkwater" } as const;
+    expect(after(c.setVisibility(at, "main", "player")).sort()).toEqual([...revealed].sort());
+    // A map whose frame leaves the hidden area, without the map inside it.
+    const frame = { x: 400, y: 20, width: 60, height: 45, rotation: 0 };
+    expect(after(c.setFrame("mirefold", frame))).toEqual(["Mirefold"]);
+    // What the DM shows on purpose needs no telling.
+    const hidden = run(set, c.setVisibility({ kind: "map", mapId: "tallowford" }, "main", "dm"));
+    const show = c.setVisibility({ kind: "map", mapId: "tallowford" }, "main", "player");
+    expect(after(show, hidden)).toEqual([]);
   });
 
   it("tells when a name would stop the build, and ids aren't made from names", () => {

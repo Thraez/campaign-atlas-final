@@ -2,7 +2,7 @@
 import { Button } from "@/components/ui/button";
 import type { Point } from "@/atlas/content/schema";
 import type { CampaignFileV2, MapState, MapV2 } from "@/atlas/content/schemaV2";
-import { litShare } from "../model/fog";
+import { litShare, shareText } from "../model/fog";
 import { hasScale } from "../model/scale";
 import { FogAtOnce } from "./FogAtOnce";
 import { Group, Hint, NumberField, Panel, SelectField } from "./fields";
@@ -127,7 +127,7 @@ export function FogPanel({
       {campaign && fog?.state === "fogged" && (
         <>
           <p className="text-lg tabular-nums" aria-live="polite">
-            {Math.round(litShare(fog, map) * 100)}% revealed
+            {shareText(litShare(fog, map))} revealed
           </p>
           <Choice
             label="What painting does"

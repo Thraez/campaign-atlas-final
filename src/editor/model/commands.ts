@@ -758,6 +758,17 @@ const needName = (name: string): string => {
 };
 
 /**
+ * Every "player" written once, for all campaigns, written out for `known` only:
+ * a campaign that isn't among them then sees none of it.
+ */
+export const spelledOutFor = (set: SourceSet, known: readonly string[]): SourceSet =>
+  mapVisibility(set, (v) =>
+    typeof v === "string" && isValidVisibility(v) && isPlayerVisible(v)
+      ? Object.fromEntries(known.map((c) => [c, v]))
+      : v,
+  );
+
+/**
  * A new campaign. `copyFrom` null starts it with everything hidden: "player"
  * written once means every campaign, the new one too, so such a value is first
  * written out for the campaigns there were. Otherwise it sees what `copyFrom`
@@ -778,11 +789,7 @@ export const addCampaign =
           (v) =>
             typeof v === "object" && Object.hasOwn(v, from.id) ? { ...v, [id]: v[from.id] } : v,
         )
-      : mapVisibility(set, (v) =>
-          typeof v === "string" && isValidVisibility(v) && isPlayerVisible(v)
-            ? Object.fromEntries(old.map((c) => [c, v]))
-            : v,
-        );
+      : spelledOutFor(set, old);
     return {
       ...next,
       atlas: { ...next.atlas, campaigns: [...old, id] },

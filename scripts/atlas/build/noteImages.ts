@@ -4,7 +4,8 @@
  * A v2 note names a picture in its world's `_atlas/images/` folder, in
  * `atlas.images` or with `![[name.png]]`. Only pictures of notes that ship to
  * the campaign are read. Each is copied to `assets/images/<sha256>.<ext>` and
- * every mention of it is rewritten to that name, so no DM file name ships.
+ * every mention of it is rewritten to that name, so no DM file name ships. The
+ * copy loses its metadata (text, EXIF, comments); its pixels are untouched.
  *
  * Fail closed: a picture that is missing, outside the folder, a link or not
  * PNG, JPEG or WebP is an error, and so is one that is the image of a map
@@ -20,6 +21,7 @@ import {
   renameImageEmbeds,
 } from "../../../src/atlas/content/renderEntityMarkdown";
 import { noteImagePath } from "../../../src/atlas/content/noteSource";
+import { stripImageMetadata } from "../pngMetadata";
 import { fileInside, fingerprint, hashName, STORE_DIR, type StoreFiles } from "./campaignStore";
 
 export { noteImagePath };
@@ -98,6 +100,9 @@ export async function planNoteImages(
       } catch {
         return fail("can't be read");
       }
+      const stripped = stripImageMetadata(bytes);
+      if (stripped?.ok !== true) return fail(`can't ship: ${stripped?.reason ?? "unknown format"}`);
+      bytes = stripped.bytes;
       const name = hashName(bytes, rel, 16);
       files.set(`${IMAGES_DIR}/${name}`, bytes);
       addShippedImage(renamed, world, rel, `${STORE_DIR}/${IMAGES_DIR}/${name}`);
