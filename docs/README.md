@@ -16,6 +16,7 @@ Focused docs for the campaign atlas. The root [README.md](../README.md) is the l
 - [WORKFLOWS.md](WORKFLOWS.md) — session-prep cycle, Creator Cockpit, save plugin, rollback flow, cache invalidation.
 - [VISIBILITY_AND_PLAYER_SAFETY.md](VISIBILITY_AND_PLAYER_SAFETY.md) — visibility states, `%%` blocks, `:::dm` callouts, the safety scanners, rumor semantics.
 - [IMPORT_EXPORT.md](IMPORT_EXPORT.md) — Obsidian vault import, import-batch tracking, handouts, backups.
+- [PRIVATE-HOSTING.md](PRIVATE-HOSTING.md) — the owner's steps to put each campaign's site behind a sign-in and make the repo private.
 
 ## Reference
 

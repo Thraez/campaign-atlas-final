@@ -91,6 +91,21 @@ after it. The preview pane's `atlas-campaigns-preview` (`.claude/launch.json`) r
   While serving, every request rechecks the site's stamp and gets a 503 once it no longer matches.
 - The picker links to `http://127.0.0.1:<port>/`, the address it binds.
 
+### `npm run atlas:deploy` (a campaign's private site)
+
+`npm run atlas:deploy -- <action> --campaign <id> [--config <file>]`. The usual way to run it is the
+"Send a private site" workflow on GitHub; [docs/PRIVATE-HOSTING.md](docs/PRIVATE-HOSTING.md) has the
+steps. `atlas.sites.json` says which Cloudflare project each campaign has.
+
+- `check` (the default): says whether the built site may be sent. Sends nothing.
+- `placeholder`: makes the project and uploads an empty page.
+- `closed`: asks for the site as a stranger; fails unless every address asks to sign in.
+- `send`: `check` and `closed`, then the upload, then `closed` again on the real files.
+
+It takes a campaign, never a folder, and refuses (exit 2) a site without a scans-passed stamp for
+exactly the bytes it holds, another campaign's site, a DM site, and any project strangers can open.
+All but `check` need `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the environment.
+
 ### `npm run atlas:build:player` · Windows: `bin/atlas-build-player.cmd`
 
 Step 2 alone. Use it to see in `public/atlas/atlas.json` exactly what players get.
