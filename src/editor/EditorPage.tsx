@@ -34,6 +34,7 @@ import { ClickLayer, DrawPointsLayer, EmptyClickLayer } from "./canvas/ToolLayer
 import "./editor.css";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
+import { newlyShown } from "./model/newlyShown";
 import type { Rect } from "./model/rect";
 import { buildEditorTree, layerPath } from "./model/tree";
 import { campaignVerdicts } from "./model/verdicts";
@@ -186,6 +187,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     };
   }, [set, state.notes]);
   const verdicts = campaign ? verdictsFor(campaign) : null;
+
+  /** A fog shape half drawn for one campaign must not end up with another. */
+  const chooseCampaign = (id: string) => {
+    setCampaign(id);
+    setTool((t) => (t?.kind === "fog" ? { ...t, points: [] } : t));
+  };
 
   const campaigns = useMemo(
     () => set.atlas.campaigns.map((id) => ({ id, name: set.campaigns.get(id)?.name ?? id })),
@@ -341,8 +348,37 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
         );
       }
-    } else if (s.kind === "region") run("Delete area", cmd.deleteRegion(map.id, s.regionId));
-    else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
+    } else if (s.kind === "region") {
+      const before = set.atlas.campaigns.map((c) => [c, verdictsFor(c)] as const);
+      if (run("Delete area", cmd.deleteRegion(map.id, s.regionId))) {
+        const now = store.getState();
+        if (now.status !== "ready") return;
+        const shown = before.flatMap(([c, old]) => {
+          const names = newlyShown(
+            now.set,
+            notes,
+            map.id,
+            old,
+            campaignVerdicts(now.set, now.notes, c),
+          );
+          return names.length > 0
+            ? [`${now.set.campaigns.get(c)?.name ?? c}: ${names.join(", ")}`]
+            : [];
+        });
+        if (shown.length > 0) {
+          toast.warning(`Players now see what this area hid. ${shown.join(". ")}.`, {
+            duration: 15000,
+            action: {
+              label: "Undo",
+              onClick: () => {
+                const s = store.getState();
+                if (s.status === "ready" && s.undo === "Delete area") step("undo");
+              },
+            },
+          });
+        }
+      }
+    } else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
     setPicked(null);
   };
   const remove = (s: Selection) => {
@@ -358,7 +394,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const finishRoute = () => {
     if (tool?.kind !== "drawRoute" || !here) return;
     if (tool.points.length < 2) return;
-    const id = cmd.newRouteId(set, tool.fields.name);
+    const id = cmd.newRouteId(set);
     if (run(`Add ${tool.fields.name}`, cmd.addRoute(here.id, id, tool.fields, tool.points))) {
       setTool(null);
       setPicked({ kind: "route", mapId: here.id, routeId: id });
@@ -368,7 +404,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const finishArea = () => {
     if (tool?.kind !== "drawArea" || !here || tool.points.length < 3) return;
     const { name, points, hiddenFrom } = tool;
-    const id = cmd.newRegionId(set, name);
+    const id = cmd.newRegionId(set);
     if (run(`Add ${name}`, cmd.addRegion(here.id, id, name, points, hiddenFrom))) {
       setTool(null);
       setPicked({ kind: "region", mapId: here.id, regionId: id });
@@ -400,7 +436,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         kind: "drawRoute",
         points: [],
         fields: {
-          name: "New route",
+          name: "",
           mode: "foot",
           speed: usualSpeed("foot", here.scale.unitLabel),
         },
@@ -408,7 +444,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     } else if (t === "drawArea") {
       if (!here) return;
       const hiddenFrom = new Set(set.atlas.campaigns);
-      setTool({ kind: "drawArea", points: [], name: "New area", hiddenFrom });
+      setTool({ kind: "drawArea", points: [], name: "", hiddenFrom });
     } else if (t === "fog") {
       if (!here) return;
       const radius = Math.max(2, Math.round(Math.max(here.width, here.height) / 24));
@@ -595,7 +631,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           tool={tool}
           points={tool.points.length}
           underFog={underFog(here)}
-          onCampaign={setCampaign}
+          onCampaign={chooseCampaign}
           onState={(s) => run("Change whether it is found", cmd.setMapState(campaign, here.id, s))}
           onTool={(patch) => setTool({ ...tool, points: [], ...patch })}
           onEdge={(px) => run("Set the fog's edge", cmd.setFogEdge(campaign, here.id, px))}
@@ -612,6 +648,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       return (
         <CampaignsPanel
           set={set}
+          verdictsFor={verdictsFor}
           run={run}
           onShow={setCampaign}
           onDelete={setAskingCampaign}
@@ -656,7 +693,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       .allMaps(set)
       .flatMap(({ map: m }) =>
         m.parent === map.id && verdicts?.why("map", m.id) === "frame-fogged"
-          ? [`${m.name} (map)`]
+          ? [`${m.name} (map, shown once its whole frame is clear)`]
           : [],
       ),
   ];
@@ -673,7 +710,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         redo={state.redo}
         onOpen={open}
         onTree={() => pickTask("tree")}
-        onCampaign={setCampaign}
+        onCampaign={chooseCampaign}
         onUndo={() => step("undo")}
         onRedo={() => step("redo")}
         onRetry={() => void store.flush()}
@@ -721,6 +758,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
               <MapItems
                 map={here}
                 notes={notes}
+                campaigns={set.atlas.campaigns}
                 verdicts={verdicts}
                 selection={picked}
                 still={clicking}
