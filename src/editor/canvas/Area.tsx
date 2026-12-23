@@ -10,6 +10,7 @@ import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
 import type { RegionV2 } from "@/atlas/content/schemaV2";
 import { MIDPOINT_ICON, POINT_ICON } from "./handleIcon";
+import { stackBySize } from "./stackBySize";
 
 export const AREA_COLOR = "#9fb6c9";
 /** The fill of an area that hides things; the pattern is drawn by `AreaHatch`. */
@@ -87,8 +88,10 @@ export function Area({
           fillOpacity: hides ? 0.55 : 0.14,
         }}
         eventHandlers={{
-          // Under the frames of the maps inside, so those can still be entered.
-          add: (e) => (e.target as L.Polygon).bringToBack(),
+          add: (e) => {
+            const path = (e.target as L.Polygon).getElement();
+            if (path) stackBySize(path, region.points);
+          },
           click: onSelect,
         }}
       >
