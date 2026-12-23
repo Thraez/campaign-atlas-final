@@ -11,6 +11,8 @@ export type HoldReason =
   | "unreadable"
   /** No title, and nothing else to make an id from. */
   | "no-name"
+  /** The build would stop on it; `warning` says why. */
+  | "refused"
   /** The atlas file isn't in a folder notes may be written to. */
   | "bad-folder"
   /** Another note already has the file name. */

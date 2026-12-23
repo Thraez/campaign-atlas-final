@@ -205,7 +205,11 @@ export function withNoteBody(raw: string, body: string): string {
     b++;
   const middle = nextLines.slice(a, nextLines.length - b).map((l) => l.replace(/\n$/, eol));
   const out = [...lines.slice(0, a), ...middle, ...lines.slice(lines.length - b)].join("");
-  // Without a blank line first, one the DM starts with would be taken for it.
-  const first = lead || (next.startsWith("\n") ? eol : "");
-  return head + first + out + (tail || eol);
+  // Without a blank line first, one the DM starts with would be taken for it,
+  // and a line across the page (---) at the very top for the note's properties.
+  const taken = /^[ \t]*\n|^[ \t]+$/.test(next) || (!head && next.startsWith("---"));
+  const first = lead || (taken ? eol : "");
+  // Properties that end the file, with no line break after their last ---.
+  const gap = head && !/[\r\n]$/.test(head) ? eol : "";
+  return head + gap + first + out + (tail || eol);
 }

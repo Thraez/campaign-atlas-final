@@ -134,8 +134,12 @@ function NoteEditor({
   const source = useMemo(() => readNote(raw, path), [raw, path]);
   const { atlas, data } = source;
   const index = useMemo(() => linkIndex(notes), [notes]);
-  const patch = (label: string, p: NotePatch, command = nothing) =>
-    actions.run(label, command, new Map([[path, patchNote(raw, p)]]));
+  const patch = (label: string, p: NotePatch, command = nothing) => {
+    // Not `raw`: the DM may have typed on while a picture was uploaded.
+    const now = actions.textNow(path);
+    if (typeof now !== "string") return false;
+    return actions.run(label, command, new Map([[path, patchNote(now, p)]]));
+  };
 
   const rename = (v: string) => {
     const title = v.trim();

@@ -93,7 +93,7 @@ export function Inspector({ selection, ...p }: Props & { selection: Selection | 
       );
     }
   }
-  return <MapInspector {...p} map={found.map} world={found.world} />;
+  return <MapInspector key={found.map.id} {...p} map={found.map} world={found.world} />;
 }
 
 function MapList({ maps, actions }: { maps: MapV2[]; actions: InspectorActions }) {

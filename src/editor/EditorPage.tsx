@@ -89,7 +89,8 @@ type Tool =
   | { kind: "newNote"; title: string; then: "edit" | "place" }
   | { kind: "note"; path: string }
   | { kind: "drawRoute"; points: Point[]; fields: cmd.RouteFields }
-  | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
+  // Who sees it, not who doesn't: a campaign added meanwhile then doesn't.
+  | { kind: "drawArea"; points: Point[]; name: string; shownTo: ReadonlySet<string> }
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "campaigns" }
@@ -128,6 +129,8 @@ export default function EditorPage() {
     document.title = "Atlas editor";
     void store.load();
     const leave = (e: BeforeUnloadEvent) => {
+      // A field reports what was typed in it when it is left.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       if (!store.hasUnsaved()) return;
       void store.flush();
       e.preventDefault();
@@ -304,10 +307,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   /** Undo or redo; an import of notes can refuse, and says why. */
   const step = useCallback(
-    (way: "undo" | "redo") =>
+    (way: "undo" | "redo") => {
+      const before = store.getState();
       void store[way]().then((problem) => {
         if (problem) toast.error(problem);
-      }),
+        else warnNewlyShown(store, before, way === "undo" ? "redo" : "undo");
+      });
+    },
     [store],
   );
   const noteView = useNoteView(state, set, verdictsFor);
@@ -472,11 +478,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     }
   };
 
+  const allBut = (some: ReadonlySet<string>) =>
+    new Set(set.atlas.campaigns.filter((c) => !some.has(c)));
+
   const finishArea = () => {
     if (tool?.kind !== "drawArea" || !here || tool.points.length < 3) return;
-    const { name, points, hiddenFrom } = tool;
+    const { name, points, shownTo } = tool;
     const id = cmd.newRegionId(set);
-    if (run(`Add ${name}`, cmd.addRegion(here.id, id, name, points, hiddenFrom))) {
+    if (run(`Add ${name}`, cmd.addRegion(here.id, id, name, points, allBut(shownTo)))) {
       setTool(null);
       setPicked({ kind: "region", mapId: here.id, regionId: id });
     }
@@ -525,8 +534,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       });
     } else if (t === "drawArea") {
       if (!here) return;
-      const hiddenFrom = new Set(set.atlas.campaigns);
-      setTool({ kind: "drawArea", points: [], name: "", hiddenFrom });
+      setTool({ kind: "drawArea", points: [], name: "", shownTo: new Set() });
     } else if (t === "sound") {
       if (here) setTool({ kind: "sound", points: [], src: "", regionId: "" });
     } else if (t === "fog") {
@@ -814,12 +822,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           map={here}
           points={tool.points}
           name={tool.name}
-          hiddenFrom={tool.hiddenFrom}
+          hiddenFrom={allBut(tool.shownTo)}
           onName={(name) => {
             setTool({ ...tool, name });
             return true;
           }}
-          onHiddenFrom={(hiddenFrom) => setTool({ ...tool, hiddenFrom })}
+          onHiddenFrom={(hiddenFrom) => setTool({ ...tool, shownTo: allBut(hiddenFrom) })}
           onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
           onFinish={finish}
           onClose={() => setTool(null)}

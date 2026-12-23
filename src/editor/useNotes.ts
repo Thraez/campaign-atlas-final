@@ -6,6 +6,7 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { forgetNote, newNote, type NotePlace } from "./model/noteCommands";
 import type { Verdicts } from "./model/verdicts";
 import { nothing, type NoteActions, type NoteView } from "./panels/noteUi";
+import { warnNewlyShown } from "./shell/warnNewlyShown";
 import type { EditorState, EditorStore } from "./store";
 
 type Ready = Extract<EditorState, { status: "ready" }>;
@@ -34,14 +35,20 @@ export function useNoteActions(
 ): NoteActions {
   return useMemo(() => {
     const run: NoteActions["run"] = (label, command, notes) => {
+      const before = store.getState();
       const problem = store.run(label, command, notes);
       if (problem) toast.error(problem);
+      else warnNewlyShown(store, before);
       return problem === null;
     };
     return {
       run,
       load: (path) => store.openNote(path),
       type: (path, text) => store.typeNote(path, text),
+      textNow: (path) => {
+        const now = store.getState();
+        return now.status === "ready" ? now.texts.get(path) : undefined;
+      },
       endTyping: () => store.endTyping(),
       ...show,
       create: (fields, also) => {

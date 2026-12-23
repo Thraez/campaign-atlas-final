@@ -125,9 +125,26 @@ describe("changing the text", () => {
   it("shows what was typed, blank lines too", () => {
     const fresh = newNoteText({ id: "x", title: "X", type: "npc" });
     expect(noteBody(fresh)).toBe("");
-    for (const raw of [fresh, NOTE, "---\ntitle: X\n---\nText", "Bare text"]) {
+    for (const raw of [
+      fresh,
+      NOTE,
+      "---\ntitle: X\n---\nText",
+      "---\ntitle: X\n---",
+      "Bare text",
+    ]) {
       let now = raw;
-      for (const typed of ["a", "a\n", "a\n\n", "\na", "\n\na\n", "\n", "", "a  \n b"]) {
+      for (const typed of [
+        "a",
+        "a\n",
+        "a\n\n",
+        "\na",
+        "\n\na\n",
+        "\n",
+        "",
+        "a  \n b",
+        " \na",
+        "--- a",
+      ]) {
         now = withNoteBody(now, typed);
         expect(noteBody(now)).toBe(typed);
         expect(readNote(now, "x.md").data).toEqual(readNote(raw, "x.md").data);

@@ -1,0 +1,112 @@
+// @vitest-environment node
+/** What a change shows by the way is said, whichever way the change was made. */
+import { toast } from "sonner";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as c from "@/editor/model/commands";
+import { renewNoteEntry } from "@/editor/model/noteCommands";
+import { addSound, moveSound } from "@/editor/model/sound";
+import { warnNewlyShown } from "@/editor/shell/warnNewlyShown";
+import { EditorStore } from "@/editor/store";
+import { editorServer } from "@/test/helpers/editorServer";
+
+const HASKEL = "quessaly/npcs/haskel-thimbleby.md";
+let server: ReturnType<typeof editorServer>;
+let store: EditorStore;
+const ready = () => {
+  const s = store.getState();
+  if (s.status !== "ready") throw new Error(JSON.stringify(s));
+  return s;
+};
+beforeEach(async () => {
+  server = editorServer();
+  store = new EditorStore(server.api, async () => "");
+  await store.load();
+  vi.useFakeTimers();
+  vi.spyOn(toast, "warning").mockReturnValue(1);
+  vi.spyOn(toast, "error").mockReturnValue(1);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  server.close();
+});
+
+const run = (command: c.Command) => {
+  const before = store.getState();
+  expect(store.run("Edit", command)).toBeNull();
+  warnNewlyShown(store, before);
+};
+const said = () => vi.mocked(toast.warning).mock.calls.map(([text]) => text as string);
+const button = () =>
+  vi.mocked(toast.warning).mock.calls.at(-1)![1]!.action as unknown as {
+    label: string;
+    onClick: () => void;
+  };
+const frame = (x: number, y: number) => ({ x, y, width: 60, height: 45, rotation: 0 });
+/** Out of the hidden area it lies over. */
+const showMirefold = () => run(c.setFrame("mirefold", frame(400, 20)));
+const mirefold = () => c.findMap(ready().set, "mirefold")!.map.frame;
+
+it("a note shown names what its area hid, not the area or the note", () => {
+  run(c.updateRegion("oskmark", "the-murkwater", { entityId: "wexley-tarn" }));
+  for (const x of ["main", "sandbox"]) {
+    run(c.setVisibility({ kind: "region", mapId: "oskmark", regionId: "the-murkwater" }, x, "player")); // prettier-ignore
+  }
+  vi.runAllTimers();
+  expect(said()).toEqual([]);
+  run(renewNoteEntry(ready().notes.find((n) => n.id === "wexley-tarn")!));
+  vi.runAllTimers();
+  expect(said()).toHaveLength(1);
+  expect(said()[0]).toMatch(/Lantern Road: .*Eel Path/);
+  expect(said()[0]).not.toMatch(/Murkwater|Wexley/);
+});
+
+it("an edit made without the check, right after, doesn't lose the warning", () => {
+  showMirefold();
+  expect(store.run("Rename", c.updateMap("oskmark", { name: "Osk" }))).toBeNull();
+  vi.runAllTimers();
+  expect(said()).toEqual(["Players now see what was hidden before. Lantern Road: Mirefold."]);
+});
+
+it("undone before the check is done: a next edit doesn't bring the warning back", () => {
+  showMirefold();
+  void store.undo();
+  run(c.updateMap("oskmark", { name: "Osk" }));
+  vi.runAllTimers();
+  expect(said()).toEqual([]);
+});
+
+it("Undo on the warning says so when it can't: something else changed since", async () => {
+  await store.openNote(HASKEL);
+  showMirefold();
+  vi.runAllTimers();
+  store.typeNote(HASKEL, `${ready().texts.get(HASKEL)}More.\n`);
+  button().onClick();
+  expect(mirefold()).toEqual(frame(400, 20));
+  expect(ready().texts.get(HASKEL)).toContain("More.");
+  expect(toast.error).toHaveBeenCalledOnce();
+});
+
+it("undo and redo say what they show, with the way back", () => {
+  run(c.setFrame("mirefold", frame(400, 20)));
+  run(c.setFrame("mirefold", frame(220, 350)));
+  vi.runAllTimers();
+  vi.mocked(toast.warning).mockClear();
+  const before = store.getState();
+  void store.undo();
+  warnNewlyShown(store, before, "redo");
+  vi.runAllTimers();
+  expect(said()).toHaveLength(1);
+  expect(button().label).toBe("Redo");
+  button().onClick();
+  expect(mirefold()).toEqual(frame(220, 350));
+});
+
+it("a sound given to an area that players see", () => {
+  run(addSound("oskmark", "sound-9", "audio/frog-chorus.ogg", [[1, 1], [9, 1], [9, 9]])); // prettier-ignore
+  run(moveSound("oskmark", "sound-9", "reedmere"));
+  vi.runAllTimers();
+  expect(said()).toEqual([
+    "Players now see what was hidden before. Lantern Road: frog-chorus.ogg.",
+  ]);
+});

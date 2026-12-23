@@ -12,10 +12,10 @@
  *   3. classifies each note against the sync map: a note with no entry at its
  *      path whose bytes match an entry elsewhere has moved, so it counts as
  *      unchanged and, unless `dryRun`, its entry is re-keyed and saved (a copy,
- *      whose original is still in the vault, moves nothing). A moved note that
- *      takes its title from its filename has a new title, so it counts as
- *      changed; one that names its own `atlas.id` is followed even when its
- *      text changed too;
+ *      whose original is still in the vault, moves nothing, and is a new note
+ *      when its filename gives it another title). A moved note that takes its
+ *      title from its filename has a new title, so it counts as changed; one
+ *      that keeps its id is followed even when its text changed too;
  *   4. builds Staging rows (`stagingState.ts`), with the sync map for identity;
  *   5. holds a changed update for review when the atlas copy differs from what
  *      the last sync wrote (the DM edited it in the editor), and on schema v2
@@ -305,19 +305,26 @@ export async function planSync(
   for (const [relPath, raw] of Object.entries(files)) {
     const hash = await hashContent(raw);
     let vaultState = classifyVaultNote(syncMap, relPath, hash);
-    const sameText = vaultState === "new" ? findPathByApprovedHash(syncMap, hash) : undefined;
-    if (sameText) {
-      vaultState = "unchanged";
-      if (left(sameText)) {
-        moves.push([sameText, relPath]);
-        if (titleFollowsFilename(raw, sameText, relPath)) vaultState = "changed";
-        else plainMoves.push([sameText, relPath]);
-      }
-    } else if (vaultState === "new") {
-      const was = pathOfSameId(syncMap, raw, relPath, left);
-      if (was !== undefined && !moves.some(([from]) => from === was)) {
-        moves.push([was, relPath]);
-        vaultState = "changed";
+    if (vaultState === "new") {
+      const free = (p: string) => left(p) && !moves.some(([from]) => from === p);
+      const sameName = (p: string) => free(p) && nameOf(p) === nameOf(relPath);
+      const from =
+        findPathByApprovedHash(syncMap, hash, sameName) ??
+        findPathByApprovedHash(syncMap, hash, free);
+      if (from !== undefined) {
+        moves.push([from, relPath]);
+        vaultState = titleFollowsFilename(raw, from, relPath) ? "changed" : "unchanged";
+        if (vaultState === "unchanged") plainMoves.push([from, relPath]);
+      } else if (
+        findPathByApprovedHash(syncMap, hash, (p) => !titleFollowsFilename(raw, p, relPath))
+      ) {
+        vaultState = "unchanged"; // A copy of a note that is still there.
+      } else {
+        const was = pathOfSameId(syncMap, raw, relPath, free);
+        if (was !== undefined) {
+          moves.push([was, relPath]);
+          vaultState = "changed";
+        }
       }
     }
     inputs.push({
@@ -354,15 +361,16 @@ export async function planSync(
   return { source, rows, counts: countByFolder(rows), moves, gone };
 }
 
+const nameOf = (p: string) => p.split("/").pop();
+
 /** The note has no title of its own, and its new filename gives it another one. */
 function titleFollowsFilename(raw: string, from: string, to: string): boolean {
-  const stem = (p: string) => p.split("/").pop();
-  if (stem(from) === stem(to)) return false;
+  if (nameOf(from) === nameOf(to)) return false;
   const { data } = readNote(raw, to);
   return !(typeof data.title === "string" && data.title.trim());
 }
 
-/** The one path that left the vault and was last synced as the id this note gives itself. */
+/** The one path that left the vault and was last synced as the id this note has. */
 function pathOfSameId(
   syncMap: SyncMap,
   raw: string,
@@ -370,7 +378,6 @@ function pathOfSameId(
   left: (path: string) => boolean,
 ): string | undefined {
   const note = readNote(raw, relPath);
-  if (!note.idFromFrontmatter) return undefined;
   const paths = Object.keys(syncMap).filter((p) => syncMap[p].id === note.id && left(p));
   return paths.length === 1 ? paths[0] : undefined;
 }
@@ -582,6 +589,7 @@ export async function commitSync(
       const result = await port.copyVaultImage({
         vaultRoot: source.vaultRoot,
         candidateFolders: source.candidateFolders,
+        ignoreGlobs: source.ignoreGlobs,
         noteRelPath: row.vaultRelPath,
         rawSrc,
         entityId: row.resolvedId,

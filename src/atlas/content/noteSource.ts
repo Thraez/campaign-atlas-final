@@ -17,8 +17,8 @@ import { isSafeWorldId } from "./v2SourceSet";
 /** Characters no file name may have on Windows, and control characters. */
 // eslint-disable-next-line no-control-regex
 const BAD_CHARS = /[\\:*?"<>|\u0000-\u001f]/;
-/** Names Windows keeps for devices, with or without an extension. */
-const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+/** Names Windows keeps for devices, with or without an extension; git there can't add them. */
+export const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
 /**
  * `<world>/<folder>/<id>.md`: the world, or null when no note may be there.
@@ -119,6 +119,9 @@ export function noteProblem(raw: string, path: string): string | null {
   if (!note.id.trim()) return "Give the note a title with a letter or a number in it.";
   if (note.warnings.length > 0) {
     return `Who may see it is written as "${String(note.atlas.visibility)}", which means nothing here. Choose it again.`;
+  }
+  if (findDmMarkup(note.title)) {
+    return "The title has a DM-only mark (%%, :::dm, {{secret: or <!--). Players would see it in the note's web address.";
   }
   const { text, unbalanced } = stripDmBlocks(note.body);
   if (unbalanced) {

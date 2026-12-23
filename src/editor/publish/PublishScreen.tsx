@@ -157,7 +157,7 @@ function Sent({
   branch: string;
   compareUrl: string | null;
 }) {
-  if (!sent) return <p role="status">Nothing to send: this is what is published already.</p>;
+  if (!sent) return <p role="status">Nothing to send: everything here is published already.</p>;
   return (
     <div role="status" className="space-y-2 text-sm">
       <p>Sent to GitHub on the branch {branch}. It isn&apos;t live yet.</p>

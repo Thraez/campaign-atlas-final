@@ -1,5 +1,5 @@
 /** Form pieces the editor's panels share. */
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,6 +103,13 @@ export function TextField({
     if (draft !== null && draft !== value) onCommit(draft);
     setDraft(null);
   };
+  // Taken off the page while it is typed in, as when the wheel goes to another
+  // map: there is no blur then.
+  const latest = useRef(commit);
+  useEffect(() => {
+    latest.current = commit;
+  });
+  useEffect(() => () => latest.current(), []);
   return (
     <Field label={label}>
       {(id) => (

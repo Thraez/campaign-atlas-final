@@ -12,6 +12,7 @@ import {
   KNOWN_ENTITY_TYPES,
 } from "../../../src/atlas/content/entityCategory";
 import { rewriteFrontmatter } from "../../../src/atlas/content/frontmatterRewrite";
+import { noteProblem } from "../../../src/atlas/content/noteSource";
 import { readNote, type Note } from "../../../src/atlas/content/readNote";
 import { scanContentFolder, type ContentFile } from "../../../src/atlas/content/scanContentFolder";
 import type { EntityVisibility, ImportFolderConfig } from "../../../src/atlas/content/schema";
@@ -215,7 +216,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
           included: row.included,
           inferredType: d.type?.trim() || undefined,
           // An update keeps its file and who sees it; both are changed in the editor.
-          resolvedVisibility: isNew && isValidVisibility(d.visibility) ? d.visibility : undefined,
+          resolvedVisibility: isNew ? chosenVisibility(d) : undefined,
         },
         ctx,
       );
@@ -237,6 +238,12 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     }),
   );
   return finishPlan(atlas, null, rows, new Map());
+}
+
+/** What the DM chose; nothing the atlas knows is dm. Undefined when they chose nothing. */
+function chosenVisibility({ visibility }: NoteDraft): EntityVisibility | undefined {
+  if (visibility === undefined || isValidVisibility(visibility)) return visibility;
+  return "dm";
 }
 
 /** The draft's text with the title the DM typed. */
@@ -276,9 +283,11 @@ function finishPlan(
       hold = why;
       canTick = false;
     };
+    let problem: string | null = null;
     if (row.parseError !== undefined) block("unreadable");
     else if (!row.resolvedId) block("no-name");
     else if (!row.pathAllowed) block("bad-folder");
+    else if (!quiet && (problem = problemOf(row, file)) !== null) block("refused");
     else if (isNew && canTick) {
       // Two notes with one id are held by the engine; this is about two ids and one file.
       if (row.rowKind === "path-collision" || taken.has(file.toLowerCase())) block("name-taken");
@@ -307,7 +316,7 @@ function finishPlan(
           was,
           stale:
             !onlyMoved && override !== undefined && override.basedOn !== row.resolvedVisibility,
-          warning: row.parseError ?? row.frontmatterWarning,
+          warning: row.parseError ?? problem ?? row.frontmatterWarning,
           canTick,
           ticked: canTick && hold === undefined && (onlyMoved || row.included),
         },
@@ -350,6 +359,12 @@ function finishPlan(
     rows,
     gone,
   };
+}
+
+/** Why the build would refuse the note as this row writes it, before its pictures are looked at. */
+function problemOf(row: StagingRow, file: string): string | null {
+  const { title, resolvedId: id, resolvedVisibility: visibility } = row;
+  return noteProblem(rewriteFrontmatter(row.rawContent, { title, id, visibility }), file);
 }
 
 function stamped(line: Omit<ImportLine, "stamp">, from: string, atlasText?: string): ImportLine {
@@ -517,6 +532,8 @@ function checkResult(
     if (!note.isSecret && !isPlayerVisible(row.resolvedVisibility as EntityVisibility)) {
       throw bad(w.path, "would be shown to players");
     }
+    const problem = noteProblem(w.after, w.path);
+    if (problem) throw refuse(422, "Invalid", `Nothing was saved. ${w.path}: ${problem}`);
     if (["placements", "x", "y"].some((k) => note.atlas[k] !== undefined)) {
       throw bad(w.path, "still places itself on a map");
     }

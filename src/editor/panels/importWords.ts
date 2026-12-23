@@ -23,6 +23,7 @@ function holdText(line: ImportLine, kind: ImportKind): string {
     "same-id": "Two notes in this list have the same name. Tick only one of them.",
     "id-in-other-world": `The world "${line.otherWorld}" already has a note with this name. Give this one another name first.`,
     unreadable: "The settings at the top of the note, between the --- lines, can't be read.",
+    refused: `The atlas can't use it as it is. Change ${kind === "sync" ? "it in your vault" : "the text"} first.`,
     "no-name": "It has no name.",
     "bad-folder": "Notes can't go in that folder.",
     "name-taken": `Another note already has the file ${line.path}.`,

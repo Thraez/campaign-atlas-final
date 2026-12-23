@@ -254,6 +254,23 @@ describe("the publish check", () => {
     expect(job.findings[0].message).toMatch(/changed while it was checked/);
   });
 
+  it("is red when a change is made and taken back while it runs, as the sites may hold it", async () => {
+    const was = fs.readFileSync(disk(WORLD), "utf8");
+    const { run } = fakeRun({
+      build: async () => {
+        edit(WORLD, (t) => t + "\n# meanwhile\n");
+        return { code: 0, lines: [] };
+      },
+      site: async () => {
+        fs.writeFileSync(disk(WORLD), was);
+        return { code: 0, lines: [] };
+      },
+    });
+    const job = await check(run);
+    expect(job.findings[0].message).toMatch(/changed while it was checked/);
+    expect(notChecked(root, path.join(root, "content-next"))).toMatch(/Run the check first/);
+  });
+
   it("names the file and line of a file that doesn't read, before building", async () => {
     edit(WORLD, (t) => t.replace("name: Hookhaven", "name: 12"));
     const { ran, run } = fakeRun();
@@ -316,6 +333,18 @@ describe("warnings", () => {
       note: "wexley-tarn",
     });
     expect(found.find((f) => /Nobody/.test(f.message))!.line).toBe(8);
+  });
+});
+
+describe("a secret for one character", () => {
+  it("is warned about: its key stays on this computer, so GitHub can't build it in", () => {
+    fs.writeFileSync(
+      disk("quessaly/places/plain-stone.md"),
+      "---\natlas:\n  id: plain-stone\n  type: place\n  visibility: player\n  secrets:\n    - { id: s, for: Gilda, reveal: Under the stone. }\ntitle: Plain Stone\n---\nA stone.\n",
+    );
+    const [found] = publishWarnings(readContent(root)).filter((f) => /secret/.test(f.message));
+    expect(found.message).toMatch(/^Plain Stone has a secret for Gilda\./);
+    expect(JSON.stringify(found)).not.toContain("Under the stone");
   });
 });
 

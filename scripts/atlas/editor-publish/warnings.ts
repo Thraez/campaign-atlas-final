@@ -32,6 +32,13 @@ export function publishWarnings(c: Content): Finding[] {
     if (note.type?.toLowerCase() === "monument" && !hasPicture(note.atlas)) {
       out.push({ message: `${note.title} is a monument without a picture.`, ...at });
     }
+    const kept = secretsFor(note.atlas);
+    if (kept.length > 0) {
+      out.push({
+        message: `${note.title} has a secret for ${kept.join(", ")}. Player keys stay on this computer, so a site that is built on GitHub leaves it out.`,
+        ...at,
+      });
+    }
     // A link to a note that is there but hidden fails the build, so it isn't one of these.
     const text = stripDmBlocks(note.body).text;
     const missing = findWikilinks(text, links)
@@ -64,6 +71,14 @@ export function publishWarnings(c: Content): Finding[] {
     });
   }
   return out;
+}
+
+/** The characters a note keeps a secret for. */
+function secretsFor(atlas: Record<string, unknown>): string[] {
+  const all = Array.isArray(atlas.secrets) ? (atlas.secrets as ({ for?: unknown } | null)[]) : [];
+  return [...new Set(all.map((s) => s?.for).filter((n) => typeof n === "string" && n.trim()))].map(
+    String,
+  );
 }
 
 function hasPicture(atlas: Record<string, unknown>): boolean {

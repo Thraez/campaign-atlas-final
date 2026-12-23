@@ -45,6 +45,16 @@ export const forgetCheck = () => {
   green = null;
 };
 
+/** When each file was last written: a change that was taken back leaves the digest as it was. */
+const writeTimes = (dir: string): string =>
+  fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => path.join(e.parentPath, e.name))
+    .sort()
+    .map((f) => `${f} ${fs.statSync(f).mtimeMs}`)
+    .join("\n");
+
 const READ = "Read the atlas";
 const COMPARE = "Look up what is published now";
 
@@ -81,6 +91,7 @@ export async function runCheck(
   const content = readContent(root);
   const check = (c.job.check = { warnings: publishWarnings(content), campaigns: null });
   const digest = siteDigest(content.cfg.contentRoot);
+  const written = writeTimes(content.cfg.contentRoot);
   const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-publish-"));
   try {
     const steps = plan({ root, configPath: configPathOf(root), scratchDir });
@@ -119,7 +130,10 @@ export async function runCheck(
       onStep: (s) => c.step(label(s)),
     });
     if (code !== 0) throw new Error(`the publish ended with ${code}`);
-    if (siteDigest(content.cfg.contentRoot) !== digest) {
+    if (
+      siteDigest(content.cfg.contentRoot) !== digest ||
+      writeTimes(content.cfg.contentRoot) !== written
+    ) {
       throw new JobFailure([
         { message: "The atlas changed while it was checked. Check it again." },
       ]);
