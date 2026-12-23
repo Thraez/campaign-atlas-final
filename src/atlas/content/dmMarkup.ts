@@ -6,6 +6,7 @@
  *
  *   %% ... %%            DM block: Obsidian comment, inline or multi-line
  *   :::dm ... :::        DM block: the project's own callout, paragraph-level
+ *   <!-- ... -->         HTML comment: no reader shows it, so players must not get it
  *   {{secret:id}}        secret marker; players get a sealed box or nothing
  *
  * `:::dm` matches in any case (`:::DM` too): an author who typed it meant it.
@@ -13,6 +14,8 @@
 
 // Patterns. Keep each one here; callers use the functions below.
 const OBSIDIAN_COMMENT_G = /%%[\s\S]*?%%/g;
+const HTML_COMMENT_G = /<!--[\s\S]*?-->/g;
+const HTML_COMMENT_OPEN = "<!--";
 const PCT_DELIMITER = /%%/;
 const PCT_DELIMITER_G = /%%/g;
 /** A `:::dm` callout as authored in a body: fence lines on their own. */
@@ -26,7 +29,7 @@ const FENCED_CODE_G = /```[\s\S]*?```/g;
 const SECRET_MARKER = /\{\{secret:([^}]+)\}\}/;
 const SECRET_MARKER_G = new RegExp(SECRET_MARKER.source, "g");
 
-export type DmSyntax = "%%" | ":::dm" | "{{secret:";
+export type DmSyntax = "%%" | ":::dm" | "<!--" | "{{secret:";
 
 /**
  * The first DM syntax left in `s`, or null when none is. Any `%%` counts,
@@ -36,6 +39,7 @@ export function findDmMarkup(s: string): DmSyntax | null {
   if (PCT_DELIMITER.test(s)) return "%%";
   if (DM_CALLOUT_OPEN.test(s)) return ":::dm";
   if (SECRET_MARKER.test(s)) return "{{secret:";
+  if (s.includes(HTML_COMMENT_OPEN)) return "<!--";
   return null;
 }
 
@@ -59,7 +63,7 @@ export function secretMarkerIds(s: string): string[] {
   return [...s.matchAll(SECRET_MARKER_G)].map((m) => m[1]);
 }
 
-// Strip both DM block syntaxes from a body.
+// Strip the DM block syntaxes from a body: `%%`, `:::dm` and HTML comments.
 //
 // Returns cleaned text, the number of blocks removed, and whether the input
 // had an unbalanced `%%` delimiter or an unclosed `:::dm` callout outside
@@ -78,7 +82,7 @@ export function stripDmBlocks(input: string): {
 
   // Callouts first, so a `%%` inside one goes with it.
   let text = input.replace(DM_CALLOUT_BLOCK_G, countIt);
-  text = text.replace(OBSIDIAN_COMMENT_G, countIt);
+  text = text.replace(OBSIDIAN_COMMENT_G, countIt).replace(HTML_COMMENT_G, countIt);
 
   // Count delimiters with fenced code removed, so a literal %% inside
   // ``` ... ``` is excluded. Inline code spans are NOT excluded — a DM who
@@ -97,20 +101,21 @@ export function stripDmBlocks(input: string): {
   return {
     text: text.replace(/\n{3,}/g, "\n\n"),
     count,
-    unbalanced: pctUnbalanced || calloutUnbalanced,
+    unbalanced: pctUnbalanced || calloutUnbalanced || text.includes(HTML_COMMENT_OPEN),
   };
 }
 
-// Strip both DM block syntaxes from a single shipping string (summary, alias,
+// Strip the DM block syntaxes from a single shipping string (summary, alias,
 // tag, label, region/route name, profile freeform value). Whitespace is
 // collapsed because removing an inline block leaves extra spaces. A lone `%%`
 // is left in place for the shape scan to catch.
 export function stripDmFromShippingString(s: string | undefined): string | undefined {
   if (typeof s !== "string") return s;
-  if (!PCT_DELIMITER.test(s) && !DM_CALLOUT_OPEN.test(s)) return s;
+  if (!PCT_DELIMITER.test(s) && !DM_CALLOUT_OPEN.test(s) && !s.includes(HTML_COMMENT_OPEN)) return s;
   return s
     .replace(DM_CALLOUT_INLINE_G, "")
     .replace(OBSIDIAN_COMMENT_G, "")
+    .replace(HTML_COMMENT_G, "")
     .replace(/[ \t]+/g, " ")
     .trim();
 }

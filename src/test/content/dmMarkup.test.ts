@@ -19,6 +19,7 @@ const CASES = [
   { syntax: "%%", text: "Seen.\n\n%%\nmulti\nline\n%%\n\nAlso seen." },
   { syntax: ":::dm", text: "Seen.\n\n:::dm\nthe king is dead\n:::\n\nAlso seen." },
   { syntax: ":::dm", text: "Seen.\n\n:::DM\nthe king is dead\n:::\n\nAlso seen." },
+  { syntax: "<!--", text: "Seen. <!-- the king\nis dead --> Also seen." },
   { syntax: "{{secret:", text: "Seen. {{secret:signet}} Also seen." },
 ] as const;
 
@@ -40,6 +41,11 @@ describe("DM markup: strip and detect agree", () => {
   it.each(CASES)("a shipping string loses $syntax too", ({ text }) => {
     const out = stripSecretMarkers(stripDmFromShippingString(text) ?? "");
     expect(findDmMarkup(out)).toBeNull();
+  });
+
+  it("an unclosed HTML comment stops the build, as an unclosed %% does", () => {
+    expect(stripDmBlocks("Seen. <!-- the king is dead").unbalanced).toBe(true);
+    expect(stripDmBlocks("Seen. <!-- the king is dead -->").unbalanced).toBe(false);
   });
 
   it("plain prose and other {{...}} patterns are not DM markup", () => {
