@@ -94,7 +94,7 @@ export function MapTreePanel({
                   {m.name}
                 </span>
                 {why && (
-                  <span title={why}>
+                  <span title={`Hidden. ${why}`}>
                     <EyeOff className="h-4 w-4 text-muted-foreground" aria-label="Hidden" />
                   </span>
                 )}

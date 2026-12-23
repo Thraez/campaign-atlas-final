@@ -5,7 +5,7 @@ import type { CampaignFileV2, MapState, MapV2 } from "@/atlas/content/schemaV2";
 import { litShare, shareText } from "../model/fog";
 import { hasScale } from "../model/scale";
 import { FogAtOnce } from "./FogAtOnce";
-import { Group, Hint, NumberField, Panel, SelectField } from "./fields";
+import { Choice, Fold, Group, Hint, NumberField, Panel, SelectField } from "./fields";
 import { MAP_STATE_OPTIONS } from "./WhoSees";
 
 export interface FogTool {
@@ -14,34 +14,6 @@ export interface FogTool {
   by: "brush" | "shape";
   /** The brush's radius in map pixels. */
   radius: number;
-}
-
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly { value: T; label: string }[];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="grid grid-cols-2 gap-2">
-      {options.map((o) => (
-        <Button
-          key={o.value}
-          size="sm"
-          variant={o.value === value ? "default" : "secondary"}
-          aria-pressed={o.value === value}
-          onClick={() => onChange(o.value)}
-        >
-          {o.label}
-        </Button>
-      ))}
-    </div>
-  );
 }
 
 export function FogPanel({
@@ -102,6 +74,11 @@ export function FogPanel({
           ]}
           onChange={onCampaign}
         />
+      )}
+      {!campaign && campaigns.length > 0 && (
+        <Hint>
+          Each campaign has fog of its own. Choose whose players you are uncovering {map.name} for.
+        </Hint>
       )}
       {campaign && (
         <SelectField

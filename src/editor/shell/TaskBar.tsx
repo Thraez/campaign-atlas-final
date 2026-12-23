@@ -1,4 +1,5 @@
 /** The labelled task bar (ADR-0006, E0). Only tasks that work are on it. */
+import { useEffect, useRef } from "react";
 import {
   ClipboardPaste,
   CloudFog,
@@ -12,6 +13,7 @@ import {
   Users,
   Volume2,
 } from "lucide-react";
+import { PICKED } from "../panels/fields";
 
 export type Task =
   | "addMap"
@@ -44,6 +46,14 @@ export const TASKS = [
 /** Tasks that work on the map on screen. */
 export const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound"];
 
+/** The bar's parts, in this order. A task that is in neither list is about the whole atlas. */
+const ADDS: readonly Task[] = ["addMap", "placePin", "notes"];
+const PARTS = [
+  { title: "Add", has: (t: Task) => ADDS.includes(t) },
+  { title: "On this map", has: (t: Task) => NEEDS_MAP.includes(t) },
+  { title: "The atlas", has: (t: Task) => !ADDS.includes(t) && !NEEDS_MAP.includes(t) },
+];
+
 export function TaskBar({
   active,
   onOcean,
@@ -54,26 +64,49 @@ export function TaskBar({
   onOcean: boolean;
   onPick: (t: Task) => void;
 }) {
+  // A panel that closes takes the keyboard's place on the page with it: it goes
+  // back to the task that opened the panel.
+  const nav = useRef<HTMLElement>(null);
+  const last = useRef(active);
+  useEffect(() => {
+    if (!active && last.current && document.activeElement === document.body) {
+      nav.current?.querySelector<HTMLElement>(`[data-task="${last.current}"]`)?.focus();
+    }
+    last.current = active;
+  }, [active]);
   return (
     <nav
+      ref={nav}
       aria-label="Tasks"
-      className="flex w-24 shrink-0 flex-col gap-1 overflow-y-auto border-r bg-card p-2"
+      className="editor-scroll flex w-24 shrink-0 flex-col gap-2 border-r bg-card p-2"
     >
-      {TASKS.map(({ id, label, icon: Icon }) => {
-        const off = onOcean && NEEDS_MAP.includes(id);
+      {PARTS.map(({ title, has }) => {
+        const off = onOcean && has("fog");
         return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={active === id}
-            disabled={off}
-            title={off ? "Open a map first" : undefined}
-            onClick={() => onPick(id)}
-            className={`flex flex-col items-center gap-1 rounded-md px-1 py-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 ${active === id ? "bg-primary text-primary-foreground" : "hover:bg-secondary"}`}
-          >
-            <Icon className="h-5 w-5" aria-hidden />
-            {label}
-          </button>
+          <div key={title} role="group" aria-label={title} className="space-y-0.5">
+            <p
+              id={off ? "open-a-map" : undefined}
+              className={`px-1 text-center text-[11px] leading-tight ${off ? "text-foreground" : "text-muted-foreground"}`}
+            >
+              {off ? "Open a map first" : title}
+            </p>
+            {TASKS.filter((t) => has(t.id)).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                data-task={id}
+                aria-pressed={active === id}
+                aria-describedby={off ? "open-a-map" : undefined}
+                disabled={off}
+                title={off ? "Open a map first" : undefined}
+                onClick={() => onPick(id)}
+                className={`flex w-full flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 ${active === id ? PICKED : "enabled:hover:bg-secondary"}`}
+              >
+                <Icon className="h-5 w-5" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
         );
       })}
     </nav>

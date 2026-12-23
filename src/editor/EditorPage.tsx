@@ -74,6 +74,7 @@ import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
 import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
+import { MapKey } from "./shell/MapKey";
 import { TopBar } from "./shell/TopBar";
 import { warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
@@ -110,6 +111,9 @@ const STAYS: readonly Tool["kind"][] = [
   "note",
 ];
 
+/** A delete, an undo and a redo share one message: the last one is what counts. */
+const STEP_TOAST = { id: "step", duration: 2500, action: undefined };
+
 type Ready = Extract<EditorState, { status: "ready" }>;
 
 async function hashImage(path: string): Promise<string> {
@@ -143,7 +147,7 @@ export default function EditorPage() {
     };
   }, [store]);
 
-  if (state.status === "loading") return <AtlasLoader />;
+  if (state.status === "loading") return <AtlasLoader label="Opening the editor…" />;
   if (state.status === "error") {
     return (
       <main className="flex h-screen flex-col items-center justify-center gap-4 p-6 text-center">
@@ -302,14 +306,37 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     });
   }, []);
 
-  /** Undo or redo; an import of notes can refuse, and says why. */
+  /** Undo or redo, saying what; an import of notes can refuse, and says why. */
   const step = useCallback(
-    (way: "undo" | "redo") =>
+    (way: "undo" | "redo") => {
+      const now = store.getState();
+      const what = now.status === "ready" ? now[way] : null;
       void store[way]().then((problem) => {
         if (problem) toast.error(problem);
-      }),
+        // One message that changes, however often it is pressed.
+        else if (what) toast(`${way === "undo" ? "Undone" : "Done again"}: ${what}`, STEP_TOAST);
+      });
+    },
     [store],
   );
+  /** After a delete, which asks nothing first: say it, with the way back. */
+  const sayDeleted = (what: string) => {
+    const now = store.getState();
+    if (now.status !== "ready") return;
+    toast(what, {
+      id: STEP_TOAST.id,
+      duration: 8000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          // Only while it is still the last thing done.
+          const s = store.getState();
+          if (s.status === "ready" && s.set === now.set) step("undo");
+          else toast("You have done more since. Press Undo at the top until it is back.");
+        },
+      },
+    });
+  };
   const noteView = useNoteView(state, set, verdictsFor);
   const showNote = useMemo(
     () => ({
@@ -437,19 +464,31 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     const map = cmd.findMap(set, s.mapId)?.map;
     if (!map) return;
     if (s.kind === "map") {
-      if (run(`Delete ${map.name}`, cmd.deleteMap(map.id)) && viewId === map.id) {
-        open(map.parent ?? null);
+      if (run(`Delete ${map.name}`, cmd.deleteMap(map.id))) {
+        if (viewId === map.id) open(map.parent ?? null);
+        sayDeleted(`${map.name} is deleted. Its notes stay.`);
       }
     } else if (s.kind === "pin") {
       const routes = cmd.routesAtPin(map, s.index).map((r) => r.name);
-      if (run("Delete pin", cmd.deletePin(map.id, s.index)) && routes.length > 0) {
-        toast(
-          `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
-        );
+      const name = pinName(map, s.index);
+      if (run("Delete pin", cmd.deletePin(map.id, s.index))) {
+        sayDeleted(`The pin of ${name} is deleted. Its note stays.`);
+        if (routes.length > 0)
+          toast(
+            `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
+          );
       }
-    } else if (s.kind === "region") run("Delete area", cmd.deleteRegion(map.id, s.regionId));
-    else if (s.kind === "sound") run("Delete sound", deleteSound(map.id, s.soundId));
-    else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
+    } else if (s.kind === "region") {
+      const name = map.regions?.find((r) => r.id === s.regionId)?.name;
+      if (run("Delete area", cmd.deleteRegion(map.id, s.regionId)))
+        sayDeleted(`${name} is deleted.`);
+    } else if (s.kind === "sound") {
+      if (run("Delete sound", deleteSound(map.id, s.soundId))) sayDeleted("The sound is deleted.");
+    } else {
+      const name = map.routes?.find((r) => r.id === s.routeId)?.name;
+      if (run("Delete route", cmd.deleteRoute(map.id, s.routeId)))
+        sayDeleted(`${name} is deleted.`);
+    }
     setPicked(null);
   };
   const remove = (s: Selection) => {
@@ -618,6 +657,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const namesOf = (why: (v: Verdicts) => string | null) =>
     campaigns.filter((c) => why(verdictsFor(c.id)) === null).map((c) => c.name);
 
+  /** Asked by the map, not here: it takes a while in a big atlas. */
+  const unseen =
+    warm && !campaign && campaigns.length > 0
+      ? (why: (v: Verdicts) => string | null) =>
+          judgedSet.atlas.campaigns.every((c) => why(judged(c)) !== null)
+      : null;
+
   const openLayers = (mapId: string) => {
     if (mapId !== viewId) open(mapId);
     setPicked(null);
@@ -768,6 +814,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           view={noteView}
           title={tool.title}
           world={(here && cmd.findMap(set, here.id)?.world) || set.atlas.worlds[0]}
+          type={tool.then === "place" ? "place" : undefined}
           submit={tool.then === "place" ? "Write it, then place it" : "Write it"}
           onCreate={(n) => {
             const made = create(n);
@@ -991,7 +1038,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden [color-scheme:dark]">
+    <div className="atlas-editor flex h-screen flex-col overflow-hidden [color-scheme:dark]">
       <AreaHatch />
       {warm && judgedSet.atlas.campaigns.map((c) => <Judge key={c} id={c} verdictsFor={judged} />)}
       <TopBar
@@ -1002,7 +1049,6 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         undo={state.undo}
         redo={state.redo}
         onOpen={open}
-        onTree={() => pickTask("tree")}
         onFind={() => setFinding(true)}
         onCampaign={chooseCampaign}
         onUndo={() => step("undo")}
@@ -1063,6 +1109,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 notes={notes}
                 campaigns={set.atlas.campaigns}
                 verdicts={verdicts}
+                unseen={unseen}
                 selection={picked}
                 still={clicking}
                 sounds={tool?.kind === "sound"}
@@ -1176,10 +1223,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
               />
             )}
           </AtlasCanvas>
+          <MapKey
+            campaign={campaigns.find((c) => c.id === campaign)?.name ?? null}
+            onMap={!!here}
+            onShowAll={() => chooseCampaign("")}
+          />
         </main>
         <aside
           aria-label="Details"
-          className={`${tool?.kind === "note" ? "w-[28rem]" : "w-80"} shrink-0 border-l bg-card`}
+          data-wide={tool?.kind === "note"}
+          className={`${tool?.kind === "note" ? "w-[28rem]" : "w-80 xl:w-[21rem]"} shrink-0 border-l bg-card`}
         >
           {panel()}
         </aside>

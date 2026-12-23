@@ -28,7 +28,7 @@ export function PlacePinPanel({
     <Panel title="Place pin" onClose={onClose}>
       <p aria-live="polite" className="font-medium">
         {mapName === null
-          ? "Open a map first: the ocean has no pins."
+          ? "Open the map it belongs on: click it, or zoom in."
           : title
             ? `Click ${mapName} where ${title} is.`
             : "Pick a note, then click the map."}

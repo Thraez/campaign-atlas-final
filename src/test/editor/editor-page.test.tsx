@@ -88,3 +88,17 @@ it("a map's pictures open from its inspector", async () => {
   await panel("Pictures of Oskmark");
   screen.getByText(/use invented maps only/);
 });
+
+it("a pin deleted without a question says so, with a way back", async () => {
+  const { toast } = await import("sonner");
+  const { Toaster } = await import("@/components/ui/sonner");
+  render(<Toaster />);
+  toast.dismiss();
+  await find("the-lantern-arch");
+  await panel("the-lantern-arch");
+  fireEvent.click(screen.getByRole("button", { name: "Delete pin" }));
+  await screen.findByText("The pin of the-lantern-arch is deleted. Its note stays.");
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByText("Undone: Delete pin");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Undo" }).disabled).toBe(true);
+});

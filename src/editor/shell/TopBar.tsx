@@ -3,7 +3,7 @@ import {
   AlertTriangle,
   Check,
   ChevronRight,
-  ListTree,
+  Eye,
   Loader2,
   Redo2,
   Search,
@@ -22,7 +22,6 @@ export function TopBar({
   undo,
   redo,
   onOpen,
-  onTree,
   onFind,
   onCampaign,
   onUndo,
@@ -41,7 +40,6 @@ export function TopBar({
   undo: string | null;
   redo: string | null;
   onOpen: (mapId: string | null) => void;
-  onTree: () => void;
   onFind: () => void;
   onCampaign: (id: string) => void;
   onUndo: () => void;
@@ -53,14 +51,18 @@ export function TopBar({
   onPublish: () => void;
 }) {
   return (
-    <header className="z-chrome flex h-14 shrink-0 items-center gap-3 border-b bg-card px-3">
-      <nav aria-label="Where you are" className="flex min-w-0 flex-1 items-center">
+    <header className="z-chrome flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-card px-3 py-1">
+      <nav aria-label="Where you are" className="flex min-w-40 flex-1 items-center">
         <ol className="flex min-w-0 items-center">
           {crumbs.map((c, i) => {
             const last = i === crumbs.length - 1;
             const id = c.kind === "ocean" ? null : c.map.id;
             return (
-              <li key={id ?? " ocean"} className="flex min-w-0 items-center">
+              <li
+                key={id ?? " ocean"}
+                className="flex min-w-0 items-center"
+                title={c.kind === "ocean" ? undefined : c.map.name}
+              >
                 {i > 0 && (
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 )}
@@ -76,35 +78,9 @@ export function TopBar({
             );
           })}
         </ol>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="ml-1 h-8 w-8 shrink-0"
-          onClick={onTree}
-          aria-label="Open the map tree"
-          title="Map tree"
-        >
-          <ListTree />
-        </Button>
-        <Button variant="ghost" size="sm" className="shrink-0" onClick={onFind} title="Ctrl+K">
-          <Search /> Find
-        </Button>
       </nav>
       <SaveChip save={save} onRetry={onRetry} onReload={onReload} onKeepMine={onKeepMine} />
-      <select
-        aria-label="Show what a campaign can see"
-        className={selectOf("w-56")}
-        value={campaign}
-        onChange={(e) => onCampaign(e.target.value)}
-      >
-        <option value="">Everything (DM)</option>
-        {campaigns.map((c) => (
-          <option key={c.id} value={c.id}>
-            Seen by {c.name}
-          </option>
-        ))}
-      </select>
-      <div className="flex">
+      <div className="flex shrink-0">
         <Button
           variant="ghost"
           size="icon"
@@ -126,10 +102,40 @@ export function TopBar({
           <Redo2 />
         </Button>
       </div>
+      <Button variant="secondary" size="sm" onClick={onFind} title="Find (Ctrl+K)">
+        <Search /> Find
+        <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground xl:inline">
+          Ctrl K
+        </kbd>
+      </Button>
+      <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+        <Eye className={`h-4 w-4 ${campaign ? "text-primary" : ""}`} aria-hidden />
+        <span className="hidden xl:inline" aria-hidden>
+          Show
+        </span>
+        <select
+          aria-label="Show what a campaign can see"
+          className={`${selectOf("w-44 xl:w-52")} text-foreground ${campaign ? "border-primary" : ""}`}
+          value={campaign}
+          onChange={(e) => onCampaign(e.target.value)}
+        >
+          <option value="">Everything (DM)</option>
+          {campaigns.map((c) => (
+            <option key={c.id} value={c.id}>
+              Seen by {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <Button variant="secondary" size="sm" onClick={onPreview}>
         Preview as players
       </Button>
-      <Button size="sm" onClick={onPublish}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="border-primary text-primary hover:bg-primary/15 hover:text-primary"
+        onClick={onPublish}
+      >
         Publish
       </Button>
     </header>

@@ -64,7 +64,7 @@ export function Steps({ job }: { job: Job }) {
     <div className="space-y-3">
       <progress
         aria-label="Progress"
-        className="h-2 w-full"
+        className="h-2 w-full accent-primary"
         max={job.steps.length || 1}
         value={job.steps.filter((s) => s.state === "done").length}
       />
@@ -96,7 +96,16 @@ export interface ShowInEditor {
   onShow: (t: Target) => void;
 }
 
-export function Findings({ findings, canShow, onShow }: { findings: Finding[] } & ShowInEditor) {
+export function Findings({
+  findings,
+  quiet = false,
+  canShow,
+  onShow,
+}: {
+  findings: Finding[];
+  /** Tips: the technical part starts folded. What stops a publish shows it. */
+  quiet?: boolean;
+} & ShowInEditor) {
   return (
     <ul className="space-y-2">
       {findings.map((f, i) => (
@@ -113,9 +122,10 @@ export function Findings({ findings, canShow, onShow }: { findings: Finding[] } 
               </p>
             )}
             {f.detail && (
-              <p className="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
-                {f.detail}
-              </p>
+              <details open={!quiet} className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer">Technical details</summary>
+                <p className="mt-1 whitespace-pre-wrap break-words font-mono">{f.detail}</p>
+              </details>
             )}
           </div>
           {f.target && canShow(f.target) && (

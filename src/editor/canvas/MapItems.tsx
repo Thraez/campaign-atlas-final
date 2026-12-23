@@ -39,6 +39,7 @@ export function MapItems({
   notes,
   campaigns,
   verdicts,
+  unseen,
   selection,
   still,
   sounds,
@@ -53,6 +54,8 @@ export function MapItems({
   campaigns: readonly string[];
   /** What the chosen campaign gets, or null when none is chosen. */
   verdicts: Verdicts | null;
+  /** While none is chosen: whether a pin or a route is hidden from every campaign. */
+  unseen: ((why: (v: Verdicts) => string | null) => boolean) | null;
   selection: Selection | null;
   /** A tool is on: items are shown but take no clicks. */
   still: boolean;
@@ -106,6 +109,9 @@ export function MapItems({
       {map.routes?.map((r) => {
         const picked = selection?.kind === "route" && selection.routeId === r.id;
         const line = routePoints(map, r).map(at);
+        const hidden = verdicts
+          ? !!verdicts.route(map.id, r.id)
+          : !!unseen?.((v) => v.route(map.id, r.id));
         const pick = { click: () => onSelect({ kind: "route", mapId: map.id, routeId: r.id }) };
         return (
           <Fragment key={r.id}>
@@ -115,7 +121,7 @@ export function MapItems({
               pathOptions={{
                 color: r.color ?? ROUTE_COLOR,
                 weight: (r.weight ?? 3) + (picked ? 2 : 0),
-                opacity: verdicts?.route(map.id, r.id) ? 0.35 : 0.95,
+                opacity: !hidden ? 0.95 : verdicts ? 0.35 : 0.6,
                 dashArray: r.dashed ? "8 6" : undefined,
               }}
             />
@@ -128,7 +134,7 @@ export function MapItems({
               pathOptions={{ weight: 16, opacity: 0 }}
               eventHandlers={pick}
             >
-              {!still && <Tooltip sticky>{r.name}</Tooltip>}
+              {!still && <Tooltip sticky>{hidden ? `${r.name} (hidden)` : r.name}</Tooltip>}
             </Polyline>
             {picked &&
               !still &&
@@ -152,19 +158,21 @@ export function MapItems({
         const note = notes.get(p.note);
         const name = p.label ?? note?.title ?? p.note;
         const picked = selection?.kind === "pin" && selection.index === i;
-        const hidden = !!verdicts?.pin(map.id, i);
+        const faded = !!verdicts?.pin(map.id, i);
+        const hidden = faded || !!unseen?.((v) => v.pin(map.id, i));
+        const mark = faded ? "editor-pin-hidden" : hidden ? "editor-pin-unseen" : "";
         return (
           <Marker
             key={`${p.note}-${i}-${still}`}
             position={at([p.x, p.y])}
             icon={pinIcon(resolvePinStyle(note?.type, p.pin as PinOverride | undefined), {
-              dim: hidden,
-              extraClass: `${picked ? "editor-pin-picked" : ""} ${hidden ? "editor-pin-hidden" : ""}`,
+              dim: faded,
+              extraClass: `${picked ? "editor-pin-picked" : ""} ${mark}`,
               ariaLabel: hidden ? `${name} (hidden)` : name,
             })}
             interactive={!still}
             draggable={!still}
-            opacity={hidden ? 0.5 : 1}
+            opacity={faded ? 0.5 : 1}
             zIndexOffset={picked ? 1000 : 0}
             eventHandlers={{
               click: () => onSelect({ kind: "pin", mapId: map.id, index: i }),
@@ -173,7 +181,7 @@ export function MapItems({
             }}
           >
             <Tooltip key={String(picked)} permanent={picked} direction="top" offset={[0, -30]}>
-              {name}
+              {hidden ? `${name} (hidden)` : name}
             </Tooltip>
           </Marker>
         );
