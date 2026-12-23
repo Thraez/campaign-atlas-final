@@ -445,6 +445,24 @@ describe("campaign dirs (R-15)", () => {
     ]);
   });
 
+  it("v2 with pagesCampaign: only the campaigns' outputs, and a wrong name stops it (R-67)", () => {
+    const ctx = repoWith(V2_CONTENT);
+    const cfg = JSON.parse(fs.readFileSync(ctx.configPath, "utf8")) as object;
+    const name = (pagesCampaign: unknown) =>
+      fs.writeFileSync(ctx.configPath, JSON.stringify({ ...cfg, pagesCampaign }));
+    name("a");
+    expect(campaignArtifacts(ctx).map((a) => a.label)).toEqual([
+      "dist-campaigns/a",
+      ".atlas-campaigns/a/atlas",
+      "dist-campaigns/b",
+      ".atlas-campaigns/b/atlas",
+    ]);
+    for (const wrong of ["nobody", "", null, ["a"]]) {
+      name(wrong);
+      expect(() => campaignArtifacts(ctx)).toThrow(/pagesCampaign .* is not a campaign/);
+    }
+  });
+
   // Every per-artifact scan, and the layouts it runs on.
   const PER_ARTIFACT: [string, ("built-site" | "store")[]][] = [
     ["check-no-secrets", ["built-site", "store"]],

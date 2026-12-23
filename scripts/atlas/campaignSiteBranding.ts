@@ -152,8 +152,22 @@ function shellUrls(): Set<string> {
 }
 const shellUrl = (v: string) => shellUrls().has(v) || v === PWA_MANIFEST || VITE_ASSET.test(v);
 
-type Check = RegExp | ((v: string) => boolean);
-const passes = (c: Check, v: string) => (c instanceof RegExp ? c.test(v) : c(v));
+/**
+ * `v` as a site at `/` writes it: a site built for a sub-path (`ATLAS_BASE`,
+ * GitHub Pages) puts the base before every URL of its own. One without it is
+ * no URL of this site.
+ */
+function withoutBase(v: string, base: string): string | null {
+  if (base === "/" || !v.startsWith("/") || v.startsWith("//")) return v;
+  return v.startsWith(base) ? v.slice(base.length - 1) : null;
+}
+
+type Check = RegExp | "url";
+const passes = (c: Check, v: string, base: string) => {
+  if (c !== "url") return c.test(v);
+  const own = withoutBase(v, base);
+  return own !== null && shellUrl(own);
+};
 
 const CROSSORIGIN = /^(|anonymous)$/;
 
@@ -170,12 +184,12 @@ const TAG_ATTRS: Record<string, Record<string, Check>> = {
   div: { id: /^root$/ },
   link: {
     rel: /^(manifest|icon|apple-touch-icon|preconnect|modulepreload|stylesheet)$/,
-    href: shellUrl,
+    href: "url",
     type: /^image\/png$/,
     sizes: /^\d+x\d+$/,
     crossorigin: CROSSORIGIN,
   },
-  script: { type: /^module$/, src: shellUrl, crossorigin: CROSSORIGIN },
+  script: { type: /^module$/, src: "url", crossorigin: CROSSORIGIN },
 };
 
 const unescapeHtml = (s: string): string =>
@@ -212,13 +226,14 @@ function attributes(tag: string): Record<string, string> {
  *     one either; a script is a module `src` tag with an empty body, so no
  *     inline script or JSON-LD ships, and no `<style>` ships at all; every
  *     href and src is one in the source `index.html`, a Vite bundle file or
- *     the PWA manifest link; and no HTML comment ships;
+ *     the PWA manifest link, behind `base`; and no HTML comment ships;
  *   - every string in the manifest is a naming key with the name, or a
  *     neutral key matching its pattern; anything else is a finding.
  * The isolation text pass searches both files for other campaigns' and
  * must-not-ship names besides.
  */
-export function siteIdentityFindings(siteDir: string, name: string): string[] {
+export function siteIdentityFindings(siteDir: string, name: string, base = "/"): string[] {
+  if (!/^\/([\w.-]+\/)*$/.test(base)) return [`ATLAS_BASE ${JSON.stringify(base)} is not a path`];
   const allowed = new Set([name, description(name), `${description(name)}.`]);
   const out: string[] = [];
   const show = (v: unknown) => JSON.stringify(v);
@@ -261,7 +276,7 @@ export function siteIdentityFindings(siteDir: string, name: string): string[] {
       continue;
     }
     for (const [k, v] of Object.entries(attributes(tag))) {
-      if (!(k in allowedAttrs) || !passes(allowedAttrs[k], v)) {
+      if (!(k in allowedAttrs) || !passes(allowedAttrs[k], v, base)) {
         out.push(`index.html <${t}> ${k}=${show(v)}: not a value the site build writes`);
       }
     }

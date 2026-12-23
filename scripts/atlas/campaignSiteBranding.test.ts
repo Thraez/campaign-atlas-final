@@ -123,6 +123,18 @@ describe("siteIdentityFindings: an allowlist over the whole head and manifest", 
     expect(siteIdentityFindings(site(), NAME)).toEqual([]);
   });
 
+  it("passes a site built for a sub-path, by that base only (R-67)", () => {
+    const based = site((h) => h.replace(/(href|src)="\//g, '$1="/my-atlas/'));
+    expect(siteIdentityFindings(based, NAME, "/my-atlas/")).toEqual([]);
+    expect(siteIdentityFindings(based, NAME).join("\n")).toMatch(/\/my-atlas\//);
+    expect(siteIdentityFindings(based, NAME, "/other/").join("\n")).toMatch(/\/my-atlas\//);
+    // The same site at the root: none of its URLs has the base.
+    expect(siteIdentityFindings(site(), NAME, "/my-atlas/")).not.toEqual([]);
+    expect(siteIdentityFindings(based, NAME, "https://x/")).toEqual([
+      expect.stringMatching(/not a path/),
+    ]);
+  });
+
   it("checks a naming tag whatever its attribute order", () => {
     const d = site((h) =>
       h.replace(

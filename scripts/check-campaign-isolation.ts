@@ -706,7 +706,11 @@ export function run(opts: RunOpts): number {
   if ("atlas.json" in parsed && "search-index.json" in parsed) {
     structural.push(...indexFindings(parsed["atlas.json"], parsed["search-index.json"]));
   }
-  if (layout === "built-site") structural.push(...siteIdentityFindings(dir, campaign.name));
+  if (layout === "built-site") {
+    // The base the site was built with: `atlas:publish` runs both with one environment.
+    const base = process.env.ATLAS_BASE || "/";
+    structural.push(...siteIdentityFindings(dir, campaign.name, base));
+  }
 
   // Text.
   const { text: secrets, structuralOnly } = isolationSecrets(m);

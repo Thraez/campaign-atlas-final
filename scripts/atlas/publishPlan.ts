@@ -20,6 +20,10 @@
  * removes `dist-campaigns/`, old stamps with it, so a failed or partial
  * publish leaves none.
  *
+ * With `pagesCampaign` in a v2 config (R-67) there is no plain site build:
+ * `dist/` is removed first and, after the stamps, written as a copy of that
+ * campaign's site (`pagesSite.ts`).
+ *
  * The campaigns and their dirs come from the scan registry's
  * `campaignArtifacts`, so the publish builds exactly the dirs the scans read.
  */
@@ -35,6 +39,7 @@ import {
 import { digestSite, stampSites, type SiteDigests, type StampEntry } from "./scansStamp.js";
 import { CAMPAIGN_PUBLIC_DIR_ENV } from "./campaignSitePublicDir.js";
 import { STORE_DIR } from "./build/campaignStore.js";
+import { writePagesSite, type PagesStep } from "./pagesSite.js";
 
 export const DEFAULT_CONFIG = "atlas.config.json";
 
@@ -54,6 +59,8 @@ export interface PublishStep {
   stamp?: StampEntry[];
   /** With `stamp`: where to list the scans again at stamp time. */
   scanContext?: ScanContext;
+  /** Copy this stamped site to the folder GitHub Pages serves (R-67). Planned only after the stamps. */
+  pages?: PagesStep;
 }
 
 /** The labels of the scans the orchestrator runs on `campaign`'s site. */
@@ -94,7 +101,10 @@ export function publishPlan({
   configPath: string;
   scratchDir: string;
 }): PublishStep[] {
-  const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")) as { contentRoot: string };
+  const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")) as {
+    contentRoot: string;
+    pagesCampaign?: string;
+  };
   const contentDir = path.resolve(path.dirname(configPath), cfg.contentRoot);
   const artifacts = campaignArtifacts({ root, configPath, contentDir });
   const configArg = posix(path.relative(root, configPath));
@@ -167,13 +177,25 @@ export function publishPlan({
       },
     ];
   });
+  // The registry checked it: a campaign of this content, so one of `sites`.
+  const pagesSite = sites.find((s) => s.campaign === cfg.pagesCampaign);
+  const dist = path.join(root, "dist");
   return [
     { label: "clean dist-campaigns", clean: sitesRoot },
+    ...(pagesSite ? [{ label: "clean dist", clean: dist }] : []),
     playerBuild,
-    legacySite,
+    ...(pagesSite ? [] : [legacySite]),
     ...perCampaign,
     { ...scans, digest: sites.map((s) => s.dir) },
     stamp,
+    ...(pagesSite
+      ? [
+          {
+            label: `pages site (dist) from ${pagesSite.label}`,
+            pages: { campaign: pagesSite.campaign, siteDir: pagesSite.dir, dest: dist },
+          },
+        ]
+      : []),
   ];
 }
 
@@ -220,6 +242,7 @@ export function runPlan(
       });
       for (const f of files) log.log(`publish: stamped ${f}`);
     }
+    if (step.pages) writePagesSite(step.pages);
   }
   return 0;
 }
