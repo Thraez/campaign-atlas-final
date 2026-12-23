@@ -21,6 +21,7 @@ import { stampPathFor, stampProblem } from "./scansStamp";
 import { linkDir } from "../../src/test/helpers/links";
 
 const ROOT = path.resolve(__dirname, "../..");
+const V1_SITE = path.join(ROOT, "src/test/fixtures/migrate-v2-site");
 const V2_CONTENT = path.resolve(__dirname, "../../src/test/fixtures/scan-registry/v2/content");
 
 const temps: string[] = [];
@@ -46,7 +47,7 @@ function filesUnder(dir: string): string[] {
 const runs = (plan: PublishStep[]) => plan.filter((s) => s.run).map((s) => s.run!.join(" "));
 
 /** A v2 root: the scan-registry fixture's content (campaigns `a` and `b`). */
-function v2Root(): { root: string; configPath: string } {
+function v2Root(extra: object = {}): { root: string; configPath: string } {
   const root = tmp("v2");
   fs.cpSync(V2_CONTENT, path.join(root, "content"), { recursive: true });
   const configPath = path.join(root, "atlas.next.config.json");
@@ -57,6 +58,7 @@ function v2Root(): { root: string; configPath: string } {
       outputDir: ".atlas-campaigns",
       include: ["**/*.md"],
       exclude: [],
+      ...extra,
     }),
   );
   return { root, configPath };
@@ -81,8 +83,8 @@ describe("parsePublishArgs", () => {
 describe("publishPlan: v1 content", () => {
   it("is today's chain: snapshot, player build, one site build into dist, the scans", () => {
     const plan = publishPlan({
-      root: ROOT,
-      configPath: path.join(ROOT, "atlas.config.json"),
+      root: V1_SITE,
+      configPath: path.join(V1_SITE, "atlas.config.json"),
       scratchDir: "/scratch",
     });
     expect(runs(plan)).toEqual([
@@ -165,8 +167,8 @@ describe("publishPlan: v2 content", () => {
 
   it("writes no stamp for v1 content (atlas:serve:next serves only v2 sites)", () => {
     const plan = publishPlan({
-      root: ROOT,
-      configPath: path.join(ROOT, "atlas.config.json"),
+      root: V1_SITE,
+      configPath: path.join(V1_SITE, "atlas.config.json"),
       scratchDir: "/scratch",
     });
     expect(plan.some((s) => s.stamp)).toBe(false);
@@ -174,9 +176,10 @@ describe("publishPlan: v2 content", () => {
 
   describe("runPlan: a clean publish stamps, a failed one leaves none (R-42)", () => {
     /** The plan with a fake build: each site build writes a small site. */
-    async function publish(scansExit: number, duringScans?: (root: string) => void) {
-      const { root, configPath } = v2Root();
+    async function publish(scansExit: number, duringScans?: (root: string) => void, config = {}) {
+      const { root, configPath } = v2Root(config);
       const sites = path.join(root, "dist-campaigns");
+      write(path.join(root, "dist", "index.html"), "an old site");
       // An old site and stamp from an earlier publish.
       write(path.join(sites, "a", "atlas", "atlas.json"), "old");
       write(path.join(sites, "a.scans-passed.json"), "{}");
@@ -224,6 +227,19 @@ describe("publishPlan: v2 content", () => {
       }
     });
 
+    it("writes dist as the scanned site plus 404.html, and none when a scan fails (R-67)", async () => {
+      const ok = await publish(0, undefined, { pagesCampaign: "b" });
+      expect(ok.code).toBe(0);
+      const dist = path.join(ok.root, "dist");
+      expect(filesUnder(dist)).toEqual(["404.html", "atlas/atlas.json", "index.html"]);
+      expect(fs.readFileSync(path.join(dist, "index.html"), "utf8")).toBe("site b");
+      expect(fs.readFileSync(path.join(dist, "404.html"), "utf8")).toBe("site b");
+
+      const failed = await publish(1, undefined, { pagesCampaign: "b" });
+      expect(failed.code).toBe(1);
+      expect(fs.existsSync(path.join(failed.root, "dist"))).toBe(false);
+    });
+
     it("writes none when a site changes while the scans run", async () => {
       const { sites, code, ran } = await publish(0, (root) =>
         write(path.join(root, "dist-campaigns", "b", "atlas", "dm.png"), "dm"),
@@ -233,6 +249,39 @@ describe("publishPlan: v2 content", () => {
       for (const id of ["a", "b"]) {
         expect(fs.existsSync(stampPathFor(path.join(sites, id)))).toBe(false);
       }
+    });
+  });
+
+  describe("pagesCampaign: one campaign's site becomes dist (R-67)", () => {
+    it("removes dist first, builds no plain site, and copies the stamped site last", () => {
+      const { root, configPath } = v2Root({ pagesCampaign: "a" });
+      const plan = publishPlan({ root, configPath, scratchDir: "/scratch" });
+      expect(runs(plan)).toEqual([
+        "tsx scripts/build-atlas.ts --player --strict --config atlas.next.config.json",
+        "vite build --mode production --outDir dist-campaigns/a --emptyOutDir",
+        "vite build --mode production --outDir dist-campaigns/b --emptyOutDir",
+        "tsx scripts/atlas/publish-orchestrator.ts --config atlas.next.config.json",
+      ]);
+      expect(plan.filter((s) => s.clean).map((s) => s.clean)).toEqual([
+        path.join(root, "dist-campaigns"),
+        path.join(root, "dist"),
+      ]);
+      expect(plan.at(-2)!.stamp).toBeDefined();
+      expect(plan.at(-1)!.pages).toEqual({
+        campaign: "a",
+        siteDir: path.join(root, "dist-campaigns", "a"),
+        dest: path.join(root, "dist"),
+      });
+    });
+
+    it("refuses a campaign the content doesn't have", () => {
+      const { root, configPath } = v2Root({ pagesCampaign: "nobody" });
+      expect(() => publishPlan({ root, configPath, scratchDir: "/s" })).toThrow(/pagesCampaign/);
+    });
+
+    it("leaves the plain chain as it is without it", () => {
+      const { root, configPath } = v2Root();
+      expect(publishPlan({ root, configPath, scratchDir: "/s" }).some((s) => s.pages)).toBe(false);
     });
   });
 

@@ -21,7 +21,8 @@ import path from "node:path";
 import { campaignStoreDir } from "../build/campaignStore";
 import { CAMPAIGN_PUBLIC_DIR_ENV } from "../campaignSitePublicDir";
 import { brandIndexHtml, brandManifest } from "../campaignSiteBranding";
-import { EDITOR_CONFIG, EditorRouteError } from "../editor-routes/contentRoot";
+import { EditorRouteError } from "../editor-routes/contentRoot";
+import { editorConfigFile } from "../liveContent";
 import { CAMPAIGN_SITE_STATIC_FILES, stageCampaignPublicDir, toolArgv } from "../publishPlan";
 import { digestSite, stampGuard, stampSites } from "../scansStamp";
 import { BIND_HOST, listen, siteHandler } from "../serveCampaigns";
@@ -133,7 +134,7 @@ export async function buildPreview(
         "--player",
         "--strict",
         "--config",
-        EDITOR_CONFIG,
+        editorConfigFile(root),
         "--campaign",
         campaign,
         "--out",

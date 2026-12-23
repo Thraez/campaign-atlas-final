@@ -2,16 +2,15 @@
  * What every new-editor route (ADR-0005) needs from disk: the v2 content root,
  * its source files, and safe absolute paths inside it.
  *
- * The routes read `atlas.next.config.json` and refuse a content root that isn't
- * schema v2, so before cutover the new editor can't write `content/`.
+ * The routes read the config `editorConfigFile` names and refuse a content root
+ * that isn't schema v2, so before cutover the new editor can't write `content/`.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ATLAS_FILE, campaignFile, worldFile } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRouteReply } from "../../vite-plugin-atlas-save";
-
-export const EDITOR_CONFIG = "atlas.next.config.json";
+import { editorConfigFile } from "../liveContent";
 
 /** A refusal with its HTTP reply; `editorReply` sends it. */
 export class EditorRouteError extends Error {
@@ -43,12 +42,13 @@ export interface EditorConfig {
 }
 
 export function readEditorConfig(root: string): EditorConfig {
-  const file = path.join(root, EDITOR_CONFIG);
+  const name = editorConfigFile(root);
+  const file = path.join(root, name);
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
   } catch {
-    throw new EditorRouteError(409, "NoConfig", `${EDITOR_CONFIG} can't be read`);
+    throw new EditorRouteError(409, "NoConfig", `${name} can't be read`);
   }
   const contentRoot = path.resolve(root, String(raw.contentRoot ?? ""));
   if (!contentRoot.startsWith(path.resolve(root) + path.sep)) {

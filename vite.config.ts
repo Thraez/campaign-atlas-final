@@ -11,6 +11,7 @@ import {
 import { atlasSavePlugin } from "./scripts/vite-plugin-atlas-save";
 import { campaignStoresPlugin } from "./scripts/vite-plugin-campaign-stores";
 import { prunePlayerFilesPlugin } from "./scripts/vite-plugin-prune-player-files";
+import { liveContentIsV2 } from "./scripts/atlas/liveContent";
 import { sitePublicDir } from "./scripts/atlas/campaignSitePublicDir";
 import {
   brandIndexHtml,
@@ -41,7 +42,11 @@ export default defineConfig(({ mode }) => {
     // For GitHub Pages project sites, set ATLAS_BASE=/<repo>/ at build time.
     // Defaults to "/" for local dev and Lovable preview.
     base: process.env.ATLAS_BASE || "/",
-    define: { __INCLUDE_EDITOR__: JSON.stringify(includeEditor) },
+    define: {
+      __INCLUDE_EDITOR__: JSON.stringify(includeEditor),
+      // /atlas/edit opens the new editor once content/ is schema v2 (R-67).
+      __LIVE_CONTENT_V2__: JSON.stringify(liveContentIsV2(__dirname)),
+    },
     // public/, or a campaign site's staged public dir (R-19, atlas:publish with a
     // v2 config): the app's static files and that campaign's store only. Refused
     // in an editor build. See scripts/atlas/campaignSitePublicDir.ts.

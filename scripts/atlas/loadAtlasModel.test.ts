@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import yaml from "js-yaml";
 import { AtlasModelError, loadAtlasModel, type ModelIssue } from "./loadAtlasModel";
+import { liveContentIsV2 } from "./liveContent";
 import { loadWorldConfig } from "./loadWorldConfig";
 import { parseNoteFields } from "./parseFrontmatter";
 import { readContentFiles } from "./readContentFiles";
@@ -19,6 +20,8 @@ const REPO = path.resolve(__dirname, "../..");
 const FIX = path.join(REPO, "src/test/fixtures/atlas-model");
 const REAL = path.join(REPO, "content");
 const REAL_WORLD = "astrath-deeprealm";
+// Only while the live content is still v1; gone at retire (R-67).
+const itOnV1 = it.skipIf(liveContentIsV2(REPO));
 const REAL_CONFIG = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.config.json"), "utf8")) as {
   defaultWorld: string;
   include: string[];
@@ -71,7 +74,7 @@ const MAIN = "content/_atlas/campaigns/main.yaml";
 // ---------------------------------------------------------------------------
 
 describe("loadAtlasModel: v1", () => {
-  it("reads today's content as v1: one world, one campaign main", () => {
+  itOnV1("reads today's content as v1: one world, one campaign main", () => {
     const { model } = loadAtlasModel(
       REAL,
       { ...REAL_CONFIG, defaultWorld: REAL_WORLD },
@@ -85,7 +88,7 @@ describe("loadAtlasModel: v1", () => {
     expect(model.campaigns[0].notes).toBe("vault");
   });
 
-  it("round-trips today's world.yaml: the model holds everything loadWorldConfig reads", () => {
+  itOnV1("round-trips today's world.yaml: the model holds everything loadWorldConfig reads", () => {
     const wc = loadWorldConfig(REAL, REAL_WORLD, REPO)!;
     const { model, warnings } = loadAtlasModel(
       REAL,
@@ -581,33 +584,36 @@ describe("loadAtlasModel: ADR-0003 cross-file rules", () => {
 });
 
 describe("loadAtlasModel: notes and v1 pins", () => {
-  it("round-trips today's placements: every placed note the build reads is a pin on its map", () => {
-    const { model, notes } = loadAtlasModel(REAL, REAL_CONFIG, { root: REPO });
-    // What the build reads today, by its own path.
-    const scan = scanContentFolder(readContentFiles(REAL, REPO), REAL_CONFIG);
-    const expected = scan.notes.flatMap((n) =>
-      (parseNoteFields(n).atlas.placements ?? []).map((p) => ({
-        note: n.id,
-        mapId: p.mapId ?? model.worlds[0].maps[0].id,
-        x: p.x,
-        y: p.y,
-        visibility: n.visibility,
-      })),
-    );
-    const pins = model.worlds[0].maps.flatMap((m) =>
-      (m.pins ?? []).map((p) => ({ ...p, mapId: m.id })),
-    );
-    const key = (p: { note: string; x: number }) => `${p.note}:${p.x}`;
-    expect(pins.sort((a, b) => key(a).localeCompare(key(b)))).toEqual(
-      expected.sort((a, b) => key(a).localeCompare(key(b))),
-    );
-    expect(pins.length).toBeGreaterThanOrEqual(6);
-    // And every note the build reads comes back, in the default world.
-    expect(notes.map((n) => n.note.relPath).sort()).toEqual(
-      scan.notes.map((n) => n.relPath).sort(),
-    );
-    expect(new Set(notes.map((n) => n.world))).toEqual(new Set([REAL_WORLD]));
-  });
+  itOnV1(
+    "round-trips today's placements: every placed note the build reads is a pin on its map",
+    () => {
+      const { model, notes } = loadAtlasModel(REAL, REAL_CONFIG, { root: REPO });
+      // What the build reads today, by its own path.
+      const scan = scanContentFolder(readContentFiles(REAL, REPO), REAL_CONFIG);
+      const expected = scan.notes.flatMap((n) =>
+        (parseNoteFields(n).atlas.placements ?? []).map((p) => ({
+          note: n.id,
+          mapId: p.mapId ?? model.worlds[0].maps[0].id,
+          x: p.x,
+          y: p.y,
+          visibility: n.visibility,
+        })),
+      );
+      const pins = model.worlds[0].maps.flatMap((m) =>
+        (m.pins ?? []).map((p) => ({ ...p, mapId: m.id })),
+      );
+      const key = (p: { note: string; x: number }) => `${p.note}:${p.x}`;
+      expect(pins.sort((a, b) => key(a).localeCompare(key(b)))).toEqual(
+        expected.sort((a, b) => key(a).localeCompare(key(b))),
+      );
+      expect(pins.length).toBeGreaterThanOrEqual(6);
+      // And every note the build reads comes back, in the default world.
+      expect(notes.map((n) => n.note.relPath).sort()).toEqual(
+        scan.notes.map((n) => n.relPath).sort(),
+      );
+      expect(new Set(notes.map((n) => n.world))).toEqual(new Set([REAL_WORLD]));
+    },
+  );
 
   it("puts v1 placements on their maps, the first map by default, legacy x/y as a fallback", () => {
     const { model, warnings } = load(path.join(FIX, "v1/content"), "emberwold", EXCLUDE);

@@ -52,6 +52,7 @@ const COMPARE = "Look up what is published now";
 function labelOf(step: PublishStep, content: Content): string {
   const nameOf = (id: string) => content.campaigns.find((c) => c.id === id)?.name ?? id;
   if (step.clean) return "Clear the last check";
+  if (step.label.startsWith("pages site (dist)")) return "Prepare the site that goes online";
   if (step.stamp) return "Mark the sites as checked";
   if (step.stage) return `Build the site of ${nameOf(step.stage.campaign)}`;
   const site = /^site build dist-campaigns\/(.+)$/.exec(step.label);

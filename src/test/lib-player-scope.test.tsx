@@ -18,9 +18,20 @@ beforeEach(() => {
 afterEach(() => setPlayerScope(null));
 
 describe("player-local data is kept per campaign (R-52)", () => {
-  it("keeps the plain key on a v1 site", () => {
+  it("keeps the plain key on a v1 site and for main, the campaign v1 becomes (R-67)", () => {
     expect(playerKey("atlas-visited-v1")).toBe("atlas-visited-v1");
     expect(getPlayerScope()).toBeNull();
+    saveNote("gilda", "owes us money");
+    setCharacterKey("seven-gulls");
+    markVisited("gilda");
+
+    setPlayerScope("main");
+    expect(loadNote("gilda")?.text).toBe("owes us money");
+    expect(getCharacterKey()).toBe("seven-gulls");
+    expect([...loadVisited()]).toEqual(["gilda"]);
+
+    setPlayerScope("sandbox");
+    expect(playerKey("atlas-visited-v1")).toBe("atlas-visited-v1:c=sandbox");
   });
 
   it("shows campaign B nothing campaign A saved, the character key included", () => {
@@ -43,12 +54,12 @@ describe("player-local data is kept per campaign (R-52)", () => {
   });
 
   it("re-reads visited places when the atlas names its campaign after mount", () => {
-    setPlayerScope("main");
+    setPlayerScope("sandbox");
     markVisited("gilda");
     setPlayerScope(null);
     const { result } = renderHook(() => useVisitedPlaces());
     expect(result.current.visited.size).toBe(0);
-    act(() => setPlayerScope("main"));
+    act(() => setPlayerScope("sandbox"));
     expect([...result.current.visited]).toEqual(["gilda"]);
   });
 });

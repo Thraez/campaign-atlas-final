@@ -17,7 +17,8 @@ import {
   type LoadAtlasModelConfig,
   type LoadedContent,
 } from "../loadAtlasModel";
-import { EDITOR_CONFIG, readEditorConfig, type EditorConfig } from "../editor-routes/contentRoot";
+import { readEditorConfig, type EditorConfig } from "../editor-routes/contentRoot";
+import { editorConfigFile } from "../liveContent";
 import { JobFailure } from "./jobs";
 
 /** A note, map, area or route, with where it is written. */
@@ -42,7 +43,7 @@ export interface Content {
 
 const posix = (p: string) => p.split(path.sep).join("/");
 
-export const configPathOf = (root: string) => path.join(root, EDITOR_CONFIG);
+export const configPathOf = (root: string) => path.join(root, editorConfigFile(root));
 
 /** The content folder relative to the repo, posix. */
 export const contentFolder = (root: string, cfg: EditorConfig) =>

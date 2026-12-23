@@ -19,7 +19,8 @@ import {
   indexVaultImages,
   readVaultImage,
 } from "../vite-plugin-atlas-save";
-import { EDITOR_CONFIG, hashOf, insideRoot } from "./editor-routes/contentRoot";
+import { hashOf, insideRoot } from "./editor-routes/contentRoot";
+import { editorConfigFile } from "./liveContent";
 import { readHosting, syncWritesAllowed } from "./hosting";
 import { checkSyncMapWritable, readRepoSyncMapFile } from "./syncMapFile";
 
@@ -29,7 +30,10 @@ const MAX_NAMES = 99;
 
 /** R-01 for v2: a vault may be written only when both configs say the repo is private. */
 export function v2SyncAllowed(root: string): boolean {
-  return syncWritesAllowed(root) && readHosting(root, path.join(root, EDITOR_CONFIG)) === "private";
+  return (
+    syncWritesAllowed(root) &&
+    readHosting(root, path.join(root, editorConfigFile(root))) === "private"
+  );
 }
 
 export interface StagedImport {

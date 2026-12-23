@@ -43,7 +43,7 @@ describe("comparePlayerOutputs", () => {
             sea: "default",
             onOcean: [{ map: p.maps[0].id, x: 0, y: 0, scale: 1, rotation: 0 }],
           };
-          p.campaign = { id: "main", name: "Main" };
+          p.campaign = { id: "main", name: "The Vale" };
           p.placements.reverse();
           p.maps[0].zoom = { min: -6, max: 4 }; // R-32: v2's per-map zoom range
         }),
@@ -51,7 +51,7 @@ describe("comparePlayerOutputs", () => {
     ).toEqual([]);
 
     // The allowed keys only in their allowed form; v2 map nesting not at all.
-    expect(same(tweak(a, (p) => (p.campaign = { id: "other", name: "Main" }))).join()).toMatch(
+    expect(same(tweak(a, (p) => (p.campaign = { id: "other", name: "The Vale" }))).join()).toMatch(
       /campaign/,
     );
     expect(
@@ -80,6 +80,37 @@ describe("comparePlayerOutputs", () => {
       return b && ref.endsWith(".png") ? Buffer.concat([b, Buffer.from("x")]) : b;
     };
     expect(same(a, other).join("\n")).toMatch(/asset|asset:/);
+  }, 120_000);
+
+  it("compares pictures in a note's text by their bytes, and credits by the file they are for", async () => {
+    const base = await buildAtlas(FIXTURE, { player: true, strict: true });
+    const bytes = new Map([
+      ["atlas/assets/images/pier.webp", "pier"],
+      ["atlas/assets/images/1234.webp", "pier"],
+      ["atlas/assets/images/lair.webp", "lair"],
+    ]);
+    const assets: AssetResolver = (ref) => Buffer.from(bytes.get(ref) ?? ref);
+    const shows = (name: string, credits: Record<string, unknown>) =>
+      tweak(base, (p) => {
+        p.entities[0].body = `![[${name}|A pier]]`;
+        p.entities[0].bodyHtml = `<img src="/atlas/assets/images/${name}" alt="A pier">`;
+        p.worlds[0].assetCredits = credits;
+      });
+    const credit = (name: string, by: string) => ({
+      [`atlas/assets/images/${name}`]: { credit: by, enabled: true },
+    });
+    const v1 = shows("pier.webp", { ...credit("pier.webp", "A"), ...credit("lair.webp", "B") });
+    const diff = (b: BuildAtlasResult) =>
+      comparePlayerOutputs(v1, assets, b, assets).differences.join("\n");
+
+    // Renamed, and the credit of a file nothing shows left out: the same to a player.
+    expect(diff(shows("1234.webp", credit("1234.webp", "A")))).toBe("");
+    expect(diff(shows("lair.webp", credit("lair.webp", "B")))).toMatch(/entities\[0\]\.body/);
+    expect(diff(shows("1234.webp", {}))).toMatch(/credit of asset:.*only in the original/);
+    expect(diff(shows("1234.webp", credit("1234.webp", "Z")))).toMatch(/credit of .* differs/);
+    expect(
+      diff(shows("1234.webp", { ...credit("1234.webp", "A"), ...credit("new.webp", "Z") })),
+    ).toMatch(/credit of .*only in the migrated/);
   }, 120_000);
 
   it("dmItems lists entities, maps, regions, routes, sound areas and pins", async () => {

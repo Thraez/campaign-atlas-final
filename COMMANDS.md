@@ -44,6 +44,11 @@ outside the editor.
 
 Exit 0 means it's safe to commit and push. Anything else: don't ship.
 
+Once `content/` is schema v2 (R-67), `atlas.config.json` has `"pagesCampaign": "<campaign id>"` and
+the chain is the one below, plus a last step: after every scan passed, that campaign's site is copied
+into `dist/` with a `404.html`, and `dist/` is what the workflow uploads. Set `ATLAS_BASE` to the
+site's path (`/campaign-atlas-final/`) when the result is meant for GitHub Pages.
+
 ### `npm run atlas:publish:next` (the v2 test world, local only)
 
 The same command with `-- --config atlas.next.config.json`: publishes every campaign of

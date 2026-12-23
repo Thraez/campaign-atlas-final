@@ -604,13 +604,14 @@ export const addRegion =
   (set) => {
     if (!name.trim()) throw new CommandError("Give the area a name.");
     const { campaigns } = set.atlas;
+    const seenBy = (c: string) => (hiddenFrom.has(c) ? "dm" : "player");
     const region: RegionV2 = {
       id,
       name: name.trim(),
       points: areaPoints(points),
       visibility: campaigns.every((c) => hiddenFrom.has(c))
         ? "dm"
-        : Object.fromEntries(campaigns.map((c) => [c, hiddenFrom.has(c) ? "dm" : "player"])),
+        : Object.fromEntries(campaigns.map((c) => [c, seenBy(c)])),
     };
     return withMap(set, mapId, (m) => ({ ...m, regions: [...(m.regions ?? []), region] }));
   };

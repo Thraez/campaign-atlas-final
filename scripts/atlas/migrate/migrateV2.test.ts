@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "js-yaml";
+import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   validateAtlasFileV2,
@@ -18,6 +19,9 @@ import {
   validateWorldFileV2,
 } from "../../../src/atlas/content/schemaV2";
 import { parseFrontmatter } from "../../../src/atlas/content/frontmatter";
+import { resolveDeepLink } from "../../../src/atlas/resolveDeepLink";
+import { buildAtlas } from "../../build-atlas";
+import { liveContentIsV2 } from "../liveContent";
 import { checkMigration, checkMigrationDown, readConfig } from "./checkMigration";
 import {
   MigrationRefused,
@@ -167,12 +171,12 @@ describe("up: the fixture's migrated files", () => {
     for (const m of world.maps) expect(m.water).toBeUndefined();
   });
 
-  it("keep maps top-level with their layers unchanged, a scale and a zoom range, shipping to main", () => {
+  it("keep maps top-level with their layers, a scale and a zoom range, shipping to main", () => {
     expect(world.maps.map((m) => m.id)).toEqual(["vale", "depths"]);
     expect(vale.layers).toEqual([
       {
         id: "base",
-        src: "atlas/assets/maps/vale-base.png",
+        src: "images/vale-base.png",
         x: 0,
         y: 0,
         width: 1000,
@@ -271,10 +275,10 @@ describe("up: the fixture's migrated files", () => {
     );
   });
 
-  it("write campaign main: the fogged map with its reveals and feather, the other open, notes: vault", () => {
+  it("write campaign main, named after the world: the fogged map with its reveals and feather, the other open, notes: vault", () => {
     expect(yamlOf(plan, "_atlas/campaigns/main.yaml")).toEqual({
       id: "main",
-      name: "Main",
+      name: "The Vale",
       notes: "vault",
       maps: {
         vale: {
@@ -315,11 +319,12 @@ describe("up: the fixture's migrated files", () => {
     );
   });
 
-  it("copy the map images and audio beside world.yaml, srcs unchanged", () => {
-    expect(plan.files.get("vale/_atlas/atlas/assets/maps/vale-base.png")).toEqual(
+  it("copy the map images and audio to the world's images/ and audio/, and point at them", () => {
+    expect(vale.sound[0]).toMatchObject({ bed: { src: "audio/gulls.ogg" } });
+    expect(plan.files.get("vale/_atlas/images/vale-base.png")).toEqual(
       fs.readFileSync(path.join(FIXTURE, "public/atlas/assets/maps/vale-base.png")),
     );
-    expect(plan.files.has("vale/_atlas/atlas/assets/audio/gulls.ogg")).toBe(true);
+    expect(plan.files.has("vale/_atlas/audio/gulls.ogg")).toBe(true);
   });
 });
 
@@ -625,13 +630,13 @@ describe("down: refusals", () => {
     const d = v2Project();
     const empty = tmp();
     const reasons = refusal(() => planMigrateDown({ ...opts(d), publicDir: empty })).join("\n");
-    expect(reasons).toMatch(/"atlas\/assets\/maps\/vale-base\.png" is only under vale\/_atlas\//);
-    expect(reasons).toMatch(/"atlas\/assets\/audio\/gulls\.ogg" is only under/);
+    expect(reasons).toMatch(/"images\/vale-base\.png" is only under vale\/_atlas\//);
+    expect(reasons).toMatch(/"audio\/gulls\.ogg" is only under/);
   });
 
   it("refuses an image whose v2 copy differs from public/'s", () => {
     const d = v2Project((c) =>
-      fs.appendFileSync(path.join(c, "vale/_atlas/atlas/assets/maps/vale-base.png"), "x"),
+      fs.appendFileSync(path.join(c, "vale/_atlas/images/vale-base.png"), "x"),
     );
     const reasons = refusal(() =>
       planMigrateDown({ ...opts(d), publicDir: path.join(FIXTURE, "public") }),
@@ -672,6 +677,30 @@ describe("--check: the migration changes nothing a player sees", () => {
     expect(r.roundTrip).toEqual(declared);
   }, 180_000);
 
+  it("old links to the site show the same map, note and spot after the switch", async () => {
+    const d = tmp();
+    fs.copyFileSync(path.join(FIXTURE, "atlas.config.json"), path.join(d, "atlas.config.json"));
+    writeMigration(up(FIXTURE), path.join(d, "content"), path.join(FIXTURE, "content"));
+    const v1 = (await buildAtlas(FIXTURE, { player: true, strict: true })).project;
+    const v2 = (await buildAtlas(d, { player: true, strict: true, campaign: "main" })).project;
+    const ids = new Set(v2.maps.map((m) => m.id));
+    const at = { currentMapId: null, defaultMapId: v1.maps[0].id, hasDesktopAside: true };
+    const ocean = { height: v2.ocean!.height, isMap: (id: string) => ids.has(id) };
+    const camera = { center: { x: 120, y: 340 }, zoom: 1 };
+    const none = { center: null, zoom: null };
+    expect(v1.placements.length).toBeGreaterThan(3);
+    for (const link of [
+      ...v1.maps.map((m) => ({ mapId: m.id, entityId: null, ...camera })),
+      ...v1.placements.map((p) => ({ mapId: p.mapId, entityId: p.entityId, ...camera })),
+      ...v1.placements.map((p) => ({ mapId: p.mapId, entityId: p.entityId, ...none })),
+      ...v1.placements.map((p) => ({ mapId: null, entityId: p.entityId, ...none })),
+    ]) {
+      expect(resolveDeepLink(link, v2, { ...at, ocean }), JSON.stringify(link)).toEqual(
+        resolveDeepLink(link, v1, at),
+      );
+    }
+  }, 180_000);
+
   it("fails when the migrated copy shows players a dm region", async () => {
     const r = await checkMigration({
       root: FIXTURE,
@@ -698,20 +727,184 @@ describe("--check: the migration changes nothing a player sees", () => {
     expect(r.ok).toBe(true);
   }, 180_000);
 
-  it("a temp copy of today's content/: no difference", async () => {
-    const d = tmp();
-    const config = readConfig(path.join(ROOT, "atlas.config.json"));
-    fs.cpSync(path.join(ROOT, config.contentRoot), path.join(d, "content"), { recursive: true });
-    fs.cpSync(path.join(ROOT, "public/atlas/assets"), path.join(d, "public/atlas/assets"), {
-      recursive: true,
-    });
+  // Only while the live content is still v1; gone at retire (R-67).
+  it.skipIf(liveContentIsV2(ROOT))(
+    "a temp copy of today's content/: no difference",
+    async () => {
+      const d = tmp();
+      const config = readConfig(path.join(ROOT, "atlas.config.json"));
+      fs.cpSync(path.join(ROOT, config.contentRoot), path.join(d, "content"), { recursive: true });
+      fs.cpSync(path.join(ROOT, "public/atlas/assets"), path.join(d, "public/atlas/assets"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(d, "atlas.config.json"),
+        JSON.stringify({ ...config, contentRoot: "content" }),
+      );
+      const r = await checkMigration({ root: d, configPath: "atlas.config.json", roundTrip: true });
+      expect(r).toMatchObject({ ok: true, failures: [], player: [], dmMissing: [], roundTrip: [] });
+    },
+    180_000,
+  );
+});
+
+/** A picture of one colour, with a comment-like EXIF block unless `plain`. */
+async function picture(file: string, color: string, plain = false): Promise<void> {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const img = sharp({ create: { width: 6, height: 4, channels: 3, background: color } });
+  const format = path.extname(file).slice(1) as "png" | "webp" | "jpeg";
+  const out = plain ? img : img.withExif({ IFD0: { ImageDescription: "taken at home" } });
+  fs.writeFileSync(file, await out.toFormat(format).toBuffer());
+}
+
+describe("pictures, credits and character secrets", () => {
+  const assets = (d: string) => path.join(d, "public/atlas/assets");
+  const note = (d: string, rel: string, front: string, body: string) =>
     fs.writeFileSync(
-      path.join(d, "atlas.config.json"),
-      JSON.stringify({ ...config, contentRoot: "content" }),
+      path.join(d, "content", rel),
+      `---\ntitle: ${path.basename(rel, ".md")}\natlas:\n${front}---\n\n${body}\n`,
     );
+
+  /** The fixture with pictures on player and DM notes, credits, and a character's secret. */
+  async function storyProject(edit?: (d: string) => void): Promise<string> {
+    const d = copyProject(FIXTURE);
+    await picture(path.join(assets(d), "images/pier.webp"), "teal");
+    await picture(path.join(assets(d), "portraits/keeper.png"), "olive");
+    await picture(path.join(assets(d), "images/lair.webp"), "maroon");
+    await picture(path.join(assets(d), "images/nobody.webp"), "gray");
+    note(
+      d,
+      "vale/places/pier.md",
+      '  visibility: player\n  images: ["atlas/assets/portraits/keeper.png"]\n',
+      "![[pier.webp|The pier]]\n\n%%dm\n![[lair.webp]]\n%%",
+    );
+    note(
+      d,
+      "vale/people/ferry.md",
+      '  visibility: player\n  secrets:\n    - id: tide\n      for: wren\n      reveal: "the tide is late"\n',
+      "{{secret:tide}}",
+    );
+    fs.mkdirSync(path.join(d, "content/vale/_dm"), { recursive: true });
+    fs.writeFileSync(path.join(d, "content/vale/_dm/character-keys.yaml"), "wren: seven gulls\n");
+    fs.appendFileSync(
+      path.join(d, "content/vale/_atlas/world.yaml"),
+      [
+        "assetCredits:",
+        "  atlas/assets/images/pier.webp: { credit: A Painter, enabled: true }",
+        "  atlas/assets/maps/vale-base.png: { credit: A Mapmaker, enabled: true }",
+        "  atlas/assets/images/lair.webp: { credit: Hidden Hand, enabled: true }",
+        "",
+      ].join("\n"),
+    );
+    edit?.(d);
+    return d;
+  }
+
+  it("copies every note's pictures without their metadata, and re-keys the credits", async () => {
+    const d = await storyProject();
+    const plan = up(d);
+    for (const rel of ["images/pier.webp", "images/portraits/keeper.png", "images/lair.webp"]) {
+      const bytes = plan.files.get(`vale/_atlas/${rel}`);
+      expect(bytes, rel).toBeDefined();
+      expect((await sharp(bytes).metadata()).exif, rel).toBeUndefined();
+    }
+    const [before, after] = await Promise.all(
+      [
+        path.join(assets(d), "portraits/keeper.png"),
+        plan.files.get("vale/_atlas/images/portraits/keeper.png")!,
+      ].map((x) => sharp(x).raw().toBuffer()),
+    );
+    expect(after).toEqual(before);
+    expect(yamlOf(plan, "vale/_atlas/world.yaml").assetCredits).toEqual({
+      "images/pier.webp": { credit: "A Painter", enabled: true },
+      "images/vale-base.png": { credit: "A Mapmaker", enabled: true },
+      "images/lair.webp": { credit: "Hidden Hand", enabled: true },
+    });
+    expect(plan.files.has("vale/_dm/character-keys.yaml")).toBe(true);
+    const w = plan.warnings.join("\n");
+    expect(w).toMatch(/not copied: .*atlas\/assets\/images\/nobody\.webp/);
+    expect(w).not.toMatch(/not carried over/);
+  });
+
+  it("players see the same pictures, credits and secrets, both ways", async () => {
+    const d = await storyProject();
     const r = await checkMigration({ root: d, configPath: "atlas.config.json", roundTrip: true });
-    expect(r).toMatchObject({ ok: true, failures: [], player: [], dmMissing: [], roundTrip: [] });
+    const declared = ["atlas.json buildReport.warnings: length 1 -> 0"];
+    expect(r).toMatchObject({ failures: [], player: declared, dmMissing: [], roundTrip: declared });
   }, 180_000);
+
+  it("refuses a missing picture on a note players get, and only warns on a DM note", async () => {
+    const d = await storyProject((d) => {
+      fs.rmSync(path.join(assets(d), "images/pier.webp"));
+      note(d, "vale/people/shade.md", "  visibility: dm\n", "![[shade.webp]]");
+    });
+    expect(refusal(() => up(d))).toEqual([
+      expect.stringMatching(/pier\.md: "atlas\/assets\/images\/pier\.webp" is not in public/),
+    ]);
+    await picture(path.join(assets(d), "images/pier.webp"), "teal");
+    expect(up(d).warnings.join("\n")).toMatch(/shade\.md: .*shade\.webp" is not in public/);
+  });
+
+  it("refuses a missing map image or sound, tiles, and a picture written as Markdown", async () => {
+    const d = await storyProject((d) => {
+      fs.rmSync(path.join(assets(d), "maps/vale-base.png"));
+      fs.rmSync(path.join(assets(d), "audio/gulls.ogg"));
+      replaceIn(
+        path.join(d, "content/vale/_atlas/world.yaml"),
+        "src: atlas/assets/maps/depths-base.png",
+        "src: atlas/assets/maps/depths-base.png\n        tileSrc: atlas/tiles/{z}/{x}/{y}.png",
+      );
+      note(d, "vale/lore/md.md", "  visibility: rumor\n", "![x](/atlas/assets/images/pier.webp)");
+    });
+    const r = refusal(() => up(d)).join("\n");
+    expect(r).toMatch(/map "vale": .*vale-base\.png" is not in public/);
+    expect(r).toMatch(/map "vale": .*gulls\.ogg" is not in public/);
+    expect(r).toMatch(/map "depths" layer "base" has tiles/);
+    expect(r).toMatch(/md\.md: picture .* written as Markdown/);
+  });
+
+  it("refuses two different files that would get one name, and allows two equal ones", async () => {
+    const d = await storyProject((d) =>
+      note(d, "vale/lore/base.md", "  visibility: dm\n", "![[vale-base.png]]"),
+    );
+    const twin = path.join(assets(d), "images/vale-base.png");
+    await picture(twin, "red");
+    expect(refusal(() => up(d))).toEqual([
+      expect.stringMatching(
+        /"atlas\/assets\/images\/vale-base\.png" and "atlas\/assets\/maps\/vale-base\.png" would both be/,
+      ),
+    ]);
+    fs.copyFileSync(path.join(assets(d), "maps/vale-base.png"), twin);
+    expect(up(d).files.has("vale/_atlas/images/vale-base.png")).toBe(true);
+  });
+
+  it("refuses a picture that relies on its EXIF rotation, rather than turning it", async () => {
+    const d = await storyProject();
+    fs.writeFileSync(
+      path.join(assets(d), "images/pier.webp"),
+      await sharp({ create: { width: 6, height: 4, channels: 3, background: "teal" } })
+        .withMetadata({ orientation: 6 })
+        .webp()
+        .toBuffer(),
+    );
+    expect(refusal(() => up(d)).join("\n")).toMatch(/pier\.webp": its EXIF orientation \(6\)/);
+  });
+
+  it("down: refuses a picture written the v2 way, which v1 can't find", async () => {
+    const d = await storyProject();
+    const v2 = tmp();
+    fs.copyFileSync(path.join(d, "atlas.config.json"), path.join(v2, "atlas.config.json"));
+    writeMigration(up(d), path.join(v2, "content"), path.join(d, "content"));
+    replaceIn(
+      path.join(v2, "content/vale/places/pier.md"),
+      "atlas/assets/portraits/keeper.png",
+      "images/portraits/keeper.png",
+    );
+    const down = () => planMigrateDown({ ...opts(v2), publicDir: path.join(d, "public") });
+    expect(refusal(down)).toEqual([
+      expect.stringMatching(/pier\.md: picture "images\/portraits\/keeper\.png" is not written/),
+    ]);
+  });
 });
 
 describe("the CLI", () => {

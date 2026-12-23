@@ -17,18 +17,18 @@
  *   (symlinks followed) must both sit inside the store's real dir, the target
  *   must be a regular file, and only known store file types are served.
  *
- * The config is `atlas.next.config.json` (the v2 test world): build the stores
- * with `npm run atlas:publish:next` first.
+ * The config is the new editor's (`editorConfigFile`): `atlas.next.config.json`
+ * (the v2 test world) until the live content is v2. Build the stores with
+ * `npm run atlas:publish:next` (`atlas:publish` for the live content) first.
  */
 import type { Plugin } from "vite";
 import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { DEV_CANVAS_PATHS } from "./atlas/devRoutes";
+import { editorConfigFile } from "./atlas/liveContent";
 import { LEGACY_OUTPUT, campaignArtifacts } from "./atlas/scanRegistry";
 import { rejectNonLoopback } from "./vite-plugin-atlas-save";
-
-export const CAMPAIGN_STORE_CONFIG = "atlas.next.config.json";
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".json": "application/json; charset=utf-8",
@@ -45,7 +45,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 export type StoreList = ReadonlyMap<string, string>;
 
 /** The v2 campaigns' stores, from the config's loaded model. Throws when it can't be loaded. */
-export function loadCampaignStores(root: string, configFile = CAMPAIGN_STORE_CONFIG): StoreList {
+export function loadCampaignStores(root: string, configFile = editorConfigFile(root)): StoreList {
   const configPath = path.resolve(root, configFile);
   const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")) as { contentRoot?: unknown };
   if (typeof cfg.contentRoot !== "string" || cfg.contentRoot.trim() === "") {
