@@ -1,0 +1,35 @@
+/* The new editor's canvas handles. Editor-only: imported by EditorPage. */
+.editor-handle {
+  border: 2px solid hsl(var(--primary));
+  background: hsl(var(--background));
+  border-radius: 2px;
+}
+.editor-handle--corner {
+  cursor: nwse-resize;
+}
+.editor-handle--turn {
+  border-radius: 50%;
+  cursor: grab;
+}
+.editor-handle--point {
+  border-radius: 50%;
+  cursor: move;
+}
+.editor-handle--target {
+  border-radius: 50%;
+  background: hsl(var(--primary));
+}
+.leaflet-interactive.editor-align-body {
+  cursor: move;
+}
+.editor-crosshair.leaflet-container,
+.editor-crosshair .leaflet-interactive {
+  cursor: crosshair;
+}
+.leaflet-marker-icon.editor-pin-picked {
+  background-color: hsl(var(--primary) / 0.35);
+}
+.leaflet-marker-icon.editor-pin-hidden {
+  outline: 2px dashed hsl(var(--foreground) / 0.6);
+  outline-offset: -8px;
+}

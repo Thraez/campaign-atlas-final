@@ -82,11 +82,12 @@ campaign. Done (R-30..R-36; R-37..R-40 as P-02, P-03, P-01, P-04). Safe stop. Th
 | after | [R-51 Import reload toast (done)](issues/R-51-import-reload-toast.md) | XS | - | - |
 
 Phase 3 is done. R-41..R-44, R-48, R-49 and R-51 are done (#168, #171, #169, #176, #177, #178, #179).
-R-46, R-47, R-50 and R-52 were built locally and are not on main yet; the R-45 ticket (a decision for
-Isak) is on the R-46 branch (`docs/TODO.md`, section 1).
+R-46, R-47, R-50 and R-52 were remade on 2026-12-23 with
+[R-53 The gate runs on Windows](issues/R-53-gate-on-windows.md).
 
 Provisional calls (rotation pivot, zoom-out minimum, handoff rule, local serving, `c=`) are in
-`State.md`. Phase 4 needs ADR-0005 and ADR-0006, which Isak accepts first.
+`State.md`. Phase 4's are in R-60; ADR-0005 and ADR-0006 were
+accepted 2026-12-23.
 
-Phase 3 is built; phase 4's tickets wait for ADR-0005 and ADR-0006. Phase H
+Phase 3 is built. Phase 4 is built in [R-60 The new editor's core](issues/R-60-editor-core.md). Phase H
 (H-01..H-04) starts after R-19 at the earliest and before the first real Sync (`tidemarrow/01`).

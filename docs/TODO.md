@@ -15,8 +15,8 @@ lossless WebP (#166), pins on the v2 standard (#172), safety tickets R-41..R-43 
 close clears `entity=` (#177), R-49 Sync follow-ups (#178), R-51 import reload toast (#179). Still
 open:
 
-- Phase 4, the editor core (ADR-0005 and ADR-0006 accepted 2026-12-23): tickets R-60 on, in
-  `docs/tracker/rebuild-2026-11/`.
+- Phase 4, the editor core: built in R-60 (`/atlas/edit-next`); its provisional calls wait for
+  Isak's look. Next: phase 5, then phase 6's editor jobs.
 - R-46, R-47, R-50 and R-52 were remade on 2026-12-23 (branch `fix-r46-r52-remade`); the checkout
   that held the first versions is gone. The old R-45 ticket went with it: `sessionHasWork` counts a
   world-settings override for any world id. It stays as it is, since the old editor retires.

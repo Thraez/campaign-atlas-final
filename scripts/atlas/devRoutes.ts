@@ -26,6 +26,18 @@ export const DEV_API_PATHS = {
   publishCheck: "/__atlas/publish-check",
 } as const;
 
+/** The new editor's routes (ADR-0005), one module each in `editor-routes/`. */
+export const DEV_EDITOR_V2_PATHS = {
+  source: "/__atlas/v2/source",
+  notes: "/__atlas/v2/notes",
+  /** GET one map image, POST a new one. */
+  image: "/__atlas/v2/image",
+  imageTrash: "/__atlas/v2/image-trash",
+  write: "/__atlas/v2/write",
+  /** The page (client route, `__INCLUDE_EDITOR__` only). */
+  page: "/atlas/edit-next",
+} as const;
+
 /**
  * The shared canvas's dev harness (R-31): the page and the read-only server of
  * the v2 campaign stores it loads. Served by

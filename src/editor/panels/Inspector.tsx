@@ -1,0 +1,298 @@
+/** The inspector (ADR-0006, E9): what is picked, or the map on screen. */
+import { Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { EntityVisibility } from "@/atlas/content/schema";
+import type { MapState, MapV2 } from "@/atlas/content/schemaV2";
+import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import type { EditorNote } from "../api";
+import { routePoints, type Selection } from "../canvas/MapItems";
+import * as cmd from "../model/commands";
+import { hasScale, UNITS } from "../model/scale";
+import type { Verdicts } from "../model/verdicts";
+import { RouteLength } from "./DrawRoutePanel";
+import { Group, Hint, NumberField, Panel, SelectField, TextField } from "./fields";
+import { RouteFields } from "./RouteFields";
+import { WhoSees } from "./WhoSees";
+
+export interface InspectorActions {
+  run: (label: string, c: cmd.Command) => boolean;
+  open: (mapId: string | null) => void;
+  align: (mapId: string) => void;
+  select: (s: Selection | null) => void;
+  /** Delete what is picked, asking first where it takes other things with it. */
+  remove: (s: Selection) => void;
+}
+
+interface Props {
+  set: SourceSet;
+  notes: ReadonlyMap<string, EditorNote>;
+  verdictsFor: (campaign: string) => Verdicts;
+  actions: InspectorActions;
+}
+
+export function Inspector({ selection, ...p }: Props & { selection: Selection | null }) {
+  const found = selection && cmd.findMap(p.set, selection.mapId);
+  if (!selection || !found) return <OceanInspector {...p} />;
+  if (selection.kind === "pin" && found.map.pins?.[selection.index]) {
+    return <PinInspector {...p} map={found.map} index={selection.index} />;
+  }
+  if (selection.kind === "route" && found.map.routes?.some((r) => r.id === selection.routeId)) {
+    return <RouteInspector {...p} map={found.map} routeId={selection.routeId} />;
+  }
+  return <MapInspector {...p} map={found.map} world={found.world} />;
+}
+
+function MapList({ maps, actions }: { maps: MapV2[]; actions: InspectorActions }) {
+  return (
+    <ul className="space-y-1">
+      {maps.map((m) => (
+        <li key={m.id} className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-w-0 flex-1 justify-start px-2"
+            onClick={() => actions.open(m.id)}
+          >
+            <span className="truncate">{m.name}</span>
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => actions.align(m.id)}>
+            Move
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function OceanInspector({ set, actions }: Props) {
+  const top = set.atlas.onOcean.flatMap((p) => cmd.findMap(set, p.map)?.map ?? []);
+  return (
+    <Panel title="The ocean">
+      <Hint>Every world lies here. Click a map, or zoom in on it, to go there.</Hint>
+      <Group title="Maps on the ocean">
+        {top.length > 0 ? (
+          <MapList maps={top} actions={actions} />
+        ) : (
+          <Hint>None yet. Use Add map to put the first one here.</Hint>
+        )}
+      </Group>
+    </Panel>
+  );
+}
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="outline" size="sm" className="w-full" onClick={onClick}>
+      <Trash2 /> {label}
+    </Button>
+  );
+}
+
+function MapInspector({
+  set,
+  verdictsFor,
+  actions,
+  map,
+  world,
+}: Props & { map: MapV2; world: string }) {
+  const { run } = actions;
+  const inside = cmd.subtree(set, map.id);
+  const update = (label: string, patch: cmd.MapPatch) => run(label, cmd.updateMap(map.id, patch));
+  const children = cmd.allMaps(set).flatMap(({ map: m }) => (m.parent === map.id ? [m] : []));
+  const across = hasScale(map.scale) ? map.scale.unitsPerPixel * map.width : undefined;
+  const units = [...new Set<string>([...UNITS, map.scale.unitLabel])].filter((u) => u !== "px");
+  const at = { kind: "map", mapId: map.id } as const;
+  return (
+    <Panel title={map.name}>
+      <TextField
+        label="Name"
+        value={map.name}
+        onCommit={(name) => update("Rename map", { name: name.trim() })}
+      />
+      <SelectField
+        label="Where it sits"
+        value={map.parent ?? ""}
+        onChange={(v) => {
+          const done = v
+            ? run(`Move ${map.name}`, cmd.nestMap(map.id, v))
+            : run(`Move ${map.name}`, cmd.moveToOcean(map.id));
+          if (done) actions.align(map.id);
+        }}
+        options={[
+          { value: "", label: "On the ocean" },
+          ...(set.worlds.get(world)?.maps ?? [])
+            .filter((m) => !inside.has(m.id))
+            .map((m) => ({ value: m.id, label: `Inside ${m.name}` })),
+        ]}
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        className="w-full"
+        onClick={() => actions.align(map.id)}
+      >
+        Move, resize or turn it
+      </Button>
+      <WhoSees
+        set={set}
+        visibility={map.visibility}
+        mapId={map.id}
+        whyHidden={(c) => verdictsFor(c).map(map.id)}
+        onVisibility={(c, v: EntityVisibility) =>
+          run("Change who sees the map", cmd.setVisibility(at, c, v))
+        }
+        onMapState={(c, s: MapState) =>
+          run("Change whether it is found", cmd.setMapState(c, map.id, s))
+        }
+      />
+      <Group title="Scale">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            label="Width of the map"
+            value={across}
+            placeholder="Not set"
+            onCommit={(w) =>
+              w !== undefined &&
+              update("Set scale", {
+                scale: {
+                  unitsPerPixel: w / map.width,
+                  unitLabel: hasScale(map.scale) ? map.scale.unitLabel : "mi",
+                },
+              })
+            }
+          />
+          <SelectField
+            label="Unit"
+            value={hasScale(map.scale) ? map.scale.unitLabel : "mi"}
+            options={units.map((u) => ({ value: u, label: u }))}
+            onChange={(unitLabel) =>
+              // Without a width yet there is nothing to change the unit of.
+              across !== undefined && update("Set unit", { scale: { ...map.scale, unitLabel } })
+            }
+          />
+        </div>
+      </Group>
+      <Group title="Zoom range">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            label="Furthest out"
+            value={map.zoom.min}
+            onCommit={(min) =>
+              min !== undefined && update("Set zoom", { zoom: { ...map.zoom, min } })
+            }
+          />
+          <NumberField
+            label="Closest in"
+            value={map.zoom.max}
+            onCommit={(max) =>
+              max !== undefined && update("Set zoom", { zoom: { ...map.zoom, max } })
+            }
+          />
+        </div>
+      </Group>
+      {children.length > 0 && (
+        <Group title="Maps inside it">
+          <MapList maps={children} actions={actions} />
+        </Group>
+      )}
+      <Group title="On this map">
+        <Hint>
+          {[
+            [map.pins?.length ?? 0, "pin", "pins"],
+            [map.routes?.length ?? 0, "route", "routes"],
+            [map.regions?.length ?? 0, "area", "areas"],
+            [map.sound?.length ?? 0, "sound area", "sound areas"],
+          ]
+            .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
+            .join(", ")}
+          . The image is {map.width} by {map.height} pixels.
+        </Hint>
+      </Group>
+      <RemoveButton label="Delete map" onClick={() => actions.remove(at)} />
+    </Panel>
+  );
+}
+
+function PinInspector({
+  set,
+  notes,
+  verdictsFor,
+  actions,
+  map,
+  index,
+}: Props & { map: MapV2; index: number }) {
+  const pin = map.pins![index];
+  const note = notes.get(pin.note);
+  const at = { kind: "pin", mapId: map.id, index } as const;
+  return (
+    <Panel title={note?.title ?? pin.note} onClose={() => actions.select(null)}>
+      <Hint>
+        {note
+          ? `A pin for the ${note.type} note "${note.title}" on ${map.name}. Drag it to move it.`
+          : `The note "${pin.note}" doesn't exist, so players never see this pin.`}
+      </Hint>
+      <TextField
+        key={`${map.id}-${index}`}
+        label="Name on the map"
+        value={pin.label ?? ""}
+        placeholder={note?.title ?? pin.note}
+        onCommit={(v) => actions.run("Name pin", cmd.setPinLabel(map.id, index, v))}
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <NumberField
+          label="From the left"
+          value={pin.x}
+          onCommit={(x) =>
+            x !== undefined && actions.run("Move pin", cmd.movePin(map.id, index, [x, pin.y]))
+          }
+        />
+        <NumberField
+          label="From the top"
+          value={pin.y}
+          onCommit={(y) =>
+            y !== undefined && actions.run("Move pin", cmd.movePin(map.id, index, [pin.x, y]))
+          }
+        />
+      </div>
+      <WhoSees
+        set={set}
+        visibility={pin.visibility}
+        whyHidden={(c) => verdictsFor(c).pin(map.id, index)}
+        onVisibility={(c, v) => actions.run("Change who sees the pin", cmd.setVisibility(at, c, v))}
+      />
+      <RemoveButton label="Delete pin" onClick={() => actions.remove(at)} />
+    </Panel>
+  );
+}
+
+function RouteInspector({
+  set,
+  verdictsFor,
+  actions,
+  map,
+  routeId,
+}: Props & { map: MapV2; routeId: string }) {
+  const route = map.routes!.find((r) => r.id === routeId)!;
+  const at = { kind: "route", mapId: map.id, routeId } as const;
+  return (
+    <Panel title={route.name} onClose={() => actions.select(null)}>
+      <RouteLength points={routePoints(map, route)} scale={map.scale} speed={route.speed} />
+      <RouteFields
+        key={routeId}
+        fields={route}
+        unit={map.scale.unitLabel}
+        onChange={(patch) => actions.run("Change route", cmd.updateRoute(map.id, routeId, patch))}
+      />
+      <Hint>Drag a point on the map to move it.</Hint>
+      <WhoSees
+        set={set}
+        visibility={route.visibility}
+        whyHidden={(c) => verdictsFor(c).route(map.id, routeId)}
+        onVisibility={(c, v) =>
+          actions.run("Change who sees the route", cmd.setVisibility(at, c, v))
+        }
+      />
+      <RemoveButton label="Delete route" onClick={() => actions.remove(at)} />
+    </Panel>
+  );
+}

@@ -60,6 +60,10 @@ export default defineConfig(({ mode }) => {
       // endpoints loopback-only while players get the player build.
       host: "127.0.0.1",
       port: 8080,
+      // Build output. On Windows a watched folder can't be renamed, so watching it
+      // makes a v2 publish fail while the editor is open; a new site page in
+      // dist-campaigns would reload the editor and drop its undo steps.
+      watch: { ignored: ["**/.atlas-campaigns/**", "**/dist-campaigns/**"] },
       hmr: {
         overlay: false,
       },

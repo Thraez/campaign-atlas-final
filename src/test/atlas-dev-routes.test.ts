@@ -8,7 +8,8 @@ import {
   refusalPolicy,
   type DevRoute,
 } from "../../scripts/vite-plugin-atlas-save";
-import { DEV_API_PATHS, DEV_API_PREFIX } from "../../scripts/atlas/devRoutes";
+import { DEV_API_PATHS, DEV_API_PREFIX, DEV_EDITOR_V2_PATHS } from "../../scripts/atlas/devRoutes";
+import { EDITOR_V2_ROUTES } from "../../scripts/atlas/editor-routes";
 import { EDITOR_CODE_FINGERPRINTS } from "../../scripts/check-no-secrets";
 import {
   isBuildInFlight,
@@ -72,7 +73,7 @@ function refusedRequests(route: DevRoute) {
 }
 
 describe("dev route table: every route refuses a non-loopback request", () => {
-  for (const route of DEV_ROUTES) {
+  for (const route of [...DEV_ROUTES, ...EDITOR_V2_ROUTES]) {
     for (const c of refusedRequests(route)) {
       it(`${route.method} ${route.path}: ${c.label}`, async () => {
         const handle = vi.fn(route.handle);
@@ -258,5 +259,18 @@ describe("dev route table: body cap, parsing and the build lock", () => {
     const port = await listen(DEV_ROUTES);
     const r = await request(port, "GET", DEV_API_PATHS.save);
     expect(r).toEqual({ status: 404, body: "next" });
+  });
+});
+
+describe("the new editor's routes", () => {
+  it("are all covered by the published-code scan", () => {
+    for (const p of Object.values(DEV_EDITOR_V2_PATHS)) {
+      expect(EDITOR_CODE_FINGERPRINTS).toContain(p);
+    }
+  });
+
+  it("clash with no other route", () => {
+    const keys = [...DEV_ROUTES, ...EDITOR_V2_ROUTES].map((r) => `${r.method} ${r.path}`);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });

@@ -1,0 +1,43 @@
+/** The labelled task bar (ADR-0006, E0). Only tasks that work are on it. */
+import { ImagePlus, ListTree, MapPin, Route } from "lucide-react";
+
+export type Task = "addMap" | "placePin" | "drawRoute" | "tree";
+
+const TASKS = [
+  { id: "addMap", label: "Add map", icon: ImagePlus },
+  { id: "placePin", label: "Place pin", icon: MapPin },
+  { id: "drawRoute", label: "Draw route", icon: Route },
+  { id: "tree", label: "Map tree", icon: ListTree },
+] as const;
+
+export function TaskBar({
+  active,
+  onOcean,
+  onPick,
+}: {
+  active: Task | null;
+  onOcean: boolean;
+  onPick: (t: Task) => void;
+}) {
+  return (
+    <nav aria-label="Tasks" className="flex w-24 shrink-0 flex-col gap-1 border-r bg-card p-2">
+      {TASKS.map(({ id, label, icon: Icon }) => {
+        const off = id === "drawRoute" && onOcean;
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={active === id}
+            disabled={off}
+            title={off ? "Open a map first" : undefined}
+            onClick={() => onPick(id)}
+            className={`flex flex-col items-center gap-1 rounded-md px-1 py-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 ${active === id ? "bg-primary text-primary-foreground" : "hover:bg-secondary"}`}
+          >
+            <Icon className="h-5 w-5" aria-hidden />
+            {label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

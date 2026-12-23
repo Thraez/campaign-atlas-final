@@ -1,0 +1,175 @@
+/** Form pieces the editor's panels share. */
+import { useId, useState, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export function Panel({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="flex h-full flex-col">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b px-4">
+        <h2 className="truncate font-display text-base">{title}</h2>
+        {onClose && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X />
+          </Button>
+        )}
+      </header>
+      <div className="flex-1 space-y-5 overflow-y-auto p-4 text-sm">{children}</div>
+    </section>
+  );
+}
+
+export function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+export function Hint({ children }: { children: ReactNode }) {
+  return <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>;
+}
+
+export function Problem({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="rounded border border-destructive/60 bg-destructive/15 p-2 text-xs">
+      {children}
+    </p>
+  );
+}
+
+/** A labelled control; `children` gets the id its label points at. */
+export function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-xs text-muted-foreground">
+        {label}
+      </label>
+      {children(id)}
+    </div>
+  );
+}
+
+const INPUT = "h-9";
+const SELECT_LOOK =
+  "h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+/** A select as wide as its place; `selectOf` gives one a width of its own. */
+export const SELECT = `${SELECT_LOOK} w-full`;
+export const selectOf = (width: string) => `${SELECT_LOOK} ${width} shrink-0`;
+
+/** A text field that reports once, on Enter or when it is left. Esc puts the old value back. */
+export function TextField({
+  label,
+  value,
+  placeholder,
+  onCommit,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  /** False: refused, so the old value comes back. */
+  onCommit: (v: string) => boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== value) onCommit(draft);
+    setDraft(null);
+  };
+  return (
+    <Field label={label}>
+      {(id) => (
+        <Input
+          id={id}
+          className={INPUT}
+          value={draft ?? value}
+          placeholder={placeholder}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              setDraft(null);
+            }
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
+const shown = (n: number | undefined) =>
+  n === undefined ? "" : String(Math.round(n * 1000) / 1000);
+
+/** A number field, as `TextField`. Not a number: the old value comes back. Empty: undefined, if allowed. */
+export function NumberField({
+  label,
+  value,
+  placeholder,
+  optional = false,
+  onCommit,
+}: {
+  label: string;
+  value: number | undefined;
+  placeholder?: string;
+  optional?: boolean;
+  onCommit: (v: number | undefined) => boolean;
+}) {
+  return (
+    <TextField
+      label={label}
+      value={shown(value)}
+      placeholder={placeholder}
+      onCommit={(t) => {
+        const text = t.trim().replace(",", ".");
+        if (text === "") return optional ? onCommit(undefined) : false;
+        const n = Number(text);
+        return Number.isFinite(n) ? onCommit(n) : false;
+      }}
+    />
+  );
+}
+
+export function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Field label={label}>
+      {(id) => (
+        <select id={id} className={SELECT} value={value} onChange={(e) => onChange(e.target.value)}>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
