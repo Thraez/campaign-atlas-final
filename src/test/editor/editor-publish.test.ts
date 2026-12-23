@@ -1,0 +1,569 @@
+// @vitest-environment node
+/**
+ * E12 and the job routes on a copy of the test world in a repository of its
+ * own, with a bare remote on disk. The child processes are played by `fakeRun`;
+ * the preview's real build is in editor-preview.test.ts.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { createDevRouter } from "../../../scripts/vite-plugin-atlas-save";
+import {
+  __resetBuildLockForTests,
+  isBuildInFlight,
+  releaseBuildLock,
+  tryAcquireBuildLock,
+} from "../../../scripts/atlas/buildLock";
+import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
+import { forgetCheck, notChecked, runCheck } from "../../../scripts/atlas/editor-publish/check";
+import { runChild, Stopped, type RunChild } from "../../../scripts/atlas/editor-publish/child";
+import { lineOfPath, locate, readContent } from "../../../scripts/atlas/editor-publish/content";
+import { explainBuild, explainScan } from "../../../scripts/atlas/editor-publish/explain";
+import {
+  __resetJobsForTests,
+  startJob,
+  stopJob,
+  type JobControl,
+} from "../../../scripts/atlas/editor-publish/jobs";
+import { publishedStores } from "../../../scripts/atlas/editor-publish/published";
+import { commitAndPush, compareUrl } from "../../../scripts/atlas/editor-publish/push";
+import { publishWarnings } from "../../../scripts/atlas/editor-publish/warnings";
+import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
+import { stampPathFor } from "../../../scripts/atlas/scansStamp";
+import type { Job, JobKind } from "@/editor/publish/types";
+
+const REPO = process.cwd();
+const WORLD = "skerrow/_atlas/world.yaml";
+let root: string;
+let bare: string;
+
+const disk = (rel: string) => path.join(root, "content-next", rel);
+const edit = (rel: string, change: (t: string) => string) =>
+  fs.writeFileSync(disk(rel), change(fs.readFileSync(disk(rel), "utf8")));
+const put = (rel: string, text: string) => {
+  fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+  fs.writeFileSync(path.join(root, rel), text);
+};
+const git = (...args: string[]) =>
+  execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" }).trim();
+const onRemote = (...args: string[]) =>
+  execFileSync("git", ["-C", bare, ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "editor-publish-")));
+  bare = fs.mkdtempSync(path.join(os.tmpdir(), "editor-publish-bare-"));
+  fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
+  fs.copyFileSync(
+    path.join(REPO, "atlas.next.config.json"),
+    path.join(root, "atlas.next.config.json"),
+  );
+  put("package.json", "{}");
+  put("node_modules/vite/package.json", '{"name":"vite"}');
+  put(".gitignore", "node_modules\n.local-atlas\n.atlas-campaigns\ndist-campaigns\n");
+});
+afterEach(async () => {
+  await __resetJobsForTests();
+  __resetBuildLockForTests();
+  forgetCheck();
+  for (const d of [root, bare]) fs.rmSync(d, { recursive: true, force: true });
+});
+
+/** Make `root` a repository whose main is published. */
+function initRepo() {
+  execFileSync("git", ["init", "--quiet", "--bare", bare], { stdio: "pipe" });
+  git("init", "--quiet", "-b", "main");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "Test");
+  git("config", "core.autocrlf", "false");
+  git("add", ".");
+  git("commit", "--quiet", "-m", "start");
+  git("remote", "add", "origin", bare);
+  git("push", "--quiet", "origin", "main");
+}
+
+async function finish(kind: JobKind, work: (c: JobControl) => Promise<void>): Promise<Job> {
+  const job = startJob(kind, work);
+  while (job.state === "running") await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => setTimeout(r, 0));
+  return job;
+}
+
+const atlasOf = (name: string, extra: object = {}) =>
+  JSON.stringify({ campaign: { name }, maps: [], entities: [], placements: [], ...extra });
+
+/** Plays each child of the chain; `over` changes what one of them does. */
+function fakeRun(over: Partial<Record<"build" | "site" | "scans", RunChild>> = {}) {
+  const ran: string[] = [];
+  const run: RunChild = async (argv, o) => {
+    const line = argv.join(" ").replace(/\\/g, "/");
+    if (line.includes("build-atlas.ts")) {
+      ran.push("build");
+      const out = argv.includes("--out")
+        ? argv[argv.indexOf("--out") + 1]
+        : path.join(root, ".atlas-campaigns");
+      for (const id of ["main", "sandbox"]) {
+        const store = path.join(out, id, "atlas");
+        fs.mkdirSync(store, { recursive: true });
+        fs.writeFileSync(path.join(store, "atlas.json"), atlasOf(id));
+      }
+      return over.build?.(argv, o) ?? { code: 0, lines: [] };
+    }
+    if (line.includes("publish-orchestrator.ts")) {
+      ran.push("scans");
+      if (over.scans) return over.scans(argv, o);
+      o.onMessage!({ type: "dependency", path: "tsx's own" });
+      o.onMessage!({ type: "scans", total: 1 });
+      o.onMessage!({ type: "scan", report: { label: "x", scan: "x", code: 0, lines: [] } });
+      return { code: 0, lines: [] };
+    }
+    const at = argv.indexOf("--outDir");
+    const site = at < 0 ? "dist" : argv[at + 1];
+    ran.push(site);
+    put(`${site}/atlas/atlas.json`, "{}");
+    return over.site?.(argv, o) ?? { code: 0, lines: [] };
+  };
+  return { ran, run };
+}
+const check = (run: RunChild, published = async () => ({ ok: true as const, stores: null })) =>
+  finish("check", (c) => runCheck(c, root, { run, stage: () => {}, published }));
+
+describe("the publish check", () => {
+  it("runs the whole chain in order, stamps the sites and is green", async () => {
+    const { ran, run } = fakeRun();
+    const job = await check(run);
+    expect(job.findings).toEqual([]);
+    expect(job.state).toBe("done");
+    expect(ran).toEqual([
+      "build",
+      "dist",
+      "dist-campaigns/main",
+      "dist-campaigns/sandbox",
+      "scans",
+    ]);
+    expect(job.steps.map((s) => s.label)).toEqual([
+      "Read the atlas",
+      "Look up what is published now",
+      "Clear the last check",
+      "Build what the players get",
+      "Build the site that is online now",
+      "Build the site of Lantern Road",
+      "Build the site of Sandbox",
+      "Safety checks on every campaign",
+      "Mark the sites as checked",
+    ]);
+    expect(job.steps.every((s) => s.state === "done")).toBe(true);
+    expect(fs.existsSync(stampPathFor(path.join(root, "dist-campaigns", "main")))).toBe(true);
+    expect(job.check!.campaigns!.map((c) => [c.name, c.isNew])).toEqual([
+      ["Lantern Road", true],
+      ["Sandbox", true],
+    ]);
+  });
+
+  it("is green only for the content it checked", async () => {
+    const { run } = fakeRun();
+    const contentRoot = path.join(root, "content-next");
+    expect(notChecked(root, contentRoot)).toMatch(/Run the check first/);
+    await check(run);
+    expect(notChecked(root, contentRoot)).toBeNull();
+    put("dist-campaigns/main/late.txt", "x");
+    expect(notChecked(root, contentRoot)).toMatch(/Check again/);
+    fs.rmSync(path.join(root, "dist-campaigns/main/late.txt"));
+    edit(WORLD, (t) => t + "\n# later\n");
+    expect(notChecked(root, contentRoot)).toMatch(/changed after it was checked/);
+  });
+
+  it("stops at the first red step, names the place, and isn't green", async () => {
+    const { ran, run } = fakeRun({
+      build: async () => ({
+        code: 8,
+        lines: [
+          '  ! entity "saltmeadow": wikilink "The Ninth Lantern" resolves to dm entity "the-ninth-lantern" — spoiler leak, redacted from player output',
+          "campaign main: Strict player mode: 1 cross-reference leak(s): wikilinks. Failing build.",
+          "Nothing written.",
+        ],
+      }),
+    });
+    const job = await check(run);
+    expect(job.state).toBe("failed");
+    expect(ran).toEqual(["build"]);
+    expect(job.findings).toEqual([
+      expect.objectContaining({
+        message: "A note players read links to something hidden from them.",
+        campaign: "Lantern Road",
+        file: "content-next/quessaly/places/saltmeadow.md",
+        target: { kind: "note", note: "saltmeadow" },
+      }),
+    ]);
+    expect(job.steps.find((s) => s.state === "failed")!.label).toBe("Build what the players get");
+    expect(notChecked(root, path.join(root, "content-next"))).toMatch(/Run the check first/);
+  });
+
+  it("is red when the scans end early, and when one fails", async () => {
+    const early = await check(
+      fakeRun({
+        scans: async (_, o) => {
+          o.onMessage!({ type: "scans", total: 2 });
+          o.onMessage!({ type: "scan", report: { label: "x", scan: "x", code: 0, lines: [] } });
+          return { code: 0, lines: ["bye"] };
+        },
+      }).run,
+    );
+    expect(early.state).toBe("failed");
+    expect(early.findings[0].message).toMatch(/didn't finish/);
+    const one = await check(
+      fakeRun({
+        scans: async (_, o) => {
+          o.onMessage!({ type: "scans", total: 1 });
+          const report = {
+            label: "check-fog-safety x",
+            scan: "check-fog-safety",
+            campaign: "main",
+            code: 13,
+            lines: [
+              '  [13] map "oskmark" layer "base" src "a.png" is not a redacted (.fog.png) file',
+            ],
+          };
+          o.onMessage!({ type: "scan", report });
+          return { code: 1, lines: [] };
+        },
+      }).run,
+    );
+    expect(one.findings).toEqual([
+      expect.objectContaining({
+        campaign: "Lantern Road",
+        file: "content-next/quessaly/_atlas/world.yaml",
+        line: expect.any(Number),
+        target: { kind: "map", mapId: "oskmark" },
+      }),
+    ]);
+    expect(fs.existsSync(stampPathFor(path.join(root, "dist-campaigns", "main")))).toBe(false);
+  });
+
+  it("is red when the atlas changes while it runs", async () => {
+    const { run } = fakeRun({
+      site: async () => {
+        edit(WORLD, (t) => t + "\n# meanwhile\n");
+        return { code: 0, lines: [] };
+      },
+    });
+    const job = await check(run);
+    expect(job.findings[0].message).toMatch(/changed while it was checked/);
+  });
+
+  it("names the file and line of a file that doesn't read, before building", async () => {
+    edit(WORLD, (t) => t.replace("name: Hookhaven", "name: 12"));
+    const { ran, run } = fakeRun();
+    const job = await check(run);
+    expect(ran).toEqual([]);
+    const line = fs.readFileSync(disk(WORLD), "utf8").split("\n").indexOf("    name: 12") + 1;
+    expect(job.findings[0]).toMatchObject({ file: `content-next/${WORLD}`, line });
+  });
+
+  it("stopped, starts no further step", async () => {
+    const { ran, run } = fakeRun({
+      site: async (_, o) => {
+        void stopJob("check");
+        expect(o.signal.aborted).toBe(true);
+        throw new Stopped();
+      },
+    });
+    const job = await check(run);
+    expect(job.state).toBe("stopped");
+    expect(ran).toEqual(["build", "dist"]);
+    expect(isBuildInFlight()).toBe(false);
+  });
+
+  it("compares with what main on the remote holds", async () => {
+    initRepo();
+    const { ran, run } = fakeRun();
+    edit(WORLD, (t) => t.replace("Hookhaven", "Hookport"));
+    const content = readContent(root);
+    const signal = new AbortController().signal;
+    const dir = path.join(root, ".local-atlas", "p");
+    const first = await publishedStores(content, dir, signal, run);
+    expect(first).toEqual({ ok: true, stores: expect.any(String) });
+    // The published files, not the edited ones, and the DM's index untouched.
+    const stores = (first as { stores: string }).stores;
+    const held = fs.readFileSync(path.join(stores, "..", "content", WORLD), "utf8");
+    expect(held).toContain("Hookhaven");
+    expect(git("status", "--porcelain")).toBe(`M content-next/${WORLD}`);
+    await publishedStores(content, dir, signal, run);
+    expect(ran).toEqual(["build"]);
+  });
+});
+
+describe("warnings", () => {
+  it("names monuments without a picture, maps without a scale, dead links and notes no campaign gets", () => {
+    fs.writeFileSync(
+      disk("quessaly/places/plain-stone.md"),
+      "---\natlas:\n  id: plain-stone\n  type: monument\n  visibility: player\ntitle: Plain Stone\n---\nSee [[Nobody Wrote This]]. ![[a.png]]\n%% [[Nor This]] %%\n",
+    );
+    edit("quessaly/_atlas/world.yaml", (t) => t.replace(/unitLabel: \w+/, "unitLabel: px"));
+    const found = publishWarnings(readContent(root));
+    const said = found.map((f) => f.message);
+    expect(said).toContain("Plain Stone is a monument without a picture.");
+    expect(said).toContain(
+      'Plain Stone links to "Nobody Wrote This", but there is no such note. Players see plain text.',
+    );
+    expect(said.join()).not.toMatch(/Nor This|a\.png/);
+    expect(said.some((m) => m.endsWith("has no scale."))).toBe(true);
+    expect(found.find((f) => /no campaign gets it/.test(f.message))!.target).toEqual({
+      kind: "note",
+      note: "wexley-tarn",
+    });
+    expect(found.find((f) => /Nobody/.test(f.message))!.line).toBe(8);
+  });
+});
+
+describe("what a failure is about", () => {
+  it("finds the note players read that says a hidden name", () => {
+    edit(
+      "quessaly/places/oskmark.md",
+      (t) => t + "%%\nThe Ninth Lantern\n%%\nThe ninth lantern burns.\n",
+    );
+    const c = readContent(root);
+    const lines = fs.readFileSync(disk("quessaly/places/oskmark.md"), "utf8").split("\n");
+    const found = explainBuild(c, 12, [
+      'campaign main: Player build: campaign "main" would ship 1 name(s) or path(s) it hides. Failing build.',
+      '  atlas.json: title "The Ninth Lantern"',
+      "Nothing written.",
+    ]);
+    expect(found).toEqual([
+      {
+        message: "The name of something hidden would reach players.",
+        detail: 'atlas.json: title "The Ninth Lantern"',
+        campaign: "Lantern Road",
+        file: "content-next/quessaly/places/oskmark.md",
+        line: lines.indexOf("The ninth lantern burns.") + 1,
+        target: { kind: "note", note: "oskmark" },
+      },
+    ]);
+  });
+
+  it("points at a map, area or route by its line, and says nothing it doesn't know", () => {
+    const c = readContent(root);
+    const at = locate(c, 'region "gannet-rock" is wrong');
+    expect(at.target).toEqual({ kind: "region", mapId: "skerrow-isles", regionId: "gannet-rock" });
+    const text = fs.readFileSync(disk(WORLD), "utf8");
+    expect(text.split("\n")[at.line! - 1]).toContain("gannet-rock");
+    expect(locate(c, "something else entirely")).toEqual({});
+  });
+
+  it("uses the scan's plain words, and the missing-file words for a missing file", () => {
+    const c = readContent(root);
+    const report = { label: "l", scan: "check-no-secrets" as const, campaign: "main", code: 9 };
+    expect(explainScan(c, { ...report, lines: ["  EDITOR LEAK a.js  :: x"] })[0].message).toMatch(
+      /editor itself leaked/,
+    );
+    expect(explainScan(c, { ...report, code: 20, lines: [] })[0].message).toMatch(
+      /missing a file this safety check needs/,
+    );
+  });
+
+  it("reads the line of a path into a YAML file", () => {
+    const text = "maps:\n  - id: a\n    name: A\n  - id: b\n    pins:\n      - { note: x, x: 1 }\n";
+    expect(lineOfPath(text, "maps[1]")).toBe(4);
+    expect(lineOfPath(text, "maps[1].pins[0].x")).toBe(6);
+    expect(lineOfPath("a: [", "(file)", "unexpected end (2:1)")).toBe(2);
+  });
+});
+
+describe("commit and push", () => {
+  const push = (problem: () => string | null = () => null) =>
+    finish("push", (c) =>
+      commitAndPush(c, root, { now: new Date("2026-12-23T10:11:12Z"), problem }),
+    );
+  const BRANCH = "publish/2026-12-23-101112";
+
+  it("sends the content folder on a publish branch, and nothing else", async () => {
+    initRepo();
+    const main = onRemote("rev-parse", "main");
+    edit(WORLD, (t) => t.replace("Hookhaven", "Hookport"));
+    put("content-next/quessaly/new.md", "---\ntitle: New\n---\n");
+    put("src/half-done.ts", "// not for sending");
+    git("add", "src/half-done.ts");
+    const job = await push();
+    expect(job.findings).toEqual([]);
+    expect(job.push).toEqual({ branch: BRANCH, sent: true, compareUrl: null });
+    expect(onRemote("diff", "--name-only", "main", BRANCH).split("\n").sort()).toEqual([
+      "content-next/quessaly/new.md",
+      `content-next/${WORLD}`,
+    ]);
+    expect(onRemote("rev-parse", "main")).toBe(main);
+    expect(git("status", "--porcelain")).toBe("A  src/half-done.ts");
+
+    // More of the same goes on the same branch.
+    edit(WORLD, (t) => t + "# more\n");
+    expect((await push()).push!.branch).toBe(BRANCH);
+    expect(onRemote("rev-list", "--count", `main..${BRANCH}`)).toBe("2");
+  });
+
+  it("starts a new branch once the last one is on main", async () => {
+    initRepo();
+    git("switch", "--quiet", "-c", "publish/old");
+    edit(WORLD, (t) => t + "# more\n");
+    expect((await push()).push!.branch).toBe(BRANCH);
+  });
+
+  it("says so when there is nothing to send", async () => {
+    initRepo();
+    expect((await push()).push).toEqual({ branch: "", sent: false, compareUrl: null });
+    expect(git("branch", "--show-current")).toBe("main");
+  });
+
+  it("refuses without a green check, and does nothing", async () => {
+    initRepo();
+    edit(WORLD, (t) => t + "# more\n");
+    const job = await finish("push", (c) => commitAndPush(c, root));
+    expect(job.findings[0].message).toBe("Run the check first.");
+    expect(git("branch", "--show-current")).toBe("main");
+  });
+
+  it("refuses when the branch carries something that isn't content, even if taken back", async () => {
+    initRepo();
+    put("src/a.ts", "// code");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "code");
+    git("rm", "--quiet", "src/a.ts");
+    git("commit", "--quiet", "-m", "no code");
+    edit(WORLD, (t) => t + "# more\n");
+    const job = await push();
+    expect(job.findings[0]).toMatchObject({ detail: "src/a.ts" });
+    expect(onRemote("branch", "--list")).toBe("main");
+  });
+
+  it("runs the repo's hook, and sends nothing when it refuses", async () => {
+    initRepo();
+    fs.writeFileSync(path.join(root, ".git/hooks/pre-commit"), "#!/bin/sh\necho no >&2\nexit 1\n", {
+      mode: 0o755,
+    });
+    edit(WORLD, (t) => t + "# more\n");
+    const job = await push();
+    expect(job).toMatchObject({ state: "failed", findings: [{ detail: "no" }] });
+    expect(onRemote("branch", "--list")).toBe("main");
+  });
+
+  it("never forces: a branch that moved on the remote is left alone, and a retry can work", async () => {
+    initRepo();
+    edit(WORLD, (t) => t + "# more\n");
+    await push();
+    const other = onRemote("commit-tree", "-m", "other", "-p", "main", "main^{tree}");
+    onRemote("update-ref", `refs/heads/${BRANCH}`, other);
+    edit(WORLD, (t) => t + "# and more\n");
+    const job = await push();
+    expect(job.findings[0].message).toMatch(/has something this computer doesn't/);
+    expect(onRemote("rev-parse", BRANCH)).toBe(other);
+    onRemote("update-ref", "-d", `refs/heads/${BRANCH}`);
+    expect((await push()).push!.sent).toBe(true);
+  });
+
+  it("links to GitHub's compare page, without a sign-in from the remote's address", () => {
+    const want = "https://github.com/o/r.x/compare/main...publish/b?expand=1";
+    for (const remote of [
+      "https://github.com/o/r.x.git",
+      "https://user:token@github.com/o/r.x",
+      "git@github.com:o/r.x.git",
+      "ssh://git@github.com/o/r.x.git",
+    ]) {
+      expect(compareUrl(remote, "publish/b")).toBe(want);
+    }
+    expect(compareUrl("https://github.com.evil.example/o/r", "b")).toBeNull();
+    expect(compareUrl("/tmp/bare", "b")).toBeNull();
+  });
+});
+
+describe("the routes", () => {
+  let server: http.Server;
+  let origin: string;
+  beforeEach(async () => {
+    const router = createDevRouter(EDITOR_V2_ROUTES, root);
+    server = http.createServer((req, res) => router(req, res, () => res.end()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterEach(() => new Promise((r) => server.close(r)));
+  const post = async (p: string, body: unknown) => {
+    const r = await fetch(origin + p, {
+      method: "POST",
+      headers: { Origin: origin },
+      body: JSON.stringify(body),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+
+  it("refuse a campaign that isn't an id, and a job that isn't one", async () => {
+    for (const campaign of [undefined, "../x", "a/b", 7, "--out"]) {
+      expect((await post(P.preview, { campaign })).status).toBe(400);
+    }
+    expect((await post(P.jobStop, { kind: "all" })).status).toBe(400);
+    expect((await fetch(`${origin}${P.job}?kind=`)).status).toBe(400);
+    expect(await (await fetch(`${origin}${P.job}?kind=push`)).json()).toEqual({ job: null });
+  });
+
+  it("refuse content that isn't schema v2", async () => {
+    fs.rmSync(disk("_atlas/atlas.yaml"));
+    for (const p of [P.publishCheck, P.publishPush]) expect((await post(p, {})).status).toBe(409);
+    expect((await post(P.preview, { campaign: "main" })).status).toBe(409);
+  });
+
+  it("start one job at a time, and none beside another build", async () => {
+    expect(tryAcquireBuildLock()).toBe(true);
+    expect((await post(P.publishCheck, {})).status).toBe(423);
+    releaseBuildLock();
+    let end = () => {};
+    startJob("preview", () => new Promise((r) => (end = r)));
+    expect(isBuildInFlight()).toBe(true);
+    const busy = await post(P.publishCheck, {});
+    expect(busy).toMatchObject({ status: 409, body: { error: "Busy" } });
+    expect(busy.body.detail).toMatch(/player preview is being built/);
+    await vi.waitFor(() => (end(), expect(isBuildInFlight()).toBe(false)));
+  });
+
+  it("push only what a green check passed", async () => {
+    await post(P.publishPush, {});
+    await vi.waitFor(async () => {
+      const { job } = await (await fetch(`${origin}${P.job}?kind=push`)).json();
+      expect(job).toMatchObject({
+        state: "failed",
+        findings: [{ message: "Run the check first." }],
+      });
+    });
+  });
+});
+
+describe("a child process", () => {
+  const node = (code: string, signal = new AbortController().signal, env = {}) =>
+    runChild(["-e", code], { cwd: REPO, signal, env });
+
+  it("gives its lines and exit code, and none of the dev server's own settings", async () => {
+    vi.stubEnv("INCLUDE_EDITOR", "true");
+    vi.stubEnv("NODE_ENV", "development");
+    const r = await node(
+      "console.log(process.env.INCLUDE_EDITOR, process.env.NODE_ENV, process.env.X); console.error('e'); process.exitCode = 3",
+      undefined,
+      { X: "1" },
+    );
+    vi.unstubAllEnvs();
+    expect(r.code).toBe(3);
+    expect(r.lines.sort()).toEqual(["e", "undefined undefined 1"]);
+  });
+
+  it("is gone once a stop has been answered", async () => {
+    const stop = new AbortController();
+    const file = path.join(root, "pid");
+    const run = node(
+      `require("fs").writeFileSync(${JSON.stringify(file)}, String(process.pid)); setInterval(() => {}, 1000)`,
+      stop.signal,
+    );
+    const over = expect(run).rejects.toBeInstanceOf(Stopped);
+    await vi.waitFor(() => expect(fs.readFileSync(file, "utf8")).not.toBe(""), 10_000);
+    const pid = Number(fs.readFileSync(file, "utf8"));
+    stop.abort();
+    await over;
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+});

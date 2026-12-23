@@ -8,7 +8,8 @@
  *
  * Usage: `tsx scripts/atlas/publish-orchestrator.ts [--config <file>]`
  * (default `atlas.config.json`; a v2 config scans every campaign
- * of its content, R-19).
+ * of its content, R-19). Started by the editor's Publish screen (with a
+ * message channel) it also reports each scan as it ends (`scanReport.ts`).
  *
  * Exit codes:
  *   0   all scans clean
@@ -18,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runAll, scanTasks } from "./scanRegistry.js";
 import { parsePublishArgs } from "./publishPlan.js";
+import { runReported } from "./scanReport.js";
 
 interface Config {
   contentRoot: string;
@@ -47,7 +49,7 @@ async function main(): Promise<number> {
     console.error(`publish-orchestrator: ${(e as Error).message}`);
     return 1;
   }
-  return runAll(tasks);
+  return process.send ? runReported(tasks) : runAll(tasks);
 }
 
 main().then((code) => process.exit(code));

@@ -478,9 +478,12 @@ export const SCANS: ScanEntry[] = [
 ];
 
 /** Every task, in publish mode: one whose artifact is missing or empty fails
- *  (MISSING_ARTIFACT_EXIT, the path named) without running its scan. */
-export function scanTasks(ctx: ScanContext): ScanTask[] {
-  const artifacts = campaignArtifacts(ctx);
+ *  (MISSING_ARTIFACT_EXIT, the path named) without running its scan. The
+ *  editor's player preview passes its own two `artifacts`, built elsewhere. */
+export function scanTasks(
+  ctx: ScanContext,
+  artifacts: CampaignArtifact[] = campaignArtifacts(ctx),
+): ScanTask[] {
   return SCANS.flatMap((s) =>
     s.tasks(ctx, artifacts).map((t) => ({
       ...t,

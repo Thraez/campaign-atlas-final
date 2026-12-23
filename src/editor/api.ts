@@ -53,7 +53,7 @@ const OFFLINE = "The editor's server isn't answering. Is it still running?";
 const BUSY_TRIES = 40;
 const BUSY_WAIT_MS = 750;
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
+export async function call<T>(url: string, init?: RequestInit): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     let res: Response;
     try {
@@ -73,7 +73,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   }
 }
 
-const post = <T>(url: string, body: BodyInit) => call<T>(url, { method: "POST", body });
+export const post = <T>(url: string, body: BodyInit) => call<T>(url, { method: "POST", body });
 
 export interface EditorApi {
   source(): Promise<SourceReply>;

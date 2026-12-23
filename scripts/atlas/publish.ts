@@ -16,22 +16,15 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createRequire } from "node:module";
-import { parsePublishArgs, publishPlan, runPlan, type PublishStep } from "./publishPlan.js";
+import {
+  parsePublishArgs,
+  publishPlan,
+  runPlan,
+  toolArgv,
+  type PublishStep,
+} from "./publishPlan.js";
 
-const require = createRequire(import.meta.url);
-
-function argvFor(run: string[], root: string): string[] {
-  const [tool, ...rest] = run;
-  if (tool === "tsx") return ["--import", "tsx", path.join(root, rest[0]), ...rest.slice(1)];
-  if (tool === "vite") {
-    const pkg = require.resolve("vite/package.json");
-    return [path.join(path.dirname(pkg), "bin", "vite.js"), ...rest];
-  }
-  throw new Error(`publish: unknown tool ${tool}`);
-}
-
-function main(): number {
+async function main(): Promise<number> {
   const root = process.cwd();
   let configPath: string;
   try {
@@ -53,7 +46,7 @@ function main(): number {
         if (v === undefined) delete env[k];
         else env[k] = v;
       }
-      const res = spawnSync(process.execPath, argvFor(step.run!, root), {
+      const res = spawnSync(process.execPath, toolArgv(step.run!, root), {
         cwd: root,
         env,
         stdio: "inherit",
@@ -61,7 +54,7 @@ function main(): number {
       if (res.status === null) console.error(`publish: ${step.label} killed by ${res.signal}`);
       return res.status ?? 1;
     };
-    const code = runPlan(plan, { spawn });
+    const code = await runPlan(plan, { spawn });
     if (code !== 0) return code;
     console.log(`\npublish: done (${path.relative(root, configPath)})`);
     return 0;
@@ -73,4 +66,4 @@ function main(): number {
   }
 }
 
-process.exit(main());
+main().then((code) => process.exit(code));

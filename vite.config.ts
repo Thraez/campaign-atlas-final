@@ -63,7 +63,13 @@ export default defineConfig(({ mode }) => {
       // Build output. On Windows a watched folder can't be renamed, so watching it
       // makes a v2 publish fail while the editor is open; a new site page in
       // dist-campaigns would reload the editor and drop its undo steps.
-      watch: { ignored: ["**/.atlas-campaigns/**", "**/dist-campaigns/**"] },
+      watch: {
+        ignored: [
+          "**/.atlas-campaigns/**",
+          "**/dist-campaigns/**",
+          "**/.local-atlas/player-preview/**",
+        ],
+      },
       hmr: {
         overlay: false,
       },
