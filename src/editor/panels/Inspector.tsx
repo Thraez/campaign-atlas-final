@@ -460,7 +460,7 @@ function AreaInspector({
   const at = { kind: "region", mapId: map.id, regionId: id } as const;
   const update = (label: string, patch: cmd.RegionPatch) =>
     actions.run(label, cmd.updateRegion(map.id, id, patch));
-  const hides = set.atlas.campaigns.some((c) => verdictsFor(c).hides(map.id, id));
+  const hides = set.atlas.campaigns.map(verdictsFor).filter((v) => v.hides(map.id, id));
   const clashes = [...new Set(set.atlas.campaigns.flatMap((c) => verdictsFor(c).clashes(id)))];
   const own = [...notes.values()].filter((n) => n.world === world);
   return (

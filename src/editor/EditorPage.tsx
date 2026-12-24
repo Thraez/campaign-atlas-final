@@ -43,7 +43,7 @@ import { buildEditorTree, layerPath } from "./model/tree";
 import { campaignVerdicts, hiddenFromCount, type Verdicts } from "./model/verdicts";
 import { AddMapPanel, type AddMapRequest } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
-import { DrawAreaPanel } from "./panels/AreaPanels";
+import { DrawAreaPanel, StillFound } from "./panels/AreaPanels";
 import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
@@ -65,6 +65,10 @@ import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
+import { CopiesPanel } from "./panels/CopiesPanel";
+import { HelpPanel } from "./panels/HelpPanel";
+import { stillFound } from "./model/stillFound";
+import { panelFromLink } from "./shell/panelLink";
 import { ConfirmDelete } from "./shell/ConfirmDelete";
 import { DETAILS_ID, focusDetailsIfLost } from "./shell/focusBack";
 import { Finder, type FinderEntry } from "./shell/Finder";
@@ -91,7 +95,9 @@ type Tool =
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "campaigns" }
-  | { kind: "world" | "pictures"; world: string }
+  | { kind: "world"; world: string; at?: "calendar" }
+  | { kind: "pictures"; world: string }
+  | { kind: "copies" | "help" }
   /** `back`: the note to go back to. */
   | { kind: "keys"; world: string; back?: string }
   | { kind: "layers"; layerId: string | null }
@@ -110,6 +116,8 @@ const STAYS: readonly Tool["kind"][] = [
   "newNote",
   "note",
   "pictures",
+  "copies",
+  "help",
 ];
 
 /** A delete, an undo and a redo share one message: the last one is what counts. */
@@ -620,6 +628,26 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting]);
 
+  // A link can ask for a panel. Read once, so it never fights what the DM does next.
+  useEffect(() => {
+    const link = panelFromLink(window.location.search, set);
+    if (link?.kind === "task") startTask(link.task);
+    else if (link) setTool(link);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Ctrl+S. Everything saves by itself; this does it now, and says so. */
+  const saveNow = async (el: HTMLElement | null) => {
+    // Leaving a field saves what is typed in it; then on with the typing.
+    el?.blur();
+    el?.focus();
+    await store.flush();
+    const s = store.getState();
+    if (s.status !== "ready") return;
+    if (s.save.kind === "saved") toast("Saved.", STEP_TOAST);
+    else toast.error("Not saved yet. The top bar says why.");
+  };
+
   // Keys. Through a ref, so the listener is added once and sees this render.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
@@ -633,6 +661,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       // Text has an undo of its own. A list or a colour has none.
       const writing =
         typing && !el?.closest("select, input[type=color], input[type=file], input[type=radio]");
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        // Never the browser's own window to save the page.
+        e.preventDefault();
+        if (!e.repeat) void saveNow(el);
+        return;
+      }
       if (asking || askingCampaign || finding || screen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -640,12 +674,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         el?.blur();
         return setFinding({ from: el });
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !writing) {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y") && !writing) {
         e.preventDefault();
+        const redo = key === "y" || e.shiftKey;
         // The points being drawn aren't in the store yet.
         if (tool && "points" in tool && tool.points.length > 0) {
-          if (!e.shiftKey) setTool({ ...tool, points: tool.points.slice(0, -1) });
-        } else step(e.shiftKey ? "redo" : "undo");
+          if (!redo) setTool({ ...tool, points: tool.points.slice(0, -1) });
+        } else step(redo ? "redo" : "undo");
+      } else if (e.key === "?" && !typing) {
+        openHelp("help");
       } else if (e.key === "Escape") {
         if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
         else if (align && align.mode === "drag") finishAlign(align.mapId);
@@ -745,6 +783,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     setTool({ kind: "world", world });
   };
 
+  const openHelp = (kind: "help" | "copies") => {
+    setPicked(null);
+    setTool({ kind });
+  };
+
   const openNote = (note: EditorNote) => {
     const at = cmd
       .allMaps(set)
@@ -799,6 +842,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         },
       },
     ]),
+    { id: "help", label: "Keys and help", kind: "Help", run: () => openHelp("help") },
+    { id: "copies", label: "Older saved copies", kind: "Help", run: () => openHelp("copies") },
     ...state.notes.map((n) => ({
       id: `note ${n.world}/${n.id}`,
       label: n.title,
@@ -960,6 +1005,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           points={tool.points}
           name={tool.name}
           hiddenFrom={tool.hiddenFrom}
+          verdictsFor={verdictsFor}
           onName={(name) => {
             setTool({ ...tool, name });
             return true;
@@ -980,6 +1026,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           tool={tool}
           points={tool.points.length}
           underFog={underFog(here)}
+          stillFound={
+            verdicts && (
+              <StillFound
+                notes={notes}
+                ids={stillFound(set, here.id, foggedPins(here), [verdicts])}
+              />
+            )
+          }
+          isPublic={state.hosting === "public"}
           pinName={(i) => pinName(here, i)}
           onPaint={paint}
           onCampaign={chooseCampaign}
@@ -1058,12 +1113,27 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
       );
     }
+    if (tool?.kind === "copies") {
+      return (
+        <CopiesPanel store={store} set={set} notes={state.notes} onClose={() => setTool(null)} />
+      );
+    }
+    if (tool?.kind === "help") {
+      return (
+        <HelpPanel
+          testWorld={state.testWorld}
+          onCopies={() => openHelp("copies")}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
     const world = tool?.kind === "world" && set.worlds.get(tool.world);
-    if (world) {
+    if (tool?.kind === "world" && world) {
       return (
         <WorldPanel
           world={world}
           run={run}
+          at={tool.at}
           onKeys={() => setTool({ kind: "keys", world: world.world.id })}
           onPictures={() => setTool({ kind: "pictures", world: world.world.id })}
           onClose={() => setTool(null)}
@@ -1126,10 +1196,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   };
 
   /** What the chosen campaign would see on a map if it weren't under fog. */
+  const foggedPins = (map: MapV2): number[] =>
+    (map.pins ?? []).flatMap((_, i) => (verdicts?.why("pin", map.id, i) === "fogged" ? [i] : []));
   const underFog = (map: MapV2): string[] => [
-    ...(map.pins ?? []).flatMap((_, i) =>
-      verdicts?.why("pin", map.id, i) === "fogged" ? [pinName(map, i)] : [],
-    ),
+    ...foggedPins(map).map((i) => pinName(map, i)),
     ...cmd
       .allMaps(set)
       .flatMap(({ map: m }) =>
@@ -1139,6 +1209,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       ),
   ];
 
+  /** A note without a pin opens in its own panel. */
+  const unpinned = (t: Target) => (t.kind === "note" ? notes.get(t.note) : undefined);
   const screenProps = {
     save: async () => {
       await store.flush();
@@ -1147,11 +1219,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         ? null
         : "Your last change isn't saved. Go back to editing and sort that out first.";
     },
-    canShow: (t: Target) => selectionFor(set, t) !== null,
+    canShow: (t: Target) => selectionFor(set, t) !== null || unpinned(t) !== undefined,
     onShow: (t: Target) => {
       const s = selectionFor(set, t);
-      if (!s) return;
+      const note = s ? undefined : unpinned(t);
+      if (!s && !note) return;
       setScreen(null);
+      if (!s) {
+        setPicked(null);
+        return noteActions.edit(note!.path);
+      }
       open(s.mapId);
       setTool(null);
       setPicked(s);
@@ -1166,6 +1243,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       <TopBar
         crumbs={breadcrumbOf(tree, viewId)}
         hiddenHere={hiddenHere}
+        testWorld={state.testWorld}
         campaigns={campaigns}
         campaign={campaign}
         save={state.save}
@@ -1183,13 +1261,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             if (problem) toast.error(problem);
           })
         }
+        onCopies={() => openHelp("copies")}
+        onHelp={() => openHelp("help")}
         onPreview={() => setScreen("preview")}
         onPublish={() => setScreen("publish")}
       />
       {screen === "preview" && (
         <PreviewScreen campaigns={campaigns} campaign={campaign} {...screenProps} />
       )}
-      {screen === "publish" && <PublishScreen {...screenProps} />}
+      {screen === "publish" && (
+        <PublishScreen {...screenProps} hosting={state.hosting} campaigns={campaigns} />
+      )}
       <div className="flex min-h-0 flex-1">
         <TaskBar
           active={

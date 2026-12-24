@@ -49,6 +49,39 @@ describe("what changes for a campaign's players", () => {
     ]);
   });
 
+  it("names the settings around the maps: campaign, world, calendar and ocean", () => {
+    const v2: PlayerAtlas = {
+      ...structuredClone(before),
+      campaign: { id: "c", name: "Red Tide" },
+      worlds: [
+        { id: "w", name: "Varn", defaultMapId: "m", assetCredits: { "1.png": { text: "Ann" } } },
+        { id: "x", name: "Osk", defaultMapId: "o", calendar: { months: [{ name: "Ebb" }] } },
+      ],
+      calendar: { months: [{ name: "Ebb" }] },
+      ocean: { width: 100, sea: { color: "#111" }, onOcean: [{ map: "m", x: 1 }] },
+    };
+    expect(campaignChanges(v2, structuredClone(v2))).toEqual([]);
+    const after = structuredClone(v2);
+    after.campaign!.name = "Blue Tide";
+    after.worlds![1].name = "Oskland";
+    after.worlds![1].calendar = { months: [{ name: "Flood" }] };
+    after.ocean!.width = 200;
+    // Another first map, or a picture whose fog and so its file name changed, is no new setting.
+    after.worlds![0].defaultMapId = "n";
+    after.worlds![0].assetCredits = { "2.png": { text: "Ann" } };
+    expect(campaignChanges(v2, after)).toEqual([
+      { what: "campaign", how: "changed", name: "Blue Tide" },
+      { what: "world", how: "changed", name: "Oskland" },
+      { what: "calendar", how: "changed", name: "Oskland" },
+      { what: "ocean", how: "changed", name: "size and water" },
+    ]);
+    // With one world the build writes its calendar beside the worlds.
+    const one = { worlds: [{ id: "w", name: "Varn" }], calendar: { months: [{ name: "Ebb" }] } };
+    expect(campaignChanges(one, { ...one, calendar: { months: [] } })).toEqual([
+      { what: "calendar", how: "changed", name: "Varn" },
+    ]);
+  });
+
   it("doesn't blame a note for a link to it", () => {
     const after = structuredClone(before);
     after.entities![0].backlinks = [{ id: "well" }];

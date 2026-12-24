@@ -102,7 +102,9 @@ export async function runCheck(
     c.step(COMPARE);
     const before = await published(content, previewDirOf(root), c.signal);
     unchanged(read);
-    putBack = await recordReveals(content, before);
+    if (before.ok && before.behind) check.behind = true;
+    // Two lists of what is new would not merge, so then the one on main stays.
+    else putBack = recordReveals(content, before);
     const digest = siteDigest(content.cfg.contentRoot);
 
     const stores = new Map(

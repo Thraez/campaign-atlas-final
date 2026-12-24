@@ -8,6 +8,7 @@ import { noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
 import { secretWarnings } from "./secretWarnings";
 import { unknownVaultNames, worldsWithoutVaultNames } from "../vaultNames";
+import { leftOutWarnings } from "./leftOut";
 import { locate, readText, type Content, type Known } from "./content";
 
 /** `NO_SCALE` of the editor's `model/scale.ts`: a scale left for later. */
@@ -55,7 +56,7 @@ export function publishWarnings(c: Content): Finding[] {
       });
     }
   }
-  out.push(...secretWarnings(c));
+  out.push(...secretWarnings(c), ...leftOutWarnings(c));
   for (const m of model.worlds.flatMap((w) => w.maps)) {
     const k = known({ kind: "map", mapId: m.id });
     if (k && k.shipsTo.size > 0 && m.scale?.unitLabel === NO_UNIT) {

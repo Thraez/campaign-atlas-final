@@ -1,4 +1,5 @@
 /** A world's own settings (R-66): its name, water, calendar and credits. */
+import { useEffect, useRef } from "react";
 import { Images, KeyRound, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { WorldCalendar } from "@/atlas/content/schema";
@@ -22,12 +23,15 @@ type Run = (label: string, c: Command) => boolean;
 export function WorldPanel({
   world,
   run,
+  at,
   onKeys,
   onPictures,
   onClose,
 }: {
   world: WorldFileV2;
   run: Run;
+  /** The part to open on. */
+  at?: "calendar";
   /** Open this world's player keys. */
   onKeys: () => void;
   /** Open the list of its pictures. */
@@ -75,7 +79,7 @@ export function WorldPanel({
         )}
         <Hint>The colour of the water itself is set on each map.</Hint>
       </Group>
-      <Calendar key={id} world={id} calendar={world.calendar} run={run} />
+      <Calendar key={id} world={id} calendar={world.calendar} run={run} first={at === "calendar"} />
       <Credits world={world} run={run} onPictures={onPictures} />
     </Panel>
   );
@@ -85,11 +89,20 @@ function Calendar({
   world,
   calendar = { months: [] },
   run,
+  first,
 }: {
   world: string;
   calendar?: WorldCalendar;
   run: Run;
+  /** Asked for by a link: bring it into view, ready to fill in. */
+  first: boolean;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!first) return;
+    box.current?.scrollIntoView?.({ block: "start" });
+    box.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, [first]);
   const { months } = calendar;
   const change = (patch: Partial<WorldCalendar>) =>
     run("Change the calendar", setCalendar(world, { ...calendar, ...patch }));
@@ -97,74 +110,76 @@ function Calendar({
     change({ months: months.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
   const days = months.reduce((sum, m) => sum + m.days, 0);
   return (
-    <Group title="Calendar">
-      <Hint>
-        With named months, the timeline reads "3 Longnight, 612 AS" and not "612, month 6, day 3".
-      </Hint>
-      <TextField
-        label="What years are counted from"
-        placeholder="AS"
-        value={calendar.epochName ?? ""}
-        onCommit={(epochName) => change({ epochName })}
-      />
-      <TextField
-        label="Name of the calendar"
-        placeholder="Not set"
-        value={calendar.name ?? ""}
-        onCommit={(name) => change({ name })}
-      />
-      <ol className="space-y-3">
-        {months.map((m, i) => (
-          <li key={i} className="flex items-end gap-2">
-            <div className="min-w-0 flex-1">
-              <TextField
-                label={`Month ${i + 1}`}
-                value={m.name}
-                onCommit={(name) => setMonth(i, { name: name.trim() })}
-              />
-            </div>
-            <div className="w-16">
-              <NumberField
-                label="Days"
-                value={m.days}
-                onCommit={(d) => d !== undefined && setMonth(i, { days: d })}
-              />
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 shrink-0"
-              aria-label={`Remove ${m.name}`}
-              title={`Remove ${m.name}`}
-              onClick={() => change({ months: months.filter((_, j) => j !== i) })}
-            >
-              <Trash2 />
-            </Button>
-          </li>
-        ))}
-      </ol>
-      {months.length > 0 && (
+    <div ref={box} className="scroll-mt-4">
+      <Group title="Calendar">
         <Hint>
-          {months.length === 1 ? "1 month" : `${months.length} months`}, {days} days in a year. A
-          date in a note counts months by their number, so removing one shifts those after it.
+          With named months, the timeline reads "3 Longnight, 612 AS" and not "612, month 6, day 3".
         </Hint>
-      )}
-      <Button
-        variant="outline"
-        size="sm"
-        className="w-full"
-        onClick={() =>
-          change({
-            months: [
-              ...months,
-              { name: `Month ${months.length + 1}`, days: months.at(-1)?.days ?? 30 },
-            ],
-          })
-        }
-      >
-        <Plus /> Add a month
-      </Button>
-    </Group>
+        <TextField
+          label="What years are counted from"
+          placeholder="AS"
+          value={calendar.epochName ?? ""}
+          onCommit={(epochName) => change({ epochName })}
+        />
+        <TextField
+          label="Name of the calendar"
+          placeholder="Not set"
+          value={calendar.name ?? ""}
+          onCommit={(name) => change({ name })}
+        />
+        <ol className="space-y-3">
+          {months.map((m, i) => (
+            <li key={i} className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <TextField
+                  label={`Month ${i + 1}`}
+                  value={m.name}
+                  onCommit={(name) => setMonth(i, { name: name.trim() })}
+                />
+              </div>
+              <div className="w-16">
+                <NumberField
+                  label="Days"
+                  value={m.days}
+                  onCommit={(d) => d !== undefined && setMonth(i, { days: d })}
+                />
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 shrink-0"
+                aria-label={`Remove ${m.name}`}
+                title={`Remove ${m.name}`}
+                onClick={() => change({ months: months.filter((_, j) => j !== i) })}
+              >
+                <Trash2 />
+              </Button>
+            </li>
+          ))}
+        </ol>
+        {months.length > 0 && (
+          <Hint>
+            {months.length === 1 ? "1 month" : `${months.length} months`}, {days} days in a year. A
+            date in a note counts months by their number, so removing one shifts those after it.
+          </Hint>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={() =>
+            change({
+              months: [
+                ...months,
+                { name: `Month ${months.length + 1}`, days: months.at(-1)?.days ?? 30 },
+              ],
+            })
+          }
+        >
+          <Plus /> Add a month
+        </Button>
+      </Group>
+    </div>
   );
 }
 

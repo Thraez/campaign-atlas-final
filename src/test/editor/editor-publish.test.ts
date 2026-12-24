@@ -325,6 +325,40 @@ describe("the publish check", () => {
     await publishedStores(content, dir, signal, run);
     expect(ran).toEqual(["build"]);
   });
+
+  it("doesn't call what only main has 'gone', but says this copy is behind", async () => {
+    initRepo();
+    // Merged on GitHub from another computer: a renamed map, and a new list of what is new.
+    const mine = fs.readFileSync(disk(WORLD), "utf8");
+    edit(WORLD, (t) => t.replace("Hookhaven", "Hookport"));
+    put("content-next/_atlas/revealed.json", '{"campaigns":{"main":["oskmark"]}}');
+    git("add", ".");
+    git("commit", "--quiet", "-m", "elsewhere");
+    git("push", "--quiet", "origin", "main");
+    git("reset", "--quiet", "--hard", "HEAD~1");
+    expect(fs.readFileSync(disk(WORLD), "utf8")).toBe(mine);
+    edit(WORLD, (t) => t + "# mine\n");
+
+    const { run } = fakeRun();
+    const dir = path.join(root, ".local-atlas", "p");
+    const r = await publishedStores(readContent(root), dir, new AbortController().signal, run);
+    expect(r).toMatchObject({ ok: true, behind: true });
+    const { stores } = r as { stores: string };
+    const held = fs.readFileSync(path.join(stores, "..", "content", WORLD), "utf8");
+    expect(held).toContain("Hookhaven");
+
+    const job = await finish("check", (c) =>
+      runCheck(c, root, {
+        run,
+        stage: () => {},
+        published: (content, d, signal) => publishedStores(content, d, signal, run),
+      }),
+    );
+    expect(job.findings).toEqual([]);
+    expect(job.check!.behind).toBe(true);
+    // Two lists would not merge.
+    expect(git("status", "--porcelain", "--", "content-next")).toBe(`M content-next/${WORLD}`);
+  });
 });
 
 describe("recently revealed", () => {
@@ -376,19 +410,20 @@ describe("recently revealed", () => {
     expect(record()).toBeNull();
   });
 
-  it("keeps the published list when the content is what is published already", async () => {
+  it("keeps the published list until something new is shown, without what is hidden since", async () => {
     add("player");
-    const list = '{\n  "campaigns": {\n    "main": [\n      "plain-stone"\n    ]\n  }\n}\n';
-    put(`content-next/${RECORD}`, list);
-    initRepo();
-    await check(fakeRun().run, publishedWithout());
-    expect(git("status", "--porcelain", "--", "content-next")).toBe("");
-    fs.rmSync(disk(RECORD));
-    await check(fakeRun().run, publishedWithout());
-    expect(git("status", "--porcelain", "--", "content-next")).toBe("");
-    edit(WORLD, (t) => t + "# more\n");
-    await check(fakeRun().run, publishedWithout());
-    expect(record()).toBeNull();
+    const published = publishedWithout();
+    const listed = path.join(root, ".local-atlas/stores/main/atlas/revealed.json");
+    fs.writeFileSync(listed, '{"ids":["oskmark","plain-stone"]}');
+    edit(WORLD, (t) => t + "# a small correction\n");
+    await check(fakeRun().run, published);
+    expect(record()).toEqual({ campaigns: { main: ["oskmark", "plain-stone"] } });
+    add("dm");
+    await check(fakeRun().run, published);
+    expect(record()).toEqual({ campaigns: { main: ["oskmark"] } });
+    add("player");
+    await check(fakeRun().run, publishedWithout("plain-stone"));
+    expect(record()).toEqual({ campaigns: { main: ["plain-stone"] } });
   });
 
   it("puts the list back when the check isn't green", async () => {
@@ -473,6 +508,44 @@ describe("warnings", () => {
       note: "wexley-tarn",
     });
     expect(found.find((f) => /Nobody/.test(f.message))!.line).toBe(8);
+  });
+});
+
+describe("what a hidden place does to the things in it", () => {
+  const said = (campaign: string) =>
+    publishWarnings(readContent(root))
+      .filter((f) => f.campaign === campaign)
+      .map((f) => f.message);
+
+  it("names what is left out because of an area or the map around it, for the right campaign", () => {
+    const main = said("Lantern Road").join("\n");
+    expect(main).toContain("Left out of Oskmark, because an area hidden from them covers it:");
+    expect(main).toMatch(/Mossbeck Well \(pin\)/);
+    expect(main).not.toContain("the map it sits in");
+    const sandbox = said("Sandbox");
+    expect(sandbox).toContain(
+      "Hookhaven is left out, because the map it sits in, Skerrow Isles, is hidden from them.",
+    );
+    // Meant for nobody there, so nothing is missing.
+    edit(WORLD, (t) =>
+      t.replace(/(name: Hookhaven[\s\S]*?visibility: )player/, "$1{ main: player }"),
+    );
+    expect(said("Sandbox").join()).not.toContain("Hookhaven");
+  });
+
+  it("names the notes players can still read, once their pins are in a hidden area or under fog", () => {
+    const main = publishWarnings(readContent(root)).filter((f) => f.campaign === "Lantern Road");
+    const well = main.find((f) => /can still read Mossbeck Well/.test(f.message))!;
+    expect(well.message).toContain("hidden by The Murkwater");
+    expect(well.target).toEqual({ kind: "note", note: "mossbeck-well" });
+    edit("_atlas/campaigns/main.yaml", (t) =>
+      t.replace(/oskmark:\s+state: open/, "oskmark:\n    state: fogged"),
+    );
+    const fog = said("Lantern Road").join("\n");
+    expect(fog).toMatch(/can still read .*under fog/);
+    // A hidden note is nobody's to read.
+    edit("quessaly/places/mossbeck-well.md", (t) => t.replace(/visibility: \w+/, "visibility: dm"));
+    expect(said("Lantern Road").join()).not.toMatch(/still read[^.]*Mossbeck Well/);
   });
 });
 
@@ -562,7 +635,7 @@ describe("commit and push", () => {
     git("add", "src/half-done.ts");
     const job = await push();
     expect(job.findings).toEqual([]);
-    expect(job.push).toEqual({ branch: BRANCH, sent: true, compareUrl: null });
+    expect(job.push).toEqual({ branch: BRANCH, sent: true, sendUrl: null, compareUrl: null });
     expect(onRemote("diff", "--name-only", "main", BRANCH).split("\n").sort()).toEqual([
       "content-next/quessaly/new.md",
       `content-next/${WORLD}`,
@@ -585,7 +658,12 @@ describe("commit and push", () => {
 
   it("says so when there is nothing to send", async () => {
     initRepo();
-    expect((await push()).push).toEqual({ branch: "", sent: false, compareUrl: null });
+    expect((await push()).push).toEqual({
+      branch: "",
+      sent: false,
+      sendUrl: null,
+      compareUrl: null,
+    });
     expect(git("branch", "--show-current")).toBe("main");
   });
 

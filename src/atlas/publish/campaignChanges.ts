@@ -16,7 +16,10 @@ export interface PlayerAtlas {
   maps?: Item[];
   entities?: Item[];
   placements?: Item[];
-  ocean?: { onOcean?: Item[] };
+  worlds?: Item[];
+  campaign?: Item;
+  calendar?: Item;
+  ocean?: Item & { onOcean?: Item[] };
 }
 
 const list = (v: unknown): Item[] => (Array.isArray(v) ? (v as Item[]) : []);
@@ -33,6 +36,28 @@ interface Entry {
 /** Every thing a player can see, by a key that is the same in both builds. */
 function entries(a: PlayerAtlas): Map<string, Entry> {
   const out = new Map<string, Entry>();
+  if (a.campaign) {
+    const name = text(a.campaign.name);
+    out.set("campaign", { what: "campaign", name, value: name });
+  }
+  if (a.ocean) {
+    const { onOcean: _, ...sea } = a.ocean;
+    out.set("ocean", { what: "ocean", name: "size and water", value: JSON.stringify(sea) });
+  }
+  const worlds = list(a.worlds);
+  for (const { calendar, defaultMapId: _, assetCredits, ...w } of worlds) {
+    // With one world, its calendar is the atlas's.
+    const months = calendar ?? (worlds.length === 1 ? a.calendar : undefined);
+    const name = text(w.name);
+    // By picture, whose file name changes with the fog on it: the texts are what players read.
+    const credits = Object.values(assetCredits ?? {})
+      .map((v) => JSON.stringify(v))
+      .sort();
+    out.set(`world ${w.id}`, { what: "world", name, value: JSON.stringify([w, credits]) });
+    if (months) {
+      out.set(`calendar ${w.id}`, { what: "calendar", name, value: JSON.stringify(months) });
+    }
+  }
   const titles = new Map(list(a.entities).map((e) => [e.id, text(e.title)]));
   // Backlinks change when another note does: that note is the change.
   for (const { backlinks: _, ...e } of list(a.entities)) {
@@ -72,7 +97,18 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
   return out;
 }
 
-const ORDER: ChangedKind[] = ["map", "area", "route", "pin", "note", "sound"];
+const ORDER: ChangedKind[] = [
+  "campaign",
+  "world",
+  "calendar",
+  "ocean",
+  "map",
+  "area",
+  "route",
+  "pin",
+  "note",
+  "sound",
+];
 
 /** `before` null: never published, so everything is new. */
 export function campaignChanges(before: PlayerAtlas | null, after: PlayerAtlas): PlayerChange[] {

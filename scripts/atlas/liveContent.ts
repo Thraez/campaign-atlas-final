@@ -12,6 +12,8 @@ import path from "node:path";
 
 export const LIVE_CONFIG = "atlas.config.json";
 export const TEST_WORLD_CONFIG = "atlas.next.config.json";
+/** Set to 1 by `npm run dev:test-world`: the new editor opens the test world whatever is live. */
+export const TEST_WORLD_ENV = "ATLAS_TEST_WORLD";
 
 /** Whether the live content is schema v2. False when its config can't be read. */
 export function liveContentIsV2(root: string): boolean {
@@ -30,4 +32,4 @@ export function liveContentIsV2(root: string): boolean {
 
 /** The config the new editor and its canvas read: the live one once it is v2. */
 export const editorConfigFile = (root: string): string =>
-  liveContentIsV2(root) ? LIVE_CONFIG : TEST_WORLD_CONFIG;
+  liveContentIsV2(root) && process.env[TEST_WORLD_ENV] !== "1" ? LIVE_CONFIG : TEST_WORLD_CONFIG;

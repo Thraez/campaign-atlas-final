@@ -56,6 +56,7 @@ const TWO = [
   { id: "main", name: "Lantern Road" },
   { id: "sandbox", name: "Sandbox" },
 ];
+const HOSTED = { hosting: "public" as const, campaigns: TWO };
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 const DONE = job("preview", {
@@ -148,10 +149,15 @@ describe("Publish", () => {
   it("checks first, and sends only on the DM's click once all is green", async () => {
     const pushed = job("push", {
       state: "done",
-      push: { branch: "publish/x", sent: true, compareUrl: "https://github.com/o/r/compare/x" },
+      push: {
+        branch: "publish/x",
+        sent: true,
+        compareUrl: "https://github.com/o/r/compare/x",
+        sendUrl: "https://github.com/o/r/actions/x",
+      },
     });
     const { api, calls } = fakeApi({ check: GREEN, push: pushed });
-    render(<PublishScreen api={api} {...props()} />);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
     await screen.findByText("2 of 16");
     expect(button(SEND)).toBeDisabled();
     await screen.findByText("Every check passed.");
@@ -171,11 +177,38 @@ describe("Publish", () => {
     expect(calls).toEqual(["start check", "start push"]);
   });
 
+  it("says with private hosting that merging alone isn't enough, sent or not", async () => {
+    for (const sent of [true, false]) {
+      const push = { branch: "publish/x", sent, compareUrl: null, sendUrl: "https://gh/send" };
+      const { api } = fakeApi({ check: GREEN, push: job("push", { state: "done", push }) });
+      const { unmount } = render(
+        <PublishScreen {...HOSTED} api={api} {...props()} hosting="private" />,
+      );
+      await screen.findByText("Every check passed.");
+      screen.getByText(/after two more steps: merge the pull request, then send/);
+      screen.getByText(/Something merged there but not sent yet isn't listed/);
+      fireEvent.click(button(SEND));
+      expect(await screen.findByRole("link", { name: /Send a private site/ })).toHaveAttribute(
+        "href",
+        "https://gh/send",
+      );
+      expect(screen.getByText("sandbox")).toBeInTheDocument();
+      expect(screen.queryByText(/published already/)).toBeNull();
+      unmount();
+    }
+  });
+
+  it("says first when this copy is behind what is published", async () => {
+    const behind = { ...GREEN, check: { ...GREEN.check!, behind: true as const } };
+    render(<PublishScreen {...HOSTED} api={fakeApi({ check: behind }).api} {...props()} />);
+    expect(await screen.findByText(/This copy of the atlas is behind/)).toBeInTheDocument();
+  });
+
   it("gives tips and what passed, and the report to copy", async () => {
     const copied = vi.fn(async (_: string) => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: copied } });
     const { api } = fakeApi({ check: GREEN });
-    render(<PublishScreen api={api} {...props()} />);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
     const tips = await screen.findByRole("region", { name: "Tips" });
     expect(tips).toHaveTextContent("The Inn has no summary.");
     expect(screen.getByRole("region", { name: "Passed" })).toHaveTextContent(
@@ -199,7 +232,7 @@ describe("Publish", () => {
       endedAt: "2026-12-20T10:00:00Z",
     });
     vi.mocked(api.report).mockResolvedValue(old);
-    render(<PublishScreen api={api} {...props()} />);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Show its report" }));
     const report = screen.getByLabelText("Report of the last check");
     expect(report).toHaveTextContent(/can't be published yet/);
@@ -210,7 +243,7 @@ describe("Publish", () => {
   it("can't send when something is red", async () => {
     const red = job("check", { state: "failed", findings: [finding] });
     const p = props();
-    render(<PublishScreen api={fakeApi({ check: red }).api} {...p} />);
+    render(<PublishScreen {...HOSTED} api={fakeApi({ check: red }).api} {...p} />);
     await screen.findByText("This can't be published yet.");
     expect(button(SEND)).toBeDisabled();
     fireEvent.click(button("Show in editor"));
@@ -220,7 +253,7 @@ describe("Publish", () => {
   it("stops the check when the DM leaves", async () => {
     const p = props();
     const { api, calls } = fakeApi({});
-    render(<PublishScreen api={api} {...p} />);
+    render(<PublishScreen {...HOSTED} api={api} {...p} />);
     await screen.findByText("2 of 16");
     fireEvent.click(button("Back to editing"));
     expect(calls).toEqual(["start check", "stop check"]);
@@ -229,7 +262,7 @@ describe("Publish", () => {
 
   it("picks up a check that is still running", async () => {
     const { api, calls } = fakeApi({ check: GREEN }, job("check"));
-    render(<PublishScreen api={api} {...props()} />);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
     await screen.findByText("Every check passed.");
     expect(calls).toEqual([]);
   });
@@ -239,7 +272,7 @@ describe("Publish", () => {
     api.start = async () => {
       throw new Error("A player preview is being built.");
     };
-    render(<PublishScreen api={api} {...props()} />);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("A player preview is being built.");
     expect(button("Check again")).toBeEnabled();
   });

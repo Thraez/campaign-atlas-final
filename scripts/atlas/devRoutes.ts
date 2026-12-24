@@ -54,6 +54,11 @@ export const DEV_EDITOR_V2_PATHS = {
   files: "/__atlas/v2/files",
   /** GET one sound file. */
   audio: "/__atlas/v2/audio",
+  /** GET the files that have older copies, and one copy's text. */
+  copies: "/__atlas/v2/copies",
+  copy: "/__atlas/v2/copy",
+  /** GET a campaign's file as `main` holds it, and since when. */
+  published: "/__atlas/v2/published",
   /** GET and POST a world's player keys, apart from the source files. */
   keys: "/__atlas/v2/keys",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */

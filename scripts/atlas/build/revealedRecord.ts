@@ -1,6 +1,7 @@
 /**
  * What the content folder remembers for "Recently revealed" (R-73): per
- * campaign, the ids of the notes its players got with the last publish.
+ * campaign, the ids of the notes its players got with the last publish that
+ * showed them any.
  *
  * The site that goes live is built from `main` somewhere else, which can't
  * compare with the site before it. So the editor's Publish works the list out

@@ -41,10 +41,11 @@ export function reportText(job: Job): string {
     "This is for the DM. It can name things players must not know.",
     "",
     ...section("What is wrong", job.findings.map(findingText)),
-    ...section(
-      "What changes for players",
-      check?.noComparison ? [check.noComparison, ...changes] : changes,
-    ),
+    ...section("What changes for players", [
+      ...(check?.behind ? ["This copy is behind main, which has newer changes to the atlas."] : []),
+      ...(check?.noComparison ? [check.noComparison] : []),
+      ...changes,
+    ]),
     ...section("Worth a look", (check?.warnings ?? []).map(findingText)),
     ...section("Tips", (check?.tips ?? []).map(findingText)),
     ...section(

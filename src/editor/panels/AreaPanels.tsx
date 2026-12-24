@@ -6,6 +6,8 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import { areaContents, type AreaContents } from "../model/areas";
 import { allMaps } from "../model/commands";
+import { stillFound } from "../model/stillFound";
+import type { Verdicts } from "../model/verdicts";
 import { Group, Hint, Panel, TextField } from "./fields";
 
 function names(
@@ -37,25 +39,43 @@ export function InsideList({
   notes: ReadonlyMap<string, EditorNote>;
   map: MapV2;
   area: { id?: string; points: readonly Point[] };
-  /** Whether it is hidden from any campaign. */
-  hides: boolean;
+  /** What the campaigns it is hidden from see. */
+  hides: readonly Verdicts[];
 }) {
   const children = allMaps(set).map((m) => m.map);
-  const inside = names(set, notes, map, areaContents(map, children, area));
+  const contents = areaContents(map, children, area);
+  const inside = names(set, notes, map, contents);
+  const found = stillFound(set, map.id, contents.pins, hides);
   if (inside.length === 0) return null;
   return (
-    <Group title={hides ? "Hidden together with it" : "Inside it"}>
+    <Group title={hides.length > 0 ? "Hidden together with it" : "Inside it"}>
       <ul className="list-disc space-y-1 pl-4" aria-live="polite">
         {inside.map((n, i) => (
           <li key={`${i} ${n}`}>{n}</li>
         ))}
       </ul>
-      {hides && (
-        <Hint>
-          This hides the pins, not the notes: players can still find a note by search or a link.
-        </Hint>
-      )}
+      <StillFound notes={notes} ids={found} />
     </Group>
+  );
+}
+
+/** Said where a place is hidden: its note is a thing of its own. */
+export function StillFound({
+  notes,
+  ids,
+}: {
+  notes: ReadonlyMap<string, EditorNote>;
+  ids: readonly string[];
+}) {
+  if (ids.length === 0) return null;
+  return (
+    <Hint>
+      This hides pins, not notes. Players can still find by search or a link:{" "}
+      <strong className="font-semibold">
+        {ids.map((id) => notes.get(id)?.title ?? id).join(", ")}
+      </strong>
+      . Set such a note to DM only if they shouldn't read it.
+    </Hint>
   );
 }
 
@@ -66,6 +86,7 @@ export function DrawAreaPanel({
   points,
   name,
   hiddenFrom,
+  verdictsFor,
   onName,
   onHiddenFrom,
   onUndoPoint,
@@ -78,6 +99,7 @@ export function DrawAreaPanel({
   points: Point[];
   name: string;
   hiddenFrom: ReadonlySet<string>;
+  verdictsFor: (campaign: string) => Verdicts;
   onName: (name: string) => boolean;
   onHiddenFrom: (campaigns: Set<string>) => void;
   onUndoPoint: () => void;
@@ -113,7 +135,13 @@ export function DrawAreaPanel({
           it.
         </Hint>
       </Group>
-      <InsideList set={set} notes={notes} map={map} area={{ points }} hides={hiddenFrom.size > 0} />
+      <InsideList
+        set={set}
+        notes={notes}
+        map={map}
+        area={{ points }}
+        hides={[...hiddenFrom].map(verdictsFor)}
+      />
       <div className="flex gap-2">
         <Button className="flex-1" disabled={points.length < 3} onClick={onFinish}>
           Finish area

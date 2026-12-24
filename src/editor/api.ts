@@ -10,6 +10,8 @@ export interface SourceFile {
 
 export interface SourceReply {
   hosting: "public" | "private";
+  /** The invented test world is open, not the real one. */
+  testWorld?: true;
   /** Folders in the content root, whose names a new world can't take. */
   folders: string[];
   files: SourceFile[];

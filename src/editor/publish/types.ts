@@ -32,7 +32,8 @@ export interface Finding {
   target?: Target;
 }
 
-export type ChangedKind = "map" | "note" | "pin" | "area" | "route" | "sound";
+export type ChangedKind =
+  "campaign" | "world" | "calendar" | "ocean" | "map" | "note" | "pin" | "area" | "route" | "sound";
 
 export interface PlayerChange {
   what: ChangedKind;
@@ -76,6 +77,8 @@ export interface CheckResult {
   passed: PassedCheck[];
   /** Null until the campaigns are built, or when there is nothing to compare with. */
   campaigns: CampaignChanges[] | null;
+  /** This copy lacks atlas changes that are published already. */
+  behind?: true;
   /** Why there is nothing to compare with. */
   noComparison?: string;
 }
@@ -86,6 +89,8 @@ export interface PushResult {
   sent: boolean;
   /** GitHub's page to open the pull request; null when the remote isn't on GitHub. */
   compareUrl: string | null;
+  /** GitHub's page to send a private site with, the same way. */
+  sendUrl: string | null;
 }
 
 export interface Job {

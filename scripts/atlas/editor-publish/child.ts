@@ -4,6 +4,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { CAMPAIGN_PUBLIC_DIR_ENV } from "../campaignSitePublicDir";
+import { TEST_WORLD_ENV } from "../liveContent";
 
 /** Thrown where a job notices the DM stopped it. */
 export class Stopped extends Error {
@@ -43,6 +44,7 @@ export function childEnv(over: Record<string, string | undefined> = {}): NodeJS.
     INCLUDE_EDITOR: undefined,
     ATLAS_BASE: undefined,
     [CAMPAIGN_PUBLIC_DIR_ENV]: undefined,
+    [TEST_WORLD_ENV]: undefined,
     ...over,
   };
   for (const [k, v] of Object.entries(mine)) {
