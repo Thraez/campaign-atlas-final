@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "@testing-library/react";
 import { render, screen, fireEvent, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { MemoryRouter } from "react-router";
 import { SearchPalette } from "@/atlas/search/SearchPalette";
 import { _resetVisitedForTests } from "@/atlas/visited/visitedPlaces";
@@ -83,9 +84,9 @@ function renderPalette(
   );
 }
 
-/** Grab the scrollable results list (the last child of the card). */
+/** The rows of the results list. */
 function resultButtons(): HTMLElement[] {
-  const list = document.querySelector(".max-h-\\[60vh\\]") as HTMLElement;
+  const list = screen.getByRole("listbox");
   return Array.from(list.querySelectorAll("button[data-index]")) as HTMLElement[];
 }
 
@@ -93,7 +94,7 @@ beforeEach(() => {
   // The "recently revealed" hook fetches the publish baseline on mount (N125:
   // no longer atlas.json — current ids come from the `index` prop). Return
   // not-ok so the filter stays unavailable and tests are deterministic (the
-  // "recent" chip is then absent).
+  // "new" chip is then absent).
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => ({ ok: false }) as Response),
@@ -181,7 +182,7 @@ describe("SearchPalette", () => {
 
   it("N122: scrolls the results list back to top when a type filter changes", () => {
     renderPalette({ query: "" });
-    const list = document.querySelector(".max-h-\\[60vh\\]") as HTMLElement;
+    const list = screen.getByRole("listbox");
     list.scrollTop = 200;
     expect(list.scrollTop).toBe(200);
     fireEvent.click(screen.getByRole("button", { name: /^Person\b/ }));
@@ -190,7 +191,7 @@ describe("SearchPalette", () => {
 
   it("N122: scrolls the results list back to top when the query changes", () => {
     const { rerender } = renderPalette({ query: "" });
-    const list = document.querySelector(".max-h-\\[60vh\\]") as HTMLElement;
+    const list = screen.getByRole("listbox");
     list.scrollTop = 200;
     rerender(
       <MemoryRouter>
@@ -210,7 +211,7 @@ describe("SearchPalette", () => {
   it("selects with ArrowDown and commits with Enter", () => {
     const onPick = vi.fn();
     renderPalette({ query: "", onPick });
-    const input = screen.getByPlaceholderText(/Search titles/i);
+    const input = screen.getByPlaceholderText(/Search people/i);
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     // First row (index order) is Iron Tower, which is placed.
@@ -220,7 +221,7 @@ describe("SearchPalette", () => {
   it("reports typing through setQuery (controlled input)", () => {
     const setQuery = vi.fn();
     renderPalette({ query: "", setQuery });
-    fireEvent.change(screen.getByPlaceholderText(/Search titles/i), {
+    fireEvent.change(screen.getByPlaceholderText(/Search people/i), {
       target: { value: "iron" },
     });
     expect(setQuery).toHaveBeenCalledWith("iron");
@@ -231,7 +232,7 @@ describe("SearchPalette", () => {
     const { container } = renderPalette({ query: "", onClose });
     const backdrop = container.querySelector(".fixed.inset-0") as HTMLElement;
     // Clicking inside the card must not close (stopPropagation).
-    fireEvent.click(within(backdrop).getByPlaceholderText(/Search titles/i));
+    fireEvent.click(within(backdrop).getByPlaceholderText(/Search people/i));
     expect(onClose).not.toHaveBeenCalled();
     // Clicking the backdrop itself closes.
     fireEvent.click(backdrop);
@@ -240,10 +241,14 @@ describe("SearchPalette", () => {
 });
 
 describe("result count (Q19)", () => {
-  it("shows 'N matches' for the full pool when entries are under the 40-cap", () => {
-    // INDEX has 3 entries; all match an empty query → pool size 3, shown as 3 items.
+  it("counts nothing before anything is typed", () => {
     renderPalette({ query: "" });
-    expect(screen.getByText(/3 matches/)).toBeInTheDocument();
+    expect(screen.queryByText(/match/)).not.toBeInTheDocument();
+  });
+
+  it("shows 'N matches' when the matches are under the 40-cap", () => {
+    renderPalette({ query: "location" });
+    expect(screen.getByText(/2 matches/)).toBeInTheDocument();
     expect(screen.queryByText(/showing first 40/)).not.toBeInTheDocument();
   });
 
@@ -257,7 +262,7 @@ describe("result count (Q19)", () => {
     const bigIndex = Array.from({ length: 50 }, (_, i) =>
       entry({ id: `e${i}`, title: `Entity ${i}` }),
     );
-    renderPalette({ query: "", index: bigIndex });
+    renderPalette({ query: "entity", index: bigIndex });
     expect(screen.getByText(/50 matches/)).toBeInTheDocument();
     expect(screen.getByText(/showing first 40/)).toBeInTheDocument();
   });
@@ -359,7 +364,7 @@ describe("recently revealed (N125, arch-2026-11/05)", () => {
     const urls = fetchMock.mock.calls.map((c) => String(c[0]));
     expect(urls).toHaveLength(1);
     expect(urls[0]).toMatch(/atlas\/revealed\.json$/);
-    expect(screen.getByRole("button", { name: /recent \(2\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /new \(2\)/i })).toBeInTheDocument();
   });
 
   it("counts only revealed ids that are in the index", async () => {
@@ -368,7 +373,7 @@ describe("recently revealed (N125, arch-2026-11/05)", () => {
     renderPalette({ query: "" });
     await settle();
 
-    expect(screen.getByRole("button", { name: /recent \(1\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /new \(1\)/i })).toBeInTheDocument();
   });
 
   it("offers no filter when revealed.json has another shape (an old full-atlas baseline)", async () => {
@@ -377,7 +382,7 @@ describe("recently revealed (N125, arch-2026-11/05)", () => {
     renderPalette({ query: "" });
     await settle();
 
-    expect(screen.queryByRole("button", { name: /recent \(/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /new \(/i })).not.toBeInTheDocument();
   });
 });
 
@@ -411,11 +416,10 @@ describe("recently viewed (Q20)", () => {
     expect(screen.queryByText(/\d+ match/)).not.toBeInTheDocument();
   });
 
-  it("falls back to index order (with count bar) when nothing has been visited", () => {
+  it("falls back to index order when nothing has been visited", () => {
     // No seedVisited call → localStorage empty.
     renderPalette({ query: "" });
     expect(screen.queryByText("Recently viewed")).not.toBeInTheDocument();
-    expect(screen.getByText(/3 matches/)).toBeInTheDocument();
     expect(screen.getByText("Iron Tower")).toBeInTheDocument();
     expect(screen.getByText("Ancient Guard")).toBeInTheDocument();
     expect(screen.getByText("Silver Lake")).toBeInTheDocument();
@@ -440,6 +444,117 @@ describe("recently viewed (Q20)", () => {
     // since getByText won't match text split across child elements.
     expect(resultButtons()[0]).toHaveTextContent("Iron Tower");
     expect(screen.queryByText("Silver Lake")).not.toBeInTheDocument();
+  });
+});
+
+describe("who was that innkeeper (R-78)", () => {
+  const GILDA = entry({
+    id: "gilda-moth",
+    title: "Gilda Moth",
+    type: "npc",
+    bodyText: "Keeps the crossroads inn at the river.",
+    searchText: "keeps the crossroads inn at the river.",
+  });
+  const pool = [...INDEX, GILDA];
+  const NOTES_KEY = "atlas-player-notes-v1";
+  const renderWith = (query: string, extra = {}) =>
+    render(
+      <MemoryRouter>
+        <SearchPalette
+          query={query}
+          setQuery={vi.fn()}
+          index={pool}
+          placements={[]}
+          onPick={vi.fn()}
+          onClose={vi.fn()}
+          {...extra}
+        />
+      </MemoryRouter>,
+    );
+  afterEach(() => window.localStorage.removeItem(NOTES_KEY));
+
+  it("offers what comes close when nothing holds the word itself", () => {
+    renderWith("who was that innkeeper?");
+    expect(screen.getByText("Close to what you typed")).toBeInTheDocument();
+    expect(resultButtons()[0]).toHaveTextContent("Gilda Moth");
+    expect(screen.getByRole("status")).toHaveTextContent("Only near matches");
+  });
+
+  it("shows and searches where an entry is", () => {
+    const whereOf = (id: string) => (id === "gilda-moth" ? "Brindlecross, Oskmark" : null);
+    renderWith("person brindlecross", { whereOf });
+    expect(resultButtons()).toHaveLength(1);
+    expect(resultButtons()[0]).toHaveTextContent("Brindlecross, Oskmark");
+  });
+
+  it("says who someone is even when the row has no summary", () => {
+    renderWith("gilda");
+    expect(resultButtons()[0]).toHaveTextContent("Keeps the crossroads inn");
+  });
+
+  it("finds an entry by the player's own note on it", () => {
+    const at = { updatedAt: "2026-12-01T00:00:00.000Z" };
+    window.localStorage.setItem(
+      NOTES_KEY,
+      JSON.stringify({
+        "silver-lake": { text: "Owes us forty florins", ...at },
+        "gone-from-atlas": { text: "florins too", ...at },
+      }),
+    );
+    renderWith("florins");
+    expect(screen.getByText("In your notes")).toBeInTheDocument();
+    expect(resultButtons()).toHaveLength(1);
+    expect(resultButtons()[0]).toHaveTextContent("Owes us forty florins");
+  });
+
+  const MAPS = [
+    { id: "map:lake", mapId: "lake", title: "Silver Lake", where: "Vale", onThisMap: true },
+    { id: "map:far", mapId: "far", title: "Far Coast", where: null, onThisMap: false },
+  ].map((m) => ({ ...m, type: "map", aliases: [], tags: [] }));
+
+  it("finds maps by name beside the stories, the story first, and picks them as maps", () => {
+    const onPick = vi.fn();
+    const onPickMap = vi.fn();
+    renderWith("silver lake", { maps: MAPS, onPick, onPickMap });
+    expect(resultButtons().map((b) => b.id)).toEqual([
+      "sp-result-silver-lake",
+      "sp-result-map:lake",
+    ]);
+    expect(resultButtons()[1]).toHaveTextContent("Vale");
+    fireEvent.click(resultButtons()[1]);
+    expect(onPickMap).toHaveBeenCalledWith("lake");
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("offers the maps first when nothing is typed or opened yet, and filters them", () => {
+    renderWith("", { maps: MAPS });
+    expect(screen.getByText("Maps")).toBeInTheDocument();
+    expect(resultButtons()[0]).toHaveTextContent("Silver Lake");
+    fireEvent.click(screen.getByRole("button", { name: /this map only/i }));
+    expect(resultButtons().map((b) => b.id)).toEqual(["sp-result-map:lake"]);
+  });
+
+  it("a filter looks through everything, not only what was opened", () => {
+    window.localStorage.setItem(
+      "atlas-visited-v1",
+      JSON.stringify({ "iron-tower": { visitedAt: "2026-07-01T00:00:00.000Z" } }),
+    );
+    renderWith("");
+    fireEvent.click(screen.getByRole("button", { name: /^Person\b/ }));
+    expect(resultButtons().map((b) => b.id)).toEqual([
+      "sp-result-ancient-guard",
+      "sp-result-gilda-moth",
+    ]);
+  });
+
+  it("closes and clears with buttons", () => {
+    const onClose = vi.fn();
+    const setQuery = vi.fn();
+    renderWith("gilda", { onClose, setQuery });
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(setQuery).toHaveBeenCalledWith("");
+    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -520,5 +635,46 @@ describe("filter chips expose their pressed state", () => {
     expect(tag).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(tag);
     expect(tag).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("the line under a result", () => {
+  it("is plain words, never the brackets of a link", () => {
+    const arch = entry({
+      id: "arch",
+      title: "Arch",
+      excerpt: "Climbs [[the-stair|the stair]] at dusk",
+      bodyText: "Climbs the stair at dusk",
+    });
+    const old = entry({ id: "old", title: "Old", excerpt: "Near [[The Well]]", bodyText: "" });
+    renderPalette({ index: [arch, old] });
+    expect(screen.getByText("Climbs the stair at dusk")).toBeInTheDocument();
+    expect(screen.getByText("Near The Well")).toBeInTheDocument();
+  });
+});
+
+describe("a list slower than the typing", () => {
+  it("Enter opens what was typed, not what was listed before", () => {
+    const onPick = vi.fn();
+    const { rerender } = renderPalette({ query: "iron", onPick });
+    const again = (query: string) => (
+      <MemoryRouter>
+        <SearchPalette
+          query={query}
+          setQuery={vi.fn()}
+          index={INDEX}
+          placements={PLACEMENTS}
+          onPick={onPick}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    // The letters are in and Enter is pressed before the list is drawn again.
+    act(() => {
+      flushSync(() => rerender(again("silver")));
+      fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    });
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith("silver-lake", false);
   });
 });

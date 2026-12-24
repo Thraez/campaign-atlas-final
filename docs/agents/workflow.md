@@ -62,3 +62,10 @@ Order: review first, then the gate. Review findings change the code, and the gat
 ## Not used here
 
 `triage`, `implement-spec`, `handoff` and pushed `research/` branches.
+
+## Quick commits during a large rebuild
+
+With `ATLAS_QUICK_COMMIT=1` the commit hook checks types, lint and format and runs no tests (Isak,
+2026-12-24). It is for the working branches of a rebuild with several agents, never `main`. Whoever commits
+runs the related tests first. The joined branch gets the full `npm run gate` once per round, and always before
+a pull request.

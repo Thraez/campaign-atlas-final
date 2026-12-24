@@ -237,9 +237,7 @@ function Secret({
             )}
           </Field>
           {/!?\[\[/.test(s.reveal) && (
-            <Hint>
-              Links and pictures don&apos;t work in hidden text. Players see the brackets.
-            </Hint>
+            <Hint>Links and pictures don&apos;t work in hidden text. Players see plain words.</Hint>
           )}
         </>
       )}

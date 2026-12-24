@@ -1,8 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { EntityPanel } from "@/atlas/entity/EntityPanel";
-import type { AssetCredit, CreditsConfig, Entity, MapPlacement } from "@/atlas/content/schema";
+import type {
+  AssetCredit,
+  CreditsConfig,
+  Entity,
+  MapDocument,
+  MapPlacement,
+} from "@/atlas/content/schema";
 import type { EntityRelationship } from "@/atlas/profiles/profileTypes";
 
 const e: Entity = {
@@ -72,6 +78,54 @@ describe("EntityPanel (shared)", () => {
     renderPanel(true);
     expect(screen.getByLabelText(/handout as PDF/i)).toBeInTheDocument();
     expect(screen.getByText(/my notes/i)).toBeInTheDocument();
+  });
+});
+
+describe("EntityPanel: where someone is (R-78)", () => {
+  const maps = [
+    { id: "town", name: "Saltmere" },
+    { id: "cave", name: "The Cellars" },
+  ] as MapDocument[];
+  const pin = (id: string, mapId: string) =>
+    ({ id, entityId: e.id, mapId, x: 1, y: 1 }) as MapPlacement;
+  const show = (placements: ReturnType<typeof pin>[], inMapIds?: string[]) => {
+    const onEnterMap = vi.fn();
+    render(
+      <MemoryRouter>
+        <EntityPanel
+          entity={{ ...e, inMapIds }}
+          placements={placements}
+          entityById={baseEntityById}
+          onOpenEntity={() => {}}
+          onClose={() => {}}
+          onShowOnMap={() => {}}
+          maps={maps}
+          onEnterMap={onEnterMap}
+        />
+      </MemoryRouter>,
+    );
+    return onEnterMap;
+  };
+  const shows = () => screen.getAllByRole("button", { name: /^Show on/ }).map((b) => b.textContent);
+
+  it("one spot needs no name; several say which map, and which of two on one map", () => {
+    show([pin("a", "town")]);
+    expect(shows().map((t) => t?.trim())).toEqual(["Show on map"]);
+    cleanup();
+    show([pin("a", "town"), pin("b", "cave"), pin("c", "town")]);
+    expect(shows().map((t) => t?.trim())).toEqual([
+      "Show on Saltmere (1 of 2)",
+      "Show on The Cellars",
+      "Show on Saltmere (2 of 2)",
+    ]);
+  });
+
+  it("the maps an entry is filed under open from its story; one that is not here is not named", () => {
+    const enter = show([pin("a", "town")], ["town", "cave", "hidden-map"]);
+    fireEvent.click(screen.getByRole("button", { name: "The Cellars" }));
+    expect(enter).toHaveBeenCalledWith("cave");
+    expect(screen.queryByRole("button", { name: "Saltmere" })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("hidden-map");
   });
 });
 
@@ -1495,7 +1549,7 @@ describe("R-19: the handout names the site it was printed from", () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole("button", { name: /handout/i }));
-    expect(String(fakeDoc.write.mock.calls[0][0])).toContain("Lantern Road — player handout");
+    expect(String(fakeDoc.write.mock.calls[0][0])).toContain("Lantern Road · player handout");
     open.mockRestore();
   });
 });

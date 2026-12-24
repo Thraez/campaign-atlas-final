@@ -46,12 +46,10 @@ describe("AtlasLoadState", () => {
 
   it("shows the offline title instead of the raw error when offline", () => {
     setOnline(false);
-    renderState({ error: "atlas.json 404", offlineTitle: "Atlas not available offline yet" });
-    expect(screen.getByText("Atlas not available offline yet")).toBeInTheDocument();
+    renderState({ error: "atlas.json 404", offlineTitle: "You are offline" });
+    expect(screen.getByText("You are offline")).toBeInTheDocument();
     expect(screen.queryByText("atlas.json 404")).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Open the atlas once while online to cache it for offline use."),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/This device has no saved copy of the atlas yet/)).toBeInTheDocument();
   });
 
   it("renders the back link with the given href and label", () => {

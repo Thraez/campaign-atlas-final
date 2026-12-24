@@ -106,13 +106,13 @@ describe("buildHandoutHtml", () => {
       entity({ id: "a", title: "Alpha" }),
       entity({ id: "b", title: "Beta" }),
     ]);
-    expect(bundle).toMatch(/<title>2 entities[^<]*<\/title>/);
+    expect(bundle).toMatch(/<title>2 entries[^<]*<\/title>/);
   });
 
   it("returns a graceful empty-state doc for an empty bundle", () => {
     const html = buildHandoutHtml([]);
     expect(html).toContain("<!doctype html>");
-    expect(html).toMatch(/no entities/i);
+    expect(html).toMatch(/no entries/i);
     expect(html).not.toContain('class="handout page-break"');
   });
 
@@ -164,7 +164,7 @@ describe("buildHandoutHtml", () => {
     expect(html).not.toContain(">ally<");
   });
 
-  it("falls back to raw entity id when target is not in entitiesById", () => {
+  it("leaves out a connection the atlas does not hold, never printing its id", () => {
     const html = buildHandoutHtml(
       [
         entity({
@@ -175,8 +175,37 @@ describe("buildHandoutHtml", () => {
       ],
       new Map(),
     );
-    expect(html).toContain("unknown-id");
-    expect(html).toContain("rival");
+    expect(html).not.toContain("unknown-id");
+    expect(html).not.toContain("rival");
+    expect(html).not.toContain('class="connections"');
+  });
+
+  it("says when and where, and that a rumor is one", () => {
+    const html = buildHandoutHtml(
+      [{ ...entity({ id: "a", title: "Alpha" }), visibility: "rumor", dateLabel: "Thaw, 212 LR" }],
+      undefined,
+      undefined,
+      undefined,
+      "Lantern Road",
+      () => "Brindlecross, Oskmark",
+    );
+    expect(html).toContain("Thaw, 212 LR · Brindlecross, Oskmark");
+    expect(html).toContain("A rumor: heard, not confirmed.");
+  });
+
+  it("prints a picture the story shows once, and opens its folds", () => {
+    const html = buildHandoutHtml([
+      entity({
+        id: "a",
+        title: "Alpha",
+        images: ["atlas/assets/arch.png", "atlas/assets/other.png"],
+        bodyHtml:
+          '<p><img src="/atlas/assets/arch.png" alt=""></p><details><summary>More</summary><p>x</p></details>',
+      }),
+    ]);
+    expect(html.match(/arch\.png/g)).toHaveLength(1);
+    expect(html).toMatch(/class="hero" src="[^"]*other\.png"/);
+    expect(html).toContain("<details open");
   });
 
   it("escapes HTML in relationship label and target title", () => {
@@ -206,6 +235,24 @@ describe("N127: image credit/attribution in the printed handout", () => {
     ]);
     expect(html).toContain('class="hero-credit"');
     expect(html).toContain("Art by Jane Doe");
+  });
+
+  it("keeps the credits of pictures the story shows, each once, under the story", () => {
+    const pics = ["atlas/assets/arch.png", "atlas/assets/door.png", "atlas/assets/lamp.png"];
+    const e = entity({
+      id: "a",
+      title: "A",
+      images: pics,
+      credit: "Art by Jo Painter",
+      bodyHtml: pics.map((src) => `<img src="/${src}">`).join(""),
+    });
+    const registry = { [pics[2]]: { credit: "Lamp by <Ed>", enabled: true } };
+    const html = buildHandoutHtml([e], undefined, registry);
+    expect(html).toContain(
+      '<div class="story-credit">Art by Jo Painter · Lamp by &lt;Ed&gt;</div>',
+    );
+    const hidden = buildHandoutHtml([e], undefined, registry, { badges: false });
+    expect(hidden).not.toContain("Jo Painter");
   });
 
   it("omits the credit line when the entity has no credit", () => {
@@ -410,15 +457,15 @@ describe("R-19: handout names the loaded atlas, sanitizes, and opens", () => {
       undefined,
       "Lantern Road",
     );
-    expect(html).toContain("<title>Alpha — Lantern Road handout</title>");
-    expect(html).toContain("<span>Lantern Road — player handout</span>");
+    expect(html).toContain("<title>Alpha · Lantern Road</title>");
+    expect(html).toContain("<span>Lantern Road · player handout</span>");
     expect(html).not.toContain("Astrath");
   });
 
   it("names no world when no site name is given", () => {
     const html = buildHandoutHtml([entity({ id: "a", title: "Alpha" })]);
     expect(html).not.toContain("Astrath");
-    expect(html).toContain("Alpha — Atlas handout");
+    expect(html).toContain("Alpha · Atlas");
   });
 
   it("escapes the site name", () => {
