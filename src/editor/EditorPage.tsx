@@ -425,7 +425,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   /** The plan is of the atlas as it was drawn: never carry it out on another. */
   const showMany = (plan: ShowPlan, to: string) => {
     const now = store.getState();
-    if (now.status !== "ready" || now.set !== set || now.notes !== state.notes) {
+    const same =
+      now.status === "ready" &&
+      now.set === set &&
+      now.notes === state.notes &&
+      now.texts === state.texts;
+    if (!same) {
       toast.error("The atlas changed just now, so nothing is shown. Try again.", REFUSED);
       return;
     }
