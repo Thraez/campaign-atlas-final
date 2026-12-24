@@ -20,12 +20,15 @@
  * Restore: `npm run atlas:restore -- --restore <zip> --out <dir>` unpacks a
  * backup into a new folder, and says how to use what is in it. It writes
  * nothing if <dir> has files in it, and never touches the atlas itself. It
- * checks the number of files against the backup's MANIFEST.md.
+ * checks each file against its checksum, leaves out and names the ones that are
+ * damaged, and checks their number against the backup's MANIFEST.md.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import JSZip from "jszip";
+import { crc32 } from "node:zlib";
+import { diskWords } from "./diskWords";
 import { editorConfigFile, LIVE_CONFIG } from "./liveContent";
 
 const BACKUP_DIR = "backups";
@@ -125,12 +128,14 @@ export async function makeBackup(
     compressionOptions: { level: 6 },
   });
   const dir = path.resolve(root, BACKUP_DIR);
-  fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${stamp}.zip`);
   const tmp = `${file}.tmp`;
   try {
-    fs.writeFileSync(tmp, blob);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(tmp, blob, { flush: true });
     fs.renameSync(tmp, file);
+  } catch (e) {
+    throw new Error(`No backup was made. ${diskWords(e)}`);
   } finally {
     fs.rmSync(tmp, { force: true });
   }
@@ -189,14 +194,15 @@ export function parseManifestFileCount(manifestText: string): number | undefined
 }
 
 /** Extract a backup zip into `outAbsDir`. Refuses (throws, writes nothing)
- *  if the zip doesn't exist or `outAbsDir` exists and already has entries.
+ *  if the zip doesn't exist or can't be opened, or `outAbsDir` exists and
+ *  already has entries. `damaged`: files left out, as they aren't what was packed.
  *  Returns the extracted file count (MANIFEST.md itself excluded, matching
  *  how backup.ts counts `Files:` when writing the manifest) alongside the
  *  manifest's own expected count for the caller to compare. */
 export async function restoreBackup(
   zipAbsPath: string,
   outAbsDir: string,
-): Promise<{ extracted: number; expected: number | undefined }> {
+): Promise<{ extracted: number; expected: number | undefined; damaged: string[] }> {
   if (!fs.existsSync(zipAbsPath)) {
     throw new Error(`There is no backup at ${zipAbsPath} (not found). Check the name.`);
   }
@@ -206,23 +212,52 @@ export async function restoreBackup(
     );
   }
   const data = fs.readFileSync(zipAbsPath);
-  const zip = await JSZip.loadAsync(data);
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(data);
+  } catch {
+    throw new Error(
+      `${zipAbsPath} is damaged or isn't a backup, so nothing was unpacked. Try an older one: "npm run atlas:restore" lists them.`,
+    );
+  }
 
-  fs.mkdirSync(outAbsDir, { recursive: true });
   let extracted = 0;
+  const damaged: string[] = [];
   for (const [relPath, entry] of Object.entries(zip.files)) {
     if (entry.dir) continue;
     const destPath = path.join(outAbsDir, relPath);
-    fs.mkdirSync(path.dirname(destPath), { recursive: true });
-    const content = await entry.async("nodebuffer");
-    fs.writeFileSync(destPath, content);
+    const inside = destPath.startsWith(path.resolve(outAbsDir) + path.sep);
+    const content = inside ? await wholeFile(entry) : null;
+    if (content === null) {
+      damaged.push(relPath);
+      continue;
+    }
+    try {
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.writeFileSync(destPath, content);
+    } catch (e) {
+      throw new Error(
+        `Only part of the backup was unpacked, so don't use what is in ${outAbsDir}: delete it. ${diskWords(e)}`,
+      );
+    }
     if (relPath !== "MANIFEST.md") extracted++;
   }
 
   const manifestPath = path.join(outAbsDir, "MANIFEST.md");
   const manifestText = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, "utf8") : "";
   const expected = parseManifestFileCount(manifestText);
-  return { extracted, expected };
+  return { extracted, expected, damaged };
+}
+
+/** A packed file, or null when it isn't what was packed. JSZip itself only looks at the checksum of all or none. */
+async function wholeFile(entry: JSZip.JSZipObject): Promise<Buffer | null> {
+  try {
+    const content = await entry.async("nodebuffer");
+    const { crc32: packed } = (entry as unknown as { _data: { crc32: number } })._data;
+    return crc32(content) >>> 0 === packed >>> 0 ? content : null;
+  } catch {
+    return null;
+  }
 }
 
 /** What to do after unpacking, in words for the DM. */
@@ -235,17 +270,40 @@ export function restoreSteps(root: string, outAbs: string): string[] {
     return [`The files are in ${outAbs}. Your atlas itself has not changed.`];
   }
   const old = path.join(outAbs, folder);
+  const isV2 = (dir: string) => fs.existsSync(path.join(dir, "_atlas", "atlas.yaml"));
+  const mine = contentRootOf(root, LIVE_CONFIG) ?? folder;
+  // From before the switch to schema v2 (R-67): as it is, today's editor can't open it.
+  if (!isV2(old) && isV2(path.join(root, mine))) {
+    const config = `${rel(outAbs)}/${LIVE_CONFIG}`.replace(/\\/g, "/");
+    return [
+      `Your atlas as it was is in ${old}`,
+      `Your atlas itself has not changed.`,
+      ``,
+      `This backup is from before the new editor, so its files look different.`,
+      `Don't put that folder in the place of your own: the editor couldn't open it.`,
+      ``,
+      `To get one note or picture back:`,
+      `  Open it there in a text editor, and copy the text or the picture into the editor.`,
+      ``,
+      `To go back to all of it, turn it into the new form first:`,
+      `  npm run atlas:migrate-v2 -- --config ${config} --out ${BACKUP_DIR}/as-new`,
+      `  Then stop the editor, move your "${mine}" folder into "${BACKUP_DIR}",`,
+      `  and copy "${BACKUP_DIR}/as-new" to where it was, with the name "${mine}".`,
+      ``,
+      `These files hold your DM secrets. Don't publish them or put them in git.`,
+    ];
+  }
   return [
     `Your atlas as it was is in ${old}`,
     `Your atlas itself has not changed.`,
     ``,
     `To get one note or picture back:`,
-    `  Copy it from there to the same place in your own "${folder}" folder.`,
+    `  Copy it from there to the same place in your own "${mine}" folder.`,
     ``,
     `To go back to all of it:`,
     `  1. Stop the editor.`,
-    `  2. Move your "${folder}" folder into "${BACKUP_DIR}", so you still have it.`,
-    `  3. Copy "${rel(old)}" to where your "${folder}" folder was.`,
+    `  2. Move your "${mine}" folder into "${BACKUP_DIR}", so you still have it.`,
+    `  3. Copy "${rel(old)}" to where your "${mine}" folder was${mine === folder ? "" : `, with the name "${mine}"`}.`,
     `  4. Start the editor again and look around.`,
     ``,
     `These files hold your DM secrets. Don't publish them or put them in git.`,
@@ -279,7 +337,17 @@ export function restoreHelp(root: string): string[] {
 async function runRestoreCli(root: string, zipArg: string, outArg: string): Promise<void> {
   const outAbs = path.resolve(root, outArg);
   console.log(`Unpacking ${zipArg} ...`);
-  const { extracted, expected } = await restoreBackup(path.resolve(root, zipArg), outAbs);
+  const { extracted, expected, damaged } = await restoreBackup(path.resolve(root, zipArg), outAbs);
+  if (damaged.length > 0) {
+    console.warn(
+      [
+        `This backup is damaged. These files can't be read from it, and were left out:`,
+        ...damaged.map((f) => `  ${f}`),
+        `Look for them in an older backup.`,
+      ].join("\n"),
+    );
+    process.exitCode = 1;
+  }
   if (expected === undefined) {
     console.warn(`Unpacked ${extracted} files. This zip doesn't say how many there should be.`);
   } else if (expected === extracted) {

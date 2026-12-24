@@ -104,9 +104,9 @@ describe("On this map", () => {
     expect(screen.queryByText(/ticked$/)).toBeNull();
   });
 
-  it("lists the notes with no pin, ready to place", () => {
+  it("lists the notes on no map, ready to place", () => {
     open();
-    fireEvent.click(button("Notes with no pin"));
+    fireEvent.click(button("Notes on no map"));
     fireEvent.click(button(/^saltmeadow/));
     expect(placeNote).toHaveBeenCalledWith("saltmeadow");
   });

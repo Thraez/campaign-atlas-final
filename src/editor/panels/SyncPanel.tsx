@@ -42,7 +42,7 @@ export function SyncPanel({
   /** The world on screen, or "" for none. */
   world: string;
   unplaced: readonly EditorNote[];
-  /** Open the notes with no place. */
+  /** Open the notes on no map. */
   onPlace: () => void;
   onClose: () => void;
   api?: ImportApi;
@@ -72,9 +72,11 @@ export function SyncPanel({
     }
   };
 
+  const [emptyVault, setEmptyVault] = useState(false);
   const listFolders = async (path: string, ignore: readonly string[] = []) => {
     const found = (await api.vaultFolders(path, ignore)).filter((f) => !isIgnoredPath(f.name));
     setFolders(found);
+    setEmptyVault(found.length === 0);
     return found;
   };
 
@@ -87,6 +89,7 @@ export function SyncPanel({
   ) => {
     setVault(path);
     setFolders([]);
+    setEmptyVault(false);
     const found = await listFolders(path, ignoreGlobs);
     setChosen(
       new Set(
@@ -199,8 +202,8 @@ export function SyncPanel({
             vault's notes would be too. You can still check what a sync would do.
           </p>
           <p>
-            To turn it on, first make the atlas's GitHub repository private (task H-04). Then set
-            "hosting" to "private" in both atlas config files, at the top of the project folder.
+            To turn it on, the atlas has to be made private. Ask whoever set it up: the steps are in
+            docs/PRIVATE-HOSTING.md, in the project folder.
           </p>
         </div>
       )}
@@ -273,6 +276,7 @@ export function SyncPanel({
         >
           Check
         </Button>
+        {emptyVault && <Hint>There are no folders to read in there. Is it the right place?</Hint>}
         {folders.length > 0 && (!world || toRead.length === 0) && (
           <Hint>{world ? "Tick a folder first." : "Choose a world first."}</Hint>
         )}
@@ -284,7 +288,13 @@ export function SyncPanel({
       )}
       {problem && <Problem>{problem}</Problem>}
 
-      {list && lines.length === 0 && (
+      {list?.check.otherVault && (
+        <Problem>
+          None of the notes that came from your vault are in this folder. Is it the right one? If
+          your vault moved, choose its new place. Nothing is taken as deleted.
+        </Problem>
+      )}
+      {list && !list.check.otherVault && lines.length === 0 && (
         <p role="status">Nothing to do. Your vault and the atlas say the same.</p>
       )}
       {list && lines.length > 0 && (

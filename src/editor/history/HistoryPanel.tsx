@@ -29,6 +29,10 @@ const DOES: Record<Line["how"], string> = {
   added: "goes away again",
 };
 
+/** The first few, and how many more. */
+const fewOf = (what: readonly string[]) =>
+  (what.length > 6 ? [...what.slice(0, 5), `${what.length - 5} more`] : what).join("; ");
+
 interface Done {
   /** The step on the undo list that brought it back. */
   step: object | null;
@@ -195,7 +199,7 @@ export function HistoryPanel({
                 step: store.nextStep("undo"),
                 text:
                   s.status === "ready" && s.save.kind === "saved"
-                    ? "Done. If this isn't what you wanted, press Undo."
+                    ? `Brought back: ${fewOf(out.brings)}. If this isn't what you wanted, press Undo.`
                     : "It is back here, but not saved yet. See the message at the top of the screen.",
                 tell: out.tell,
               });
@@ -357,6 +361,7 @@ function Differences({
         <ul className="space-y-2">{of.map(row)}</ul>
       </Group>
     );
+  const nothing = result?.out.brings.length === 0;
   const needed = result?.out.needs ?? [];
   const labelOf = (path: string) => `"${lines.find((l) => l.path === path)?.label ?? path}"`;
 
@@ -428,12 +433,18 @@ function Differences({
           ) : (
             result.out.tell.map((t) => <Hint key={t}>{t}</Hint>)
           )}
-          <PlayersSee shown={result.shown} />
+          {nothing ? (
+            <p role="status" className="text-xs">
+              Nothing would change like this, so there is nothing to bring back.
+            </p>
+          ) : (
+            <PlayersSee shown={result.shown} />
+          )}
         </>
       )}
       <Button
         className="w-full"
-        disabled={busy !== null || !ready || !result?.shown || settled !== input}
+        disabled={busy !== null || !ready || !result?.shown || nothing || settled !== input}
         onClick={() => result && onBring(settled.seen.now, result.out)}
       >
         Bring back what is ticked

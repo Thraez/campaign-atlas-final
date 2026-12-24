@@ -17,6 +17,7 @@ export function PublishScreen({
   hosting,
   campaigns,
   onBack,
+  onHideNote,
   api = jobApi,
   ...show
 }: {
@@ -25,6 +26,8 @@ export function PublishScreen({
   hosting: "public" | "private";
   campaigns: { id: string; name: string }[];
   onBack: () => void;
+  /** Set a note to DM only for one campaign; whether that was done. */
+  onHideNote: (note: string, campaign: string) => boolean;
   api?: JobApi;
 } & ShowInEditor) {
   const check = useJob(api, "check");
@@ -36,8 +39,13 @@ export function PublishScreen({
     saveNow.current = save;
   });
 
+  /** Notes set to DM only here since the check: it says nothing of the atlas as it is now. */
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const keyOf = (note: string, campaign: string) => JSON.stringify([campaign, note]);
+
   const run = useCallback(() => {
     forget(null);
+    setHidden(new Set());
     return start(() => saveNow.current());
   }, [start, forget]);
   const opened = useRef(false);
@@ -60,17 +68,30 @@ export function PublishScreen({
   const isPrivate = hosting === "private";
   const running = check.job?.state === "running";
   const sending = push.job?.state === "running";
-  const green = check.job?.state === "done";
+  const changed = hidden.size > 0;
+  const passed = check.job?.state === "done";
+  const green = passed && !changed;
   const result = check.job?.check;
   const sent = push.job?.state === "done" ? push.job.push : undefined;
   const leave = (then: () => void) => {
-    if (!green) void api.stop("check").catch(() => {});
+    if (!passed) void api.stop("check").catch(() => {});
     then();
   };
   const findings = {
     // Leaving stops the check, so not while it runs.
     canShow: (t: Parameters<ShowInEditor["canShow"]>[0]) => !running && !sending && show.canShow(t),
     onShow: (t: Parameters<ShowInEditor["onShow"]>[0]) => leave(() => show.onShow(t)),
+  };
+
+  const hiding = {
+    isHidden: (note: string, campaign: string) => hidden.has(keyOf(note, campaign)),
+    // The check reads the files, so not while it runs.
+    hide:
+      running || sending
+        ? null
+        : (note: string, campaign: string) => {
+            if (onHideNote(note, campaign)) setHidden(new Set(hidden).add(keyOf(note, campaign)));
+          },
   };
 
   return (
@@ -142,7 +163,7 @@ export function PublishScreen({
             <section aria-label="Worth a look" className="space-y-3">
               <h2 className="font-display text-lg">Worth a look</h2>
               <Hint>None of this stops you from publishing.</Hint>
-              <Findings quiet findings={result.warnings} {...findings} />
+              <Findings quiet findings={result.warnings} hiding={hiding} {...findings} />
             </section>
           )}
           {result && <Tips tips={result.tips} {...findings} />}
@@ -153,9 +174,14 @@ export function PublishScreen({
         >
           {check.job && <Steps job={check.job} />}
           {result && <Passed passed={result.passed} />}
-          {check.job && (green || check.job.state === "failed") && <KeepReport job={check.job} />}
+          {check.job && (passed || check.job.state === "failed") && <KeepReport job={check.job} />}
           <section aria-label="Send" className="space-y-3 border-t pt-4">
             {green && !sent && <p role="status">Every check passed.</p>}
+            {changed && (
+              <p role="status">
+                You changed the atlas since. Press Check again before you publish.
+              </p>
+            )}
             <Button
               className="w-full"
               disabled={!green || sending}

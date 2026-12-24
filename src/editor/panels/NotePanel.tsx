@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Eye, EyeOff, MapPin, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,6 +49,7 @@ import {
   type NoteView,
 } from "./noteUi";
 import { WhoSeesNote } from "./WhoSeesNote";
+import { refuse, say } from "../shell/say";
 
 interface Props {
   path: string;
@@ -155,7 +155,7 @@ function NoteEditor({
   const rename = (v: string) => {
     const title = v.trim();
     if (!/[\p{L}\p{N}]/u.test(title)) {
-      toast.error("A note needs a title.");
+      refuse("A note needs a title.");
       return false;
     }
     const linked = index.into(note.id);
@@ -167,7 +167,7 @@ function NoteEditor({
     );
     const lost = linked.filter((n) => !after.includes(n));
     if (lost.length > 0) {
-      toast(
+      say(
         `${lost.map((n) => n.title).join(", ")} still ${lost.length === 1 ? "links" : "link"} to the old name. Add "${note.title}" to Other names to keep that working.`,
       );
     }
@@ -277,7 +277,7 @@ function NoteEditor({
               onCommit={(v) => {
                 const date = v.trim();
                 const problem = date && dateProblem(set, note.world, date);
-                if (problem) toast.error(problem, { id: "refused", duration: 8000 });
+                if (problem) refuse(problem);
                 return !problem && patch("Change when it happened", { date });
               }}
             />
@@ -307,7 +307,7 @@ function NoteEditor({
             { world: note.world, title, type: "note" },
             { notes: new Map([[path, withNoteBody(raw, body)]]) },
           );
-          if (made) toast(`Made the note ${title}. It is hidden from players.`);
+          if (made) say(`Made the note ${title}. It is hidden from players.`);
         }}
       />
       <LinkProblems note={note} index={index} view={view} actions={actions} />
@@ -463,7 +463,7 @@ function Places({
     );
     const command = updateRegion(to.map.id, to.region.id, { entityId: note.id });
     if (actions.run("Attach note to area", command) && wasSeen.length > 0) {
-      toast(
+      say(
         `Players of ${wasSeen.map((c) => campaignName(set, c)).join(" and ")} no longer see ${to.region.name}: an area is hidden with its note.`,
       );
     }

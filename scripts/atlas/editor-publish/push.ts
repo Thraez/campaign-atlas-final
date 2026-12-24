@@ -32,6 +32,10 @@ const FAILED: Record<ReturnType<typeof classifyGitFailure>, string> = {
   auth: "GitHub didn't accept your sign-in. Sign in to git on this computer, then try again.",
   behind: "The branch on GitHub has something this computer doesn't. Fetch it in git first.",
   conflict: "Git found a conflict. Sort that out in git first.",
+  locked:
+    "Git is busy, or was cut off before and left a lock file. Close other programs that use git, wait a minute and try again. If you see this again, delete the lock file named below, then try again. Your atlas is not in that file.",
+  refused:
+    "GitHub refused it. What it said is below. Nothing is lost: once that is solved, try again.",
   unknown: "Git couldn't do it.",
 };
 
@@ -178,6 +182,7 @@ export async function commitAndPush(
       const commit = ["commit", "--quiet", "-m", "Update the atlas content", "--", folder];
       const made = await git(root, commit);
       if (made.ok === false) {
+        if (classifyGitFailure(made.error) === "locked") need(made);
         // Not `classifyGitFailure`: these are mostly the words of the repo's own checks.
         refuse(
           "The atlas couldn't be saved as a commit, so nothing was sent. The repo's own checks may have refused it.",

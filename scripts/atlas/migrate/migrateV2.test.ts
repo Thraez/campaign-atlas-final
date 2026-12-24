@@ -906,6 +906,14 @@ describe("the CLI", () => {
     expect(treeHash(d)).toBe(before);
   }, 180_000);
 
+  it("--config: takes the pictures of an unpacked backup, not ours (R-97)", () => {
+    const d = tmp();
+    fs.cpSync(FIXTURE, path.join(d, "old"), { recursive: true });
+    const r = run(d, "--config", "old/atlas.config.json", "--out", "new");
+    expect(r.stderr).toBe("");
+    expect(fs.existsSync(path.join(d, "new/vale/_atlas/images/vale-base.png"))).toBe(true);
+  }, 180_000);
+
   it("--out: writes nothing when the check fails", () => {
     const d = copyProject(FIXTURE);
     fs.writeFileSync(path.join(d, "public/atlas/assets/audio/gulls.ogg"), "not a sound");

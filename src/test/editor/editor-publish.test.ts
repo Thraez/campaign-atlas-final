@@ -670,19 +670,29 @@ describe("what a hidden place does to the things in it", () => {
     expect(said("Sandbox").join()).not.toContain("Hookhaven");
   });
 
-  it("names the notes players can still read, once their pins are in a hidden area or under fog", () => {
+  it("lists the notes players can still find, once their pins are in a hidden area or under fog", () => {
     const main = publishWarnings(readContent(root)).filter((f) => f.campaign === "Lantern Road");
-    const well = main.find((f) => /can still read Mossbeck Well/.test(f.message))!;
-    expect(well.message).toContain("hidden by The Murkwater");
-    expect(well.target).toEqual({ kind: "note", note: "mossbeck-well" });
+    const found = main.filter((f) => f.notes);
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toMatch(/^Players can still find .* by search or a link/);
+    expect(found[0].notes!.campaign).toBe("main");
+    expect(found[0].notes!.list).toContainEqual({
+      note: "mossbeck-well",
+      title: "Mossbeck Well",
+      where: "its pin is in a hidden area, The Murkwater",
+    });
     edit("_atlas/campaigns/main.yaml", (t) =>
       t.replace(/oskmark:\s+state: open/, "oskmark:\n    state: fogged"),
     );
-    const fog = said("Lantern Road").join("\n");
-    expect(fog).toMatch(/can still read .*under fog/);
+    const list = () =>
+      publishWarnings(readContent(root))
+        .filter((f) => f.campaign === "Lantern Road")
+        .flatMap((f) => f.notes?.list ?? []);
+    expect(list().map((n) => n.where)).toContain("its pin is under fog");
+    expect(list().map((n) => n.note)).toContain("mossbeck-well");
     // A hidden note is nobody's to read.
     edit("quessaly/places/mossbeck-well.md", (t) => t.replace(/visibility: \w+/, "visibility: dm"));
-    expect(said("Lantern Road").join()).not.toMatch(/still read[^.]*Mossbeck Well/);
+    expect(list().map((n) => n.note)).not.toContain("mossbeck-well");
   });
 });
 
@@ -919,6 +929,43 @@ describe("commit and push", () => {
     const job = await finish("push", (c) => commitAndPush(c, root));
     expect(job.findings[0].message).toBe("Run the check first.");
     expect(git("branch", "--show-current")).toBe("main");
+  });
+
+  it("a commit that was made and not sent goes with the next publish (R-97)", async () => {
+    initRepo();
+    edit(WORLD, (t) => t + "# more\n");
+    git("remote", "set-url", "--push", "origin", "http://127.0.0.1:1/o/r.git");
+    const cut = await push();
+    expect(cut.findings[0].message).toMatch(/can't be reached. Nothing is lost/);
+    expect(git("status", "--porcelain")).toBe("");
+    git("remote", "set-url", "--push", "origin", bare);
+    expect((await push()).push).toMatchObject({ branch: BRANCH, sent: true });
+    expect(onRemote("diff", "--name-only", "main", BRANCH)).toBe(`content-next/${WORLD}`);
+  });
+
+  it("names the lock file a cut-off git left, and works once it is gone (R-97)", async () => {
+    initRepo();
+    edit(WORLD, (t) => t + "# more\n");
+    const lock = path.join(root, ".git/index.lock");
+    fs.writeFileSync(lock, "");
+    const [f] = (await push()).findings;
+    expect(f.message).toMatch(/delete the lock file named below/);
+    expect(f.detail).toContain("index.lock");
+    fs.rmSync(lock);
+    expect((await push()).push!.sent).toBe(true);
+  });
+
+  it("says that GitHub refused it, keeps the commit, and a retry can work (R-97)", async () => {
+    initRepo();
+    edit(WORLD, (t) => t + "# more\n");
+    const hook = path.join(bare, "hooks/pre-receive");
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, "#!/bin/sh\necho 'branch rule' >&2; exit 1\n", { mode: 0o755 });
+    const [f] = (await push()).findings;
+    expect(f.message).toMatch(/GitHub refused it/);
+    expect(f.detail).toContain("branch rule");
+    fs.rmSync(hook);
+    expect((await push()).push).toMatchObject({ branch: BRANCH, sent: true });
   });
 
   it("never forces: a branch that moved on the remote is left alone, and a retry can work", async () => {

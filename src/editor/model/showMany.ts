@@ -142,7 +142,7 @@ function seenBy({ set, notes }: Omit<Atlas, "texts">, v: Verdicts, campaign: str
       if (s.regionId !== undefined) continue;
       add(v.sound(mapId, s.id), {
         key: `sound ${mapId} ${s.id}`,
-        name: soundName(s),
+        name: soundName(m, s),
         what: "sound",
         why: (x) => x.why("sound", mapId, s.id),
         on,

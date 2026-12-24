@@ -51,6 +51,7 @@ const props = () => ({
   canShow: vi.fn(() => true),
   onShow: vi.fn(),
   onBack: vi.fn(),
+  onHideNote: vi.fn(() => true),
 });
 const TWO = [
   { id: "main", name: "Lantern Road" },
@@ -83,7 +84,7 @@ describe("Preview as players", () => {
     expect(frame).toHaveAttribute("src", DONE.preview!.url);
     expect(frame.getAttribute("sandbox")).not.toContain("top-navigation");
     expect(screen.getByRole("heading", { name: "What Lantern Road sees" })).toBeInTheDocument();
-    expect(screen.getByText(/^Built .* All 16 safety checks passed\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Built .* Every safety check passed\.$/)).toBeInTheDocument();
     fireEvent.click(button("Back to editing"));
     expect(p.onBack).toHaveBeenCalledOnce();
     expect(calls.at(-1)).toBe("stop preview");
@@ -115,7 +116,22 @@ describe("Preview as players", () => {
 
   it("asks which campaign when none is chosen", async () => {
     const { api, calls } = fakeApi({});
-    render(<PreviewScreen campaigns={TWO} campaign="" api={api} {...props()} />);
+    // As the editor's: there is no verdict for nobody. It crashed the whole editor (R-96).
+    const getsMap = (c: string) => {
+      if (!c) throw new Error("no campaign");
+      return true;
+    };
+    const map = { id: "oskmark", name: "Oskmark" };
+    render(
+      <PreviewScreen
+        campaigns={TWO}
+        campaign=""
+        map={map}
+        getsMap={getsMap}
+        api={api}
+        {...props()}
+      />,
+    );
     expect(calls).toEqual([]);
     fireEvent.click(button("Sandbox"));
     await waitFor(() => expect(calls).toContain("start preview sandbox"));
@@ -199,6 +215,38 @@ describe("Publish", () => {
       "https://github.com/o/r/compare/x",
     );
     expect(calls).toEqual(["start check", "start push"]);
+  });
+
+  it("lists notes found only by search, sets one to DM only, and wants a new check then (R-99)", async () => {
+    const warning: Finding = {
+      message: "Players can still find these 2 notes by search or a link.",
+      campaign: "Lantern Road",
+      notes: {
+        campaign: "main",
+        list: [
+          { note: "crypt", title: "The Crypt", where: "its pin is DM only" },
+          { note: "well", title: "The Well", where: "its pin is under fog" },
+        ],
+      },
+    };
+    const check = { ...GREEN, check: { ...GREEN.check!, warnings: [warning] } };
+    const { api, calls } = fakeApi({ check });
+    const p = props();
+    render(<PublishScreen {...HOSTED} api={api} {...p} />);
+    await screen.findByText("Every check passed.");
+    // It stops nothing.
+    expect(button(SEND)).toBeEnabled();
+    fireEvent.click(button("Set The Crypt to DM only for Lantern Road"));
+    expect(p.onHideNote).toHaveBeenCalledExactlyOnceWith("crypt", "main");
+    screen.getByText("DM only now");
+    button("Set The Well to DM only for Lantern Road");
+    // What was checked isn't what is there now.
+    expect(button(SEND)).toBeDisabled();
+    screen.getByText(/You changed the atlas since/);
+    fireEvent.click(button("Check again"));
+    await screen.findByText("Every check passed.");
+    expect(calls.filter((x) => x === "start check")).toHaveLength(2);
+    expect(button(SEND)).toBeEnabled();
   });
 
   it("says with private hosting that merging alone isn't enough, sent or not", async () => {

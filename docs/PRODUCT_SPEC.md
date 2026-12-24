@@ -4,15 +4,15 @@ What the atlas is, who it's for, and what makes it different.
 
 ## One-sentence pitch
 
-A static, GitHub-Pages-hosted interactive atlas for D&D worlds, with Obsidian markdown as canon, dual-mode publish (player-safe public site + private DM editor), and aggressive build-time spoiler protection.
+A local map and note editor for D&D worlds that publishes a static, spoiler-safe site per campaign. Notes are Obsidian-style markdown, and every build strips and scans for DM content.
 
 ## The user
 
-**One DM**, running one or several worlds. Comfortable with markdown, comfortable with git, has an Obsidian vault or is willing to write canon in plain text. Wants:
+**One DM**, running one or several worlds, with one or several groups of players. No programming needed: the editor writes the files, and [DM_GUIDE.md](DM_GUIDE.md) covers each task. May have an Obsidian vault. Wants:
 
 - A map their players can browse without seeing DM-only content.
 - A search-and-wiki experience for the lore they've written.
-- A "5-minute session prep" loop: edit canon, drag a pin, push, done.
+- A "5-minute session prep" loop: show what was found, publish, merge, done.
 - Confidence that secrets do not leak — _ever_.
 
 The atlas is **not** for:
@@ -20,6 +20,10 @@ The atlas is **not** for:
 - VTT users running combat (use Foundry, Roll20, Owlbear Rodeo).
 - Players authoring shared canon (single-author tool).
 - Worlds where the DM doesn't want a public web presence.
+
+## What it holds
+
+Many worlds on one ocean, maps inside maps, pins, areas, fog per campaign, routes, ambient sound, notes, and secrets behind a password. What works is in [QUICK_START.md](QUICK_START.md) and [DM_GUIDE.md](DM_GUIDE.md); what doesn't is in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## The spine
 
@@ -38,8 +42,8 @@ Markdown + YAML in content/             ← canon
 
 Two modes:
 
-- **Player build** — published. Strips `dm`/`hidden` entities, `profile.dm`, DM relationships, `%%` blocks, `:::dm` callouts. Cross-reference leak detection. Seven safety scanners plus an asset audit gate publish.
-- **DM build** — local only. Writes to `.local-atlas/` (gitignored by default). Includes everything.
+- **Player build** — published, one per campaign (ADR-0004). Strips what that campaign may not see, `dm` notes, `profile.dm`, DM relationships, `%%` blocks and `:::dm` callouts, bakes fog into the images, and runs the safety scans before anything ships.
+- **DM build** — local only. Writes to `.local-atlas/` (gitignored). Includes everything.
 
 ## What makes this different from other DM tools
 

@@ -20,8 +20,8 @@ Cloudflare Access, repo private). `atlas.config.json` carries `"hosting": "publi
 
 - a real Sync from Obsidian is refused, in the editor and in `npm run atlas:sync -- --write`. The
   save endpoint refuses writes marked `origin: "sync"` and the vault image copy with 403
-  `HostingPublic`; in the editor, pressing Commit in Staging shows that reason in a toast. A dry run
-  (`--dry-run`, or opening Staging) still works;
+  `HostingPublic`; in the editor the Sync button stays off and says why. A dry run (`--dry-run`, or
+  **Check** in the Sync panel) still works;
 - the save endpoint also refuses, whatever `origin` says, any note whose content carries Sync's
   marker (below) or whose entity id `.local-atlas/sync-map.json` names. The server doesn't trust the
   client to say where a write came from;
@@ -94,7 +94,7 @@ to `"private"`; `publish-atlas.yml` then refuses to publish unless the GitHub re
 
 ### Frontmatter the build actually reads
 
-The parser supports two forms for the same data: a **flat top-level form** (what most Obsidian vaults already use) and a **namespaced `atlas.*` form** (what the visual editor writes). Use whichever you prefer in any given file — the build accepts both. The namespaced form wins when both are present.
+The parser supports two forms for the same data: a **flat top-level form** (what most Obsidian vaults already use) and a **namespaced `atlas.*` form** (what the editor writes). Use whichever you prefer in any given file — the build accepts both. The namespaced form wins when both are present.
 
 | Flat key (Obsidian-natural)   | Namespaced equivalent | What the build does with it                    |
 | ----------------------------- | --------------------- | ---------------------------------------------- |
@@ -104,7 +104,7 @@ The parser supports two forms for the same data: a **flat top-level form** (what
 | `summary: "..."`              | `atlas.summary`       | Shown in entity card and search results        |
 | `race: "high elf"`            | `atlas.race`          | Rendered next to type on NPC cards             |
 
-Fields **only** read under `atlas.*` (no flat-form fallback): `visibility`, `publish`, `id`, `canon`, `date`, `dateValue`, `world`, `images`, `placements`, `profile`, `relationships`. These are atlas-mode concepts; the visual editor manages them and they're rare to hand-author.
+Fields **only** read under `atlas.*` (no flat-form fallback): `visibility`, `publish`, `id`, `canon`, `date`, `dateValue`, `world`, `images`, `profile`, `relationships`. These are atlas-mode concepts; the editor manages them and they're rare to hand-author.
 
 **Everything else in your frontmatter is ignored by the build** — including common Obsidian fields like `role`, `status`, `campaign`, `occupation`, `faction`, `voice`, `appearance`, `mannerism`, `catchphrase`, `connections`. They stay in your file as DM-only documentation; the build never reads, ships, or strips them. If you want richer structured DM data the app understands, write `atlas.profile.dm` and `atlas.relationships[]` in the note's frontmatter in the vault.
 
@@ -137,8 +137,8 @@ settings and `sync-map.json` also key on vault folder names and note paths.
 
 The same file holds the visibility rule for new notes (`PLAYER_VAULT_FOLDERS`): an untagged note from
 `01_Lore` or `02_Regions` arrives as `player`, from anywhere else as `dm`. A note's own tag wins. An
-update keeps the atlas's visibility unless the DM approves a secrecy increase in Staging. Staging
-shows exactly the visibility the commit writes.
+update keeps the atlas's visibility unless the DM approves showing it to more people in the Sync panel,
+which shows exactly the visibility it will write.
 
 ### Two notes with the same title
 
@@ -192,7 +192,7 @@ If you've lost the source and only have a deployed `atlas.json`, the practical r
 2. Use it as a reference for what entities and placements existed.
 3. Rebuild canon by hand. There is no shortcut.
 
-This is intentional — `atlas.json` is a derived artifact, and we don't want a workflow where it's treated as canon. The roundtrip test in `src/test/` confirms `markdown → atlas.json → markdown → atlas.json` produces a stable output, but the round trip is build-side only; the second stage is a snapshot comparison, not a regenerated source.
+This is intentional — `atlas.json` is a derived artifact, and we don't want a workflow where it's treated as canon.
 
 ## Asset audit
 

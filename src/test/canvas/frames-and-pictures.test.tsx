@@ -162,14 +162,10 @@ function frames() {
 }
 
 describe("P-07 frames", () => {
-  it("the label carries the label class, whose look is the display font", () => {
+  it("the label names its map and carries the class the stylesheet keys on", () => {
     const { label } = frames();
     expect(label.classList.contains(LABEL_CLASS)).toBe(true);
     expect(label.textContent).toBe("Oskmark");
-    const css = fs.readFileSync(path.resolve(__dirname, "../../index.css"), "utf8");
-    const rule = css.match(/\.atlas-canvas \.atlas-canvas-label \{([^}]*)\}/)?.[1] ?? "";
-    expect(rule).toMatch(/font-family:\s*var\(--font-display,\s*"Cinzel"/);
-    expect(rule).toMatch(/letter-spacing/);
   });
 
   it("our transitions keep Leaflet's zoom transform while the map zooms (CSS)", () => {

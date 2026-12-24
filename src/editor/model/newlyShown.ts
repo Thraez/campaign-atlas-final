@@ -46,7 +46,7 @@ function itemsOf(set: SourceSet, notes: ReadonlyMap<string, EditorNote>, v: Verd
       ...(m.routes ?? []).map((r) => item(`route ${r.id}`, r, v.route(m.id, r.id))),
       ...(m.regions ?? []).map((r) => item(`area ${r.id}`, r, v.region(m.id, r.id), r.entityId)),
       ...(m.sound ?? []).map((s) =>
-        item(`sound ${s.id}`, { ...s, name: soundName(s) }, v.sound(m.id, s.id)),
+        item(`sound ${s.id}`, { ...s, name: soundName(m, s) }, v.sound(m.id, s.id)),
       ),
     ];
   });

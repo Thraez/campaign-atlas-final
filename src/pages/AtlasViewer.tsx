@@ -1512,7 +1512,7 @@ export default function AtlasViewer() {
               <button
                 type="button"
                 onClick={() => toggleAside(false)}
-                className="absolute top-2 -left-3 z-10 h-6 w-6 rounded-full bg-card border border-border shadow-sm flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                className="absolute top-2 -left-3 z-20 h-6 w-6 rounded-full bg-card border border-border shadow-sm flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                 aria-label="Collapse side panel"
                 title="Collapse side panel"
               >

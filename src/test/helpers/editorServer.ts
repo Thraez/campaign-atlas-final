@@ -33,7 +33,7 @@ export function editorServer(files?: Record<string, string | Buffer>) {
     if (!("json" in reply)) throw new Error("not a JSON reply");
     const json = reply.json as Record<string, unknown>;
     if (reply.status === 200) return json as T;
-    throw new ApiError(reply.status, String(json.detail), (json.paths as string[]) ?? []);
+    throw new ApiError(reply.status, String(json.detail), (json.paths as string[]) ?? [], String(json.error)); // prettier-ignore
   }
 
   /** Every write that reached the server, as its paths. */
@@ -43,9 +43,12 @@ export function editorServer(files?: Record<string, string | Buffer>) {
     notes: async () => (await call<{ notes: never[] }>("GET", P.notes)).notes,
     note: (p) => call("GET", P.note, { path: p }),
     images: async (world) => (await call<{ images: string[] }>("GET", P.images, { world })).images,
-    write: async (files: FileWrite[]) => {
+    write: async (files: FileWrite[], over) => {
       writes.push(files.map((f) => f.path));
-      return (await call<{ files: { path: string; hash: string | null }[] }>("POST", P.write, {}, { files })).files; // prettier-ignore
+      return (await call<{ files: { path: string; hash: string | null }[] }>("POST", P.write, {}, { files, over })).files; // prettier-ignore
+    },
+    aside: async (files) => {
+      await call("POST", P.historyAside, {}, { files });
     },
     upload: async (world, file) => ({
       path: `${world}/_atlas/images/${file.name}`,

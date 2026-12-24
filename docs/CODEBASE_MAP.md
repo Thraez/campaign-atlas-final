@@ -15,7 +15,8 @@
 > lives in [`docs/adr/`](adr/); build contracts live in the `scripts/`
 > scan scripts.
 >
-> _Last verified: 2026-07-09 against branch `fix/audit-cleanup` (tip `020261b8`)._
+> _Last verified: 2026-12-24 (R-98): paths and roles of the v2 atlas and the new editor. The old editor's page
+> is gone; what is left of schema v1 is short on purpose and leaves with R-70._
 
 ---
 
@@ -55,37 +56,40 @@ invariant below exists to keep that promise.
 
 Read these before editing anything. They span subsystems and are enforced by tests.
 
-| #   | Invariant                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Where it's anchored                                                                                                                              |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | **Visibility has one vocabulary.** `EntityVisibility = player \| dm \| hidden \| rumor`. `player`+`rumor` ship; `dm`+`hidden` don't. Every gate imports from one file — never hardcode the strings.                                                                                                                                                                                                                                                                              | [`src/atlas/content/visibility.ts`](../src/atlas/content/visibility.ts); `scripts/atlas/visibility.ts` is a re-export shim, never a redefinition |
-| 2   | **Generated artifacts are never hand-edited.** `.atlas-campaigns/`, `dist-campaigns/`, `public/atlas/*.json`, `.local-atlas/`, `dist/`, `dist-ssr/`, `*.fog.png` are build outputs. Edit source + rebuild. A pre-tool hook enforces this.                                                                                                                                                                                                                                        | build pipeline output                                                                                                                            |
-| 3   | **Coordinate flip at the Leaflet boundary.** Atlas space is `[x, y]` top-left origin. Leaflet `CRS.Simple` is lat-up. Conversion is always `lat = mapHeight − y`, `lng = x`. Miss it in one place and pins/clicks land wrong.                                                                                                                                                                                                                                                    | `src/atlas/map/`, viewer + every editor layer, `mapClickToAtlasCoord`                                                                            |
-| 4   | **The editor is build-time gated.** `__INCLUDE_EDITOR__` (a Vite `define`) is `false` in player builds, so `lazy(() => import(...Editor))` becomes dead code and tree-shakes out. Never import editor modules from a player entry point.                                                                                                                                                                                                                                         | [`vite.config.ts`](../vite.config.ts), [`src/App.tsx`](../src/App.tsx)                                                                           |
-| 5   | **The save endpoint is loopback-only and dev-only.** `apply: "serve"` keeps `/__atlas/*` out of prod bundles; `rejectNonLoopback` 403s any non-loopback request; writes additionally require a present, loopback `Origin`.                                                                                                                                                                                                                                                       | [`scripts/vite-plugin-atlas-save.ts`](../scripts/vite-plugin-atlas-save.ts)                                                                      |
-| 6   | **Build-time and runtime share byte-identical core logic.** `slugify`, wikilink parsing and the visibility vocab live in `src/` and are re-exported by `scripts/atlas/` shims; parity tests lock them. DM markup (`%%`, `:::dm`, `{{secret:`) has no shim: the build and every scan import `src/atlas/content/dmMarkup.ts`, and one fixture table tests strip and detect together.                                                                                               | `scripts/atlas/*.ts` shims + `src/test/content/*-parity.test.ts`; `src/test/content/dmMarkup.test.ts`                                            |
-| 7   | **The test suite must be sharded.** A single `vitest run` OOMs the coordinator (~4 GB) on ~151 files. Always run `npm run test:ci` (all four shards in turn; shard flags in `scripts/dev/shardOutcome.ts`, pool and worker cap in `vitest.config.ts`) and require all green. A lone shard can exit non-zero on a worker↔coordinator RPC timeout under load even with every test passing — `npm run test:ci` re-runs such a shard once by itself (`scripts/dev/shardOutcome.ts`). | `vitest.config.ts`, `scripts/dev/run-sharded-tests.ts`                                                                                           |
-| 8   | **Player builds must be scanned before they ship.** `npm run atlas:publish` chains the build with secret/derived/image/fog/shape scans. CI (`.github/workflows/atlas-pr-check.yml`) re-runs the player build + scans on dispatch.                                                                                                                                                                                                                                                | `scripts/check-*.ts`, `scripts/atlas/publish-orchestrator.ts`                                                                                    |
+| #   | Invariant                                                                                                                                                                                                                                                                                                                                                                          | Where it's anchored                                                                                                                              |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | **Visibility has one vocabulary.** `EntityVisibility = player \| dm \| hidden \| rumor`. `player`+`rumor` ship; `dm`+`hidden` don't. Every gate imports from one file — never hardcode the strings.                                                                                                                                                                                | [`src/atlas/content/visibility.ts`](../src/atlas/content/visibility.ts); `scripts/atlas/visibility.ts` is a re-export shim, never a redefinition |
+| 2   | **Generated artifacts are never hand-edited.** `.atlas-campaigns/`, `dist-campaigns/`, `public/atlas/*.json`, `.local-atlas/`, `dist/`, `dist-ssr/`, `*.fog.png` are build outputs. Edit source + rebuild. A pre-tool hook enforces this.                                                                                                                                          | build pipeline output                                                                                                                            |
+| 3   | **Coordinate flip at the Leaflet boundary.** Atlas space is `[x, y]` top-left origin. Leaflet `CRS.Simple` is lat-up. Conversion is always `lat = mapHeight − y`, `lng = x`. Miss it in one place and pins/clicks land wrong.                                                                                                                                                      | `src/atlas/map/`, viewer + every editor layer, `mapClickToAtlasCoord`                                                                            |
+| 4   | **The editor is build-time gated.** `__INCLUDE_EDITOR__` (a Vite `define`) is `false` in player builds, so `lazy(() => import(...Editor))` becomes dead code and tree-shakes out. Never import editor modules from a player entry point.                                                                                                                                           | [`vite.config.ts`](../vite.config.ts), [`src/App.tsx`](../src/App.tsx)                                                                           |
+| 5   | **The save endpoint is loopback-only and dev-only.** `apply: "serve"` keeps `/__atlas/*` out of prod bundles; `rejectNonLoopback` 403s any non-loopback request; writes additionally require a present, loopback `Origin`.                                                                                                                                                         | [`scripts/vite-plugin-atlas-save.ts`](../scripts/vite-plugin-atlas-save.ts)                                                                      |
+| 6   | **Build-time and runtime share byte-identical core logic.** `slugify`, wikilink parsing and the visibility vocab live in `src/` and are re-exported by `scripts/atlas/` shims; parity tests lock them. DM markup (`%%`, `:::dm`, `{{secret:`) has no shim: the build and every scan import `src/atlas/content/dmMarkup.ts`, and one fixture table tests strip and detect together. | `scripts/atlas/*.ts` shims + `src/test/content/*-parity.test.ts`; `src/test/content/dmMarkup.test.ts`                                            |
+| 7   | **The test suite must be sharded.** A single `vitest run` of everything runs out of memory. Use `npm run test:ci` (all four shards in turn) and require all green. A lone shard can exit non-zero on a worker timeout under load with every test passing; the runner re-runs such a shard once (`scripts/dev/shardOutcome.ts`).                                                    | `vitest.config.ts`, `scripts/dev/run-sharded-tests.ts`                                                                                           |
+| 8   | **Player builds must be scanned before they ship.** `npm run atlas:publish` chains the build with secret/derived/image/fog/shape scans. CI (`.github/workflows/atlas-pr-check.yml`) re-runs the player build + scans on dispatch.                                                                                                                                                  | `scripts/check-*.ts`, `scripts/atlas/publish-orchestrator.ts`                                                                                    |
 
 ---
 
 ## Directory geography
 
-| Path                                               | What lives here                                                                                                                     |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `content/<world>/`                                 | The atlas's notes (`.md`), `_atlas/world.yaml`, and its pictures and sounds in `_atlas/`. **Source of truth.**                      |
-| `scripts/build-atlas.ts`                           | Build orchestrator (`buildAtlas` in memory, `writeBuildOutput` writes, `runBuild` both).                                            |
-| `scripts/atlas/`                                   | Build helpers (frontmatter, world config, fog redaction, asset validation) + `src/` re-export shims + publish/backup/audit tooling. |
-| `scripts/check-*.ts`                               | Post-build safety scans (secrets, derived secrets, image privacy, fog safety, artifact shape).                                      |
-| `scripts/vite-plugin-atlas-save.ts`                | Dev-only save endpoint (`/__atlas/*`).                                                                                              |
-| `src/atlas/content/`                               | The data model + load boundary + content transforms (schema, loader, guards, markdown, wikilinks, DM-strip, projection).            |
-| `src/atlas/{search,map,pins,entity,fog,profiles}/` | Viewer-side domains.                                                                                                                |
-| `src/editor/`                                      | The editor: page, store, commands, panels, publish and history.                                                                     |
-| `src/atlas/{editor,import,sync,publish}/`          | What the editor shares with scripts: text helpers, the Sync engine, what changed since a publish.                                   |
-| `src/atlas/save/`                                  | Save client + path allowlist (shared client/server).                                                                                |
-| `src/pages/`                                       | Route-level screens (`AtlasViewer`, `AtlasBrowse`, `AtlasTimeline`, `AtlasCredits`).                                                |
-| `src/components/ui/`                               | shadcn/Radix wrappers (styling only, no business logic).                                                                            |
-| `src/hooks/`, `src/lib/`                           | Cross-cutting hooks + the logger seam.                                                                                              |
-| `src/test/`                                        | ~151 test files, subdivided to mirror feature areas; `fixtures/` holds test vaults.                                                 |
+| Path                                                      | What lives here                                                                                                                                             |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content/<world>/`                                        | The atlas's notes (`.md`), `_atlas/world.yaml`, and its pictures and sounds in `_atlas/`. **Source of truth.**                                              |
+| `scripts/build-atlas.ts`                                  | Build orchestrator (`buildAtlas` in memory, `writeBuildOutput` writes, `runBuild` both).                                                                    |
+| `scripts/atlas/`                                          | Build helpers, the loader, publish, backup and audit tools; `editor-routes/`, `editor-publish/` and `editor-history/` are the new editor's dev server side. |
+| `scripts/check-*.ts`                                      | Post-build safety scans (secrets, derived secrets, image privacy, fog safety, artifact shape).                                                              |
+| `scripts/vite-plugin-atlas-save.ts`                       | Dev-only save endpoint (`/__atlas/*`).                                                                                                                      |
+| `src/atlas/content/`                                      | The data model, the schema v2 rules, the per-campaign resolver and the content transforms (markdown, wikilinks, DM markup, projection).                     |
+| `src/atlas/{search,map,pins,entity,categories,profiles}/` | Viewer-side domains.                                                                                                                                        |
+| `src/editor/`                                             | The editor (ADR-0005, ADR-0006).                                                                                                                            |
+| `src/atlas/canvas/`, `src/atlas/ocean/`                   | The ocean and the map tree, shared by the viewer and the editor.                                                                                            |
+| `src/atlas/{editor,import,sync,publish}/`                 | What the editor shares with scripts: text helpers, the Sync engine, what changed since a publish.                                                           |
+| `src/atlas/fog/`                                          | Fog shapes, shared by the viewer and the build.                                                                                                             |
+| `src/atlas/save/`                                         | Save client + path allowlist (shared client/server).                                                                                                        |
+| `src/pages/`                                              | Route-level screens: the viewer, browse, timeline and credits.                                                                                              |
+| `src/components/ui/`                                      | shadcn/Radix wrappers (styling only, no business logic).                                                                                                    |
+| `src/hooks/`, `src/lib/`                                  | Cross-cutting hooks + the logger seam.                                                                                                                      |
+| `src/test/`                                               | Tests, in folders that mirror the features (`editor/`, `v2/`, `build/`, ...); `fixtures/` holds test vaults.                                                |
+| `content-next/`                                           | The invented schema v2 test world (`atlas.next.config.json`); its `README.md` lists the cases.                                                              |
 
 ---
 
@@ -129,9 +133,10 @@ error; invalid `visibility` values coerce to `dm` (fail-safe); player mode write
 
 ### 2. Safety scans — `scripts/check-*.ts` + `scripts/atlas/publish-*`
 
-The gate between "built" and "shipped." Eight scanners + an asset audit, run in parallel
-by the orchestrator; a fault-injection smoke test proves each scan still catches its
-target fault.
+The gate between "built" and "shipped." The list is `scripts/atlas/scanRegistry.ts`, which the publish
+and the editor's Publish check both read; a fault-injection smoke test proves each scan
+still catches its target fault. On v2 content every campaign's store and site is scanned, and
+`scripts/check-campaign-isolation.ts` checks that no campaign's output names another.
 
 | File                                       | Role                                                                                    | Exit codes                   |
 | ------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------- |
@@ -147,7 +152,8 @@ target fault.
 | `scripts/atlas/audit-assets.ts`            | Size/orphan/broken-ref asset inventory                                                  | 13 on size errors            |
 | `scripts/atlas/backup.ts`                  | Portable vault snapshot zip                                                             | —                            |
 
-**Entry:** `npm run atlas:publish` (snapshot → player build → vite build → orchestrator).
+**Entry:** `npm run atlas:publish` (`scripts/atlas/publish.ts`, `publishPlan.ts`): player builds, one
+site per campaign, scans, stamp, then `dist/` for `pagesCampaign` (`pagesSite.ts`).
 Individual scans take a build-output dir arg.
 
 **Traps:** exit codes encode fault class (code `1` is reserved for bad invocation);
@@ -238,36 +244,44 @@ publish, `scripts/atlas/revealed.ts`) and silently no-ops if it is absent or mal
 
 ---
 
-### 5. Editor (DM-facing) — `src/editor/EditorPage.tsx`
+### 5. Editor (DM-facing) — `src/editor/`
 
-The DM's page at `/atlas/edit` (ADR-0005, ADR-0006). It edits the schema v2 source files
-through one store; every change is one undo step and saves itself.
+One page (`EditorPage.tsx`) with the shared canvas in the middle, tasks on the left and the
+inspector or the open task on the right. It edits the schema v2 source files themselves.
 
-| File                                        | Role                                                            | Key exports        |
-| ------------------------------------------- | --------------------------------------------------------------- | ------------------ |
-| `src/editor/EditorPage.tsx`                 | The page: canvas in the middle, tasks left, the open task right | default            |
-| `src/editor/store.ts`                       | The one store: source files as parsed objects, undo, saving     | `EditorStore`      |
-| `src/editor/model/commands.ts`              | Every change the editor can make, as pure functions             | —                  |
-| `src/editor/model/verdicts.ts`              | "Seen by": what a campaign gets, by the build's own resolver    | `campaignVerdicts` |
-| `src/editor/{panels,canvas,shell,publish}/` | Panels, map layers, the bars around them, Preview and Publish   | —                  |
-| `src/editor/api.ts`, `importApi.ts`         | Calls to `/__atlas/v2/*`                                        | —                  |
-| `scripts/atlas/editor-routes/`              | Those routes on the dev server, one module each                 | —                  |
+| File                              | Role                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `src/editor/store.ts`             | The one store: parsed source files, undo and redo, autosave                                             |
+| `src/editor/model/commands.ts`    | Every change is a command; its result is checked by the build's own rules before it is taken            |
+| `src/editor/model/`               | Pure logic: fog, areas, routes, sound, notes, why a thing is hidden, what newly shows                   |
+| `src/editor/panels/`, `shell/`    | The panels and bars; `panels/fields.tsx` has the form pieces to reuse                                   |
+| `src/editor/canvas/`              | Editor layers on the shared canvas                                                                      |
+| `src/editor/publish/`, `history/` | Publish and Preview as players; Earlier versions                                                        |
+| `scripts/atlas/editor-routes/`    | `/__atlas/v2/*` (paths in `scripts/atlas/devRoutes.ts`): source, write, pictures, import, keys, history |
+| `scripts/atlas/editor-publish/`   | Preview, the publish check, and the commit and push                                                     |
+| `scripts/atlas/liveContent.ts`    | Which content the editor works on, and at which address                                                 |
 
-**Entry:** `src/App.tsx` mounts the page behind the editor gate; a command changes the store,
-the store saves with a base hash, and the page draws from the store.
+**Saving:** `POST /__atlas/v2/write` is all or nothing: every path, every base hash and the whole
+set the files would make are checked before anything is written.
 
-**Traps:** new things start hidden (`dm`); a new folder of editor code belongs in
-`src/test/helpers/editorOnlyPaths.ts`; what players get is asked from `resolveCampaign`, never
-worked out again in a panel.
+**Traps:** every change the DM makes is one undo step; new things start hidden; nothing here may be
+imported from a player entry point (`src/test/helpers/editorOnlyPaths.ts` lists the folders);
+player keys never enter the store (`editor-routes/keys.ts`).
 
-**Tests:** `src/test/editor/`.
+**Tests:** `src/test/editor/editor-*.test.ts(x)`, `src/test/v2/`.
+
+**The old editor** is gone (R-70, step 1). Its server routes (`/__atlas/save`) and the v1 build stay
+until steps 2 and 3, so that going back is possible (`docs/tracker/rebuild-2026-11/issues/R-100-the-way-back.md`).
 
 ---
 
 ### 6. Data model + load boundary — `src/atlas/content/`
 
 The schema every layer agrees on, plus runtime validation at the fetch boundary and the
-player projection that the build and the editor preview share.
+player projection that the build and the editor share. Schema v2 source files are read by
+`schemaV2.ts` (each file's shape), `v2Model.ts` (rules across files), `v2SourceSet.ts` (the set the
+editor saves) and `resolveCampaign.ts` (who sees what, per campaign, ADR-0004);
+`scripts/atlas/loadAtlasModel.ts` is the one loader, for v1 and v2.
 
 | File                                                                      | Role                                                                                                                                                     | Key exports                                                                                                                          |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -318,8 +332,8 @@ must wrap the tree (it's mounted at `App.tsx` root).
 
 ### 8. Tests + tooling — `src/test/`, config files
 
-~151 test files in feature-mirrored subdirs (`atlas/`, `content/`, `editor/`, `entity/`,
-`fog/`, `categories/`, …). Full suite ≈ **1555 tests**.
+Tests sit in folders that mirror the features (`atlas/`, `build/`, `content/`, `editor/`, `v2/`, ...).
+`npm run test:safety` runs the tests of what players may see (`scripts/dev/safety-tests.txt`).
 
 | File                                             | Role                                                                                                                           |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -330,7 +344,7 @@ must wrap the tree (it's mounted at `App.tsx` root).
 | `tsconfig.json` / `tsconfig.node.json`           | solution root (refs) / vite.config config                                                                                      |
 | `eslint.config.js`                               | flat config; bans `require()` in ESM                                                                                           |
 | `.prettierrc.json`                               | 100 cols, double quotes, trailing commas                                                                                       |
-| `scripts/pre-commit.sh`                          | `typecheck:all` + lint + format + `npm run test:changed` (same runner and retry rule as `test:ci`)                             |
+| `scripts/pre-commit.sh`, `pre-merge-commit.sh`   | `typecheck:all`, lint, format and `test:changed`; with `ATLAS_QUICK_COMMIT=1` off `main`, no tests. A merge checks the types   |
 | `.github/workflows/atlas-pr-check.yml`           | By hand only: `typecheck:all`, lint, format:check, player build, `atlas:scan`, `test:shard`                                    |
 | `src/test/fixtures/{atlas-build,sentinel-vault}` | integration test vaults                                                                                                        |
 
@@ -356,6 +370,7 @@ must wrap the tree (it's mounted at `App.tsx` root).
 
 | Command                                                                               | Does                                                                                  | Writes to                         |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------- |
+| `npm run atlas:new -- --name "..."`                                                   | Start an empty atlas; `--replace` moves the old one to `backups/`                     | `content/`                        |
 | `npm run dev`                                                                         | The editor on `content/`, at `/atlas/edit`                                            | —                                 |
 | `npm run dev:test-world`                                                              | The same, with the new editor on the invented test world                              | —                                 |
 | `npm run build`                                                                       | The app alone, player mode, on the old `public/atlas/`; not your site                 | `dist/`                           |
@@ -366,6 +381,7 @@ must wrap the tree (it's mounted at `App.tsx` root).
 | `npm run atlas:check-secrets <dir>` / `:check-derived <dir>`                          | Leak scans against an output dir                                                      | —                                 |
 | `npm run typecheck` / `typecheck:scripts` / `typecheck:all` / `lint` / `format:check` | Static gates                                                                          | —                                 |
 | `npm test`                                                                            | Vitest (**shard it — see above**)                                                     | —                                 |
+| `npm run test:safety`                                                                 | The tests of what players may see                                                     | —                                 |
 | `npm run test:ci`                                                                     | Sharded vitest runner (all 4 shards, aggregated)                                      | —                                 |
 | `npm run verify`                                                                      | The whole merge gate in one command: `typecheck:all` → `lint` → `test:ci`, fails fast | —                                 |
 

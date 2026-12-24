@@ -13,6 +13,8 @@ export type GateStep = {
   npmArgs: string[];
   /** Scans dist/; the scan scripts skip (exit 0) when it is missing, so the gate fails first. */
   requiresDist?: true;
+  /** Set for this step only. */
+  env?: Record<string, string>;
 };
 
 function npmStep(name: string, ...extra: string[]): GateStep {
@@ -27,7 +29,8 @@ export const GATE_STEPS: readonly GateStep[] = [
   npmStep("typecheck:all"),
   npmStep("lint"),
   npmStep("format:check"),
-  npmStep("test:ci"),
+  // Ten times the random texts of an everyday run of scan-fast-way (R-94).
+  { ...npmStep("test:ci"), env: { FAST_WAY_TIMES: "10" } },
   npmStep("atlas:publish"),
   distScan("atlas:check-secrets"),
   distScan("atlas:check-derived"),

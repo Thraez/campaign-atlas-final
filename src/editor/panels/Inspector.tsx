@@ -1,6 +1,5 @@
 /** The inspector (ADR-0006, E9): what is picked, or the map on screen. */
 import { Copy, Globe, List, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { EntityVisibility } from "@/atlas/content/schema";
 import type { MapState, MapV2, RegionV2 } from "@/atlas/content/schemaV2";
@@ -46,6 +45,7 @@ import { RoutePoints, RouteWords } from "./RoutePoints";
 import { SoundInspector } from "./SoundPanels";
 import { WhoSees } from "./WhoSees";
 import { WhoSeesNote } from "./WhoSeesNote";
+import { say } from "../shell/say";
 
 export interface InspectorActions {
   run: (label: string, c: cmd.Command) => boolean;
@@ -554,9 +554,7 @@ function AreaInspector({
           );
           if (!made) return;
           if (seen) {
-            toast(
-              `Players no longer see ${region.name}: an area is hidden until its note is shown.`,
-            );
+            say(`Players no longer see ${region.name}: an area is hidden until its note is shown.`);
           }
           noteActions.edit(made.path);
         }}

@@ -3,11 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EditorPage from "@/editor/EditorPage";
 import { linkDir } from "../helpers/links";
 import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
+import { keepVersion } from "../../../scripts/atlas/editor-history/versions";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
+import { readEditorConfig } from "../../../scripts/atlas/editor-routes/contentRoot";
 import { startRoute } from "../../../scripts/atlas/editor-routes/start";
 
 vi.mock("@/atlas/canvas/AtlasCanvas", () => ({ AtlasCanvas: () => null }));
@@ -112,4 +114,46 @@ it("refuses a folder whose _atlas is a link to somewhere else", async () => {
   fs.renameSync(path.join(root, "atlas.config.json"), path.join(root, "atlas.next.config.json"));
   expect(await post({ name: "A" })).toMatchObject({ status: 409, json: { error: "FolderInUse" } });
   expect(fs.readdirSync(elsewhere)).toEqual([]);
+});
+
+describe("files that can't be read (R-97)", () => {
+  const MAIN = "_atlas/campaigns/main.yaml";
+  const NOTE = "---\ntitle: Mill\n---\nOld.\n";
+  /** An atlas with a kept version, and then `now` on disk. */
+  const atlasThen = async (now: () => void) => {
+    await post({ name: "Friday Table" });
+    put("main/places/mill.md", NOTE);
+    await keepVersion(root, readEditorConfig(root));
+    now();
+    render(<EditorPage />);
+  };
+
+  it("names the file and why, and puts the kept version back when asked", async () => {
+    let good = "";
+    await atlasThen(() => {
+      good = fs.readFileSync(at(MAIN), "utf8");
+      put(MAIN, "");
+    });
+    const files = await screen.findByRole("list", { name: "Files that can't be read" });
+    expect(files.textContent).toBe(`${MAIN}The file is empty.`);
+    expect(fs.readFileSync(at(MAIN), "utf8")).toBe("");
+    fireEvent.click(await screen.findByRole("button", { name: "Put back" }));
+    await screen.findByRole("navigation", { name: "Tasks" });
+    expect(fs.readFileSync(at(MAIN), "utf8")).toBe(good);
+  });
+
+  it("an atlas that is gone never looks like a first start, unless the DM asks", async () => {
+    await atlasThen(() => fs.rmSync(at(""), { recursive: true }));
+    await screen.findByText(/Your atlas isn't in the folder "content" any more/);
+    expect(screen.queryByLabelText("Name of your campaign")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new, empty atlas instead" }));
+    await nameAndStart("Again");
+    await screen.findByRole("navigation", { name: "Tasks" });
+  });
+
+  it("a note that can't be read is named above the map, and the rest opens", async () => {
+    await atlasThen(() => put("main/places/mill.md", `${NOTE}<<<<<<< HEAD\n`));
+    const bar = await screen.findByRole("region", { name: "Notes that can't be read" });
+    expect(bar.textContent).toMatch(/main\/places\/mill\.md.* Line 5: /);
+  });
 });

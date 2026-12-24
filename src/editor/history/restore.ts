@@ -89,6 +89,8 @@ export interface Outcome {
   problem: string | null;
   /** What else happens. */
   tell: string[];
+  /** What is not as it is now any more, in a few words each. Empty: nothing at all would change. */
+  brings: string[];
 }
 
 export const SYNCED = "From your vault: bring it back in Obsidian";
@@ -287,7 +289,8 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
   }
 
   // What a campaign says of maps that aren't there.
-  const mapIds = new Set(allMaps(set).map((m) => m.map.id));
+  const mapOf = new Map(allMaps(set).map((m) => [m.map.id, m]));
+  const mapIds = new Set(mapOf.keys());
   const cut: string[] = [];
   for (const [id, c] of campaigns) {
     const maps = Object.entries(c.maps).filter(([m]) => mapIds.has(m));
@@ -334,6 +337,28 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
       ).map((id) => places.get(id) ?? defaultPlacement(now.set, tops.get(id)!.map)),
     },
   };
+  if (ticked.has(ATLAS_FILE)) {
+    // A place is brought back only for a map that lies on the ocean now.
+    const lost = then.atlas.onOcean.filter((p) => !tops.has(p.map)).map((p) => p.map);
+    const thenMaps = new Map(allMaps(then).map((m) => [m.map.id, m]));
+    const nameOf = (id: string) => (mapOf.get(id) ?? thenMaps.get(id))?.map.name ?? id;
+    const places = (ids: string[]) => (ids.length === 1 ? "its place" : "their places");
+    const gone = lost.filter((id) => !mapOf.has(id));
+    if (gone.length > 0) {
+      const worldsOf = new Set(gone.flatMap((id) => thenMaps.get(id)?.world ?? []));
+      const before = also.size;
+      for (const w of worldsOf) offer(worldFile(w));
+      tell.push(
+        `${listWords(gone.map(nameOf))} ${gone.length === 1 ? "isn't" : "aren't"} in the atlas now, so ${places(gone)} on the ocean won't come back.${also.size > before ? ` Tick the world too to bring back the ${gone.length === 1 ? "map" : "maps"}.` : ""}`,
+      );
+    }
+    const inside = lost.filter((id) => mapOf.has(id));
+    if (inside.length > 0) {
+      tell.push(
+        `${listWords(inside.map(nameOf))} ${inside.length === 1 ? "sits" : "sit"} inside another map now, so ${places(inside)} on the ocean won't come back.`,
+      );
+    }
+  }
   if (JSON.stringify(set.atlas) === JSON.stringify(now.set.atlas)) {
     set = { ...set, atlas: now.set.atlas };
   }
@@ -466,7 +491,34 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     also: [...also],
     problem,
     tell,
+    brings: chosen.flatMap((f) =>
+      f.path === ATLAS_FILE
+        ? oceanBrings(set, now.set)
+        : lines.flatMap((l) => (l.path === f.path ? [l.label] : [])),
+    ),
   };
+}
+
+/** What of the ocean's file is another than now. */
+function oceanBrings(set: SourceSet, now: SourceSet): string[] {
+  if (set.atlas === now.atlas) return [];
+  const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+  const placed = set.atlas.onOcean.filter((p) =>
+    differs(
+      p,
+      now.atlas.onOcean.find((x) => x.map === p.map),
+    ),
+  );
+  const names = new Map(allMaps(set).map(({ map }) => [map.id, map.name]));
+  const out = [
+    ...(differs(set.atlas.ocean, now.atlas.ocean) ? ["the size and look of the ocean"] : []),
+    ...(placed.length > 0
+      ? [
+          `where ${listWords(placed.map((p) => names.get(p.map) ?? p.map))} ${placed.length === 1 ? "lies" : "lie"} on the ocean`,
+        ]
+      : []),
+  ];
+  return out.length > 0 ? out : ["the order of worlds, campaigns or maps"];
 }
 
 /** What the store would say about a set, or null. */

@@ -19,7 +19,11 @@ export const newSoundId = (set: SourceSet) =>
     new Set(allMaps(set).flatMap(({ map }) => (map.sound ?? []).map((s) => s.id))),
   );
 
-export const soundName = (s: SoundAreaV2) => s.name ?? s.bed.src.replace(/^.*\//, "");
+/** What the editor calls a sound: its own name, else that of the area it follows, else its file. */
+export const soundName = (map: Pick<MapV2, "regions">, s: SoundAreaV2): string =>
+  s.name ||
+  (s.regionId !== undefined && map.regions?.find((r) => r.id === s.regionId)?.name) ||
+  s.bed.src.replace(/^.*\//, "");
 
 /** Where it plays: its own shape, or that of the area it follows. */
 export const soundPoints = (map: MapV2, s: SoundAreaV2): Point[] =>
@@ -62,7 +66,7 @@ export const addSound =
   };
 
 export interface SoundPatch {
-  /** Empty: it goes by its file's name. */
+  /** Empty: it goes by its area's name, or its file's. */
   name?: string;
   points?: Point[];
   bed?: Partial<SoundBed>;

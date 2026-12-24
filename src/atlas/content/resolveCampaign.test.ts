@@ -1588,6 +1588,43 @@ describe("rule 9: a hidden region hides what is inside or reaching into it", () 
     });
   });
 
+  describe("notes players find only by search or a link (searchOnlyNotes)", () => {
+    const at = (id: string, x: number, visibility: "player" | "dm" = "player") => ({
+      note: id, x, y: x, visibility,
+    });
+    it("names a shipped note whose every pin is left out, whatever the reason", () => {
+      const m = map("m", {
+        regions: [LAIR],
+        pins: [at("own", 100, "dm"), at("in-area", 500), at("no-map", 100, "dm"), at("secret", 100, "dm"), at("seen", 100), at("seen", 500)],
+      });
+      const far = map("far", { pins: [at("no-map", 100)] });
+      const foggy = map("foggy", { pins: [at("foggy-note", 900)] });
+      const lit: CampaignMapV2 = { state: "fogged", reveals: [rect(0, 0, 200, 200)] };
+      const notes = [
+        ...["own", "in-area", "no-map", "seen", "foggy-note", "pinless"].map((id) => note(id)),
+        note("secret", { visibility: "dm" }),
+      ];
+      const mdl = model(
+        [world("w", [m, far, foggy])],
+        [campaign("a", { m: OPEN, foggy: lit }), campaign("b", { far: OPEN, foggy: OPEN })],
+      );
+      const [a, b] = both(mdl, notes);
+      expect([...a.searchOnlyNotes].sort()).toEqual(["foggy-note", "in-area", "no-map", "own"]);
+      // Per campaign: b has the far map and no fog, but not the first map.
+      expect([...b.searchOnlyNotes].sort()).toEqual(["in-area", "own", "seen"]);
+    });
+
+    it("leaves out a note met on a map another way: its area, or the map it tells of", () => {
+      const m = map("m", {
+        regions: [region("green", rect(0, 0, 50, 50), { entityId: "by-area", visibility: { a: "player", b: "dm" } })],
+        pins: [at("by-area", 100, "dm"), at("m", 100, "dm")],
+      });
+      const [a, b] = both(two([world("w", [m])], { m: OPEN }), [note("by-area"), note("m")]);
+      expect(a.searchOnlyNotes).toEqual([]);
+      expect(b.searchOnlyNotes).toEqual(["by-area"]);
+    });
+  });
+
   describe("frames iterate to a fixed point", () => {
     it("a region linking a note of another world hides a frame once that world's notes are decided", () => {
       // World w2's only map is dm in a, so w2 doesn't ship (rule 5), its note

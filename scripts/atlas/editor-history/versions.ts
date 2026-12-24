@@ -42,9 +42,10 @@ import {
 import { TRASH_DIR } from "../editor-routes/image";
 import { readContentFiles } from "../readContentFiles";
 import { isVaultNote, readSyncMapSignals, SyncMapUnreadableError } from "../vaultContent";
+import { HISTORY_DIR, historyDirOf } from "./place";
 import { timesToDrop } from "./thin";
 
-export const HISTORY_DIR = ".atlas-backups/editor-history";
+export { HISTORY_DIR };
 export const VERSION_EVERY_MS = 10 * 60 * 1000;
 /** How many different texts of a file always stay, the one it has now included. */
 export const TEXTS_KEPT = 7;
@@ -62,6 +63,8 @@ interface Version {
   pictures: Record<string, string>;
   /** Only in a part: the campaigns there were then. */
   campaigns?: string[];
+  /** Only in a part: what the DM gave up with Reload. It was never saved. */
+  unsaved?: true;
 }
 
 export interface VersionSummary {
@@ -100,10 +103,7 @@ export interface VersionDetail {
 
 type Texts = { texts: Map<string, string>; unreadable: string[] };
 
-function historyDir(root: string, cfg: EditorConfig): string {
-  const rel = path.relative(fs.realpathSync(root), cfg.contentRoot);
-  return path.join(root, ...HISTORY_DIR.split("/"), rel.split(path.sep).join("+"));
-}
+const historyDir = (root: string, cfg: EditorConfig) => historyDirOf(root, cfg.contentRoot);
 
 const versionsDir = (dir: string) => path.join(dir, "versions");
 const partsDir = (dir: string) => path.join(dir, "parts");
@@ -121,7 +121,7 @@ const ID = /^(?:part-)?\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/;
 function writeWhole(file: string, data: string | Buffer): void {
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(tmp, data);
+    fs.writeFileSync(tmp, data, { flush: true });
     fs.renameSync(tmp, file);
   } finally {
     fs.rmSync(tmp, { force: true });
@@ -250,7 +250,8 @@ function thin(dir: string, now: Date): void {
   for (const id of drop) {
     const [v, part] = [kept.get(id)!, kept.get(PART + id)];
     if (!part) continue;
-    kept.set(id, { ...v, files: { ...part.files, ...v.files } });
+    const { unsaved } = part;
+    kept.set(id, { ...v, files: { ...part.files, ...v.files }, ...(unsaved && { unsaved }) });
     kept.delete(PART + id);
   }
   const [newest] = versionIds(dir);
@@ -390,13 +391,15 @@ function fromElsewhere(cfg: EditorConfig, rel: string, last: Version): boolean {
 
 /**
  * Called before files change. Never throws: a version that can't be kept must
- * not stop the save. `paths`: the files a save is about to replace.
+ * not stop the save. `paths`: the files a save is about to replace. `always`:
+ * the DM writes over what someone else, or another window, put there.
  */
 export async function keepVersionBefore(
   root: string,
   cfg: EditorConfig,
   paths: readonly string[] = [],
   now = new Date(),
+  always = false,
 ): Promise<void> {
   try {
     const dir = historyDir(root, cfg);
@@ -404,7 +407,7 @@ export async function keepVersionBefore(
       const age = now.getTime() - timeOf(id).getTime();
       return age >= 0 && age < VERSION_EVERY_MS;
     });
-    if (recent) {
+    if (recent && !always) {
       const last = readVersion(dir, recent);
       if (!paths.some((p) => fromElsewhere(cfg, p, last))) return;
     }
@@ -412,6 +415,63 @@ export async function keepVersionBefore(
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     console.warn(`[atlas] Couldn't keep an earlier version. The save goes on. ${why}`);
+  }
+}
+
+/**
+ * Keep texts the DM had unsaved and gave up for what is on disk, as a part of
+ * their own: "Earlier versions" lists it. Only for files the editor writes.
+ */
+export function keepAside(
+  root: string,
+  cfg: EditorConfig,
+  texts: ReadonlyMap<string, string>,
+  now = new Date(),
+): void {
+  const dir = historyDir(root, cfg);
+  fs.mkdirSync(path.join(dir, "texts"), { recursive: true });
+  let at = now;
+  while (
+    fs.existsSync(versionFile(dir, idOf(at.toISOString()))) ||
+    fs.existsSync(versionFile(dir, PART + idOf(at.toISOString())))
+  ) {
+    at = new Date(at.getTime() + 1);
+  }
+  const files = [...texts].map(([p, text]): [string, string] => [p, keepText(dir, text)]);
+  const atlas = texts.get(ATLAS_FILE) ?? readSourceFiles(cfg.contentRoot).get(ATLAS_FILE);
+  let campaigns: string[] = [];
+  try {
+    campaigns = campaignsOf(atlas ?? "");
+  } catch {
+    // Then nothing it shows is open.
+  }
+  const empty = { files: {}, unreadable: [], pictures: {} };
+  writePart(dir, { at: at.toISOString(), ...empty, campaigns, unsaved: true }, files);
+}
+
+/**
+ * The source files of each version, newest first. One that is damaged is passed
+ * over, and so is what was never saved: the DM chose the other text.
+ */
+export function* pastSources(
+  root: string,
+  cfg: EditorConfig,
+): Generator<{ id: string; at: string; part: boolean; files: Map<string, string> }> {
+  const dir = historyDir(root, cfg);
+  for (const id of allIds(dir)) {
+    try {
+      const v = readVersion(dir, id);
+      if (v.unsaved) continue;
+      const files = Object.entries(v.files).filter(([p]) => readSourcePath(p));
+      yield {
+        id,
+        at: v.at,
+        part: isPart(id),
+        files: new Map(files.map(([p, hash]) => [p, readText(dir, hash)])),
+      };
+    } catch {
+      continue;
+    }
   }
 }
 

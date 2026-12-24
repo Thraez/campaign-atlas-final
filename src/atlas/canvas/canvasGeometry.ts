@@ -79,9 +79,10 @@ export function padBox(b: Box, fraction: number): Box {
 
 /** The box around every top-level map on the ocean, with no margin. */
 export function oceanPlacedBox(tree: MapTree): Box | null {
-  return boxOf(
-    tree.roots.flatMap((n) => (n.placement ? placementCorners(n.placement, n.map) : [])),
-  );
+  return boxOf([
+    ...tree.roots.flatMap((n) => (n.placement ? placementCorners(n.placement, n.map) : [])),
+    ...(tree.ocean?.keepInView ?? []),
+  ]);
 }
 
 /**

@@ -115,7 +115,10 @@ export function Hint({ children }: { children: ReactNode }) {
 
 export function Problem({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="rounded border border-destructive/60 bg-destructive/15 p-2 text-xs">
+    <p
+      role="alert"
+      className="break-words rounded border border-destructive/60 bg-destructive/15 p-2 text-xs"
+    >
       {children}
     </p>
   );
@@ -125,8 +128,8 @@ export function Problem({ children }: { children: ReactNode }) {
 export function PublicWarning() {
   return (
     <p className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
-      The files of this atlas are public on GitHub, also what players can't see. Use only pictures
-      anyone may see.
+      The files of this atlas are public on the internet, also what players can't see. Use only
+      pictures anyone may see.
     </p>
   );
 }
