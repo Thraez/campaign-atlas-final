@@ -133,7 +133,7 @@ describe("what players newly get", () => {
     run(c.setVisibility(other, "main", "player"));
     const p = await plan("main", [pinOf("ada")]);
     expect(p.along).toEqual([
-      { key: "pin brindlecross 1", name: "ADA", what: "pin", on: "Brindlecross" },
+      { key: "pin brindlecross 1", name: "ADA", what: "pin", on: "Brindlecross", comes: false },
     ]);
     expect(carryOut(p).main).toEqual(["note ada", "pin oskmark ada"]);
     await store.undo();

@@ -49,7 +49,7 @@ export interface ShowPlan {
   /** Ticked, but it stays as it is. */
   stays: { pin: PinV2; name: string; why: string }[];
   /** What would come out with them: kept hidden, unless the DM lets it. */
-  along: Along[];
+  along: (Along & { comes: boolean })[];
   /** Names that something hidden has too. Publishing stops on them. */
   clashes: string[];
   command: Command;
@@ -305,7 +305,7 @@ export function planShow(
         };
       }),
       stays,
-      along: [...along.values()],
+      along: [...along.values()].map((x) => ({ ...x, comes: letAlong.has(x.key) })),
       clashes: [...new Set(v.collisions.map((c) => c.name))].filter((name) => !clashed.has(name)),
       command: (s) => commands.reduce((all, c) => c(all), s),
       texts: newTexts,

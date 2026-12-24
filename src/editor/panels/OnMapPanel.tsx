@@ -271,7 +271,8 @@ export function OnMapPanel({
                         <label className="flex h-8 w-7 shrink-0 cursor-pointer items-center justify-center">
                           <input
                             type="checkbox"
-                            className="h-4 w-4 accent-primary"
+                            // Clear of the buttons that stay at the bottom.
+                            className="h-4 w-4 scroll-mb-36 accent-primary"
                             aria-label={`Tick ${x.name}, to show it to players`}
                             checked={ticks.has(pin)}
                             onChange={(e) => tick(pin, e.target.checked)}
@@ -329,6 +330,7 @@ export function OnMapPanel({
             <Button
               key={c}
               size="sm"
+              variant={showTo.length > 1 ? "secondary" : "default"}
               className="w-full"
               title="You see first what players will get"
               onClick={() => onShow(ticked, c)}

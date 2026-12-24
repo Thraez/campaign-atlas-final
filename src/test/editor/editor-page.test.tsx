@@ -52,7 +52,11 @@ beforeEach(async () => {
   render(<EditorPage />);
   await screen.findByRole("navigation", { name: "Tasks" });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // The chosen campaign is kept there.
+  localStorage.clear();
+});
 
 const find = async (name: string) => {
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });

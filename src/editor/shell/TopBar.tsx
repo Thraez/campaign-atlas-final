@@ -12,6 +12,12 @@ import {
   Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { BreadcrumbItem } from "@/atlas/ocean/mapTree";
 import type { SaveState } from "../store";
 import { selectOf } from "../panels/fields";
@@ -25,12 +31,46 @@ function HiddenChip({ here }: { here: HiddenHere }) {
   return (
     <span
       title={hidden.why}
-      className="ml-2 flex shrink-0 items-center gap-1 rounded-full border border-primary/60 px-2 py-0.5 text-xs text-primary"
+      className="ml-2 flex min-w-20 shrink-[5] items-center gap-1 rounded-full border border-primary/60 px-2 py-0.5 text-xs text-primary"
     >
-      <EyeOff className="h-3.5 w-3.5" aria-hidden />
-      Hidden from {hidden.from}
+      <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span className="truncate">Hidden from {hidden.from}</span>
       <span className="sr-only">. {hidden.why}</span>
     </span>
+  );
+}
+
+/** The maps between the ocean and the one on screen, under one button. */
+function FoldedTrail({
+  maps,
+  onOpen,
+}: {
+  maps: BreadcrumbItem[];
+  onOpen: (mapId: string | null) => void;
+}) {
+  return (
+    <li className="flex shrink-0 items-center 2xl:hidden">
+      <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label="The maps in between"
+          title={maps.map((c) => (c.kind === "ocean" ? "Ocean" : c.map.name)).join(" > ")}
+          className="rounded px-2 py-1 text-sm text-muted-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          …
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {maps.map(
+            (c) =>
+              c.kind !== "ocean" && (
+                <DropdownMenuItem key={c.map.id} onSelect={() => onOpen(c.map.id)}>
+                  {c.map.name}
+                </DropdownMenuItem>
+              ),
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
   );
 }
 
@@ -81,6 +121,9 @@ export function TopBar({
   onPreview: () => void;
   onPublish: () => void;
 }) {
+  // A deep map's trail is folded in the middle where the bar has no room for it.
+  const folds = crumbs.length > 3;
+  const middle = folds ? crumbs.slice(1, -1) : [];
   return (
     <header className="z-chrome flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b bg-card px-3 py-1">
       <nav
@@ -88,13 +131,13 @@ export function TopBar({
         className="flex min-w-0 max-w-full flex-1 basis-72 items-center"
       >
         <ol className="flex min-w-0 items-center">
-          {crumbs.map((c, i) => {
+          {crumbs.flatMap((c, i) => {
             const last = i === crumbs.length - 1;
             const id = c.kind === "ocean" ? null : c.map.id;
-            return (
+            const crumb = (
               <li
                 key={id ?? " ocean"}
-                className="flex min-w-0 items-center"
+                className={`min-w-0 items-center ${folds && i > 0 && !last ? "hidden 2xl:flex" : "flex"} ${i === 0 ? "shrink-0" : last ? "min-w-24" : "shrink-[20]"}`}
                 title={c.kind === "ocean" ? undefined : c.map.name}
               >
                 {i > 0 && (
@@ -110,6 +153,9 @@ export function TopBar({
                 </button>
               </li>
             );
+            return folds && last
+              ? [<FoldedTrail key=" folded" maps={middle} onOpen={onOpen} />, crumb]
+              : [crumb];
           })}
         </ol>
         {testWorld && (
@@ -154,18 +200,18 @@ export function TopBar({
         </div>
         <Button variant="secondary" size="sm" onClick={onFind} title="Find (Ctrl+K)">
           <Search /> Find
-          <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground xl:inline">
+          <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground 2xl:inline">
             Ctrl K
           </kbd>
         </Button>
         <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
           <Eye className={`h-4 w-4 ${campaign ? "text-primary" : ""}`} aria-hidden />
-          <span className="hidden xl:inline" aria-hidden>
+          <span className="hidden 2xl:inline" aria-hidden>
             Show
           </span>
           <select
             aria-label="Show what a campaign can see"
-            className={`${selectOf("w-44 xl:w-52")} text-foreground ${campaign ? "border-primary" : ""}`}
+            className={`${selectOf("w-44 2xl:w-52")} text-foreground ${campaign ? "border-primary" : ""}`}
             value={campaign}
             onChange={(e) => onCampaign(e.target.value)}
           >

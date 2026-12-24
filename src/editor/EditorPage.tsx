@@ -429,10 +429,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       toast.error("The atlas changed just now, so nothing is shown. Try again.", REFUSED);
       return;
     }
-    const names = plan.shows.map((x) => x.name).join(", ");
-    const problem = store.run(`Show ${plan.shows.length} to ${to}`, plan.command, plan.texts);
+    const names = [...plan.shows, ...plan.along.filter((x) => x.comes)].map((x) => x.name);
+    const problem = store.run(`Show ${names.length} to ${to}`, plan.command, plan.texts);
     if (problem) toast.error(problem, REFUSED);
-    else sayDeleted(`${to} gets ${names} the next time you publish.`);
+    else sayDeleted(`${to} gets ${names.join(", ")} the next time you publish.`);
   };
   const goTo = useGoTo(stage, open, (to, at) => {
     setTool(null);

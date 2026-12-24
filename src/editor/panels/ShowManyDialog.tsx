@@ -151,7 +151,7 @@ export function ShowManyDialog({
                         <input
                           type="checkbox"
                           className="h-4 w-4 accent-primary"
-                          checked={letAlong.has(x.key)}
+                          checked={x.comes}
                           onChange={(e) => {
                             const next = new Set(letAlong);
                             if (e.target.checked) next.add(x.key);
@@ -202,7 +202,7 @@ export function ShowManyDialog({
                 onClose();
               }}
             >
-              Show {count} to {to}
+              Show {count + plan.along.filter((x) => x.comes).length} to {to}
             </Button>
           )}
         </AlertDialogFooter>

@@ -153,3 +153,14 @@ it("Place pin is ready for the next one, and a new note has the kind of the last
   await panel("Bo Tansy");
   screen.getByRole("button", { name: "Delete pin" });
 });
+
+it("a deep map's trail folds in the middle, and still leads to each map", async () => {
+  await open();
+  await find("Mirefold Cellars");
+  fireEvent.keyDown(screen.getByRole("button", { name: "The maps in between" }), { key: "Enter" });
+  const maps = (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+  expect(maps).toEqual(["Quessaly", "Oskmark", expect.stringContaining("Mirefold")]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Oskmark" }));
+  await panel("Oskmark");
+  expect(screen.queryByRole("button", { name: "The maps in between" })).toBeNull();
+});
