@@ -10,7 +10,7 @@ import { hasScale } from "../model/scale";
 import { FogAtOnce } from "./FogAtOnce";
 import { FogPublished } from "./FogPublished";
 import { FogShapeList } from "./FogShapeList";
-import { Choice, Group, Hint, NumberField, Panel, SelectField } from "./fields";
+import { Choice, Group, Hint, NumberField, Panel, Problem, SelectField } from "./fields";
 import { MAP_STATE_OPTIONS } from "./WhoSees";
 
 export interface FogTool {
@@ -43,7 +43,10 @@ export function FogPanel({
   onFinish,
   onNewCampaign,
   onClose,
+  unseen = null,
 }: {
+  /** Why these players don't get the map at all, whatever the fog shows. */
+  unseen?: string | null;
   map: MapV2;
   campaigns: { id: string; name: string }[];
   campaign: CampaignFileV2 | undefined;
@@ -105,6 +108,12 @@ export function FogPanel({
           options={MAP_STATE_OPTIONS}
           onChange={(v) => onState(v as MapState)}
         />
+      )}
+      {campaign && unseen && (
+        <Problem>
+          Players don't get this map yet, whatever you reveal. {unseen} Close Fog to see the map's
+          settings.
+        </Problem>
       )}
       {campaign && fog?.state !== "fogged" && (
         <>

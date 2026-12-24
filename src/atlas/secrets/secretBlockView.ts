@@ -54,8 +54,8 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
   const input = document.createElement("input");
   input.type = "text";
   input.className = "atlas-secret-input";
-  input.placeholder = "Speak the words…";
-  input.setAttribute("aria-label", "Secret passphrase");
+  input.placeholder = "Password";
+  input.setAttribute("aria-label", "Password for this secret");
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.textContent = "Unseal";
@@ -77,6 +77,10 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
       if (html) {
         markUnlocked(secret.id);
         showReveal(html);
+        // The field that had the keyboard is gone: go to what it opened.
+        const open = host.querySelector<HTMLElement>(".atlas-secret-open");
+        if (open) open.tabIndex = -1;
+        open?.focus({ preventScroll: true });
       } else {
         msg.textContent = "The seal holds firm.";
       }

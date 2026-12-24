@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { fold } from "@/atlas/search/search";
 import { useFocusBack } from "./focusBack";
 
 export interface FinderEntry {
@@ -21,19 +22,26 @@ export interface FinderEntry {
 
 const SHOWN = 12;
 
-/** Names that start with the words typed come before names that only hold them. */
+/**
+ * Every word typed has to be there, in any order: half of each of two names will
+ * do. Names that start with what was typed come before names that only hold it,
+ * and both before names found by their other words.
+ */
 export function findEntries(entries: readonly FinderEntry[], query: string): FinderEntry[] {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return [...entries];
+  const typed = q.split(/\s+/);
+  const has = (text: string) => typed.every((w) => text.includes(w));
   const score = (e: FinderEntry) => {
-    const label = e.label.toLowerCase();
+    const label = fold(e.label);
     if (label.startsWith(q)) return 0;
     if (label.includes(q)) return 1;
-    return e.words?.some((w) => w.toLowerCase().includes(q)) ? 2 : 3;
+    if (has(label)) return 2;
+    return has([label, ...(e.words ?? []).map(fold)].join("\n")) ? 3 : 4;
   };
   return entries
     .map((e) => ({ e, s: score(e) }))
-    .filter(({ s }) => s < 3)
+    .filter(({ s }) => s < 4)
     .sort((a, b) => a.s - b.s)
     .map(({ e }) => e);
 }

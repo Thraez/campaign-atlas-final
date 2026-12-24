@@ -182,6 +182,9 @@ export function TextField({
             // In some alphabets Enter also ends the word being typed.
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               commit();
+              // What Enter finishes may hand the keyboard to a button, which the
+              // same key press would then push: a route's name reopened the tool.
+              if (onEnter) e.preventDefault();
               onEnter?.(text);
             }
             if (e.key === "Escape") {
