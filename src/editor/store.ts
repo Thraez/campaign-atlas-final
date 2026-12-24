@@ -14,7 +14,9 @@
  * - An import of notes (Sync, Paste notes) is one undo step too. The notes are
  *   files the server wrote, so undoing one asks the server and can be refused.
  * - A file changed on disk by something else stops saving until the DM picks
- *   Reload or Keep mine.
+ *   Reload or Keep mine; what loses is kept as an earlier version. With nothing
+ *   changed here since it was read, what is on disk is taken without asking.
+ * - A save the server didn't answer is tried again by itself.
  * - Notes (R-63) are kept as text, from the moment one is opened. What the DM
  *   types is in the store at once and saved after a pause; leaving the box
  *   makes it one undo step. A note the build would refuse isn't saved until it
@@ -104,7 +106,11 @@ interface TrackedImage {
 const UNDO_LIMIT = 200;
 const SAVE_DELAY_MS = 400;
 const TYPING_DELAY_MS = 1000;
+/** How long after the server didn't answer a save is tried again by itself. */
+const OFFLINE_RETRY_MS = 3000;
 const EDIT_NOTE = "Edit note";
+/** The error code of source files that can't be read: `BrokenAtlas.tsx` helps with them. */
+export const BROKEN_FILES = "BrokenFiles";
 
 function filesOf(set: SourceSet): Map<string, FileValue> {
   const out = new Map<string, FileValue>([[ATLAS_FILE, set.atlas]]);
@@ -143,6 +149,8 @@ export class EditorStore {
   /** How many saves have reached the disk: `refresh` drops an answer older than one. */
   private writes = 0;
   private refreshing = false;
+  /** Keep mine was chosen: the next save writes over what is on disk. */
+  private over = false;
   /** An import or a picture is being undone or redone: undo and redo wait for it. */
   private movingImport = false;
   private readonly undoneImports = new Set<string>();
@@ -181,37 +189,44 @@ export class EditorStore {
     clearTimeout(this.timer);
     try {
       const [source, notes] = await Promise.all([this.api.source(), this.api.notes()]);
-      const check = checkSourceTexts(new Map(source.files.map((f) => [f.path, f.text])));
+      const check = checkSourceTexts(textsOf(source));
       if (check.ok === false) {
         const i = check.issues[0];
-        throw new Error(`The atlas files have a mistake. ${i.file}: ${i.path} ${i.message}`);
+        const why = `The atlas files have a mistake. ${i.file}: ${i.path} ${i.message}`;
+        throw new ApiError(422, why, [], BROKEN_FILES);
       }
-      this.adopt(source, check.set);
-      this.undoSteps = [];
-      this.redoSteps = [];
-      this.images = new Map();
-      this.diskNotes = notes;
-      this.savedNotes = new Map();
-      this.held = new Map();
-      this.typing = null;
-      this.set({
-        status: "ready",
-        set: check.set,
-        notes,
-        texts: new Map(),
-        hosting: source.hosting,
-        pagesCampaign: source.pagesCampaign,
-        testWorld: source.testWorld === true,
-        folders: source.folders,
-        pictures: 0,
-        save: { kind: "saved" },
-        undo: null,
-        redo: null,
-      });
+      this.start(source, check.set, notes);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       this.set({ status: "error", message: e instanceof Error ? e.message : String(e), code });
     }
+  }
+
+  /** Begin anew with what is on disk. */
+  private start(source: SourceReply, set: SourceSet, notes: EditorNote[]) {
+    this.adopt(source, set);
+    this.undoSteps = [];
+    this.redoSteps = [];
+    this.images = new Map();
+    this.diskNotes = notes;
+    this.savedNotes = new Map();
+    this.held = new Map();
+    this.typing = null;
+    this.over = false;
+    this.set({
+      status: "ready",
+      set,
+      notes,
+      texts: new Map(),
+      hosting: source.hosting,
+      pagesCampaign: source.pagesCampaign,
+      testWorld: source.testWorld === true,
+      folders: source.folders,
+      pictures: 0,
+      save: { kind: "saved" },
+      undo: null,
+      redo: null,
+    });
   }
 
   private adopt(source: SourceReply, set: SourceSet) {
@@ -590,11 +605,11 @@ export class EditorStore {
   }
 
   /** Save now what isn't saved, and wait for it. Also the Retry button. */
-  async flush(): Promise<void> {
+  async flush(quiet = false): Promise<void> {
     clearTimeout(this.timer);
     while (this.saving) await this.saving;
     if (this.state.status !== "ready" || this.state.save.kind === "conflict") return;
-    this.saving = this.saveOnce(this.state).finally(() => {
+    this.saving = this.saveOnce(this.state, quiet).finally(() => {
       this.saving = null;
     });
     await this.saving;
@@ -602,8 +617,9 @@ export class EditorStore {
     if (s.status === "ready" && s.save.kind === "saving") await this.flush();
   }
 
-  private async saveOnce({ set, texts }: Doc): Promise<void> {
-    this.patch({ save: { kind: "saving" } });
+  /** `quiet`: a try by itself, so the message stays until it works. */
+  private async saveOnce({ set, texts }: Doc, quiet = false): Promise<void> {
+    if (!quiet) this.patch({ save: { kind: "saving" } });
     const notes = this.savableNotes(texts);
     try {
       const used = imagesOf(set);
@@ -624,7 +640,8 @@ export class EditorStore {
       });
       const before = new Set([...this.saved].flatMap(([path, f]) => usedBy(path, f.value)));
       if (files.length + notes.length > 0) {
-        const hashes = await this.api.write([
+        const { over } = this;
+        const changes = [
           ...files.map(({ path, text, baseHash }) => ({ path, text, baseHash })),
           ...notes.map(({ path, text, old }) => ({
             path,
@@ -632,7 +649,9 @@ export class EditorStore {
             baseHash: old.hash,
             ...(text === null && this.wasUndone(path) && { undone: true }),
           })),
-        ]);
+        ];
+        const hashes = await (over ? this.api.write(changes, true) : this.api.write(changes));
+        this.over = false;
         this.writes++;
         const hashOf = new Map(hashes.map((h) => [h.path, h.hash]));
         for (const f of files) {
@@ -655,15 +674,18 @@ export class EditorStore {
         // The server refuses these notes: save the rest without them.
         for (const p of e.paths) this.held.set(p, { text: texts.get(p) ?? "", why: e.message });
         if (e.paths.every((p) => notes.some((n) => n.path === p && n.text !== null))) {
-          return this.saveOnce({ set, texts });
+          return this.saveOnce({ set, texts }, quiet);
         }
       }
-      if (e instanceof ApiError && e.status === 409) {
+      // Without a path it isn't about a file, such as when the whole folder is gone.
+      if (e instanceof ApiError && e.status === 409 && e.paths.length > 0) {
         this.patch({ save: { kind: "conflict", paths: e.paths } });
-      } else {
-        this.patch({
-          save: { kind: "failed", message: e instanceof Error ? e.message : String(e) },
-        });
+        return;
+      }
+      this.patch({ save: { kind: "failed", message: e instanceof Error ? e.message : String(e) } });
+      if (e instanceof ApiError && e.status === 0 && this.listeners.size > 0) {
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => void this.flush(true), OFFLINE_RETRY_MS);
       }
     }
   }
@@ -732,11 +754,24 @@ export class EditorStore {
       if (notes) paths.push(...(await this.refreshOpened(notes)));
       const now = this.getState();
       if (now.status !== "ready" || now.save.kind !== "saved" || this.writes !== writes) return;
-      if (paths.length > 0) this.patch({ save: { kind: "conflict", paths } });
-      else this.patch({ folders: source.folders });
+      if (paths.length === 0) return this.patch({ folders: source.folders });
+      const check = this.untouched(now) && checkSourceTexts(textsOf(source));
+      // Another window, or git: nothing here is lost by taking it.
+      if (notes && check && check.ok && (source.testWorld === true) === now.testWorld) {
+        this.start(source, check.set, notes);
+      } else this.patch({ save: { kind: "conflict", paths } });
     } finally {
       this.refreshing = false;
     }
+  }
+
+  /** Nothing was changed here since the atlas was read: no work, and no step to undo. */
+  private untouched(now: Doc): boolean {
+    return (
+      !this.typing &&
+      this.undoSteps.length + this.redoSteps.length === 0 &&
+      this.dirty(now.set).length + this.dirtyNotes(now.texts).length === 0
+    );
   }
 
   /**
@@ -792,9 +827,34 @@ export class EditorStore {
     }
   }
 
-  /** After a conflict: take what is on disk, dropping what isn't saved. */
-  reload(): Promise<void> {
-    return this.load();
+  /**
+   * After a conflict: take what is on disk. What isn't saved is kept as an
+   * earlier version first. Returns why it couldn't: then nothing changed.
+   */
+  async reload(): Promise<{ problem?: string; kept: boolean }> {
+    this.endTyping();
+    const s = this.state;
+    if (s.status !== "ready") {
+      await this.load();
+      return { kept: false };
+    }
+    const mine = [
+      ...this.dirty(s.set).flatMap(({ path, value }) =>
+        value ? [{ path, text: sourceText(path, value, this.saved.get(path)?.text ?? null) }] : [],
+      ),
+      ...this.dirtyNotes(s.texts).flatMap(({ path, text }) =>
+        text === null ? [] : [{ path, text }],
+      ),
+    ];
+    if (mine.length > 0) {
+      try {
+        await this.api.aside(mine);
+      } catch (e) {
+        return { problem: e instanceof Error ? e.message : String(e), kept: false };
+      }
+    }
+    await this.load();
+    return { kept: mine.length > 0 };
   }
 
   /** Our text over the disk's, for the notes changed here or named in the conflict. */
@@ -820,6 +880,10 @@ export class EditorStore {
     let source: SourceReply;
     try {
       source = await this.api.source();
+      // An older backup was put back while the editor was open, and it now works on the test world.
+      if ((source.testWorld === true) !== this.state.testWorld) {
+        return "The editor's server now opens another atlas than the one you have here, so nothing was saved over it. Put your atlas back in its folder, then try again.";
+      }
       await this.keepMyNotes(this.state.save.kind === "conflict" ? this.state.save.paths : []);
     } catch (e) {
       return e instanceof Error ? e.message : String(e);
@@ -827,13 +891,14 @@ export class EditorStore {
     // As it is now: the DM may have changed something while we read.
     const s = this.getState();
     if (s.status !== "ready") return null;
+    this.over = true;
     const known = filesOf(s.set);
     const mine = new Set(this.dirty(s.set).map((d) => d.path));
     // One we don't know is never ours to delete.
     if (s.save.kind === "conflict") {
       for (const p of s.save.paths) if (known.has(p)) mine.add(p);
     }
-    const disk = checkSourceTexts(new Map(source.files.map((f) => [f.path, f.text])));
+    const disk = checkSourceTexts(textsOf(source));
     if (disk.ok === false) {
       // The disk's files are broken: ours replace the ones we know. One we
       // don't know is left alone, never deleted; the server then says why.
@@ -887,6 +952,8 @@ export class EditorStore {
     return null;
   }
 }
+
+const textsOf = (source: SourceReply) => new Map(source.files.map((f) => [f.path, f.text]));
 
 /** The images one saved file's maps use. */
 function usedBy(path: string, value: FileValue): string[] {

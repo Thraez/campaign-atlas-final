@@ -22,8 +22,10 @@
  *   - type: `atlas.type`, else a flat top-level `type:` (trimmed); undefined
  *     if the note names none. Callers apply their own fallback.
  *   - malformed YAML never throws: the note comes back with `parseError`,
- *     empty data, a filename title, and `dm` (fail closed).
+ *     empty data, a filename title, and `dm` (fail closed). So does a text an
+ *     unfinished git merge or a stopped computer left (`damagedText.ts`).
  */
+import { damageIn } from "./damagedText";
 import { parseFrontmatter } from "./frontmatter";
 import type { EntityVisibility } from "./schema";
 import { stripDmFromShippingString } from "./dmMarkup";
@@ -64,12 +66,18 @@ export function readNote(raw: string, relPath: string): Note {
   let data: Record<string, unknown> = {};
   let body: string;
   let parseError: string | undefined;
+  const damage = damageIn(raw);
   try {
+    if (damage) throw new Error(`${damage.why} (${damage.line}:1)`);
     const parsed = parseFrontmatter(raw);
     data = parsed.data;
     body = parsed.content;
   } catch (e) {
-    parseError = e instanceof Error ? e.message : String(e);
+    // A YAML error counts from the line after the opening `---`.
+    const why = (e instanceof Error ? e.message : String(e)).split("\n")[0];
+    parseError = damage
+      ? why
+      : why.replace(/\((\d+):(\d+)\)$/, (_m, l: string, c: string) => `(${Number(l) + 1}:${c})`);
     body = raw;
   }
   const atlas = isRecord(data.atlas) ? data.atlas : {};

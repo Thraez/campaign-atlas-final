@@ -17,6 +17,7 @@ import { readNote } from "../../src/atlas/content/readNote";
 import { allSyncMapEntries, SyncMapFormatError } from "../../src/atlas/import/syncMap";
 import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
 import { hashContent } from "../../src/atlas/save/localFsSave";
+import { syncMapDamaged } from "./syncMapDamage";
 
 export interface SyncMapSignals {
   ids: Set<string>;
@@ -39,9 +40,7 @@ export function readSyncMapSignals(repoRoot: string): SyncMapSignals {
   try {
     map = JSON.parse(fs.readFileSync(mapPath, "utf8"));
   } catch (e) {
-    throw new SyncMapUnreadableError(
-      `.local-atlas/sync-map.json is not valid JSON (${(e as Error).message})`,
-    );
+    throw new SyncMapUnreadableError(syncMapDamaged(repoRoot, (e as Error).message));
   }
   let entries: ReturnType<typeof allSyncMapEntries>;
   try {

@@ -284,7 +284,13 @@ export function SyncPanel({
       )}
       {problem && <Problem>{problem}</Problem>}
 
-      {list && lines.length === 0 && (
+      {list?.check.otherVault && (
+        <Problem>
+          None of the notes that came from your vault are in this folder. Is it the right one? If
+          your vault moved, choose its new place. Nothing is taken as deleted.
+        </Problem>
+      )}
+      {list && !list.check.otherVault && lines.length === 0 && (
         <p role="status">Nothing to do. Your vault and the atlas say the same.</p>
       )}
       {list && lines.length > 0 && (

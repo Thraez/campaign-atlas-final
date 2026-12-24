@@ -136,6 +136,7 @@ beforeEach(async () => {
       return list.map((f) => ({ path: f.path, hash: `${f.path}${writes}` }));
     },
     upload: () => Promise.reject(new Error("no")),
+    aside: async () => {},
     trash: async () => {},
     note: readNote,
     images: async () => [],

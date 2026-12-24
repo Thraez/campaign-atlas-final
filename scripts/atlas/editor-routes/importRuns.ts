@@ -5,7 +5,8 @@
  *
  * All or nothing, both ways: a file, or a sync-map entry, that isn't as the run
  * left it stops the whole undo, and a failed write puts back what was already
- * replaced. A picture a run copied moves into the run's folder on undo, unless
+ * replaced. One that is as undo would leave it is passed over: the computer may
+ * have stopped halfway through the run. A picture a run copied moves into the run's folder on undo, unless
  * something else uses it by then.
  */
 import { randomBytes } from "node:crypto";
@@ -17,6 +18,7 @@ import { worldSyncMap, type SyncMap } from "../../../src/atlas/import/syncMap";
 import { HOSTING_PUBLIC_ERROR } from "../../../src/atlas/sync/hosting";
 import type { ImportRunSummary } from "../../../src/atlas/sync/importLine";
 import { keepVersionBefore } from "../editor-history/versions";
+import { diskWords } from "../diskWords";
 import { readContentFiles } from "../readContentFiles";
 import { readRepoSyncMapFile, saveWorldSyncMap } from "../syncMapFile";
 import { v2SyncAllowed } from "../v2VaultPort";
@@ -78,7 +80,7 @@ function readRun(root: string, id: string): ImportRun {
 function saveRun(root: string, run: ImportRun): void {
   fs.mkdirSync(logDir(root), { recursive: true });
   const tmp = `${runFile(root, run.id)}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(run), "utf8");
+  fs.writeFileSync(tmp, JSON.stringify(run), { encoding: "utf8", flush: true });
   fs.renameSync(tmp, runFile(root, run.id));
 }
 
@@ -160,21 +162,25 @@ async function apply(
         : `Can't ${way} this import: ${what} changed since. Nothing was touched.`,
     );
 
-  const notes = run.notes.map((n) => ({
+  const all = run.notes.map((n) => ({
     path: n.path,
     abs: insideRoot(contentRoot, n.path),
     from: undo ? n.after : n.before,
     to: undo ? n.before : n.after,
   }));
-  for (const n of notes) {
+  const notes = all.filter((n) => {
     // Refuses a file that isn't UTF-8: as text it couldn't be put back.
-    if (readNoteFile(contentRoot, n.path) !== n.from) throw changed(n.path);
-  }
+    const now = readNoteFile(contentRoot, n.path);
+    if (now === n.from) return true;
+    if (fresh || now !== n.to) throw changed(n.path);
+    return false;
+  });
   const map = worldSyncMap(await readRepoSyncMapFile(root), run.world);
   const nextMap: SyncMap = { ...map };
   for (const [key, { before, after }] of Object.entries(run.syncMap)) {
     const [from, to] = undo ? [after, before] : [before, after];
-    if (JSON.stringify(map[key] ?? null) !== JSON.stringify(from)) {
+    const now = JSON.stringify(map[key] ?? null);
+    if (now !== JSON.stringify(from) && (fresh || now !== JSON.stringify(to))) {
       throw changed("what Sync remembers about a note");
     }
     if (to === null) delete nextMap[key];
@@ -209,7 +215,7 @@ async function apply(
       if (n.to === null) continue;
       fs.mkdirSync(path.dirname(n.abs), { recursive: true });
       temps.push(`${n.abs}.${process.pid}.tmp`);
-      fs.writeFileSync(`${n.abs}.${process.pid}.tmp`, n.to, "utf8");
+      fs.writeFileSync(`${n.abs}.${process.pid}.tmp`, n.to, { encoding: "utf8", flush: true });
     }
     for (const n of notes) {
       if (n.to === null) fs.rmSync(n.abs, { force: true });
@@ -222,7 +228,6 @@ async function apply(
     }
     if (Object.keys(run.syncMap).length > 0) await saveWorldSyncMap(root, run.world, nextMap);
   } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
     let stuck = 0;
     for (const back of done.reverse()) {
       try {
@@ -232,7 +237,7 @@ async function apply(
       }
     }
     const what = stuck === 0 ? "Nothing was saved" : `${stuck} files couldn't be put back`;
-    throw new EditorRouteError(500, "WriteFailed", `${what}: ${why}`);
+    throw new EditorRouteError(500, "WriteFailed", `${what}. ${diskWords(e)}`);
   } finally {
     for (const tmp of temps) fs.rmSync(tmp, { force: true });
   }
