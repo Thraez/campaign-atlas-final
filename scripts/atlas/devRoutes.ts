@@ -67,7 +67,7 @@ export const DEV_EDITOR_V2_PATHS = {
   /** POST: the zip of `npm run atlas:backup`. */
   fullCopy: "/__atlas/v2/full-copy",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
-  page: "/atlas/edit-next",
+  page: "/atlas/edit",
 } as const;
 
 /** The error code of a content folder that holds nothing yet: the editor offers to start an atlas. */

@@ -38,7 +38,6 @@ export const EDITOR_CODE_FINGERPRINTS: readonly string[] = [
   ...Object.values(DEV_CANVAS_PATHS),
   ...Object.values(DEV_EDITOR_V2_PATHS),
   "saveAtlasPatchToLocalFs",
-  "AtlasPlacementEditor",
   "/atlas/edit",
 ];
 

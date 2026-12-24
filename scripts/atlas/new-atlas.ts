@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { renameHeld } from "./build/renameHeld";
 import { DEV_EDITOR_V2_PATHS } from "./devRoutes";
 import { listNames } from "./editor-routes/contentRoot";
-import { editorConfigFile, LIVE_CONFIG, newEditorOwnsLive, realEntries } from "./liveContent";
+import { editorConfigFile, LIVE_CONFIG, realEntries } from "./liveContent";
 import { emptyAtlas, FIRST_CAMPAIGN, startAtlas, StartRefused } from "./startAtlas";
 
 const EXAMPLE = 'npm run atlas:new -- --name "Friday Table"';
@@ -155,8 +155,10 @@ function start(args: Args): string[] {
   }
   out.push("", "What to do next:");
   if (editorConfigFile(t.root) === t.config) {
-    const page = newEditorOwnsLive(t.root) ? "/atlas/edit" : DEV_EDITOR_V2_PATHS.page;
-    out.push("  1. Run: npm run dev", `  2. Open: http://127.0.0.1:8080${page}`);
+    out.push(
+      "  1. Run: npm run dev",
+      `  2. Open: http://127.0.0.1:8080${DEV_EDITOR_V2_PATHS.page}`,
+    );
   } else {
     out.push(`  The editor opens the atlas ${LIVE_CONFIG} names, so it won't show this one.`);
   }

@@ -3,7 +3,7 @@
  *
  * The published player atlas (GitHub Pages / Lovable preview) must NOT
  * advertise editor entry points. As of the build-split work, the
- * `/atlas/edit` route and the AtlasPlacementEditor component are
+ * `/atlas/edit` route and the editor page (src/editor/) are
  * physically excluded from player production builds via the
  * `__INCLUDE_EDITOR__` build-time flag in vite.config.ts (see src/App.tsx),
  * not merely hidden at runtime. This function still controls in-page UI

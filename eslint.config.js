@@ -98,9 +98,9 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ["*/pages/AtlasPlacementEditor", "@/pages/AtlasPlacementEditor"],
+              group: ["@/editor/*", "**/editor/EditorPage*"],
               message:
-                "AtlasPlacementEditor is editor-only. Load it via dynamic import()/lazy() (see App.tsx), never a static import, so it stays tree-shaken out of player builds.",
+                "src/editor/ is editor-only. Load it via dynamic import()/lazy() (see App.tsx), never a static import, so it stays tree-shaken out of player builds.",
             },
             {
               group: ["*/atlas/save/*", "@/atlas/save/*"],

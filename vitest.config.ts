@@ -21,7 +21,6 @@ export default defineConfig({
   // exercised via runtime mocks of isDmToolsEnabled().
   define: {
     __INCLUDE_EDITOR__: "true",
-    __LIVE_CONTENT_V2__: "false",
     __CAMPAIGN_SITE__: "false",
   },
   test: {

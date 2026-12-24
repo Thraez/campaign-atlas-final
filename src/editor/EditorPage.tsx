@@ -1,7 +1,7 @@
 /**
- * The new editor (`/atlas/edit-next`, ADR-0005 and ADR-0006): the shared
+ * The editor (`/atlas/edit`, ADR-0005 and ADR-0006): the shared
  * canvas in the middle, tasks on the left, the inspector or the open task on
- * the right. Beside the old editor until cutover.
+ * the right.
  *
  * EDITOR-ONLY: routed behind `__INCLUDE_EDITOR__` in `src/App.tsx`; the
  * folder is in `src/test/helpers/editorOnlyPaths.ts`.

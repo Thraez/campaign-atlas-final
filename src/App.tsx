@@ -10,17 +10,12 @@ import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 const AtlasViewer = lazy(() => import("./pages/AtlasViewer.tsx"));
 // Editor route is build-gated. In player production builds __INCLUDE_EDITOR__
 // is replaced with `false` at build time, so this `import()` is dead-coded
-// and AtlasPlacementEditor.tsx never enters the player bundle.
-const AtlasPlacementEditor = __INCLUDE_EDITOR__
-  ? lazy(() => import("./pages/AtlasPlacementEditor.tsx"))
-  : null;
+// and nothing of src/editor/ enters the player bundle.
+const EditorPage = __INCLUDE_EDITOR__ ? lazy(() => import("./editor/EditorPage.tsx")) : null;
 // The shared canvas's dev harness (R-31): same gate as the editor route.
 const CanvasHarness = __INCLUDE_EDITOR__
   ? lazy(() => import("./atlas/canvas-harness/CanvasHarnessPage.tsx"))
   : null;
-// The new editor (ADR-0006): same gate. At /atlas/edit-next, and at /atlas/edit
-// once content/ is schema v2.
-const EditorNext = __INCLUDE_EDITOR__ ? lazy(() => import("./editor/EditorPage.tsx")) : null;
 const AtlasTimeline = lazy(() => import("./pages/AtlasTimeline.tsx"));
 const AtlasBrowse = lazy(() => import("./pages/AtlasBrowse.tsx"));
 const AtlasCredits = lazy(() => import("./pages/AtlasCredits.tsx"));
@@ -31,10 +26,7 @@ import { isDmToolsEnabled } from "@/atlas/dmTools";
 // Route-level gate. In editor builds, the route additionally honors the
 // runtime DM-tools flag so a deployed editor build can still suppress
 // the editor for non-DMs; in player builds the route isn't mounted at all.
-const AtlasEditorRoute = () =>
-  AtlasPlacementEditor && isDmToolsEnabled() ? <AtlasPlacementEditor /> : <NotFound />;
-
-const EditorNextRoute = () => (EditorNext && isDmToolsEnabled() ? <EditorNext /> : <NotFound />);
+const EditorRoute = () => (EditorPage && isDmToolsEnabled() ? <EditorPage /> : <NotFound />);
 
 // Resets the boundary whenever the route changes, so client-side navigation
 // away from a crashed page recovers without a full reload.
@@ -63,13 +55,7 @@ const App = () => (
           <Routes>
             <Route path="/" element={__CAMPAIGN_SITE__ ? <OpenOcean /> : <Landing />} />
             <Route path="/atlas" element={<AtlasViewer />} />
-            {AtlasPlacementEditor && (
-              <Route
-                path="/atlas/edit"
-                element={__LIVE_CONTENT_V2__ ? <EditorNextRoute /> : <AtlasEditorRoute />}
-              />
-            )}
-            {EditorNext && <Route path="/atlas/edit-next" element={<EditorNextRoute />} />}
+            {EditorPage && <Route path="/atlas/edit" element={<EditorRoute />} />}
             {CanvasHarness && <Route path="/__canvas" element={<CanvasHarness />} />}
             <Route path="/atlas/timeline" element={<AtlasTimeline />} />
             <Route path="/atlas/browse" element={<AtlasBrowse mode="browse" />} />

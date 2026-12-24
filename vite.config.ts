@@ -12,7 +12,6 @@ import { SIGN_IN_NAVIGATION, SIGN_IN_PRECACHE, storableStatuses } from "./script
 import { atlasSavePlugin } from "./scripts/vite-plugin-atlas-save";
 import { campaignStoresPlugin } from "./scripts/vite-plugin-campaign-stores";
 import { prunePlayerFilesPlugin } from "./scripts/vite-plugin-prune-player-files";
-import { newEditorOwnsLive } from "./scripts/atlas/liveContent";
 import { sitePublicDir } from "./scripts/atlas/campaignSitePublicDir";
 import {
   brandIndexHtml,
@@ -30,7 +29,7 @@ import {
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  // Editor build gate. The /atlas/edit route and AtlasPlacementEditor are
+  // Editor build gate. The /atlas/edit route and src/editor/ are
   // included only in development, the explicit "editor" mode, or when the
   // INCLUDE_EDITOR env var is "true". Production player builds tree-shake
   // the editor entirely (see src/App.tsx).
@@ -47,8 +46,6 @@ export default defineConfig(({ mode }) => {
     base: process.env.ATLAS_BASE || "/",
     define: {
       __INCLUDE_EDITOR__: JSON.stringify(includeEditor),
-      // /atlas/edit opens the new editor once content/ is schema v2 (R-67).
-      __LIVE_CONTENT_V2__: JSON.stringify(newEditorOwnsLive(__dirname)),
       // A v2 campaign's player site opens on the ocean, not on a menu page (R-79).
       __CAMPAIGN_SITE__: JSON.stringify(siteName !== null),
     },
