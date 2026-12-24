@@ -1,0 +1,58 @@
+/**
+ * The store's source set as the shared canvas reads it (ADR-0005): an
+ * `AtlasProject` with every map, whatever its visibility, and the map tree
+ * built from it. The editor is the DM's tool, so nothing is filtered here.
+ */
+import type { AtlasProject, MapDocument } from "@/atlas/content/schema";
+import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { buildMapTree, type MapTree } from "@/atlas/ocean/mapTree";
+import { allMaps } from "./commands";
+
+/** A layer's path under the content root. */
+export const layerPath = (world: string, src: string) => `${world}/_atlas/${src}`;
+
+export function buildEditorTree(
+  set: SourceSet,
+  imageUrl: (path: string) => string,
+  opts: {
+    /** Leave this map (and what is inside it) out: Align draws it itself. */
+    omit?: string;
+    /** Draw this map faded and marked: the chosen campaign can't see it. */
+    hidden?: (mapId: string) => boolean;
+  } = {},
+): MapTree {
+  const { omit, hidden } = opts;
+  const maps = allMaps(set)
+    .filter(({ map }) => map.id !== omit)
+    .map(({ world, map }): MapDocument => {
+      const { visibility: _v, pins: _p, regions: _r, routes: _t, sound: _s, ...rest } = map;
+      const faded = !!hidden?.(map.id);
+      return {
+        ...rest,
+        name: faded ? `${map.name} (hidden)` : map.name,
+        worldId: world,
+        water: set.worlds.get(world)?.water,
+        layers: map.layers.map((l, i) => ({
+          ...l,
+          tileSrc: undefined,
+          src: imageUrl(layerPath(world, l.src)),
+          opacity: (l.opacity ?? 1) * (faded ? 0.4 : 1),
+          zIndex: l.zIndex ?? i,
+        })),
+      } as MapDocument;
+    });
+  const project: AtlasProject = {
+    version: "editor",
+    publishedAt: "",
+    worlds: [],
+    ocean: {
+      ...set.atlas.ocean,
+      onOcean: set.atlas.onOcean.filter((p) => p.map !== omit),
+    },
+    maps,
+    entities: [],
+    placements: [],
+    assets: [],
+  };
+  return buildMapTree(project);
+}

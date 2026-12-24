@@ -1,0 +1,135 @@
+/**
+ * What every new-editor route (ADR-0005) needs from disk: the v2 content root,
+ * its source files, and safe absolute paths inside it.
+ *
+ * The routes read `atlas.next.config.json` and refuse a content root that isn't
+ * schema v2, so before cutover the new editor can't write `content/`.
+ */
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { ATLAS_FILE, campaignFile, worldFile } from "../../../src/atlas/content/v2SourceSet";
+import type { DevRouteReply } from "../../vite-plugin-atlas-save";
+
+export const EDITOR_CONFIG = "atlas.next.config.json";
+
+/** A refusal with its HTTP reply; `editorReply` sends it. */
+export class EditorRouteError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    detail: string,
+    readonly extra: Record<string, unknown> = {},
+  ) {
+    super(detail);
+  }
+}
+
+export async function editorReply(run: () => Promise<DevRouteReply>): Promise<DevRouteReply> {
+  try {
+    return await run();
+  } catch (e) {
+    if (!(e instanceof EditorRouteError)) throw e;
+    return { status: e.status, json: { error: e.code, detail: e.message, ...e.extra } };
+  }
+}
+
+export interface EditorConfig {
+  /** Absolute, symlinks resolved. */
+  contentRoot: string;
+  hosting: "public" | "private";
+  include: string[];
+  exclude: string[];
+}
+
+export function readEditorConfig(root: string): EditorConfig {
+  const file = path.join(root, EDITOR_CONFIG);
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+  } catch {
+    throw new EditorRouteError(409, "NoConfig", `${EDITOR_CONFIG} can't be read`);
+  }
+  const contentRoot = path.resolve(root, String(raw.contentRoot ?? ""));
+  if (!contentRoot.startsWith(path.resolve(root) + path.sep)) {
+    throw new EditorRouteError(409, "NoConfig", "contentRoot must be a folder in the repo");
+  }
+  if (!fs.existsSync(path.join(contentRoot, ATLAS_FILE))) {
+    throw new EditorRouteError(
+      409,
+      "NotSchemaV2",
+      `${String(raw.contentRoot)} has no ${ATLAS_FILE}; the new editor needs schema v2 content`,
+    );
+  }
+  const list = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  return {
+    contentRoot: fs.realpathSync(contentRoot),
+    // Fail closed: anything but "private" counts as public.
+    hosting: raw.hosting === "private" ? "private" : "public",
+    include: list(raw.include),
+    exclude: list(raw.exclude),
+  };
+}
+
+export function hashOf(data: string | Buffer): string {
+  return "sha256:" + createHash("sha256").update(data).digest("hex");
+}
+
+/**
+ * The absolute path of `rel`, which the caller has already checked by name.
+ * Refuses a path that passes through a symlink out of the content root.
+ */
+export function insideRoot(contentRoot: string, rel: string): string {
+  const abs = path.join(contentRoot, rel);
+  let probe = abs;
+  while (!fs.existsSync(probe)) probe = path.dirname(probe);
+  const real = fs.realpathSync(probe);
+  if (
+    real !== path.resolve(probe) ||
+    (real !== contentRoot && !real.startsWith(contentRoot + path.sep))
+  ) {
+    throw new EditorRouteError(403, "PathRefused", `${rel} leads through a link`);
+  }
+  return abs;
+}
+
+/** Every v2 source file on disk: path -> text. */
+export function readSourceFiles(contentRoot: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const add = (rel: string) => {
+    const abs = insideRoot(contentRoot, rel);
+    if (fs.existsSync(abs)) out.set(rel, fs.readFileSync(abs, "utf8"));
+  };
+  add(ATLAS_FILE);
+  const campaigns = path.join(contentRoot, "_atlas", "campaigns");
+  if (fs.existsSync(campaigns)) {
+    for (const d of fs.readdirSync(campaigns, { withFileTypes: true })) {
+      if (d.isFile() && d.name.endsWith(".yaml") && !d.name.startsWith(".")) {
+        add(campaignFile(d.name.slice(0, -".yaml".length)));
+      }
+    }
+  }
+  for (const name of topFolders(contentRoot)) add(worldFile(name));
+  return out;
+}
+
+/** The content root's own folders: a new world may not take one of these names. */
+export function topFolders(contentRoot: string): string[] {
+  return fs
+    .readdirSync(contentRoot, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith(".") && d.name !== "_atlas")
+    .map((d) => d.name)
+    .sort();
+}
+
+/** Remove the folders above a removed file that are now empty, up to the content root. */
+export function removeEmptyFolders(contentRoot: string, rel: string): void {
+  for (let dir = path.posix.dirname(rel); dir !== "."; dir = path.posix.dirname(dir)) {
+    try {
+      fs.rmdirSync(path.join(contentRoot, dir));
+    } catch {
+      return; // Not empty.
+    }
+  }
+}

@@ -1,6 +1,7 @@
 # State
 
-Updated 2026-12-15. Phases 0-3, polish rounds 1 and 2 and the 2026-12-03 fixes are merged (PRs up to
+Updated 2026-12-23: R-46, R-47, R-50, R-52 remade, R-53 (gate on Windows) and R-60 (phase 4 editor core).
+Before that, 2026-12-15: Phases 0-3, polish rounds 1 and 2 and the 2026-12-03 fixes are merged (PRs up to
 #179); nothing merged since. Owner: the "Atlas owner" Claude session (since 2026-12-15), which coordinates
 all Atlas work and reports to Isak. Open work and what waits on Isak: `docs/TODO.md`.
 
@@ -19,7 +20,7 @@ ticket merges on `npm run gate` plus an Opus review; push and merge follow Isak'
 | 1 Spine and PRs | The other PRs, R-02..R-06, ADR-0001 addendum, ADR-0002 | A publish log with every scan reading `dist`; `docs/GOALS.md` agreed | done |
 | 2 Schema v2 and campaigns in the pipeline | R-10..R-20, ADR-0003, ADR-0004 | `npm run atlas:tree` on the v2 test world, per campaign; today's site unchanged | done (R-10, R-11a, R-11b, R-11c, R-11d, R-12, R-15, R-16, R-07b, R-13, R-11e, R-14, R-17, R-07, R-17b, R-18, R-19, R-20 done) |
 | 3 Shared canvas | Ocean/frame/map-tree component; viewer on it; campaign links | Ocean > continent > city > back on the local test world. **Safe stop** | done (R-30..R-36 merged), pending Isak's look |
-| 4 Editor core | Router, command store, E0-E5, Place pin, E9, Draw route with distance/time; v2 test world only; ADR-0005, ADR-0006 | Add a map inside a map, pin it, draw a route, reload | - |
+| 4 Editor core | Router, command store, E0-E5, Place pin, E9, Draw route with distance/time; v2 test world only; ADR-0005, ADR-0006 | Add a map inside a map, pin it, draw a route, reload | built (R-60), pending Isak's look |
 | 5 Story | Region card and story panel, monument strip, people and Inside lists, route labels, deep links, Browse, Timeline, Credits, Landing on v2 | Read a region, a person, a monument; follow three links | - |
 | 6 Editor jobs, parity, cutover | E13, E6, E7, E8, E10 Sync, E11, E12, parity items; cutover last | Every job on the parity list in the new editor. **Safe stop** | - |
 | H Private hosting | H-01..H-04, ADR-0007; Cloudflare Pages per campaign, repo Private | Each campaign site refuses a stranger; repo Private | trigger below |

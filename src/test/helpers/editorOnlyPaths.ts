@@ -14,6 +14,7 @@
  * - atlas/publish: build report, published diff and the publish flow.
  * - atlas/session: the editor's IndexedDB session snapshot, save status and discard modal.
  * - atlas/canvas-harness: the shared canvas's dev harness page (`/__canvas`, R-31).
+ * - editor: the new editor (`/atlas/edit-next`, ADR-0005 and ADR-0006).
  * - pages/AtlasPlacementEditor.tsx: the editor page itself.
  *
  * Known gap: some editor-only files sit in mixed folders that the player also uses, so they are
@@ -33,6 +34,7 @@ export const EDITOR_ONLY_PATHS: readonly string[] = [
   "atlas/publish/",
   "atlas/session/",
   "atlas/canvas-harness/",
+  "editor/",
   "pages/AtlasPlacementEditor.tsx",
 ];
 

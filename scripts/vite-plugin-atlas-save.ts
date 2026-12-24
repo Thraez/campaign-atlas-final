@@ -88,6 +88,7 @@ import {
   buildLockHolder,
 } from "./atlas/buildLock";
 import { DEV_API_PATHS, DEV_API_PREFIX } from "./atlas/devRoutes";
+import { EDITOR_V2_ROUTES } from "./atlas/editor-routes";
 import { syncWritesAllowed } from "./atlas/hosting";
 import { readDmWorldIds, readRepoSyncMapFile, saveWorldSyncMap } from "./atlas/syncMapFile";
 import {
@@ -1645,7 +1646,7 @@ export const VAULT_IMAGE_COPY_BODY_LIMIT_BYTES = 1024 * 1024;
 
 export interface DevRouteRequest {
   url: URL;
-  /** Parsed JSON body; `undefined` for routes that don't read one. */
+  /** Parsed JSON body (a Buffer for a binary route); `undefined` for routes that don't read one. */
   body: unknown;
   /** Repo root (`server.config.root`). */
   root: string;
@@ -1656,6 +1657,8 @@ export type DevRouteReply =
   | { status: number; json: unknown }
   /** Send `text` as-is (already JSON) with `status` and extra headers. */
   | { status: number; text: string; headers?: Record<string, string> }
+  /** Send raw bytes; `headers` must name their Content-Type. */
+  | { status: number; bytes: Buffer; headers: Record<string, string> }
   /** Not handled here: hand the request on to Vite. */
   | { next: true };
 
@@ -1668,9 +1671,10 @@ export interface DevRoute {
   /**
    * Read and JSON-parse the body, capped at `maxBytes` (413 above it). A body
    * that isn't JSON gets 400 `{ error: "InvalidBody" }`, plus `detail` when
-   * `invalidDetail` is set. `null`: the body is never read.
+   * `invalidDetail` is set. `kind: "binary"` hands the raw bytes over as a
+   * Buffer instead. `null`: the body is never read.
    */
-  body: { maxBytes: number; invalidDetail?: string } | null;
+  body: { kind?: "json" | "binary"; maxBytes: number; invalidDetail?: string } | null;
   handle: (req: DevRouteRequest) => Promise<DevRouteReply>;
 }
 
@@ -1996,7 +2000,7 @@ function sendJson(res: DevResponse, status: number, payload: unknown): void {
   res.end(JSON.stringify(payload));
 }
 
-type BodyRead = { kind: "ok"; text: string } | { kind: "too-large" } | { kind: "aborted" };
+type BodyRead = { kind: "ok"; bytes: Buffer } | { kind: "too-large" } | { kind: "aborted" };
 
 /**
  * Reads the request body up to `maxBytes`. Stops reading as soon as the
@@ -2029,7 +2033,7 @@ function readBody(req: DevRequest, maxBytes: number): Promise<BodyRead> {
       }
       chunks.push(buf);
     };
-    const onEnd = () => finish({ kind: "ok", text: Buffer.concat(chunks).toString("utf8") });
+    const onEnd = () => finish({ kind: "ok", bytes: Buffer.concat(chunks) });
     const onError = () => finish({ kind: "aborted" });
     req.on("data", onData);
     req.on("end", onEnd);
@@ -2080,7 +2084,7 @@ async function runRoute(
         return;
       }
       try {
-        body = JSON.parse(read.text);
+        body = route.body.kind === "binary" ? read.bytes : JSON.parse(read.bytes.toString("utf8"));
       } catch {
         const detail = route.body.invalidDetail;
         sendJson(res, 400, detail ? { error: "InvalidBody", detail } : { error: "InvalidBody" });
@@ -2093,6 +2097,11 @@ async function runRoute(
       return;
     }
     res.statusCode = reply.status;
+    if ("bytes" in reply) {
+      for (const [k, v] of Object.entries(reply.headers)) res.setHeader(k, v);
+      res.end(reply.bytes);
+      return;
+    }
     res.setHeader("Content-Type", "application/json");
     if ("text" in reply) {
       for (const [k, v] of Object.entries(reply.headers ?? {})) res.setHeader(k, v);
@@ -2142,7 +2151,9 @@ export function atlasSavePlugin(): Plugin {
     name: "atlas-save",
     apply: "serve",
     configureServer(server) {
-      server.middlewares.use(createDevRouter(DEV_ROUTES, server.config.root));
+      server.middlewares.use(
+        createDevRouter([...DEV_ROUTES, ...EDITOR_V2_ROUTES], server.config.root),
+      );
     },
   };
 }

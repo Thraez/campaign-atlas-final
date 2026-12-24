@@ -18,6 +18,8 @@ const AtlasPlacementEditor = __INCLUDE_EDITOR__
 const CanvasHarness = __INCLUDE_EDITOR__
   ? lazy(() => import("./atlas/canvas-harness/CanvasHarnessPage.tsx"))
   : null;
+// The new editor (ADR-0006): same gate, beside the old one until cutover.
+const EditorNext = __INCLUDE_EDITOR__ ? lazy(() => import("./editor/EditorPage.tsx")) : null;
 const AtlasTimeline = lazy(() => import("./pages/AtlasTimeline.tsx"));
 const AtlasBrowse = lazy(() => import("./pages/AtlasBrowse.tsx"));
 const AtlasCredits = lazy(() => import("./pages/AtlasCredits.tsx"));
@@ -30,6 +32,8 @@ import { isDmToolsEnabled } from "@/atlas/dmTools";
 // the editor for non-DMs; in player builds the route isn't mounted at all.
 const AtlasEditorRoute = () =>
   AtlasPlacementEditor && isDmToolsEnabled() ? <AtlasPlacementEditor /> : <NotFound />;
+
+const EditorNextRoute = () => (EditorNext && isDmToolsEnabled() ? <EditorNext /> : <NotFound />);
 
 // Resets the boundary whenever the route changes, so client-side navigation
 // away from a crashed page recovers without a full reload.
@@ -52,6 +56,7 @@ const App = () => (
             <Route path="/" element={<Landing />} />
             <Route path="/atlas" element={<AtlasViewer />} />
             {AtlasPlacementEditor && <Route path="/atlas/edit" element={<AtlasEditorRoute />} />}
+            {EditorNext && <Route path="/atlas/edit-next" element={<EditorNextRoute />} />}
             {CanvasHarness && <Route path="/__canvas" element={<CanvasHarness />} />}
             <Route path="/atlas/timeline" element={<AtlasTimeline />} />
             <Route path="/atlas/browse" element={<AtlasBrowse mode="browse" />} />

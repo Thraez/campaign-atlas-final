@@ -1,0 +1,60 @@
+/**
+ * What one campaign's players get, by the build's own resolver, so the
+ * editor's "hidden" badges can't disagree with what is published.
+ */
+import { resolveCampaign, type ShipReason, type WorldNote } from "@/atlas/content/resolveCampaign";
+import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import type { EditorNote } from "../api";
+
+export interface Verdicts {
+  /** null when it ships; otherwise why not. */
+  map: (mapId: string) => string | null;
+  pin: (mapId: string, index: number) => string | null;
+  route: (mapId: string, routeId: string) => string | null;
+}
+
+const WHY: Partial<Record<ShipReason, string>> = {
+  visibility: "It is marked DM only for this campaign.",
+  "unknown-state": "This campaign hasn't found this map yet.",
+  "parent-hidden": "The map it sits in is hidden from this campaign.",
+  "map-hidden": "Its map is hidden from this campaign.",
+  "frame-fogged": "Fog covers its place on the map it sits in.",
+  "frame-in-hidden-region": "It sits in an area hidden from this campaign.",
+  fogged: "It is under fog.",
+  "in-hidden-region": "It is in an area hidden from this campaign.",
+  "note-hidden": "Its note is hidden from this campaign.",
+  "waypoint-hidden": "It passes through a pin hidden from this campaign.",
+};
+
+const reason = (r: ShipReason) => WHY[r] ?? "Hidden from this campaign.";
+
+export function campaignVerdicts(
+  set: SourceSet,
+  notes: readonly EditorNote[],
+  campaign: string,
+): Verdicts {
+  const worldNotes = notes.map((n): WorldNote => ({
+    world: n.world,
+    note: {
+      id: n.id,
+      title: n.title,
+      aliases: n.aliases,
+      visibility: n.visibility,
+      atlas: {},
+    },
+  }));
+  const r = resolveCampaign(
+    { worlds: [...set.worlds.values()], campaigns: [...set.campaigns.values()] },
+    worldNotes,
+    campaign,
+  );
+  const hidden = new Map<string, string>();
+  for (const v of r.maps) if (!v.ships) hidden.set(`map ${v.id}`, reason(v.reason));
+  for (const v of r.pins) if (!v.ships) hidden.set(`pin ${v.map} ${v.index}`, reason(v.reason));
+  for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, reason(v.reason));
+  return {
+    map: (id) => hidden.get(`map ${id}`) ?? null,
+    pin: (map, i) => hidden.get(`pin ${map} ${i}`) ?? null,
+    route: (map, id) => hidden.get(`route ${map} ${id}`) ?? null,
+  };
+}
