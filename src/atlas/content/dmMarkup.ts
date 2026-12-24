@@ -23,10 +23,24 @@ const HTML_COMMENT_OPEN = "<!--";
 /** `<?note ... ?>`, `<![CDATA[ ... ]]>` and `<!NOTE ...>`. */
 const HTML_HIDDEN_G = /<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<![a-z][^>]*>/gi;
 const HTML_HIDDEN_OPEN = /<\?|<!\[CDATA\[|<![a-z]/i;
-/** A link definition to nothing (`#` or `<>`), or one named `//` or `comment`, with the text after it, up to a blank line if that is in brackets or quotes. */
+/** Spaces, with at most one new line among them (in a quote too). */
+const MD_GAP = String.raw`[ \t]*(?:\r?\n[ \t>]*)?`;
+/** Any one character, but not the start of a blank line: a paragraph ends there. */
+const MD_NOT_BLANK = String.raw`(?!\n[ \t]*(?:\r?\n|$(?![\s\S])))`;
+/** The hidden text of a Markdown comment. One that isn't closed goes on to the blank line. */
+const MD_HIDDEN_TEXT =
+  String.raw`\((?:${MD_NOT_BLANK}(?:\\[^\n]|\((?:${MD_NOT_BLANK}[^()])*\)|[^)]))*\)?` +
+  String.raw`|"(?:${MD_NOT_BLANK}(?:\\[^\n]|[^"]))*"?` +
+  String.raw`|'(?:${MD_NOT_BLANK}(?:\\[^\n]|[^']))*'?`;
+/**
+ * A link definition named `//` or `comment`, wherever it leads, or one that
+ * leads nowhere (`#` or `<>`), with the text after it in brackets or quotes.
+ */
 const MD_COMMENT = new RegExp(
-  String.raw`^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*(?:\[(?:\/\/|comment)\]:|\[(?!\^)[^\]\n]+\]:[ \t]*(?:#|<>)(?=[ \t\r\n(]|$))` +
-    String.raw`(?:[ \t]*(?:\r?\n[ \t]*)?(?:\((?:(?!\n[ \t]*\r?\n)[^)])*\)|"(?:(?!\n[ \t]*\r?\n)[^"])*"|'(?:(?!\n[ \t]*\r?\n)[^'])*'))?[^\n]*`,
+  String.raw`^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*(?:` +
+    String.raw`\[(?:\/\/|comment)\]:(?:${MD_GAP}<[^>\n]*>|[ \t]*[^\s<("'][^\s(]*)?` +
+    String.raw`|\[(?!\^)[^\]\n]+\]:(?:[ \t]*#|${MD_GAP}<>)(?=[ \t\r\n(]|$))` +
+    String.raw`(?:${MD_GAP}(?:${MD_HIDDEN_TEXT}))?[^\n]*`,
   "im",
 );
 const MD_COMMENT_G = new RegExp(MD_COMMENT.source + String.raw`\n?`, "gim");
@@ -35,9 +49,10 @@ const PCT_DELIMITER_G = /%%/g;
 /** A line that opens a `:::dm` callout, any other `:::name` callout, or closes one. */
 const DM_CALLOUT_OPEN_LINE = /^[ \t]*(?:>[ \t]*)*:{3,}[ \t]*dm(?![\w-])/i;
 const CALLOUT_OPEN_LINE = /^[ \t]*(?:>[ \t]*)*:{3,}[ \t]*[^:\s]/;
-const CALLOUT_CLOSE_LINE = /^[ \t]*(?:>[ \t]*)*:{3,}[ \t]*$/;
-/** A `:::dm` callout squeezed into a single shipping string. */
-const DM_CALLOUT_INLINE_G = /:::[ \t]*dm[\s\S]*?:::/gi;
+const CALLOUT_CLOSE_LINE = /^[ \t]*(?:>[ \t]*)*:{3,}\s*$/;
+/** A `:::dm` callout squeezed into a single shipping string: on one line, or over more. */
+const DM_CALLOUT_ONE_LINE_G = /(^|[^:])(:{3,})(?:dm|[ \t]+dm(?![\w-]))[^\n]*?\2:*/gi;
+const DM_CALLOUT_INLINE_G = /(^|[^:])(:{3,})(?:dm|[ \t]+dm(?![\w-]))[\s\S]*?\2:*/gi;
 const DM_CALLOUT_OPEN = /:::dm|:::[ \t]+dm(?![\w-])/i;
 const FENCED_CODE_G = /```[\s\S]*?```/g;
 const SECRET_MARKER = /\{\{secret:([^}]+)\}\}/;
@@ -79,26 +94,40 @@ export function secretMarkerIds(s: string): string[] {
   return [...s.matchAll(SECRET_MARKER_G)].map((m) => m[1]);
 }
 
+/** How many colons a line that opens or closes a callout has. */
+const colons = (line: string) => /:{3,}/.exec(line)?.[0].length ?? 0;
+
 /**
  * Takes out `:::dm` callouts line by line, so a callout inside one doesn't end
- * it. One that never closes takes the rest of the text with it (`open`).
+ * it. A closing line needs at least the colons of the line it closes.
+ * `unsure`: one never closes, and took the rest of the text with it, or a
+ * closing line after one closes nothing, so it may have ended too soon.
  */
-function stripDmCallouts(input: string): { text: string; count: number; open: boolean } {
+function stripDmCallouts(input: string): { text: string; count: number; unsure: boolean } {
   const kept: string[] = [];
+  /** The colons of each open callout, the outermost first. */
+  const open: number[] = [];
   let count = 0;
-  let depth = 0;
+  /** The place in `open` of the DM callout we are in, or -1. */
+  let dm = -1;
+  let stray = false;
   for (const line of input.split("\n")) {
-    if (depth === 0) {
-      if (!DM_CALLOUT_OPEN_LINE.test(line)) {
-        kept.push(line);
-        continue;
+    const inDm = dm >= 0;
+    if (CALLOUT_CLOSE_LINE.test(line)) {
+      if (open.length > 0 && colons(line) >= open[open.length - 1]) {
+        open.pop();
+        if (open.length === dm) dm = -1;
+      } else if (!inDm && count > 0) stray = true;
+    } else if (CALLOUT_OPEN_LINE.test(line)) {
+      if (!inDm && DM_CALLOUT_OPEN_LINE.test(line)) {
+        count += 1;
+        dm = open.length;
       }
-      count += 1;
-      depth = 1;
-    } else if (CALLOUT_CLOSE_LINE.test(line)) depth -= 1;
-    else if (CALLOUT_OPEN_LINE.test(line)) depth += 1;
+      open.push(colons(line));
+    }
+    if (!inDm && dm < 0) kept.push(line);
   }
-  return { text: count === 0 ? input : kept.join("\n"), count, open: depth > 0 };
+  return { text: count === 0 ? input : kept.join("\n"), count, unsure: dm >= 0 || stray };
 }
 
 /**
@@ -117,9 +146,9 @@ function pctPairsCrossCode(text: string): boolean {
 // Strip the DM block syntaxes from a body: `%%`, `:::dm`, HTML and Markdown comments.
 //
 // Returns cleaned text, the number of blocks removed, and whether the input
-// had an unbalanced `%%` delimiter or an unclosed `:::dm` callout outside
-// fenced code — both are hard build errors, since an unclosed block can leak
-// everything after it.
+// had an unbalanced `%%` delimiter outside fenced code, or a `:::dm` callout
+// that isn't closed or may have closed too soon — both are hard build errors,
+// since an unclosed block can leak everything after it.
 export function stripDmBlocks(input: string): {
   text: string;
   count: number;
@@ -153,7 +182,7 @@ export function stripDmBlocks(input: string): {
     unbalanced:
       pctUnbalanced ||
       crossed ||
-      callouts.open ||
+      callouts.unsure ||
       text.includes(HTML_COMMENT_OPEN) ||
       // Shown as written in code; outside it, what follows is hidden.
       HTML_HIDDEN_OPEN.test(withoutCode(text)),
@@ -173,15 +202,17 @@ function withoutCode(text: string): string {
 // Strip the DM block syntaxes from a single shipping string (summary, alias,
 // tag, label, region/route name, profile freeform value). Whitespace is
 // collapsed because removing an inline block leaves extra spaces. A lone `%%`
-// is left in place for the shape scan to catch.
+// is left in place for the shape scan to catch, and so is the whole text when
+// it isn't sure where a `:::dm` callout ends.
 export function stripDmFromShippingString(s: string | undefined): string | undefined {
   if (typeof s !== "string") return s;
   if (findDmMarkup(stripSecretMarkers(s)) === null) return s;
-  return s
-    .replace(DM_CALLOUT_INLINE_G, "")
+  const callouts = stripDmCallouts(s.replace(DM_CALLOUT_ONE_LINE_G, "$1"));
+  const text = callouts.text
+    .replace(DM_CALLOUT_INLINE_G, "$1")
     .replace(OBSIDIAN_COMMENT_G, "")
     .replace(HTML_COMMENT_G, "")
-    .replace(HTML_HIDDEN_G, "")
-    .replace(/[ \t]+/g, " ")
-    .trim();
+    .replace(HTML_HIDDEN_G, "");
+  if (DM_CALLOUT_OPEN.test(s) && (callouts.unsure || text.includes(":::"))) return s;
+  return text.replace(/[ \t]+/g, " ").trim();
 }

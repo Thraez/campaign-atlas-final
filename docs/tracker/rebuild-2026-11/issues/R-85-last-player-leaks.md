@@ -34,7 +34,24 @@ Also: a map picture of 5 to 25 MB no longer stops a publish. The size warning no
 - `src/test/audio-metadata.test.ts`, and new cases for DM markup, `publish`, ids and Sync.
 - A test sound of `content-next/` gave the same sound in Chrome before and after its tags were taken out.
 
+## After the independent review
+
+Five findings, all run again and all real. Each fix has a case that fails without it.
+
+- A Markdown comment named `//` or `comment` over two or more lines lost only its first line. It now goes whole,
+  wherever it leads, with `\)` or brackets in it, and up to the blank line when it isn't closed.
+- A `:::` ended a `::::dm` block. A closing line now needs at least the colons of the line it closes.
+- A `:::dm` block in a file with Windows line endings counted as never closed.
+- The test for a comment over two lines only looked for its first line. It now compares the whole text.
+- In a summary, teaser, name or label, a callout inside a `:::dm` block ended it. Such a text is now read line by
+  line too.
+
+The sound tag stripper, its scan and the marker test were read as well: nothing to change.
+
 ## Provisional calls
+
+- After a DM block, a closing line that closes nothing stops the build: the block may have ended too soon. In a short
+  text the whole text stays as written, so the publish scan finds the `:::dm` and stops.
 
 - A sound file that isn't one of those types stops the build. So does an M4A with chapters or a video in it.
 - A Markdown comment is found by its empty target (`#` or `<>`) or by the name `//` or `comment`.
@@ -64,6 +81,7 @@ Three gaps opened between the two, each closed with a case in `vault-names-on-gi
 
 ## Known limits
 
+- `[//]: # words without brackets` hides one line. Obsidian shows such a text, so the DM can see it isn't hidden.
 - On GitHub, a map name with a link to a note that doesn't exist only gives the line in the log. A push by hand
   past Publish could ship such a name.
 

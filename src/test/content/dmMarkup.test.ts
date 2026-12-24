@@ -41,7 +41,64 @@ describe("DM markup: strip and detect agree", () => {
     expect(findDmMarkup(out)).toBeNull();
     expect(out).toContain("Seen.");
     expect(out).toContain("Also seen.");
-    expect(out).not.toMatch(/king|signet|multi/);
+    expect(out).not.toMatch(/king|dead|signet|multi/);
+  });
+
+  // The whole result, so half a comment can't stay behind.
+  it.each(
+    ["[//]: #", "[//]:", "[//]: <>", "[//]: /x", "[comment]: <>", "[comment]: #", "[x]: #"].flatMap(
+      (start) =>
+        [
+          "(a\nb)",
+          '"a\nb"',
+          "'a\nb'",
+          "(a \\) b\nc)",
+          "(a (b) c\nd)",
+          "(never\nclosed",
+          "\n(a\nb)",
+          "(a\r\nb)",
+        ].map((text) => `${start} ${text}`),
+    ),
+  )("a Markdown comment over more lines goes whole: %j", (comment) => {
+    expect(stripDmBlocks(`Seen.\n\n${comment}\n\nAlso.`).text).toBe("Seen.\n\nAlso.");
+    expect(stripDmBlocks(`Seen.\n\n${comment}`).text.trim()).toBe("Seen.");
+  });
+
+  it("the line after a Markdown comment stays, and so does one in a quote's next paragraph", () => {
+    expect(stripDmBlocks("[//]: # (a)\nAlso.").text).toBe("Also.");
+    expect(stripDmBlocks("[//]: # a\nAlso (b).").text).toBe("Also (b).");
+    expect(stripDmBlocks("> [//]: # (a\n> b)\n>\n> Also.").text).toBe(">\n> Also.");
+  });
+
+  it.each([
+    ["fewer colons inside", "::::dm\nA\n:::\nB\n::::"],
+    ["more colons at the end", ":::dm\nA\n:::::"],
+    ["a longer callout inside", ":::dm\n::::note\nA\n:::\nB\n::::\nC\n:::"],
+    ["spaces after the end", ":::dm\nA\n::: \t"],
+  ])("a :::dm callout ends at its own closing line: %s", (_name, block) => {
+    expect(stripDmBlocks(`Seen.\n\n${block}\n\nAlso.`)).toEqual({
+      text: "Seen.\n\nAlso.",
+      count: 1,
+      unbalanced: false,
+    });
+  });
+
+  it("a closing line that closes nothing, after a :::dm callout, stops the build", () => {
+    expect(stripDmBlocks(":::dm\nA\n::::\nB\n:::").unbalanced).toBe(true);
+    expect(stripDmBlocks("::::note\n:::dm\nA\n:::\nB\n:::\n::::").unbalanced).toBe(true);
+    const inCallout = ":::note\nSeen.\n:::dm\nA\n:::\nAlso.\n:::";
+    expect(stripDmBlocks(inCallout)).toEqual({
+      text: ":::note\nSeen.\nAlso.\n:::",
+      count: 1,
+      unbalanced: false,
+    });
+  });
+
+  it("Windows line endings change nothing", () => {
+    const text = "Seen.\r\n\r\n:::dm\r\n:::note\r\nx\r\n:::\r\ny\r\n:::\r\n\r\nAlso.\r\n";
+    const out = stripDmBlocks(text);
+    expect(out).toMatchObject({ count: 1, unbalanced: false });
+    expect(out.text.split(/\s+/)).toEqual(["Seen.", "Also.", ""]);
   });
 
   it("a link definition that leads somewhere, a footnote and other callouts stay", () => {
@@ -53,6 +110,25 @@ describe("DM markup: strip and detect agree", () => {
   it.each(CASES.filter((c) => c.syntax !== "[//]: #"))("a shipping string loses $syntax too", ({ text }) => {
     const out = stripSecretMarkers(stripDmFromShippingString(text) ?? "");
     expect(findDmMarkup(out)).toBeNull();
+  });
+
+  it("in a shipping string a callout inside a :::dm block doesn't end it", () => {
+    const text = "Ale.\n:::dm\n:::note\nx\n:::\nSECRET\n:::\nBeer.";
+    for (const s of [text, text.replace(/\n/g, "\r\n")]) {
+      expect(stripDmFromShippingString(s)?.split(/\s+/)).toEqual(["Ale.", "Beer."]);
+    }
+    expect(stripDmFromShippingString("a ::::dm x ::: y :::: b")).toBe("a b");
+    expect(stripDmFromShippingString("a\n:::dm x ::: b\nc")).toBe("a\n b\nc");
+    expect(stripDmFromShippingString("a :::dm\nx\n::: b")).toBe("a b");
+  });
+
+  it.each([
+    "Ale. :::dm :::note x ::: SECRET :::", // the same text folded to one line
+    "Ale. ::::dm x ::: SECRET",
+    "Ale.\n:::dm\nx\n::::\nSECRET\n:::",
+    "Ale.\n:::dm\nSECRET",
+  ])("a shipping string whose :::dm block has no sure end is left for the scans: %j", (s) => {
+    expect(findDmMarkup(stripDmFromShippingString(s) ?? "")).toBe(":::dm");
   });
 
   it("an unclosed HTML comment stops the build, as an unclosed %% does", () => {

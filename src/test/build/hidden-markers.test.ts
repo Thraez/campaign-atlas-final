@@ -263,6 +263,12 @@ maps:
     // Comments no reader shows.
     "Markdown comments": () =>
       inn(`[//]: # (${M("round")})\n[comment]: <> (${M("angle")})\n[//]: # "${M("quote")}"\n[x]: # '${M("single")}\n${M("nextline")}'\n[//]: #(${M("tight")})\n\n- [//]: # (${M("listed")})\n> [//]: # (${M("quoted")})`), // prettier-ignore
+    "Markdown comments over two lines": () =>
+      inn(
+        ["[//]: # (", "[comment]: <> ("]
+          .map((c, i) => `${c}${M(`first${i}`)}\n${M(`second${i}`)})`)
+          .join("\n\n"),
+      ),
     "HTML nobody sees": () =>
       inn(`<?note ${M("pi")} ?>\n\n<!NOTE ${M("decl")}>\n\n<![CDATA[ ${M("cdata")} ]]>`),
     "a :::dm block with a title": () => inn(`:::dm The plot\n${M("titled")}\n:::`),
@@ -270,6 +276,13 @@ maps:
     "a quoted :::dm block": () => inn(`> :::dm\n> ${M("quotedblock")}\n> :::`),
     "a :::dm block with more colons": () => inn(`::::dm\n${M("four")}\n::::`),
     "a callout inside a :::dm block": () => inn(`:::dm\na\n:::note\nb\n:::\n${M("nested")}\n:::`),
+    "a lone ::: in a ::::dm block": () => inn(`::::dm\na\n:::\n${M("lone")}\n::::`),
+    "a :::dm block with Windows line endings": () => inn(`:::dm\r\n${M("windows")}\r\n:::\r`),
+    "a callout inside a :::dm block in a summary": () =>
+      note(
+        "inn.md",
+        `title: Inn\natlas:\n  visibility: player\n  summary: |\n    Ale.\n    :::dm\n    :::note\n    x\n    :::\n    ${M("summarynested")}\n    :::`,
+      ),
     // Names made from hidden text.
     "a DM block in a title": () =>
       note("t.md", `title: "Old Mill %%${M("title")}%%"\natlas: { visibility: player }`),
@@ -305,6 +318,7 @@ maps:
     "%% in code beside a hidden part": () => inn(`\`%%\` x %% ${M("inline")} %% y \`%%\``),
     "a :::dm block that only an inner callout closes": () =>
       inn(`:::dm\n:::note\nb\n:::\n${M("open")}`),
+    "a :::dm block that may have ended too soon": () => inn(`:::dm\na\n::::\n${M("toosoon")}\n:::`),
     "HTML that isn't closed": () => inn(`<?note ${M("unclosed")}`),
     "an SVG map": () => {
       put("vale/_atlas/images/top.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><!-- ${M("svg")} --></svg>`); // prettier-ignore

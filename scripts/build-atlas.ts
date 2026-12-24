@@ -2076,7 +2076,7 @@ function buildEntity(
   const { count: detectedDmBlocks, unbalanced } = stripDmBlocks(parsed.body);
   let unbalancedError: string | undefined;
   if (unbalanced) {
-    unbalancedError = `${rel}: body has an unbalanced DM delimiter — likely an unclosed %%...%% block or an unclosed :::dm...::: callout. Add the closing fence (or remove the stray opener).`;
+    unbalancedError = `${rel}: body has an unbalanced DM delimiter — likely an unclosed %%...%% block or an unclosed :::dm...::: callout. Add the closing fence, with at least as many colons as the opener (or remove a stray one).`;
   }
 
   // Drop aliases that duplicate the title (case-insensitive). The vault
