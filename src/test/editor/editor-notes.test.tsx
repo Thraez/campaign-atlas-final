@@ -169,7 +169,7 @@ describe("who sees it", () => {
       screen.queryByLabelText<HTMLSelectElement>(/^Lantern Road: who sees the note/);
     await user.choose(own(), "dm");
     expect(main()).toBeNull();
-    expect(screen.getByText(/The note itself is DM only/)).toBeTruthy();
+    expect(screen.getByText(/Set it to Players, then choose here/)).toBeTruthy();
     await user.choose(own(), "player");
     await user.choose(main()!, "dm");
     expect(main()!.value).toBe("dm");
@@ -205,7 +205,7 @@ describe("a note from the vault", () => {
     expect(screen.queryByRole("button", { name: "Delete note" })).toBeNull();
     await click("Text");
     expect(box().readOnly).toBe(true);
-    await click("Pick one");
+    await click("Choose a picture");
     await user.click((await screen.findByRole("list", { name: "This world's pictures" })).querySelector("button")!); // prettier-ignore
     await user.click(screen.getByRole("checkbox", { name: "Tallowford" }));
     await saved();
@@ -225,6 +225,7 @@ describe("a monument", () => {
     expect(screen.queryByText(/This monument has no picture/)).toBeNull();
     await click("Take it away");
     expect(screen.getByText(/This monument has no picture/)).toBeTruthy();
+    await click("Choose a picture");
     fireEvent.change(screen.getByLabelText("Picture file"), {
       target: { files: [new File(["x"], "arch-2.png", { type: "image/png" })] },
     });

@@ -19,8 +19,14 @@
 import type { Entity } from "./schema";
 import { categoryForType, isKnownEntityType, type CategoryId } from "./entityCategory";
 
-export interface MisfiledEntity {
-  entity: Entity;
+/** What the rule looks at; the new editor's notes have it too. */
+interface Filed {
+  type: string;
+  tags?: readonly string[];
+}
+
+export interface MisfiledEntity<E extends Filed = Entity> {
+  entity: E;
   /** Category the tags point at. */
   category: CategoryId;
   /** Canonical `atlas.type` to write when the DM accepts — the matched tag. */
@@ -32,7 +38,7 @@ export interface MisfiledEntity {
  * nothing to suggest. Null covers the common cases: the type is already
  * explicit, or no tag names a type.
  */
-export function suggestFiling(entity: Entity): MisfiledEntity | null {
+export function suggestFiling<E extends Filed>(entity: E): MisfiledEntity<E> | null {
   // An explicit, known type is the DM's decision — never second-guess it.
   if (isKnownEntityType(entity.type)) return null;
 

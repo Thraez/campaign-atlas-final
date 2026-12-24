@@ -32,6 +32,8 @@ interface RegionShapeProps {
   /** Editor: hide the hover tooltip (the shape is being edited). */
   hideTooltip?: boolean;
   eventHandlers?: LeafletEventHandlerFnMap;
+  /** Viewer: a class for the shape's path. Leaflet reads it once, when it draws the shape. */
+  className?: string;
   /** Extra layer children, e.g. the viewer's click popup. */
   children?: ReactNode;
 }
@@ -43,11 +45,13 @@ export function RegionShape({
   selected,
   hideTooltip,
   eventHandlers,
+  className,
   children,
 }: RegionShapeProps) {
   const color = regionColor(region, entityType);
   return (
     <Polygon
+      className={className}
       positions={positions}
       pathOptions={regionPathOptions(region, color, { selected })}
       eventHandlers={eventHandlers}

@@ -56,7 +56,11 @@ export function WhoSeesNote({
       {children}
       {note.secret && (
         <Hint>
-          The note itself is DM only, so no campaign can show it. Change that in the note first.
+          {children
+            ? "Set it to Players, then choose here which campaigns see it."
+            : note.synced
+              ? "The note itself is DM only, so no campaign can show it. Change that in Obsidian, then Sync."
+              : "The note itself is DM only, so no campaign can show it. Open the note to change that."}
         </Hint>
       )}
       {stale && (
@@ -103,7 +107,7 @@ export function WhoSeesNote({
                   </select>
                 </div>
                 {why && !stale && shown && (
-                  <p className="text-xs text-primary">Still hidden: {why}</p>
+                  <p className="text-xs text-primary">Still hidden. {why}</p>
                 )}
                 {why && !stale && !shown && !entry && <Hint>{why}</Hint>}
               </li>
@@ -111,10 +115,12 @@ export function WhoSeesNote({
           })}
         </ul>
       )}
-      <Hint>
-        A campaign can hide a note from its players. It can never show more than the note itself
-        allows.
-      </Hint>
+      {!note.secret && (
+        <Hint>
+          A campaign can hide a note from its players. It can never show more than the note itself
+          allows.
+        </Hint>
+      )}
       {[...clashes].map(([name, campaigns]) => (
         <Problem key={name}>
           Players of {campaigns.join(" and ")} see something else called &quot;{name}&quot;.

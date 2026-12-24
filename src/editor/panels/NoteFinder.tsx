@@ -18,7 +18,7 @@ export function NoteFinder({
   onNew,
 }: {
   notes: readonly EditorNote[];
-  /** Ids of notes that have a pin: listed last. */
+  /** Ids of notes that are on a map: listed last. */
   placed?: ReadonlySet<string>;
   picked?: string | null;
   onPick: (note: EditorNote) => void;
@@ -67,7 +67,9 @@ export function NoteFinder({
               <span className="min-w-0 flex-1 truncate">{n.title}</span>
               <span className="text-xs text-muted-foreground">{typeName(n.type)}</span>
               {placed.has(n.id) && (
-                <MapPin className="h-3.5 w-3.5 text-muted-foreground" aria-label="Has a pin" />
+                <span title="On a map already">
+                  <MapPin className="h-3.5 w-3.5 text-muted-foreground" aria-label="On a map" />
+                </span>
               )}
             </button>
           </li>

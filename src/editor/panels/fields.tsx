@@ -1,6 +1,6 @@
 /** Form pieces the editor's panels share. */
 import { useId, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { readNumber } from "../model/number";
@@ -17,7 +17,9 @@ export function Panel({
   return (
     <section aria-label={title} className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-        <h2 className="truncate font-display text-base">{title}</h2>
+        <h2 className="truncate font-display text-base" title={title}>
+          {title}
+        </h2>
         {onClose && (
           <Button
             variant="ghost"
@@ -30,16 +32,78 @@ export function Panel({
           </Button>
         )}
       </header>
-      <div className="flex-1 space-y-5 overflow-y-auto p-4 text-sm">{children}</div>
+      <div className="editor-scroll editor-panel-body min-h-0 flex-1 space-y-5 p-4 text-sm">
+        {children}
+      </div>
     </section>
   );
 }
 
+/** Over a part of a panel, as on the player site's reading panel. */
+const HEADING = "pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground";
+/** The open task, the map on screen, the way a tool works: what is on now. */
+export const PICKED = "bg-primary/20 text-primary";
+
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
+      <h3 className={HEADING}>{title}</h3>
       {children}
+    </div>
+  );
+}
+
+/** Which folded parts are open, so the next pin shows the same ones. */
+const opened = new Set<string>();
+
+/** A part of a panel that is folded away until it is wanted. It stays as it was left. */
+export function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(() => opened.has(title));
+  return (
+    <details
+      open={open}
+      className="editor-fold rounded-md border"
+      onToggle={(e) => {
+        const now = e.currentTarget.open;
+        setOpen(now);
+        if (now) opened.add(title);
+        else opened.delete(title);
+      }}
+    >
+      <summary className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 font-medium hover:bg-secondary">
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+        {title}
+      </summary>
+      <div className="space-y-4 px-3 pb-3 pt-2">{children}</div>
+    </details>
+  );
+}
+
+/** One of two or more, side by side: the picked one is lit, quieter than the panel's main button. */
+export function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex gap-1 rounded-md border bg-background p-1">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={`min-h-8 flex-1 rounded px-2 font-medium ${o.value === value ? PICKED : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }

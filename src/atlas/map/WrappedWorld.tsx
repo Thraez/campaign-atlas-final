@@ -17,6 +17,7 @@ import type { Entity, MapDocument, MapPlacement, Region } from "@/atlas/content/
 import { gridLines } from "./geometry";
 import { isPressKey, nameShape } from "./shapeKeys";
 import { RegionShape, RouteShape } from "./featureShapes";
+import { DEFAULT_REGION_FILL_OPACITY } from "./featureStyle";
 import { routeTooltipLines } from "./featureStyle";
 import { stackBySize } from "./stackBySize";
 import { PlacementMarkers } from "./PlacementMarkers";
@@ -76,7 +77,14 @@ export const WrappedWorld = memo(function WrappedWorld({
             const shape = e.target as Path;
             nameShape(shape, `${region.name}, area`);
             const path = shape.getElement?.();
-            if (path) stackBySize(path, region.points);
+            if (!path) return;
+            stackBySize(path, region.points);
+            // What the region lights up to under the mouse: always more than its own fill.
+            const fill = region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY;
+            (path as SVGElement).style.setProperty(
+              "--atlas-region-hover-fill",
+              String(Math.min(1, fill + 0.17)),
+            );
           };
           return (
             <RegionShape
@@ -84,6 +92,7 @@ export const WrappedWorld = memo(function WrappedWorld({
               region={region}
               entityType={ent?.type}
               positions={region.points.map(([x, y]) => [H - y, x + dx] as [number, number])}
+              className="atlas-region"
               hideTooltip={peekId !== undefined && !rulerActive}
               eventHandlers={
                 rulerActive

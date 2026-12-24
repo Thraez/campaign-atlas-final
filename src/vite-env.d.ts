@@ -8,3 +8,7 @@ declare const __INCLUDE_EDITOR__: boolean;
 // Whether `content/` was schema v2 when Vite started: `/atlas/edit` is then the
 // new editor (R-67, scripts/atlas/liveContent.ts).
 declare const __LIVE_CONTENT_V2__: boolean;
+
+// True only in a v2 campaign's player site (a campaign public dir is staged for
+// the build): the site's home is then the ocean. False in v1 and editor builds.
+declare const __CAMPAIGN_SITE__: boolean;

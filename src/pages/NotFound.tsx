@@ -23,9 +23,12 @@ const NotFound = () => {
           <Button asChild>
             <Link to="/atlas">Open the map</Link>
           </Button>
-          <Button asChild variant="secondary">
-            <Link to="/">Home</Link>
-          </Button>
+          {/* On a campaign's site home is the map: one button is enough. */}
+          {!__CAMPAIGN_SITE__ && (
+            <Button asChild variant="secondary">
+              <Link to="/">Home</Link>
+            </Button>
+          )}
         </div>
       </div>
     </main>

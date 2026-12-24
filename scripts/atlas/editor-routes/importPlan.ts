@@ -42,6 +42,7 @@ import {
 } from "../../../src/atlas/sync/sync";
 import { VaultScanError, type SyncSource } from "../../../src/atlas/sync/vaultPort";
 import { readContentFiles } from "../readContentFiles";
+import { collectVaultNames, type VaultNames } from "../vaultNames";
 import {
   createV2VaultPort,
   fromLogical,
@@ -73,6 +74,8 @@ interface Planned {
   source: SyncSource | null;
   rows: Map<string, StagingRow>;
   gone: Map<string, GoneNote>;
+  /** The names of the vault's DM-only notes; `importRuns.ts` keeps them. */
+  vaultNames?: VaultNames;
 }
 
 const refuse = (status: number, code: string, detail: string) =>
@@ -196,7 +199,13 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     const gone = plan.gone.filter(
       (g) => !fs.existsSync(path.join(source.vaultRoot, ...g.vaultRelPath.split("/"))),
     );
-    return finishPlan(atlas, source, rows, new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g])));
+    const hidden = plan.rows.filter(
+      (r) => !isPlayerVisible(r.resolvedVisibility as EntityVisibility),
+    );
+    return {
+      ...finishPlan(atlas, source, rows, new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g]))),
+      vaultNames: collectVaultNames(source.vaultRoot, new Set(hidden.map((r) => r.vaultRelPath!))),
+    };
   }
   const drafts = req.drafts ?? [];
   const staged = await planFiles(
@@ -376,6 +385,7 @@ export interface ImportWrites {
   /** The world's sync-map entries that change; null means no entry. */
   syncMap: Record<string, { before: SyncMap[string] | null; after: SyncMap[string] | null }>;
   picked: ImportLine[];
+  vaultNames?: VaultNames;
   skippedImages: number;
   stale: { id: string; title: string }[];
 }
@@ -386,7 +396,7 @@ export async function planWrites(
   req: ImportRequest,
   picks: ImportPick[],
 ): Promise<ImportWrites> {
-  const { check, atlas, source, rows, gone } = await planImport(root, req);
+  const { check, atlas, source, rows, gone, vaultNames } = await planImport(root, req);
   const { port, engine, cfg } = atlas;
   const byKey = new Map(check.lines.map((l) => [l.key, l]));
   const picked = [...new Map(picks.map((p) => [p.key, p])).values()].map((p) => {
@@ -445,6 +455,7 @@ export async function planWrites(
       images: port.staged.images,
       syncMap: changedEntries(before, port.staged.syncMap ?? before),
       picked,
+      vaultNames,
       skippedImages,
       stale: picked.filter((l) => l.stale).map(({ id, title }) => ({ id, title })),
     };

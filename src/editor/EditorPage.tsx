@@ -17,16 +17,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { toast } from "sonner";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { AtlasCanvas, type CanvasCamera, type CanvasView } from "@/atlas/canvas/AtlasCanvas";
 import { boxOf, placementCorners } from "@/atlas/canvas/canvasGeometry";
@@ -45,11 +35,12 @@ import "./editor.css";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
-import type { NotePlace } from "./model/noteCommands";
+import { noteOfMap, placesOf, type NotePlace } from "./model/noteCommands";
+import { ALL_NOTES, notesOnMaps } from "./model/noteList";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
 import { buildEditorTree, layerPath } from "./model/tree";
-import { campaignVerdicts, type Verdicts } from "./model/verdicts";
+import { campaignVerdicts, hiddenFromCount, type Verdicts } from "./model/verdicts";
 import { AddMapPanel, type AddMapRequest } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
 import { DrawAreaPanel } from "./panels/AreaPanels";
@@ -63,17 +54,22 @@ import { MapTreePanel } from "./panels/MapTreePanel";
 import { PasteNotesPanel } from "./panels/PasteNotesPanel";
 import { NewNotePanel, NotesPanel } from "./panels/NotesPanel";
 import { NotePanel } from "./panels/NotePanel";
+import { PicturesPanel } from "./panels/PicturesPanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { usualSpeed } from "./panels/RouteFields";
 import { SyncPanel } from "./panels/SyncPanel";
+import { WhichMapPanel } from "./panels/WhichMapPanel";
 import { PreviewScreen } from "./publish/PreviewScreen";
 import { PublishScreen } from "./publish/PublishScreen";
 import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
+import { ConfirmDelete } from "./shell/ConfirmDelete";
+import { DETAILS_ID, focusDetailsIfLost } from "./shell/focusBack";
 import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
+import { MapKey } from "./shell/MapKey";
 import { TopBar } from "./shell/TopBar";
 import { warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
@@ -81,6 +77,8 @@ import { useNoteActions, useNoteView } from "./useNotes";
 
 type Tool =
   | { kind: "addMap" }
+  /** A task for one map, picked on the ocean: it starts once a map is open. */
+  | { kind: "whichMap"; task: Task }
   | { kind: "tree"; toUnplaced?: boolean }
   | { kind: "sync" }
   | { kind: "pasteNotes" }
@@ -93,12 +91,15 @@ type Tool =
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "campaigns" }
-  | { kind: "world" | "keys"; world: string }
+  | { kind: "world" | "pictures"; world: string }
+  /** `back`: the note to go back to. */
+  | { kind: "keys"; world: string; back?: string }
   | { kind: "layers"; layerId: string | null }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
 /** Tools that stay open while the DM goes to another map. */
 const STAYS: readonly Tool["kind"][] = [
+  "whichMap",
   "tree",
   "placePin",
   "fog",
@@ -108,7 +109,11 @@ const STAYS: readonly Tool["kind"][] = [
   "notes",
   "newNote",
   "note",
+  "pictures",
 ];
+
+/** A delete, an undo and a redo share one message: the last one is what counts. */
+const STEP_TOAST = { id: "step", duration: 2500, action: undefined };
 
 type Ready = Extract<EditorState, { status: "ready" }>;
 
@@ -143,7 +148,7 @@ export default function EditorPage() {
     };
   }, [store]);
 
-  if (state.status === "loading") return <AtlasLoader />;
+  if (state.status === "loading") return <AtlasLoader label="Opening the editor…" />;
   if (state.status === "error") {
     return (
       <main className="flex h-screen flex-col items-center justify-center gap-4 p-6 text-center">
@@ -196,7 +201,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [asking, setAsking] = useState<Selection | null>(null);
   const [askingCampaign, setAskingCampaign] = useState<string | null>(null);
   const [screen, setScreen] = useState<"preview" | "publish" | null>(null);
-  const [finding, setFinding] = useState(false);
+  /** Open while set: `from` had the focus before. */
+  const [finding, setFinding] = useState<{ from: Element | null } | null>(null);
+  const [noteFilter, setNoteFilter] = useState(ALL_NOTES);
   const stage = useRef<HTMLDivElement>(null);
 
   // Undo or Delete can take the chosen campaign away.
@@ -241,6 +248,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [warm, setWarm] = useState(false);
   useEffect(() => startTransition(() => setWarm(true)), []);
   const verdicts = campaign ? verdictsFor(campaign) : null;
+  // The maps no campaign sees, by id. After the render, when each `Judge` has
+  // done its part, so an edit doesn't wait for it.
+  const [unseenMaps, setUnseenMaps] = useState("");
+  useEffect(() => {
+    if (!warm) return;
+    const ids = judgedSet.atlas.campaigns;
+    const unseen = cmd
+      .allMaps(judgedSet)
+      .filter(({ map }) => ids.length > 0 && ids.every((c) => judged(c).map(map.id) !== null));
+    setUnseenMaps(unseen.map(({ map }) => map.id).join(" "));
+  }, [warm, judgedSet, judged]);
 
   /** A fog shape half drawn for one campaign must not end up with another. */
   const chooseCampaign = (id: string) => {
@@ -261,20 +279,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       ? here.layers.find((l) => l.id === tool.layerId)
       : undefined;
   const placingId = placing?.id;
-  const tree = useMemo(
-    () =>
-      buildEditorTree(set, imageUrl, {
-        omit,
-        omitLayer: viewId && placingId ? { mapId: viewId, layerId: placingId } : undefined,
-        // The map on screen stays clear: it is being worked on.
-        hidden: (id) => id !== viewId && !!verdicts?.map(id),
-      }),
-    [set, omit, placingId, verdicts, viewId],
-  );
-  const placed = useMemo(
-    () => new Set(cmd.allMaps(set).flatMap(({ map }) => (map.pins ?? []).map((p) => p.note))),
-    [set],
-  );
+  const tree = useMemo(() => {
+    const unseen = new Set(unseenMaps.split(" "));
+    return buildEditorTree(set, imageUrl, {
+      omit,
+      omitLayer: viewId && placingId ? { mapId: viewId, layerId: placingId } : undefined,
+      // The map on screen stays clear: it is being worked on.
+      hidden: (id) => id !== viewId && !!verdicts?.map(id),
+      unseen: (id) => id !== viewId && !verdicts && unseen.has(id),
+    });
+  }, [set, omit, placingId, verdicts, viewId, unseenMaps]);
+  const placed = useMemo(() => notesOnMaps(set, state.notes), [set, state.notes]);
   const unplaced = useMemo(
     () => state.notes.filter((n: EditorNote) => !placed.has(n.id)),
     [state.notes, placed],
@@ -302,19 +317,52 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     });
   }, []);
 
-  /** Undo or redo; an import of notes can refuse, and says why. */
+  /** Undo or redo, saying what; an import of notes can refuse, and says why. */
   const step = useCallback(
-    (way: "undo" | "redo") =>
+    (way: "undo" | "redo") => {
+      const now = store.getState();
+      const what = now.status === "ready" ? now[way] : null;
       void store[way]().then((problem) => {
         if (problem) toast.error(problem);
-      }),
+        // One message that changes, however often it is pressed.
+        else if (what) toast(`${way === "undo" ? "Undone" : "Done again"}: ${what}`, STEP_TOAST);
+      });
+    },
     [store],
+  );
+  /** After a delete, which asks nothing first: say it, with the way back. */
+  const sayDeleted = useCallback(
+    (what: string) => {
+      // The button that did it is often gone with the thing.
+      focusDetailsIfLost();
+      const now = store.getState();
+      if (now.status !== "ready") return;
+      toast(what, {
+        id: STEP_TOAST.id,
+        duration: 8000,
+        action: {
+          label: "Undo",
+          onClick: (e) => {
+            // Only while it is still the last thing done.
+            const s = store.getState();
+            const last = s.status === "ready" && s.set === now.set && s.undo === now.undo;
+            if (last) {
+              // "Undone" takes the place of this message, so it must not close.
+              e.preventDefault();
+              step("undo");
+            } else toast("You have done more since. Press Undo at the top until it is back.");
+          },
+        },
+      });
+    },
+    [store, step],
   );
   const noteView = useNoteView(state, set, verdictsFor);
   const showNote = useMemo(
     () => ({
       edit: (path: string) => setTool({ kind: "note", path }),
       place: (note: string) => setTool({ kind: "placePin", note }),
+      keys: (world: string, back: string) => setTool({ kind: "keys", world, back }),
       go: ({ mapId, pin, area }: NotePlace) => {
         open(mapId);
         setTool(null);
@@ -322,8 +370,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         else if (area) setPicked({ kind: "region", mapId, regionId: area.id });
       },
       close: () => setTool(null),
+      deleted: (n: EditorNote) =>
+        sayDeleted(`${n.title} is deleted. Its text is in the archive folder.`),
     }),
-    [open],
+    [open, sayDeleted],
   );
   const noteActions = useNoteActions(store, showNote);
 
@@ -342,6 +392,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     },
     [store],
   );
+
+  const finishAlign = (mapId: string) => {
+    setTool(null);
+    setPicked({ kind: "map", mapId });
+  };
 
   const setRect = (r: Rect): boolean => {
     if (!aligned) return false;
@@ -437,19 +492,31 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     const map = cmd.findMap(set, s.mapId)?.map;
     if (!map) return;
     if (s.kind === "map") {
-      if (run(`Delete ${map.name}`, cmd.deleteMap(map.id)) && viewId === map.id) {
-        open(map.parent ?? null);
+      if (run(`Delete ${map.name}`, cmd.deleteMap(map.id))) {
+        if (viewId === map.id) open(map.parent ?? null);
+        sayDeleted(`${map.name} is deleted. Its notes stay.`);
       }
     } else if (s.kind === "pin") {
       const routes = cmd.routesAtPin(map, s.index).map((r) => r.name);
-      if (run("Delete pin", cmd.deletePin(map.id, s.index)) && routes.length > 0) {
-        toast(
-          `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
-        );
+      const name = pinName(map, s.index);
+      if (run("Delete pin", cmd.deletePin(map.id, s.index))) {
+        sayDeleted(`The pin of ${name} is deleted. Its note stays.`);
+        if (routes.length > 0)
+          toast(
+            `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
+          );
       }
-    } else if (s.kind === "region") run("Delete area", cmd.deleteRegion(map.id, s.regionId));
-    else if (s.kind === "sound") run("Delete sound", deleteSound(map.id, s.soundId));
-    else run("Delete route", cmd.deleteRoute(map.id, s.routeId));
+    } else if (s.kind === "region") {
+      const name = map.regions?.find((r) => r.id === s.regionId)?.name;
+      if (run("Delete area", cmd.deleteRegion(map.id, s.regionId)))
+        sayDeleted(`${name} is deleted.`);
+    } else if (s.kind === "sound") {
+      if (run("Delete sound", deleteSound(map.id, s.soundId))) sayDeleted("The sound is deleted.");
+    } else {
+      const name = map.routes?.find((r) => r.id === s.routeId)?.name;
+      if (run("Delete route", cmd.deleteRoute(map.id, s.routeId)))
+        sayDeleted(`${name} is deleted.`);
+    }
     setPicked(null);
   };
   const remove = (s: Selection) => {
@@ -508,10 +575,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     else if (tool?.kind === "fog" && tool.points.length > 2) paint([tool.points]);
   };
 
+  /** The task that is open, if it has a button on the task bar. */
+  const task = tool?.kind === "whichMap" ? tool.task : tool?.kind;
+
   const pickTask = (t: Task) => {
-    if (tool?.kind === t) return setTool(null);
+    if (task === t) return setTool(null);
     setPicked(null);
-    if (t === "placePin") setTool({ kind: "placePin", note: null });
+    startTask(t);
+  };
+  const startTask = (t: Task) => {
+    if (!here && NEEDS_MAP.includes(t)) setTool({ kind: "whichMap", task: t });
+    else if (t === "placePin") setTool({ kind: "placePin", note: null });
     else if (t === "drawRoute") {
       if (!here) return;
       setTool({
@@ -538,6 +612,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     } else setTool({ kind: t });
   };
 
+  // However the DM got to the map: the list, a click, zooming in, Find.
+  const waiting = here && tool?.kind === "whichMap" ? tool.task : null;
+  useEffect(() => {
+    if (waiting) startTask(waiting);
+    // Once, on arriving. The rest is this render's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
+
   // Keys. Through a ref, so the listener is added once and sees this render.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
@@ -548,14 +630,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
       );
+      // Text has an undo of its own. A list or a colour has none.
+      const writing =
+        typing && !el?.closest("select, input[type=color], input[type=file], input[type=radio]");
       if (asking || askingCampaign || finding || screen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         // Leaving a field saves what is typed in it.
         el?.blur();
-        return setFinding(true);
+        return setFinding({ from: el });
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !writing) {
         e.preventDefault();
         // The points being drawn aren't in the store yet.
         if (tool && "points" in tool && tool.points.length > 0) {
@@ -563,7 +648,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         } else step(e.shiftKey ? "redo" : "undo");
       } else if (e.key === "Escape") {
         if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
-        else if (tool) setTool(align && align.mode !== "drag" ? { ...align, mode: "drag" } : null);
+        else if (align && align.mode === "drag") finishAlign(align.mapId);
+        else if (tool) setTool(align ? { ...align, mode: "drag" } : null);
         else setPicked(null);
       } else if (
         e.key === "Enter" &&
@@ -612,11 +698,42 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     tool?.kind === "drawRoute" ||
     (tool?.kind === "placePin" && !!tool.note && !!here);
   const asked = asking && cmd.findMap(set, asking.mapId)?.map;
+  const askedCampaign = campaigns.find((c) => c.id === askingCampaign);
   const askedCount = asked ? cmd.subtree(set, asked.id).size - 1 : 0;
 
   /** The campaigns whose players get something. */
   const namesOf = (why: (v: Verdicts) => string | null) =>
     campaigns.filter((c) => why(verdictsFor(c.id)) === null).map((c) => c.name);
+
+  /** Whose players don't get the map on screen. The top bar asks, as below. */
+  const hiddenHere = () => {
+    if (!viewId || !warm) return null;
+    const of = campaigns.filter((c) => !campaign || c.id === campaign);
+    const without = of.flatMap((c) => {
+      const why = judgedSet.campaigns.has(c.id) ? judged(c.id).map(viewId) : null;
+      return why ? [{ name: c.name, why }] : [];
+    });
+    if (without.length === 0) return null;
+    const all = !campaign && without.length === campaigns.length;
+    return {
+      from: all
+        ? "players"
+        : without.length > 2
+          ? `${without.length} of ${campaigns.length} campaigns`
+          : without.map((w) => w.name).join(" and "),
+      why:
+        without.length === 1 ? without[0].why : without.map((w) => `${w.name}: ${w.why}`).join(" "),
+    };
+  };
+
+  /** Asked by the map, not here: it takes a while in a big atlas. */
+  const hiddenFrom =
+    warm && !campaign && campaigns.length > 0
+      ? (why: (v: Verdicts) => string | null) => {
+          const ids = judgedSet.atlas.campaigns;
+          return hiddenFromCount(ids.filter((c) => why(judged(c)) !== null).length, ids.length);
+        }
+      : null;
 
   const openLayers = (mapId: string) => {
     if (mapId !== viewId) open(mapId);
@@ -629,24 +746,25 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   };
 
   const openNote = (note: EditorNote) => {
-    const at = cmd
+    const at = placesOf(set, note.id)[0];
+    if (at) return showNote.go(at);
+    const told = cmd
       .allMaps(set)
-      .map(({ map }) => ({ map, index: map.pins?.findIndex((p) => p.note === note.id) ?? -1 }))
-      .find((p) => p.index >= 0);
-    if (!at) return setTool({ kind: "placePin", note: note.id });
-    open(at.map.id);
+      .find(({ world, map }) => noteOfMap(state.notes, map, world)?.id === note.id);
+    if (!told) return setTool({ kind: "placePin", note: note.id });
+    open(told.map.id);
     setTool(null);
-    setPicked({ kind: "pin", mapId: at.map.id, index: at.index });
+    setPicked({ kind: "map", mapId: told.map.id });
   };
 
   /** What Find offers. One entry each; a task of the task bar is there by itself. */
   const finderEntries = (): FinderEntry[] => [
-    ...TASKS.filter((t) => here || !NEEDS_MAP.includes(t.id)).map((t) => ({
+    ...TASKS.map((t) => ({
       id: `task ${t.id}`,
       label: t.label,
       kind: "Task",
       run: () => {
-        if (tool?.kind !== t.id) pickTask(t.id);
+        if (task !== t.id) pickTask(t.id);
       },
     })),
     { id: "ocean", label: "Ocean", kind: "Map", run: () => open(null) },
@@ -670,6 +788,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         run: () => {
           setPicked(null);
           setTool({ kind: "keys", world: w.id });
+        },
+      },
+      {
+        id: `pictures ${w.id}`,
+        label: `Pictures of ${w.name}`,
+        kind: "World",
+        run: () => {
+          setPicked(null);
+          setTool({ kind: "pictures", world: w.id });
         },
       },
     ]),
@@ -699,7 +826,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           onEnterZoom={(enterZoom) =>
             run("Set where it opens", cmd.updateMap(align.mapId, { enterZoom }))
           }
-          onDone={() => setTool(null)}
+          onDone={() => finishAlign(align.mapId)}
         />
       );
     }
@@ -710,6 +837,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           here={viewId}
           isPublic={state.hosting === "public"}
           onAdd={addMap}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "whichMap") {
+      return (
+        <WhichMapPanel
+          title={TASKS.find((t) => t.id === tool.task)!.label}
+          set={set}
+          onOpen={open}
+          onAddMap={() => setTool({ kind: "addMap" })}
           onClose={() => setTool(null)}
         />
       );
@@ -741,6 +879,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     if (tool?.kind === "placePin") {
       return (
         <PlacePinPanel
+          set={set}
+          onOpen={open}
+          onAddMap={() => setTool({ kind: "addMap" })}
           notes={state.notes}
           mapName={here?.name ?? null}
           placed={placed}
@@ -755,6 +896,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       return (
         <NotesPanel
           view={noteView}
+          onMap={placed}
+          actions={noteActions}
+          filter={noteFilter}
+          onFilter={setNoteFilter}
           onOpen={(n) => noteActions.edit(n.path)}
           onNew={(title) => setTool({ kind: "newNote", title, then: "edit" })}
           onClose={() => setTool(null)}
@@ -768,6 +913,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           view={noteView}
           title={tool.title}
           world={(here && cmd.findMap(set, here.id)?.world) || set.atlas.worlds[0]}
+          type={tool.then === "place" ? "place" : undefined}
           submit={tool.then === "place" ? "Write it, then place it" : "Write it"}
           onCreate={(n) => {
             const made = create(n);
@@ -920,18 +1066,42 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           world={world}
           run={run}
           onKeys={() => setTool({ kind: "keys", world: world.world.id })}
+          onPictures={() => setTool({ kind: "pictures", world: world.world.id })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    const pictured = tool?.kind === "pictures" && set.worlds.get(tool.world);
+    if (pictured) {
+      return (
+        <PicturesPanel
+          key={pictured.world.id}
+          world={pictured}
+          notes={state.notes}
+          version={state.pictures}
+          run={run}
+          onDelete={(path) => store.deletePicture(path)}
+          onOpen={(u) => (u.path ? noteActions.edit(u.path) : openLayers(u.id))}
           onClose={() => setTool(null)}
         />
       );
     }
     const keysOf = tool?.kind === "keys" && set.worlds.get(tool.world)?.world;
     if (keysOf) {
+      const { back } = tool;
       return (
-        <KeysPanel world={keysOf.id} name={keysOf.name} onClose={() => openWorld(keysOf.id)} />
+        <KeysPanel
+          world={keysOf.id}
+          name={keysOf.name}
+          onClose={() => (back ? noteActions.edit(back) : openWorld(keysOf.id))}
+        />
       );
     }
     return (
       <Inspector
+        // Another thing starts at the top of its panel, not where the last one was scrolled to.
+        key={JSON.stringify(picked ?? viewId)}
+        here={viewId}
         set={set}
         notes={notes}
         verdictsFor={verdictsFor}
@@ -991,19 +1161,19 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden [color-scheme:dark]">
+    <div className="atlas-editor flex h-screen flex-col overflow-hidden [color-scheme:dark]">
       <AreaHatch />
       {warm && judgedSet.atlas.campaigns.map((c) => <Judge key={c} id={c} verdictsFor={judged} />)}
       <TopBar
         crumbs={breadcrumbOf(tree, viewId)}
+        hiddenHere={hiddenHere}
         campaigns={campaigns}
         campaign={campaign}
         save={state.save}
         undo={state.undo}
         redo={state.redo}
         onOpen={open}
-        onTree={() => pickTask("tree")}
-        onFind={() => setFinding(true)}
+        onFind={() => setFinding({ from: document.activeElement })}
         onCampaign={chooseCampaign}
         onUndo={() => step("undo")}
         onRedo={() => step("redo")}
@@ -1024,9 +1194,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       <div className="flex min-h-0 flex-1">
         <TaskBar
           active={
-            tool?.kind === "note" || tool?.kind === "newNote" ? "notes" : (tool?.kind ?? null)
+            task === "note" || task === "newNote"
+              ? "notes"
+              : (TASKS.find((t) => t.id === task)?.id ?? null)
           }
-          onOcean={!here}
           onPick={pickTask}
         />
         <main ref={stage} className="relative isolate min-w-0 flex-1">
@@ -1063,6 +1234,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 notes={notes}
                 campaigns={set.atlas.campaigns}
                 verdicts={verdicts}
+                hiddenFrom={hiddenFrom}
                 selection={picked}
                 still={clicking}
                 sounds={tool?.kind === "sound"}
@@ -1176,66 +1348,50 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
               />
             )}
           </AtlasCanvas>
+          <MapKey
+            campaign={campaigns.find((c) => c.id === campaign)?.name ?? null}
+            onMap={!!here}
+            onShowAll={() => chooseCampaign("")}
+          />
         </main>
         <aside
+          id={DETAILS_ID}
+          tabIndex={-1}
           aria-label="Details"
-          className={`${tool?.kind === "note" ? "w-[28rem]" : "w-80"} shrink-0 border-l bg-card`}
+          data-wide={tool?.kind === "note"}
+          className={`${tool?.kind === "note" ? "w-[28rem] xl:w-[34rem]" : "w-80 xl:w-[21rem]"} shrink-0 border-l bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
         >
           {panel()}
         </aside>
       </div>
-      {finding && <Finder entries={finderEntries()} onClose={() => setFinding(false)} />}
-      <AlertDialog open={!!asked} onOpenChange={(o) => !o && setAsking(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {asked?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {askedCount > 0
-                ? `The ${askedCount === 1 ? "map" : `${askedCount} maps`} inside it and everything on them go too. `
-                : "Its pins, routes and areas go too. "}
-              Your notes stay. You can undo this.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (asking) doRemove(asking);
-                setAsking(null);
-              }}
-            >
-              Delete map
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog
-        open={askingCampaign !== null}
-        onOpenChange={(o) => !o && setAskingCampaign(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Delete {set.campaigns.get(askingCampaign ?? "")?.name}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Its fog and what you chose to show its players go too. Your maps and notes stay. You
-              can undo this.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (askingCampaign) run("Delete campaign", cmd.deleteCampaign(askingCampaign));
-                setAskingCampaign(null);
-              }}
-            >
-              Delete campaign
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {finding && (
+        <Finder entries={finderEntries()} from={finding.from} onClose={() => setFinding(null)} />
+      )}
+      {asking && asked && (
+        <ConfirmDelete
+          name={asked.name}
+          what={`${
+            askedCount > 0
+              ? `The ${askedCount === 1 ? "map" : `${askedCount} maps`} inside it and everything on them go too.`
+              : "Its pins, routes and areas go too."
+          } Your notes stay.`}
+          submit="Delete map"
+          onDelete={() => doRemove(asking)}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {askedCampaign && (
+        <ConfirmDelete
+          name={askedCampaign.name}
+          what="Its fog and what you chose to show its players go too. Your maps and notes stay."
+          submit="Delete campaign"
+          onDelete={() => {
+            if (run("Delete campaign", cmd.deleteCampaign(askedCampaign.id)))
+              sayDeleted(`${askedCampaign.name} is deleted. Your maps and notes stay.`);
+          }}
+          onClose={() => setAskingCampaign(null)}
+        />
+      )}
     </div>
   );
 }

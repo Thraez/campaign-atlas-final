@@ -37,7 +37,7 @@ describe("how pins, areas and routes look", () => {
     expect(saved()).toEqual({ shape: "star", labelMode: "always" });
     choose("Shape", "teardrop");
     expect(saved()).toEqual({ labelMode: "always" });
-    choose("Kind of place", "ruin");
+    choose("Kind", "ruin");
     expect(saved()).toEqual({ preset: "ruin" });
     choose("Shape", "circle");
     expect(saved()).toEqual({ preset: "ruin", shape: "circle" });

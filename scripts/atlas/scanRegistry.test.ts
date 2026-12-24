@@ -421,8 +421,12 @@ describe("campaign dirs (R-15)", () => {
       },
       { label: "check-fog-safety dist", campaign: "main", requires: [dist, cfg] },
       { label: "check-fog-safety public/atlas", campaign: "main", requires: [store, cfg] },
-      { label: "check-player-secrets dist", campaign: "main", requires: [dist] },
-      { label: "check-player-secrets public/atlas", campaign: "main", requires: [store] },
+      { label: "check-player-secrets dist", campaign: "main", requires: [dist, cfg, content] },
+      {
+        label: "check-player-secrets public/atlas",
+        campaign: "main",
+        requires: [store, cfg, content],
+      },
       { label: "check-player-files dist", campaign: "main", requires: [dist] },
       { label: "check-vault-content content", campaign: null, requires: [content] },
       {

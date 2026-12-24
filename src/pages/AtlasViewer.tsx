@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   useCallback,
+  type MouseEvent as ReactMouseEvent,
   type MutableRefObject,
 } from "react";
 import { MapContainer, useMap } from "react-leaflet";
@@ -62,7 +63,7 @@ import { EntityPanel } from "@/atlas/entity/EntityPanel";
 import { ReadingPanelWelcome } from "@/atlas/entity/ReadingPanelWelcome";
 import { pickStarters } from "@/atlas/entity/pickStarters";
 import { insideOf, insideOfRegion, mapsOfNote, noteOfMap, spotsOf } from "@/atlas/story/inside";
-import { InsideBrief, insideBriefHeight } from "@/atlas/story/InsideLists";
+import { InsideLists, insideBriefHeight } from "@/atlas/story/InsideLists";
 import { atlasName } from "@/atlas/content/atlasName";
 import { MapCreditOverlay, activeMapCredits } from "@/atlas/map/MapCreditOverlay";
 import { useHasDesktopAside } from "@/hooks/use-has-desktop-aside";
@@ -696,12 +697,14 @@ export default function AtlasViewer() {
   const regionStory = useCallback(
     (region: Region) =>
       data && activeMap ? (
-        <InsideBrief
+        <InsideLists
+          compact
           inside={insideOfRegion(data.project, activeMap, region)}
           onOpenEntity={openEntity}
+          onEnterMap={enterMap}
         />
       ) : null,
-    [data, activeMap, openEntity],
+    [data, activeMap, openEntity, enterMap],
   );
 
   // "Discovered" = an entity panel opened by ANY means (click, search, wander,
@@ -846,7 +849,7 @@ export default function AtlasViewer() {
       <AtlasLoadState
         error={error}
         loading={!data}
-        backHref="/"
+        backHref={__CAMPAIGN_SITE__ ? null : "/"}
         backLabel="Back to home"
         loadingLabel="Loading atlas…"
         onRetry={retryLoad}
@@ -902,6 +905,15 @@ export default function AtlasViewer() {
     );
   }
 
+  // A campaign site's home is the ocean, on this very page: show it here, as one Back
+  // step. A click that opens a new tab keeps its link.
+  const goHome = (e: ReactMouseEvent) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    goView({ kind: "ocean" }, "fit", activeMapId !== null || openId !== null);
+    setMobilePanelOpen(false);
+    setOpenId(null);
+  };
   const openEntity_ = openId ? (entityById.get(openId) ?? null) : null;
   // Closing the sheet (its X, Escape, a tap outside, a swipe) closes the entity too, so the
   // URL sync above drops `entity=` (a replace, no Back entry) and a reload doesn't reopen it
@@ -998,7 +1010,8 @@ export default function AtlasViewer() {
               the campaign name is the link's accessible name and tooltip (and
               the menu drawer's title). */}
           <Link
-            to="/"
+            to={__CAMPAIGN_SITE__ ? "/atlas" : "/"}
+            onClick={__CAMPAIGN_SITE__ ? goHome : undefined}
             className={`font-display text-lg text-primary hover:opacity-80 flex shrink-0 items-center gap-2 min-w-0 ${phoneBar ? "min-h-10 min-w-10 justify-center" : ""}`}
             aria-label={
               isV2
@@ -1162,7 +1175,7 @@ export default function AtlasViewer() {
             id="atlas-main"
             // isolate: everything floating on the map stacks inside it, so no
             // map overlay can rise above the toolbar, a toast or a scrim.
-            className="flex-1 relative min-h-0 isolate"
+            className={`flex-1 relative min-h-0 isolate ${rulerActive ? "atlas-ruler" : ""}`}
             // Puts the ruler hint right under "Done measuring" (index.css, Q-03).
             data-ruler-done={phoneBar && rulerActive ? "" : undefined}
             aria-label={`Interactive map: ${activeMap?.name ?? "Ocean"}. Use arrow keys to pan, plus and minus to zoom.`}

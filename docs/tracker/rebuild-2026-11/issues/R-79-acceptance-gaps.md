@@ -24,6 +24,8 @@ Fix: Move src/editor/canvas/stackBySize.ts to a player-safe module such as src/a
 
 ### safety-vault-dm-link-name: The title of a DM-only vault note ships when a player note links to it
 
+State: fixed: every sync that writes puts the file names, titles and aliases of all hidden vault notes (the skipped DM folders, and unticked or unpicked notes that are not for players) in `.local-atlas/vault-names.json`, which git ignores. The build redacts links to those names, Publish lists them as hidden, and the derived-names search looks for them. Not covered: without that file (another computer, CI, or before the first sync that writes) the build works as before, so a link to such a note ships its name as plain text and only the Publish warning "there is no such note. Players will read the name" says so; publish from the computer that syncs. A DM note made in the vault since the last check or sync is not known yet. Provisional: a damaged file stops the build; a name that a note for players, or anything in the atlas, also has is left out; template folders are skipped; the search reads what the atlas says, not the site's code or JSON keys, but a DM note named with a common word ("Factions") that player text uses does stop a publish, until it is renamed and Sync checked again; v1 player builds use the list too, and there a link to such a name stops a strict build (exit 8). The Sync check itself does not flag these links.
+
 What is wrong: Could not disprove. IGNORED_FOLDERS in src/atlas/import/inferType.ts keeps those notes out of the atlas, so a link to one counts as 'not created yet' (scripts/build-atlas.ts:1113). I reproduced it on a scratch copy of content-next with an invented name linked from saltmeadow.md: the strict build exits 0, the name is in atlas.json and search-index.json of both main and sandbox, and the derived-names search finds nothing. The only signal is the Publish warning 'there is no such note. Players see plain text' (scripts/atlas/editor-publish/warnings.ts:45), which never says the name may be a DM secret. No ADR or ticket accepts this. docs/GOALS.md:154 promises DM-only vault material never appears in a player build. The uncommitted ux-sync work has no fix for it. It can't bite until real vault notes are synced, so it blocks the release with real content, not the test site.
 
 Fix: The files belong to the Sync/Publish team, but their branch doesn't cover this, so hand it to them explicitly. In the Sync check (scripts/atlas/editor-routes/importPlan.ts, planning in src/atlas/sync/sync.ts), collect only file names, titles and aliases from the skipped vault folders and flag any player note linking to one. Keep the names in a git-ignored local list that the build's link redaction (createProjectionContext) and scripts/check-derived-secrets.ts deriveSecretsFromVault (line 129) also read. Minimum: reword scripts/atlas/editor-publish/warnings.ts:45 to 'Players will read the name <target>' and require a confirmation before publishing.
@@ -32,11 +34,15 @@ Fix: The files belong to the Sync/Publish team, but their branch doesn't cover t
 
 State: fixed: v2 builds warn, and Publish lists each link with the campaigns it is hidden from. A link that names a hidden map or area is treated the same, since the build redacts it the same way (provisional).
 
+State: fixed: reviewed 2026-12-24. The relaxed gate let two things through. The file name of a hidden note, or any name of a note in a DM-only folder such as `_dm/`, could stay in plain text beside its removed link; a v2 player build now stops with exit 12 when a name of a note behind a removed link is left in the atlas or its search index (provisional: without `--strict` too, and a file name counts with spaces for its dashes). Only the build looks for these names; `must-not-ship.json` still equals the resolver's set, or the isolation scan would refuse the site. And each removed link left an empty entry in the shipped `links` list and in the count of unresolved links; both are gone.
+
 What is wrong: The behaviour is deliberate but contradicts the spec, and no ADR settles it. I reproduced the link case: a player note linking to a dm note fails the strict build with exit 8. campaign-stores.test.ts also pins that a sandbox-only hidden target fails the all-campaign build and writes nothing for any campaign. checkBuildGates (scripts/build-atlas.ts:2160) has the matching relationship and region exits, 5 and 6; I read those but did not run them. Against it: GOALS.md:80 (a link to an unpublished note is plain text), and ux-flows.md flows (f) and (i), 'Warnings only: player wikilinks to unpublished notes'. R-64 provisional call 6 records the block and leaves it for Isak. The note panel explains it clearly (NotePanel.tsx:287-299), so it is not a silent trap, and nothing leaks. It still hits normal use: synced player lore will link to 03/04 notes, which arrive as dm, and those links can only be removed in Obsidian.
 
 Fix: Ask Isak first, since this relaxes a safety gate (R-64 call 6). If yes: in checkBuildGates (scripts/build-atlas.ts:2195, 2203 and 2219) make exits 5, 6 and 8 warnings for v2 player builds only where the target was already redacted or dropped. Keep them hard for unknown targets, and keep the must-not-ship search (exit 12, line 1874) and all scans. List them per campaign in scripts/atlas/editor-publish/warnings.ts. Update the NotePanel.tsx:287 and delete-dialog texts, and the exit 8 test in campaign-stores.test.ts.
 
 ### notes-hidden-file-name-leak: Sync forgets a note's Obsidian file name, so a hidden note's name can reach players
+
+State: fixed: Sync writes the Obsidian file name to `atlas.vaultName` when the title doesn't say it (an id equal to it no longer counts, see "Review of the merged work"). A link by that name is redacted when the note is hidden and opens the note when it is not, and a hidden one is in must-not-ship and the derived-names search. Links to notes Sync never wrote are covered by `safety-vault-dm-link-name`, on the computer that syncs. Provisional: when two notes have one file name and one is hidden, the link is redacted; a title or alias wins over a file name. Left: a note only renamed in Obsidian, its text unchanged, keeps the old file name in the atlas until its next update (if it is hidden, the local list has the new one); pasted or dropped notes record no file name.
 
 What is wrong: Reproduced with an invented vault through planImport/planWrites/applyImport. A 03_Entities note whose file name differs from its title was written to lore/master-orlo.md as dm, both notes ticked, no warning. The strict player build for campaign main then exited 0, and atlas.json and search-index.json both held the old file name. After the sync that name existed in content only inside the linking note, and it was absent from must-not-ship.json. check-no-secrets, check-derived-secrets and check-player-secrets came back clean on the player folder. bf8aaba3 only uses the atlas file's base name (build-atlas.ts hiddenFileLinkTargets), so it can't help. Control: with file name equal to title the build stops with exit 8. If the target is visible, the link ships as unlinked text. The one mitigation: the Publish check warns that the note links to a name with no such note (editor-publish/warnings.ts:45), which reads as harmless and doesn't stop anything. The same reasoning, not run, applies to links to notes Sync never writes: unticked ones and the DM-only vault folders. Not checked: whether real vault notes have titles that differ from their file names.
 
@@ -54,11 +60,15 @@ Fix: scripts/atlas/audit-assets.ts:399-406: for files under assets/maps, warn ab
 
 ### fog-map-edge: Areas and child maps at a map's right or bottom edge, or past any edge, stay under fog at 100% revealed
 
+State: fixed: only the part on the map counts, and on the map's border the fog just inside it decides. The build and the fog scan use the same tests. Provisional: on a fogged map, a pin off the map or a shape with no part on it is hidden, even where a reveal runs past the border.
+
 What is wrong: Reproduced with the editor's own paint() and the resolver's functions on a 100x100 map, revealed with a shape larger than the map. The share is 1 and the reveal is clipped to exactly the map rectangle. Frames and areas inside the map, or flush with the left or top edge, are lit. Flush with the right or bottom edge, or 4 px past the left edge, they are still fogged. A route ending on the right edge, and a pin exactly on it, are also unlit. Causes: paint/litTree clip to the map (src/editor/model/fog.ts), and pointInPolygon treats the right and bottom edges as outside. Nothing found keeps frames or area corners inside the map (cleanFrame only checks size). No ADR or ticket accepts this. It fails closed, so nothing leaks, and the migrated real content has no fog, regions or routes yet, so it does not block release. The DM has no way to reveal such an item by painting.
 
 Fix: src/atlas/content/resolveCampaign.ts, pathUnderFog / areaUnderFog / frameUnderFog (about lines 335-480): pass in the map size, cut the shape to the map rectangle, and treat the map border as lit when the inside next to it is lit. The fog scan (scripts/check-fog-safety.ts, checks 15 and 21) must use the same rule or it will fail correct builds. A shape wholly outside the map must stay hidden. Do not simply let reveals run past the map: paint (src/editor/model/fog.ts) re-clips on every stroke. Test all four edges, flush and past, for area, frame, route and pin.
 
 ### fog-scan-false-alarm: The fog scan reads the wrong pixel when a picture's size differs from its map size, and can fail a correct build
+
+State: fixed: check 16 places every pixel of the redacted picture on the map as the bake does, at the picture's own size, so fog away from the corners is checked too. Provisional: a pixel under fog must have alpha 0 (up to 8 was let through before), which is what the bake writes.
 
 What is wrong: Reproduced with the real redactLayer and the real scan. With the left 70% revealed and the right side fogged, a correctly baked picture gives exit 0 at 1x, but exit 16 (alpha 255 at corner 99,0) at 2x and 4x. With all four corners fogged it passes at every size, because the probe is then the top left corner. So it needs top left lit and another corner fogged. The scan uses map coordinates directly as picture pixels, while redactLayer scales. replaceLayerImage keeps the layer's size and swaps in the bigger picture, so the editor makes this state in normal use. By reading the code, a picture smaller than its map can also make the index miss the picture or hit a wrong spot, so the check may silently prove nothing. The real content has no fog yet, so nothing is blocked today.
 
@@ -84,11 +94,15 @@ Fix: In src/atlas/search/SearchPalette.tsx take the loaded atlas's maps as extra
 
 ### story-region-no-highlight: A region does not light up on hover
 
+State: fixed: regions in the player view get a stronger line and fill under a mouse, never less than their own fill, and not while the ruler is on. Touch screens have no hover style.
+
 What is wrong: regionPathOptions (src/atlas/map/featureStyle.ts:39) has only a selected state, WrappedWorld's mouseover only opens the peek, and src/index.css has only a keyboard focus-visible style for paths, no hover rule for regions. ux-flows p3 step 1 says the region lights up. Frames do have a hover style.
 
 Fix: Give player regions a class in RegionShape (src/atlas/map/featureShapes.tsx) and add a :hover rule in src/index.css near line 398 with a stronger stroke and fill, limited to hover-capable pointers and off while the ruler is on.
 
 ### story-region-without-note: A region with no note hides the places and maps inside it
+
+State: fixed: the popup lists monuments, people, places, maps and the rest, and a map there can be entered. Provisional: it lists everything and scrolls when long, since such a region has no story panel for the rest; the hover card stays short. The popup's buttons are no longer red.
 
 What is wrong: Reproduced: for a region holding one town pin and one child map, insideOfRegion returned both, but InsideBrief rendered nothing, so the popup shows only the name. R-61 chose a popup with monuments and people for a region without a note, but never says places and maps were left out on purpose. GOALS says clicking a region lists its places, people, monuments and child maps.
 
@@ -160,6 +174,8 @@ Fix: src/editor/model/commands.ts:755 (needName, used by addCampaign and updateC
 
 ### campaigns-link-opens-landing: A campaign's link opens a menu page, not the ocean
 
+State: fixed: a campaign site's `/` replaces itself with `/atlas`, query and hash kept; v1 and editor builds keep the menu page. The compass there shows the ocean as one Back step, and the not-found and load-error pages drop their link to `/`. Provisional: the build decides (`__CAMPAIGN_SITE__`, set when a campaign public dir is staged), not the loaded content.
+
 What is wrong: src/App.tsx:57 routes / to Landing in every build, and Landing shows the 'Where to?' tiles in player builds. I found no redirect in the app. No ADR or ticket decided to keep a menu in front of the map: R-61 and R-69 only polished that page. Several documents expect the map instead. ux-flows p1 step 1 says the campaign's link opens the ocean. R-67 lists 'The site opens on the ocean' as a wanted difference, and its provisional call 2 says 'The home page is the ocean'. PRIVATE-HOSTING.md step 8 says the player sees 'a code by email, then the map'. One part of the claim is weak: 'no index page' in GOALS.md is about moving between worlds, and the link does open the right campaign's site. The cost is one extra click on a working page, and links to a map or note go straight there.
 
 Fix: src/App.tsx:57: when **INCLUDE_EDITOR** is false and the content is v2, render a replace-redirect from / to /atlas that keeps the query string and hash. Browse and Timeline are already reachable from the map (src/pages/AtlasViewer.tsx:1097 and :1104, src/atlas/AtlasNavMenu.tsx:90-91). Remove or retarget the links to / at AtlasViewer.tsx:892 and :999 and NotFound.tsx:27 in player builds, or they will loop back to the map.
@@ -189,6 +205,8 @@ What is wrong: planMapImages (scripts/atlas/build/campaignStore.ts:122-180) bake
 Fix: Add a hint in src/editor/panels/AreaPanels.tsx DrawAreaPanel (near line 110) and in the area inspector (src/editor/panels/Inspector.tsx:525) whenever the area is hidden, outside InsideList's empty-list return: 'The map picture still shows this place. Use Fog to cover it.' Add the same sentence at the hidden-region paragraph, docs/VISIBILITY_AND_PLAYER_SAFETY.md:89. A 'cover with fog' button can come later.
 
 ### safety-archived-name-blocks: Deleting a note and writing a new one with the same name blocks publishing
+
+State: fixed: per v2 campaign, the name scans let an archived note's name through only where a note that ships to that campaign has the same title or id. Provisional: an alias passes only when that shipping note has it too; every other name of the archived note, `_dm/`, `_drafts/`, and v1 or legacy output stay as strict as before. Deleting an archived copy for good from the editor is still to do.
 
 What is wrong: Reproduced: with an archived copy of saltmeadow the strict build exits 0, but the derived-names search then hits its title in atlas.json and search-index.json of both campaigns, so the scan step would refuse. archived-note-twin.test.ts states this 'must not stop publishing' but runs only runBuild. Partly known: R-65 'Known limits' says the name trips the scans until the archived copy is removed, and the delete dialog warns that the name counts as secret (NotePanel.tsx:541). For a plain mention, blocking is therefore intended and fails safe. For a new note reusing the name it contradicts the project's own test. I found no editor control that removes an archived copy except undoing the delete.
 
@@ -225,6 +243,8 @@ What is wrong: Reproduced: after a sync with .local-atlas removed, all three unc
 Fix: Write the vault path and vault hash beside atlas.source in each synced note (src/atlas/import/buildImportChanges.ts) and rebuild missing map entries from them in readAtlasSide / scripts/atlas/syncMapFile.ts; make sure the build never ships those fields. Smaller first step: in importPlan.ts, warn when the atlas holds notes marked as from the vault that have no map entry.
 
 ### notes-area-notes-unplaced: No Locations list, and notes attached to an area count as having no place (team)
+
+State: fixed in R-72: one list of notes, and a note attached to an area counts as placed.
 
 What is wrong: On phase6-all, EditorPage.tsx:274-280 builds 'placed' from map pins only, and that set feeds both the map tree's list and Sync's 'no place yet'. So a note attached to an area through region.entityId is wrongly listed. No Locations list exists under src/editor, though GOALS asks for one that counts every placed note. The notes team has it in progress: ux-notes adds NotesList.tsx and notesOnMaps (pins and areas), staged but not merged. I didn't confirm the claim about a map's own story note.
 
@@ -371,3 +391,63 @@ Fix: scripts/atlas/editor-publish/warnings.ts: per campaign, take resolveCampaig
 What is wrong: Exercised: campaignChanges on two atlases that differ in calendar, campaign name, world name and ocean width returned an empty list, and PublishScreen then prints 'Nothing changes.' A map's own place on the ocean is compared, so only the settings around it are missed. The change still ships; only the list is incomplete.
 
 Fix: src/atlas/publish/campaignChanges.ts:15-73: add worlds, campaign, calendar and ocean (without onOcean) as entries, with new ChangedKind values in src/editor/publish/types.ts and in ORDER. Extend src/test/editor/campaign-changes.test.ts.
+
+## Review of the merged work
+
+A review of the merged `phase6-all` (2026-12-24) found five faults. Each was reproduced with an invented
+case first; all are fixed, with tests in `src/test/build/hidden-link-names.test.ts`, `vault-names.test.ts`
+and `editor-page.test.tsx`.
+
+1. **Leak: a hidden note's id was taken for a name links know.** After a retitle, `[[Old Bram]]` shipped the
+   old name of the hidden note `old-bram`, and every scan passed. Now Sync records the file name whenever the
+   title differs, and a hidden note answers to its id too, in the build and in the editor's preview, so also
+   without a record. A folder link to a name that a player note and a hidden note share is redacted as well.
+2. **Leak: a hidden pin's label switched off a DM-only vault name.** A vault name is now left out only when a
+   note of the atlas has it, or players of that campaign get it (map, area, route, pin label, world, calendar,
+   campaign). An id alone no longer counts; an id that ships is only left out of the search.
+3. **Bug: a folder link to a hidden note's Obsidian file name stopped the publish.** The name was registered
+   twice. It now belongs to the note alone, short names included, and the note's names left beside a removed
+   link are searched for whichever of its names the link used.
+4. **Bug: a new note still could not reuse an archived note's name** when the ids differ or the name was an
+   alias. The build and the scan now share one rule (`scripts/atlas/archivedNames.ts`), per campaign, and the
+   links lead to the new note. The archived note's other names stay secret.
+5. **Bug: Find started Place pin for a note that has a place.** It now goes to the note's first pin or area,
+   or opens the map whose story it is, and starts Place pin only for a note with no place.
+
+A second review, of these fixes, found four more. Each was reproduced first and has a test in
+`hidden-link-names.test.ts`:
+
+1. **Leak: a new note's id opened an archived note's title to links.** With the archived "Skarnhold" and a
+   player note with the id `skarnhold` but another title, `[[Skarnhold|the traitor]]` shipped. No link leads to
+   a note by its id. A link to an archived name is now let through only when a note that ships has it as its
+   title, alias or recorded file name. The text search still skips an id that ships.
+2. **Leak: an archived note with the same id as the new note was not known to links at all.** This is the usual
+   case: delete a note, then write it again. `[[Vex]]`, an alias only the old note had, shipped. The names the
+   new note lacks are now redacted, for `_dm/` and `_drafts/` too, and both names count when two notes that are
+   never read share an id.
+3. **False stop: a hidden note whose id or file name is also the name of a public area.** Publishing stopped,
+   though players get that name from the area. Names from maps, areas, routes, pins and the like now count as
+   shown, per campaign, in the build and in the scan.
+4. **False stop: a link to a hidden area that is also a player note's Obsidian file name.** It is redacted
+   again: the hidden area wins.
+
+Provisional calls:
+
+- A link to a hidden pin's label is redacted, unless something players get has that name. The label is not in
+  must-not-ship: labels are often plain words ("Camp"), and the search would stop publishes for them.
+- An id with spaces for its dashes ("old manor") is searched for only when a link to that note was taken out.
+  Searched for always, common words would stop publishes.
+- A hidden pin's label does not win over a player note's Obsidian file name: labels are often plain words, and
+  the link means the note.
+- A link by the bare file name of an archived note (`[[mira]]`) is redacted, also when the new note's file has
+  that name. It led nowhere before.
+- Publish no longer says "there is no such note" about a name the build takes out for all of its players.
+
+Known limits:
+
+- The name rule of the scan is unchanged: when the new note has the archived name only as an alias, under
+  another title and id, publishing still stops. So does an archived note named "Mira" beside a new "Mira Vale".
+- Plain text that names a retitled hidden note by its old name, with no link, is found only once Sync has
+  recorded the file name (at the note's next update) or put it in the local list.
+- The vault names are still only on the computer that syncs (another ticket part).
+- The editor's own reading view of a note does not know hidden pin labels or the vault's names. Preview does.

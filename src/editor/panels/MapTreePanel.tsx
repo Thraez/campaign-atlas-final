@@ -1,6 +1,6 @@
 /**
  * The map tree (ADR-0006, E2): the ocean, the worlds, their maps nested as
- * they sit in each other, and the notes with no pin. Drag a map onto another
+ * they sit in each other, and the notes on no map. Drag a map onto another
  * to put it inside, or onto the ocean to take it out; the map's own settings
  * offer the same without dragging.
  */
@@ -94,7 +94,7 @@ export function MapTreePanel({
                   {m.name}
                 </span>
                 {why && (
-                  <span title={why}>
+                  <span title={`Hidden. ${why}`}>
                     <EyeOff className="h-4 w-4 text-muted-foreground" aria-label="Hidden" />
                   </span>
                 )}

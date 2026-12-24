@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useFocusBack } from "./focusBack";
 
 export interface FinderEntry {
   /** Unique in the list. */
@@ -39,13 +40,17 @@ export function findEntries(entries: readonly FinderEntry[], query: string): Fin
 
 export function Finder({
   entries,
+  from,
   onClose,
 }: {
   entries: readonly FinderEntry[];
+  /** What had the focus before, and gets it back. */
+  from: Element | null;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
+  const back = useFocusBack(from);
   const all = useMemo(() => findEntries(entries, query), [entries, query]);
   const found = all.slice(0, SHOWN);
   const active = Math.min(at, found.length - 1);
@@ -56,7 +61,7 @@ export function Finder({
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="top-24 max-w-lg translate-y-0">
+      <DialogContent onCloseAutoFocus={back} className="top-24 max-w-lg translate-y-0">
         <DialogTitle>Find</DialogTitle>
         <DialogDescription className="sr-only">
           Type a name, choose with the arrow keys, and press Enter.

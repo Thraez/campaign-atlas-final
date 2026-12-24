@@ -218,9 +218,9 @@ export function CharacterKeysPanel({ contentRoot, world, io }: Props) {
         <div className="text-xs font-medium flex items-center gap-1.5">
           <Key className="h-3.5 w-3.5" /> Character Keys
         </div>
-        <div className="text-[10px] text-muted-foreground">
-          Each player gets one key for their character. Share it privately out-of-band. If they lose
-          it, come back here — the same key is always shown again.
+        <div className="text-xs text-muted-foreground">
+          Each player gets one key for their character. Send it to them alone, in a private message.
+          If they lose it, it is still here.
         </div>
       </div>
 
@@ -243,8 +243,8 @@ export function CharacterKeysPanel({ contentRoot, world, io }: Props) {
       {status.kind !== "load-failed" && (
         <div className="flex-1 overflow-auto p-3 space-y-3">
           {rows.length === 0 && (
-            <div className="text-[10px] text-muted-foreground py-2">
-              No characters yet — add one below.
+            <div className="text-xs text-muted-foreground py-2">
+              No characters yet. Add one below.
             </div>
           )}
           {rows.map((row, i) => (
@@ -292,7 +292,7 @@ export function CharacterKeysPanel({ contentRoot, world, io }: Props) {
                   type="button"
                   onClick={() => regenerateKey(i)}
                   className="h-6 px-1.5 rounded border border-border hover:bg-accent flex items-center gap-1 text-[10px] text-muted-foreground"
-                  title="Generate a new key — player must be re-told the new key"
+                  title="Make a new key. The old one stops working, so tell the player the new one."
                   aria-label="Regenerate key"
                 >
                   <RefreshCw className="h-3 w-3" />
