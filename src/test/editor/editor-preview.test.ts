@@ -4,7 +4,7 @@
  * scans, then what the frame would load. One Vite build (about 12 s); the
  * second campaign reuses it.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -13,6 +13,12 @@ import { isBuildInFlight } from "../../../scripts/atlas/buildLock";
 import { __resetJobsForTests, startJob, stopJob } from "../../../scripts/atlas/editor-publish/jobs";
 import { buildPreview, closePreview } from "../../../scripts/atlas/editor-publish/preview";
 import type { Job } from "@/editor/publish/types";
+
+// The test world, also once the live content is v2 and the editor opens that.
+vi.mock("../../../scripts/atlas/liveContent", async (original) => {
+  const real = await original<typeof import("../../../scripts/atlas/liveContent")>();
+  return { ...real, editorConfigFile: () => real.TEST_WORLD_CONFIG };
+});
 
 const ROOT = process.cwd();
 let dir: string;

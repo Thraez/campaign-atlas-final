@@ -17,6 +17,8 @@ export interface NotePatch {
   aliases?: string[];
   tags?: string[];
   images?: string[];
+  /** `atlas.secrets`, whole (`secrets.ts`). */
+  secrets?: unknown[];
 }
 
 type Data = Record<string, unknown>;
@@ -25,8 +27,8 @@ const isRecord = (v: unknown): v is Data =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
 const isEmpty = (v: unknown) => v === "" || (Array.isArray(v) && v.length === 0);
 
-const dump = (v: Data, flowLevel = -1) =>
-  yaml.dump(v, { lineWidth: -1, noRefs: true, quotingType: '"', flowLevel });
+const dump = (v: Data, flowLevel = -1, forceQuotes = false) =>
+  yaml.dump(v, { lineWidth: -1, noRefs: true, quotingType: '"', flowLevel, forceQuotes });
 const same = (a: Data, b: Data) =>
   yaml.dump(a, { sortKeys: true, noRefs: true }) === yaml.dump(b, { sortKeys: true, noRefs: true });
 
@@ -90,14 +92,24 @@ const isFiller = (line: string) => /^\s*(#|$)/.test(line);
 const isKey = (line: string, key: string, indent: number) =>
   indentOf(line) === indent && new RegExp(`^(["']?)${key}\\1\\s*:(\\s|$)`).test(line.slice(indent));
 
-/** Where the block that starts at `start` ends: the lines under it, less trailing blanks and comments. */
+/** The first line of a text whose blank lines at the end count: `reveal: |+`. */
+const KEEPS_BLANKS = /[:-]\s+[|>]\d?\+\d?\s*(#.*)?$/;
+
+/**
+ * Where the block that starts at `start` ends: the lines under it, less trailing
+ * comments, and less trailing blanks unless they are part of a text.
+ */
 function blockEnd(lines: string[], start: number, indent: number, limit: number): number {
   let end = start + 1;
   for (let i = start + 1; i < limit; i++) {
-    if (isFiller(lines[i])) continue;
     const d = indentOf(lines[i]);
+    // A `# heading` in a text of several lines is part of it, not a comment.
+    if (isFiller(lines[i]) && !(d > indent + 2 && lines[i].trim())) continue;
     if (d < indent || (d === indent && !/^\s*-\s/.test(lines[i]))) break;
     end = i + 1;
+  }
+  if (lines.slice(start, end).some((l) => KEEPS_BLANKS.test(l))) {
+    while (end < limit && !lines[end].trim()) end++;
   }
   return end;
 }
@@ -107,11 +119,15 @@ function blockEnd(lines: string[], start: number, indent: number, limit: number)
  * aren't plain enough. Every line keeps its own line break; new ones get `eol`.
  */
 function editLines(lines: string[], c: Change, eol: string): string[] | null {
-  const dumpLines = (v: Data) =>
-    dump(v, Object.hasOwn(v, "atlas") ? 2 : 1)
-      .trimEnd()
-      .split("\n")
-      .map((l) => l + eol);
+  const dumpLines = (v: Data) => {
+    const level = c.key === "secrets" ? -1 : Object.hasOwn(v, "atlas") ? 2 : 1;
+    const linesOf = (quoted: boolean) => dump(v, level, quoted).replace(/\n$/, "").split("\n");
+    let out = linesOf(false);
+    // A text that ends in blank lines goes in quotes: as a block, a blank line the DM left
+    // under the property would count as one more of its own.
+    if (out.some((l) => KEEPS_BLANKS.test(l)) || !out.at(-1)!.trim()) out = linesOf(true);
+    return out.map((l) => l + eol);
+  };
   let from = 0;
   let to = lines.length;
   let indent = 0;
@@ -205,7 +221,11 @@ export function withNoteBody(raw: string, body: string): string {
     b++;
   const middle = nextLines.slice(a, nextLines.length - b).map((l) => l.replace(/\n$/, eol));
   const out = [...lines.slice(0, a), ...middle, ...lines.slice(lines.length - b)].join("");
-  // Without a blank line first, one the DM starts with would be taken for it.
-  const first = lead || (next.startsWith("\n") ? eol : "");
-  return head + first + out + (tail || eol);
+  // Without a blank line first, one the DM starts with would be taken for it,
+  // and a line across the page (---) at the very top for the note's properties.
+  const taken = /^[ \t]*\n|^[ \t]+$/.test(next) || (!head && next.startsWith("---"));
+  const first = lead || (taken ? eol : "");
+  // Properties that end the file, with no line break after their last ---.
+  const gap = head && !/[\r\n]$/.test(head) ? eol : "";
+  return head + gap + first + out + (tail || eol);
 }

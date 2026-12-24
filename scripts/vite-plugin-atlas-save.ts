@@ -283,6 +283,8 @@ export interface DevRequestHeaders {
   host?: string;
   origin?: string;
   method?: string;
+  /** `Sec-Fetch-Site`: a browser sends it with every request, also where it leaves out Origin. */
+  fetchSite?: string;
 }
 
 const WRITE_METHODS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
@@ -295,9 +297,12 @@ const WRITE_METHODS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
  *   - For write methods, Origin must be present AND loopback.
  *   - For GET/HEAD, missing Origin is acceptable (address-bar navigation,
  *     same-origin <img>/<script>); if Origin is present it must be loopback.
+ *   - Never for another site's page, which can send a GET without Origin (an
+ *     <img>): the vault routes would open any path it names, a network one too.
  */
 export function isAllowedDevRequest(headers: DevRequestHeaders): boolean {
   if (!isLoopbackHostHeader(headers.host)) return false;
+  if (headers.fetchSite === "cross-site") return false;
   const method = (headers.method ?? "GET").toUpperCase();
   if (WRITE_METHODS.has(method)) {
     // Browser fetch/XHR always sends Origin on writes. Missing Origin =
@@ -1254,7 +1259,8 @@ export async function handleDeleteImageRequest(
 /**
  * Pure handler for GET /__atlas/vault-scan.
  * Recursively walks vaultRoot, returning all .md files (vault-relative POSIX
- * paths → UTF-8 contents). Files outside the root (via symlink) are skipped.
+ * paths → UTF-8 contents). Links are skipped: one inside the vault leads to a
+ * note the walk finds anyway, or round in circles; one out of it must not be read.
  * Returns 413-style error if the aggregate size of valid files exceeds 25 MB.
  * No write operations are performed — read-only.
  */
@@ -1319,30 +1325,6 @@ export async function handleVaultScanRequest(
     }
     for (const entry of entries) {
       const abs = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) {
-        let real: string;
-        try {
-          real = await fs.realpath(abs);
-        } catch {
-          continue;
-        }
-        // Symlink escape guard: resolved path must still be within vault root
-        if (!real.startsWith(rootResolved + path.sep)) continue;
-        let realStat: Awaited<ReturnType<typeof fs.stat>>;
-        try {
-          realStat = await fs.stat(real);
-        } catch {
-          continue;
-        }
-        if (realStat.isDirectory()) {
-          const r = await walk(real);
-          if (r) return r;
-        } else if (realStat.isFile()) {
-          const r = await processFile(real);
-          if (r) return r;
-        }
-        continue;
-      }
       if (entry.isDirectory()) {
         const r = await walk(abs);
         if (r) return r;
@@ -1418,6 +1400,8 @@ const MAX_VAULT_IMAGE_BYTES = 6 * 1024 * 1024;
 export interface VaultImageCopyArgs {
   vaultRoot: string;
   candidateFolders: string[];
+  /** The DM's own skip list; a picture it matches is refused. */
+  ignoreGlobs?: string[];
   noteRelPath: string;
   rawSrc: string;
   entityId: string;
@@ -1496,6 +1480,9 @@ export async function readVaultImage(
   index ??= await indexVaultImages(rootResolved);
   const resolved = resolveVaultImage(args.rawSrc, args.noteRelPath, index, args.candidateFolders);
   if (!resolved.ok) return { ok: false, reason: resolved.reason };
+  if (makeIgnore(args.ignoreGlobs ?? [])(resolved.relPath)) {
+    return { ok: false, reason: "outside-candidates" };
+  }
 
   let bytes: Buffer;
   try {
@@ -1635,6 +1622,7 @@ function isAllowedDevPeer(req: DevRequest): boolean {
       host: req.headers.host,
       origin: req.headers.origin,
       method: req.method,
+      fetchSite: req.headers["sec-fetch-site"]?.toString(),
     })
   );
 }

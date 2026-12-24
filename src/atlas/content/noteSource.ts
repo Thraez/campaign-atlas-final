@@ -9,6 +9,8 @@
 import { localBodyUrls } from "./bodyUrls";
 import { findDmMarkup, stripDmBlocks, stripDmFromShippingString } from "./dmMarkup";
 import { findWikilinks, type ResolveContext } from "./parseWikilinks";
+import { normaliseTags } from "./frontmatterRewrite";
+import { hiddenTexts } from "./noteSecrets";
 import { readNote, type Note } from "./readNote";
 import { extractImageEmbedFilenames, resolveImageEmbeds } from "./renderEntityMarkdown";
 import type { EntityVisibility } from "./schema";
@@ -17,8 +19,8 @@ import { isSafeWorldId } from "./v2SourceSet";
 /** Characters no file name may have on Windows, and control characters. */
 // eslint-disable-next-line no-control-regex
 const BAD_CHARS = /[\\:*?"<>|\u0000-\u001f]/;
-/** Names Windows keeps for devices, with or without an extension. */
-const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+/** Names Windows keeps for devices, with or without an extension; git there can't add them. */
+export const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
 /**
  * `<world>/<folder>/<id>.md`: the world, or null when no note may be there.
@@ -59,6 +61,7 @@ export interface NoteEntry {
   id: string;
   title: string;
   aliases: string[];
+  tags: string[];
   type: string;
   world: string;
   /** Relative to the content root. */
@@ -75,6 +78,23 @@ export interface NoteEntry {
   playerLinks: string[];
   /** Its pictures, as paths in its world's `_atlas/` folder. */
   pictures: string[];
+  /**
+   * Pictures named in the hidden text of its secrets. No page shows them, so
+   * they are never the note's own; they only keep a picture from being deleted.
+   */
+  secretPictures?: string[];
+
+  /** When it happened, as written; `dateValue` overrules its place in the order. */
+  date?: string;
+  dateValue?: number;
+}
+
+function decoded(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
 }
 
 const UNRESOLVED: ResolveContext = { resolveByName: () => undefined };
@@ -87,6 +107,26 @@ const targets = (text: string, withCode: boolean) => [
   ),
 ];
 
+/** The date, as the build reads them (`parseFrontmatter.ts`). */
+function noteDate({ atlas, data }: Note): Pick<NoteEntry, "date" | "dateValue"> {
+  const { date, dateValue } = atlas;
+  const written = date instanceof Date ? date.toISOString().slice(0, 10) : date;
+  return {
+    ...(typeof written === "string" && { date: written }),
+    ...(typeof dateValue === "number" && { dateValue }),
+  };
+}
+
+function secretPictures({ atlas }: Note): Pick<NoteEntry, "secretPictures"> {
+  const found = hiddenTexts(atlas).flatMap((text) => [
+    ...extractImageEmbedFilenames(text).map((f) => `images/${f}`),
+    ...localBodyUrls(text)
+      .map((u) => noteImagePath(decoded(u)))
+      .filter((p) => p.startsWith("images/")),
+  ]);
+  return found.length > 0 ? { secretPictures: [...new Set(found)] } : {};
+}
+
 export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry {
   const images = note.atlas.images;
   const listed = (Array.isArray(images) ? images : [images]).filter(
@@ -97,6 +137,7 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     id: note.id,
     title: note.title,
     aliases: note.aliases,
+    tags: normaliseTags(note.atlas.tags ?? note.data.tags),
     type: note.type ?? "note",
     world: path.includes("/") ? path.slice(0, path.indexOf("/")) : "",
     path,
@@ -106,6 +147,8 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     links: targets(resolveImageEmbeds(note.body), false),
     playerLinks: targets(stripDmBlocks(note.body).text, true),
     pictures: [...new Set([...listed.map(noteImagePath), ...embeds])],
+    ...secretPictures(note),
+    ...noteDate(note),
   };
 }
 
@@ -119,6 +162,9 @@ export function noteProblem(raw: string, path: string): string | null {
   if (!note.id.trim()) return "Give the note a title with a letter or a number in it.";
   if (note.warnings.length > 0) {
     return `Who may see it is written as "${String(note.atlas.visibility)}", which means nothing here. Choose it again.`;
+  }
+  if (findDmMarkup(note.title)) {
+    return "The title has a DM-only mark (%%, :::dm, {{secret: or <!--). Players would see it in the note's web address.";
   }
   const { text, unbalanced } = stripDmBlocks(note.body);
   if (unbalanced) {

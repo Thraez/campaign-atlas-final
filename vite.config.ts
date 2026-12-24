@@ -49,6 +49,8 @@ export default defineConfig(({ mode }) => {
       __INCLUDE_EDITOR__: JSON.stringify(includeEditor),
       // /atlas/edit opens the new editor once content/ is schema v2 (R-67).
       __LIVE_CONTENT_V2__: JSON.stringify(liveContentIsV2(__dirname)),
+      // A v2 campaign's player site opens on the ocean, not on a menu page (R-79).
+      __CAMPAIGN_SITE__: JSON.stringify(siteName !== null),
     },
     // public/, or a campaign site's staged public dir (R-19, atlas:publish with a
     // v2 config): the app's static files and that campaign's store only. Refused

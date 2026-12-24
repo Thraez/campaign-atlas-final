@@ -16,7 +16,10 @@ export interface PlayerAtlas {
   maps?: Item[];
   entities?: Item[];
   placements?: Item[];
-  ocean?: { onOcean?: Item[] };
+  ocean?: Item & { onOcean?: Item[] };
+  worlds?: Item[];
+  calendar?: Item;
+  campaign?: Item;
 }
 
 const list = (v: unknown): Item[] => (Array.isArray(v) ? (v as Item[]) : []);
@@ -30,14 +33,35 @@ interface Entry {
   value: string;
 }
 
+/**
+ * A note's secrets as far as they can be compared. Each build locks them with
+ * new random numbers, so of the locked text only the length says anything. One
+ * for a character is left out: its key is never in git, so the published side
+ * is always built without it.
+ */
+const secretsOf = (v: unknown) =>
+  list(v)
+    .filter((s) => s.lockType !== "character")
+    .map(({ salt: _s, iv: _i, ciphertext, ...s }) => ({ ...s, length: text(ciphertext).length }));
+
 /** Every thing a player can see, by a key that is the same in both builds. */
 function entries(a: PlayerAtlas): Map<string, Entry> {
   const out = new Map<string, Entry>();
   const titles = new Map(list(a.entities).map((e) => [e.id, text(e.title)]));
   // Backlinks change when another note does: that note is the change.
-  for (const { backlinks: _, ...e } of list(a.entities)) {
-    out.set(`note ${e.id}`, { what: "note", name: text(e.title), value: JSON.stringify(e) });
+  for (const { backlinks: _, secrets, ...e } of list(a.entities)) {
+    const value = JSON.stringify([e, secretsOf(secrets)]);
+    out.set(`note ${e.id}`, { what: "note", name: text(e.title), value });
   }
+  const whole = (what: ChangedKind, key: string, name: string, value: unknown) =>
+    out.set(`${what} ${key}`, { what, name, value: JSON.stringify(value) });
+  if (a.campaign) whole("campaign", "", text(a.campaign.name), a.campaign);
+  for (const w of list(a.worlds)) whole("world", text(w.id), text(w.name), w);
+  if (a.ocean) {
+    const { onOcean: _, ...sea } = a.ocean;
+    whole("ocean", "", "size and look", sea);
+  }
+  if (a.calendar) whole("calendar", "", text(a.calendar.name), a.calendar);
   const names = new Map(list(a.maps).map((m) => [m.id, text(m.name)]));
   for (const { regions, routes, soundscape, ...m } of list(a.maps)) {
     const ocean = list(a.ocean?.onOcean).find((o) => o.map === m.id);
@@ -72,7 +96,18 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
   return out;
 }
 
-const ORDER: ChangedKind[] = ["map", "area", "route", "pin", "note", "sound"];
+const ORDER: ChangedKind[] = [
+  "campaign",
+  "world",
+  "ocean",
+  "calendar",
+  "map",
+  "area",
+  "route",
+  "pin",
+  "note",
+  "sound",
+];
 
 /** `before` null: never published, so everything is new. */
 export function campaignChanges(before: PlayerAtlas | null, after: PlayerAtlas): PlayerChange[] {

@@ -12,6 +12,7 @@ import {
   KNOWN_ENTITY_TYPES,
 } from "../../../src/atlas/content/entityCategory";
 import { rewriteFrontmatter } from "../../../src/atlas/content/frontmatterRewrite";
+import { noteProblem } from "../../../src/atlas/content/noteSource";
 import { readNote, type Note } from "../../../src/atlas/content/readNote";
 import { scanContentFolder, type ContentFile } from "../../../src/atlas/content/scanContentFolder";
 import type { EntityVisibility, ImportFolderConfig } from "../../../src/atlas/content/schema";
@@ -42,6 +43,7 @@ import {
 } from "../../../src/atlas/sync/sync";
 import { VaultScanError, type SyncSource } from "../../../src/atlas/sync/vaultPort";
 import { readContentFiles } from "../readContentFiles";
+import { collectVaultNames, type VaultNames } from "../vaultNames";
 import {
   createV2VaultPort,
   fromLogical,
@@ -73,6 +75,8 @@ interface Planned {
   source: SyncSource | null;
   rows: Map<string, StagingRow>;
   gone: Map<string, GoneNote>;
+  /** The names of the vault's DM-only notes; `importRuns.ts` keeps them. */
+  vaultNames?: VaultNames;
 }
 
 const refuse = (status: number, code: string, detail: string) =>
@@ -196,7 +200,13 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     const gone = plan.gone.filter(
       (g) => !fs.existsSync(path.join(source.vaultRoot, ...g.vaultRelPath.split("/"))),
     );
-    return finishPlan(atlas, source, rows, new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g])));
+    const hidden = plan.rows.filter(
+      (r) => !isPlayerVisible(r.resolvedVisibility as EntityVisibility),
+    );
+    return {
+      ...finishPlan(atlas, source, rows, new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g]))),
+      vaultNames: collectVaultNames(source.vaultRoot, new Set(hidden.map((r) => r.vaultRelPath!))),
+    };
   }
   const drafts = req.drafts ?? [];
   const staged = await planFiles(
@@ -215,7 +225,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
           included: row.included,
           inferredType: d.type?.trim() || undefined,
           // An update keeps its file and who sees it; both are changed in the editor.
-          resolvedVisibility: isNew && isValidVisibility(d.visibility) ? d.visibility : undefined,
+          resolvedVisibility: isNew ? chosenVisibility(d) : undefined,
         },
         ctx,
       );
@@ -237,6 +247,12 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     }),
   );
   return finishPlan(atlas, null, rows, new Map());
+}
+
+/** What the DM chose; nothing the atlas knows is dm. Undefined when they chose nothing. */
+function chosenVisibility({ visibility }: NoteDraft): EntityVisibility | undefined {
+  if (visibility === undefined || isValidVisibility(visibility)) return visibility;
+  return "dm";
 }
 
 /** The draft's text with the title the DM typed. */
@@ -276,9 +292,11 @@ function finishPlan(
       hold = why;
       canTick = false;
     };
+    let problem: string | null = null;
     if (row.parseError !== undefined) block("unreadable");
     else if (!row.resolvedId) block("no-name");
     else if (!row.pathAllowed) block("bad-folder");
+    else if (!quiet && (problem = problemOf(row, file)) !== null) block("refused");
     else if (isNew && canTick) {
       // Two notes with one id are held by the engine; this is about two ids and one file.
       if (row.rowKind === "path-collision" || taken.has(file.toLowerCase())) block("name-taken");
@@ -307,7 +325,7 @@ function finishPlan(
           was,
           stale:
             !onlyMoved && override !== undefined && override.basedOn !== row.resolvedVisibility,
-          warning: row.parseError ?? row.frontmatterWarning,
+          warning: row.parseError ?? problem ?? row.frontmatterWarning,
           canTick,
           ticked: canTick && hold === undefined && (onlyMoved || row.included),
         },
@@ -352,6 +370,12 @@ function finishPlan(
   };
 }
 
+/** Why the build would refuse the note as this row writes it, before its pictures are looked at. */
+function problemOf(row: StagingRow, file: string): string | null {
+  const { title, resolvedId: id, resolvedVisibility: visibility } = row;
+  return noteProblem(rewriteFrontmatter(row.rawContent, { title, id, visibility }), file);
+}
+
 function stamped(line: Omit<ImportLine, "stamp">, from: string, atlasText?: string): ImportLine {
   const parts = [line, from, atlasText === undefined ? null : hashOf(atlasText)];
   return { ...line, stamp: hashOf(JSON.stringify(parts)) };
@@ -376,6 +400,7 @@ export interface ImportWrites {
   /** The world's sync-map entries that change; null means no entry. */
   syncMap: Record<string, { before: SyncMap[string] | null; after: SyncMap[string] | null }>;
   picked: ImportLine[];
+  vaultNames?: VaultNames;
   skippedImages: number;
   stale: { id: string; title: string }[];
 }
@@ -386,7 +411,7 @@ export async function planWrites(
   req: ImportRequest,
   picks: ImportPick[],
 ): Promise<ImportWrites> {
-  const { check, atlas, source, rows, gone } = await planImport(root, req);
+  const { check, atlas, source, rows, gone, vaultNames } = await planImport(root, req);
   const { port, engine, cfg } = atlas;
   const byKey = new Map(check.lines.map((l) => [l.key, l]));
   const picked = [...new Map(picks.map((p) => [p.key, p])).values()].map((p) => {
@@ -445,6 +470,7 @@ export async function planWrites(
       images: port.staged.images,
       syncMap: changedEntries(before, port.staged.syncMap ?? before),
       picked,
+      vaultNames,
       skippedImages,
       stale: picked.filter((l) => l.stale).map(({ id, title }) => ({ id, title })),
     };
@@ -517,6 +543,8 @@ function checkResult(
     if (!note.isSecret && !isPlayerVisible(row.resolvedVisibility as EntityVisibility)) {
       throw bad(w.path, "would be shown to players");
     }
+    const problem = noteProblem(w.after, w.path);
+    if (problem) throw refuse(422, "Invalid", `Nothing was saved. ${w.path}: ${problem}`);
     if (["placements", "x", "y"].some((k) => note.atlas[k] !== undefined)) {
       throw bad(w.path, "still places itself on a map");
     }

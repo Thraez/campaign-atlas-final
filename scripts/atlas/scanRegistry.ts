@@ -394,6 +394,7 @@ export const SCANS: ScanEntry[] = [
             dir: a.dir,
             config: ctx.configPath,
             ...(a.layout === "store" ? { referencedBy: a.dir } : {}),
+            ...(a.mustNotShip ? { campaign: a.campaign } : {}),
           }),
         // The filename check matches secret names derived from content/.
         [file(ctx.configPath), dir(ctx.contentDir)],
@@ -423,9 +424,13 @@ export const SCANS: ScanEntry[] = [
   {
     id: "check-player-secrets",
     script: "check-player-secrets.ts",
-    tasks: (_ctx, arts) =>
-      perDir("check-player-secrets", arts, (a) =>
-        checkPlayerSecrets({ dir: a.dir, layout: a.layout }),
+    // The hidden texts and the player keys come from content/.
+    tasks: (ctx, arts) =>
+      perDir(
+        "check-player-secrets",
+        arts,
+        (a) => checkPlayerSecrets({ dir: a.dir, layout: a.layout, config: ctx.configPath }),
+        [file(ctx.configPath), dir(ctx.contentDir)],
       ),
   },
   {

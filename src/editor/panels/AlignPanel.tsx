@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { AlignMode } from "../canvas/AlignLayer";
 import type { Rect } from "../model/rect";
+import type { Stacking } from "../model/stacking";
 import { Group, Hint, NumberField, Panel } from "./fields";
 
 const MATCH_STEPS = [
@@ -16,7 +17,7 @@ export function AlignPanel({
   map,
   parentName,
   rect,
-  overlaps,
+  stacking,
   mode,
   matchStep,
   opacity,
@@ -24,14 +25,15 @@ export function AlignPanel({
   onOpacity,
   onRect,
   onEnterZoom,
+  onStack,
   onDone,
 }: {
   map: MapV2;
   /** null: the map sits on the ocean. */
   parentName: string | null;
   rect: Rect;
-  /** Names of ocean maps this one lies over. */
-  overlaps: string[];
+  /** Maps beside it that it overlaps. */
+  stacking: Stacking;
   mode: AlignMode;
   matchStep: number;
   opacity: number;
@@ -39,8 +41,10 @@ export function AlignPanel({
   onOpacity: (n: number) => void;
   onRect: (r: Rect) => boolean;
   onEnterZoom: (z: number) => boolean;
+  onStack: (to: "front" | "back") => void;
   onDone: () => void;
 }) {
+  const { over, under } = stacking;
   const resize = (width: number | undefined) =>
     width !== undefined && width > 0
       ? onRect({ ...rect, width, height: (rect.height * width) / rect.width })
@@ -74,7 +78,7 @@ export function AlignPanel({
               Match two places
             </Button>
             <Button variant="secondary" size="sm" onClick={() => onMode("draw")}>
-              Draw it anew
+              Draw its place
             </Button>
           </div>
         </>
@@ -99,11 +103,35 @@ export function AlignPanel({
           />
         </div>
       </Group>
-      {overlaps.length > 0 && (
-        <Hint>
-          It lies over {overlaps.join(", ")}. That is allowed; the map later in the list is drawn on
-          top.
-        </Hint>
+      {(over.length > 0 || under.length > 0) && (
+        <Group title="Where maps overlap">
+          <p aria-live="polite">
+            {over.length > 0 && `It lies over ${over.join(", ")}. `}
+            {under.length > 0 && `It lies under ${under.join(", ")}.`}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={under.length === 0}
+              onClick={() => onStack("front")}
+            >
+              Bring to front
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={over.length === 0}
+              onClick={() => onStack("back")}
+            >
+              Send to back
+            </Button>
+          </div>
+          <Hint>
+            The map on top is the one players open there. While you place it, it is drawn over the
+            others.
+          </Hint>
+        </Group>
       )}
       <Group title="See-through while placing">
         <input

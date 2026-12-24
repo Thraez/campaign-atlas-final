@@ -21,10 +21,11 @@
 import type { ImportFolderConfig, EntityVisibility } from "../content/schema";
 import { inferTypeFromTags } from "./inferTypeFromTags";
 import { defaultVisibilityForVaultPath, inferTypeFromPath } from "./inferType";
+import { DEVICE } from "../content/noteSource";
 import { slugify } from "../content/slugify";
 import { readNote, type Note } from "../content/readNote";
 import { lookupByPath, type SyncMap, type VaultNoteState } from "./syncMap";
-import { isPlayerVisible } from "../content/visibility";
+import { isPlayerVisible, isValidVisibility } from "../content/visibility";
 import { detectExposureIncrease, resolveType } from "./mergeImportFrontmatter";
 
 /**
@@ -36,7 +37,45 @@ export function inferTargetFolder(type: string, cfg: ImportFolderConfig): string
 }
 
 export function computeTargetPath(worldId: string, folder: string, stem: string): string {
-  return `content/${worldId}/${folder}/${slugify(stem)}.md`;
+  const slug = slugify(stem);
+  return `content/${worldId}/${folder}/${DEVICE.test(slug) ? `${slug}-note` : slug}.md`;
+}
+
+/** What the block holds under `key`, however its letters are cased ("Visibility"). */
+function anyCase(block: unknown, key: string): unknown[] {
+  if (typeof block !== "object" || block === null) return [];
+  return Object.entries(block).flatMap(([k, v]) => (k.trim().toLowerCase() === key ? [v] : []));
+}
+
+/**
+ * What the vault asks for. The folder rule is only for a note that says
+ * nothing: one that says who sees it in a way nothing reads (a list, an empty
+ * value, a `visibility:` or Obsidian's `publish: false` outside the `atlas:`
+ * block, a key with a capital letter) is dm, never what its folder says.
+ */
+function vaultVisibilityOf(note: Note, vaultRelPath: string | undefined): EntityVisibility {
+  const { data, atlas } = note;
+  const keepsBack = (publish: unknown) => (publish ?? true) !== true;
+  if (note.parseError !== undefined || keepsBack(atlas.publish)) {
+    return isPlayerVisible(note.visibility) ? "dm" : note.visibility;
+  }
+  if (typeof (atlas.visibility ?? "") !== "string") return "dm";
+  // The atlas block's settings under a key nothing reads: they may say the opposite.
+  const misspelt =
+    anyCase(data, "atlas").length > (data.atlas === undefined ? 0 : 1) ||
+    anyCase(data, "atlas.visibility").length > 0 ||
+    anyCase(data, "atlas.publish").length > 0 ||
+    anyCase(atlas, "visibility").length > (atlas.visibility === undefined ? 0 : 1) ||
+    anyCase(atlas, "publish").length > (atlas.publish === undefined ? 0 : 1);
+  if (misspelt) return "dm";
+  if (note.visibilityTagged) return note.visibility;
+  const unread =
+    atlas.visibility !== undefined ||
+    anyCase(data, "publish").some(keepsBack) ||
+    anyCase(data, "visibility").some((v) => !(isValidVisibility(v) && isPlayerVisible(v))) ||
+    typeof (data.atlas ?? {}) !== "object" ||
+    Array.isArray(data.atlas);
+  return unread ? "dm" : defaultVisibilityForVaultPath(vaultRelPath);
 }
 
 /**
@@ -255,16 +294,7 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
   const { note, type, typeWasExplicit, typeWasGuessed, frontmatterPath, frontmatterWarning } =
     extractStagingFields(input.raw, input.filename);
   const parseError = note.parseError;
-  // What the vault asks for: the note's own tag (readNote, as the build reads
-  // it), else the vault folder rule. An unreadable note is dm (fail closed).
-  // `atlas.publish: false` keeps any note from players (readNote's isSecret),
-  // so a player or rumor tag beside it reads as dm here, as it does there.
-  const taggedOrFolder: EntityVisibility =
-    note.visibilityTagged || parseError !== undefined
-      ? note.visibility
-      : defaultVisibilityForVaultPath(input.vaultRelPath);
-  const vaultVisibility: EntityVisibility =
-    note.atlas.publish === false && isPlayerVisible(taggedOrFolder) ? "dm" : taggedOrFolder;
+  const vaultVisibility = vaultVisibilityOf(note, input.vaultRelPath);
 
   // ── Identity resolution (§5.3 precedence) ──────────────────────────────────
   // Priority: (1) vault atlas.id; (2) sync-map[vaultRelPath]; (3) slugify(title)

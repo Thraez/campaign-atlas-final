@@ -110,8 +110,9 @@ export function deployableSite({
   }
   const atlas = JSON.parse(
     fs.readFileSync(path.join(site.siteDir, "atlas", "atlas.json"), "utf8"),
-  ) as { campaign?: { id?: unknown } };
-  if (atlas.campaign?.id !== campaign) {
+  ) as { campaign?: { id?: unknown; name?: unknown } };
+  // The name too: the test world and the real one both have a `main`, and share `dist-campaigns/`.
+  if (atlas.campaign?.id !== campaign || atlas.campaign.name !== site.name) {
     return refuse(`${campaign}: the built site holds another campaign's atlas`);
   }
   const leaks = siteLeaks(site, sites);

@@ -18,6 +18,7 @@ import { parseFrontmatter, stringifyFrontmatter } from "./frontmatter";
 import { mergeImportFrontmatter } from "./mergeImportFrontmatter";
 import { readNote } from "../content/readNote";
 import { rewriteFrontmatter } from "../content/frontmatterRewrite";
+import { VAULT_NAME_KEY, vaultNameToRecord } from "../content/vaultFileName";
 import { VAULT_SOURCE_KEY, VAULT_SOURCE_VALUE } from "./vaultSourceMarker";
 import { isHeldForOtherWorld, otherWorldMessage, type StagingRow } from "./stagingState";
 
@@ -75,6 +76,8 @@ export async function buildImportChanges(
     let content: string;
     // R-01: a note from a vault is stamped `atlas.source: vault`; dropped or pasted files aren't.
     const fromVault = row.vaultRelPath !== undefined;
+    // R-79: links in Obsidian name the file, so a file name the title doesn't say is kept.
+    const vaultName = fromVault ? vaultNameToRecord(row.vaultRelPath!, row.title) : undefined;
 
     if (row.rowKind === "update") {
       // Read fresh disk content at commit time (not stale staging-time snapshot).
@@ -106,7 +109,10 @@ export async function buildImportChanges(
         (merged.data.atlas as Record<string, unknown>).id = row.resolvedId;
       }
       if (fromVault) {
-        (merged.data.atlas as Record<string, unknown>)[VAULT_SOURCE_KEY] = VAULT_SOURCE_VALUE;
+        const atlas = merged.data.atlas as Record<string, unknown>;
+        atlas[VAULT_SOURCE_KEY] = VAULT_SOURCE_VALUE;
+        if (vaultName === undefined) delete atlas[VAULT_NAME_KEY];
+        else atlas[VAULT_NAME_KEY] = vaultName;
       }
       // The vault's title is its filename, which the merge doesn't see.
       content = stringifyFrontmatter(merged.content, { title: row.title, ...merged.data });
@@ -124,7 +130,7 @@ export async function buildImportChanges(
         type: row.inferredType,
         visibility: row.resolvedVisibility,
         tagsAdd: row.inferredType ? [row.inferredType] : [],
-        ...(fromVault ? { source: VAULT_SOURCE_VALUE } : {}),
+        ...(fromVault ? { source: VAULT_SOURCE_VALUE, vaultName } : {}),
       });
     }
 

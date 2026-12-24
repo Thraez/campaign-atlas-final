@@ -16,13 +16,15 @@ function holdText(line: ImportLine, kind: ImportKind): string {
     "vault-more-secret": `The atlas shows this to players, but ${theirs} keeps it from them. Ticking it hides it from players.`,
     "type-conflict":
       "Its type was changed here and in your vault. Ticking it keeps the type from here.",
-    "rename-link": "It may be a note the atlas already has under another name.",
+    "rename-link":
+      "Other notes had the same text, so it may have been another one. If so, don't tick it, and write something in it in your vault first.",
     "local-edits": "You edited it here since the last sync. Ticking it replaces the text here.",
     "written-here":
       "The atlas has its own note with this name. Ticking it replaces that note's text.",
     "same-id": "Two notes in this list have the same name. Tick only one of them.",
     "id-in-other-world": `The world "${line.otherWorld}" already has a note with this name. Give this one another name first.`,
     unreadable: "The settings at the top of the note, between the --- lines, can't be read.",
+    refused: `The atlas can't use it as it is. Change ${kind === "sync" ? "it in your vault" : "the text"} first.`,
     "no-name": "It has no name.",
     "bad-folder": "Notes can't go in that folder.",
     "name-taken": `Another note already has the file ${line.path}.`,

@@ -7,7 +7,8 @@ import { AtlasLoader } from "./AtlasLoader";
 interface AtlasLoadStateProps {
   error: string | null;
   loading: boolean;
-  backHref?: string;
+  /** Null: no way back, for the page that is itself the site's home. */
+  backHref?: string | null;
   backLabel?: string;
   loadingLabel?: string;
   errorTitle?: string;
@@ -56,12 +57,14 @@ export function AtlasLoadState({
                 Try again
               </Button>
             )}
-            <Button asChild variant="secondary">
-              <Link to={backHref}>
-                <ArrowLeft className="h-4 w-4 mr-1" />
-                {backLabel}
-              </Link>
-            </Button>
+            {backHref !== null && (
+              <Button asChild variant="secondary">
+                <Link to={backHref}>
+                  <ArrowLeft className="h-4 w-4 mr-1" />
+                  {backLabel}
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>

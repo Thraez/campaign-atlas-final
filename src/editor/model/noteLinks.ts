@@ -9,7 +9,10 @@ import {
 } from "@/atlas/content/projectEntityForPlayer";
 import { readNote } from "@/atlas/content/readNote";
 import { DEFAULT_RESOLVE_ASSET, renderEntityMarkdown } from "@/atlas/content/renderEntityMarkdown";
+import { replaceSecretMarkers } from "@/atlas/content/dmMarkup";
+import { noteSecrets, secretProblem } from "@/atlas/content/noteSecrets";
 import { imageUrl, type EditorNote } from "../api";
+import { secretBox } from "./secrets";
 import { layerPath } from "./tree";
 
 const contextOf = (notes: readonly EditorNote[], hidden: (n: EditorNote) => boolean) =>
@@ -63,20 +66,32 @@ export function linkProblems(
 const pictureUrl = (world: string) => (file: string) =>
   imageUrl(layerPath(world, `images/${file}`));
 
-/** The note's text as the DM's own atlas shows it. */
-export const dmHtml = (note: EditorNote, raw: string): string =>
-  renderEntityMarkdown(readNote(raw, note.path).body, {
+/** The note's text as the DM's own atlas shows it, with every secret open. */
+export function dmHtml(note: EditorNote, raw: string): string {
+  const secrets = noteSecrets(raw);
+  const html = renderEntityMarkdown(readNote(raw, note.path).body, {
     showDmNotes: true,
     resolveAsset: pictureUrl(note.world),
   });
+  return replaceSecretMarkers(html, (id) => {
+    const s = secrets.find((x) => x.id === id.trim());
+    return s ? secretBox(s, true) : "";
+  });
+}
 
-/** The note's text as a player reads it, who doesn't get the `hidden` notes. */
+/**
+ * The note's text as a player reads it, who doesn't get the `hidden` notes.
+ * `characters`: who has a player key; a secret for anyone else isn't there.
+ */
 export function playerHtml(
   note: EditorNote,
   raw: string,
   notes: readonly EditorNote[],
   hidden: (n: EditorNote) => boolean,
+  characters: readonly string[] | null = null,
 ): string {
+  const all = noteSecrets(raw);
+  const secrets = all.filter((s) => secretProblem(s, all, characters) === null);
   const { bodyHtml } = projectEntityForPlayer(
     {
       id: note.id,
@@ -93,12 +108,24 @@ export function playerHtml(
       sourcePath: note.path,
       links: [],
       backlinks: [],
+      // Only which there are: the projection leaves their places in the text.
+      secrets: secrets.map((s) => ({
+        id: s.id,
+        lockType: s.lock,
+        salt: "",
+        iv: "",
+        ciphertext: "",
+      })),
     },
     contextOf(notes, hidden),
   );
   // The build renames pictures when it copies them; here they come from the dev server.
   const from = `src="${DEFAULT_RESOLVE_ASSET("")}`;
-  return bodyHtml
+  const html = bodyHtml.replace(/<span[^>]*data-secret-id="([^"]*)"[^>]*><\/span>/g, (_m, id) => {
+    const s = secrets.find((x) => x.id === id);
+    return s ? secretBox(s, false) : "";
+  });
+  return html
     .split(from)
     .map((part, i) => {
       if (i === 0) return part;

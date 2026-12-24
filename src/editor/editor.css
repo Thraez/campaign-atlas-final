@@ -1,4 +1,53 @@
-/* The new editor's canvas handles. Editor-only: imported by EditorPage. */
+/* The new editor's look. Editor-only: imported by EditorPage. */
+
+/* The shared colours, with two changes while the editor is open: a calm grey
+   under the pointer, where the player site has teal, and field borders that
+   stand out from the panel (3:1, WCAG 1.4.11). On the root, so that dialogs and
+   the full screens, which live outside the editor's own element, get them too. */
+:root:has(.atlas-editor) {
+  --accent: 218 17% 20%;
+  --accent-foreground: 210 24% 92%;
+  --input: 216 12% 41%;
+}
+/* Thin scroll bars that keep their place: a panel doesn't shift when it grows. */
+.editor-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--input)) transparent;
+}
+.editor-panel-body {
+  scrollbar-gutter: stable;
+}
+/* A folded part of a panel: its arrow turns when it opens. */
+.editor-fold > summary {
+  list-style: none;
+}
+.editor-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.editor-fold[open] > summary > svg {
+  transform: rotate(90deg);
+}
+/* Chrome draws its own green one as soon as a progress bar has a size. */
+.editor-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999px;
+  background: hsl(var(--secondary));
+}
+.editor-progress::-webkit-progress-bar {
+  background: hsl(var(--secondary));
+}
+.editor-progress::-webkit-progress-value {
+  background: hsl(var(--primary));
+}
+.editor-progress::-moz-progress-bar {
+  background: hsl(var(--primary));
+}
 .editor-handle {
   border: 2px solid hsl(var(--primary));
   background: hsl(var(--background));
@@ -38,4 +87,31 @@
   border-width: 1px;
   opacity: 0.75;
   cursor: copy;
+}
+/* Hidden from every player, while the DM looks at everything: marked, not faded. */
+.leaflet-marker-icon.editor-pin-unseen {
+  outline: 2px dashed hsl(var(--foreground) / 0.75);
+  outline-offset: -8px;
+}
+/* As the areas are hatched on the map, for the key. */
+.editor-striped {
+  background: repeating-linear-gradient(
+    -45deg,
+    hsl(var(--foreground) / 0.75) 0 1.5px,
+    transparent 1.5px 4px
+  );
+}
+/* Messages stand beside the panel, not over its buttons. Wide enough only. */
+@media (min-width: 900px) {
+  :root:has(.atlas-editor) [data-sonner-toaster][data-x-position="right"] {
+    right: 22.5rem;
+  }
+  :root:has(.atlas-editor [data-wide="true"]) [data-sonner-toaster][data-x-position="right"] {
+    right: 29.5rem;
+  }
+}
+:root:has(.atlas-editor) [data-sonner-toast] [data-close-button] {
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--input));
 }

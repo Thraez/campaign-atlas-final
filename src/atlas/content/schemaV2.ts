@@ -109,6 +109,8 @@ export interface LayerV2 {
   zIndex?: number;
   rotation?: number;
   tileSrc?: string;
+  /** What the DM calls it in the editor. Never built into any output. */
+  name?: string;
 }
 
 export interface ZoomRangeV2 {
@@ -361,7 +363,7 @@ const KEYS = {
     "pins",
     "sound",
   ],
-  layer: ["id", "src", "x", "y", "width", "height", "opacity", "zIndex", "rotation", "tileSrc"],
+  layer: ["id", "src", "x", "y", "width", "height", "opacity", "zIndex", "rotation", "tileSrc", "name"],
   scale: ["unitsPerPixel", "unitLabel"],
   zoom: ["min", "max"],
   grid: ["kind", "size", "color", "enabled"],
@@ -660,6 +662,7 @@ function readLayer(r: Reader, v: unknown, p: string): LayerV2 | undefined {
       zIndex: r.num(o, "zIndex", p, false),
       rotation: r.num(o, "rotation", p, false),
       tileSrc: r.text(o, "tileSrc", p, false),
+      name: r.text(o, "name", p, false),
     }),
   );
 }

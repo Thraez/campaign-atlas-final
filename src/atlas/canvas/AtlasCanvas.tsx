@@ -55,7 +55,7 @@ import { FitMapOnOpen } from "../map/FitMapOnOpen";
 import { OceanBackground } from "../ocean/OceanBackground";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
-import { CANVAS_MIN_ZOOM, OceanZoomLimit } from "./OceanZoomLimit";
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, OceanZoomLimit } from "./OceanZoomLimit";
 import {
   boxBounds,
   boxCentre,
@@ -70,6 +70,7 @@ import { CanvasCamera, type CanvasCameraState } from "./CanvasCamera";
 import { KeepCanvasSized } from "./KeepCanvasSized";
 import { ChildFrames, MapPictures, OceanMaps } from "./CanvasLayers";
 import { seaStyle, type SeaStyle } from "./seaStyle";
+import { ViewZoomCeiling } from "./ViewZoomCeiling";
 import { ZoomHandoff } from "./ZoomHandoff";
 import { HandoffCrossfade, type CrossfadeControl } from "./HandoffCrossfade";
 import { GlideRequest } from "./CanvasGlide";
@@ -275,7 +276,7 @@ export function AtlasCanvas({
         center={[0, 0]}
         zoom={-2}
         minZoom={CANVAS_MIN_ZOOM}
-        maxZoom={4}
+        maxZoom={CANVAS_MAX_ZOOM}
         zoomSnap={0}
         scrollWheelZoom={false}
         wheelPxPerZoomLevel={CANVAS_WHEEL_PX_PER_ZOOM_LEVEL}
@@ -338,6 +339,13 @@ export function AtlasCanvas({
               viewHeight={resolved.height}
               viewKey={resolved.key}
               reduceMotion={reduceMotion}
+              armed={armed}
+            />
+            <ViewZoomCeiling
+              tree={tree}
+              view={view}
+              viewKey={resolved.key}
+              viewHeight={resolved.height}
               armed={armed}
             />
             <CanvasCamera

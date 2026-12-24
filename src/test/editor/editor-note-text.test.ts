@@ -50,6 +50,11 @@ describe("changing one property", () => {
     expect(patchNote(NOTE, {})).toBe(NOTE);
   });
 
+  it("leaves the blank lines at the end of a text that counts them", () => {
+    const raw = "---\n# mine\natlas:\n  summary: |+\n    One.\n\n\ntitle: X\n---\nText\n";
+    expect(patchNote(raw, { id: "x" })).toBe(raw.replace("title: X", "  id: x\ntitle: X"));
+  });
+
   it("keeps Windows line breaks and a byte order mark", () => {
     const crlf = "\uFEFF" + NOTE.replace(/\n/g, "\r\n");
     const next = patchNote(crlf, { type: "city", id: "mill" });
@@ -125,9 +130,26 @@ describe("changing the text", () => {
   it("shows what was typed, blank lines too", () => {
     const fresh = newNoteText({ id: "x", title: "X", type: "npc" });
     expect(noteBody(fresh)).toBe("");
-    for (const raw of [fresh, NOTE, "---\ntitle: X\n---\nText", "Bare text"]) {
+    for (const raw of [
+      fresh,
+      NOTE,
+      "---\ntitle: X\n---\nText",
+      "---\ntitle: X\n---",
+      "Bare text",
+    ]) {
       let now = raw;
-      for (const typed of ["a", "a\n", "a\n\n", "\na", "\n\na\n", "\n", "", "a  \n b"]) {
+      for (const typed of [
+        "a",
+        "a\n",
+        "a\n\n",
+        "\na",
+        "\n\na\n",
+        "\n",
+        "",
+        "a  \n b",
+        " \na",
+        "--- a",
+      ]) {
         now = withNoteBody(now, typed);
         expect(noteBody(now)).toBe(typed);
         expect(readNote(now, "x.md").data).toEqual(readNote(raw, "x.md").data);

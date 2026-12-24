@@ -16,6 +16,8 @@
 //   both ways into its parent: where a zoom entry lands and the parent's
 //   fitted zoom (a click enter lands fitted). So a zoom never skips a level,
 //   and zooming out from a fresh landing never enters a child.
+// - Where two maps overlap at the centre, only the one on top (drawn last) can
+//   be entered: the viewer goes into the map they are looking at.
 // - Leave a map (to its parent, or to the ocean for a top-level map) when the
 //   zoom drops below its leave zoom: `zoom.min`, or its fitted zoom when it has
 //   none, lowered where needed so every way in lands at least M above it:
@@ -69,7 +71,7 @@ export interface Viewport {
 export interface HandoffOptions {
   /** Which way the settled zoom went: "in" only enters, "out" only leaves. */
   direction?: "in" | "out";
-  /** The canvas's zoom limits (Leaflet's minZoom and maxZoom). */
+  /** The canvas's zoom limits. One map's own `zoom.max` is not one (`viewZoomLimits`). */
   minZoom?: number;
   maxZoom?: number;
   /**
@@ -191,23 +193,30 @@ function inside(size: MapSize, p: Point): boolean {
 
 type Step = { view: TreeView; camera: ViewCamera };
 
-function enterStep(
+/** Into the one of `nodes` that lies on top at the centre: the last one drawn there. */
+function enterTop(
   tree: MapTree,
-  node: MapTreeNode,
+  nodes: readonly MapTreeNode[],
   camera: ViewCamera,
   vp: Viewport,
   opts: HandoffOptions,
 ): Step | null {
-  const enter = enterZoom(tree, node, vp, opts);
-  const off = offsetOf(node);
-  if (enter === null || off === null || camera.zoom < enter) return null;
-  const { map } = node;
-  const center =
-    node.parentId !== null
-      ? parentToChild(map.frame!, map, camera.center)
-      : oceanToMap(node.placement!, map, camera.center);
-  if (!inside(map, center)) return null;
-  return { view: { kind: "map", mapId: map.id }, camera: { center, zoom: camera.zoom + off } };
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const node = nodes[i];
+    const enter = enterZoom(tree, node, vp, opts);
+    const off = offsetOf(node);
+    if (enter === null || off === null) continue;
+    const { map } = node;
+    const center =
+      node.parentId !== null
+        ? parentToChild(map.frame!, map, camera.center)
+        : oceanToMap(node.placement!, map, camera.center);
+    if (!inside(map, center)) continue;
+    // One lying under it is not entered in its place, however large it is.
+    if (camera.zoom < enter) return null;
+    return { view: { kind: "map", mapId: map.id }, camera: { center, zoom: camera.zoom + off } };
+  }
+  return null;
 }
 
 function step(
@@ -221,11 +230,7 @@ function step(
   const canLeave = opts.direction !== "in";
   if (view.kind === "ocean") {
     if (!tree.ocean || !canEnter) return null;
-    for (const root of tree.roots) {
-      const s = enterStep(tree, root, camera, vp, opts);
-      if (s) return s;
-    }
-    return null;
+    return enterTop(tree, tree.roots, camera, vp, opts);
   }
   const node = tree.byId.get(view.mapId);
   if (!node) return null;
@@ -240,11 +245,7 @@ function step(
     return { view: { kind: "ocean" }, camera: { center, zoom } };
   }
   if (!canEnter) return null;
-  for (const child of node.children) {
-    const s = enterStep(tree, child, camera, vp, opts);
-    if (s) return s;
-  }
-  return null;
+  return enterTop(tree, node.children, camera, vp, opts);
 }
 
 /**

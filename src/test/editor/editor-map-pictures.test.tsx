@@ -77,6 +77,7 @@ describe("the pictures panel", () => {
           seenBy={seenBy}
           isPublic={false}
           picked={picked}
+          urlOf={(src) => src}
           run={(_label, command) => {
             setSet(runCommand(set, command));
             return true;

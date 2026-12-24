@@ -52,6 +52,7 @@ const note = (id: string, title: string): EditorNote => ({
   playerLinks: [],
   pictures: [],
   aliases: [],
+  tags: [],
   type: "npc",
   world: "quessaly",
   visibility: "dm",

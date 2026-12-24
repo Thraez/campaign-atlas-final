@@ -205,6 +205,10 @@ function leadingComments(text: string): { header: string; dropped: string[] } {
   return { header: out.replace(/\s+$/, "") === "" ? "" : out, dropped };
 }
 
+/** A note's bytes read as text and written again would be other bytes. */
+const isLossy = (bytes: Buffer, raw: string) => !Buffer.from(raw, "utf8").equals(bytes);
+const NOT_UTF8 = "isn't saved as UTF-8 text; save it as UTF-8 in another program first";
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -601,6 +605,10 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
     } else {
       secretPinWarnings(note, rel, plan);
     }
+    if (isLossy(bytes, raw)) {
+      refuse.push(`${rel} ${NOT_UTF8}`);
+      continue;
+    }
     const edit = stripPinFields(raw);
     if (!edit.ok) {
       refuse.push(`${rel}: ${edit.reason}`);
@@ -861,7 +869,11 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
           name: m.name,
           width: m.width,
           height: m.height,
-          layers: m.layers.map((l) => ({ ...l, src: publicPath(l.src, where) })),
+          // A layer's name is the editor's own: v1 has none, and would ship it.
+          layers: m.layers.map(({ name: _name, ...l }) => ({
+            ...l,
+            src: publicPath(l.src, where),
+          })),
           scale: m.scale,
           grid: m.grid,
           oceanColor: m.oceanColor,
@@ -955,7 +967,12 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
       plan.files.set(rel, bytes);
       continue;
     }
-    const edit = addPlacements(bytes.toString("utf8"), pins);
+    const raw = bytes.toString("utf8");
+    if (isLossy(bytes, raw)) {
+      refuse.push(`${rel} ${NOT_UTF8}`);
+      continue;
+    }
+    const edit = addPlacements(raw, pins);
     if (!edit.ok) {
       refuse.push(`${rel}: ${edit.reason}`);
       continue;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { campaignChanges, type PlayerAtlas } from "@/atlas/publish/campaignChanges";
 import { runReported, type ScanMessage } from "../../../scripts/atlas/scanReport";
+import { buildEntitySecrets } from "../../../scripts/atlas/buildSecrets";
 import type { ScanTask } from "../../../scripts/atlas/scanRegistry";
 
 const before: PlayerAtlas = {
@@ -53,6 +54,38 @@ describe("what changes for a campaign's players", () => {
     const after = structuredClone(before);
     after.entities![0].backlinks = [{ id: "well" }];
     expect(campaignChanges(before, after)).toEqual([]);
+  });
+
+  it("doesn't call a secret changed because it was locked again", async () => {
+    const at = async (reveal: string): Promise<PlayerAtlas> => {
+      const specs = [
+        { id: "s", password: "pw", reveal, teaser: "Knock" },
+        { id: "c", for: "Gilda", reveal: "For Gilda" },
+      ];
+      const { secrets } = await buildEntitySecrets("inn", specs, new Map([["Gilda", "key"]]));
+      return { entities: [{ id: "inn", title: "The Inn", secrets }] };
+    };
+    const was = await at("The cellar is open.");
+    expect(campaignChanges(was, await at("The cellar is open."))).toEqual([]);
+    expect(campaignChanges(was, await at("The cellar is shut now."))).toEqual([
+      { what: "note", how: "changed", name: "The Inn" },
+    ]);
+  });
+
+  it("names a changed calendar, ocean, world and campaign", () => {
+    const at = (n: string): PlayerAtlas => ({
+      calendar: { name: "Reckoning", epochName: n },
+      ocean: { sea: n, onOcean: [] },
+      worlds: [{ id: "w", name: "Vale", credits: n }],
+      campaign: { id: "a", name: n },
+    });
+    expect(campaignChanges(at("1"), at("1"))).toEqual([]);
+    expect(campaignChanges(at("1"), at("2"))).toEqual([
+      { what: "campaign", how: "changed", name: "2" },
+      { what: "world", how: "changed", name: "Vale" },
+      { what: "ocean", how: "changed", name: "size and look" },
+      { what: "calendar", how: "changed", name: "Reckoning" },
+    ]);
   });
 });
 

@@ -1,10 +1,13 @@
 /** The click tools: Place pin, and a line or shape while it is drawn. */
 import { useEffect, useState } from "react";
 import { Marker, Polygon, Polyline, useMapEvents } from "react-leaflet";
+import type { LeafletMouseEvent } from "leaflet";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
+import type { Stop } from "../model/mapEdits";
 import { POINT_ICON } from "./handleIcon";
-import { ROUTE_COLOR } from "./MapItems";
+import { ROUTE_COLOR } from "./RouteItem";
+import { stopNear } from "./stopNear";
 
 /** Whether a point is on a map of this size. */
 const onMap = (p: Point, size: { width: number; height: number }) =>
@@ -49,6 +52,7 @@ export function DrawPointsLayer({
   color = ROUTE_COLOR,
   dashed = false,
   closed = false,
+  stops,
   onPoints,
   onFinish,
 }: {
@@ -57,23 +61,29 @@ export function DrawPointsLayer({
   color?: string;
   dashed?: boolean;
   closed?: boolean;
+  /** Pins the line can stop at: a click on one puts the point right on it. */
+  stops?: readonly Stop[];
   onPoints: (p: Point[]) => void;
   onFinish: () => void;
 }) {
   useCrosshair();
   const [pointer, setPointer] = useState<Point | null>(null);
   const at = (p: Point) => toLatLng(size.height, p);
+  const snap = (e: LeafletMouseEvent): Point =>
+    (stops && stopNear(map, size.height, stops, e.containerPoint)?.at) ??
+    fromLatLng(size.height, e.latlng);
   const map = useMapEvents({
     click: (e) => {
-      const p = fromLatLng(size.height, e.latlng);
+      const p = snap(e);
       const last = points.at(-1);
       // A double click is two clicks on one spot, then the finish.
-      const gap = (q: Point) => map.latLngToContainerPoint(at(q)).distanceTo(e.containerPoint);
+      const here = map.latLngToContainerPoint(at(p));
+      const gap = (q: Point) => map.latLngToContainerPoint(at(q)).distanceTo(here);
       if (closed && points.length > 2 && gap(points[0]) < 10) return onFinish();
       if (onMap(p, size) && !(last && gap(last) < 4)) onPoints([...points, p]);
     },
     dblclick: onFinish,
-    mousemove: (e) => setPointer(fromLatLng(size.height, e.latlng)),
+    mousemove: (e) => setPointer(snap(e)),
   });
   useEffect(() => {
     map.doubleClickZoom.disable();

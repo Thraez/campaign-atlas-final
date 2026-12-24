@@ -31,15 +31,11 @@ export function resolveVaultImage(
   const src = rawSrc.trim();
   if (!src || src.includes("..")) return { ok: false, reason: "not-found" };
 
-  let hit: string | undefined;
-  if (src.includes("/")) {
-    // Relative to the note's folder first, then vault-root-relative.
-    const noteDir = noteRelPath.split("/").slice(0, -1).join("/");
-    const candidates = [noteDir ? `${noteDir}/${src}` : src, src];
-    hit = vaultFileIndex.find((p) => candidates.includes(p));
-  } else {
-    hit = vaultFileIndex.find((p) => (p.split("/").pop() ?? p) === src);
-  }
+  // Relative to the note's folder first, then vault-root-relative, then a bare
+  // name anywhere: two pictures can share a name, one of them for the DM.
+  const noteDir = noteRelPath.split("/").slice(0, -1).join("/");
+  let hit = [noteDir ? `${noteDir}/${src}` : src, src].find((p) => vaultFileIndex.includes(p));
+  if (!hit && !src.includes("/")) hit = vaultFileIndex.find((p) => p.split("/").pop() === src);
 
   if (!hit) return { ok: false, reason: "not-found" };
   if (!inCandidates(hit, candidateFolders) || isIgnoredPath(hit))
@@ -76,7 +72,7 @@ export function rewriteEmbeds(
 ): string {
   return body.replace(/!\[\[([^\]]+)\]\]/g, (_match, inner: string) => {
     const src = String(inner).split("|")[0].trim();
-    const target = copied[src];
+    const target = Object.hasOwn(copied, src) ? copied[src] : undefined;
     return target ? show(target) : "";
   });
 }

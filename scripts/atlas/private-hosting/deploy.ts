@@ -78,6 +78,8 @@ export interface DeployDeps {
 
 const NO_PROJECT = "has no Cloudflare project yet. Run `placeholder` first";
 const TRIES = 10;
+const ALARM =
+  "THE SITE WAS SENT AND STRANGERS MAY BE ABLE TO OPEN IT. Delete the project in Cloudflare now, then look at the sign-in settings:";
 
 export async function deploy(
   { action, campaign, configPath }: DeployArgs,
@@ -124,12 +126,18 @@ export async function deploy(
         ["/", "/atlas/atlas.json"],
         "Nothing was sent, because strangers could open the site:",
       );
-      const now = await send(account, site.project, project);
-      await mustBeClosed(
-        now,
-        probePaths(files),
-        "THE SITE WAS SENT AND STRANGERS MAY BE ABLE TO OPEN IT. Delete the project in Cloudflare now, then look at the sign-in settings:",
-      );
+      let now: Project;
+      try {
+        now = await send(account, site.project, project);
+      } catch (e) {
+        // It may have gone wrong only after the files were up.
+        const after = await getProject(account, site.project, fetch).catch(() => null);
+        if (after && after.latestUrl !== project.latestUrl) {
+          await mustBeClosed(after, probePaths(files), ALARM);
+        }
+        throw e;
+      }
+      await mustBeClosed(now, probePaths(files), ALARM);
       log(`Sent. Players sign in at https://${now.hosts[0]}/`);
       return;
     }

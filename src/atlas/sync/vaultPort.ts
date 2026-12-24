@@ -51,6 +51,8 @@ export class VaultScanError extends Error {
 export interface VaultImageCopyRequest {
   vaultRoot: string;
   candidateFolders: string[];
+  /** The sync's `ignoreGlobs`: a picture they match is refused like one in a folder Sync skips. */
+  ignoreGlobs?: string[];
   /** The note that embeds the image (vault-relative), for relative lookups. */
   noteRelPath: string;
   /** The embed's target as written, e.g. `portrait.png`. */

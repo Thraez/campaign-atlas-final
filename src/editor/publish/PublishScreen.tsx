@@ -115,7 +115,7 @@ export function PublishScreen({
             <section aria-label="Worth a look" className="space-y-3">
               <h2 className="font-display text-lg">Worth a look</h2>
               <Hint>None of this stops you from publishing.</Hint>
-              <Findings findings={result.warnings} {...findings} />
+              <Findings quiet findings={result.warnings} {...findings} />
             </section>
           )}
         </main>
@@ -157,7 +157,7 @@ function Sent({
   branch: string;
   compareUrl: string | null;
 }) {
-  if (!sent) return <p role="status">Nothing to send: this is what is published already.</p>;
+  if (!sent) return <p role="status">Nothing to send: everything here is published already.</p>;
   return (
     <div role="status" className="space-y-2 text-sm">
       <p>Sent to GitHub on the branch {branch}. It isn&apos;t live yet.</p>

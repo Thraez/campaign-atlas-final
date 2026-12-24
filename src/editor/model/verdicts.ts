@@ -12,8 +12,12 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 
 export interface Verdicts {
-  /** The build's own word for why a map or a pin doesn't ship. */
-  why: (kind: "map" | "pin", mapId: string, index?: number) => ShipReason | null;
+  /** The build's own word for why something doesn't ship. `item`: a pin's index, or an id. */
+  why: (
+    kind: "map" | "pin" | "route" | "region" | "sound",
+    mapId: string,
+    item?: number | string,
+  ) => ShipReason | null;
   /** null when it ships; otherwise why not. */
   map: (mapId: string) => string | null;
   pin: (mapId: string, index: number) => string | null;
@@ -31,6 +35,12 @@ export interface Verdicts {
   /** Names of this area that something its players do see has too. The build refuses that. */
   clashes: (regionId: string) => string[];
 }
+
+/** From how many campaigns something is hidden. */
+export type HiddenFrom = "all" | "some" | "none";
+
+export const hiddenFromCount = (without: number, campaigns: number): HiddenFrom =>
+  without === 0 ? "none" : without === campaigns ? "all" : "some";
 
 const HIDES: readonly ShipReason[] = ["visibility", "link-hidden", "map-hidden"];
 
@@ -105,8 +115,8 @@ function resolveVerdicts(set: SourceSet, notes: readonly EditorNote[], campaign:
     return why ? reason(why) : null;
   };
   return {
-    why: (kind, id, index) =>
-      hidden.get(kind === "map" ? `map ${id}` : `pin ${id} ${index}`) ?? null,
+    why: (kind, id, item) =>
+      hidden.get(kind === "map" ? `map ${id}` : `${kind} ${id} ${item}`) ?? null,
     map: (id) => words(`map ${id}`),
     pin: (map, i) => words(`pin ${map} ${i}`),
     route: (map, id) => words(`route ${map} ${id}`),

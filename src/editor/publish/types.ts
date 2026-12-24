@@ -32,7 +32,8 @@ export interface Finding {
   target?: Target;
 }
 
-export type ChangedKind = "map" | "note" | "pin" | "area" | "route" | "sound";
+export type ChangedKind =
+  "campaign" | "world" | "ocean" | "calendar" | "map" | "note" | "pin" | "area" | "route" | "sound";
 
 export interface PlayerChange {
   what: ChangedKind;
@@ -69,7 +70,7 @@ export interface CheckResult {
 
 export interface PushResult {
   branch: string;
-  /** False: what is published already is what is here. */
+  /** False: everything that is here is published already. */
   sent: boolean;
   /** GitHub's page to open the pull request; null when the remote isn't on GitHub. */
   compareUrl: string | null;

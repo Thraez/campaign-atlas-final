@@ -17,7 +17,8 @@ const NOTES: { value: CampaignNotesMode; label: string }[] = [
 function sees(set: SourceSet, c: CampaignFileV2, v: Verdicts): string {
   const maps = cmd.allMaps(set).map(({ map }) => map.id);
   const shown = maps.filter((id) => v.map(id) === null);
-  const fogged = shown.filter((id) => c.maps[id].state === "fogged").length;
+  // What they see can be a step behind (R-68): undo may have taken the map from the list.
+  const fogged = shown.filter((id) => c.maps[id]?.state === "fogged").length;
   return `Sees ${shown.length} of ${maps.length} maps${fogged ? `, ${fogged} with fog` : ""}.`;
 }
 
