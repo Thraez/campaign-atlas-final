@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { TextField } from "@/editor/panels/fields";
+import { RouteWords } from "@/editor/panels/RoutePoints";
 
 function Page({ said, stays = false }: { said: (v: string) => void; stays?: boolean }) {
   const [open, setOpen] = useState(true);
@@ -46,4 +47,14 @@ it("Escape, then the panel going away, reports nothing", () => {
   fireEvent.keyDown(type("Osk"), { key: "Escape" });
   fireEvent.click(screen.getByText("Away"));
   expect(said).not.toHaveBeenCalled();
+});
+
+it("the words about a route are kept when the panel goes away while they are typed", () => {
+  const said = vi.fn(() => true);
+  const { unmount } = render(<RouteWords value="" isPublic={false} onCommit={said} />);
+  fireEvent.change(screen.getByLabelText("Your own notes about it"), {
+    target: { value: "Watched at night" },
+  });
+  unmount();
+  expect(said.mock.calls).toEqual([["Watched at night"]]);
 });

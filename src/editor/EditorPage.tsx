@@ -80,7 +80,7 @@ import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { MapKey } from "./shell/MapKey";
 import { TopBar } from "./shell/TopBar";
-import { warnNewlyShown } from "./shell/warnNewlyShown";
+import { STEP_TOAST, takeStep, warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
 import { uploadMaps, type AddMapsRequest } from "./uploadMaps";
 import { useMapEdits } from "./useMapEdits";
@@ -125,9 +125,6 @@ const STAYS: readonly Tool["kind"][] = [
   "note",
   "pictures",
 ];
-
-/** A delete, an undo and a redo share one message: the last one is what counts. */
-const STEP_TOAST = { id: "step", duration: 2500, action: undefined };
 
 type Ready = Extract<EditorState, { status: "ready" }>;
 
@@ -351,23 +348,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     });
   }, []);
 
-  /** Undo or redo, saying what; an import of notes can refuse, and says why. */
-  const step = useCallback(
-    (way: "undo" | "redo") => {
-      const before = store.getState();
-      const what = before.status === "ready" ? before[way] : null;
-      void store[way]().then((problem) => {
-        if (problem) {
-          toast.error(problem);
-          return;
-        }
-        // One message that changes, however often it is pressed.
-        if (what) toast(`${way === "undo" ? "Undone" : "Done again"}: ${what}`, STEP_TOAST);
-        warnNewlyShown(store, before, way === "undo" ? "redo" : "undo");
-      });
-    },
-    [store],
-  );
+  const step = useCallback((way: "undo" | "redo") => takeStep(store, way), [store]);
   /** After a delete, which asks nothing first: say it, with the way back. */
   const sayDeleted = useCallback(
     (what: string) => {

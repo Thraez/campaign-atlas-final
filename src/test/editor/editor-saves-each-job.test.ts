@@ -52,7 +52,7 @@ const inside = c.addMap(newMap({ kind: "inside", parent: "oskmark", at: [300, 20
 const fogged = c.setMapState("sandbox", "tallowford", "fogged");
 const route = { name: "Cove Road", mode: "foot" } as c.RouteFields;
 
-/** Each job, and the campaigns' own things its result must not have. */
+/** Each job, by the commands it runs. */
 const JOBS: [string, ...c.Command[]][] = [
   ["add a map inside another", inside],
   ["add a map on the ocean", c.addMap(newMap({ kind: "ocean", world: { id: "quessaly" } }))],

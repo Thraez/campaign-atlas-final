@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as c from "@/editor/model/commands";
 import { renewNoteEntry } from "@/editor/model/noteCommands";
 import { addSound, moveSound } from "@/editor/model/sound";
-import { warnNewlyShown } from "@/editor/shell/warnNewlyShown";
+import { takeStep, warnNewlyShown } from "@/editor/shell/warnNewlyShown";
 import { EditorStore } from "@/editor/store";
 import { editorServer } from "@/test/helpers/editorServer";
 
@@ -22,8 +22,9 @@ beforeEach(async () => {
   store = new EditorStore(server.api, async () => "");
   await store.load();
   vi.useFakeTimers();
-  vi.spyOn(toast, "warning").mockReturnValue(1);
+  vi.spyOn(toast, "warning").mockReturnValue("warning");
   vi.spyOn(toast, "error").mockReturnValue(1);
+  vi.spyOn(toast, "dismiss").mockReturnValue(1);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -42,6 +43,11 @@ const button = () =>
     label: string;
     onClick: () => void;
   };
+/** The message about the last step. */
+const lastWords = () => {
+  const last = toast.getHistory().at(-1);
+  return last && "title" in last ? last.title : undefined;
+};
 const frame = (x: number, y: number) => ({ x, y, width: 60, height: 45, rotation: 0 });
 /** Out of the hidden area it lies over. */
 const showMirefold = () => run(c.setFrame("mirefold", frame(400, 20)));
@@ -84,7 +90,7 @@ it("Undo on the warning says so when it can't: something else changed since", as
   button().onClick();
   expect(mirefold()).toEqual(frame(400, 20));
   expect(ready().texts.get(HASKEL)).toContain("More.");
-  expect(toast.error).toHaveBeenCalledOnce();
+  expect(lastWords()).toMatch(/^You have done more since/);
 });
 
 it("Undo on the warning still works after a note was opened and the change was saved", async () => {
@@ -94,22 +100,32 @@ it("Undo on the warning still works after a note was opened and the change was s
   await store.flush();
   button().onClick();
   expect(mirefold()).toEqual(frame(220, 350));
-  expect(toast.error).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
 });
 
-it("undo and redo say what they show, with the way back", () => {
+it("undo and redo say what they show, with the way back", async () => {
   run(c.setFrame("mirefold", frame(400, 20)));
   run(c.setFrame("mirefold", frame(220, 350)));
   vi.runAllTimers();
   vi.mocked(toast.warning).mockClear();
-  const before = store.getState();
-  void store.undo();
-  warnNewlyShown(store, before, "redo");
+  takeStep(store, "undo");
+  await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
   vi.runAllTimers();
   expect(said()).toHaveLength(1);
   expect(button().label).toBe("Redo");
   button().onClick();
   expect(mirefold()).toEqual(frame(220, 350));
+});
+
+it("undone at the top, the warning goes, since nothing is shown any more", async () => {
+  showMirefold();
+  vi.runAllTimers();
+  run(c.updateMap("oskmark", { name: "Osk" }));
+  takeStep(store, "undo");
+  await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
+  expect(toast.dismiss).not.toHaveBeenCalled();
+  takeStep(store, "undo");
+  await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("warning"));
 });
 
 it("a sound given to an area that players see", () => {

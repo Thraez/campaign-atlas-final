@@ -6,6 +6,28 @@ import type { EditorState, EditorStore } from "../store";
 
 type Ready = Extract<EditorState, { status: "ready" }>;
 
+/** A delete, an undo and a redo share one message: the last one is what counts. */
+export const STEP_TOAST = { id: "step", duration: 2500, action: undefined };
+
+/** The warning on screen about a step: gone when that step is taken back. */
+const warnings = new WeakMap<object, string | number>();
+
+/** Undo or redo, saying what; an import of notes can refuse, and says why. */
+export function takeStep(store: EditorStore, way: "undo" | "redo"): void {
+  const before = store.getState();
+  const what = before.status === "ready" ? before[way] : null;
+  const warning = warnings.get(store.nextStep(way) ?? {});
+  void store[way]().then((problem) => {
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    if (warning !== undefined) toast.dismiss(warning);
+    if (what) toast(`${way === "undo" ? "Undone" : "Done again"}: ${what}`, STEP_TOAST);
+    warnNewlyShown(store, before, way === "undo" ? "redo" : "undo");
+  });
+}
+
 /** The check still running for a store: `finish` does what is left of it at once. */
 const running = new WeakMap<EditorStore, { finish: (then: EditorState) => void }>();
 
@@ -96,15 +118,18 @@ function* compare(before: Ready, now: Ready): Generator<undefined, string[]> {
 function tell(store: EditorStore, shown: string[], back: "undo" | "redo", own: object | null) {
   if (shown.length === 0) return;
   const label = back === "undo" ? "Undo" : "Redo";
-  toast.warning(`Players now see what was hidden before. ${shown.join(". ")}.`, {
+  const id = toast.warning(`Players now see what was hidden before. ${shown.join(". ")}.`, {
     duration: 15000,
     action: {
       label,
       onClick: () => {
         // Another step would be taken back, and these things would stay shown.
-        if (own && store.nextStep(back) === own) void store[back]();
-        else toast.error(`You changed something since, so nothing was taken back. Use ${label} at the top.`); // prettier-ignore
+        if (own && store.nextStep(back) === own) takeStep(store, back);
+        else if (back === "undo")
+          toast("You have done more since. Press Undo at the top until it is back."); // prettier-ignore
+        else toast("You have done more since, so Redo can't hide it again.");
       },
     },
   });
+  if (own) warnings.set(own, id);
 }

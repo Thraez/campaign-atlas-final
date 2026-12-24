@@ -1,9 +1,10 @@
 /** Form pieces the editor's panels share. */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { readNumber } from "../model/number";
+import { useDraft } from "./useDraft";
 
 export function Panel({
   title,
@@ -162,32 +163,14 @@ export function TextField({
   /** False: refused, so the old value comes back. */
   onCommit: (v: string) => boolean;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  // What `draft` is, at once: leaving the field can take it off the page too, and it reports once.
-  const typed = useRef<string | null>(null);
-  const type = (v: string | null) => {
-    typed.current = v;
-    setDraft(v);
-  };
-  const commit = () => {
-    const v = typed.current;
-    type(null);
-    if (v !== null && v !== value) onCommit(v);
-  };
-  // Taken off the page while it is typed in, as when the wheel goes to another
-  // map: there is no blur then.
-  const latest = useRef(commit);
-  useEffect(() => {
-    latest.current = commit;
-  });
-  useEffect(() => () => latest.current(), []);
+  const { text, type, commit } = useDraft(value, onCommit);
   return (
     <Field label={label}>
       {(id) => (
         <Input
           id={id}
           className={INPUT}
-          value={draft ?? value}
+          value={text}
           placeholder={placeholder}
           onChange={(e) => type(e.target.value)}
           onBlur={commit}
