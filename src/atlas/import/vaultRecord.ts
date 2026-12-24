@@ -18,7 +18,10 @@ export const VAULT_RECORD_KEY = "vault";
 export interface VaultRecord {
   /** The note in the vault, from its root. */
   path: string;
-  /** Of the vault note's text, as `SyncMapEntry.approvedHash`. */
+  /**
+   * As `SyncMapEntry.approvedHash`: of the vault note's text, without the links Sync
+   * took out of it. With them, a short name could be guessed from it (R-81).
+   */
   hash: string;
   /** The type the vault gives it. */
   type: string;
@@ -26,10 +29,26 @@ export interface VaultRecord {
   pictures?: Record<string, string>;
   /** Who the vault says may see it, as `SyncMapEntry.vaultAsks`. */
   asks?: string;
+  /**
+   * How many links to DM-only vault notes Sync took out (R-81). Only a copy for
+   * players has it: without it, nothing says its links are safe to read.
+   */
+  linksOut?: number;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** `VaultRecord.linksOut` of a note, from its `atlas:` block. */
+export function linksOutOf(atlas: Record<string, unknown>): number | undefined {
+  const record = atlas[VAULT_RECORD_KEY];
+  const n = isRecord(record) ? record.linksOut : undefined;
+  return typeof n === "number" ? n : undefined;
+}
+
+/** A synced note for players that nobody looked through for DM-only names (R-81). */
+export const isUnchecked = (atlas: Record<string, unknown>): boolean =>
+  hasVaultSourceMarker(atlas) && linksOutOf(atlas) === undefined;
 
 /** Hash of what the note says apart from the record: not of its line ends or YAML style. */
 function hashWithoutRecord(text: string): Promise<string> {

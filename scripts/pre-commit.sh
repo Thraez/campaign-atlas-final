@@ -3,6 +3,20 @@
 # (git sets GIT_DIR when invoking hooks; vitest --changed calls git internally.)
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
+# Quick check for the working branches of a large rebuild (Isak, 2026-12-24): types, lint and format, no
+# tests. Whoever commits has run the related tests; `npm run gate` runs all of them on the joined branch,
+# once per round and always before a pull request. Never on main.
+if [ "$ATLAS_QUICK_COMMIT" = 1 ] && [ "$(git branch --show-current)" != main ]; then
+  npm run typecheck:all & types=$!
+  npm run lint & lint=$!
+  npm run format:check & format=$!
+  ok=0
+  wait $types || ok=1
+  wait $lint || ok=1
+  wait $format || ok=1
+  exit $ok
+fi
+
 # `npm run typecheck:all` targets tsconfig.app.json + tsconfig.scripts.json
 # directly. Plain `tsc --noEmit` resolves the solution-style root tsconfig
 # (files:[], project references) and type-checks NOTHING, so it must not be

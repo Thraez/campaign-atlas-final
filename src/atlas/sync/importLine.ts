@@ -13,6 +13,8 @@ export type HoldReason =
   | "no-name"
   /** The atlas file isn't in a folder notes may be written to. */
   | "bad-folder"
+  /** `lostNames`: they may be DM only (R-81). */
+  | "names-missing"
   /** Another note already has the file name. */
   | "name-taken"
   /** The build would refuse the atlas with this note in it: `problem` says why (R-73). */
@@ -50,6 +52,11 @@ export interface ImportLine {
   problem?: string;
   /** Links in a note for players to notes they don't get, as written. */
   hiddenLinks?: string[];
+  /**
+   * Sync once took a DM-only name out of this note, and these links are new and lead to
+   * no note in the vault: one may be that name, its note not on this computer yet.
+   */
+  lostNames?: string[];
   /** The text may be as it was, but a picture in it is new or redrawn. */
   pictureChanged?: boolean;
   warning?: string;
