@@ -60,7 +60,10 @@ export function collectVaultNames(
           : !noteIsSecret("player", note.atlas) && defaultVisibilityForVaultPath(rel) === "player"
         : false;
     const names = [fileStem(rel), note.title, ...note.aliases];
-    if (note.parseError !== undefined) names.push(...namesInRawText(raw));
+    // With an empty line or a space before the first `---`, the note reads as one without properties.
+    if (note.parseError !== undefined || (!forPlayers && /^\s+---\s*$/m.test(raw.slice(0, 200)))) {
+      names.push(...namesInRawText(raw));
+    }
     for (const name of names) {
       const key = looseNameKey(name);
       if (!key) continue;
@@ -101,42 +104,89 @@ export function collectVaultNames(
   return { names: names.sort(), open: [...open.values()].sort(), complete };
 }
 
+/** One name as YAML writes it: quoted or not, with an anchor before it or a comment after it. */
+function plainName(text: string): string {
+  const t = text.trim().replace(/^&\S+\s+/, "");
+  const double = /^"((?:[^"\\]|\\.)*)"/.exec(t);
+  if (double) return double[1].replace(/\\(.)/g, "$1").trim();
+  const single = /^'((?:[^']|'')*)'/.exec(t);
+  if (single) return single[1].replace(/''/g, "'").trim();
+  const comment = t.search(/\s#/);
+  return (comment === -1 ? t : t.slice(0, comment)).replace(/^["']|["']$/g, "").trim();
+}
+
+/** `[The Crow, "Varn, the Old"]` at its commas, but not at one inside quotes. */
+const listParts = (text: string): string[] =>
+  text.replace(/^\s*\[/, "").match(/\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[^,\]]*|[^,\]]+/g) ?? [];
+
+const NAME_KEY = /^\s*["']?(title|alias|aliases)["']?\s*:(?=\s|$)(.*)$/i;
+const ANY_KEY = /^\s*["']?[\w-][\w -]*["']?\s*:(?:\s|$)/;
+const MERGE_MARK = /^(?:<{7}|={7}|>{7}|\|{7})(?:\s|$)/;
+
 /**
  * The titles and aliases that stand in properties YAML can't read: both sides of a git merge, a line
  * with a stray quote. Taken from the text line by line, so a name may come with something extra or in
- * two forms; it is only ever added to the names to keep back.
+ * two forms; it is only ever added to the names to keep back. A list ends at the next property or an
+ * empty line: an ordinary word on it would stop every Publish.
  */
 export function namesInRawText(raw: string): string[] {
   const names: string[] = [];
   const add = (text: string) => {
-    const name = text
-      .replace(/\s+#.*$/, "")
-      .trim()
-      .replace(/^["']|["']$/g, "")
-      .trim();
+    const name = plainName(text);
     // A sign or two is no name: the build would search every page for it.
     if (looseNameKey(name).length > 2) names.push(name);
   };
-  let inList = false;
-  const lines = raw.split(/\r?\n/);
-  const start = lines.findIndex((l) => l.trim() === "---");
+  const all = raw.split(/\r?\n/);
+  const start = all.findIndex((l) => l.replace(/^\uFEFF/, "").trim() === "---");
   if (start === -1) return [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.trim() === "---") break;
-    const key = /^\s*(title|alias|aliases)\s*:(.*)$/i.exec(line);
-    if (key) {
-      const value = key[2].trim();
-      const many = key[1].toLowerCase() !== "title";
-      inList = many && (value === "" || (value.startsWith("[") && !value.includes("]")));
-      if (many)
-        value
-          .replace(/^\[|\].*$/g, "")
-          .split(",")
-          .forEach(add);
-      else add(value);
-    } else if (inList && /^\s*-\s/.test(line)) add(line.replace(/^\s*-\s+/, ""));
-    else if (inList && /^\s+\S/.test(line)) line.replace(/\].*$/, "").split(",").forEach(add);
-    else if (!/^(<{7}|={7}|>{7}|\|{7})|^\s*$/.test(line)) inList = false;
+  // A merge of two whole notes has the properties of both, each between its own lines.
+  const merged = all.some((l) => MERGE_MARK.test(l));
+  const lines = all.slice(start + 1).filter((l) => !MERGE_MARK.test(l));
+
+  /** The lines that belong to the property before them, from `at`. */
+  const below = (at: number, belongs: (line: string) => boolean): string[] => {
+    let end = at;
+    while (end < lines.length && lines[end].trim() !== "---" && belongs(lines[end])) end++;
+    return lines.slice(at, end);
+  };
+  const isItem = (l: string) => /^\s*-\s/.test(l);
+  const isText = (l: string) => /^\s+\S/.test(l) && !ANY_KEY.test(l);
+
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim() === "---") {
+      if (merged) continue;
+      break;
+    }
+    // `atlas: { title: Old Varn, aliases: [The Crow] }`
+    const inBraces = /^\s*[\w-]+\s*:\s*\{(.*)$/.exec(lines[i]);
+    if (inBraces) {
+      for (const m of inBraces[1].matchAll(
+        /\b(?:title|alias|aliases)\s*:\s*(\[[^\]]*|"[^"]*"|'[^']*'|[^,}]*)/gi,
+      )) {
+        listParts(m[1]).forEach(add);
+      }
+      continue;
+    }
+    const key = NAME_KEY.exec(lines[i]);
+    if (!key) continue;
+    const value = key[2].trim();
+    if (key[1].toLowerCase() === "title") {
+      // `title: >-`, or nothing, has the title on the lines below.
+      if (/^(?:[>|][-+\d]*)?(?:\s*#.*)?$/.test(value)) {
+        add(
+          below(i + 1, isText)
+            .map((l) => l.trim())
+            .join(" "),
+        );
+      } else add(value);
+    } else if (value.startsWith("[")) {
+      const rest = value.includes("]")
+        ? []
+        : below(i + 1, (l) => l.trim() !== "" && !ANY_KEY.test(l) && !isItem(l));
+      listParts([value, ...rest].join(" ")).forEach(add);
+    } else if (value === "" || value.startsWith("#") || value.startsWith("&")) {
+      for (const l of below(i + 1, isItem)) add(l.replace(/^\s*-\s+/, ""));
+    } else listParts(value).forEach(add);
   }
   return names;
 }

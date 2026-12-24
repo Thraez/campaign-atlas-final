@@ -10,6 +10,7 @@
  *   links to them must be redacted all the same.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { quickest } from "@/test/helpers/quickest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -300,9 +301,43 @@ describe("the list of vault names", () => {
       ["The Crow", "Red Hand"],
     ],
     ["atlas:\n  aliases: The Crow\n  title: ab", ["The Crow"]],
+    [
+      'aliases: ["Varn, the Old", \'The "Crow"\', Red Hand]\nmood: "x',
+      ["Varn, the Old", 'The "Crow"', "Red Hand"],
+    ],
+    ["title: >-\n  Old Varn\n  the Traitor\nmood: grim", ["Old Varn the Traitor"]],
+    ["title:\n  Old Varn\nalias: 'Varn''s Oath'", ["Old Varn", "Varn's Oath"]],
+    [
+      "title: &t Old Varn\naliases: [The Crow,\nRed Hand]\nmood: x",
+      ["Old Varn", "The Crow", "Red Hand"],
+    ],
+    [
+      'atlas: { title: Old Varn, aliases: [The Crow, "Red Hand"], x: 1 }',
+      ["Old Varn", "The Crow", "Red Hand"],
+    ],
+    // What comes after the aliases is no name.
+    ["atlas:\n  aliases:\n    - The Crow\n  tags:\n    - lantern\n  type: npc", ["The Crow"]],
+    ["aliases:\n\n- lantern", []],
+    ["aliases:\n  - The Crow\n\n- lantern", ["The Crow"]],
+    ["aliases: [The Crow\ntags: [lantern]", ["The Crow"]],
   ])("names in broken properties, case %#", (properties, names) => {
-    expect(namesInRawText(`---\n${properties}\n---\ntitle: Not This\n`)).toEqual(names);
+    // The text is no property. In a merge it is read too: a second note may start anywhere in it.
+    const text = properties.includes("<<<") ? "Text." : "title: Not This";
+    expect(namesInRawText(`---\n${properties}\n---\n${text}\n`)).toEqual(names);
     expect(namesInRawText(`---\r\n${properties.replace(/\n/g, "\r\n")}\r\n---\r\n`)).toEqual(names);
+  });
+
+  it("reads both notes of a merge of two whole notes, and one that starts with an empty line", () => {
+    const side = (title: string) => `---\ntitle: ${title}\n---\nText.\n`;
+    const merged = `<<<<<<< HEAD\n${side("Old Varn")}=======\n${side("The Crow")}>>>>>>> b\n`;
+    expect(namesInRawText(merged)).toEqual(["Old Varn", "The Crow"]);
+    inVault("00_SessionNotes/Late.md", `\n${side("The Red Hand")}`);
+    expect(collectVaultNames(vault).names).toContain("The Red Hand");
+  });
+
+  it("reads a line of a million spaces at once", () => {
+    const ms = quickest(400, () => namesInRawText(`---\ntitle: a${" ".repeat(1_000_000)}b\n---\n`));
+    expect(ms).toBeLessThan(400);
   });
 
   it("leaves out names the world already uses", async () => {
