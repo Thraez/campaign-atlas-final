@@ -123,7 +123,7 @@ export function NotesList({
       </ul>
       {found.length === 0 && (
         <div className="space-y-2">
-          <Hint>No note matches.</Hint>
+          <Hint>{notes.length === 0 ? "No notes yet." : "No note matches."}</Hint>
           {(filter.query || filter.kind !== "all" || filter.unplaced) && (
             <Button
               size="sm"

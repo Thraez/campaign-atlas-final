@@ -56,7 +56,8 @@ export function PreviewScreen({
     then();
   };
   const shown = job?.state === "done" ? job.preview : undefined;
-  const onMap = map && getsMap?.(chosen) ? map : null;
+  // Nobody chosen yet: there are no players to ask about.
+  const onMap = map && chosen && getsMap?.(chosen) ? map : null;
   const at = shown && new Date(shown.builtAt);
 
   return (
@@ -67,7 +68,7 @@ export function PreviewScreen({
         at && (
           <span role="status">
             Built {at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} from the saved
-            atlas. All {shown.scans} safety checks passed.
+            atlas. Every safety check passed.
             {map && !onMap && ` These players don't get ${map.name}, so it opens at the start.`}
           </span>
         )

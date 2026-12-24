@@ -83,7 +83,7 @@ describe("Preview as players", () => {
     expect(frame).toHaveAttribute("src", DONE.preview!.url);
     expect(frame.getAttribute("sandbox")).not.toContain("top-navigation");
     expect(screen.getByRole("heading", { name: "What Lantern Road sees" })).toBeInTheDocument();
-    expect(screen.getByText(/^Built .* All 16 safety checks passed\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Built .* Every safety check passed\.$/)).toBeInTheDocument();
     fireEvent.click(button("Back to editing"));
     expect(p.onBack).toHaveBeenCalledOnce();
     expect(calls.at(-1)).toBe("stop preview");
@@ -115,7 +115,22 @@ describe("Preview as players", () => {
 
   it("asks which campaign when none is chosen", async () => {
     const { api, calls } = fakeApi({});
-    render(<PreviewScreen campaigns={TWO} campaign="" api={api} {...props()} />);
+    // As the editor's: there is no verdict for nobody. It crashed the whole editor (R-96).
+    const getsMap = (c: string) => {
+      if (!c) throw new Error("no campaign");
+      return true;
+    };
+    const map = { id: "oskmark", name: "Oskmark" };
+    render(
+      <PreviewScreen
+        campaigns={TWO}
+        campaign=""
+        map={map}
+        getsMap={getsMap}
+        api={api}
+        {...props()}
+      />,
+    );
     expect(calls).toEqual([]);
     fireEvent.click(button("Sandbox"));
     await waitFor(() => expect(calls).toContain("start preview sandbox"));

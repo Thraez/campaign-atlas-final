@@ -215,7 +215,7 @@ export function ImportDone({
       )}
       {unplaced.length > 0 && (
         <div className="space-y-2">
-          <p>{notesCount(unplaced.length)} with no place yet.</p>
+          <p>{notesCount(unplaced.length)} on no map yet.</p>
           <Button size="sm" onClick={onPlace}>
             Place them
           </Button>

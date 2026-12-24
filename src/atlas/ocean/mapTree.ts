@@ -20,6 +20,8 @@ export interface MapTreeOcean {
   width: number;
   height: number;
   sea: string;
+  /** Spots the ocean's fit counts besides the maps. The editor's, for a map it is placing. */
+  keepInView?: Point[];
 }
 
 export interface MapTreeNode {
