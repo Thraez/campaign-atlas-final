@@ -59,7 +59,8 @@
     "prepare": "simple-git-hooks"
   },
   "simple-git-hooks": {
-    "pre-commit": "sh scripts/pre-commit.sh"
+    "pre-commit": "sh scripts/pre-commit.sh",
+    "pre-merge-commit": "[ ! -f scripts/pre-merge-commit.sh ] || sh scripts/pre-merge-commit.sh"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.14",
