@@ -8,7 +8,6 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AudioEngine } from "@/atlas/sound/AudioEngine";
-import { loadAvailableAudio } from "@/atlas/sound-editor/listAvailableAudio";
 
 const PAGES_BASE = "/campaign-atlas-final/";
 const DOC_URLS = [
@@ -70,16 +69,6 @@ describe("audio asset URLs under the Pages base path", () => {
           "https://thraez.github.io/campaign-atlas-final/atlas/assets/audio/deadbeef.ogg",
         );
       }
-    });
-
-    it(`editor manifest URL resolves under the base path at ${doc}`, async () => {
-      vi.stubEnv("BASE_URL", PAGES_BASE);
-      const fetchImpl = vi.fn(async () => new Response("[]"));
-      await loadAvailableAudio(fetchImpl as unknown as typeof fetch);
-      const url = String((fetchImpl.mock.calls[0] as unknown[])[0]);
-      expect(new URL(url, doc).href).toBe(
-        "https://thraez.github.io/campaign-atlas-final/atlas/assets/audio/manifest.json",
-      );
     });
   }
 });

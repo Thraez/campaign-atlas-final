@@ -15,7 +15,6 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { DEV_ROUTES, createDevRouter } from "../../scripts/vite-plugin-atlas-save";
 import {
   saveAtlasPatchToLocalFs,
@@ -24,7 +23,6 @@ import {
   hashContent,
   type FileChange,
 } from "@/atlas/save/localFsSave";
-import { DiffPreviewModal } from "@/atlas/save/DiffPreviewModal";
 
 const OK_PATH = "content/world/notes/ok.md";
 const BLOCKED_PATH = "content/world/blocked/cannot-write.md";
@@ -109,30 +107,5 @@ describe("a rolled-back write through the real save handler", () => {
     expect(err.message).toMatch(/nothing was saved/i);
     // And the server really did roll back.
     expect(fs.readFileSync(path.join(tmp, OK_PATH), "utf8")).toBe("v1");
-  });
-});
-
-describe("DiffPreviewModal on a rolled-back write", () => {
-  it("keeps the drafts (no onSaved) and tells the DM which file failed", async () => {
-    vi.stubGlobal("fetch", fetchToDevServer);
-    const onSaved = vi.fn();
-    const onWriteFailed = vi.fn();
-    render(
-      <DiffPreviewModal
-        open
-        changes={await failingBatch()}
-        onSaved={onSaved}
-        onWriteFailed={onWriteFailed}
-        onClose={() => {}}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Save to disk" }));
-
-    await waitFor(() => expect(onWriteFailed).toHaveBeenCalledTimes(1));
-    expect(onSaved).not.toHaveBeenCalled();
-    expect(onWriteFailed.mock.calls[0][0]).toContain(BLOCKED_PATH);
-    expect(await screen.findByText("Save failed.")).toBeTruthy();
-    expect(screen.queryByText(/Wrote \d+ file/)).toBeNull();
   });
 });

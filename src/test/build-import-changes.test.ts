@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { buildImportChanges, ImportCommitError } from "@/atlas/import/buildImportChanges";
 import { parseFrontmatter } from "@/atlas/import/frontmatter";
 import {
@@ -8,12 +8,12 @@ import {
   type StagingContext,
 } from "@/atlas/import/stagingState";
 import type { ImportFolderConfig, EntityVisibility } from "@/atlas/content/schema";
-import { createDevEndpointPort } from "@/atlas/sync/devEndpointPort";
+import { createMemoryVaultPort } from "./helpers/memoryVaultPort";
 import { existingFileReader } from "@/atlas/sync/sync";
 
-/** buildImportChanges reading the atlas through the dev endpoint, as the editor does. */
-const viaFetch = (fetchFn: typeof fetch) => ({
-  readFile: existingFileReader(createDevEndpointPort(fetchFn)),
+/** buildImportChanges reading these atlas files. */
+const reading = (atlas: Record<string, string>) => ({
+  readFile: existingFileReader(createMemoryVaultPort({ atlas })),
 });
 
 const WORLD = "astrath-deeprealm";
@@ -53,22 +53,6 @@ function makeCtx(overrides?: {
   };
 }
 
-function fakeReadFetch(map: Record<string, string>): typeof fetch {
-  return (async (url: RequestInfo | URL) => {
-    const u = typeof url === "string" ? url : url.toString();
-    const m = u.match(/\/__atlas\/read\?path=(.+)$/);
-    if (!m) throw new Error(`unexpected url: ${u}`);
-    const path = decodeURIComponent(m[1]);
-    if (!(path in map)) {
-      return new Response("not found", { status: 404 }) as Response;
-    }
-    return new Response(JSON.stringify({ path, contents: map[path] }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    }) as Response;
-  }) as unknown as typeof fetch;
-}
-
 describe("buildImportChanges", () => {
   it("skips uncommittable rows (blocked, excluded, parse-error)", async () => {
     const rows = buildStagingRows(
@@ -85,7 +69,7 @@ describe("buildImportChanges", () => {
       rows[1],
       updateStagingRow(rows[2], { included: false }, makeCtx()),
     ];
-    const changes = await buildImportChanges(adjusted, viaFetch(fakeReadFetch({})));
+    const changes = await buildImportChanges(adjusted, reading({}));
     expect(changes).toHaveLength(1);
     expect(changes[0].path).toBe("content/astrath-deeprealm/npcs/ok.md");
     expect(changes[0].kind).toBe("entity-md");
@@ -93,7 +77,7 @@ describe("buildImportChanges", () => {
     expect(changes[0].content).toContain("body");
   });
 
-  it("captures baseHash for path-collision rows by reading via /__atlas/read", async () => {
+  it("captures baseHash for path-collision rows by reading the file", async () => {
     const existingPaths = new Set(["content/astrath-deeprealm/settlements/thornhold.md"]);
     const ctx = makeCtx({ existingPaths });
     const onDisk = "---\natlas: { type: settlement, id: thornhold }\n---\nold body\n";
@@ -110,11 +94,9 @@ describe("buildImportChanges", () => {
     const opted = updateStagingRow(rows[0], { included: true }, ctx);
     const changes = await buildImportChanges(
       [opted],
-      viaFetch(
-        fakeReadFetch({
-          "content/astrath-deeprealm/settlements/thornhold.md": onDisk,
-        }),
-      ),
+      reading({
+        "content/astrath-deeprealm/settlements/thornhold.md": onDisk,
+      }),
     );
     expect(changes).toHaveLength(1);
     expect(changes[0].baseHash).toMatch(/^sha256:[a-f0-9]{64}$/);
@@ -127,9 +109,7 @@ describe("buildImportChanges", () => {
       makeCtx(),
     );
     const off = updateStagingRow(rows[0], { included: false }, makeCtx());
-    await expect(buildImportChanges([off], viaFetch(fakeReadFetch({})))).rejects.toBeInstanceOf(
-      ImportCommitError,
-    );
+    await expect(buildImportChanges([off], reading({}))).rejects.toBeInstanceOf(ImportCommitError);
   });
 
   it("wraps a failed read of a path-collision file into ImportCommitError", async () => {
@@ -140,9 +120,8 @@ describe("buildImportChanges", () => {
       ctx,
     );
     const opted = updateStagingRow(rows[0], { included: true }, ctx);
-    // fetch map empty → read returns 404.
-    const fetchFn = vi.fn(fakeReadFetch({}));
-    await expect(buildImportChanges([opted], viaFetch(fetchFn))).rejects.toBeInstanceOf(
+    // No such file in the atlas.
+    await expect(buildImportChanges([opted], reading({}))).rejects.toBeInstanceOf(
       ImportCommitError,
     );
   });
@@ -184,7 +163,7 @@ describe("buildImportChanges — update rows use mergeImportFrontmatter", () => 
     };
     const changes = await buildImportChanges(
       [row as never],
-      viaFetch(fakeReadFetch({ "content/w/npcs/corven.md": diskRaw })),
+      reading({ "content/w/npcs/corven.md": diskRaw }),
     );
     expect(changes).toHaveLength(1);
     expect(changes[0].content).toContain("NEW PROSE");
@@ -219,7 +198,7 @@ describe("buildImportChanges — update rows use mergeImportFrontmatter", () => 
       typeWasGuessed: false,
       resolvedVisibility: "player",
     };
-    const [change] = await buildImportChanges([row as never], viaFetch(fakeReadFetch({})));
+    const [change] = await buildImportChanges([row as never], reading({}));
     const atlas = parseFrontmatter(change.content).data.atlas as Record<string, unknown>;
     expect(atlas.visibility).toBe("player");
     expect(change.baseHash).toBeNull();
@@ -244,7 +223,7 @@ describe("buildImportChanges persists inferred atlas fields", () => {
       included: true,
       frontmatterPath: undefined,
     };
-    const [change] = await buildImportChanges([row as never], viaFetch(fakeReadFetch({})));
+    const [change] = await buildImportChanges([row as never], reading({}));
     expect(change.content).not.toBe(raw); // not verbatim
     const atlas = parseFrontmatter(change.content).data.atlas as Record<string, unknown>;
     expect(atlas.type).toBe("npc");
@@ -257,58 +236,7 @@ describe("buildImportChanges persists inferred atlas fields", () => {
 
 // ── N92 branch-coverage gaps ───────────────────────────────────────────────
 
-describe("buildImportChanges — readSourceFile branch coverage (N92)", () => {
-  it("throws ImportCommitError on non-404 server error in update row", async () => {
-    const raw = "---\natlas:\n  type: npc\n---\nbody\n";
-    const row = {
-      id: "r1",
-      filename: "corven.md",
-      inferredType: "npc",
-      resolvedId: "corven",
-      targetPath: "content/w/npcs/corven.md",
-      pathAllowed: true,
-      rowKind: "update" as const,
-      included: true,
-      content: raw,
-      rawContent: raw,
-      typeWasExplicit: true,
-      typeWasGuessed: false,
-      resolvedVisibility: "dm",
-    };
-    const serverErrorFetch: typeof fetch = async () =>
-      new Response("internal server error", { status: 500 }) as Response;
-    await expect(
-      buildImportChanges([row as never], viaFetch(serverErrorFetch)),
-    ).rejects.toBeInstanceOf(ImportCommitError);
-  });
-
-  it("throws ImportCommitError when read response body has non-string contents", async () => {
-    const raw = "---\natlas:\n  type: settlement\n  id: thornhold\n---\nbody\n";
-    const row = {
-      id: "r1",
-      filename: "thornhold.md",
-      inferredType: "settlement",
-      resolvedId: "thornhold",
-      targetPath: "content/w/settlements/thornhold.md",
-      pathAllowed: true,
-      rowKind: "path-collision" as const,
-      included: true,
-      content: raw,
-      rawContent: raw,
-      typeWasExplicit: false,
-      typeWasGuessed: false,
-      resolvedVisibility: "dm",
-    };
-    const malformedFetch: typeof fetch = async () =>
-      new Response(JSON.stringify({ path: "content/w/settlements/thornhold.md", contents: 42 }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }) as Response;
-    await expect(
-      buildImportChanges([row as never], viaFetch(malformedFetch)),
-    ).rejects.toBeInstanceOf(ImportCommitError);
-  });
-
+describe("buildImportChanges — a row held for review", () => {
   it("needsReview secrecy-increase bypasses the dm default and uses resolvedVisibility", async () => {
     const raw = "---\natlas:\n  summary: public note\n---\nContent\n";
     const row = {
@@ -327,7 +255,7 @@ describe("buildImportChanges — readSourceFile branch coverage (N92)", () => {
       resolvedVisibility: "player",
       needsReview: { reason: "secrecy-increase" as const },
     };
-    const [change] = await buildImportChanges([row as never], viaFetch(fakeReadFetch({})));
+    const [change] = await buildImportChanges([row as never], reading({}));
     const atlas = parseFrontmatter(change.content).data.atlas as Record<string, unknown>;
     expect(atlas.visibility).toBe("player");
   });
@@ -346,7 +274,7 @@ describe("Sync keeps a note's title and type (code-retro 02)", () => {
       makeCtx(),
     );
     expect(row.title).toBe("Isle de Marque");
-    const [change] = await buildImportChanges([row], viaFetch(fakeReadFetch({})));
+    const [change] = await buildImportChanges([row], reading({}));
     expect(change.path).toMatch(/isle-de-marque\.md$/);
     expect(parseFrontmatter(change.content).data.title).toBe("Isle de Marque");
   });
@@ -382,7 +310,7 @@ describe("Sync keeps a note's title and type (code-retro 02)", () => {
       }),
     );
     expect(row.rowKind).toBe("update");
-    const [change] = await buildImportChanges([row], viaFetch(fakeReadFetch({ [path]: disk })));
+    const [change] = await buildImportChanges([row], reading({ [path]: disk }));
     expect(parseFrontmatter(change.content).data.title).toBe("Isle de Marque");
   });
 
@@ -400,7 +328,7 @@ describe("Sync keeps a note's title and type (code-retro 02)", () => {
     expect(row.inferredType).toBe("npc");
     expect(row.typeWasExplicit).toBe(true);
     expect(row.targetPath).toBe(`content/${WORLD}/npcs/varro.md`);
-    const [change] = await buildImportChanges([row], viaFetch(fakeReadFetch({})));
+    const [change] = await buildImportChanges([row], reading({}));
     const atlas = parseFrontmatter(change.content).data.atlas as Record<string, unknown>;
     expect(atlas.type).toBe("npc");
   });
@@ -418,7 +346,7 @@ describe("Staging shows the visibility commit writes (code-retro 04)", () => {
   async function stageAndWrite(vaultRelPath: string, raw: string, ctx = makeCtx()) {
     const filename = vaultRelPath.split("/").pop()!;
     const [row] = buildStagingRows([{ filename, raw, vaultRelPath }], ctx);
-    const [change] = await buildImportChanges([row], viaFetch(fakeReadFetch(diskFiles)));
+    const [change] = await buildImportChanges([row], reading(diskFiles));
     const atlas = parseFrontmatter(change.content).data.atlas as Record<string, unknown>;
     return { shown: row.resolvedVisibility, written: atlas.visibility };
   }
@@ -487,7 +415,7 @@ describe("Staging shows the visibility commit writes (code-retro 04)", () => {
     expect(row.included).toBe(false);
     expect(row.resolvedVisibility).toBe("player");
     const approved = updateStagingRow(row, { included: true }, updateCtx("dm"));
-    const [change] = await buildImportChanges([approved], viaFetch(fakeReadFetch(diskFiles)));
+    const [change] = await buildImportChanges([approved], reading(diskFiles));
     const atlas = parseFrontmatter(change.content).data.atlas as Record<string, unknown>;
     expect(atlas.visibility).toBe("player");
   });

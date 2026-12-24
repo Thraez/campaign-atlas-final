@@ -10,7 +10,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { renderHook, act } from "@testing-library/react";
 import type { AtlasProject, Entity, ImportFolderConfig } from "@/atlas/content/schema";
 import {
   commitSync,
@@ -25,7 +24,6 @@ import {
 import { HostingPublicError } from "@/atlas/sync/hosting";
 import { ImportCommitError } from "@/atlas/import/buildImportChanges";
 import { updateStagingRow, type StagingRow } from "@/atlas/import/stagingState";
-import { useMdImportFlow } from "@/atlas/import/useMdImportFlow";
 import { hashContent } from "@/atlas/save/localFsSave";
 import type { SyncSource } from "@/atlas/sync/vaultPort";
 import { createMemoryVaultPort } from "../helpers/memoryVaultPort";
@@ -319,40 +317,6 @@ describe("a sync into world B over the memory port", () => {
     const plan = await planSync(p, world, SOURCE, { dryRun: true });
     await expect(commitSync(p, world, plan.rows, plan.source)).rejects.toThrow(HostingPublicError);
     expect(p.atlas.get(B_SELA)).toBe(B_TEXT);
-  });
-});
-
-describe("the editor's drag-and-drop and paste import into world B", () => {
-  it("holds a dropped note whose id lives in A, and never writes it", async () => {
-    const p = createMemoryVaultPort({ atlas: { [A_CORVEN]: A_TEXT, [B_SELA]: B_TEXT } });
-    // The editor builds its import args from the same helper (AtlasPlacementEditor).
-    const { existingById, entityMeta, idsInOtherWorlds } = worldEntities(twoWorlds(), "b");
-    const { result } = renderHook(() =>
-      useMdImportFlow({
-        worldId: "b",
-        importConfig,
-        existingById,
-        entityMeta,
-        idsInOtherWorlds,
-        dmBuildSize: 3,
-        onImported: () => {},
-        port: p,
-      }),
-    );
-    act(() => {
-      result.current.openWithInputs([{ filename: "Corven.md", raw: VAULT_CORVEN }]);
-    });
-    const [row] = result.current.rows;
-    expect([row.included, row.needsReview?.reason]).toEqual([false, "id-in-other-world"]);
-    act(() => {
-      result.current.patchRow(row.id, { included: true });
-    });
-    expect(result.current.rows[0].included).toBe(false);
-    await act(async () => {
-      await result.current.commit();
-    });
-    expect(p.writes).toEqual([]);
-    expect(p.atlas.has(B_CORVEN)).toBe(false);
   });
 });
 

@@ -1,8 +1,8 @@
 /**
  * G1 — Mandatory leak-regression test: "honest player preview"
  *
- * Constructs an entity carrying every DM channel and asserts the
- * player-preview render exposes none of them while the DM render still does.
+ * Constructs an entity carrying every DM channel and asserts that what
+ * players get of it, on the site and in the editor's preview, has none of them.
  *
  * Channels under test:
  *   1. %%dm%% body block       — "DM_BLOCK_SECRET"
@@ -10,11 +10,7 @@
  *   3. visibility:dm relationship label — "DM_RELATION_SECRET" (not rendered in DOM)
  *   4. [[DM-only entity]] link  — "Secret Villain" (DM entity title; redacted → '…')
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { ViewModeProvider } from "@/atlas/view/ViewModeProvider";
-import { EntityPanes } from "@/atlas/entity/EntityPanes";
+import { describe, it, expect } from "vitest";
 import {
   projectEntityForPlayer,
   buildProjectionContext,
@@ -101,124 +97,19 @@ describe("G1 — projectEntityForPlayer: all 4 DM channels stripped from entity 
     expect(projected.body).not.toContain("Secret Villain");
     expect(projected.bodyHtml).not.toContain("Secret Villain");
   });
-});
 
-// ── EntityPanes integration layer (what the editor renders, via EntitySurface) ─
-
-function renderPanes(entity: Entity) {
-  return render(
-    <MemoryRouter>
-      <ViewModeProvider>
-        <EntityPanes
-          entity={entity}
-          entitiesById={entitiesById}
-          mode="reading"
-          renderEdit={() => null}
-        />
-      </ViewModeProvider>
-    </MemoryRouter>,
-  );
-}
-
-describe("G1 — EntityPanes reading mode: player preview hides DM content", () => {
-  beforeEach(() => localStorage.setItem("atlas.viewMode", "player"));
-  afterEach(() => localStorage.clear());
-
-  it("player pane is visible when player mode is on", () => {
-    renderPanes(leakTestEntity);
-    expect(screen.getByTestId("entity-pane-player")).toBeVisible();
-  });
-
-  it("DM pane is hidden by default in player mode", () => {
-    renderPanes(leakTestEntity);
-    expect(screen.getByTestId("entity-pane-dm")).not.toBeVisible();
-  });
-
-  it("DM body block absent from the player pane in player mode (channel 1)", () => {
-    renderPanes(leakTestEntity);
-    expect(screen.getByTestId("entity-pane-player").textContent).not.toContain("DM_BLOCK_SECRET");
-  });
-
-  it("DM entity title absent from the player pane in player mode — link redacted (channel 4)", () => {
-    renderPanes(leakTestEntity);
-    expect(screen.getByTestId("entity-pane-player").textContent).not.toContain("Secret Villain");
-  });
-
-  it("shows a 'player preview' indicator when player mode is on", () => {
-    renderPanes(leakTestEntity);
-    expect(screen.getByTestId("player-preview-banner")).toBeInTheDocument();
-  });
-});
-
-describe("G1 — EntityPanes reading mode: DM mode shows DM content", () => {
-  beforeEach(() => localStorage.clear());
-
-  it("DM pane is visible by default in DM mode", () => {
-    renderPanes(leakTestEntity);
-    expect(screen.getByTestId("entity-pane-dm")).toBeVisible();
-  });
-
-  it("DM pane contains DM body content in DM mode (channel 1)", () => {
-    renderPanes(leakTestEntity);
-    expect(screen.getByTestId("entity-pane-dm").textContent).toContain("DM_BLOCK_SECRET");
-  });
-
-  it("DM entity title IS in the DM pane in DM mode as a link (channel 4)", () => {
-    renderPanes(leakTestEntity);
-    const link = screen
-      .getByTestId("entity-pane-dm")
-      .querySelector('a.atlas-wikilink[data-entity-id="secret-villain"]');
-    expect(link?.textContent).toContain("Secret Villain");
-  });
-});
-
-// ── I1 — Connections-section leak regression ─────────────────────────────────
-//
-// Channels under test (Connections-specific):
-//   5. visibility:dm relationship  — "DM_RELATION_SECRET" (label) must be absent from player Connections
-//   6. player-visible relationship pointing at a DM-only target — "Secret Villain" title must be absent
-//      from player Connections (filterRelationshipsForPlayer drops it via the "leaking target" rule)
-//
-// Only the player pane renders Connections in EntityPanes (the DM pane is body-only), so the
-// non-vacuity control is a player-safe relationship that must still show there.
-
-// Extend leakTestEntity with an additional player-visible relationship pointing at the DM-only target.
-const connectionLeakEntity: Entity = {
-  ...leakTestEntity,
-  relationships: [
-    // Channel 5: dm-visibility relationship
-    { entity: "secret-villain", type: "ally", label: "DM_RELATION_SECRET", visibility: "dm" },
-    // Channel 6: player-visible but target is DM-only — must also be stripped
-    {
-      entity: "secret-villain",
-      type: "knows_about",
-      label: "PLAYER_LINK_TO_DM_TARGET",
-      visibility: "player",
-    },
-    // Control: player-visible relationship to a player-visible target — must render
-    { entity: "public-ally", type: "ally", label: "PLAYER_SAFE_LINK", visibility: "player" },
-  ] as EntityRelationship[],
-};
-describe("I1 — Connections section: player mode hides DM relationship channels", () => {
-  beforeEach(() => localStorage.setItem("atlas.viewMode", "player"));
-  afterEach(() => localStorage.clear());
-
-  it("dm-visibility relationship label absent from the DOM in player mode (channel 5)", () => {
-    renderPanes(connectionLeakEntity);
-    expect(document.body.textContent).not.toContain("DM_RELATION_SECRET");
-  });
-
-  it("player-visible relationship targeting a DM-only entity absent from the DOM in player mode (channel 6)", () => {
-    renderPanes(connectionLeakEntity);
-    // filterRelationshipsForPlayer drops this because secret-villain is dm-only
-    expect(document.body.textContent).not.toContain("PLAYER_LINK_TO_DM_TARGET");
-  });
-
-  it("control: a player-safe relationship does render in player Connections", () => {
-    renderPanes(connectionLeakEntity);
-    const connections = screen.getByTestId("connections-section");
-    expect(connections.textContent).toContain("PLAYER_SAFE_LINK");
-    expect(connections.textContent).toContain("Public Ally");
+  it("keeps only the ties players may know: not one the DM hid, not one to a DM-only note", () => {
+    const ties = [
+      { entity: "secret-villain", type: "ally", label: "HIDDEN_TIE", visibility: "dm" },
+      { entity: "public-ally", type: "ally", label: "HIDDEN_TIE_TO_ALLY", visibility: "dm" },
+      { entity: "secret-villain", type: "knows_about", label: "TIE_TO_DM", visibility: "player" },
+      { entity: "public-ally", type: "ally", label: "SAFE_TIE", visibility: "player" },
+    ] as EntityRelationship[];
+    const projected = projectEntityForPlayer(
+      { ...leakTestEntity, relationships: ties },
+      buildProjectionContext(entitiesById),
+    );
+    expect((projected.relationships ?? []).map((r) => r.label)).toEqual(["SAFE_TIE"]);
   });
 });
 

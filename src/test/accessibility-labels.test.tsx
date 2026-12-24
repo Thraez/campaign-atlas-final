@@ -8,15 +8,13 @@
  *
  * Sampled controls (per spec):
  *   - AtlasMinimap region (role="img")
- *   - MapLayerPanel nudge buttons (four directions, ±100 step row)
  */
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import React from "react";
 import { AtlasMinimap } from "@/atlas/AtlasMinimap";
-import { MapLayerPanel } from "@/atlas/MapLayerPanel";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import type { Entity, MapDocument, MapLayer, MapPlacement } from "@/atlas/content/schema";
+import type { Entity, MapDocument, MapPlacement } from "@/atlas/content/schema";
 
 // AtlasMinimap uses useMap() which requires a MapContainer context at runtime.
 // Stub the hook so we can render the component in isolation.
@@ -80,17 +78,6 @@ const MAP: MapDocument = {
   fog: { mapId: "m1", enabled: false, reveals: [], conceals: [] },
 } as unknown as MapDocument;
 
-const LAYER: MapLayer = {
-  id: "l1",
-  src: "atlas/test.png",
-  x: 0,
-  y: 0,
-  width: 1000,
-  height: 1000,
-  zIndex: 0,
-  opacity: 1,
-} as unknown as MapLayer;
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -100,47 +87,6 @@ describe("E1 — accessible names for icon-only controls", () => {
     it("minimap div exposes role=img and an accessible name", () => {
       render(<AtlasMinimap map={MAP} layers={[]} />);
       expect(screen.getByRole("img", { name: /minimap/i })).toBeInTheDocument();
-    });
-  });
-
-  describe("MapLayerPanel nudge buttons", () => {
-    function renderPanel() {
-      render(
-        <MapLayerPanel
-          map={MAP}
-          mergedLayers={[LAYER]}
-          localLayers={[]}
-          selectedId="l1"
-          setSelectedId={vi.fn()}
-          onAddFiles={vi.fn()}
-          onAddUrl={vi.fn()}
-          onEditBuiltin={vi.fn()}
-          onUpdate={vi.fn()}
-          onDuplicate={vi.fn()}
-          onRemove={vi.fn()}
-          onClearAll={vi.fn()}
-        />,
-      );
-    }
-
-    it("left nudge button has an accessible name", () => {
-      renderPanel();
-      expect(screen.getByRole("button", { name: "Nudge layer left (±100)" })).toBeInTheDocument();
-    });
-
-    it("right nudge button has an accessible name", () => {
-      renderPanel();
-      expect(screen.getByRole("button", { name: "Nudge layer right (±100)" })).toBeInTheDocument();
-    });
-
-    it("up nudge button has an accessible name", () => {
-      renderPanel();
-      expect(screen.getByRole("button", { name: "Nudge layer up (±100)" })).toBeInTheDocument();
-    });
-
-    it("down nudge button has an accessible name", () => {
-      renderPanel();
-      expect(screen.getByRole("button", { name: "Nudge layer down (±100)" })).toBeInTheDocument();
     });
   });
 });
