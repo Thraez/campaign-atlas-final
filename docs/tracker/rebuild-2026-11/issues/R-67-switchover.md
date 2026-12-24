@@ -214,6 +214,8 @@ site, at the Pages address with a 404 page:
   the player preview, and a whole Publish check, which passed. The commit button was not pressed, nothing was
   saved, and `content/` was unchanged after it.
 - `--down` on the new content: its check passed.
+- After taking in R-88, R-89, R-90 and R-92 (no conflicts): all 13 tasks of the editor open on the real content
+  without an error in the console, and so does the DM's `/atlas`.
 
 Not checked: the dev server and the preview from a second computer (the refusal is tested with a network address,
 not a real one), the changed workflows (never ran on GitHub), a real phone, sound by ear, and the full test suite.

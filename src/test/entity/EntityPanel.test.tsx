@@ -65,6 +65,14 @@ const renderPanel = (readerAffordances?: boolean) =>
   );
 
 describe("EntityPanel (shared)", () => {
+  it("calls printing and the notes' file by what they do", () => {
+    renderPanel(true);
+    expect(screen.getByRole("button", { name: "Print or save as PDF" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /My notes/ }));
+    expect(screen.getByRole("button", { name: "Save all notes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Load notes" })).toBeTruthy();
+  });
+
   it("renders the entity bio", () => {
     renderPanel();
     expect(screen.getByText("Corven")).toBeInTheDocument();
@@ -72,12 +80,12 @@ describe("EntityPanel (shared)", () => {
   });
   it("hides player-personal notes + handout when readerAffordances=false", () => {
     renderPanel(false);
-    expect(screen.queryByLabelText(/handout as PDF/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/save as PDF/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/my notes/i)).not.toBeInTheDocument();
   });
   it("shows them by default (player site unchanged)", () => {
     renderPanel(true);
-    expect(screen.getByLabelText(/handout as PDF/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/save as PDF/i)).toBeInTheDocument();
     expect(screen.getByText(/my notes/i)).toBeInTheDocument();
   });
 });

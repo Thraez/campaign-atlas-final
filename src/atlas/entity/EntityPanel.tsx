@@ -232,17 +232,17 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
                 size="sm"
                 variant="ghost"
                 onClick={handleExport}
-                title="Export all your notes as JSON"
+                title="Save all your notes, of every story, to a file"
               >
-                Export
+                Save all notes
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => importInputRef.current?.click()}
-                title="Import notes from JSON"
+                title="Bring back notes from a saved file"
               >
-                Import
+                Load notes
               </Button>
               <input
                 ref={importInputRef}
@@ -562,8 +562,8 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                 onClick={() =>
                   printEntityHandout(entity, entityById, assetCredits, credits, siteName, where)
                 }
-                title="Download as printable handout (PDF)"
-                aria-label="Download handout as PDF"
+                title="Print, or save as a PDF"
+                aria-label="Print or save as PDF"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />
               </Button>
