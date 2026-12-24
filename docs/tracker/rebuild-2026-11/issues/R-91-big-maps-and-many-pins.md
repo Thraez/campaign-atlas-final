@@ -67,14 +67,16 @@ computer. Slow line: 9 Mbit, 170 ms. Two other agents used the computer: **read 
 A map with ten pins has a longest block of about 0.5 s too, so the pins no longer add one of their own. R-84's limit
 of 5 MB for the first load is met. The atlas build of the campaign took 17 s before and 18 s after.
 
-Every pin on screen, pressed on its middle in Chrome: did it open?
+Every fourth pin on screen, pressed on its middle in Chrome: did another pin open, or none?
 
-| View                     | Before    | After                                                |
-| ------------------------ | --------- | ---------------------------------------------------- |
-| Phone, zoomed out        | 5 of 168  | 42 of 42 (every fourth pin)                          |
-| Phone, two steps closer  | 16 of 23  | 23 of 23                                             |
-| Desktop, zoomed out      | 59 of 138 | 30 of 35 (every fourth); the rest see "Known limits" |
-| Desktop, one step closer | 38 of 46  | 43 of 46                                             |
+| View                     | Before   | After   |
+| ------------------------ | -------- | ------- |
+| Phone, zoomed out        | 35 of 42 | none    |
+| Phone, two steps closer  | 3 of 6   | none    |
+| Desktop, zoomed out      | 9 of 35  | 4 of 35 |
+| Desktop, one step closer | 3 of 12  | 2 of 12 |
+
+What is left on the desktop is marks that cover each other, see "Known limits".
 
 ## Checked
 
