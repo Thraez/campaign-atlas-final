@@ -45,7 +45,7 @@ panel ("Undo it"). A note edited on both sides stops the run (`--skip-held` leav
 would show players something new always does.
 
 **What a v2 note remembers (R-73).** Sync also writes `atlas.vault` in each v2 note: the vault path, a
-hash of the vault text and of its pictures, the type the vault gives it, and a check that shows whether
+hash of the vault text and of its pictures, the type the vault gives it, who the vault says may see it, and a check that shows whether
 the atlas file was edited since (`src/atlas/import/vaultRecord.ts`). It travels with the repository, so
 another computer sees what changed, moved or is gone without this one's `sync-map.json`. The note's
 record wins over an older entry in the map. A picture redrawn under the same name counts as a change of

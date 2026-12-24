@@ -21,6 +21,11 @@ export interface SyncMapEntry {
    * changes no text (R-73). One that Sync couldn't read isn't listed.
    */
   pictures?: Record<string, string>;
+  /**
+   * Who the vault said may see the note at the last sync (`StagingRow.vaultAsks`).
+   * While it says the same, what the DM chose here is no difference to hold (R-73).
+   */
+  vaultAsks?: string;
 }
 
 /** Keyed by vault-relative POSIX path (e.g. "notes/corven.md"). */
@@ -89,6 +94,7 @@ export function recordSync(
   approvedHash?: string,
   syncedFileHash?: string,
   pictures: Record<string, string> = {},
+  vaultAsks?: string,
 ): SyncMap {
   return {
     ...map,
@@ -98,6 +104,7 @@ export function recordSync(
       ...(approvedHash ? { approvedHash } : {}),
       ...(syncedFileHash ? { syncedFileHash } : {}),
       ...(Object.keys(pictures).length > 0 ? { pictures } : {}),
+      ...(vaultAsks ? { vaultAsks } : {}),
     },
   };
 }

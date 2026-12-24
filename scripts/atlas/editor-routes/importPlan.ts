@@ -98,8 +98,8 @@ interface Planned {
   gone: Map<string, GoneNote>;
   /** The names of the vault's DM-only notes; `importRuns.ts` keeps them. */
   vaultNames?: VaultNames;
-  /** The world has notes from the vault, maybe synced on another computer. */
-  hasSynced: boolean;
+  /** This is the vault the world's notes came from, maybe on another computer. */
+  seenBefore: boolean;
 }
 
 const refuse = (status: number, code: string, detail: string) =>
@@ -264,6 +264,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
         namesNotInAtlas(vaultNames.names, notes, shipping),
       )),
       vaultNames,
+      seenBefore: await isKnownVault(atlas, source.vaultRoot, rows),
     };
   }
   const drafts = req.drafts ?? [];
@@ -283,6 +284,24 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       return []; // A damaged list: the publish check says so.
     }
   });
+}
+
+/**
+ * The folder holds a note this world was synced from. An empty or wrong folder
+ * doesn't, and says nothing about the names in the real vault (R-73).
+ */
+async function isKnownVault(
+  { port, worldId, notes }: AtlasSide,
+  vaultRoot: string,
+  rows: ReadonlyMap<string, StagingRow>,
+): Promise<boolean> {
+  const paths = Object.keys(await port.loadSyncMap(worldId));
+  if (paths.length > 0) {
+    return paths.some((p) => fs.existsSync(path.join(vaultRoot, ...p.split("/"))));
+  }
+  // Synced on another computer before notes kept a record of it: only the ids are left.
+  const synced = new Set(notes.filter((n) => hasVaultSourceMarker(n.atlas)).map((n) => n.id));
+  return [...rows.values()].some((r) => r.rowKind === "update" && synced.has(r.resolvedId));
 }
 
 /** The row with what the DM chose. An update keeps its file and who sees it. */
@@ -501,9 +520,7 @@ async function finishPlan(
     source,
     rows,
     gone,
-    hasSynced: atlas.notes.some(
-      (n) => worldOf(n.relPath) === worldId && hasVaultSourceMarker(n.atlas),
-    ),
+    seenBefore: false,
   };
 }
 
@@ -542,7 +559,7 @@ export async function planWrites(
   req: ImportRequest,
   picks: ImportPick[],
 ): Promise<ImportWrites> {
-  const { check, atlas, source, rows, gone, vaultNames } = await planImport(root, req);
+  const { check, atlas, source, rows, gone, vaultNames, seenBefore } = await planImport(root, req);
   const { port, engine, cfg } = atlas;
   const byKey = new Map(check.lines.map((l) => [l.key, l]));
   const picked = [...new Map(picks.map((p) => [p.key, p])).values()].map((p) => {
@@ -601,7 +618,11 @@ export async function planWrites(
       images: port.staged.images,
       syncMap: changedEntries(await port.storedSyncMap(), port.staged.syncMap ?? before),
       picked,
-      vaultNames,
+      // A first sync, or another folder: the names known before stay too.
+      vaultNames: vaultNames && {
+        ...vaultNames,
+        complete: vaultNames.complete && seenBefore,
+      },
       skippedImages,
       stale: picked.filter((l) => l.stale).map(({ id, title }) => ({ id, title })),
     };

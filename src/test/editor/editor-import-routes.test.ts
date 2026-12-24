@@ -213,8 +213,11 @@ describe("Sync", () => {
     const text = read("quessaly/factions/pip-sorrel.md");
     expect(text).toMatch(/type: faction/);
     expect(text).toMatch(/visibility: player/);
-    // The vault says DM only, so the next change of it has to be looked at.
+    // The folder still says DM only, as it did when the DM chose: new text just comes in.
     inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSold out.\n");
+    expect(line(await check(), PIP)).toMatchObject({ visibility: "player", ticked: true });
+    // The note itself now says DM only, so that has to be looked at.
+    inVault(PIP, "---\ntitle: Pip Sorrel\natlas: { visibility: dm }\n---\nSold out.\n");
     expect(line(await check(), PIP)).toMatchObject({ hold: "vault-more-secret", ticked: false });
   });
 

@@ -47,6 +47,10 @@ to a panel and saved copies.
   `src/atlas/import/vaultRecord.ts`), so renamed, deleted, unchanged and edited notes are known there
   too. Details: `docs/IMPORT_EXPORT.md`.
 
+- **Who sees it stays the DM's choice** (after review). Each synced note also remembers who the vault said
+  may see it. While the vault says the same, the choice made here is kept and new text comes in. When the
+  vault asks for something else, also by a new tag that says what the folder said before, the note is held.
+
 Also fixed: a long list in any editor panel made the whole page scroll.
 
 ## Part 2: what was built
@@ -69,7 +73,8 @@ Also fixed: a long list in any editor panel made the whole page scroll.
   only the ids of notes it ships, and the isolation scan checks that.
 - **Fog** says whether this map is published as it is here, and when the campaign last changed.
 - **Keys**: Ctrl+Y, Ctrl+S (saves also what is still being typed), and `?` for the list, "Keys and help".
-  That panel also links to the player pages, the timeline and the saved copies.
+  That panel also links to the player pages, the timeline and the saved copies. While a line or shape is
+  being drawn, help and copies open over it, and closing them goes back to it (after review).
 - **Panel links**: `?panel=calendar&world=<id>`, also `copies`, `help`, `keys`, `pictures`, `world` and
   the tasks on the left. The timeline's calendar link uses it.
 - **Older saved copies**, behind "Saved" in the top bar: the last few versions of each file, what differs,
@@ -97,12 +102,21 @@ Also fixed: a long list in any editor panel made the whole page scroll.
 12. A link to a panel of a world opens the map tree when there are several worlds and it names none.
     Publish can't be opened by a link, since that starts a check.
 13. Several notes under fog make one warning, not one each.
+14. A note the DM set to DM only stays so when its text changes, also when the vault's tag is for players.
+    Without this, the only way to take new text was to show the note.
+15. New vault text of a note the DM set to Players comes in ticked, also with `atlas:sync --write`, though
+    its vault folder is DM only. It was held each time before, and a test said so; that test is changed. A
+    secret written into such a note without a tag or `%%` around it reaches players at the next publish.
+16. A vault folder that holds none of the notes synced before (empty, wrong or not downloaded) neither
+    makes the list of DM-only names nor takes names off it. Publish keeps warning.
 
 ## Known limits
 
 - The old file of a redrawn picture stays in the world's `images/` folder.
 - A note deleted in the atlas but still in the vault comes back as new on another computer.
-- Notes synced before this have no record until their next change. No real sync has run yet.
+- Notes synced before this have no record until their next change. No real sync has run yet. Without a
+  record, a note players see and the vault keeps from them is held, as before.
+- A vault folder of which only a part has downloaded counts as the vault, so its list can miss names.
 - The list of names of DM-only vault notes (`.local-atlas/vault-names.json`) is still per computer. On
   another one, Check in Sync makes it. Until then Publish warns, and doesn't stop.
 - The command ignores the choices per note. Those are the panel's.

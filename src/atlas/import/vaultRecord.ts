@@ -24,6 +24,8 @@ export interface VaultRecord {
   type: string;
   /** Its embedded pictures, as `SyncMapEntry.pictures`. */
   pictures?: Record<string, string>;
+  /** Who the vault says may see it, as `SyncMapEntry.vaultAsks`. */
+  asks?: string;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -58,13 +60,14 @@ async function readVaultRecord(text: string): Promise<(VaultRecord & { edited: b
   if (!isRecord(atlas) || !hasVaultSourceMarker(atlas)) return null;
   const r = atlas[VAULT_RECORD_KEY];
   if (!isRecord(r)) return null;
-  const { path, hash, type, pictures, check } = r;
+  const { path, hash, type, pictures, asks, check } = r;
   if (typeof path !== "string" || typeof hash !== "string" || typeof type !== "string") return null;
   return {
     path,
     hash,
     type,
     ...(isRecord(pictures) ? { pictures: pictures as Record<string, string> } : {}),
+    ...(typeof asks === "string" ? { asks } : {}),
     edited: check !== (await hashWithoutRecord(text)),
   };
 }
@@ -96,6 +99,7 @@ export async function withVaultRecords(
       approvedHash: record.hash,
       syncedFileHash: record.edited ? "edited" : await hashContent(text),
       ...(record.pictures ? { pictures: record.pictures } : {}),
+      ...(record.asks ? { vaultAsks: record.asks } : {}),
     };
   }
   return out;

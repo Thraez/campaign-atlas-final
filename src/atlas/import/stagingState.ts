@@ -134,6 +134,12 @@ export interface StagingRow {
    */
   typeWasGuessed: boolean;
   resolvedVisibility: string;
+  /**
+   * Who the vault says may see the note, whatever the atlas has: its visibility,
+   * with "folder:" before it when only the folder says so. A note that gets a
+   * tag of its own then counts as a change.
+   */
+  vaultAsks?: string;
   /** Full file body (text). Preserved verbatim through the commit. */
   rawContent: string;
   /** Last-synced vault type for this entity (from sync-map, §3.6). Undefined on first sync. */
@@ -278,6 +284,9 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
       : defaultVisibilityForVaultPath(input.vaultRelPath);
   const vaultVisibility: EntityVisibility =
     note.atlas.publish === false && isPlayerVisible(taggedOrFolder) ? "dm" : taggedOrFolder;
+  const saysItself =
+    note.visibilityTagged || parseError !== undefined || typeof note.atlas.publish === "boolean";
+  const vaultAsks = `${saysItself ? "" : "folder:"}${vaultVisibility}`;
 
   // ── Identity resolution (§5.3 precedence) ──────────────────────────────────
   // Priority: (1) vault atlas.id; (2) sync-map[vaultRelPath]; (3) slugify(title)
@@ -315,10 +324,17 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
     // R-14: the id already names a note in another world. Never a second copy.
     needsReview = { reason: "id-in-other-world", otherWorld };
   } else if (meta) {
+    // The vault asks for what it asked at the last sync: the atlas's own
+    // visibility is then the DM's choice, and it is kept (R-73).
+    const askedBefore = syncEntry?.id === resolvedId && syncEntry.vaultAsks === vaultAsks;
     // Check secrecy increase: canon is hidden-tier, vault wants player visibility
-    if (detectExposureIncrease(meta.visibility, note.atlas)) {
+    if (!askedBefore && detectExposureIncrease(meta.visibility, note.atlas)) {
       needsReview = { reason: "secrecy-increase" };
-    } else if (isPlayerVisible(meta.visibility) && !isPlayerVisible(vaultVisibility)) {
+    } else if (
+      !askedBefore &&
+      isPlayerVisible(meta.visibility) &&
+      !isPlayerVisible(vaultVisibility)
+    ) {
       // The vault keeps this note from players but the atlas shows it: the
       // vault body may hold the secret. Hold it; if ticked, the vault's
       // secrecy is written (see resolvedVisibility below).
@@ -362,6 +378,7 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
     typeWasExplicit,
     typeWasGuessed,
     resolvedVisibility,
+    vaultAsks,
     rawContent: input.raw,
     baseType,
     needsReview,

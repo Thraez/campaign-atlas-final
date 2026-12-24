@@ -39,10 +39,12 @@ const COPY = "2026-12-23T08-00-00-000Z";
 
 let writes: { path: string; text: string }[][];
 let copies: { path: string; text: string }[];
+let synced: boolean;
 
 beforeEach(() => {
   writes = [];
   copies = [];
+  synced = false;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://localhost");
     if (u.pathname.endsWith("/source")) {
@@ -53,7 +55,8 @@ beforeEach(() => {
         files: FILES.map((p) => ({ path: p, text: disk(p), hash: hash(disk(p)) })),
       });
     }
-    if (u.pathname.endsWith("/notes")) return Response.json({ notes: [...TEST_NOTES, LOOSE] });
+    if (u.pathname.endsWith("/notes"))
+      return Response.json({ notes: [...TEST_NOTES, { ...LOOSE, synced }] });
     if (u.pathname.endsWith("/note")) {
       return Response.json({ path: NOTE, text: noteText("dm"), hash: "h" });
     }
@@ -205,6 +208,16 @@ describe("older saved copies", () => {
     expect(warning).toHaveTextContent("Lantern Road: Loose Page.");
     expect(warning).not.toHaveTextContent("Sandbox");
     expect(writes).toEqual([]);
+  });
+
+  it("only shows the copy of a note that comes from Obsidian", async () => {
+    copies = [{ path: NOTE, text: noteText("dm").replace("Words.", "Older words.") }];
+    synced = true;
+    await open("?panel=copies");
+    fireEvent.click(await screen.findByRole("button", { name: /2026/ }));
+    expect(await screen.findByLabelText("Only in this copy")).toHaveTextContent("Older words.");
+    screen.getByText(/This note comes from Obsidian/);
+    expect(screen.queryByRole("button", { name: "Bring this copy back" })).toBeNull();
   });
 });
 

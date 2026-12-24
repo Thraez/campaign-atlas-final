@@ -119,6 +119,51 @@ describe("the type of a note that doesn't say it", () => {
   });
 });
 
+describe("who sees it, chosen by the DM", () => {
+  const choose = (visibility: string) =>
+    sync(undefined, request({ choices: { [PIP]: { visibility } } }));
+
+  it("stays when the vault says the same as before, also on another computer", async () => {
+    await choose("player");
+    expect(await check()).toMatchObject({ lines: [], unchanged: 3 });
+    otherComputer();
+    expect(await check()).toMatchObject({ lines: [], unchanged: 3 });
+    inVault(PIP, "Sells twine now.\n");
+    expect(await line(PIP)).toMatchObject({ ticked: true, visibility: "player", was: "player" });
+    await sync();
+    expect(read(PIP_FILE)).toContain("twine");
+    expect(read(PIP_FILE)).toMatch(/^ {2}visibility: player$/m);
+    expect(await check()).toMatchObject({ lines: [], unchanged: 3 });
+  });
+
+  it("is held when the vault itself now keeps the note from players", async () => {
+    await choose("player");
+    inVault(PIP, "---\natlas: { visibility: dm }\n---\nSells secrets.\n");
+    const held = { hold: "vault-more-secret", visibility: "dm", ticked: false };
+    expect(await line(PIP)).toMatchObject(held);
+    otherComputer();
+    expect(await line(PIP)).toMatchObject(held);
+  });
+
+  it("is held when nothing remembers what the vault said", async () => {
+    await choose("player");
+    otherComputer();
+    fs.writeFileSync(disk(PIP_FILE), read(PIP_FILE).replace(/^ +asks: .*\n/m, ""));
+    expect(await line(PIP)).toMatchObject({ hold: "vault-more-secret", ticked: false });
+  });
+
+  it("stays DM only when the vault's text changes and its tag doesn't", async () => {
+    const tagged = "---\natlas: { visibility: player }\n---\n";
+    inVault(PIP, `${tagged}Sells rope.\n`);
+    await choose("dm");
+    inVault(PIP, `${tagged}Sells twine.\n`);
+    expect(await line(PIP)).toMatchObject({ ticked: true, visibility: "dm" });
+    await sync();
+    expect(read(PIP_FILE)).toContain("twine");
+    expect(read(PIP_FILE)).toMatch(/^ {2}visibility: dm$/m);
+  });
+});
+
 describe("a note the build would refuse", () => {
   const BAD = {
     "01_Lore/Open End.md": "Known.\n\n%%\nNot known.\n",
@@ -301,6 +346,31 @@ describe("another computer", () => {
     await build();
     expect(shipped()).toContain("They keep");
     expect(shipped()).not.toContain("Drowned Bargain");
+  });
+
+  it("learns nothing from an empty or wrong folder, and Publish still says so", async () => {
+    inVault("10_DMNotesAndSecrets/The Drowned Bargain.md", "All of it.\n");
+    await sync();
+    const list = path.join(root, ".local-atlas/vault-names.json");
+    const wrong = path.join(tmp, "empty");
+    fs.mkdirSync(wrong);
+    const checkWrong = async () => {
+      const body = request({ vault: { root: wrong, folders: [], ignore: [] } });
+      const reply = await importCheckRoute.handle({ root, body } as unknown as Parameters<
+        typeof importCheckRoute.handle
+      >[0]);
+      expect(reply).toMatchObject({ status: 200 });
+    };
+    // A list that is there keeps its names.
+    await checkWrong();
+    expect(fs.readFileSync(list, "utf8")).toContain("The Drowned Bargain");
+    otherComputer();
+    await checkWrong();
+    fs.writeFileSync(path.join(wrong, "Shopping.md"), "Eggs.\n");
+    await checkWrong();
+    expect(fs.existsSync(list)).toBe(false);
+    const warned = publishWarnings(readContent(root)).map((w) => w.message);
+    expect(warned.join()).toContain("hasn't read your vault for Quessaly");
   });
 
   it("never gets what a note remembers into what players get", async () => {

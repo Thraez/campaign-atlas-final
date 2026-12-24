@@ -224,6 +224,31 @@ describe("Publish", () => {
     vi.unstubAllGlobals();
   });
 
+  it("saves the report as a file with the day in its name", async () => {
+    const saved: { name: string; blob: Blob }[] = [];
+    let blob: Blob;
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (b: Blob) => ((blob = b), "blob:x"),
+        revokeObjectURL: () => {},
+      }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push({ name: this.download, blob });
+    });
+    const done = { ...GREEN, endedAt: "2026-12-20T10:00:00Z" };
+    render(<PublishScreen {...HOSTED} api={fakeApi({ check: done }).api} {...props()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Download report" }));
+    expect(saved).toHaveLength(1);
+    expect(saved[0].name).toBe("publish-check-2026-12-20.md");
+    expect(saved[0].blob.size).toBeGreaterThan(100);
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it("shows the report of the check before this one", async () => {
     const { api } = fakeApi({});
     const old = job("check", {

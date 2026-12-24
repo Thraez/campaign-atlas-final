@@ -660,6 +660,7 @@ export async function commitSync(
           hash: r.vaultHash,
           type: vaultType(r),
           ...(Object.keys(seen).length > 0 ? { pictures: seen } : {}),
+          ...(r.vaultAsks ? { asks: r.vaultAsks } : {}),
         });
         return { ...c, content };
       }),
@@ -687,6 +688,7 @@ export async function commitSync(
         r.vaultHash,
         syncedFileHash,
         pictures.get(r.targetPath),
+        r.vaultAsks,
       );
     }
     try {

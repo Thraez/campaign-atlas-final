@@ -216,6 +216,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [camera, setCamera] = useState<CanvasCamera>("fit");
   const [glide, setGlide] = useState(0);
   const [tool, setTool] = useState<Tool | null>(null);
+  /** Help or Copies over a drawing tool, which keeps its points beneath it. */
+  const [aside, setAside] = useState<"help" | "copies" | null>(null);
   const [picked, setPicked] = useState<Selection | null>(null);
   const [chosen, setCampaign] = useState("");
   const [opacity, setOpacity] = useState(0.6);
@@ -244,7 +246,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   }, [gone]);
   // A row that was pointed at goes with its panel, and never says so.
   const kind = tool?.kind;
-  useEffect(() => setMark(null), [kind]);
+  useEffect(() => {
+    setMark(null);
+    setAside(null);
+  }, [kind]);
   const align = tool?.kind === "align" ? tool : null;
   const aligned = align ? cmd.findMap(set, align.mapId) : undefined;
   const rect = align && alignRect(state, align.mapId);
@@ -583,7 +588,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const task = tool?.kind === "whichMap" ? tool.task : tool?.kind;
 
   const pickTask = (t: Task) => {
-    if (task === t) return setTool(null);
+    if (task === t) return aside ? setAside(null) : setTool(null);
     setPicked(null);
     startTask(t);
   };
@@ -681,7 +686,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       } else if (e.key === "?" && !typing) {
         openHelp("help");
       } else if (e.key === "Escape") {
-        if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
+        if (aside) setAside(null);
+        else if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
         else if (align && align.mode === "drag") finishAlign(align.mapId);
         else if (tool) setTool(align ? { ...align, mode: "drag" } : null);
         else setPicked(null);
@@ -771,8 +777,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   const openHelp = (kind: "help" | "copies") => {
     setPicked(null);
-    setTool({ kind });
+    // The points being drawn are nowhere else yet.
+    if (tool && "points" in tool) setAside(kind);
+    else setTool({ kind });
   };
+  const closeHelp = () => (aside ? setAside(null) : setTool(null));
 
   const openNote = (note: EditorNote) => {
     const at = placesOf(set, note.id)[0];
@@ -844,6 +853,19 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   ];
 
   const panel = () => {
+    const over = aside ?? tool?.kind;
+    if (over === "copies") {
+      return <CopiesPanel store={store} set={set} notes={state.notes} onClose={closeHelp} />;
+    }
+    if (over === "help") {
+      return (
+        <HelpPanel
+          testWorld={state.testWorld}
+          onCopies={() => openHelp("copies")}
+          onClose={closeHelp}
+        />
+      );
+    }
     if (align && aligned && rect) {
       return (
         <AlignPanel
@@ -1134,20 +1156,6 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           run={run}
           onPick={(layerId) => setTool({ ...tool, layerId })}
           onImage={addImage}
-          onClose={() => setTool(null)}
-        />
-      );
-    }
-    if (tool?.kind === "copies") {
-      return (
-        <CopiesPanel store={store} set={set} notes={state.notes} onClose={() => setTool(null)} />
-      );
-    }
-    if (tool?.kind === "help") {
-      return (
-        <HelpPanel
-          testWorld={state.testWorld}
-          onCopies={() => openHelp("copies")}
           onClose={() => setTool(null)}
         />
       );
