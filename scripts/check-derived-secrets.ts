@@ -339,10 +339,10 @@ type SecretPattern = { s: SecretEntry; name: string; words: string[] };
  * for nearly every name; a name that passes still gets its pattern.
  */
 function wordsOf(text: string): Set<string> {
-  const out = new Set<string>();
+  // The runs as written first: a big atlas has a million, and few different ones.
+  const runs = new Set(text.match(/[\p{L}\p{N}]+/giu));
   // Lower case first, then upper: `ẞ`, `ß`, `ſ`, `ς` and the Kelvin sign fold with their kin.
-  for (const [run] of text.matchAll(/[\p{L}\p{N}]+/giu)) out.add(run.toLowerCase().toUpperCase());
-  return out;
+  return new Set([...runs].map((run) => run.toLowerCase().toUpperCase()));
 }
 
 /**

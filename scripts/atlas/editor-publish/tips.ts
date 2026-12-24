@@ -1,6 +1,6 @@
 /** Small things that would make the players' atlas better (R-73). They stop nothing. */
 import type { Finding } from "../../../src/editor/publish/types";
-import { lineOfId, readText, type Content, type Known } from "./content";
+import { knownByTarget, lineOfId, readText, type Content, type Known } from "./content";
 
 const said = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
@@ -12,8 +12,7 @@ const SILENT: Record<string, string> = {
 };
 
 export function publishTips(c: Content): Finding[] {
-  const find = (target: Known["target"]) =>
-    c.known.find((k) => JSON.stringify(k.target) === JSON.stringify(target));
+  const find = knownByTarget(c.known);
   const ships = (k: Known | undefined): k is Known => !!k && k.shipsTo.size > 0;
   const ids = new Set(c.loaded.notes.map((n) => n.note.id));
   const out: Finding[] = [];

@@ -12,15 +12,14 @@ import { secretWarnings } from "./secretWarnings";
 import { hiddenPinLabels, shippingNamesOf } from "../shippingNames";
 import { unknownVaultNames, worldsWithoutVaultNames } from "../vaultNames";
 import { leftOutWarnings } from "./leftOut";
-import { locate, readText, type Content, type Known } from "./content";
+import { knownByTarget, readText, type Content } from "./content";
 
 /** `NO_SCALE` of the editor's `model/scale.ts`: a scale left for later. */
 const NO_UNIT = "px";
 
 export function publishWarnings(c: Content): Finding[] {
   const { model, notes } = c.loaded;
-  const known = (want: Known["target"]) =>
-    c.known.find((k) => JSON.stringify(k.target) === JSON.stringify(want));
+  const known = knownByTarget(c.known);
   const out: Finding[] = [];
 
   const { excluded } = scanContentFolder(
@@ -83,13 +82,14 @@ export function publishWarnings(c: Content): Finding[] {
       out.push({ message: `${m.name} has no scale.`, file: k.file, target: k.target });
     }
   }
+  const byFile = new Map(notes.map((n) => [n.file, n.note]));
   for (const w of notesShippingNowhere(model, notes)) {
-    const at = locate(c, w);
-    const title = notes.find((n) => at.target?.kind === "note" && n.note.id === at.target.note);
+    const note = byFile.get(w.slice(0, w.indexOf(': note "')));
+    const at = note && known({ kind: "note", note: note.id });
     out.push({
-      message: `${title?.note.title ?? "A note"} is marked for players, but no campaign gets it.`,
+      message: `${note?.title ?? "A note"} is marked for players, but no campaign gets it.`,
       detail: w.slice(w.indexOf(" — ") + 3),
-      ...at,
+      ...(at && { file: at.file, target: at.target }),
     });
   }
   return out;

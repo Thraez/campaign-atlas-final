@@ -686,6 +686,17 @@ describe("check-campaign-isolation: a sound file's tags (exit 24)", () => {
 });
 
 describe("decodeForSearch", () => {
+  // Plain text takes a short way; an empty tag in front makes the same text take the long one.
+  it("reads text the same with and without the short way for plain text (R-84)", () => {
+    const parts = ["a b", "a  b", "&", "amp;", "%41", "\\u0041", "\\", "<i>", "\n", "\u00ad", "é"];
+    for (let c = 1; c < 0x3000; c++) parts.push(String.fromCharCode(c));
+    for (const p of parts) {
+      for (const text of [`x${p}y`, `x ${p} y`]) {
+        expect(decodeForSearch(text), JSON.stringify(text)).toBe(decodeForSearch(`<b></b>${text}`));
+      }
+    }
+  });
+
   it("joins names split by inline markup, entities and invisible characters", () => {
     expect(decodeForSearch("Hook<em>haven</em>")).toContain("Hookhaven");
     expect(decodeForSearch("Hook&shy;haven")).toContain("Hookhaven");

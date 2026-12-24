@@ -346,9 +346,13 @@ export class EditorStore {
     const notes = [...list.values()]
       .map((n) => {
         const old = was.get(n.path);
+        if (old === n) return n;
         return old && JSON.stringify(old) === JSON.stringify(n) ? old : n;
       })
       .sort((a, b) => a.title.localeCompare(b.title));
+    // The server's list takes them over, so the next letter typed compares nothing.
+    const kept = new Map(notes.map((n) => [n.path, n]));
+    this.diskNotes = this.diskNotes.map((n) => (list.get(n.path) === n ? kept.get(n.path)! : n));
     const same =
       notes.length === this.state.notes.length && notes.every((n) => was.get(n.path) === n);
     this.patch({ texts, notes: same ? this.state.notes : notes, ...(set && { set }) });

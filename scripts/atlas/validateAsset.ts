@@ -199,7 +199,7 @@ export function validateAsset(
       path: raw,
       owner,
       message: `asset "${raw}" is ${mb} MB, exceeding the ${budgetMb} MB budget`,
-      suggestion: `Re-export at lower resolution or convert to WEBP. Raise ASSET_SIZE_BUDGET_BYTES in scripts/atlas/validateAsset.ts if intentional.`,
+      suggestion: `Export it smaller or as WebP: players download it whole.`,
     });
   }
 

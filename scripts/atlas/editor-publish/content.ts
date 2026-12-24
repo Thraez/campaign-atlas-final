@@ -35,6 +35,16 @@ export interface Known {
   shipsTo: ReadonlySet<string>;
 }
 
+/** Look up what is known by what it is. A big atlas has thousands, and each check asks for each (R-84). */
+export function knownByTarget(known: readonly Known[]): (t: Target) => Known | undefined {
+  const by = new Map<string, Known>();
+  for (const k of known) {
+    const key = JSON.stringify(k.target);
+    if (!by.has(key)) by.set(key, k);
+  }
+  return (t) => by.get(JSON.stringify(t));
+}
+
 export interface Content {
   root: string;
   cfg: EditorConfig;
@@ -80,11 +90,22 @@ export function readContent(root: string): Content {
   const resolved = model.campaigns.map((c) => resolveCampaign(model, notes, c.id));
   const shipsTo = (ships: (r: (typeof resolved)[number]) => boolean | undefined) =>
     new Set(resolved.filter(ships).map((r) => r.campaign));
+  // The campaigns each note ships to, by its world and id: the first note with them counts.
+  const readers = new Map<string, Set<string>>();
+  for (const r of resolved) {
+    const seen = new Set<string>();
+    for (const v of r.notes) {
+      const key = `${v.world}\0${v.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (v.ships) readers.set(key, (readers.get(key) ?? new Set()).add(r.campaign));
+    }
+  }
   const known: Known[] = notes.map((n) => ({
     target: { kind: "note", note: n.note.id },
     names: [n.note.id, n.note.title, ...n.note.aliases].filter(Boolean),
     file: posix(n.file),
-    shipsTo: shipsTo((r) => r.notes.find((v) => v.id === n.note.id && v.world === n.world)?.ships),
+    shipsTo: readers.get(`${n.world}\0${n.note.id}`) ?? new Set(),
   }));
   const folder = contentFolder(root, cfg);
   for (const w of model.worlds) {

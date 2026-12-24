@@ -1206,14 +1206,16 @@ export async function buildAtlas(
   // Character secrets whose keys are missing are warned and dropped here.
   // Before the player projection: it keeps the place in the text of each secret
   // the entity has, so a sealed box shows there, and drops every other marker.
-  for (const { entity } of pending) {
-    const specs = secretSpecsByEntity.get(entity.id);
-    if (!specs || specs.length === 0) continue;
-    const { secrets, warnings: secWarn } = await buildEntitySecrets(
-      entity.id,
-      specs,
-      charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>(),
-    );
+  // All at once: each takes most of a second of one core (R-84).
+  const sealed = await Promise.all(
+    pending.flatMap(({ entity }) => {
+      const specs = secretSpecsByEntity.get(entity.id);
+      if (!specs || specs.length === 0) return [];
+      const keys = charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>();
+      return [buildEntitySecrets(entity.id, specs, keys).then((r) => ({ entity, ...r }))];
+    }),
+  );
+  for (const { entity, secrets, warnings: secWarn } of sealed) {
     if (secrets.length > 0) entity.secrets = secrets;
     for (const w of secWarn) {
       warnings.push(w);
@@ -1817,7 +1819,11 @@ export async function buildAtlas(
   const badExtensionCount = assetFindings.filter((f) => f.category === "bad-extension").length;
   // Non-fatal categories surface as warnings in the standard build log.
   for (const f of assetFindings) {
-    if (f.severity === "warning") warnings.push(`${f.owner}: ${f.message} — ${f.suggestion}`);
+    if (f.severity !== "warning") continue;
+    const w = `${f.owner}: ${f.message} — ${f.suggestion}`;
+    warnings.push(w);
+    // It has the DM's own file name, which a campaign's store never does (R-84).
+    if (v2) hiddenFromPlayer.add(w);
   }
 
   // v2 player builds: the campaign's store holds a copy of every file its
