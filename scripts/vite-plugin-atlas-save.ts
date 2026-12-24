@@ -1463,6 +1463,41 @@ export async function indexVaultImages(rootResolved: string): Promise<string[]> 
   return out;
 }
 
+type VaultImageProblem = "not-found" | "outside-candidates" | "too-large" | "unreadable";
+
+/**
+ * The file an embed names, when Sync may read it: in the DM's chosen folders,
+ * and exactly where the index saw it, so that no symlinked folder or file on
+ * the way leads outside the vault or into a folder of the DM's.
+ */
+export async function findVaultImage(
+  args: Pick<
+    VaultImageCopyArgs,
+    "vaultRoot" | "candidateFolders" | "ignoreGlobs" | "noteRelPath" | "rawSrc"
+  >,
+  index: string[],
+): Promise<
+  | { ok: true; relPath: string; abs: string; size: number; mtimeMs: number }
+  | { ok: false; reason: VaultImageProblem }
+> {
+  const root = path.resolve(args.vaultRoot);
+  const resolved = resolveVaultImage(args.rawSrc, args.noteRelPath, index, args.candidateFolders);
+  if (!resolved.ok) return { ok: false, reason: resolved.reason };
+  const { relPath } = resolved;
+  if (makeIgnore(args.ignoreGlobs ?? [])(relPath))
+    return { ok: false, reason: "outside-candidates" };
+  try {
+    const rootReal = await fs.realpath(root);
+    const abs = await fs.realpath(path.join(root, relPath));
+    if (abs !== path.join(rootReal, relPath)) return { ok: false, reason: "not-found" };
+    const { size, mtimeMs } = await fs.stat(abs);
+    if (size > MAX_VAULT_IMAGE_BYTES) return { ok: false, reason: "too-large" };
+    return { ok: true, relPath, abs, size, mtimeMs };
+  } catch {
+    return { ok: false, reason: "unreadable" };
+  }
+}
+
 /**
  * One vault image as it may be published, stripped of metadata, with the name
  * its note gives it. Reads only. Refuses anything outside the DM's chosen
@@ -1472,39 +1507,25 @@ export async function indexVaultImages(rootResolved: string): Promise<string[]> 
 export async function readVaultImage(
   args: Omit<VaultImageCopyArgs, "publicDir">,
   index?: string[],
-): Promise<
-  | { ok: true; name: string; bytes: Buffer }
-  | { ok: false; reason: "not-found" | "outside-candidates" | "too-large" | "unreadable" }
-> {
-  const rootResolved = path.resolve(args.vaultRoot);
-  index ??= await indexVaultImages(rootResolved);
-  const resolved = resolveVaultImage(args.rawSrc, args.noteRelPath, index, args.candidateFolders);
-  if (!resolved.ok) return { ok: false, reason: resolved.reason };
-  if (makeIgnore(args.ignoreGlobs ?? [])(resolved.relPath)) {
-    return { ok: false, reason: "outside-candidates" };
-  }
+): Promise<{ ok: true; name: string; bytes: Buffer } | { ok: false; reason: VaultImageProblem }> {
+  index ??= await indexVaultImages(path.resolve(args.vaultRoot));
+  const found = await findVaultImage(args, index);
+  if (found.ok === false) return found;
 
   let bytes: Buffer;
   try {
-    // The real path must be exactly where the index saw it: no symlinked
-    // folder or file on the way can lead outside the vault or the DM's folders.
-    const rootReal = await fs.realpath(rootResolved);
-    const abs = await fs.realpath(path.join(rootResolved, resolved.relPath));
-    if (abs !== path.join(rootReal, resolved.relPath)) return { ok: false, reason: "not-found" };
-    const stat = await fs.stat(abs);
-    if (stat.size > MAX_VAULT_IMAGE_BYTES) return { ok: false, reason: "too-large" };
-    bytes = await fs.readFile(abs);
+    bytes = await fs.readFile(found.abs);
   } catch {
     return { ok: false, reason: "unreadable" };
   }
 
   // The format follows the shared policy, which `vaultImageTargetName` used to
   // pick the extension, so the bytes always match the filename.
-  const name = vaultImageTargetName(args.entityId, args.index, resolved.relPath);
+  const name = vaultImageTargetName(args.entityId, args.index, found.relPath);
   try {
     bytes = await cleanImageBytes(
       bytes,
-      path.extname(resolved.relPath),
+      path.extname(found.relPath),
       `atlas/assets/images/${name}`,
     );
   } catch {

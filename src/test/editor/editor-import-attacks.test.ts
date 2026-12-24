@@ -151,7 +151,7 @@ describe("a note the build would refuse", () => {
     inVault("01_Lore/Low Tide.md", text);
     const l = await only();
     expect(l).toMatchObject({ canTick: false, ticked: false });
-    expect(l.warning).toBeTruthy();
+    expect(l.problem).toBeTruthy();
   });
 });
 

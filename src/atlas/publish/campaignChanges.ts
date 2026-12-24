@@ -16,10 +16,10 @@ export interface PlayerAtlas {
   maps?: Item[];
   entities?: Item[];
   placements?: Item[];
-  ocean?: Item & { onOcean?: Item[] };
   worlds?: Item[];
-  calendar?: Item;
   campaign?: Item;
+  calendar?: Item;
+  ocean?: Item & { onOcean?: Item[] };
 }
 
 const list = (v: unknown): Item[] => (Array.isArray(v) ? (v as Item[]) : []);
@@ -47,21 +47,34 @@ const secretsOf = (v: unknown) =>
 /** Every thing a player can see, by a key that is the same in both builds. */
 function entries(a: PlayerAtlas): Map<string, Entry> {
   const out = new Map<string, Entry>();
+  if (a.campaign) {
+    const name = text(a.campaign.name);
+    out.set("campaign", { what: "campaign", name, value: name });
+  }
+  if (a.ocean) {
+    const { onOcean: _, ...sea } = a.ocean;
+    out.set("ocean", { what: "ocean", name: "size and water", value: JSON.stringify(sea) });
+  }
+  const worlds = list(a.worlds);
+  for (const { calendar, defaultMapId: _, assetCredits, ...w } of worlds) {
+    // With one world, its calendar is the atlas's.
+    const months = calendar ?? (worlds.length === 1 ? a.calendar : undefined);
+    const name = text(w.name);
+    // By picture, whose file name changes with the fog on it: the texts are what players read.
+    const credits = Object.values(assetCredits ?? {})
+      .map((v) => JSON.stringify(v))
+      .sort();
+    out.set(`world ${w.id}`, { what: "world", name, value: JSON.stringify([w, credits]) });
+    if (months) {
+      out.set(`calendar ${w.id}`, { what: "calendar", name, value: JSON.stringify(months) });
+    }
+  }
   const titles = new Map(list(a.entities).map((e) => [e.id, text(e.title)]));
   // Backlinks change when another note does: that note is the change.
   for (const { backlinks: _, secrets, ...e } of list(a.entities)) {
     const value = JSON.stringify([e, secretsOf(secrets)]);
     out.set(`note ${e.id}`, { what: "note", name: text(e.title), value });
   }
-  const whole = (what: ChangedKind, key: string, name: string, value: unknown) =>
-    out.set(`${what} ${key}`, { what, name, value: JSON.stringify(value) });
-  if (a.campaign) whole("campaign", "", text(a.campaign.name), a.campaign);
-  for (const w of list(a.worlds)) whole("world", text(w.id), text(w.name), w);
-  if (a.ocean) {
-    const { onOcean: _, ...sea } = a.ocean;
-    whole("ocean", "", "size and look", sea);
-  }
-  if (a.calendar) whole("calendar", "", text(a.calendar.name), a.calendar);
   const names = new Map(list(a.maps).map((m) => [m.id, text(m.name)]));
   for (const { regions, routes, soundscape, ...m } of list(a.maps)) {
     const ocean = list(a.ocean?.onOcean).find((o) => o.map === m.id);
@@ -99,8 +112,8 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
 const ORDER: ChangedKind[] = [
   "campaign",
   "world",
-  "ocean",
   "calendar",
+  "ocean",
   "map",
   "area",
   "route",

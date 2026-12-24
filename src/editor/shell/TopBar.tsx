@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   ChevronRight,
+  CircleHelp,
   Eye,
   EyeOff,
   Loader2,
@@ -36,6 +37,7 @@ function HiddenChip({ here }: { here: HiddenHere }) {
 export function TopBar({
   crumbs,
   hiddenHere,
+  testWorld,
   campaigns,
   campaign,
   save,
@@ -49,12 +51,16 @@ export function TopBar({
   onRetry,
   onReload,
   onKeepMine,
+  onCopies,
+  onHelp,
   onPreview,
   onPublish,
 }: {
   crumbs: BreadcrumbItem[];
   /** Whose players don't get the map on screen, and why. */
   hiddenHere: HiddenHere;
+  /** The invented test world is open, not the real one. */
+  testWorld: boolean;
   campaigns: { id: string; name: string }[];
   /** "" shows everything as is. */
   campaign: string;
@@ -69,6 +75,9 @@ export function TopBar({
   onRetry: () => void;
   onReload: () => void;
   onKeepMine: () => void;
+  /** Open the older saved copies. */
+  onCopies: () => void;
+  onHelp: () => void;
   onPreview: () => void;
   onPublish: () => void;
 }) {
@@ -100,10 +109,24 @@ export function TopBar({
             );
           })}
         </ol>
+        {testWorld && (
+          <span
+            title="An invented world to try things in. Nothing here touches the real atlas."
+            className="ml-2 shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+          >
+            Test world
+          </span>
+        )}
         <HiddenChip here={hiddenHere} />
       </nav>
       <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
-        <SaveChip save={save} onRetry={onRetry} onReload={onReload} onKeepMine={onKeepMine} />
+        <SaveChip
+          save={save}
+          onRetry={onRetry}
+          onReload={onReload}
+          onKeepMine={onKeepMine}
+          onCopies={onCopies}
+        />
         <div className="flex shrink-0">
           <Button
             variant="ghost"
@@ -121,7 +144,7 @@ export function TopBar({
             disabled={!redo}
             onClick={onRedo}
             aria-label={redo ? `Redo: ${redo}` : "Redo"}
-            title={redo ? `Redo: ${redo} (Ctrl+Shift+Z)` : "Nothing to redo"}
+            title={redo ? `Redo: ${redo} (Ctrl+Y)` : "Nothing to redo"}
           >
             <Redo2 />
           </Button>
@@ -162,6 +185,15 @@ export function TopBar({
         >
           Publish
         </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onHelp}
+          aria-label="Keys and help"
+          title="Keys and help (?)"
+        >
+          <CircleHelp />
+        </Button>
       </div>
     </header>
   );
@@ -172,11 +204,13 @@ function SaveChip({
   onRetry,
   onReload,
   onKeepMine,
+  onCopies,
 }: {
   save: SaveState;
   onRetry: () => void;
   onReload: () => void;
   onKeepMine: () => void;
+  onCopies: () => void;
 }) {
   const quiet = "flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground";
   const loud =
@@ -184,9 +218,14 @@ function SaveChip({
   return (
     <div role="status" className="flex min-w-0">
       {save.kind === "saved" && (
-        <span className={quiet}>
+        <button
+          type="button"
+          onClick={onCopies}
+          title="See older saved copies"
+          className={`${quiet} rounded px-1.5 py-1 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+        >
           <Check className="h-4 w-4" aria-hidden /> Saved
-        </span>
+        </button>
       )}
       {save.kind === "saving" && (
         <span className={quiet}>

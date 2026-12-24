@@ -51,7 +51,7 @@ import { campaignVerdicts, hiddenFromCount, type Verdicts } from "./model/verdic
 import { deleteWorld, worldInUse } from "./model/world";
 import { AddMapPanel } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
-import { DrawAreaPanel } from "./panels/AreaPanels";
+import { DrawAreaPanel, StillFound } from "./panels/AreaPanels";
 import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
@@ -74,6 +74,10 @@ import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
+import { CopiesPanel } from "./panels/CopiesPanel";
+import { HelpPanel } from "./panels/HelpPanel";
+import { stillFound } from "./model/stillFound";
+import { panelFromLink } from "./shell/panelLink";
 import { ConfirmDelete } from "./shell/ConfirmDelete";
 import { DETAILS_ID, focusDetailsIfLost } from "./shell/focusBack";
 import { Finder, type FinderEntry } from "./shell/Finder";
@@ -104,7 +108,9 @@ type Tool =
   | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "onMap" | "ruler" }
   | { kind: "campaigns" }
-  | { kind: "world" | "pictures"; world: string }
+  | { kind: "world"; world: string; at?: "calendar" }
+  | { kind: "pictures"; world: string }
+  | { kind: "copies" | "help" }
   /** `back`: the note to go back to. */
   | { kind: "keys"; world: string; back?: string }
   | { kind: "layers"; layerId: string | null }
@@ -124,6 +130,8 @@ const STAYS: readonly Tool["kind"][] = [
   "newNote",
   "note",
   "pictures",
+  "copies",
+  "help",
 ];
 
 type Ready = Extract<EditorState, { status: "ready" }>;
@@ -208,6 +216,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [camera, setCamera] = useState<CanvasCamera>("fit");
   const [glide, setGlide] = useState(0);
   const [tool, setTool] = useState<Tool | null>(null);
+  /** Help or Copies over a drawing tool, which keeps its points beneath it. */
+  const [aside, setAside] = useState<"help" | "copies" | null>(null);
   const [picked, setPicked] = useState<Selection | null>(null);
   const [chosen, setCampaign] = useState("");
   const [opacity, setOpacity] = useState(0.6);
@@ -236,7 +246,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   }, [gone]);
   // A row that was pointed at goes with its panel, and never says so.
   const kind = tool?.kind;
-  useEffect(() => setMark(null), [kind]);
+  useEffect(() => {
+    setMark(null);
+    setAside(null);
+  }, [kind]);
   const align = tool?.kind === "align" ? tool : null;
   const aligned = align ? cmd.findMap(set, align.mapId) : undefined;
   const rect = align && alignRect(state, align.mapId);
@@ -566,7 +579,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const task = tool?.kind === "whichMap" ? tool.task : tool?.kind;
 
   const pickTask = (t: Task) => {
-    if (task === t) return setTool(null);
+    if (task === t) return aside ? setAside(null) : setTool(null);
     setPicked(null);
     startTask(t);
   };
@@ -606,6 +619,26 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting]);
 
+  // A link can ask for a panel. Read once, so it never fights what the DM does next.
+  useEffect(() => {
+    const link = panelFromLink(window.location.search, set);
+    if (link?.kind === "task") startTask(link.task);
+    else if (link) setTool(link);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Ctrl+S. Everything saves by itself; this does it now, and says so. */
+  const saveNow = async (el: HTMLElement | null) => {
+    // Leaving a field saves what is typed in it; then on with the typing.
+    el?.blur();
+    el?.focus();
+    await store.flush();
+    const s = store.getState();
+    if (s.status !== "ready") return;
+    if (s.save.kind === "saved") toast("Saved.", STEP_TOAST);
+    else toast.error("Not saved yet. The top bar says why.");
+  };
+
   // Keys. Through a ref, so the listener is added once and sees this render.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
@@ -619,6 +652,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       // Text has an undo of its own. A list or a colour has none.
       const writing =
         typing && !el?.closest("select, input[type=color], input[type=file], input[type=radio]");
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        // Never the browser's own window to save the page.
+        e.preventDefault();
+        if (!e.repeat) void saveNow(el);
+        return;
+      }
       if (asking || askingCampaign || finding || screen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -626,14 +665,19 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         el?.blur();
         return setFinding({ from: el });
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !writing) {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y") && !writing) {
         e.preventDefault();
+        const redo = key === "y" || e.shiftKey;
         // The points being drawn aren't in the store yet.
         if (tool && "points" in tool && tool.points.length > 0) {
-          if (!e.shiftKey) setTool({ ...tool, points: tool.points.slice(0, -1) });
-        } else step(e.shiftKey ? "redo" : "undo");
+          if (!redo) setTool({ ...tool, points: tool.points.slice(0, -1) });
+        } else step(redo ? "redo" : "undo");
+      } else if (e.key === "?" && !typing) {
+        openHelp("help");
       } else if (e.key === "Escape") {
-        if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
+        if (aside) setAside(null);
+        else if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
         else if (align && align.mode === "drag") finishAlign(align.mapId);
         else if (tool) setTool(align ? { ...align, mode: "drag" } : null);
         else setPicked(null);
@@ -721,6 +765,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     setTool({ kind: "world", world });
   };
 
+  const openHelp = (kind: "help" | "copies") => {
+    setPicked(null);
+    // The points being drawn are nowhere else yet.
+    if (tool && "points" in tool) setAside(kind);
+    else setTool({ kind });
+  };
+  const closeHelp = () => (aside ? setAside(null) : setTool(null));
+
   const openNote = (note: EditorNote) => {
     const at = placesOf(set, note.id)[0];
     if (at) return showNote.go(at);
@@ -779,6 +831,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         },
       },
     ]),
+    { id: "help", label: "Keys and help", kind: "Help", run: () => openHelp("help") },
+    { id: "copies", label: "Older saved copies", kind: "Help", run: () => openHelp("copies") },
     ...state.notes.map((n) => ({
       id: `note ${n.world}/${n.id}`,
       label: n.title,
@@ -789,6 +843,19 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   ];
 
   const panel = () => {
+    const over = aside ?? tool?.kind;
+    if (over === "copies") {
+      return <CopiesPanel store={store} set={set} notes={state.notes} onClose={closeHelp} />;
+    }
+    if (over === "help") {
+      return (
+        <HelpPanel
+          testWorld={state.testWorld}
+          onCopies={() => openHelp("copies")}
+          onClose={closeHelp}
+        />
+      );
+    }
     if (align && aligned && rect) {
       return (
         <AlignPanel
@@ -943,6 +1010,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           points={tool.points}
           name={tool.name}
           hiddenFrom={allBut(tool.shownTo)}
+          verdictsFor={verdictsFor}
           onName={(name) => {
             setTool({ ...tool, name });
             return true;
@@ -963,6 +1031,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           tool={tool}
           points={tool.points.length}
           underFog={verdicts ? underFog(set, here, verdicts, (i) => pinName(here, i)) : []}
+          stillFound={
+            verdicts && (
+              <StillFound
+                notes={notes}
+                ids={stillFound(set, here.id, foggedPins(here), [verdicts])}
+              />
+            )
+          }
+          isPublic={state.hosting === "public"}
           pinName={(i) => pinName(here, i)}
           run={run}
           onMark={setMark}
@@ -1074,11 +1151,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       );
     }
     const world = tool?.kind === "world" && set.worlds.get(tool.world);
-    if (world) {
+    if (tool?.kind === "world" && world) {
       return (
         <WorldPanel
           world={world}
           run={run}
+          at={tool.at}
           onKeys={() => setTool({ kind: "keys", world: world.world.id })}
           onPictures={() => setTool({ kind: "pictures", world: world.world.id })}
           inUse={worldInUse(set, state.notes, world.world.id)}
@@ -1149,6 +1227,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     return p.label ?? notes.get(p.note)?.title ?? p.note;
   };
 
+  /** The pins the chosen campaign doesn't see because of fog. */
+  const foggedPins = (map: MapV2): number[] =>
+    (map.pins ?? []).flatMap((_, i) => (verdicts?.why("pin", map.id, i) === "fogged" ? [i] : []));
+
+  /** A note without a pin opens in its own panel. */
+  const unpinned = (t: Target) => (t.kind === "note" ? notes.get(t.note) : undefined);
   const screenProps = {
     save: async () => {
       await store.flush();
@@ -1157,11 +1241,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         ? null
         : "Your last change isn't saved. Go back to editing and sort that out first.";
     },
-    canShow: (t: Target) => selectionFor(set, t) !== null,
+    canShow: (t: Target) => selectionFor(set, t) !== null || unpinned(t) !== undefined,
     onShow: (t: Target) => {
       const s = selectionFor(set, t);
-      if (!s) return;
+      const note = s ? undefined : unpinned(t);
+      if (!s && !note) return;
       setScreen(null);
+      if (!s) {
+        setPicked(null);
+        return noteActions.edit(note!.path);
+      }
       open(s.mapId);
       setTool(null);
       setPicked(s);
@@ -1176,6 +1265,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       <TopBar
         crumbs={breadcrumbOf(tree, viewId)}
         hiddenHere={hiddenHere}
+        testWorld={state.testWorld}
         campaigns={campaigns}
         campaign={campaign}
         save={state.save}
@@ -1193,13 +1283,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             if (problem) toast.error(problem);
           })
         }
+        onCopies={() => openHelp("copies")}
+        onHelp={() => openHelp("help")}
         onPreview={() => setScreen("preview")}
         onPublish={() => setScreen("publish")}
       />
       {screen === "preview" && (
         <PreviewScreen campaigns={campaigns} campaign={campaign} {...screenProps} />
       )}
-      {screen === "publish" && <PublishScreen {...screenProps} />}
+      {screen === "publish" && (
+        <PublishScreen {...screenProps} hosting={state.hosting} campaigns={campaigns} />
+      )}
       <div className="flex min-h-0 flex-1">
         <TaskBar
           active={

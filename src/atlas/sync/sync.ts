@@ -58,6 +58,7 @@ import {
   recordSync,
   type SyncMap,
 } from "../import/syncMap";
+import { withVaultRecord } from "../import/vaultRecord";
 import { hasVaultSourceMarker } from "../import/vaultSourceMarker";
 import { cleanV2Note } from "../import/v2Note";
 import { readNote } from "../content/readNote";
@@ -274,6 +275,7 @@ export function stagingContext(world: SyncWorld, syncMap?: SyncMap): StagingCont
     ]),
     existingById: world.existingById,
     existingPaths: new Set(world.existingById.values()),
+    typeFromVaultFolder: world.v2 !== undefined,
     entityMeta: world.entityMeta,
     idsInOtherWorlds: world.idsInOtherWorlds,
     syncMap,
@@ -299,8 +301,6 @@ export async function planSync(
       source.candidateFolders.some((f) => p === f || p.startsWith(`${f}/`)));
   const left = (p: string) => !Object.hasOwn(files, p) && scanned(p);
   const moves: [from: string, to: string][] = [];
-  // Moves that change nothing else: these are recorded right away.
-  const plainMoves: [from: string, to: string][] = [];
   const inputs: (RawImportFile & { vaultRelPath: string; vaultHash: string })[] = [];
   for (const [relPath, raw] of Object.entries(files)) {
     const vaultHash = await hashContent(raw);
@@ -318,7 +318,6 @@ export async function planSync(
       if (from === undefined) return true;
       moves.push([from, to]);
       i.vaultState = titleFollowsFilename(i.raw, from, to) ? "changed" : "unchanged";
-      if (i.vaultState === "unchanged") plainMoves.push([from, to]);
       return false;
     });
   };
@@ -346,26 +345,45 @@ export async function planSync(
       i.vaultState = "changed";
     }
   }
+  const cameFrom = new Map(moves.map(([from, to]) => [to, from]));
+  // The same text may still show a picture that was redrawn.
+  const redrawn = new Set<string>();
+  for (const i of inputs) {
+    const to = i.vaultRelPath;
+    const entry = syncMap[cameFrom.get(to) ?? to];
+    if (entry?.approvedHash !== i.vaultHash) continue;
+    if (await pictureChanged(port, source, to, i.raw, entry.pictures)) {
+      redrawn.add(to);
+      i.vaultState = "changed";
+    }
+  }
+  // Moves that change nothing else: these are recorded right away.
+  const stayed = new Set(
+    inputs.flatMap((i) => (i.vaultState === "unchanged" ? [i.vaultRelPath] : [])),
+  );
+  const plainMoves = moves.filter(([, to]) => stayed.has(to));
   if (plainMoves.length > 0 && !opts.dryRun) {
     let recorded = syncMap;
     for (const [from, to] of plainMoves) recorded = moveSyncEntry(recorded, from, to);
     await port.saveSyncMap(world.worldId, recorded);
   }
   for (const [from, to] of moves) syncMap = moveSyncEntry(syncMap, from, to);
-  const cameFrom = new Map(moves.map(([from, to]) => [to, from]));
 
   const staged = buildStagingRows(inputs, stagingContext(world, syncMap));
   const rows: StagingRow[] = [];
   for (const row of staged) {
     const held = await holdWrittenHere(port, world, await holdLocalEdits(port, syncMap, row));
     const renamedFrom = cameFrom.get(row.vaultRelPath ?? "");
-    if (renamedFrom === undefined) rows.push(held);
-    else if (row.vaultState !== "changed" || !guessed.has(row.vaultRelPath!)) {
-      rows.push({ ...held, renamedFrom });
-    } else {
-      const needsReview = held.needsReview ?? { reason: "rename-link" as const };
-      rows.push({ ...held, renamedFrom, needsReview, included: false });
-    }
+    const needsReview =
+      renamedFrom !== undefined && row.vaultState === "changed" && guessed.has(row.vaultRelPath!)
+        ? (held.needsReview ?? { reason: "rename-link" as const })
+        : undefined;
+    rows.push({
+      ...held,
+      ...(renamedFrom === undefined ? {} : { renamedFrom }),
+      ...(needsReview ? { needsReview, included: false } : {}),
+      ...(redrawn.has(row.vaultRelPath ?? "") ? { pictureChanged: true } : {}),
+    });
   }
 
   const inVault = new Set(rows.map((r) => r.resolvedId));
@@ -376,6 +394,37 @@ export async function planSync(
       : [];
   });
   return { source, rows, counts: countByFolder(rows), moves, gone };
+}
+
+/** The pictures a note embeds, as written there. */
+const imageEmbeds = (raw: string) =>
+  [...raw.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) => m[1].split("|")[0].trim());
+
+/** Each embedded picture Sync can read, with the hash of what the vault has now. */
+async function pictureHashes(
+  port: VaultPort,
+  { vaultRoot, candidateFolders }: SyncSource,
+  noteRelPath: string,
+  raw: string,
+): Promise<Record<string, string>> {
+  const out: [string, string][] = [];
+  for (const rawSrc of port.hashVaultImage ? new Set(imageEmbeds(raw)) : []) {
+    const hash = await port.hashVaultImage!({ vaultRoot, candidateFolders, noteRelPath, rawSrc });
+    if (hash !== null) out.push([rawSrc, hash]);
+  }
+  return Object.fromEntries(out);
+}
+
+/** A picture is redrawn, or is there now and wasn't. One that is gone changes nothing here. */
+async function pictureChanged(
+  port: VaultPort,
+  source: SyncSource,
+  relPath: string,
+  raw: string,
+  synced: Record<string, string> = {},
+): Promise<boolean> {
+  const now = await pictureHashes(port, source, relPath, raw);
+  return Object.entries(now).some(([src, hash]) => synced[src] !== hash);
 }
 
 const nameOf = (p: string) => p.split("/").pop();
@@ -594,9 +643,7 @@ export async function commitSync(
       rowsForCommit.push(row);
       continue;
     }
-    const embeds = [...row.rawContent.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) =>
-      m[1].split("|")[0].trim(),
-    );
+    const embeds = imageEmbeds(row.rawContent);
     if (embeds.length === 0) {
       rowsForCommit.push(row);
       continue;
@@ -618,9 +665,36 @@ export async function commitSync(
     const show = v2 ? (file: string) => `![[${file}]]` : undefined;
     rowsForCommit.push({ ...row, rawContent: rewriteEmbeds(row.rawContent, copied, show) });
   }
-  const changes = rowsForCommit.some((r, i) => r !== rows[i])
+  let changes = rowsForCommit.some((r, i) => r !== rows[i])
     ? await build(rowsForCommit)
     : firstChanges;
+
+  const pictures = new Map<string, Record<string, string>>();
+  if (source) {
+    for (const r of vaultRows) {
+      pictures.set(r.targetPath, await pictureHashes(port, source, r.vaultRelPath!, r.rawContent));
+    }
+  }
+  const vaultType = (r: StagingRow) => r.vaultType ?? r.inferredType;
+  if (v2) {
+    // The note says itself what it was synced from, for the DM's other computers (R-73).
+    const byPath = new Map(vaultRows.map((r) => [r.targetPath, r]));
+    changes = await Promise.all(
+      changes.map(async (c) => {
+        const r = byPath.get(c.path);
+        if (!r?.vaultHash) return c;
+        const seen = pictures.get(c.path) ?? {};
+        const content = await withVaultRecord(c.content, {
+          path: r.vaultRelPath!,
+          hash: r.vaultHash,
+          type: vaultType(r),
+          ...(Object.keys(seen).length > 0 ? { pictures: seen } : {}),
+          ...(r.vaultAsks ? { asks: r.vaultAsks } : {}),
+        });
+        return { ...c, content };
+      }),
+    );
+  }
 
   // A vault sync says so, so the port can refuse it while hosting is public (R-01).
   const written = await port.writeAtlasFiles(changes, source ? { origin: "sync" } : undefined);
@@ -639,9 +713,11 @@ export async function commitSync(
         syncMap,
         r.vaultRelPath!,
         r.resolvedId,
-        r.inferredType,
+        vaultType(r),
         r.vaultHash,
         syncedFileHash,
+        pictures.get(r.targetPath),
+        r.vaultAsks,
       );
     }
     try {

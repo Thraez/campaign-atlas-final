@@ -249,6 +249,90 @@ describe("Sync", () => {
     expect(screen.getByLabelText(/Edited/)).not.toBeChecked();
   });
 
+  it("ticks the overwrites when asked, but none that changes who sees the note", async () => {
+    check = {
+      unchanged: 0,
+      folders: [],
+      lines: [
+        line({ key: "a", title: "Mine", hold: "local-edits", ticked: false, what: "update" }),
+        line({ key: "b", title: "Ours", hold: "written-here", ticked: false, what: "update" }),
+        line({
+          key: "c",
+          title: "Shown",
+          hold: "written-here",
+          ticked: false,
+          what: "update",
+          was: "dm",
+          visibility: "player",
+        }),
+        line({ key: "d", title: "Clash", hold: "type-conflict", ticked: false, what: "update" }),
+      ],
+    };
+    open();
+    await typeVault();
+    await press("Check");
+    await press("Tick all overwrites (2)");
+    expect(screen.getByLabelText(/Mine/)).toBeChecked();
+    expect(screen.getByLabelText(/Ours/)).toBeChecked();
+    expect(screen.getByLabelText(/Shown/)).not.toBeChecked();
+    expect(screen.getByLabelText(/Clash/)).not.toBeChecked();
+  });
+
+  it("changes what a new note becomes, and syncs that", async () => {
+    check.lines = [line({}), line({ key: "u", title: "Known", what: "update" })];
+    open();
+    await typeVault();
+    await press("Check");
+    await press(/Change type.* of Pip Sorrel/);
+    expect(screen.queryByRole("button", { name: /of Known/ })).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Known/));
+    check = { ...check, lines: [line({ visibility: "player", stamp: "s2" }), check.lines[1]] };
+    fireEvent.change(screen.getByLabelText("Who sees it"), { target: { value: "player" } });
+    const choices = { "03_Entities/Pip.md": { visibility: "player" } };
+    await waitFor(() =>
+      expect(api.check).toHaveBeenLastCalledWith(expect.objectContaining({ choices })),
+    );
+    await press("Sync 1 note");
+    await waitFor(() => expect(api.commit).toHaveBeenCalled());
+    const [req, picks] = api.commit.mock.calls[0];
+    expect(req.choices).toEqual(choices);
+    expect(picks).toEqual([{ key: "03_Entities/Pip.md", stamp: "s2" }]);
+  });
+
+  it("lets in a note that only stopped the build for players, and ticks it", async () => {
+    const problem = "Players see this note, and its text points at a file (map.png).";
+    check.lines = [
+      line({ visibility: "player", hold: "wont-build", problem, canTick: false, ticked: false }),
+    ];
+    open();
+    await typeVault();
+    await press("Check");
+    expect(
+      await screen.findByText(new RegExp("points at a file.*Change it in Obsidian")),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sync 0 notes" })).toBeDisabled();
+    await press(/Change type.* of Pip Sorrel/);
+    check = { ...check, lines: [line({ visibility: "dm", ticked: true })] };
+    fireEvent.change(screen.getByLabelText("Who sees it"), { target: { value: "dm" } });
+    expect(await screen.findByRole("button", { name: "Sync 1 note" })).toBeEnabled();
+  });
+
+  it("keeps a list of what to skip, and uses it", async () => {
+    saved.settings = { vaultPath: "/vault", ignoreGlobs: ["Sketches"] };
+    open();
+    const box = await screen.findByLabelText("Folder or file to skip");
+    await waitFor(() => expect(box).toBeEnabled());
+    fireEvent.change(box, { target: { value: " Old ideas " } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(saved.settings.ignoreGlobs).toEqual(["Sketches", "Old ideas"]));
+    await press("Read Sketches again");
+    await waitFor(() => expect(saved.settings.ignoreGlobs).toEqual(["Old ideas"]));
+    await press("Check");
+    await waitFor(() => expect(api.check).toHaveBeenCalled());
+    expect(api.check.mock.calls[0][0].vault.ignore).toEqual(["Old ideas"]);
+    expect(saved.settings).toMatchObject({ vaultPath: "/vault", ignoreGlobs: ["Old ideas"] });
+  });
+
   it("only checks while the atlas is public, and says what has to happen", async () => {
     status = { canSync: false, last: null };
     open();

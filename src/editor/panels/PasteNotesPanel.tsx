@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { stripDmBlocks } from "@/atlas/content/dmMarkup";
-import { KNOWN_ENTITY_TYPES } from "@/atlas/content/entityCategory";
 import type {
   ImportCheck,
   ImportLine,
@@ -21,6 +20,7 @@ import type { EditorStore } from "../store";
 import { Field, Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
 import { ImportDone } from "./ImportList";
 import { lineReasons, notesCount, whoText } from "./importWords";
+import { NoteChoices } from "./NoteChoices";
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -239,7 +239,6 @@ export function PasteNotesPanel({
             const line = lineOf(d.key);
             const title = d.title ?? line?.title ?? d.filename.replace(/\.(md|markdown)$/i, "");
             const isNew = line?.what !== "update";
-            const folder = line?.path.split("/")[1] ?? d.folder ?? "";
             return (
               <Group key={d.key} title={title || d.filename}>
                 <TextField
@@ -251,32 +250,15 @@ export function PasteNotesPanel({
                     return true;
                   }}
                 />
-                <SelectField
-                  label="Type"
-                  value={d.type ?? line?.type ?? ""}
-                  options={typeOptions(d.type ?? line?.type)}
-                  onChange={(type) => change(d.key, { type })}
+                <NoteChoices
+                  line={line}
+                  choice={d}
+                  folders={folders}
+                  isNew={isNew}
+                  onChange={(patch) => change(d.key, patch)}
                 />
-                {isNew ? (
-                  <>
-                    <SelectField
-                      label="Who sees it"
-                      value={d.visibility ?? line?.visibility ?? "dm"}
-                      options={visibilityOptions(d.visibility ?? line?.visibility)}
-                      onChange={(visibility) => change(d.key, { visibility })}
-                    />
-                    <SelectField
-                      label="Folder"
-                      value={folder}
-                      options={[...new Set([...folders, ...(folder ? [folder] : [])])].map((f) => ({
-                        value: f,
-                        label: f,
-                      }))}
-                      onChange={(f) => change(d.key, { folder: f })}
-                    />
-                  </>
-                ) : (
-                  line && <Hint>The atlas has this note. Who sees it: {whoText(line)}.</Hint>
+                {!isNew && line && (
+                  <Hint>The atlas has this note. Who sees it: {whoText(line)}.</Hint>
                 )}
                 {line && lineReasons(line, "paste").map((r) => <Hint key={r}>{r}</Hint>)}
                 <div className="flex items-center justify-between">
@@ -333,15 +315,3 @@ export function PasteNotesPanel({
     </Panel>
   );
 }
-
-const typeOptions = (now: string | undefined) =>
-  [...new Set([...(now ? [now] : []), "lore", ...KNOWN_ENTITY_TYPES])]
-    .sort()
-    .map((t) => ({ value: t, label: t.replace(/_/g, " ") }));
-
-const visibilityOptions = (now: string | undefined) => [
-  { value: "dm", label: "DM only" },
-  { value: "player", label: "Players" },
-  { value: "rumor", label: "Players, as a rumour" },
-  ...(now === "hidden" ? [{ value: "hidden", label: "DM only (hidden)" }] : []),
-];

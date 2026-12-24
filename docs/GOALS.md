@@ -171,7 +171,8 @@ real vault** (eval-13 found it never had).
 ### Publish
 
 A merge into `main` publishes: to GitHub Pages (public, test content) until the hosting move, then
-to Cloudflare Pages, one Pages project (and address) per campaign, each open only to that campaign's players. The
+to Cloudflare Pages, one Pages project (and address) per campaign, each open only to that campaign's players.
+After that move a merge alone changes nothing for players: each campaign's site is sent by hand (ADR-0007). The
 editor's Publish job shows what will change for each campaign's players and the scan results before
 Isak pushes. Working means: a publish run's log shows every scan passing for every campaign; the
 live site matches the last preview; a request without access to any campaign's page, atlas, search
@@ -208,21 +209,21 @@ campaigns and fog first; then Tidemarrow with the vault's 16 pins.
 
 ## The 2026-10-27 goals, item by item
 
-| Old item | Now | Note |
-|---|---|---|
-| Atlas for the whole world, one world | changed | many worlds on one ocean, a map tree below |
-| Tidemarrow is the first map, with the vault's 16 pins | changed | second, after the test world |
-| Vault fills the atlas through Sync | kept | plus atlas-only notes written in the editor |
-| Astrath sample goes once Tidemarrow is in | changed | test content stays until real content replaces it |
-| Only Isak and agents use the editor | kept | |
-| Missing/invalid note visibility is `dm` | kept | extended to every `world.yaml` item |
-| Scans pass before publish, CI blocks | kept | scan list written once; per campaign |
-| DM-only folders never ship | kept | per campaign; DM data is committed once the repo is private |
-| Weekly dependency audit green | kept | |
-| Sync folders, dry run, visibility, round-trip, idempotence | kept | plus one real end-to-end run |
-| Pins, clicks, fog land where drawn | kept | on every map in the tree and on the ocean |
-| Isak checks the look; `ready-for-human` | kept | |
-| Typecheck, lint, test:ci and the hook on both computers | kept | now `npm run gate` |
-| Not now: renaming the world | kept | |
-| Not now: map-space and editor-draft refactors | dropped | the rebuild does them |
-| Not now: multi-user, hosted, VTT | kept | |
+| Old item                                                   | Now     | Note                                                        |
+| ---------------------------------------------------------- | ------- | ----------------------------------------------------------- |
+| Atlas for the whole world, one world                       | changed | many worlds on one ocean, a map tree below                  |
+| Tidemarrow is the first map, with the vault's 16 pins      | changed | second, after the test world                                |
+| Vault fills the atlas through Sync                         | kept    | plus atlas-only notes written in the editor                 |
+| Astrath sample goes once Tidemarrow is in                  | changed | test content stays until real content replaces it           |
+| Only Isak and agents use the editor                        | kept    |                                                             |
+| Missing/invalid note visibility is `dm`                    | kept    | extended to every `world.yaml` item                         |
+| Scans pass before publish, CI blocks                       | kept    | scan list written once; per campaign                        |
+| DM-only folders never ship                                 | kept    | per campaign; DM data is committed once the repo is private |
+| Weekly dependency audit green                              | kept    |                                                             |
+| Sync folders, dry run, visibility, round-trip, idempotence | kept    | plus one real end-to-end run                                |
+| Pins, clicks, fog land where drawn                         | kept    | on every map in the tree and on the ocean                   |
+| Isak checks the look; `ready-for-human`                    | kept    |                                                             |
+| Typecheck, lint, test:ci and the hook on both computers    | kept    | now `npm run gate`                                          |
+| Not now: renaming the world                                | kept    |                                                             |
+| Not now: map-space and editor-draft refactors              | dropped | the rebuild does them                                       |
+| Not now: multi-user, hosted, VTT                           | kept    |                                                             |

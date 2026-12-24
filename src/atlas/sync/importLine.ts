@@ -11,12 +11,12 @@ export type HoldReason =
   | "unreadable"
   /** No title, and nothing else to make an id from. */
   | "no-name"
-  /** The build would stop on it; `warning` says why. */
-  | "refused"
   /** The atlas file isn't in a folder notes may be written to. */
   | "bad-folder"
   /** Another note already has the file name. */
-  | "name-taken";
+  | "name-taken"
+  /** The build would refuse the atlas with this note in it: `problem` says why (R-73). */
+  | "wont-build";
 
 export interface ImportLine {
   /** The vault path, the pasted note's key, or `gone:` and the vault path. */
@@ -25,6 +25,8 @@ export interface ImportLine {
   title: string;
   id: string;
   type: string;
+  /** Nothing in the note or its vault folder says the type. */
+  typeGuessed?: boolean;
   /** The atlas file, from the content root. */
   path: string;
   /** The vault path. */
@@ -44,6 +46,12 @@ export interface ImportLine {
   stale?: boolean;
   /** Pins, regions and routes that use the note, for one that is gone. */
   uses?: number;
+  /** With `wont-build`: what is wrong, for the DM. */
+  problem?: string;
+  /** Links in a note for players to notes they don't get, as written. */
+  hiddenLinks?: string[];
+  /** The text may be as it was, but a picture in it is new or redrawn. */
+  pictureChanged?: boolean;
   warning?: string;
   canTick: boolean;
   /** Ticked when the list opens. */
@@ -60,21 +68,27 @@ export interface ImportCheck {
   folders: string[];
 }
 
+/** What the DM chose for a note that comes in. Unset: as the rules have it. */
+export interface NoteChoice {
+  type?: string;
+  visibility?: string;
+  folder?: string;
+}
+
 /** A pasted or dropped note, with what the DM changed on the screen. */
-export interface NoteDraft {
+export interface NoteDraft extends NoteChoice {
   key: string;
   filename: string;
   text: string;
   title?: string;
-  type?: string;
-  visibility?: string;
-  folder?: string;
 }
 
 /** `vault` for Sync, `drafts` for Paste notes: one of them. */
 export interface ImportRequest {
   world: string;
   vault?: { root: string; folders: string[]; ignore: string[] };
+  /** With `vault`: what the DM chose for its new notes, by vault path. */
+  choices?: Record<string, NoteChoice>;
   drafts?: NoteDraft[];
 }
 

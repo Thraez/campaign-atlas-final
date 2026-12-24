@@ -251,7 +251,12 @@ describe("what the DM is told", () => {
     git("commit", "--quiet", "-am", "more");
     git("push", "--quiet", "origin", "main");
     git("reset", "--quiet", "--hard", "HEAD~1");
-    expect((await push()).push).toEqual({ branch: "", sent: false, compareUrl: null });
+    expect((await push()).push).toEqual({
+      branch: "",
+      sent: false,
+      compareUrl: null,
+      sendUrl: null,
+    });
     expect(remoteBranches()).toBe("refs/heads/main");
   });
 

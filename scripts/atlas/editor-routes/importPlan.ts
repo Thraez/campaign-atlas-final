@@ -12,16 +12,24 @@ import {
   KNOWN_ENTITY_TYPES,
 } from "../../../src/atlas/content/entityCategory";
 import { rewriteFrontmatter } from "../../../src/atlas/content/frontmatterRewrite";
-import { noteProblem } from "../../../src/atlas/content/noteSource";
 import { readNote, type Note } from "../../../src/atlas/content/readNote";
 import { scanContentFolder, type ContentFile } from "../../../src/atlas/content/scanContentFolder";
 import type { EntityVisibility, ImportFolderConfig } from "../../../src/atlas/content/schema";
 import type { WorldFileV2 } from "../../../src/atlas/content/schemaV2";
+import { noteProblem } from "../../../src/atlas/content/noteSource";
+import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
+import { findWikilinks } from "../../../src/atlas/content/parseWikilinks";
+import type { ProjectionContext } from "../../../src/atlas/content/projectEntityForPlayer";
 import { checkSourceTexts } from "../../../src/atlas/content/v2SourceSet";
 import { isPlayerVisible, isValidVisibility } from "../../../src/atlas/content/visibility";
-import { ImportCommitError } from "../../../src/atlas/import/buildImportChanges";
+import {
+  buildImportChanges,
+  ImportCommitError,
+} from "../../../src/atlas/import/buildImportChanges";
 import { updateStagingRow, type StagingRow } from "../../../src/atlas/import/stagingState";
 import { moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
+import { cleanV2Note } from "../../../src/atlas/import/v2Note";
+import { hasVaultSourceMarker } from "../../../src/atlas/import/vaultSourceMarker";
 import { ConflictError } from "../../../src/atlas/save/localFsSave";
 import type {
   HoldReason,
@@ -29,10 +37,12 @@ import type {
   ImportLine,
   ImportPick,
   ImportRequest,
+  NoteChoice,
   NoteDraft,
 } from "../../../src/atlas/sync/importLine";
 import {
   commitSync,
+  existingFileReader,
   planFiles,
   planSync,
   stagingContext,
@@ -42,8 +52,16 @@ import {
   type SyncWorld,
 } from "../../../src/atlas/sync/sync";
 import { VaultScanError, type SyncSource } from "../../../src/atlas/sync/vaultPort";
+import { loadAtlasModel } from "../loadAtlasModel";
+import { noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
-import { collectVaultNames, type VaultNames } from "../vaultNames";
+import { shippingNamesOf } from "../shippingNames";
+import {
+  collectVaultNames,
+  namesNotInAtlas,
+  unknownVaultNames,
+  type VaultNames,
+} from "../vaultNames";
 import {
   createV2VaultPort,
   fromLogical,
@@ -63,6 +81,9 @@ import {
 interface AtlasSide {
   cfg: EditorConfig;
   files: ContentFile[];
+  /** Every world's notes, and those in folders the build skips. */
+  notes: Note[];
+  excluded: Note[];
   world: WorldFileV2;
   worldId: string;
   engine: SyncWorld;
@@ -77,6 +98,8 @@ interface Planned {
   gone: Map<string, GoneNote>;
   /** The names of the vault's DM-only notes; `importRuns.ts` keeps them. */
   vaultNames?: VaultNames;
+  /** This is the vault the world's notes came from, maybe on another computer. */
+  seenBefore: boolean;
 }
 
 const refuse = (status: number, code: string, detail: string) =>
@@ -98,14 +121,20 @@ function readAtlasSide(root: string, worldId: string): AtlasSide {
   if (!world) throw refuse(400, "NoWorld", "Choose the world the notes go to.");
 
   const files = readContentFiles(cfg.contentRoot, cfg.contentRoot);
-  const notes = scan(files, cfg).notes;
+  const { notes, excluded } = scan(files, cfg);
   const mine = notes.filter((n) => worldOf(n.relPath) === worldId);
   const folders = [
     ...new Set(
       mine.map((n) => n.relPath.split("/")).flatMap((p) => (p.length === 3 ? [p[1]] : [])),
     ),
   ];
-  const port = createV2VaultPort({ root, contentRoot: cfg.contentRoot, world: worldId });
+  const textOf = new Map(files.map((f) => [f.contentPath, f.raw]));
+  const port = createV2VaultPort({
+    root,
+    contentRoot: cfg.contentRoot,
+    world: worldId,
+    notes: mine.map((n) => ({ id: n.id, text: textOf.get(n.relPath)! })),
+  });
   const engine: SyncWorld = {
     worldId,
     importConfig: world.import ?? usualFolders(mine),
@@ -126,7 +155,7 @@ function readAtlasSide(root: string, worldId: string): AtlasSide {
     dmBuildSize: Math.max(1, notes.length),
     v2: { hasPicture: port.hasPicture, folders },
   };
-  return { cfg, files, world, worldId, engine, port };
+  return { cfg, files, notes, excluded, world, worldId, engine, port };
 }
 
 function scan(files: ContentFile[], cfg: EditorConfig) {
@@ -179,6 +208,19 @@ const VAULT_ERRORS: Record<string, string> = {
 
 export async function planImport(root: string, req: ImportRequest): Promise<Planned> {
   const atlas = readAtlasSide(root, req.world);
+  const shipping = () => {
+    try {
+      return shippingNamesOf(
+        loadAtlasModel(
+          atlas.cfg.contentRoot,
+          { ...atlas.cfg, defaultWorld: req.world },
+          { root: fs.realpathSync(root) },
+        ),
+      ).names;
+    } catch {
+      return []; // An atlas that can't be read: every such name counts as hidden.
+    }
+  };
   if (req.vault) {
     const source: SyncSource = {
       vaultRoot: req.vault.root,
@@ -195,7 +237,16 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       }
       throw refuse(409, "SyncMap", `Sync can't start: ${(e as Error).message}`);
     }
-    const rows = new Map(plan.rows.map((r) => [r.vaultRelPath!, r]));
+    const ctx = stagingContext(atlas.engine);
+    const rows = new Map(
+      plan.rows.map((r) => {
+        const key = r.vaultRelPath!;
+        const choice = req.choices && Object.hasOwn(req.choices, key) ? req.choices[key] : null;
+        // A note the atlas has is changed in the editor, not on its way in.
+        const row = choice && r.rowKind !== "update" ? withChoice(atlas, r, choice, ctx) : r;
+        return [key, row];
+      }),
+    );
     // A note the scan skipped (too large, unreadable) is still there.
     const gone = plan.gone.filter(
       (g) => !fs.existsSync(path.join(source.vaultRoot, ...g.vaultRelPath.split("/"))),
@@ -203,9 +254,17 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     const hidden = plan.rows.filter(
       (r) => !isPlayerVisible(r.resolvedVisibility as EntityVisibility),
     );
+    const vaultNames = collectVaultNames(
+      source.vaultRoot,
+      new Set(hidden.map((r) => r.vaultRelPath!)),
+    );
+    const goneLines = new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g]));
     return {
-      ...finishPlan(atlas, source, rows, new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g]))),
-      vaultNames: collectVaultNames(source.vaultRoot, new Set(hidden.map((r) => r.vaultRelPath!))),
+      ...(await finishPlan(atlas, source, rows, goneLines, (notes) =>
+        namesNotInAtlas(vaultNames.names, notes, shipping),
+      )),
+      vaultNames,
+      seenBefore: await isKnownVault(atlas, source.vaultRoot, rows),
     };
   }
   const drafts = req.drafts ?? [];
@@ -216,41 +275,68 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
   );
   const ctx = stagingContext(atlas.engine);
   const rows = new Map(
-    staged.map((row, i) => {
-      const d = drafts[i];
-      const isNew = row.rowKind !== "update";
-      const next = updateStagingRow(
-        row,
-        {
-          included: row.included,
-          inferredType: d.type?.trim() || undefined,
-          // An update keeps its file and who sees it; both are changed in the editor.
-          resolvedVisibility: isNew ? chosenVisibility(d) : undefined,
-        },
-        ctx,
-      );
-      const folder = isNew && d.folder ? d.folder : null;
-      return [
-        d.key,
-        folder === null
-          ? next
-          : updateStagingRow(
-              next,
-              {
-                targetPath: toLogical(
-                  `${atlas.worldId}/${folder}/${path.posix.basename(next.targetPath)}`,
-                ),
-              },
-              ctx,
-            ),
-      ];
-    }),
+    staged.map((row, i) => [drafts[i].key, withChoice(atlas, row, drafts[i], ctx)]),
   );
-  return finishPlan(atlas, null, rows, new Map());
+  return finishPlan(atlas, null, rows, new Map(), (notes) => {
+    try {
+      return unknownVaultNames(root, notes, shipping);
+    } catch {
+      return []; // A damaged list: the publish check says so.
+    }
+  });
+}
+
+/**
+ * The folder holds a note this world was synced from. An empty or wrong folder
+ * doesn't, and says nothing about the names in the real vault (R-73).
+ */
+async function isKnownVault(
+  { port, worldId, notes }: AtlasSide,
+  vaultRoot: string,
+  rows: ReadonlyMap<string, StagingRow>,
+): Promise<boolean> {
+  const paths = Object.keys(await port.loadSyncMap(worldId));
+  if (paths.length > 0) {
+    return paths.some((p) => fs.existsSync(path.join(vaultRoot, ...p.split("/"))));
+  }
+  // Synced on another computer before notes kept a record of it: only the ids are left.
+  const synced = new Set(notes.filter((n) => hasVaultSourceMarker(n.atlas)).map((n) => n.id));
+  return [...rows.values()].some((r) => r.rowKind === "update" && synced.has(r.resolvedId));
+}
+
+/** The row with what the DM chose. An update keeps its file and who sees it. */
+function withChoice(
+  atlas: AtlasSide,
+  row: StagingRow,
+  { type, visibility, folder }: NoteChoice,
+  ctx: ReturnType<typeof stagingContext>,
+): StagingRow {
+  const isNew = row.rowKind !== "update";
+  const next = updateStagingRow(
+    row,
+    {
+      included: row.included,
+      inferredType: type?.trim() || undefined,
+      resolvedVisibility: isNew ? chosenVisibility(visibility) : undefined,
+    },
+    ctx,
+  );
+  if (isNew && type?.trim()) {
+    // The next sync must see that the DM chose it, not that the vault changed it.
+    next.vaultType = row.inferredType;
+    next.typeWasGuessed = false;
+  }
+  if (!isNew || !folder) return next;
+  const file = path.posix.basename(next.targetPath);
+  return updateStagingRow(
+    next,
+    { targetPath: toLogical(`${atlas.worldId}/${folder}/${file}`) },
+    ctx,
+  );
 }
 
 /** What the DM chose; nothing the atlas knows is dm. Undefined when they chose nothing. */
-function chosenVisibility({ visibility }: NoteDraft): EntityVisibility | undefined {
+function chosenVisibility(visibility: string | undefined): EntityVisibility | undefined {
   if (visibility === undefined || isValidVisibility(visibility)) return visibility;
   return "dm";
 }
@@ -266,20 +352,86 @@ function titled(d: NoteDraft): string {
   }
 }
 
-function finishPlan(
+/** As at the last sync, and no secret of the vault's shows. It may still have moved. */
+const isQuiet = (row: StagingRow) =>
+  row.vaultState === "unchanged" && row.needsReview?.reason !== "vault-more-secret";
+
+/**
+ * The atlas note a row would write, but for its pictures. Whether its own can
+ * be copied is only known then, and a missing one is left out.
+ */
+async function writtenText({ port }: AtlasSide, row: StagingRow): Promise<string> {
+  const [change] = await buildImportChanges([{ ...row, included: true }], {
+    readFile: existingFileReader(port),
+    finish: (text) => cleanV2Note(text, () => true).text,
+  });
+  return change.content;
+}
+
+/** Links in a note for players that they get as "…", because the note there is hidden. */
+function linksToHidden(note: Note, links: ProjectionContext): string[] {
+  if (note.isSecret) return [];
+  const found = findWikilinks(stripDmBlocks(note.body).text, links);
+  return [
+    ...new Set(
+      found.flatMap(({ link }) =>
+        link.resolvedId !== undefined && links.secretIds.has(link.resolvedId) ? [link.target] : [],
+      ),
+    ),
+  ];
+}
+
+/** A tie for players to a note they don't get stops a publish (exit 5). */
+function tieProblem(note: Note, links: ProjectionContext): string | null {
+  const ties: unknown = note.atlas.relationships;
+  if (note.isSecret || !Array.isArray(ties)) return null;
+  const bad = ties.find(
+    (t: { entity?: unknown; visibility?: unknown } | null) =>
+      typeof t?.entity === "string" &&
+      isValidVisibility(t.visibility) &&
+      isPlayerVisible(t.visibility) &&
+      !links.entityVisibility.has(t.entity.trim()),
+  ) as { entity: string } | undefined;
+  return bad
+    ? `Players see its tie to "${bad.entity}", a note they don't get. Make the tie DM only.`
+    : null;
+}
+
+async function finishPlan(
   atlas: AtlasSide,
   source: SyncSource | null,
   rows: Map<string, StagingRow>,
   gone: Map<string, GoneNote>,
-): Planned {
+  /** The names only the vault's DM notes have, given every note the atlas would have. */
+  dmNamesBeside: (notes: Note[]) => string[],
+): Promise<Planned> {
   const { files, engine, worldId } = atlas;
   const taken = new Set(files.map((f) => f.contentPath.toLowerCase()));
   const byPath = new Map(files.map((f) => [f.contentPath, f]));
   const lines: ImportLine[] = [];
   let unchanged = 0;
+  const texts = new Map<string, string>();
+  for (const [key, row] of rows) {
+    const can = row.parseError === undefined && !!row.resolvedId && row.pathAllowed;
+    if (!isQuiet(row) && can && row.needsReview?.reason !== "id-in-other-world") {
+      texts.set(key, await writtenText(atlas, row));
+    }
+  }
+  // Links are read as if what is ticked by itself came in; a held note stays as it is.
+  const incoming = [...texts].flatMap(([key, text]) => {
+    const row = rows.get(key)!;
+    return row.included ? [readNote(text, fromLogical(row.targetPath))] : [];
+  });
+  const replaced = new Set(incoming.map((n) => n.id));
+  const notes = [...atlas.notes.filter((n) => !replaced.has(n.id)), ...incoming];
+  const links = noteLinkContext(
+    notes,
+    atlas.excluded,
+    dmNamesBeside([...notes, ...atlas.excluded]),
+  );
 
   for (const [key, row] of rows) {
-    const quiet = row.vaultState === "unchanged" && row.needsReview?.reason !== "vault-more-secret";
+    const quiet = isQuiet(row);
     if (quiet && row.renamedFrom === undefined) {
       unchanged++;
       continue;
@@ -292,11 +444,9 @@ function finishPlan(
       hold = why;
       canTick = false;
     };
-    let problem: string | null = null;
     if (row.parseError !== undefined) block("unreadable");
     else if (!row.resolvedId) block("no-name");
     else if (!row.pathAllowed) block("bad-folder");
-    else if (!quiet && (problem = problemOf(row, file)) !== null) block("refused");
     else if (isNew && canTick) {
       // Two notes with one id are held by the engine; this is about two ids and one file.
       if (row.rowKind === "path-collision" || taken.has(file.toLowerCase())) block("name-taken");
@@ -305,6 +455,11 @@ function finishPlan(
     // A rename with nothing else in it: only the sync map changes, so there is nothing to hold.
     const onlyMoved = quiet && canTick;
     if (onlyMoved) hold = undefined;
+    const text = onlyMoved ? undefined : texts.get(key);
+    const note = text === undefined ? undefined : readNote(text, file);
+    const problem = canTick && note ? (noteProblem(text!, file) ?? tieProblem(note, links)) : null;
+    if (problem) block("wont-build");
+    const hiddenLinks = note ? linksToHidden(note, links) : [];
     const was = isNew ? undefined : engine.entityMeta?.get(row.resolvedId)?.visibility;
     const override = atlas.world.notes?.[row.resolvedId];
     lines.push(
@@ -315,6 +470,7 @@ function finishPlan(
           title: row.title,
           id: row.resolvedId,
           type: row.inferredType,
+          typeGuessed: (isNew && row.typeWasGuessed) || undefined,
           path: file,
           from: row.vaultRelPath,
           renamedFrom: row.renamedFrom,
@@ -325,7 +481,10 @@ function finishPlan(
           was,
           stale:
             !onlyMoved && override !== undefined && override.basedOn !== row.resolvedVisibility,
-          warning: row.parseError ?? problem ?? row.frontmatterWarning,
+          problem: problem ?? undefined,
+          hiddenLinks: hiddenLinks.length > 0 ? hiddenLinks : undefined,
+          pictureChanged: row.pictureChanged,
+          warning: row.parseError ?? row.frontmatterWarning,
           canTick,
           ticked: canTick && hold === undefined && (onlyMoved || row.included),
         },
@@ -367,13 +526,8 @@ function finishPlan(
     source,
     rows,
     gone,
+    seenBefore: false,
   };
-}
-
-/** Why the build would refuse the note as this row writes it, before its pictures are looked at. */
-function problemOf(row: StagingRow, file: string): string | null {
-  const { title, resolvedId: id, resolvedVisibility: visibility } = row;
-  return noteProblem(rewriteFrontmatter(row.rawContent, { title, id, visibility }), file);
 }
 
 function stamped(line: Omit<ImportLine, "stamp">, from: string, atlasText?: string): ImportLine {
@@ -411,7 +565,7 @@ export async function planWrites(
   req: ImportRequest,
   picks: ImportPick[],
 ): Promise<ImportWrites> {
-  const { check, atlas, source, rows, gone, vaultNames } = await planImport(root, req);
+  const { check, atlas, source, rows, gone, vaultNames, seenBefore } = await planImport(root, req);
   const { port, engine, cfg } = atlas;
   const byKey = new Map(check.lines.map((l) => [l.key, l]));
   const picked = [...new Map(picks.map((p) => [p.key, p])).values()].map((p) => {
@@ -468,9 +622,13 @@ export async function planWrites(
     return {
       notes,
       images: port.staged.images,
-      syncMap: changedEntries(before, port.staged.syncMap ?? before),
+      syncMap: changedEntries(await port.storedSyncMap(), port.staged.syncMap ?? before),
       picked,
-      vaultNames,
+      // A first sync, or another folder: the names known before stay too.
+      vaultNames: vaultNames && {
+        ...vaultNames,
+        complete: vaultNames.complete && seenBefore,
+      },
       skippedImages,
       stale: picked.filter((l) => l.stale).map(({ id, title }) => ({ id, title })),
     };
@@ -544,7 +702,7 @@ function checkResult(
       throw bad(w.path, "would be shown to players");
     }
     const problem = noteProblem(w.after, w.path);
-    if (problem) throw refuse(422, "Invalid", `Nothing was saved. ${w.path}: ${problem}`);
+    if (problem) throw bad(w.path, `would stop the publish. ${problem}`);
     if (["placements", "x", "y"].some((k) => note.atlas[k] !== undefined)) {
       throw bad(w.path, "still places itself on a map");
     }

@@ -202,7 +202,9 @@ export default function AtlasTimeline() {
                   of as a number.
                 </p>
                 <Button asChild size="sm" variant="secondary" className="h-7 text-xs">
-                  <Link to="/atlas/edit?panel=calendar">Name your months</Link>
+                  <Link to={`/atlas/edit?panel=calendar${world ? `&world=${world.id}` : ""}`}>
+                    Name your months
+                  </Link>
                 </Button>
               </div>
             )}

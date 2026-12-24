@@ -14,6 +14,7 @@ import type {
   ImportRequest,
   ImportResult,
   ImportStatus,
+  NoteChoice,
   NoteDraft,
 } from "../../../src/atlas/sync/importLine";
 import type { DevRoute } from "../../vite-plugin-atlas-save";
@@ -32,8 +33,15 @@ const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every(is
 const record = (v: unknown) =>
   (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
 
+const optional = (v: unknown) => (isText(v) ? v : undefined);
+
+function readChoice(v: unknown): NoteChoice {
+  const { type, visibility, folder } = record(v);
+  return { type: optional(type), visibility: optional(visibility), folder: optional(folder) };
+}
+
 function readRequest(body: unknown): ImportRequest {
-  const { world, vault, drafts } = record(body);
+  const { world, vault, choices, drafts } = record(body);
   if (!isText(world) || !world) throw bad("Choose the world the notes go to.");
   if (vault !== undefined) {
     const { root, folders, ignore } = record(vault);
@@ -41,24 +49,21 @@ function readRequest(body: unknown): ImportRequest {
       throw bad("Type the whole path of the vault folder, starting with the drive.");
     }
     if (!isTextList(folders) || !isTextList(ignore)) throw bad("vault folders must be a list");
-    return { world, vault: { root, folders, ignore } };
+    return {
+      world,
+      vault: { root, folders, ignore },
+      choices: Object.fromEntries(
+        Object.entries(record(choices)).map(([key, c]) => [key, readChoice(c)]),
+      ),
+    };
   }
   if (!Array.isArray(drafts) || drafts.length === 0) throw bad("There are no notes to import.");
   return {
     world,
     drafts: drafts.map((d: unknown): NoteDraft => {
-      const { key, filename, text, title, type, visibility, folder } = record(d);
+      const { key, filename, text, title } = record(d);
       if (!isText(key) || !isText(filename) || !isText(text)) throw bad("a note is incomplete");
-      const optional = (v: unknown) => (isText(v) ? v : undefined);
-      return {
-        key,
-        filename,
-        text,
-        title: optional(title),
-        type: optional(type),
-        visibility: optional(visibility),
-        folder: optional(folder),
-      };
+      return { key, filename, text, title: optional(title), ...readChoice(d) };
     }),
   };
 }
@@ -94,9 +99,11 @@ export const importCheckRoute: DevRoute = {
   handle: ({ root, body }) =>
     editorReply(async () => {
       const req = readRequest(body);
-      const { check, vaultNames } = await planImport(root, req);
-      // A renamed or deleted DM note is known without a sync that writes something.
-      if (vaultNames) saveVaultNames(root, req.world, vaultNames, { onlyKnown: true });
+      const { check, vaultNames, seenBefore } = await planImport(root, req);
+      // A renamed or deleted DM note is known without a sync that writes something, and so
+      // are they all on a computer that finds nothing to sync because another one did. An
+      // empty or wrong folder tells nothing (`seenBefore`).
+      if (vaultNames) saveVaultNames(root, req.world, vaultNames, { seenBefore });
       return { status: 200, json: { ...check } };
     }),
 };

@@ -57,6 +57,8 @@ export type EditorState =
       /** The opened notes, by path; null for one that is deleted. */
       texts: NoteTexts;
       hosting: SourceReply["hosting"];
+      /** The invented test world is open, not the real one. */
+      testWorld: boolean;
       folders: string[];
       /** Goes up when a picture is deleted or brought back: its folder is to be read again. */
       pictures: number;
@@ -197,6 +199,7 @@ export class EditorStore {
         notes,
         texts: new Map(),
         hosting: source.hosting,
+        testWorld: source.testWorld === true,
         folders: source.folders,
         pictures: 0,
         save: { kind: "saved" },

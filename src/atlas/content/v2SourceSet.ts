@@ -111,6 +111,33 @@ function readFile<T>(
   return undefined;
 }
 
+/** One parsed source file. */
+export type SourceValue =
+  | { kind: "atlas"; file: AtlasFileV2 }
+  | { kind: "world"; file: WorldFileV2 }
+  | { kind: "campaign"; file: CampaignFileV2 };
+
+/** Parse one file by its own rules, without the ones that span files. */
+export function readSourceFile(
+  path: string,
+  text: string,
+): { ok: true; value: SourceValue } | { ok: false; issue: ModelIssue } {
+  const issues: ModelIssue[] = [];
+  const kind = readSourcePath(path)?.kind;
+  if (kind === "atlas") {
+    const file = readFile(path, text, validateAtlasFileV2, issues);
+    if (file) return { ok: true, value: { kind, file } };
+  } else if (kind === "world") {
+    const file = readFile(path, text, validateWorldFileV2, issues);
+    if (file) return { ok: true, value: { kind, file } };
+  } else if (kind === "campaign") {
+    const file = readFile(path, text, validateCampaignFileV2, issues);
+    if (file) return { ok: true, value: { kind, file } };
+  }
+  const issue = { file: path, path: WHOLE_FILE, message: "is not an atlas source file" };
+  return { ok: false, issue: issues[0] ?? issue };
+}
+
 /** Parse and check a whole set of files. */
 export function checkSourceTexts(files: ReadonlyMap<string, string>): SourceCheck {
   const issues: ModelIssue[] = [];

@@ -83,6 +83,11 @@ import {
   type StoresRootGuard,
 } from "./atlas/build/campaignStore";
 import {
+  readRevealedRecord,
+  revealedJson,
+  type RevealedRecord,
+} from "./atlas/build/revealedRecord";
+import {
   addShippedImage,
   noteImagePath,
   planNoteImages,
@@ -544,6 +549,8 @@ export interface BuildCampaignStore {
   campaign: string;
   files: StoreFiles;
   mustNotShip: MustNotShipFile;
+  /** What the content says is new since the last publish (R-73). */
+  revealed: RevealedRecord;
   /** Where the stores root may not be (the repo, `public/`, source folders). */
   guard: StoresRootGuard;
 }
@@ -742,6 +749,7 @@ function storeContent({
   return {
     atlasJson: JSON.stringify(project),
     searchIndexJson: JSON.stringify(searchIndex),
+    revealedJson: revealedJson(store!.revealed, store!.campaign, project),
     files: store!.files,
     mustNotShip: store!.mustNotShip,
   };
@@ -1998,6 +2006,7 @@ export async function buildAtlas(
               .filter((c) => c.id !== campaignFile.id)
               .map((c) => ({ id: c.id, name: c.name })),
           },
+          revealed: readRevealedRecord(contentDir),
           guard: {
             repoRoot: ROOT,
             publicDir: path.join(ROOT, "public"),

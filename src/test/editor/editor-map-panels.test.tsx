@@ -119,11 +119,13 @@ it("a route's notes say who can read them, also when the files are public", () =
 });
 
 describe("what an area hides", () => {
+  const hidden = (hides: boolean) =>
+    hides ? [campaignVerdicts(testSet(), TEST_NOTES, "main")] : [];
   const list = (id: string, hides: boolean) => {
     const set = testSet();
     const m = map(set, O);
     const area = m.regions!.find((r) => r.id === id)!;
-    render(<InsideList set={set} notes={new Map()} map={m} area={area} hides={hides} />);
+    render(<InsideList set={set} notes={new Map()} map={m} area={area} hides={hidden(hides)} />);
     return screen.queryByRole("list")?.textContent ?? "";
   };
 
@@ -137,7 +139,7 @@ describe("what an area hides", () => {
     const m = map(testSet(), O);
     const empty = { points: [[1, 1], [2, 1], [2, 2]] as [number, number][] }; // prettier-ignore
     const show = (hides: boolean) => (
-      <InsideList set={testSet()} notes={new Map()} map={m} area={empty} hides={hides} />
+      <InsideList set={testSet()} notes={new Map()} map={m} area={empty} hides={hidden(hides)} />
     );
     const { rerender } = render(show(true));
     screen.getByText(/map picture itself does not change/);

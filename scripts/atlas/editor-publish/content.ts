@@ -8,7 +8,10 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
 import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
-import { resolveCampaign } from "../../../src/atlas/content/resolveCampaign";
+import {
+  resolveCampaign,
+  type CampaignResolution,
+} from "../../../src/atlas/content/resolveCampaign";
 import { worldFile } from "../../../src/atlas/content/v2SourceSet";
 import type { Finding, Target } from "../../../src/editor/publish/types";
 import {
@@ -37,6 +40,8 @@ export interface Content {
   cfg: EditorConfig;
   loaded: LoadedContent;
   known: Known[];
+  /** What each campaign gets. */
+  resolved: CampaignResolution[];
   /** In `atlas.yaml` order. */
   campaigns: { id: string; name: string }[];
 }
@@ -115,6 +120,7 @@ export function readContent(root: string): Content {
     cfg,
     loaded,
     known,
+    resolved,
     campaigns: model.campaigns.map((c) => ({ id: c.id, name: c.name })),
   };
 }
@@ -132,7 +138,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The line (from 1) where a YAML list item says its id. */
-function lineOfId(lines: string[], id: string, from = 0): number | undefined {
+export function lineOfId(lines: string[], id: string, from = 0): number | undefined {
   const re = new RegExp(`\\b(?:id|note|map):\\s*["']?${escape(id)}["']?\\s*(?:[,}#]|$)`);
   const at = lines.findIndex((l, i) => i >= from && re.test(l));
   return at < 0 ? undefined : at + 1;

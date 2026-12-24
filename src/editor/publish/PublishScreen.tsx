@@ -2,22 +2,28 @@
  * Publish (ADR-0006, E12): what changes for each campaign's players, every
  * step and safety check of the publish, and only then the button that sends it.
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Hint, Problem } from "../panels/fields";
 import { jobApi, type JobApi } from "./api";
 import { Findings, FullScreen, Steps, type ShowInEditor } from "./JobParts";
-import type { CampaignChanges, PlayerChange } from "./types";
+import { HOW } from "./report";
+import { KeepReport, LastReport, Passed, Tips } from "./ReportParts";
+import type { CampaignChanges, Job, PushResult } from "./types";
 import { useJob } from "./useJob";
 
 export function PublishScreen({
   save,
+  hosting,
+  campaigns,
   onBack,
   api = jobApi,
   ...show
 }: {
   /** Save what isn't saved; why it couldn't, or null. */
   save: () => Promise<string | null>;
+  hosting: "public" | "private";
+  campaigns: { id: string; name: string }[];
   onBack: () => void;
   api?: JobApi;
 } & ShowInEditor) {
@@ -35,9 +41,15 @@ export function PublishScreen({
     return start(() => saveNow.current());
   }, [start, forget]);
   const opened = useRef(false);
+  const [last, setLast] = useState<Job | null>(null);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
+    // Asked for before the new check ends and takes its place.
+    void api
+      .report()
+      .then(setLast)
+      .catch(() => {});
     // One still running, from before the page was loaded again, is picked up.
     void api
       .latest("check")
@@ -45,6 +57,7 @@ export function PublishScreen({
       .then((j) => (j?.state === "running" ? follow(j) : run()));
   }, [api, follow, run]);
 
+  const isPrivate = hosting === "private";
   const running = check.job?.state === "running";
   const sending = push.job?.state === "running";
   const green = check.job?.state === "done";
@@ -97,9 +110,23 @@ export function PublishScreen({
               <Findings findings={check.job.findings} {...findings} />
             </section>
           )}
+          {result?.behind && (
+            <Problem>
+              This copy of the atlas is behind: main on GitHub has newer changes to it. The list
+              below shows only what you changed, and merging keeps both. If you both changed the
+              same file, GitHub will ask which one to keep. To avoid that, update this copy first
+              (git pull), then check again.
+            </Problem>
+          )}
           {result && (
             <section aria-label="What changes for players" className="space-y-3">
               <h2 className="font-display text-lg">What changes for players</h2>
+              {isPrivate && result.campaigns && (
+                <Hint>
+                  Compared with main on GitHub. Something merged there but not sent yet isn&apos;t
+                  listed, though players don&apos;t have it.
+                </Hint>
+              )}
               {result.noComparison && (
                 <Hint>{result.noComparison} So there is nothing to compare with.</Hint>
               )}
@@ -118,12 +145,15 @@ export function PublishScreen({
               <Findings quiet findings={result.warnings} {...findings} />
             </section>
           )}
+          {result && <Tips tips={result.tips} {...findings} />}
         </main>
         <aside
           aria-label="Checks"
           className="flex w-96 shrink-0 flex-col gap-6 overflow-y-auto border-l bg-card p-4"
         >
           {check.job && <Steps job={check.job} />}
+          {result && <Passed passed={result.passed} />}
+          {check.job && (green || check.job.state === "failed") && <KeepReport job={check.job} />}
           <section aria-label="Send" className="space-y-3 border-t pt-4">
             {green && !sent && <p role="status">Every check passed.</p>}
             <Button
@@ -135,13 +165,17 @@ export function PublishScreen({
             </Button>
             <Hint>
               This saves the atlas&apos;s content folder, and nothing else, as a commit on a branch
-              of its own and sends it to GitHub. Players get it when you merge the pull request.
+              of its own and sends it to GitHub.{" "}
+              {isPrivate
+                ? "Players get it after two more steps: merge the pull request, then send each campaign's site."
+                : "Players get it when you merge the pull request."}
             </Hint>
             {push.problem && <Problem>{push.problem}</Problem>}
             {push.job && !sent && <Steps job={push.job} />}
             {push.job && <Findings findings={push.job.findings} {...findings} />}
-            {sent && <Sent {...sent} />}
+            {sent && <Sent {...sent} sites={isPrivate ? campaigns : null} />}
           </section>
+          {last && <LastReport job={last} />}
         </aside>
       </div>
     </FullScreen>
@@ -152,12 +186,24 @@ function Sent({
   sent,
   branch,
   compareUrl,
-}: {
-  sent: boolean;
-  branch: string;
-  compareUrl: string | null;
+  sendUrl,
+  sites,
+}: PushResult & {
+  /** The campaigns whose private sites are sent by hand; null while the hosting is public. */
+  sites: { id: string; name: string }[] | null;
 }) {
-  if (!sent) return <p role="status">Nothing to send: everything here is published already.</p>;
+  if (!sent) {
+    return (
+      <div role="status" className="space-y-2 text-sm">
+        <p>
+          {sites
+            ? "Nothing to merge: main has all of this already."
+            : "Nothing to send: everything here is published already."}
+        </p>
+        {sites && <SendSites sites={sites} sendUrl={sendUrl} />}
+      </div>
+    );
+  }
   return (
     <div role="status" className="space-y-2 text-sm">
       <p>Sent to GitHub on the branch {branch}. It isn&apos;t live yet.</p>
@@ -168,11 +214,41 @@ function Sent({
       ) : (
         <p>Open a pull request for it where your repo is kept, then merge it.</p>
       )}
+      {sites && <SendSites sites={sites} sendUrl={sendUrl} />}
     </div>
   );
 }
 
-const HOW: Record<PlayerChange["how"], string> = { new: "New", changed: "Changed", gone: "Gone" };
+/** With private hosting, merging alone changes nothing for players (ADR-0007). */
+function SendSites({
+  sites,
+  sendUrl,
+}: {
+  sites: { id: string; name: string }[];
+  sendUrl: string | null;
+}) {
+  return (
+    <div className="space-y-2">
+      <p>
+        Once it is merged, players get it when you send it: on GitHub under Actions, open &quot;Send
+        a private site&quot;, press Run workflow and choose <strong>send</strong>. Do that once for
+        each campaign, with its id:
+      </p>
+      <ul className="list-disc pl-5">
+        {sites.map((c) => (
+          <li key={c.id}>
+            {c.name}: <code>{c.id}</code>
+          </li>
+        ))}
+      </ul>
+      {sendUrl && (
+        <a className="underline" href={sendUrl} target="_blank" rel="noopener noreferrer">
+          Open &quot;Send a private site&quot; on GitHub
+        </a>
+      )}
+    </div>
+  );
+}
 
 function Changes({ of: c }: { of: CampaignChanges }) {
   const count = c.changes.length;

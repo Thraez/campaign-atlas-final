@@ -366,6 +366,7 @@ must wrap the tree (it's mounted at `App.tsx` root).
 | Command                                                                               | Does                                                                                  | Writes to                    |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------- |
 | `npm run dev`                                                                         | Full editor + local save endpoint                                                     | —                            |
+| `npm run dev:test-world`                                                              | The same, with the new editor on the invented test world                              | —                            |
 | `npm run build`                                                                       | Player-safe production build (tree-shakes editor)                                     | `dist/`                      |
 | `npm run atlas:build`                                                                 | Build DM atlas                                                                        | `.local-atlas/` (gitignored) |
 | `npm run atlas:build:player`                                                          | Strict player atlas                                                                   | **`public/atlas/`** ⚠️       |

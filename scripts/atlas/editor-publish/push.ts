@@ -99,13 +99,25 @@ async function asChecked(root: string, folder: string): Promise<void> {
   }
 }
 
-/** GitHub's "open a pull request" page for `branch`, from the remote's address. */
-export function compareUrl(remote: string, branch: string): string | null {
+/** The repo's page on GitHub, from the remote's address; null when it isn't there. */
+function repoUrl(remote: string): string | null {
   const m =
     /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
       remote.trim(),
     );
-  return m ? `https://github.com/${m[1]}/${m[2]}/compare/main...${branch}?expand=1` : null;
+  return m ? `https://github.com/${m[1]}/${m[2]}` : null;
+}
+
+/** GitHub's "open a pull request" page for `branch`. */
+export function compareUrl(remote: string, branch: string): string | null {
+  const repo = repoUrl(remote);
+  return repo && `${repo}/compare/main...${branch}?expand=1`;
+}
+
+/** GitHub's page of "Send a private site" (ADR-0007). */
+export function sendUrl(remote: string): string | null {
+  const repo = repoUrl(remote);
+  return repo && `${repo}/actions/workflows/deploy-private.yml`;
 }
 
 export async function commitAndPush(
@@ -127,6 +139,8 @@ export async function commitAndPush(
     }
   }
   need(await fetchPublished(root));
+  const address = await git(root, ["remote", "get-url", "origin"]);
+  const remote = address.ok ? address.out : "";
 
   const base = need(await git(root, ["merge-base", "HEAD", PUBLISHED]));
   await onlyContent(root, base, folder);
@@ -148,7 +162,7 @@ export async function commitAndPush(
   const merged = (await git(root, ["merge-base", "--is-ancestor", "HEAD", PUBLISHED])).ok;
   const same = (await git(root, ["diff", "--quiet", PUBLISHED, "HEAD", "--", folder])).ok;
   if (!dirty && (merged || same)) {
-    c.job.push = { branch: "", sent: false, compareUrl: null };
+    c.job.push = { branch: "", sent: false, compareUrl: null, sendUrl: sendUrl(remote) };
     return;
   }
 
@@ -196,11 +210,11 @@ export async function commitAndPush(
   need(
     await git(root, ["push", "--quiet", "--no-follow-tags", "origin", `HEAD:refs/heads/${branch}`]),
   );
-  const remote = await git(root, ["remote", "get-url", "origin"]);
   const result: PushResult = {
     branch,
     sent: true,
-    compareUrl: remote.ok ? compareUrl(remote.out, branch) : null,
+    compareUrl: compareUrl(remote, branch),
+    sendUrl: sendUrl(remote),
   };
   c.job.push = result;
 }
