@@ -65,6 +65,17 @@ export interface Note {
   parseError?: string;
 }
 
+/**
+ * A line in the text that says, as a property would, that players may not see the note: a template
+ * pasted under the properties, a fence that smart punctuation turned into a dash, curly quotes. The
+ * whole line must say it, so "Visibility: hidden in fog" is only a sentence.
+ */
+const HIDDEN_MARK_IN_TEXT =
+  /^[ \t]*["'“”‘’]?(?:atlas\.|atlas[ \t]*:[ \t]*\{[^\n]*?)?(?:visibility["'“”‘’]?[ \t]*::?[ \t]*[["'“”‘’ \t]*(?:dm|hidden)|publish["'“”‘’]?[ \t]*::?[ \t]*["'“”‘’]?(?:false|no))["'“”‘’\]} \t]*(?:,[^\n]*\})?(?:[ \t]#[^\n]*)?\r?$/im;
+
+/** Curly quotes are letters to YAML, so this is some other property. */
+const CURLY_KEY = /^[ \t]*[“”‘’](?:atlas|visibility|publish)[“”‘’]?[ \t]*:/im;
+
 export function readNote(raw: string, relPath: string): Note {
   let data: Record<string, unknown> = {};
   let body: string;
@@ -101,6 +112,17 @@ export function readNote(raw: string, relPath: string): Note {
   } else if (atlas.publish === true) {
     visibility = "player";
     visibilityTagged = true;
+  }
+  if (!(visibilityTagged && noteIsSecret(visibility, atlas))) {
+    const mark = HIDDEN_MARK_IN_TEXT.exec(body);
+    const curly = CURLY_KEY.exec(raw);
+    if (curly) {
+      const line = raw.slice(0, curly.index).split("\n").length;
+      parseError ??= `the quotes in "${curly[0].trim()}" are curly ones, so it doesn't count. Take them out (${line}:1)`;
+    } else if (mark) {
+      const line = raw.slice(0, raw.length - body.length + mark.index).split("\n").length;
+      parseError ??= `its text says "${mark[0].trim()}", which counts only in the properties at the top. Move it there, or take it out (${line}:1)`;
+    }
   }
   if (parseError !== undefined) visibility = "dm";
   const isSecret = noteIsSecret(visibility, atlas);
