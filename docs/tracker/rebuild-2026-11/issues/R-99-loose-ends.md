@@ -59,7 +59,7 @@ Both findings were real and are fixed:
 - An error that came while an older one faded out was lost with it. Each now is a message of its own. "Not
   saved yet" had the same fault and is fixed the same way.
 
-`phase6-all` at e8edfbd1 was merged in (R-94, R-96, R-97, R-100), without conflicts. What Reload says
+`phase6-all` at 1b7cc18f was merged in (R-94, R-96, R-97, R-100), without conflicts. What Reload says
 (R-97) now goes through `say.ts` too: its error stays until something else is done.
 
 ## Provisional calls

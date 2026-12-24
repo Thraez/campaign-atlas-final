@@ -344,6 +344,25 @@ describe("the list of vault names", () => {
     expect(ms).toBeLessThan(400);
   });
 
+  it.each([
+    "---\ntitle: The Red Hand\n---\n---\natlas:\n  visibility: dm\n---\n",
+    "---\natlas:\n  visibility: player\n---\n\n---\natlas: { visibility: dm }\n---\n",
+    "—\ntitle: The Red Hand\nvisibility: dm\n—\n",
+    "---\n“visibility”: “dm”\n---\n",
+    "Plans.\n---\npublish: false\n---\n",
+    "Plans.\n---\r\natlas.visibility: dm\r\n",
+    "visibility:: dm\n",
+    "```yaml\nvisibility: [dm] # not yet\n```\n",
+  ])(
+    "a note whose text says it is hidden never ships from a player folder, case %#",
+    async (top) => {
+      inVault("01_Lore/The Red Hand.md", `${top}Their plan.\n`);
+      await sync();
+      expect((await build()).ok).toBe(true);
+      expect(shipped()).not.toMatch(/red hand|their plan/i);
+    },
+  );
+
   it("a hidden note in a player folder stays hidden with an empty line above its properties (R-97)", async () => {
     inVault(
       "01_Lore/Late.md",

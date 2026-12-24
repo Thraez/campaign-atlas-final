@@ -3,6 +3,7 @@
  * out (code-retro 06). The build, Staging, the merge and the safety scans all
  * call it, so these rules are the rules everywhere.
  */
+import { quickest } from "@/test/helpers/quickest";
 import { describe, it, expect } from "vitest";
 import { readNote } from "@/atlas/content/readNote";
 import { noteIsSecret } from "@/atlas/content/visibility";
@@ -222,5 +223,35 @@ describe("readNote body and data", () => {
 
   it("an atlas block that isn't a mapping reads as empty", () => {
     expect(readNote(fm("atlas: nope"), "a.md").atlas).toEqual({});
+  });
+});
+
+describe("a hidden mark in the text", () => {
+  const open = "---\natlas:\n  visibility: player\n---\n";
+  it("keeps the note from players and names the line", () => {
+    const note = readNote(`${open}One.\n\nvisibility: dm\n`, "a.md");
+    expect(note).toMatchObject({ visibility: "dm", isSecret: true });
+    expect(note.parseError).toMatch(/visibility: dm.*\(7:1\)$/);
+  });
+
+  it.each([
+    "Visibility: hidden in fog\n",
+    "Warning: deep water.\n",
+    "The visibility: dm says it is low.\n",
+    "visibility: dmitri\n",
+    "Publish: no later than the feast.\n",
+    "- visibility: dm\n",
+  ])("an ordinary line is no mark: %j", (text) => {
+    expect(readNote(open + text, "a.md")).toMatchObject({ visibility: "player", isSecret: false });
+  });
+
+  it("says nothing of a note that is hidden already", () => {
+    const note = readNote("---\natlas:\n  visibility: dm\n---\nvisibility: dm\n", "a.md");
+    expect(note.parseError).toBeUndefined();
+  });
+
+  it("reads a long line at once", () => {
+    const text = `atlas: {${" visibility".repeat(100_000)}\n${"visibility: dm ".repeat(50_000)}x\n`;
+    expect(quickest(400, () => readNote(open + text, "a.md"))).toBeLessThan(400);
   });
 });
