@@ -79,6 +79,11 @@ Three gaps opened between the two, each closed with a case in `vault-names-on-gi
 `readNote`, `vaultNames`, `explain`, `takeOutNames`, `noteLinks`, the projection and the changed parts of
 `build-atlas` were read again after the merge. The merge was not tried in a browser.
 
+## Merge with phase6-all (794d971d, with R-78)
+
+No conflicts, and no file was changed on both sides. Nothing in R-78 reads the build report that players no longer get.
+Types, lint and this branch's own tests pass on the merged code. The full test run comes when the round is merged.
+
 ## Known limits
 
 - `[//]: # words without brackets` hides one line. Obsidian shows such a text, so the DM can see it isn't hidden.

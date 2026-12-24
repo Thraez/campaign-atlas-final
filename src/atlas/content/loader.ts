@@ -1,5 +1,6 @@
 import type { AtlasProject } from "./schema";
 import { parseAtlasProject, parseSearchIndex } from "./atlasGuard";
+import { takeEarlyAtlas } from "@/lib/earlyAtlas";
 import { setPlayerScope } from "@/lib/playerScope";
 import { toSearchText } from "@/atlas/search/search";
 
@@ -10,7 +11,9 @@ const url = (file: string) => `${BASE}atlas/${file}`;
 
 export async function loadAtlasContent(force = false): Promise<AtlasProject> {
   if (cache && !force) return cache;
-  const res = await fetch(url("atlas.json"), { cache: "no-cache" });
+  // The page asked for it before this code was in (src/main.tsx).
+  const early = takeEarlyAtlas();
+  const res = await (early ?? fetch(url("atlas.json"), { cache: "no-cache" }));
   if (!res.ok) throw new Error(`Failed to load atlas.json: ${res.status}`);
   // Validate at the boundary: a stale/corrupt artifact fails here with an
   // actionable message instead of crashing deep in a consumer.

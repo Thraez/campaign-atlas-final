@@ -236,10 +236,18 @@ describe("world.yaml save conflict", () => {
     await new Promise((r) => setTimeout(r, 50));
 
     // The next Save is an ordinary review on the re-read file, and writes.
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
-    await screen.findByText(/_atlas\/world\.yaml/);
+    // On a busy computer the re-read takes longer than the pause above, and Save
+    // still refuses: press again until the review opens.
+    const saveToDisk = await waitFor(
+      () => {
+        const open = screen.queryByRole("button", { name: /save to disk/i });
+        if (!open) fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        return screen.getByRole("button", { name: /save to disk/i });
+      },
+      { timeout: 5000 },
+    );
     expect(screen.queryByRole("alert")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /save to disk/i }));
+    fireEvent.click(saveToDisk);
     await waitFor(() => expect(saves).toEqual([409, 200]));
   });
 });

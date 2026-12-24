@@ -24,6 +24,8 @@ import {
   ATLAS_DATA_CACHE,
   ATLAS_HTML_CACHE,
   EXTERNAL_IMAGES_CACHE,
+  FONT_CSS_CACHE,
+  FONT_FILES_CACHE,
 } from "./src/pwaCacheNames";
 
 // https://vitejs.dev/config/
@@ -167,12 +169,13 @@ export default defineConfig(({ mode }) => {
             {
               urlPattern: ({ url }) =>
                 url.pathname.endsWith("/atlas/atlas.json") ||
-                url.pathname.endsWith("/atlas/search-index.json"),
+                url.pathname.endsWith("/atlas/search-index.json") ||
+                url.pathname.endsWith("/atlas/revealed.json"),
               handler: "NetworkFirst",
               options: {
                 cacheName: ATLAS_DATA_CACHE,
                 networkTimeoutSeconds: 4,
-                expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
                 cacheableResponse: { statuses: storableStatuses(siteName !== null, [0, 200]) },
               },
             },
@@ -184,7 +187,8 @@ export default defineConfig(({ mode }) => {
               handler: "CacheFirst",
               options: {
                 cacheName: ATLAS_ASSETS_CACHE,
-                expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 60 },
+                // Room for a whole saved atlas ("Save the whole atlas"): the oldest go first.
+                expiration: { maxEntries: 2000, maxAgeSeconds: 60 * 60 * 24 * 365 },
                 cacheableResponse: { statuses: storableStatuses(siteName !== null, [0, 200, 206]) },
                 rangeRequests: true,
               },
@@ -193,13 +197,13 @@ export default defineConfig(({ mode }) => {
             {
               urlPattern: ({ url }) => url.origin === "https://fonts.googleapis.com",
               handler: "StaleWhileRevalidate",
-              options: { cacheName: "google-fonts-css" },
+              options: { cacheName: FONT_CSS_CACHE },
             },
             {
               urlPattern: ({ url }) => url.origin === "https://fonts.gstatic.com",
               handler: "CacheFirst",
               options: {
-                cacheName: "google-fonts-files",
+                cacheName: FONT_FILES_CACHE,
                 expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
                 cacheableResponse: { statuses: [0, 200] },
               },

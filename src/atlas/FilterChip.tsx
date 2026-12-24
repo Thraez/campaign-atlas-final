@@ -13,12 +13,12 @@ interface FilterChipProps {
 
 const LOOK = {
   type: {
-    base: "text-[10px] uppercase tracking-wider filter-chip px-2 py-0.5 rounded",
+    base: "text-[0.625rem] uppercase tracking-wider filter-chip px-2 py-0.5 rounded",
     on: "bg-primary text-primary-foreground",
     off: "bg-muted hover:bg-accent",
   },
   tag: {
-    base: "text-[10px] filter-chip px-2 py-0.5 rounded",
+    base: "text-[0.625rem] filter-chip px-2 py-0.5 rounded",
     on: "bg-secondary text-secondary-foreground",
     off: "bg-muted/60 hover:bg-accent",
   },

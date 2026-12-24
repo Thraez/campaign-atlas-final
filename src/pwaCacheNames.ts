@@ -7,12 +7,16 @@
 
 /** HTML navigations (NetworkFirst). */
 export const ATLAS_HTML_CACHE = "atlas-html";
-/** `atlas.json` and `search-index.json` (NetworkFirst). */
+/** `atlas.json`, `search-index.json` and `revealed.json` (NetworkFirst). */
 export const ATLAS_DATA_CACHE = "atlas-data";
 /** Maps, portraits, icons and audio under `/atlas/assets/` (CacheFirst). */
 export const ATLAS_ASSETS_CACHE = "atlas-assets";
 /** Pictures from other sites (StaleWhileRevalidate), never promised offline. */
 export const EXTERNAL_IMAGES_CACHE = "external-images";
+
+/** The heading font: Google's stylesheet and the files it names. Part of the look, kept on a clear. */
+export const FONT_CSS_CACHE = "google-fonts-css";
+export const FONT_FILES_CACHE = "google-fonts-files";
 
 /** The caches that hold atlas content, as opposed to the app shell and fonts. */
 export const CONTENT_CACHES: readonly string[] = [

@@ -84,11 +84,15 @@ Fix: scripts/atlas/editor-publish/warnings.ts, publishWarnings: add one finding 
 
 ### story-search-stays-on-map: Picking a search result on another map does not go to that map (team)
 
+State: fixed (R-78): a story picked in search opens on its own map when it has no spot on the map in view, as one Back step. With a spot here, the map stays.
+
 What is wrong: Reproduced: resolveDeepLink with active map city and a note pinned only on land returns mapId city and fly null. openEntity in src/pages/AtlasViewer.tsx always passes the active map, and SearchPalette passes fly=false when the pin is not on the current map. ux-flows p5 says a pick opens the note's own map. From the ocean it works, and Show on map is one more press, so the note is still reachable. The player team's uncommitted work changes SearchPalette but not yet AtlasViewer's pick handling.
 
 Fix: In the SearchPalette onPick at about src/pages/AtlasViewer.tsx:1435, when spotsOf has no spot for the id on the active map but has one elsewhere, open the entity with that map (link mapId null or the spot's map). Leave wikilink and pin clicks as they are. Add a viewer test.
 
 ### story-search-no-maps: Search cannot find a map by name, and results do not say which map they are on (team)
+
+State: fixed (R-78): every map a player can open is a result of its own, with the maps around it, and every result says where it is. Better than the fix below: maps with a note stay in the list too, since the note's row opens the story and the map's row opens the map.
 
 What is wrong: SearchIndexEntry (scripts/build-atlas.ts:349) has only note fields, and SearchPalette lists only index entries, so a map without its own note cannot be found. GOALS says search opens any map, and plan.md and ux-flows p5 say results are grouped by map. The second half is being built: the player worktree has an uncommitted src/atlas/story/whereIs.ts and shows a place line in each result. I saw no map entries as results there.
 
@@ -112,6 +116,8 @@ Fix: In regionStory (src/pages/AtlasViewer.tsx:694) render places and maps too, 
 
 ### story-person-no-place: A person filed under a map does not show where they belong
 
+State: fixed (R-78): "Found in" in the story, and the same place in search, Browse, the phone sheet and the handout. A map that did not ship is never named.
+
 What is wrong: In the app inMapIds is read only at src/atlas/story/inside.ts:93, to fill the map's list. EntityPanel never reads it, so a person with no pin and no belonging relationship shows no place. A person linked by a relationship does show it under connections. The player team's unfinished whereIs.ts covers pins and relationships for search and Browse, but not inMapIds and not the story panel. GOALS says people show where they are.
 
 Fix: In src/atlas/entity/EntityPanel.tsx, beside the Show on map buttons (about 583), add a 'Found in' row of the shipped maps in entity.inMapIds, each calling onEnterMap. Pass the map names from src/pages/AtlasViewer.tsx. Ask the player team to add inMapIds to whereIs as well.
@@ -132,11 +138,15 @@ Fix: Give gull-road (quessaly-world, 5 mi per pixel) and a route on oskmark (1 m
 
 ### story-phone-sheet: On a phone a tap covers the map at once: no preview strip, no peek or half height (team)
 
+State: fixed (R-78): a sheet that leaves the map usable, as a strip, at half and at full height.
+
 What is wrong: src/pages/AtlasViewer.tsx (about 1396) opens one modal Sheet at h-[80vh], and openEntity opens it directly below 1024 px. There is no preview strip or stepped height anywhere in src. ux-flows p7 promises both. R-48 and R-69 polished the simple sheet, but neither records dropping the peek and half heights. Reading works and the sheet closes with one tap, so it is a comfort gap, not a dead end.
 
 Fix: Player team: at src/pages/AtlasViewer.tsx:1390 add a non-modal peek state (title, summary, picture) that expands to half and full. Or get Isak's yes to the simple sheet and change p7 in docs/rebuild-2026-11/ux-flows.md.
 
 ### story-phone-minimap: The minimap and legend still sit on the phone map (team)
+
+State: fixed (R-78): no minimap on phones, and the legend is in the menu. An old (v1) site keeps both, since it has no phone menu for them.
 
 What is wrong: src/pages/AtlasViewer.tsx:955 and about 1254 render AtlasMinimap and PinLegend with no width check, although phoneBar is available there. AtlasMinimap has a fixed 180 px width and no hiding class. ux-flows p7 says no minimap and the legend in the menu. R-39 and later fixes moved other controls around the minimap on phones, but no ticket decided to keep it.
 
@@ -165,6 +175,8 @@ What is wrong: Confirmed. In src and scripts, zoom.max is only edited (src/edito
 Fix: Set the Leaflet max zoom per view from resolved.node.map.zoom.max in src/atlas/canvas/AtlasCanvas.tsx, next to OceanZoomLimit, and keep 4 for the ocean. Raise it to the highest enter zoom among the map's children. zoomHandoff.ts:152 clamps every ancestor's enter zoom with the single opts.maxZoom, so pass per-map limits there or keep 4 for that calculation. The cheaper option is to remove the field from Inspector.tsx:289-295.
 
 ### world-4: Player search can't find a map that has no note (team)
+
+State: fixed (R-78), see `story-search-no-maps`.
 
 What is wrong: Confirmed. The search palette searches index entries for notes only and picks by entity id. The player team's uncommitted search changes add where a note is, but no map results. GOALS.md says 'Search and deep links open any map, at any depth, directly'. Deep links do this and search does not. A map whose note has the same id or title is reachable in two steps through 'Open the map'.
 
@@ -337,6 +349,8 @@ What is wrong: The viewer's AtlasCanvas call (src/pages/AtlasViewer.tsx, about 1
 Fix: Pass onFrameHover at src/pages/AtlasViewer.tsx:1174. When noteOfMap (src/atlas/story/inside.ts) finds a shipped note with a summary, show it in the existing peek card, for a fine pointer only.
 
 ### story-show-on-map-unnamed: Several identical Show on map buttons
+
+State: fixed (R-78): with several spots each button names its map, and "(1 of 2)" when two are on one map.
 
 What is wrong: src/atlas/entity/EntityPanel.tsx (about 585) maps every placement to a button with the same text and no title or aria-label that tells them apart. openPlacements holds all of the note's spots across maps. It happens only for notes with more than one pin, and each button does work.
 
