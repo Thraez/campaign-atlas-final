@@ -52,8 +52,10 @@ import {
   type SyncWorld,
 } from "../../../src/atlas/sync/sync";
 import { VaultScanError, type SyncSource } from "../../../src/atlas/sync/vaultPort";
+import { loadAtlasModel } from "../loadAtlasModel";
 import { noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
+import { shippingNamesOf } from "../shippingNames";
 import {
   collectVaultNames,
   namesNotInAtlas,
@@ -206,6 +208,19 @@ const VAULT_ERRORS: Record<string, string> = {
 
 export async function planImport(root: string, req: ImportRequest): Promise<Planned> {
   const atlas = readAtlasSide(root, req.world);
+  const shipping = () => {
+    try {
+      return shippingNamesOf(
+        loadAtlasModel(
+          atlas.cfg.contentRoot,
+          { ...atlas.cfg, defaultWorld: req.world },
+          { root: fs.realpathSync(root) },
+        ),
+      ).names;
+    } catch {
+      return []; // An atlas that can't be read: every such name counts as hidden.
+    }
+  };
   if (req.vault) {
     const source: SyncSource = {
       vaultRoot: req.vault.root,
@@ -246,7 +261,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     const goneLines = new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g]));
     return {
       ...(await finishPlan(atlas, source, rows, goneLines, (notes) =>
-        namesNotInAtlas(vaultNames.names, atlas.cfg.contentRoot, notes),
+        namesNotInAtlas(vaultNames.names, notes, shipping),
       )),
       vaultNames,
     };
@@ -263,7 +278,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
   );
   return finishPlan(atlas, null, rows, new Map(), (notes) => {
     try {
-      return unknownVaultNames(root, atlas.cfg.contentRoot, notes);
+      return unknownVaultNames(root, notes, shipping);
     } catch {
       return []; // A damaged list: the publish check says so.
     }

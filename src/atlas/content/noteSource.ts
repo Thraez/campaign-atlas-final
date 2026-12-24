@@ -9,6 +9,7 @@
 import { localBodyUrls } from "./bodyUrls";
 import { findDmMarkup, stripDmBlocks, stripDmFromShippingString } from "./dmMarkup";
 import { findWikilinks, type ResolveContext } from "./parseWikilinks";
+import { normaliseTags } from "./frontmatterRewrite";
 import { hiddenTexts } from "./noteSecrets";
 import { readNote, type Note } from "./readNote";
 import { extractImageEmbedFilenames, resolveImageEmbeds } from "./renderEntityMarkdown";
@@ -60,6 +61,7 @@ export interface NoteEntry {
   id: string;
   title: string;
   aliases: string[];
+  tags: string[];
   type: string;
   world: string;
   /** Relative to the content root. */
@@ -81,7 +83,7 @@ export interface NoteEntry {
    * they are never the note's own; they only keep a picture from being deleted.
    */
   secretPictures?: string[];
-  tags?: string[];
+
   /** When it happened, as written; `dateValue` overrules its place in the order. */
   date?: string;
   dateValue?: number;
@@ -105,13 +107,11 @@ const targets = (text: string, withCode: boolean) => [
   ),
 ];
 
-/** The tags and the date, as the build reads them (`parseFrontmatter.ts`). */
-function tagsAndDate({ atlas, data }: Note): Pick<NoteEntry, "tags" | "date" | "dateValue"> {
+/** The date, as the build reads them (`parseFrontmatter.ts`). */
+function noteDate({ atlas, data }: Note): Pick<NoteEntry, "date" | "dateValue"> {
   const { date, dateValue } = atlas;
-  const tags = [atlas.tags ?? data.tags].flat();
   const written = date instanceof Date ? date.toISOString().slice(0, 10) : date;
   return {
-    tags: tags.filter((t): t is string => typeof t === "string" && t !== ""),
     ...(typeof written === "string" && { date: written }),
     ...(typeof dateValue === "number" && { dateValue }),
   };
@@ -137,6 +137,7 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     id: note.id,
     title: note.title,
     aliases: note.aliases,
+    tags: normaliseTags(note.atlas.tags ?? note.data.tags),
     type: note.type ?? "note",
     world: path.includes("/") ? path.slice(0, path.indexOf("/")) : "",
     path,
@@ -147,7 +148,7 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     playerLinks: targets(stripDmBlocks(note.body).text, true),
     pictures: [...new Set([...listed.map(noteImagePath), ...embeds])],
     ...secretPictures(note),
-    ...tagsAndDate(note),
+    ...noteDate(note),
   };
 }
 

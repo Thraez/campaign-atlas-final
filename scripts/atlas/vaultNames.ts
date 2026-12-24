@@ -10,7 +10,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
 import { looseNameKey } from "../../src/atlas/content/looseNameKey";
 import { readNote, type Note } from "../../src/atlas/content/readNote";
 import { fileStem, vaultNameOf } from "../../src/atlas/content/vaultFileName";
@@ -154,56 +153,35 @@ export function worldsWithoutVaultNames(
   return [...worlds].filter((w) => !Object.hasOwn(known, w)).sort();
 }
 
-/** Every name, id and title in the `_atlas` YAML files: worlds, maps, regions, campaigns. */
-function yamlNames(contentDir: string): string[] {
-  const out: string[] = [];
-  const collect = (v: unknown) => {
-    if (Array.isArray(v)) v.forEach(collect);
-    else if (v && typeof v === "object") {
-      for (const [k, child] of Object.entries(v)) {
-        if (typeof child !== "string") collect(child);
-        else if (k === "id" || k === "name" || k === "title" || k === "label") out.push(child);
-      }
-    }
-  };
-  if (!fs.existsSync(contentDir)) return out;
-  for (const rel of fs.readdirSync(contentDir, { recursive: true, encoding: "utf8" })) {
-    if (!/(^|[\\/])_atlas[\\/].*\.ya?ml$/i.test(rel)) continue;
-    try {
-      collect(yaml.load(fs.readFileSync(path.join(contentDir, rel), "utf8")));
-    } catch {
-      // The build reports it; here its names just don't count.
-    }
-  }
-  return out;
-}
-
 /**
- * The vault's DM-only names that nothing in the atlas has. A name the atlas has
- * follows that note's or map's own visibility, which the build and the
- * campaign's must-not-ship list know.
+ * The vault's DM-only names that no note of the atlas has as its title, alias
+ * or file name, and that players don't get otherwise. A name a note has
+ * follows that note's own visibility. `shipping`: the names of what players
+ * get besides notes (`shippingNames.ts`), read only when there is a list. A
+ * hidden map's, area's or pin's name is not among them: it stays secret.
  */
 export function unknownVaultNames(
   root: string,
-  contentDir: string,
-  notes: readonly Pick<Note, "id" | "title" | "aliases" | "atlas">[],
+  notes: readonly Pick<Note, "title" | "aliases" | "atlas">[],
+  shipping: () => readonly string[],
 ): string[] {
-  const file = readFile(root);
-  if (!file) return [];
-  return namesNotInAtlas(Object.values(file.worlds).flat(), contentDir, notes);
+  const names = Object.values(readFile(root)?.worlds ?? {}).flat();
+  return namesNotInAtlas(names, notes, shipping);
 }
 
-/** Of these names, those no note, map or place in the atlas has. */
+/** Of these names of DM-only vault notes, those `unknownVaultNames` means. */
 export function namesNotInAtlas(
   found: readonly string[],
-  contentDir: string,
-  notes: readonly Pick<Note, "id" | "title" | "aliases" | "atlas">[],
+  notes: readonly Pick<Note, "title" | "aliases" | "atlas">[],
+  shipping: () => readonly string[],
 ): string[] {
+  const names = new Set(found);
+  if (names.size === 0) return [];
   const held = new Set(
     [
-      ...notes.flatMap((n) => [n.id, n.title, ...n.aliases, vaultNameOf(n.atlas) ?? ""]),
-      ...yamlNames(contentDir),
+      ...notes.flatMap((n) => [n.title, ...n.aliases, vaultNameOf(n.atlas) ?? ""]),
+      ...shipping(),
     ].map(looseNameKey),
   );
-  return [...new Set(found)].filter((n) => !held.has(looseNameKey(n)));
+  return [...names].filter((n) => !held.has(looseNameKey(n)));
 }

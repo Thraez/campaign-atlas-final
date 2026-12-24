@@ -53,7 +53,8 @@ export function DrawRoutePanel({
   return (
     <Panel title="Draw route" onClose={onClose}>
       <Hint>
-        Click along the way on {mapName}. Double-click or press Enter to finish, Esc to cancel.
+        Click along the way on {mapName}, or on a pin to stop there. Double-click or press Enter to
+        finish, Esc to cancel.
       </Hint>
       <RouteLength points={points} scale={scale} speed={fields.speed} />
       <RouteFields fields={fields} unit={scale.unitLabel} onChange={onFields} />

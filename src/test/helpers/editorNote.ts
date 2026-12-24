@@ -6,6 +6,7 @@ export function editorNote(n: Partial<EditorNote> & { id: string }): EditorNote 
   return {
     title: n.id,
     aliases: [],
+    tags: [],
     type: "place",
     world,
     path: `${world}/places/${n.id}.md`,

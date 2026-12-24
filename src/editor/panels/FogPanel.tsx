@@ -3,10 +3,13 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { Point } from "@/atlas/content/schema";
 import type { CampaignFileV2, MapState, MapV2 } from "@/atlas/content/schemaV2";
+import type { Mark } from "../canvas/MarkedShape";
+import type { Command } from "../model/commands";
 import { litShare, shareText } from "../model/fog";
 import { hasScale } from "../model/scale";
 import { FogAtOnce } from "./FogAtOnce";
 import { FogPublished } from "./FogPublished";
+import { FogShapeList } from "./FogShapeList";
 import { Choice, Group, Hint, NumberField, Panel, SelectField } from "./fields";
 import { MAP_STATE_OPTIONS } from "./WhoSees";
 
@@ -28,6 +31,9 @@ export function FogPanel({
   stillFound,
   isPublic,
   pinName,
+  run,
+  onMark,
+  onLook,
   onPaint,
   onCampaign,
   onState,
@@ -50,6 +56,11 @@ export function FogPanel({
   stillFound: ReactNode;
   isPublic: boolean;
   pinName: (index: number) => string;
+  run: (label: string, c: Command) => boolean;
+  /** Point a shape out on the map, or none. */
+  onMark: (m: Mark | null) => void;
+  /** Bring a shape into view. */
+  onLook: (points: Point[]) => void;
   /** Reveal or cover a finished shape. */
   onPaint: (shape: Point[][]) => void;
   onCampaign: (id: string) => void;
@@ -147,10 +158,19 @@ export function FogPanel({
                 }
                 className="w-full accent-primary"
               />
+              <NumberField
+                label={`How far it reaches from the middle (${map.scale.unitLabel})`}
+                value={tool.radius * map.scale.unitsPerPixel}
+                onCommit={(v) => {
+                  if (v === undefined || !(v > 0)) return false;
+                  onTool({ radius: v / map.scale.unitsPerPixel });
+                  return true;
+                }}
+              />
               <Hint>
                 {hasScale(map.scale)
                   ? `${Number((across * map.scale.unitsPerPixel).toPrecision(2))} ${map.scale.unitLabel} across.`
-                  : `${across} pixels across.`}{" "}
+                  : `${Math.round(across)} pixels across.`}{" "}
                 Click for one circle, on a pin for example, or drag. Scroll to zoom; hold Space and
                 drag to move the map.
               </Hint>
@@ -183,6 +203,15 @@ export function FogPanel({
               {stillFound}
             </Group>
           )}
+          <FogShapeList
+            map={map}
+            fog={fog}
+            campaign={campaign.id}
+            pinName={pinName}
+            run={run}
+            onMark={onMark}
+            onLook={onLook}
+          />
           <NumberField
             label="Soft edge (pixels)"
             value={fog.featherPx}

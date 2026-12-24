@@ -14,7 +14,7 @@ export interface AtlasFieldPatch {
   tagsAdd?: string[];
 }
 
-function normaliseTags(existing: unknown): string[] {
+export function normaliseTags(existing: unknown): string[] {
   if (Array.isArray(existing)) return existing.filter((t): t is string => typeof t === "string");
   if (typeof existing === "string" && existing.trim()) return [existing.trim()];
   return [];

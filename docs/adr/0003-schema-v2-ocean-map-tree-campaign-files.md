@@ -134,6 +134,14 @@ A `notes:` entry takes an optional `picture`: a PNG, JPEG or WebP file in the wo
 Sync brought from the vault, so this is how such a note, a monument above all, gets a picture. It
 ships only where the note ships, under the rules for note pictures (R-61).
 
+## Addendum: A picture's name in `world.yaml`
+
+Status: proposed (2026-12-23), made provisionally by R-71.
+
+A map's layer takes an optional `name`: what the DM calls the picture in the editor. No build puts it
+in any output, for players or for the DM. `atlas:migrate-v2` drops it on the way down, as v1 has no
+such field.
+
 ## History
 
 - 2026-11-08: proposed with five open questions; Isak accepted every recommendation the same day,
@@ -145,3 +153,4 @@ ships only where the note ships, under the rules for note pictures (R-61).
 - 2026-12-03: addendum "Pin label and style" proposed (pins keep `label` and `pin` in v2).
 - 2026-12-23: Isak accepted that addendum and the zoom range one.
 - 2026-12-23: addendum "A note's picture in `world.yaml`" proposed (R-63).
+- 2026-12-23: addendum "A picture's name in `world.yaml`" proposed (R-71).

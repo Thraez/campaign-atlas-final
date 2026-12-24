@@ -6,6 +6,7 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import { areaContents, type AreaContents } from "../model/areas";
 import { allMaps } from "../model/commands";
+import { soundName } from "../model/sound";
 import { stillFound } from "../model/stillFound";
 import type { Verdicts } from "../model/verdicts";
 import { Group, Hint, Panel, TextField } from "./fields";
@@ -25,6 +26,7 @@ function names(
     ...c.maps.map((id) => `${maps.get(id)} (map, with everything on it)`),
     ...c.routes.map((id) => `${map.routes!.find((r) => r.id === id)!.name} (route)`),
     ...c.regions.map((id) => `${map.regions!.find((r) => r.id === id)!.name} (area)`),
+    ...c.sounds.map((id) => `${soundName(map.sound!.find((s) => s.id === id)!)} (sound)`),
   ];
 }
 
@@ -46,16 +48,25 @@ export function InsideList({
   const contents = areaContents(map, children, area);
   const inside = names(set, notes, map, contents);
   const found = stillFound(set, map.id, contents.pins, hides);
-  if (inside.length === 0) return null;
   return (
-    <Group title={hides.length > 0 ? "Hidden together with it" : "Inside it"}>
-      <ul className="list-disc space-y-1 pl-4" aria-live="polite">
-        {inside.map((n, i) => (
-          <li key={`${i} ${n}`}>{n}</li>
-        ))}
-      </ul>
-      <StillFound notes={notes} ids={found} />
-    </Group>
+    <>
+      {inside.length > 0 && (
+        <Group title={hides.length > 0 ? "Hidden together with it" : "Inside it"}>
+          <ul className="list-disc space-y-1 pl-4" aria-live="polite">
+            {inside.map((n, i) => (
+              <li key={`${i} ${n}`}>{n}</li>
+            ))}
+          </ul>
+          <StillFound notes={notes} ids={found} />
+        </Group>
+      )}
+      {hides.length > 0 && (
+        <Hint>
+          The map picture itself does not change: what is drawn there can still be seen. Use Fog to
+          cover it.
+        </Hint>
+      )}
+    </>
   );
 }
 

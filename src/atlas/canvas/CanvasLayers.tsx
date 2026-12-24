@@ -317,15 +317,30 @@ function PaperSheet({
   );
 }
 
+/**
+ * Leaflet draws outlines in the order they were added, whatever order React
+ * has them in: with this in their keys, all are added again when it changes,
+ * so the last map lies on top for a click too.
+ */
+const orderOf = (nodes: MapTreeNode[]) => nodes.map((n) => n.map.id).join(" ");
+
+/** The level Leaflet's own styles give every overlay of this kind. */
+const LOWEST = 200;
+
 /** One top-level map on the ocean: its paper, pictures and outline. */
 function OceanMap({
   node,
+  level,
+  order,
   oceanHeight,
   hovered,
   setHovered,
   onEnterMap,
 }: {
   node: MapTreeNode;
+  /** Its place from the bottom, where maps overlap. */
+  level: number;
+  order: string;
   oceanHeight: number;
   hovered: boolean;
   setHovered: (id: string | null) => void;
@@ -351,9 +366,12 @@ function OceanMap({
           tabindex: "-1", // a picture, not a tab stop
           preserveAspectRatio: "none",
           "data-canvas-map": id,
+          // `zIndex` below only takes effect when it changes.
+          style: `z-index: ${LOWEST + level}`,
         }}
         interactive={false}
         pane={CANVAS_IMAGE_PANE}
+        zIndex={LOWEST + level}
       >
         <g
           transform={
@@ -387,6 +405,7 @@ function OceanMap({
         </g>
       </SVGOverlay>
       <Outline
+        key={order}
         id={id}
         name={node.map.name}
         positions={corners.map((pt) => toLatLng(oceanHeight, pt))}
@@ -409,12 +428,15 @@ export function OceanMaps({
   onFrameHover,
 }: { roots: MapTreeNode[]; oceanHeight: number } & FrameHandlers) {
   const [hovered, setHovered] = useHover(onFrameHover);
+  const order = orderOf(roots);
   return (
     <>
-      {roots.map((node) => (
+      {roots.map((node, i) => (
         <OceanMap
           key={node.map.id}
           node={node}
+          level={i + 1}
+          order={order}
           oceanHeight={oceanHeight}
           hovered={hovered === node.map.id}
           setHovered={setHovered}
@@ -495,6 +517,7 @@ export function ChildFrames({
   const [hovered, setHovered] = useHover(onFrameHover);
   const motion = !useReduceMotion();
   const H = node.map.height;
+  const order = orderOf(node.children);
   return (
     <>
       {node.children.map((child) => {
@@ -503,7 +526,7 @@ export function ChildFrames({
         const id = child.map.id;
         return (
           <Outline
-            key={id}
+            key={`${id} of ${order}`}
             id={id}
             name={child.map.name}
             positions={outline.map((p) => toLatLng(H, p))}

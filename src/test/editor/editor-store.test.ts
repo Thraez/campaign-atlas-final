@@ -6,6 +6,7 @@ import path from "node:path";
 import { checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
 import { ApiError, type EditorApi, type FileWrite } from "@/editor/api";
 import * as c from "@/editor/model/commands";
+import { setWaypoint } from "@/editor/model/mapEdits";
 import { addLayer, replaceLayerImage } from "@/editor/model/layers";
 import { readNumber } from "@/editor/model/number";
 import { buildEditorTree } from "@/editor/model/tree";
@@ -460,7 +461,7 @@ describe("pins, routes and who sees them", () => {
         [2, 2],
       ]),
     );
-    store.run("R", c.moveWaypoint("hookhaven", id, 1, [9, 9]));
+    store.run("R", setWaypoint("hookhaven", id, 1, [9, 9]));
     store.run("R", c.updateRoute("hookhaven", id, { speed: undefined, color: "#ff0000" }));
     await store.flush();
     expect(ready().save.kind).toBe("saved");

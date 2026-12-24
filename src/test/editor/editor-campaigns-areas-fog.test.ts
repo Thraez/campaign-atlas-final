@@ -47,6 +47,7 @@ const sees = (s: SourceSet, campaign: string) => {
       ...(m.pins ?? []).flatMap((p, i) => (v.pin(m.id, i) ? [] : [`${m.id} pin ${p.note}`])),
       ...(m.regions ?? []).flatMap((r) => (v.region(m.id, r.id) ? [] : [`${m.id} area ${r.id}`])),
       ...(m.routes ?? []).flatMap((r) => (v.route(m.id, r.id) ? [] : [`${m.id} route ${r.id}`])),
+      ...(m.sound ?? []).flatMap((s) => (v.sound(m.id, s.id) ? [] : [`${m.id} sound ${s.id}`])),
     ]);
 };
 const shows = (before: SourceSet, now: SourceSet, campaign: string) =>
@@ -142,6 +143,13 @@ describe("areas", () => {
         inside.regions.includes(r.id),
         before.region("oskmark", r.id),
         after.region("oskmark", r.id),
+      );
+    }
+    for (const s of osk(set).sound ?? []) {
+      check(
+        inside.sounds.includes(s.id),
+        before.sound("oskmark", s.id),
+        after.sound("oskmark", s.id),
       );
     }
     expect(hid).toBeGreaterThan(0);

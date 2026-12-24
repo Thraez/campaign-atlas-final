@@ -78,9 +78,7 @@ export async function buildImportChanges(
     // R-01: a note from a vault is stamped `atlas.source: vault`; dropped or pasted files aren't.
     const fromVault = row.vaultRelPath !== undefined;
     // R-79: links in Obsidian name the file, so a file name the title doesn't say is kept.
-    const vaultName = fromVault
-      ? vaultNameToRecord(row.vaultRelPath!, row.title, row.resolvedId)
-      : undefined;
+    const vaultName = fromVault ? vaultNameToRecord(row.vaultRelPath!, row.title) : undefined;
 
     if (row.rowKind === "update") {
       // Read fresh disk content at commit time (not stale staging-time snapshot).

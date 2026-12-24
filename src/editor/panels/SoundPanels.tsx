@@ -241,7 +241,7 @@ export function SoundInspector({
           " Drag a corner to move it, a small dot to add one; right-click a corner to remove it."}
       </Hint>
       <TextField
-        label="Name (only you see it)"
+        label="Name (not on the players' site)"
         value={sound.name ?? ""}
         placeholder={soundName(sound)}
         onCommit={(name) => update("Name sound", { name })}

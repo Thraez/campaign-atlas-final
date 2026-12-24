@@ -86,7 +86,7 @@ export { looseNameKey };
  * names win; otherwise the name with dashes, underscores and spaces folded
  * together (code-retro 06), where one owner wins outright and among several a
  * secret one wins so the link is redacted (fail closed). Basename lookups
- * (Q49) refuse a name owned by more than one entity.
+ * (Q49) refuse a name owned by more than one entity, unless one is secret.
  */
 class NameIndex {
   private readonly exact = new Map<string, string>();
@@ -102,20 +102,27 @@ class NameIndex {
     addOwner(this.looseOwners, looseNameKey(name), id);
   }
 
-  private resolveLoose(n: string): string | undefined {
-    const owners = this.looseOwners.get(looseNameKey(n));
-    if (!owners || owners.size === 0) return undefined;
+  /** A name for `id`, unless some note has that name. */
+  registerFree(name: string, id: string): void {
+    if (name && !this.looseOwners.has(looseNameKey(name))) this.register(name, id);
+  }
+
+  private onlyOrSecret(owners: ReadonlySet<string>): string | undefined {
     if (owners.size === 1) return [...owners][0];
     return [...owners].find((id) => this.secretIds.has(id));
+  }
+
+  private resolveLoose(n: string): string | undefined {
+    const owners = this.looseOwners.get(looseNameKey(n));
+    return owners && this.onlyOrSecret(owners);
   }
 
   resolveByName = (n: string): string | undefined =>
     this.exact.get(n.trim().toLowerCase()) ?? this.resolveLoose(n);
 
   resolveByBasename = (n: string): string | undefined => {
-    const key = n.trim().toLowerCase();
-    if ((this.owners.get(key)?.size ?? 0) > 1) return undefined;
-    return this.exact.get(key) ?? this.resolveLoose(n);
+    const owners = this.owners.get(n.trim().toLowerCase());
+    return owners ? this.onlyOrSecret(owners) : this.resolveLoose(n);
   };
 }
 
@@ -138,12 +145,19 @@ export interface ProjectionNote {
   isSecret: boolean;
 }
 
+/** The secret id of an excluded note that shares its id with a parsed one; no note id has a space. */
+export const excludedTwinId = (id: string) => `(excluded) ${id}`;
+
 /**
  * The one way to build a projection context, used by the build and the
  * editor preview alike. `notes` are every parsed note; `excluded` are the
  * folder-excluded notes (`_dm/`, `_drafts/`, ...) known only by name, which
  * are always secret. Names register in that order, so an excluded note that
  * shares a name with a shipped one wins the exact match and its links redact.
+ * A secret note answers to its id too: that is often its file's name, or the
+ * name it had before (R-79). An excluded one with an empty title has no other.
+ * An excluded note may have the id of a parsed one (deleted, then written
+ * again): the names no other note has are secret, under `excludedTwinId`.
  */
 export function createProjectionContext(
   notes: Iterable<ProjectionNote>,
@@ -161,12 +175,21 @@ export function createProjectionContext(
     names.register(n.title, n.id);
     for (const a of n.aliases ?? []) names.register(a, n.id);
   }
+  const twins: ExcludedNoteName[] = [];
   for (const n of excluded) {
-    if (!n.title || seen.has(n.id)) continue;
-    seen.add(n.id);
+    if (seen.has(n.id)) {
+      twins.push(n);
+      continue;
+    }
     secretIds.add(n.id);
-    names.register(n.title, n.id);
+    if (n.title) names.register(n.title, n.id);
     for (const a of n.aliases ?? []) names.register(a, n.id);
+  }
+  for (const id of secretIds) names.registerFree(id, id);
+  for (const n of twins) {
+    const id = excludedTwinId(n.id);
+    secretIds.add(id);
+    for (const name of [n.title, ...(n.aliases ?? []), n.id]) names.registerFree(name, id);
   }
   return {
     secretIds,
