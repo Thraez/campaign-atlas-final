@@ -116,6 +116,8 @@ Fix: In src/atlas/entity/EntityPanel.tsx, beside the Show on map buttons (about 
 
 ### story-distance-rounding: Short distances on city and dungeon maps read as 0.0
 
+State: fixed: the player's route label and ruler and the editor use one formatter, `formatDistance` in `src/atlas/map/geometry.ts`: three digits that count, whole numbers from 100 up ("0.04 mi", "4.92 mi", "1577 mi"). Provisional: a round distance loses its ".0".
+
 What is wrong: Reproduced. At 0.0001 mi per pixel, a 400 px route reads '0.0 mi' to the player and '0.04 mi' in the editor. At 0.005 mi per pixel, a 10 px ruler line reads '0.1 mi' where the true value is 0.05. The test world's own city and cellar maps use 0.01 and 0.005 mi per pixel, so this is a normal case. A map scaled in feet or metres is not affected.
 
 Fix: Move `tidy` and a distance formatter from src/editor/model/scale.ts:11 into player-safe src/atlas/map/geometry.ts. Use it in src/atlas/map/featureStyle.ts:68, src/atlas/ruler/measureDistance.ts:11 and the editor. Update src/test/ruler/measureDistance.test.ts, which pins the one-decimal text.
@@ -153,6 +155,8 @@ What is wrong: Confirmed by running nextView. With ocean maps a then b overlappi
 Fix: In src/atlas/ocean/zoomHandoff.ts:224 and :243, loop over roots and children from last to first, so the map drawn on top wins. Add 'Bring to front' and 'Send to back' beside the overlap hint at src/editor/panels/AlignPanel.tsx:102, backed by a command in src/editor/model/commands.ts that reorders atlas.onOcean, or sibling maps for frames.
 
 ### world-3: The 'Closest in' zoom setting does nothing
+
+State: fixed: `ViewZoomCeiling` limits each map to its own `zoom.max`; the ocean keeps 4. The limit is raised where needed so the whole map fits the screen and every map inside it can be entered by zooming, also when the player is already at the limit (see "Scale and closest zoom" below). Provisional: the editor's canvas has the same limit as the player's, so a new map now stops at 2 in both; a number over 4 works, but a map inside is still entered at 4 at the latest.
 
 What is wrong: Confirmed. In src and scripts, zoom.max is only edited (src/editor/panels/Inspector.tsx:291), checked against min (commands.ts:301), compared in the migration and shipped (scripts/atlas/build/worldSources.ts:227). The canvas uses a fixed maxZoom={4} (src/atlas/canvas/AtlasCanvas.tsx:278), and the handoff reads only zoom.min. GOALS.md and ADR-0003 both say each map keeps its own zoom range. The effect is mild, because players can only zoom closer than the DM meant, but the editor shows a control that has no effect.
 
@@ -318,6 +322,8 @@ Fix: At src/atlas/entity/EntityPanel.tsx:585, when placements.length > 1, label 
 
 ### story-unscaled-pixels: Players see pixels as distances on a map with no scale
 
+State: fixed: on a map with no scale, players get no route distance or travel time and no scale bar, and the ruler is off with the reason in its tooltip. Provisional: an old (v1) map without a scale is treated the same; before, its ruler counted pixels.
+
 What is wrong: Reproduced: with the NO_SCALE value the player's route label reads '400.0 px · 6 days on foot' and the ruler '10.0 px'. With a speed set it even invents a travel time, which the editor suppresses. ADR-0006 question 5 only covers what the editor says about a px map, not the player site. The DM is warned at Publish ('has no scale'), so it takes a knowing choice.
 
 Fix: Share hasScale from src/editor/model/scale.ts through a player-safe module. In src/atlas/map/featureStyle.ts:61 leave out distance and time, in src/atlas/scale/ScaleBar.tsx:33 return null, and disable the ruler in src/pages/AtlasViewer.tsx as it already is on the ocean. Do it with story-distance-rounding.
@@ -457,3 +463,44 @@ Known limits:
   recorded the file name (at the note's next update) or put it in the local list.
 - The vault names are still only on the computer that syncs (another ticket part).
 - The editor's own reading view of a note does not know hidden pin labels or the vault's names. Preview does.
+
+## Scale and closest zoom (branch `phase6-scale-zoom`)
+
+Closes `story-distance-rounding`, `world-3` and `story-unscaled-pixels`; their State lines say what changed.
+
+**The fault that was left open.** "Zoom in" stayed off after a map inside another one, if the outer map had a
+low closest zoom. There were two causes:
+
+- The test clicked faster than any player: all in one step, so the canvas never got to report its camera. The
+  map itself had zoomed on. The test now waits between clicks, as a browser does.
+- A real fault beside it. A map's limit is raised to exactly the zoom where the map inside is entered. A player
+  who first zoomed all the way in, and then moved over to the map inside, could not zoom into it: button, wheel,
+  keys and pinch all did nothing. With low limits this happened all the time. Now one more zoom in is allowed when
+  a map inside is under the middle of the screen, the pointer (wheel) or the fingers (pinch). It enters that map.
+
+**Found in review, fixed.** A zoom could use that extra step and land just beside the map inside, for example by
+a double-click next to it. After moving onto the map, the player could then still not zoom in. The extra step is
+now counted from the current zoom, so the map inside can always be entered.
+
+Also: the ruler that is off no longer lights up under the mouse.
+
+**Checked in headless Chrome** on the test world, with low limits put in: from the ocean three maps deep and back
+by wheel, button and keys, pinch on a phone-sized window, Back, the breadcrumb, a shared link with a too close zoom, closing the side
+panel at the limit, and the ruler, route labels and scale bar with a small scale and with none.
+After the review, with the low limits built from a copy of the test world: into a map inside with the keys, the
+double-click fault above, the wheel in calm mode, and the phone menu on a map without a scale ("Measure distance"
+is off). In the editor, "Closest in" on Brindlecross moves the DM's own view back to the new limit at once, and
+undo gives the old limit back.
+
+**Provisional calls**
+
+- A zoom into the edge of a map inside that just misses it can end up to one step past the limit. The map stays
+  there and does not jump back. The next zoom out brings the limit back. Moving onto the map inside and missing
+  again can add one more step.
+- On a map with others inside it, the limit is often higher than the DM typed, since those maps must stay
+  reachable by zooming. The editor does not say so.
+
+**Known limits**
+
+- `story-two-scale-test` is still open: no test reads distance and time from a built atlas on two scales.
+- The browser checks used the dev server, not a built campaign site.

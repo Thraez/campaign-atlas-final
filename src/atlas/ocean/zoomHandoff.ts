@@ -71,7 +71,7 @@ export interface Viewport {
 export interface HandoffOptions {
   /** Which way the settled zoom went: "in" only enters, "out" only leaves. */
   direction?: "in" | "out";
-  /** The canvas's zoom limits (Leaflet's minZoom and maxZoom). */
+  /** The canvas's zoom limits. One map's own `zoom.max` is not one (`viewZoomLimits`). */
   minZoom?: number;
   maxZoom?: number;
   /**

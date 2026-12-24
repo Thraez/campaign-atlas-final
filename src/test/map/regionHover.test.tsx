@@ -62,6 +62,7 @@ const project = makeProject({
   placements: [makePlacement()],
   maps: [
     makeMap({
+      scale: { unitsPerPixel: 1, unitLabel: "mi" }, // no scale, no ruler
       regions: [
         {
           id: "r-linked",

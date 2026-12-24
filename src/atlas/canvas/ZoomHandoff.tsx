@@ -49,9 +49,10 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { useMap } from "react-leaflet";
 import type { MapTree } from "../ocean/mapTree";
-import { nextView, type TreeView, type ViewCamera } from "../ocean/zoomHandoff";
+import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
 import type { Point } from "../content/schema";
 import { fromLatLng } from "./canvasGeometry";
+import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import { INPUT_STOP_WINDOW_MS, anchoredHandoff, zoomAnchor } from "./zoomAnchor";
 import type { GlideControl } from "./canvasMotion";
 import type { SettleControl } from "./MapZoomSettle";
@@ -156,13 +157,13 @@ export function ZoomHandoff({
       if (!report) return false;
       const size = map.getSize();
       const center = fromLatLng(viewHeight, map.getCenter());
-      const viewport = { width: size.x, height: size.y };
       // One wheel step (a notch, or a 40 ms trackpad batch) crosses one handoff at most.
       const maxSteps = inputType === "wheel" ? 1 : undefined;
       const opts = {
         direction,
         minZoom: map.getMinZoom(),
-        maxZoom: map.getMaxZoom(),
+        // Not this view's own ceiling: the enter zooms on the way up are other maps'.
+        maxZoom: CANVAS_MAX_ZOOM,
         maxSteps,
       } as const;
       // The anchor first (the ground under the pointer), then the centre.
@@ -175,8 +176,8 @@ export function ZoomHandoff({
           return true;
         }
       }
-      const r = nextView(t, v, { center, zoom }, viewport, opts);
-      if (r.kind !== "handoff") return false;
+      const r = anchoredHandoff(t, v, { point: center, offset: [0, 0] }, zoom, size, opts);
+      if (!r) return false;
       report(r.view, r.camera);
       return true;
     };

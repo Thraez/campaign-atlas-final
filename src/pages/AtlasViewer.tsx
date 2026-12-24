@@ -81,6 +81,7 @@ import { resolveDeepLink } from "@/atlas/resolveDeepLink";
 import { pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
 import { WrappedWorld } from "@/atlas/map/WrappedWorld";
 import { atlasToLatLng } from "@/atlas/map/coords";
+import { hasScale } from "@/atlas/map/geometry";
 import { whenMapHasSize } from "@/atlas/map/whenMapHasSize";
 import { useVisitedPlaces } from "@/atlas/visited/useVisitedPlaces";
 import { selectWanderTarget } from "@/atlas/wander/selectWanderTarget";
@@ -470,8 +471,9 @@ export default function AtlasViewer() {
     [data, activeMapId],
   );
   const isV2 = !!data?.tree.ocean;
-  // The ocean has no scale to measure by: the ruler waits for a map.
-  const rulerActive = rulerOn && !!activeMap;
+  // The ocean and a map with no scale have nothing to measure by: the ruler waits.
+  const canMeasure = hasScale(activeMap?.scale);
+  const rulerActive = rulerOn && canMeasure;
   usePageTitle(data ? (activeMap?.name ?? (isV2 ? "Ocean" : undefined)) : undefined);
   // R-38: v2 on a phone: breadcrumb and search on one bar, the rest in the menu.
   const phoneBar = isV2 && phoneBarQuery;
@@ -996,7 +998,7 @@ export default function AtlasViewer() {
                           : undefined
                       }
                       rulerActive={rulerActive}
-                      onToggleRuler={activeMap && (() => setRulerActive((v) => !v))}
+                      onToggleRuler={canMeasure ? () => setRulerActive((v) => !v) : undefined}
                       close={close}
                     />
                   )
@@ -1082,10 +1084,15 @@ export default function AtlasViewer() {
             <Button
               variant={rulerActive ? "secondary" : "ghost"}
               size="sm"
-              className="atlas-touch-target"
+              // Off, it still takes the pointer: its tooltip says why.
+              className="atlas-touch-target disabled:pointer-events-auto disabled:hover:bg-transparent disabled:hover:text-inherit"
               onClick={() => setRulerActive((v) => !v)}
-              disabled={!activeMap}
-              title="Measure distance (click two points)"
+              disabled={!canMeasure}
+              title={
+                activeMap && !canMeasure
+                  ? "This map has no scale to measure by"
+                  : "Measure distance (click two points)"
+              }
               aria-label="Toggle distance ruler"
               aria-pressed={rulerActive}
             >

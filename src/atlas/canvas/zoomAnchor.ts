@@ -8,6 +8,7 @@
  */
 import type { MapTree } from "../ocean/mapTree";
 import {
+  enterZoom,
   nextView,
   type HandoffOptions,
   type TreeView,
@@ -28,7 +29,9 @@ export const INPUT_STOP_WINDOW_MS = 150;
 
 /**
  * The zoom limits `view` will have once shown: the ocean's floor
- * (`OceanZoomLimit`), else the canvas floor; `maxZoom` above.
+ * (`OceanZoomLimit`), else the canvas floor. Above, `maxZoom` on the ocean; a
+ * map has its own `zoom.max`, never so low that it doesn't fit the screen or a
+ * map inside it can't be entered.
  */
 export function viewZoomLimits(
   tree: MapTree,
@@ -42,7 +45,13 @@ export function viewZoomLimits(
     const h = box ? box.maxY - box.minY : tree.ocean.height;
     return [oceanMinZoom(size, w, h) ?? CANVAS_MIN_ZOOM, maxZoom];
   }
-  return [CANVAS_MIN_ZOOM, maxZoom];
+  const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
+  if (!node) return [CANVAS_MIN_ZOOM, maxZoom];
+  const fit = Math.log2(Math.min(size.x / node.map.width, size.y / node.map.height));
+  const vp = { width: size.x, height: size.y };
+  const enters = node.children.map((c) => enterZoom(tree, c, vp, { maxZoom }) ?? -Infinity);
+  const needed = Math.min(maxZoom, Math.max(fit, ...enters));
+  return [CANVAS_MIN_ZOOM, Math.max(node.map.zoom?.max ?? maxZoom, needed)];
 }
 
 /**

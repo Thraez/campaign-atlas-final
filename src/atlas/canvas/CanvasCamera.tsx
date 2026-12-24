@@ -83,8 +83,10 @@ export function CanvasCamera({
       const g = takeGlide(glide);
       if (g && glide) {
         // P-06: a crumb or Reset glides (CanvasGlide).
+        // Unlike setView, flyTo doesn't hold the zoom to the map's limit.
+        const z = Math.min(zoom, map.getMaxZoom());
         runGlide(map, glide, viewHeight, g, () =>
-          map.flyTo(toLatLng(viewHeight, target.center), zoom, { duration: GLIDE_SECONDS }),
+          map.flyTo(toLatLng(viewHeight, target.center), z, { duration: GLIDE_SECONDS }),
         );
         return;
       }
