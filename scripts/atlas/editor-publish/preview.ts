@@ -8,8 +8,8 @@
  * campaign's build and the scans, a few seconds. The campaign's name goes into
  * the page's head and manifest as the publish puts it there, and the scans
  * read the finished site, so a mix-up of two campaigns fails them. Only the
- * service worker is left out, and the page says it is a preview, so the app
- * starts none and has no offline button, also in a tab of its own.
+ * service worker is left out, and the server says it is a preview, so the app
+ * looks for none and has no offline button, also in a tab of its own.
  *
  * Everything is under `.local-atlas/player-preview/`, a dir per campaign.
  * Nothing is served that didn't pass every scan, or that changed since.
@@ -44,12 +44,6 @@ export const PREVIEW_STEPS = {
 };
 
 let server: http.Server | null = null;
-
-/** Tell the app it is a preview: it then starts no service worker and offers nothing to save offline. */
-export function markPreview(html: string): string {
-  if (!html.includes("</head>")) throw new Error("index.html has no head to mark as a preview");
-  return html.replace("</head>", `<meta name="${PREVIEW_MARK}" content="yes" /></head>`);
-}
 
 /** Take the preview off its port. */
 export function closePreview(): void {
@@ -166,7 +160,7 @@ export async function buildPreview(
     const f = path.join(site, file);
     fs.writeFileSync(f, change(fs.readFileSync(f, "utf8")));
   };
-  rewrite("index.html", (html) => markPreview(brandIndexHtml(html, it.name)));
+  rewrite("index.html", (html) => brandIndexHtml(html, it.name));
   rewrite("manifest.webmanifest", (m) =>
     JSON.stringify({ ...(JSON.parse(m) as object), ...brandManifest(it.name) }),
   );
@@ -185,7 +179,12 @@ export async function buildPreview(
   const scans = reports.map((r) => r.label);
   stampSites({ entries: [{ campaign, siteDir: site, scans }], before, scansNow: () => scans });
 
-  const up = await listen(siteHandler(site, stampGuard(campaign, site)), 0);
+  const serve = siteHandler(site, stampGuard(campaign, site));
+  const up = await listen((req, res, port) => {
+    // Not in the page: the scans take nothing there that the site build doesn't write.
+    res.setHeader("Server-Timing", PREVIEW_MARK);
+    serve(req, res, port);
+  }, 0);
   up.unref();
   if (c.signal.aborted) {
     up.close();

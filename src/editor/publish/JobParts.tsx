@@ -126,7 +126,8 @@ function FoundNotes({
         return (
           <li key={note} className="flex flex-wrap items-center gap-2 py-1.5">
             <span className="min-w-0 flex-1 basis-40 break-words">
-              {title} <span className="text-xs text-muted-foreground">{where}</span>
+              {title}
+              <span className="block text-xs text-muted-foreground">{where}</span>
             </span>
             {canShow(target) && (
               <Button

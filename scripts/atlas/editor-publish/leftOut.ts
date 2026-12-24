@@ -31,7 +31,7 @@ export function leftOutWarnings(c: Content): Finding[] {
   const look = lookUps(c);
   return c.resolved.flatMap((r) => {
     const campaign = c.campaigns.find((x) => x.id === r.campaign)?.name ?? r.campaign;
-    return [...lostParts(c, look, r), ...stillReadable(look, r)].map((f) => ({ campaign, ...f }));
+    return [...stillReadable(look, r), ...lostParts(c, look, r)].map((f) => ({ campaign, ...f }));
   });
 }
 

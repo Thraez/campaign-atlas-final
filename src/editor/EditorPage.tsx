@@ -1366,7 +1366,8 @@ function Editor({
 
   /** The notes with a pin here that the chosen campaign finds only by search or a link. */
   const searchOnlyHere =
-    here && verdicts
+    // The fog panel says it itself, and a tool needs the map clear.
+    here && verdicts && !clicking && tool?.kind !== "fog"
       ? [...new Set((here.pins ?? []).map((p) => p.note))].flatMap((id) => {
           const note = verdicts.searchOnly(id) ? notes.get(id) : undefined;
           return note ? [note] : [];

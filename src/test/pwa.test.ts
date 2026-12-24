@@ -124,10 +124,15 @@ describe("shouldEnableServiceWorker()", () => {
   });
 
   it("disabled in the DM's preview, also in a tab of its own (R-99)", async () => {
-    document.head.innerHTML = '<meta name="atlas-preview" content="yes" />';
+    const served = vi.spyOn(performance, "getEntriesByType");
+    const page = (name: string) =>
+      served.mockReturnValue([{ serverTiming: [{ name }] }] as unknown as PerformanceEntryList);
     const { shouldEnableServiceWorker } = await loadPwa();
+    page("atlas-preview");
     expect(shouldEnableServiceWorker()).toBe(false);
-    document.head.innerHTML = "";
+    page("cache");
+    expect(shouldEnableServiceWorker()).toBe(true);
+    served.mockRestore();
   });
 
   it("disabled when reading window.top throws (cross-origin iframe) — treated as iframed", async () => {

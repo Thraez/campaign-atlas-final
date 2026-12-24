@@ -40,7 +40,10 @@ function isInIframe(): boolean {
 }
 
 /** The DM's preview of a site (`editor-publish/preview.ts`): it has no service worker to start. */
-const isPreview = () => document.querySelector(`meta[name="${PREVIEW_MARK}"]`) !== null;
+const isPreview = () =>
+  (performance.getEntriesByType?.("navigation") as PerformanceNavigationTiming[] | undefined)?.some(
+    (page) => page.serverTiming?.some((t) => t.name === PREVIEW_MARK),
+  ) === true;
 
 export function shouldEnableServiceWorker(): boolean {
   if (!("serviceWorker" in navigator)) return false;

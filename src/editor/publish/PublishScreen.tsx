@@ -69,11 +69,12 @@ export function PublishScreen({
   const running = check.job?.state === "running";
   const sending = push.job?.state === "running";
   const changed = hidden.size > 0;
-  const green = check.job?.state === "done" && !changed;
+  const passed = check.job?.state === "done";
+  const green = passed && !changed;
   const result = check.job?.check;
   const sent = push.job?.state === "done" ? push.job.push : undefined;
   const leave = (then: () => void) => {
-    if (!green) void api.stop("check").catch(() => {});
+    if (!passed) void api.stop("check").catch(() => {});
     then();
   };
   const findings = {
@@ -173,7 +174,7 @@ export function PublishScreen({
         >
           {check.job && <Steps job={check.job} />}
           {result && <Passed passed={result.passed} />}
-          {check.job && (green || check.job.state === "failed") && <KeepReport job={check.job} />}
+          {check.job && (passed || check.job.state === "failed") && <KeepReport job={check.job} />}
           <section aria-label="Send" className="space-y-3 border-t pt-4">
             {green && !sent && <p role="status">Every check passed.</p>}
             {changed && (

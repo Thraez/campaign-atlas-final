@@ -55,7 +55,7 @@ export function StillFoundHere({
     <div
       role="group"
       aria-label="Notes without a pin they see"
-      className="pointer-events-auto min-w-0 max-w-md space-y-1 rounded-md border bg-card/95 px-3 py-1.5 text-xs"
+      className="pointer-events-auto min-w-0 max-w-2xl space-y-1 rounded-md border bg-card/95 px-3 py-1.5 text-xs"
     >
       {notes.length === 1 ? (
         <p>
