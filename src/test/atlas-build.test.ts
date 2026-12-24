@@ -87,10 +87,8 @@ describe.sequential("atlas build pipeline", () => {
     expect(ids).not.toContain("hidden-thing");
     const town = atlas.entities.find((e) => e.id === "public-town")!;
     expect(town.body).not.toMatch(/DM-only secret/);
-    expect(atlas.buildReport.strippedDmBlocks).toBeGreaterThan(0);
     // External-only image is allowed but warned
-    const warnText = atlas.buildReport.warnings.join("\n");
-    expect(warnText).toMatch(/external asset/i);
+    expect(result.stdout).toMatch(/external asset/i);
   });
 
   it("DM build keeps dm/hidden entities and preserves %% blocks", async () => {
@@ -125,7 +123,7 @@ describe.sequential("atlas build pipeline", () => {
     expect(atlas.entities.map((e) => e.id)).not.toContain("wip-note");
   });
 
-  it("PLAYER build keeps the excluded total but omits the DM-only breakdown", async () => {
+  it("PLAYER build has no build report: how much is hidden is DM-only too", async () => {
     const out = path.join(tmpRoot, "player-excluded");
     const result = await run([
       "--player",
@@ -136,11 +134,7 @@ describe.sequential("atlas build pipeline", () => {
     ]);
     expect(result.status, result.stderr).toBe(0);
     const atlas = read(out);
-    const br = atlas.buildReport;
-    expect(typeof br.excluded).toBe("number");
-    expect(br.excludedByFolder).toBeUndefined();
-    expect(br.excludedByVisibility).toBeUndefined();
-    expect(br.excludedPaths).toBeUndefined();
+    expect(atlas).not.toHaveProperty("buildReport");
     // Belt-and-braces: no vault path string anywhere in the player artifact.
     expect(fs.readFileSync(path.join(out, "atlas.json"), "utf8")).not.toMatch(/_drafts\//);
   });
@@ -445,8 +439,7 @@ describe.sequential("atlas build pipeline", () => {
       path.join(tmpRoot, "ext-layer-out"),
     ]);
     expect(result.status, result.stderr).toBe(0);
-    const atlas = read(path.join(tmpRoot, "ext-layer-out"));
-    expect(atlas.buildReport.warnings.join("\n")).toMatch(/external asset/i);
+    expect(result.stdout).toMatch(/external asset/i);
   });
 
   it("emits importFolders in DM build and omits it from --player build", async () => {

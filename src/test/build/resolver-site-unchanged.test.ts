@@ -24,6 +24,7 @@
  *   box the page fills (R-72); before, no player could type its password.
  * - player: that link leaves no empty entry in `links`, nor in the count of
  *   unresolved links (R-79).
+ * - player: there is no `buildReport` (R-85).
  *
  * Editing the fixture changes the site on purpose: rerun with `-u` and review
  * the snapshot diff before committing it.

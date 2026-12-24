@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { looseNameKey } from "../../src/atlas/content/looseNameKey";
 import { readNote, type Note } from "../../src/atlas/content/readNote";
+import { noteIsSecret } from "../../src/atlas/content/visibility";
 import { fileStem, vaultNameOf } from "../../src/atlas/content/vaultFileName";
 import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
 import { defaultVisibilityForVaultPath, isIgnoredPath } from "../../src/atlas/import/inferType";
@@ -54,7 +55,7 @@ export function collectVaultNames(
       !isIgnoredPath(rel) && !hiddenInAtlas.has(rel) && note.parseError === undefined
         ? note.visibilityTagged
           ? !note.isSecret
-          : note.atlas.publish !== false && defaultVisibilityForVaultPath(rel) === "player"
+          : !noteIsSecret("player", note.atlas) && defaultVisibilityForVaultPath(rel) === "player"
         : false;
     for (const name of [fileStem(rel), note.title, ...note.aliases]) {
       const key = looseNameKey(name);

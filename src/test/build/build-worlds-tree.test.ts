@@ -109,7 +109,7 @@ describe("R-13: every world and the map tree", () => {
     expect(world("gilda-moth")).toBe("quessaly");
 
     // The note bodies mention sandbox; the build itself must not name it.
-    expect(JSON.stringify(project.buildReport)).not.toContain("sandbox");
+    expect(project).not.toHaveProperty("buildReport");
   });
 
   it("sandbox: the hidden skerrow world is absent everywhere and named in must-not-ship", async () => {
@@ -160,7 +160,7 @@ describe("R-13: every world and the map tree", () => {
     const { project, report } = await buildAtlas(root, player("main"));
     const line = report.warnings.find((w) => w.includes('note "wexley-tarn"'));
     expect(line).toMatch(/ships to no campaign/);
-    expect(project.buildReport?.warnings ?? []).not.toContain(line);
+    expect(project).not.toHaveProperty("buildReport");
     expect(JSON.stringify(project)).not.toContain("ships to no campaign");
   });
 
@@ -172,7 +172,7 @@ describe("R-13: every world and the map tree", () => {
     expect(project.entities.find((e) => e.id === "pellam-ferry")?.world).toBe("quessaly");
     const line = report.warnings.find((w) => w.includes('atlas.world "skerrow"'));
     expect(line).toContain("pellam-ferry");
-    expect(project.buildReport?.warnings ?? []).not.toContain(line);
+    expect(project).not.toHaveProperty("buildReport");
   });
 
   it("R-11c: sound-area ids are checked on every world's maps", async () => {
@@ -214,7 +214,7 @@ describe("R-13: every world and the map tree", () => {
     await expect(decryptSecret(s!, "quessaly-bob-key")).resolves.toBeNull();
     const line = report.warnings.find((w) => w.includes('character key "Bob"'));
     expect(line).toContain('"quessaly", "skerrow"');
-    expect(project.buildReport?.warnings ?? []).not.toContain(line);
+    expect(project).not.toHaveProperty("buildReport");
   });
 
   it("v2 world.yaml and model warnings stay out of the player report", async () => {
@@ -226,15 +226,9 @@ describe("R-13: every world and the map tree", () => {
     );
     edit("_atlas/campaigns/main.yaml", "notes: vault\n", "");
     const { project, report } = await buildAtlas(root, player("main"));
-    const shippedWarnings = project.buildReport?.warnings ?? [];
     expect(report.warnings.some((w) => w.includes("skerrow/_atlas/world.yaml"))).toBe(true);
     expect(report.warnings.some((w) => w.includes("campaigns/main.yaml"))).toBe(true);
-    expect(shippedWarnings).toHaveLength(1);
-    expect(shippedWarnings[0]).toMatch(/world\.yaml warnings? hidden in the player build/);
-    const text = shippedWarnings.join("\n");
-    for (const leak of ["world.yaml:", "main.yaml", "gannet-rock", "skerrow", "bogus"]) {
-      expect(text, leak).not.toContain(leak);
-    }
+    expect(project).not.toHaveProperty("buildReport");
   });
 
   it("key-file warnings of a hidden world stay out of the player report", async () => {
@@ -248,10 +242,5 @@ describe("R-13: every world and the map tree", () => {
     expect(dmSide).toContain("_dm/character-keys.yaml is ignored");
     expect(JSON.stringify(sandbox.project)).not.toContain("character-keys");
     expect(shipped(sandbox)).not.toContain("skerrow");
-    // main ships both worlds, so its player report still names the files.
-    const main = await buildAtlas(root, player("main"));
-    expect((main.project.buildReport?.warnings ?? []).join("\n")).toContain(
-      "skerrow/_dm/character-keys.yaml",
-    );
   });
 });

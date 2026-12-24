@@ -160,10 +160,7 @@ describe("player build report — world.yaml warnings (R-06)", () => {
     setup();
     const raw = await build("player", "out-player");
     for (const id of SECRET_IDS) expect(raw, id).not.toContain(id);
-    const atlas = JSON.parse(raw) as { buildReport: { warnings: string[] } };
-    expect(atlas.buildReport.warnings.some((w) => /world\.yaml warnings hidden/.test(w))).toBe(
-      true,
-    );
+    expect(JSON.parse(raw)).not.toHaveProperty("buildReport");
   });
 
   it("keeps the full world.yaml warnings in the DM build", async () => {

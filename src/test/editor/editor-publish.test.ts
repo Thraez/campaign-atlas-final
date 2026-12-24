@@ -194,6 +194,7 @@ describe("the publish check", () => {
           line("saltmeadow", "The Ninth Lantern"),
           "--- campaign sandbox ---",
           line("saltmeadow", "The Ninth Lantern"),
+          '  ! map text: wikilink "The Weir Wife" resolves to dm entity "x" — spoiler leak, redacted from player output',
         ],
       }),
     });
@@ -207,6 +208,9 @@ describe("the publish check", () => {
         target: { kind: "note", note: "saltmeadow" },
       }),
     ]);
+    expect(job.check!.warnings.map((w) => w.message)).toContain(
+      'A name or label on a map links to "The Weir Wife", which is hidden from the players of Sandbox. They see "…" in place of the link.',
+    );
   });
 
   it("stops at the first red step, names the place, and isn't green", async () => {

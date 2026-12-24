@@ -10,7 +10,8 @@
  * audio, v2 from the campaign's store). A name that resolves to no file is
  * kept as `asset-missing:<name>`, so it shows as a difference unless both
  * sides miss the same file. The migration removes metadata from the images it
- * copies (R-67), so a v1 image is compared without its own.
+ * copies (R-67) and a v2 build a sound file's tags (R-85), so a v1 file is
+ * compared without its own.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -23,6 +24,7 @@ import {
   extractImageEmbedFilenames,
   renameImageEmbeds,
 } from "../../../src/atlas/content/renderEntityMarkdown";
+import { stripAudioMetadata } from "../audioMetadata";
 import { withoutMetadata } from "./worldAssets";
 import { V1_CAMPAIGN_ID } from "../../../src/atlas/content/v1Model";
 
@@ -46,15 +48,7 @@ export const ALLOWED_DIFFERENCES = {
    * gives every map the same range.
    */
   map: ["zoom"],
-  /**
-   * `buildReport` counts: v2 checks a note's pictures as it copies them and
-   * doesn't count them (R-61). Its warnings are compared, less v1's about the
-   * leading `/` it writes for every embedded picture (`EMBED_WARNING`).
-   */
-  buildReport: ["localAssets"],
 } as const;
-
-const EMBED_WARNING = /^entity \S+ \(embedded image\): asset path "\/atlas\/assets\/images\//;
 
 /** Where an output uses an allowed difference in a form it may not. */
 export function allowedViolations(project: unknown, label: string): string[] {
@@ -130,8 +124,13 @@ export type AssetResolver = (ref: string) => Buffer | undefined;
 export function v1Assets(build: BuildAtlasResult): AssetResolver {
   const pub = build.assets.publicDir;
   const planned = new Map<string, Buffer>();
+  const withoutTags = (b: Buffer) => {
+    const r = stripAudioMetadata(b);
+    return r.ok ? r.bytes : b;
+  };
   for (const f of build.assets.fog?.files ?? []) planned.set(path.resolve(f.path), f.bytes);
-  for (const c of build.assets.audio?.copies ?? []) planned.set(path.resolve(c.path), c.bytes);
+  for (const c of build.assets.audio?.copies ?? [])
+    planned.set(path.resolve(c.path), withoutTags(c.bytes));
   return (ref) => {
     const clean = ref.replace(/[?#].*$/, "");
     const abs = path.resolve(pub, clean);
@@ -270,13 +269,6 @@ function withoutAllowed(project: unknown): unknown {
       if (fog && fog.enabled === false && (fog.reveals ?? []).length === 0) delete c.fog;
       return c;
     });
-  }
-  const report = p.buildReport as Record<string, unknown> | undefined;
-  if (report) {
-    for (const k of ALLOWED_DIFFERENCES.buildReport) delete report[k];
-    if (Array.isArray(report.warnings)) {
-      report.warnings = report.warnings.filter((w) => !EMBED_WARNING.test(String(w)));
-    }
   }
   if (Array.isArray(p.placements)) {
     p.placements = p.placements

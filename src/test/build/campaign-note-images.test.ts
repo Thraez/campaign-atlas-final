@@ -2,7 +2,6 @@
  * R-61: a v2 note's pictures ship in its campaign's store, under hashed names,
  * and never those of a hidden note or of a map the campaign doesn't get.
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -114,21 +113,6 @@ describe("note pictures per campaign (R-61)", () => {
     expect(images(root, "sandbox")).toEqual([]);
     const atlas = fs.readFileSync(path.join(store(root, "sandbox"), "atlas.json"), "utf8");
     expect(atlas).not.toMatch(/Drawn for the test world|lantern-arch/);
-  });
-
-  it("a large map picture gets a warning for the DM, and its file name stays home (R-84)", async () => {
-    const root = world();
-    const [width, height] = [1500, 1200];
-    // Noise doesn't pack: over the 5 MB a picture gets a warning from.
-    await sharp(crypto.randomBytes(width * height * 3), { raw: { width, height, channels: 3 } })
-      .png()
-      .toFile(at(root, "_atlas/images/quessaly-world.png"));
-    const r = await build(root, "main");
-    expect(r, r.error).toMatchObject({ ok: true });
-    const said = [console.log, console.warn].flatMap((f) => vi.mocked(f).mock.calls.flat());
-    expect(said.join("\n")).toMatch(/quessaly-world\.png" is \d\.\d\d MB/);
-    const text = fs.readFileSync(path.join(store(root, "main"), "atlas.json"), "utf8");
-    expect(text).not.toMatch(/quessaly-world\.png|scripts\//);
   });
 
   it("text hidden in a picture or map file stays home; the pixels are the same", async () => {

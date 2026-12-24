@@ -40,6 +40,7 @@ export interface AtlasProject {
   placements: MapPlacement[];
   assets: AssetRef[];
   calendar?: WorldCalendar;
+  /** DM builds only: it says what is hidden. */
   buildReport?: BuildReport;
 }
 

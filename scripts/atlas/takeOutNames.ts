@@ -24,7 +24,7 @@ export interface Taken {
 export type TakeOut = (text: string) => Taken;
 
 /** The `atlas:` settings players never get, and Sync's own notes. */
-const DM_SETTINGS = new Set(["secrets", "source", "vault", "vaultName"]);
+const DM_SETTINGS = new Set(["source", "vault", "vaultName"]);
 /** What the build also reads at the top level. */
 const FLAT_SETTINGS = ["type", "summary", "race", "tags", "aliases"];
 
@@ -83,9 +83,16 @@ export function takeOutLinks(
     if (!isRecord(v) || Object.getPrototypeOf(v) !== Object.prototype) return v;
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cleanValue(x)]));
   };
-  /** Of a tie, players get what its own visibility says; of the profile, not the DM's half. */
+  /** Of a secret, players read the teaser; of a tie, what its own visibility says; of the profile, not the DM's half. */
   const cleanSetting = (key: string, v: unknown): unknown => {
     if (DM_SETTINGS.has(key)) return v;
+    if (key === "secrets") {
+      return Array.isArray(v)
+        ? v.map((s: unknown) =>
+            isRecord(s) && "teaser" in s ? { ...s, teaser: cleanValue(s.teaser) } : s,
+          )
+        : v;
+    }
     if (key === "relationships" && Array.isArray(v)) {
       const shown = (t: unknown) =>
         isRecord(t) && isValidVisibility(t.visibility) && isPlayerVisible(t.visibility);

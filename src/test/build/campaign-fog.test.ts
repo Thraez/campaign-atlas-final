@@ -23,6 +23,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { runBuild } from "../../../scripts/build-atlas";
 import { planMapImages } from "../../../scripts/atlas/build/campaignStore";
+import { tinyOgg } from "@/test/helpers/tinyOgg";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 
 const ROOT = path.resolve(__dirname, "../../..");
@@ -168,10 +169,7 @@ async function cityWorld(): Promise<string> {
     .png()
     .toFile(content(root, "quessaly/_atlas/images/tallowford-vaults.png"));
   // Bytes no other sound has, so the store can be searched for them.
-  const bells = Buffer.concat([
-    fs.readFileSync(content(root, "quessaly/_atlas/audio/reed-whisper.ogg")),
-    Buffer.from("tallow-bells-r18"),
-  ]);
+  const bells = tinyOgg("tallow-bells-r18");
   fs.writeFileSync(content(root, "quessaly/_atlas/audio/tallow-bells.ogg"), bells);
   return root;
 }
