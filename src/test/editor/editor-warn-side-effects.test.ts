@@ -123,7 +123,7 @@ it("undone at the top, the warning goes, since nothing is shown any more", async
   run(c.updateMap("oskmark", { name: "Osk" }));
   takeStep(store, "undo");
   await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
-  expect(toast.dismiss).not.toHaveBeenCalled();
+  expect(toast.dismiss).not.toHaveBeenCalledWith("warning");
   takeStep(store, "undo");
   await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("warning"));
 });

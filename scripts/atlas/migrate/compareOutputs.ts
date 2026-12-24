@@ -50,6 +50,21 @@ export const ALLOWED_DIFFERENCES = {
   map: ["zoom"],
 } as const;
 
+/**
+ * What only v2 can say, and `--down` drops with a warning (R-100): the maps a
+ * note is filed under, and the map a pin opens. Taken out of the original
+ * alone: a migrated copy that says one the original doesn't is a difference.
+ */
+function withoutV2Only(project: unknown): unknown {
+  const p = asWritten(project) as Record<string, unknown>;
+  const drop = (list: unknown, key: string) => {
+    for (const x of Array.isArray(list) ? (list as Record<string, unknown>[]) : []) delete x[key];
+  };
+  drop(p.entities, "inMapIds");
+  drop(p.placements, "opensMapId");
+  return p;
+}
+
 /** Where an output uses an allowed difference in a form it may not. */
 export function allowedViolations(project: unknown, label: string): string[] {
   const p = asWritten(project) as Record<string, unknown>;
@@ -331,7 +346,7 @@ export function comparePlayerOutputs(
     ...allowedViolations(original.project, "original"),
     ...allowedViolations(migrated.project, "migrated"),
   ];
-  const a = normalizeAssets(withoutAllowed(original.project), originalAssets, usedA);
+  const a = normalizeAssets(withoutAllowed(withoutV2Only(original.project)), originalAssets, usedA);
   const b = normalizeAssets(withoutAllowed(migrated.project), migratedAssets, usedB);
   differences.push(...creditDifferences(takeCredits(a), takeCredits(b), usedA));
   differences.push(...diffPaths(a, b).map((d) => `atlas.json ${d}`));

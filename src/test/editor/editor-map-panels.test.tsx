@@ -59,6 +59,8 @@ describe("On this map", () => {
     expect(go).toHaveBeenCalledWith(expect.objectContaining({ key: "region reedmere" }));
     fireEvent.click(button("Change Reedmere"));
     expect(edit).toHaveBeenCalled();
+    // Its sound has no name of its own.
+    button("Change Sound of Reedmere");
     fireEvent.click(button("Clear filters"));
     button(/^Tallowford/);
   });

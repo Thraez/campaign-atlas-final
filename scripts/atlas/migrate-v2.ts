@@ -10,6 +10,9 @@
  *   --config <file>                       the atlas config (default atlas.config.json), here or
  *                                         in an unpacked backup, with that one's pictures
  *
+ * `--down --out` also puts the pictures only the world's folder has into
+ * `public/`, where v1 looks; never over a file, and none that only the DM sees.
+ *
  * It never writes to the content root or the vault: `--out` must be a new or
  * empty folder outside both, and is written only when the check passes.
  * Replacing the content root with the copy is a separate, manual
@@ -20,6 +23,7 @@ import path from "node:path";
 import {
   checkMigration,
   checkMigrationDown,
+  planDown,
   readConfig,
   type CheckResult,
 } from "./migrate/checkMigration";
@@ -30,6 +34,7 @@ import {
   planMigrateDown,
   planMigrateUp,
   writeMigration,
+  writeToPublic,
   type MigrationPlan,
 } from "./migrate/migrateV2";
 
@@ -93,14 +98,20 @@ function printCheck(title: string, r: Pick<CheckResult, "ok" | "warnings" | "fai
   for (const f of r.failures) console.log(`  x ${f}`);
 }
 
-/** Run the check for this direction and print it; true when it passed. */
-async function runCheck(args: Args, root: string, configPath: string): Promise<boolean> {
+/** Run the check for this direction and print it; true (down: with the plan it checked) when it passed. */
+async function runCheck(
+  args: Args,
+  root: string,
+  configPath: string,
+): Promise<MigrationPlan | boolean> {
   if (args.down) {
     const r = await checkMigrationDown({ root, configPath });
     printCheck("atlas:migrate-v2 --down check", r);
-    section("player output, v2 original (campaign main) vs v1 down-migrated", r.player);
+    // Without both builds nothing was compared.
+    const compared = r.failures.length === 0 ? r.player : undefined;
+    section("player output, v2 original (campaign main) vs v1 down-migrated", compared);
     console.log(r.ok ? "\n  check passed\n" : "\n  check FAILED\n");
-    return r.ok;
+    return r.ok && r.plan;
   }
   const r = await checkMigration({
     root,
@@ -135,13 +146,24 @@ async function main(): Promise<number> {
   const out = args.dryRun || !args.out ? undefined : path.resolve(cwd, args.out);
   // Refuse a bad --out before the work, so a dry run says so too.
   if (args.out) checkOutDir(path.resolve(cwd, args.out), contentRoot, guarded);
-  const plan = args.down ? planMigrateDown(opts) : planMigrateUp(opts);
+  let plan: MigrationPlan;
+  if (!args.down) plan = planMigrateUp(opts);
+  else if (out)
+    plan = planMigrateDown(opts); // the check below makes the one to write
+  else {
+    const down = await planDown({ root, configPath });
+    plan = down.plan;
+    plan.warnings.push(...down.failures);
+  }
   if (out && !plan.alreadyDone) {
     // Written only when the check passes: same plan, built and compared first.
-    if (!(await runCheck(args, root, configPath))) {
+    const checked = await runCheck(args, root, configPath);
+    if (!checked) {
       throw new MigrationRefused(["the check failed (above); --out was not written"]);
     }
+    if (checked !== true) plan = checked;
     writeMigration(plan, out, contentRoot, guarded);
+    writeToPublic(plan, opts.publicDir);
     printPlan(plan, out);
   } else {
     printPlan(plan, null);
