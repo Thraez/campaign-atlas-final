@@ -185,6 +185,63 @@ describe("a stop that hid the route", () => {
     expect(sees(runCommand(set, change(command)))).toEqual(before);
   });
 
+  const WHOLE: [number, number][] = [[0, 0], [5000, 0], [5000, 5000], [0, 5000]]; // prettier-ignore
+  const drop = e.removeWaypoint(M, ROAD, 1);
+
+  it.each([
+    ["an unfound map", c.setMapState("main", M, "unknown")],
+    ["a map under fog", c.setMapState("main", M, "fogged")],
+    ["a DM only map", c.setVisibility({ kind: "map", mapId: M }, "main", "dm")],
+  ])("on %s: the route stays hidden once players see the map", (_, cover) => {
+    const set = runCommand(pinHiddenFrom("main"), cover);
+    const open = (s: SourceSet) =>
+      [
+        c.setMapState("main", M, "open"),
+        c.setVisibility({ kind: "map", mapId: M }, "main", "player"),
+      ].reduce(runCommand, s);
+    // Without the guard main would see it then, though nothing changes now.
+    expect(sees(drop(set))).not.toContain("main");
+    expect(sees(open(drop(set)))).toContain("main");
+    const after = runCommand(set, change(drop));
+    expect(sees(open(after))).toEqual(sees(open(set)));
+  });
+
+  it("the route stays hidden when another stop that hid it is shown later", () => {
+    const pin = (index: number) => ({ kind: "pin", mapId: M, index }) as const;
+    const set = [
+      c.addPin(M, "gilda-moth", [260, 220]),
+      e.setWaypoint(M, ROAD, 2, { entityId: "gilda-moth" }),
+    ].reduce(runCommand, pinHiddenFrom("main"));
+    const last = map(set).pins!.length - 1;
+    const both = runCommand(set, c.setVisibility(pin(last), "main", "dm"));
+    const show = c.setVisibility(pin(last), "main", "player");
+    expect(sees(runCommand(drop(both), show))).toContain("main");
+    expect(sees(runCommand(runCommand(both, change(drop)), show))).not.toContain("main");
+  });
+
+  it("a stop hidden only by fog: the route stays hidden when it now runs in the clear", () => {
+    const stop = runCommand(testSet(), e.setWaypoint(M, ROAD, 1, { entityId: "the-lantern-arch" }));
+    const around: [number, number][] = [[140, 335], [160, 335], [160, 355], [140, 355]]; // prettier-ignore
+    const set = [
+      c.setMapState("main", M, "fogged"),
+      c.paintFog("main", M, [WHOLE], "reveal"),
+      c.paintFog("main", M, [around], "cover"),
+    ].reduce(runCommand, stop);
+    const free = e.setWaypoint(M, ROAD, 1, [260, 220]);
+    expect(sees(set)).not.toContain("main");
+    expect(sees(free(set))).toContain("main");
+    expect(sees(runCommand(set, change(free)))).not.toContain("main");
+  });
+
+  it("a stop players will see on a map not found yet changes nothing else", () => {
+    const set = [
+      e.setWaypoint(M, ROAD, 1, { entityId: "the-lantern-arch" }),
+      c.setMapState("main", M, "unknown"),
+    ].reduce(runCommand, testSet());
+    const free = runCommand(set, change(e.setWaypoint(M, ROAD, 1, [260, 220])));
+    expect(road(free)).toEqual(road(testSet()));
+  });
+
   it("a stop players see changes nothing else when it goes", () => {
     const set = runCommand(testSet(), e.setWaypoint(M, ROAD, 1, { entityId: "the-lantern-arch" }));
     const free = runCommand(set, change(e.setWaypoint(M, ROAD, 1, [260, 220])));
@@ -354,6 +411,8 @@ describe("an SVG map", () => {
     expect(() => sizedSvg("<p>no</p>", 1000)).toThrow("can't be read");
     const outside = svg('viewBox="0 0 1 1"', '<image xlink:href="C:/secret.png"/>');
     expect(() => sizedSvg(outside, 1000)).toThrow("other files");
+    const shape = svg('viewBox="0 0 1 1"', '<use href="signs.svg#tower"/>');
+    expect(() => sizedSvg(shape, 1000)).toThrow("other files");
     const own = svg('viewBox="0 0 1 1"', '<image href="data:image/png;base64,AA"/>');
     expect(sizedSvg(own, 1000).width).toBe(1000);
   });

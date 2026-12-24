@@ -46,10 +46,11 @@ entries of R-79: `world-2`, `editor-ocean-stacking`, `safety-hidden-area-picture
 1. A copy starts as DM only. A copied area then hides what is inside it, as a new one does; a message
    says so.
 2. When a change takes away the stop that kept a route from players, the route becomes DM only for the
-   campaigns that would now see it, and a message says so.
+   campaigns that would now see it, and a message says so. This also holds when they would only see it
+   later, once they find the map or its fog is cleared, and when another stop still hides the route.
 3. A picture's name and the DM's notes about a route are never built into any output.
 4. An SVG is drawn once as a PNG (longest side 4096 pixels unless changed, 256 to 8192). The SVG itself
-   is not stored: it can hold scripts and hidden layers. One that shows pictures from other files is
+   is not stored: it can hold scripts and hidden layers. One that shows pictures or shapes from other files is
    refused.
 5. Several maps at once start hidden, side by side, with no scale; each is placed after that.
 6. What "View" hides is for this screen only and comes back after a reload.
@@ -59,7 +60,7 @@ entries of R-79: `world-2`, `editor-ocean-stacking`, `safety-hidden-area-picture
 
 ## Known limits
 
-- An SVG that uses fonts the computer lacks, or shapes or styles from other files, is drawn without them
+- An SVG that uses fonts the computer lacks, or styles from other files, is drawn without them
   and without a warning: look at the map after adding it.
 - While a map is being placed it is drawn above the others, whatever its order.
 - Two maps in the same spot have their names over each other.
@@ -67,7 +68,17 @@ entries of R-79: `world-2`, `editor-ocean-stacking`, `safety-hidden-area-picture
   reach the pin.
 - "Cover it with fog" from a hidden area is not built; the hint points to Fog.
 - Notes about a route are kept in `world.yaml`. In a public repository anyone can read that file, as with
-  every DM note there.
+  every DM note there. The box for them says so when the atlas is public.
+- Overlapping maps were checked in the editor and by unit tests, not in a built player site.
+
+## After the review (2026-12-24)
+
+- Taking a hidden stop away now protects the route on an unfound map, a DM only map and under fog too
+  (call 2). Before, it checked only what players saw at that moment.
+- The notes box no longer says "Only you read this". The names of pictures and sounds now say "not on
+  the players' site", which is true in a public repository as well.
+- An SVG that takes shapes from another file is refused, like one with outside pictures.
+- `phase6-all` was up to date in this branch, with nothing to merge.
 
 ## Checked
 

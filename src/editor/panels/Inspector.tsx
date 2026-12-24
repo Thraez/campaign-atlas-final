@@ -435,6 +435,7 @@ function RouteInspector({
   notes,
   verdictsFor,
   actions,
+  noteView,
   map,
   routeId,
 }: Props & { map: MapV2; routeId: string }) {
@@ -469,6 +470,7 @@ function RouteInspector({
       <RouteWords
         key={`words ${routeId}`}
         value={route.description ?? ""}
+        isPublic={noteView.isPublic}
         onCommit={(description) =>
           actions.run("Write about the route", cmd.updateRoute(map.id, routeId, { description }))
         }

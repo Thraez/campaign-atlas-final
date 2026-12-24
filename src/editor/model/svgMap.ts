@@ -13,7 +13,7 @@ export const isSvg = (file: File) => file.type === "image/svg+xml" || /\.svg$/i.
 const UNREADABLE = "This SVG can't be read. Export it as a PNG in your drawing program.";
 const NO_SIZE = "This SVG doesn't say how large it is. Export it as a PNG in your drawing program.";
 const OUTSIDE =
-  "This SVG shows pictures from other files, and they would be missing. Export it as a PNG in your drawing program.";
+  "This SVG shows pictures or shapes from other files, and they would be missing. Export it as a PNG in your drawing program.";
 
 /** `12`, `12px`, `12mm`: only the proportions matter. `100%` is no size. */
 const length = (v: string | null) => {
@@ -21,7 +21,7 @@ const length = (v: string | null) => {
   return m ? Number(m[1]) : NaN;
 };
 
-/** Whether it shows a picture from another file or the web, which isn't drawn. */
+/** Whether it shows something from another file or the web, which isn't drawn. */
 const isOutside = (el: Element) => {
   const href = el.getAttribute("href") ?? el.getAttributeNS("http://www.w3.org/1999/xlink", "href");
   return !!href && !/^\s*(data:|#)/i.test(href);
@@ -34,7 +34,8 @@ export function sizedSvg(text: string, side: number) {
   if (root.localName !== "svg" || doc.getElementsByTagName("parsererror").length > 0) {
     throw new Error(UNREADABLE);
   }
-  if ([...doc.getElementsByTagNameNS("*", "image")].some(isOutside)) throw new Error(OUTSIDE);
+  const shown = ["image", "use", "feImage"].flatMap((n) => [...doc.getElementsByTagNameNS("*", n)]);
+  if (shown.some(isOutside)) throw new Error(OUTSIDE);
   const box = (root.getAttribute("viewBox") ?? "")
     .trim()
     .split(/[\s,]+/)

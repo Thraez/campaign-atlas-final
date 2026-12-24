@@ -180,7 +180,7 @@ export function LayersPanel({
         <Group title={nameOf(layer)}>
           <TextField
             key={layer.id}
-            label="What you call it (players never see this)"
+            label="What you call it (not on the players' site)"
             value={layer.name ?? ""}
             placeholder={nameOf(layer)}
             onCommit={(name) => update({ name })}

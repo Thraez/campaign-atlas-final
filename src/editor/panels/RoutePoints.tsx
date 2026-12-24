@@ -9,6 +9,7 @@ import type { RouteEdits } from "../canvas/RouteItem";
 import { stopsOf } from "../model/mapEdits";
 import { routePoints } from "../model/routePoints";
 import { Field, Group, Hint, SELECT } from "./fields";
+import { PUBLIC_NOTE } from "./noteUi";
 
 const FREE = "";
 
@@ -105,9 +106,11 @@ export function RoutePoints({
 
 export function RouteWords({
   value,
+  isPublic,
   onCommit,
 }: {
   value: string;
+  isPublic: boolean;
   onCommit: (v: string) => boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -133,7 +136,7 @@ export function RouteWords({
           />
         )}
       </Field>
-      <Hint>Only you read this. Players never get it.</Hint>
+      <Hint>This is never put on the players' site.{isPublic && ` ${PUBLIC_NOTE}`}</Hint>
     </div>
   );
 }

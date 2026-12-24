@@ -12,7 +12,7 @@ import { InsideList } from "@/editor/panels/AreaPanels";
 import { FogShapeList } from "@/editor/panels/FogShapeList";
 import { OnMapPanel } from "@/editor/panels/OnMapPanel";
 import { PlacePicture } from "@/editor/panels/PlacePicture";
-import { RoutePoints } from "@/editor/panels/RoutePoints";
+import { RoutePoints, RouteWords } from "@/editor/panels/RoutePoints";
 import { runCommand, TEST_NOTES, testSet } from "../helpers/editorSet";
 
 afterEach(cleanup);
@@ -108,6 +108,14 @@ it("a route's points: stop at a pin, add one, remove one", () => {
   expect(now()).toHaveLength(4);
   fireEvent.click(button("Remove Point 2"));
   expect(now()).toHaveLength(3);
+});
+
+it("a route's notes say who can read them, also when the files are public", () => {
+  const { rerender } = render(<RouteWords value="" isPublic onCommit={() => true} />);
+  screen.getByText(/anyone can read its files/);
+  expect(screen.queryByText(/only you/i)).toBeNull();
+  rerender(<RouteWords value="" isPublic={false} onCommit={() => true} />);
+  screen.getByText("This is never put on the players' site.");
 });
 
 describe("what an area hides", () => {
