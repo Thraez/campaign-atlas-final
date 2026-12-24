@@ -14,6 +14,8 @@ Start with `npm run dev` and open <http://127.0.0.1:8080/atlas/edit>.
 1. **A new place:** **Add map**. Choose **On the ocean**, or the map it lies inside. Drag it to its place
    and press **Done**. Zooming in on it opens it.
 2. **People and places:** **Place pin**, **New note**. The note opens from its pin.
+   For a cellar, a cave or a portal, pick the pin and choose a map under **Opens a map**: one click on it
+   takes players there. Players who don't get that map see a plain pin.
 3. **A note without a place:** **Write note**. **On this map** can list the notes with
    no pin.
 4. **A line only you may read:** put it between `%%` marks in the text. Players never get it.

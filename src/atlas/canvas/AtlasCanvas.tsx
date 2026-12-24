@@ -96,7 +96,7 @@ export interface AtlasCanvasProps {
   camera: CanvasCamera;
   onCameraChange?: (camera: CanvasCameraState) => void;
   onEnterMap?: (mapId: string) => void;
-  onFrameHover?: (mapId: string | null) => void;
+  onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
   /** A zoom handoff: show `view` at `camera` (R-32). Without it the canvas never hands off. */
   onViewChange?: (view: CanvasView, camera: CanvasCameraState) => void;
   /**
@@ -428,7 +428,7 @@ function MapView({
 }: {
   node: MapTreeNode;
   onEnterMap?: (mapId: string) => void;
-  onFrameHover?: (mapId: string | null) => void;
+  onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
 }) {
   return (
     <>

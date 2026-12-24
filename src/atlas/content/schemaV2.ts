@@ -162,6 +162,8 @@ export interface RouteV2 {
  * `label` and `pin` are v1's per-placement label and pin style, unchanged
  * (ADR-0003 addendum "Pin label and style"): the label replaces the note's
  * title on the map; the style overrides the note type's preset.
+ * `opensMap` makes the pin a way into another map (ADR-0003 addendum "Pins that
+ * open a map"). A campaign that doesn't get that map gets a plain pin.
  */
 export interface PinV2 {
   note: NoteId;
@@ -169,6 +171,7 @@ export interface PinV2 {
   y: number;
   visibility?: VisibilityValue;
   label?: string;
+  opensMap?: MapId;
   pin?: PinPlacementStyle;
 }
 
@@ -383,7 +386,7 @@ const KEYS = {
     "visibility",
   ],
   waypoint: ["entityId"],
-  pin: ["note", "x", "y", "visibility", "label", "pin"],
+  pin: ["note", "x", "y", "visibility", "label", "opensMap", "pin"],
   pinStyle: ["preset", "color", "icon", "shape", "labelMode", "labelMinZoom", "priority"],
   soundArea: ["id", "regionId", "points", "visibility", "name", "bed"],
   bed: ["src", "srcFallback", "gain"],
@@ -807,6 +810,7 @@ function readPin(r: Reader, v: unknown, p: string): PinV2 | undefined {
       y: r.num(o, "y", p, true) as number,
       visibility: r.visibility(o, "visibility", p, false),
       label,
+      opensMap: r.id(o, "opensMap", p, false),
       pin: readPinStyle(r, o, p),
     }),
   );

@@ -16,7 +16,12 @@ export interface HoverPeekCardProps {
   /** The place's monuments and people (R-61). */
   inside?: Inside;
   onOpenEntity?: (id: string) => void;
+  /** Names of the maps its pins in view open (R-83). */
+  opens?: string[];
 }
+
+/** How much taller the `opens` line makes the card. Too little, and the card lies over its pin. */
+export const PEEK_OPENS_HEIGHT = 24;
 
 export function HoverPeekCard({
   entity,
@@ -27,6 +32,7 @@ export function HoverPeekCard({
   onMouseLeave,
   inside,
   onOpenEntity,
+  opens = [],
 }: HoverPeekCardProps) {
   const img =
     entity.images.length > 0 && entity.images[0] ? normalizeAtlasAssetUrl(entity.images[0]) : null;
@@ -77,6 +83,9 @@ export function HoverPeekCard({
       </div>
       {entity.summary && (
         <p className="mt-2 text-xs leading-snug text-muted-foreground">{entity.summary}</p>
+      )}
+      {opens.length > 0 && (
+        <p className="mt-2 truncate text-xs font-medium">Opens the map {opens.join(" or ")}</p>
       )}
       {inside && onOpenEntity && <InsideBrief inside={inside} onOpenEntity={onOpenEntity} />}
     </div>

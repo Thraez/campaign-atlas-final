@@ -29,7 +29,7 @@
  *   - every note's `world` and every map's `worldId` is a world in `worlds`
  *     (ADR-0004 rule 5), every map has a `worldId`, every map a map's
  *     `parent`, a world's `defaultMapId`, an ocean placement or a pin names
- *     is in `maps`, every pin's entity is in `entities`, and every
+ *     (the map it is on, the map it opens) is in `maps`, every pin's entity is in `entities`, and every
  *     search-index id is an atlas entity;
  *   - the must-not-ship file equals the set resolved from the content
  *     (`mustNotShipDiff`; a stale or edited file can't vouch for the
@@ -360,6 +360,7 @@ function referenceFindings(json: unknown): string[] {
   const entities = new Set(list(top.entities).map((e) => e.id));
   list(top.placements).forEach((p, i) => {
     need(maps, p.mapId, "map", `placements[${i}].mapId`);
+    need(maps, p.opensMapId, "map", `placements[${i}].opensMapId`);
     if (typeof p.entityId !== "string") out.push(`placements[${i}].entityId: missing`);
     else need(entities, p.entityId, "entity", `placements[${i}].entityId`);
   });

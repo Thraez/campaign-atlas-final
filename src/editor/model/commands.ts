@@ -372,7 +372,7 @@ export const deleteMap =
       campaigns.set(id, { ...c, maps });
     }
     return {
-      ...next,
+      ...closeDeadWays(next),
       campaigns,
       atlas: next.atlas.onOcean.some((p) => gone.has(p.map))
         ? { ...next.atlas, onOcean: next.atlas.onOcean.filter((p) => !gone.has(p.map)) }
@@ -422,6 +422,37 @@ export const setPinLabel =
     withPin(set, mapId, index, ({ label: _old, ...p }) =>
       label.trim() ? { ...p, label: label.trim() } : p,
     );
+
+/** The map a pin opens; undefined: none. */
+export const setPinOpens =
+  (mapId: string, index: number, opensMap: string | undefined): Command =>
+  (set) => {
+    if (opensMap === mapId) throw new CommandError("The pin is on that map already.");
+    if (opensMap !== undefined) needMap(set, opensMap);
+    return withPin(set, mapId, index, ({ opensMap: _old, ...p }) =>
+      opensMap === undefined ? p : { ...p, opensMap },
+    );
+  };
+
+/** Pins that open a map that isn't there any more become plain pins. */
+export function closeDeadWays(set: SourceSet): SourceSet {
+  const maps = allMaps(set);
+  const ids = new Set(maps.map((m) => m.map.id));
+  const dead = (p: PinV2) => p.opensMap !== undefined && !ids.has(p.opensMap);
+  let out = set;
+  for (const { map } of maps) {
+    if (!map.pins?.some(dead)) continue;
+    out = withMap(out, map.id, (m) => ({
+      ...m,
+      pins: m.pins!.map((p) => {
+        if (!dead(p)) return p;
+        const { opensMap: _gone, ...plain } = p;
+        return plain;
+      }),
+    }));
+  }
+  return out;
+}
 
 /** How a pin looks, where it differs from what its note's kind gives it. */
 export const setPinStyle =

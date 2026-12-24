@@ -1501,6 +1501,9 @@ export async function buildAtlas(
         y: pin.y,
         label: label ?? item.entity.title,
         visibility: item.entity.visibility,
+        // A map this campaign doesn't get leaves a plain pin, and no word of it anywhere:
+        // no warning, no count.
+        ...(pin.opensMap && validMapIds.has(pin.opensMap) ? { opensMapId: pin.opensMap } : {}),
         ...(pin.pin ? { pin: pin.pin } : {}),
       });
     }

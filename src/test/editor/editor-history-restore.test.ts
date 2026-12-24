@@ -125,6 +125,32 @@ describe("a note, a pin and a deleted map", () => {
     expect(sees("red", all).map("harbour")).toBeNull();
   });
 
+  it("a pin that opened a map gone since comes back plain (R-83)", async () => {
+    await start({
+      ...ATLAS_FILES,
+      [ATLAS]: String(ATLAS_FILES[ATLAS])
+        .replace("[vale]", "[vale, moor]")
+        .concat("  - { map: heath, x: 500, y: 100, scale: 1, rotation: 0 }\n"),
+      [WORLD]: String(ATLAS_FILES[WORLD]).replace(
+        "note: miller, x: 10, y: 10,",
+        "note: miller, x: 10, y: 10, opensMap: heath,",
+      ),
+      "moor/_atlas/world.yaml": `schemaVersion: 2
+world: { id: moor, name: The Moor }
+maps:
+  - { id: heath, name: Heath, width: 10, height: 10, layers: [], scale: { unitsPerPixel: 1, unitLabel: mi }, zoom: { min: -2, max: 3 } }
+`,
+    });
+    expect(pins("valley")![0].opensMap).toBe("heath");
+    run(c.movePin("valley", 0, [90, 90]));
+    run(c.deleteMap("heath"));
+    expect(pins("valley")![0]).not.toHaveProperty("opensMap");
+    const out = await bring(WORLD);
+    expect(out.tell).toContain("Some pins open a map that won't be there. They become plain pins.");
+    expect(pins("valley")![0]).toMatchObject({ x: 10, y: 10 });
+    expect(pins("valley")![0]).not.toHaveProperty("opensMap");
+  });
+
   it("the atlas as it was before is an earlier version too", async () => {
     await edit();
     const before = (await api.list()).length;

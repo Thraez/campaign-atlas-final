@@ -80,7 +80,8 @@ const FRAME_HOVER: PathOptions = {
 
 export interface FrameHandlers {
   onEnterMap?: (mapId: string) => void;
-  onFrameHover?: (mapId: string | null) => void;
+  /** `ev`: the pointer coming onto the map; none when it leaves. */
+  onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
 }
 
 /** Hover state for one view's outlines; tells the caller, and clears on unmount. */
@@ -98,10 +99,10 @@ function useHover(onFrameHover: FrameHandlers["onFrameHover"]) {
     },
     [],
   );
-  const set = (id: string | null) => {
+  const set = (id: string | null, ev?: MouseEvent) => {
     hoveredRef.current = id;
     setHovered(id);
-    cbRef.current?.(id);
+    cbRef.current?.(id, ev);
   };
   return [hovered, set] as const;
 }
@@ -130,7 +131,7 @@ function Outline({
   idle: PathOptions;
   hover: PathOptions;
   hovered: boolean;
-  setHovered: (id: string | null) => void;
+  setHovered: (id: string | null, ev?: MouseEvent) => void;
   onEnterMap?: (mapId: string) => void;
   motion: boolean;
 }) {
@@ -205,7 +206,7 @@ function Outline({
           map.getContainer().focus({ preventScroll: true });
           onEnterMap(id);
         },
-        mouseover: () => setHovered(id),
+        mouseover: (e) => setHovered(id, e.originalEvent),
         mouseout: () => setHovered(null),
       }}
     >
@@ -343,7 +344,7 @@ function OceanMap({
   order: string;
   oceanHeight: number;
   hovered: boolean;
-  setHovered: (id: string | null) => void;
+  setHovered: (id: string | null, ev?: MouseEvent) => void;
   onEnterMap?: (mapId: string) => void;
 }) {
   const svg = oceanMapSvg(node);

@@ -34,6 +34,7 @@ import { isPlayerVisible, isValidVisibility } from "@/atlas/content/visibility";
 import type { EditorNote } from "../api";
 import {
   allMaps,
+  closeDeadWays,
   defaultPlacement,
   mapNoteVisibility,
   mapVisibility,
@@ -266,6 +267,13 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     tell.push(
       `Some maps ${listWords(cut)} had found then aren't in the atlas now. Tick their world too to bring those back.`,
     );
+  }
+
+  // Pins that open a map that isn't there.
+  const linked = closeDeadWays(set);
+  if (linked !== set) {
+    set = linked;
+    tell.push("Some pins open a map that won't be there. They become plain pins.");
   }
 
   // The lists in atlas.yaml, and a place on the ocean for each top map.
