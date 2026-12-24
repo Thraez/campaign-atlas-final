@@ -341,6 +341,54 @@ describe("check-derived-secrets and the notes of a v2 vault", () => {
   });
 });
 
+describe("check-derived-secrets with the must-not-ship file of a v2 store", () => {
+  const mustNotShip = () => path.join(p.store("main"), "..", "must-not-ship.json");
+  const scan = (c: Copy, file = mustNotShip()) =>
+    checkDerivedSecrets({ dir: c.dir, config: p.config, mustNotShip: file });
+
+  it.each(LAYOUTS)("passes main's %s as built, and stops on another campaign's", (layout) => {
+    expect(scan(copyOf(p, layout))).toBe(0);
+    expect(scan(copyOf(p, layout, "other"))).toBe(12);
+  });
+
+  it.each<[string, (a: Atlas) => void]>([
+    ["in a campaign field", (a) => (a.entities[0].campaignId = "other")],
+    ["as a key of a per-campaign map", (a) => (a.maps[0].visibility = { other: "open" })],
+  ])("exits 12 on another campaign's id %s, not on the word in a note", (_what, change) => {
+    const c = copyOf(p, "store");
+    plant(c, (a) => (a.entities[0].body += " The other road."));
+    expect(scan(c)).toBe(0);
+    plant(c, change);
+    expect(scan(c)).toBe(12);
+  });
+
+  it.each([
+    ["a markdown picture", (src: string) => `![x](${src})`],
+    ["an unquoted HTML attribute", (src: string) => `<img src=${src}>`],
+    ["a longer path", (src: string) => `/atlas/assets/${src}`],
+  ])("exits 12 on a hidden picture's path in %s", (_what, wrap) => {
+    const file = path.join(p.root, "with-path.json");
+    const own = JSON.parse(fs.readFileSync(mustNotShip(), "utf8"));
+    const src = "images/kiln-stair.png";
+    fs.writeFileSync(file, JSON.stringify({ ...own, paths: [...own.paths, src] }));
+    const c = copyOf(p, "store");
+    expect(scan(c, file)).toBe(0);
+    plant(c, (a) => (a.entities[0].body += ` ${wrap(src)}`));
+    expect(scan(c, file)).toBe(12);
+  });
+
+  it.each([
+    ["is missing", undefined],
+    ["is not JSON", "{"],
+    ["lacks its lists", '{"campaign":"main"}'],
+  ])("exits 1 when that file %s", (_what, text) => {
+    const file = path.join(p.root, "broken-must-not-ship.json");
+    fs.rmSync(file, { force: true });
+    if (text !== undefined) fs.writeFileSync(file, text);
+    expect(scan(copyOf(p, "store"), file)).toBe(1);
+  });
+});
+
 describe("check-artifact-shape on a v2 store", () => {
   const scan = (c: Copy) => checkShape({ atlasJsonPath: path.join(c.atlasDir, "atlas.json") });
 

@@ -95,6 +95,9 @@ import { useMapEdits } from "./useMapEdits";
 import { useUnfinished } from "./useUnfinished";
 import { useNoteActions, useNoteView } from "./useNotes";
 
+/** The fog panel already says so of a map that isn't found. */
+const unfound = (v: Verdicts, map: string) => v.why("map", map) === "unknown-state";
+
 type Tool =
   | { kind: "addMap" }
   /** A task for one map, picked on the ocean: it starts once a map is open. */
@@ -1083,6 +1086,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           map={here}
           campaigns={campaigns}
           campaign={set.campaigns.get(campaign)}
+          unseen={verdicts && !unfound(verdicts, here.id) ? verdicts.map(here.id) : null}
           tool={tool}
           points={tool.points.length}
           underFog={verdicts ? underFog(set, here, verdicts, (i) => pinName(here, i)) : []}

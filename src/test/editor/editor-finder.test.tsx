@@ -21,6 +21,14 @@ it("puts names that start with the words first, then names, then other words", (
   expect(findEntries(entries, "zzz")).toEqual([]);
 });
 
+it("finds by half a name, in any order and without the accents", () => {
+  const people = [entry("Quorl the Ferryman"), entry("Zoë Marsh"), entry("Ferry", ["Quorl"])];
+  const found = (q: string) => findEntries(people, q).map((e) => e.label);
+  expect(found("ferry quo")).toEqual(["Quorl the Ferryman", "Ferry"]);
+  expect(found("zoe mar")).toEqual(["Zoë Marsh"]);
+  expect(found("quorl marsh")).toEqual([]);
+});
+
 it("works from the keyboard alone, and closes before it goes there", () => {
   const onClose = vi.fn();
   render(<Finder entries={entries} from={null} onClose={onClose} />);
