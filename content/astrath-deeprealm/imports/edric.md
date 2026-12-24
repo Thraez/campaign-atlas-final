@@ -29,11 +29,6 @@ tags:
   - stub
   - vein-marked
   - chase-target
-atlas:
-  placements:
-    - mapId: astrath-deeprealm-overview
-      x: 110496
-      "y": 55473
 ---
 
 # Edric

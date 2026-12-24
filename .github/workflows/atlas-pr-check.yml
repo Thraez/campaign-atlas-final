@@ -45,19 +45,11 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
-      - name: Build player-safe atlas (strict)
-        run: npm run atlas:build:player
-
-      - name: Build site
+      - name: Build, scan and assemble the site
+        # The same chain publish-atlas.yml runs after a merge.
         env:
           ATLAS_BASE: /${{ github.event.repository.name }}/
-        run: npm run build
-
-      - name: Run full safety-scan orchestrator
-        # All 14 scans (secrets, derived-secrets, shape, image-privacy,
-        # fog-safety, player-secrets, player-files, vault-content, audit-assets) against dist
-        # and public/atlas — the same orchestrator publish-atlas.yml runs post-merge.
-        run: npm run atlas:scan
+        run: npm run atlas:publish
 
   test:
     runs-on: ubuntu-latest

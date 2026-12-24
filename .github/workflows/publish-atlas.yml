@@ -113,24 +113,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build player-safe atlas (strict)
-        run: npm run atlas:build:player
-
-      - name: Build site
+      - name: Build, scan and assemble the site
+        # Every campaign's site, every scan in scripts/atlas/scanRegistry.ts on
+        # them, then the site of "pagesCampaign" (atlas.config.json) in dist/,
+        # with 404.html for links to /atlas/*. A failed scan stops it before
+        # dist/ exists. The editor's Publish check runs the same chain.
         env:
           ATLAS_BASE: /${{ github.event.repository.name }}/
-        run: npm run build
-
-      - name: Scan built artifacts (full safety set)
-        # Runs every scan in scripts/atlas/scanRegistry.ts. The editor's Publish
-        # check runs the same list with the same options, so a green local check
-        # implies a green CI run.
-        run: npm run atlas:scan
-
-      - name: Add SPA 404 fallback
-        # GitHub Pages serves 404.html for any unknown path. Cloning index.html
-        # lets React Router handle deep links and refreshes on /atlas/*.
-        run: cp dist/index.html dist/404.html
+        run: npm run atlas:publish
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
