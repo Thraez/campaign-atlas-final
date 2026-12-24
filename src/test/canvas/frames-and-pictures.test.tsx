@@ -497,4 +497,25 @@ describe("small copies of pictures", () => {
     act(() => vi.advanceTimersByTime(PICTURE_FADE_MS + 60));
     expect(shown()).toEqual([WHOLE]);
   });
+
+  it("in the map view the copy stays while the whole picture is still being decoded", async () => {
+    vi.useFakeTimers();
+    const r = render(<MapPictures node={withCopy} />);
+    const imgs = () => q(r.container, "img") as unknown as HTMLImageElement[];
+    const shown = () => imgs().map((i) => i.getAttribute("src"));
+    let decoded = () => {};
+    // jsdom's <img> has no decode().
+    imgs()[1].decode = () => new Promise<void>((done) => (decoded = done));
+    fireEvent.load(imgs()[0]);
+    fireEvent.load(imgs()[1]);
+    act(() => vi.advanceTimersByTime(PICTURE_FADE_MS * 10));
+    expect(shown()).toEqual([SMALL, WHOLE]);
+    expect(imgs()[0].classList.contains("is-pending")).toBe(false);
+    expect(imgs()[1].classList.contains("is-pending")).toBe(true);
+    await act(async () => decoded());
+    expect(imgs()[1].classList.contains("is-pending")).toBe(false);
+    expect(shown()).toEqual([SMALL, WHOLE]); // while it fades in
+    act(() => vi.advanceTimersByTime(PICTURE_FADE_MS + 60));
+    expect(shown()).toEqual([WHOLE]);
+  });
 });

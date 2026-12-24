@@ -234,7 +234,8 @@ type PictureElement = Element | null | undefined;
 
 /**
  * Pictures that show once loaded (P-07): `onLoad` takes each loaded picture's
- * element, `onError` each one that failed, both with the picture's id. The paper
+ * element, `onError` each one that failed, both with the picture's id. `shown` is
+ * called when the loaded picture shows, which is after it has decoded. The paper
  * is `done` once every picture has settled and at least one has loaded: a failed
  * layer among loaded ones lets the paper go (no tan box around transparent art),
  * a map whose pictures all failed keeps it. A picture and its small copy have one
@@ -261,14 +262,17 @@ function usePictureReveal(total: number, resetKey: string) {
     });
   }, []);
   const onLoad = useCallback(
-    (el: PictureElement, id: string) => {
+    (el: PictureElement, id: string, shown?: () => void) => {
       if (!el || seen.current.has(el)) return;
       seen.current.add(el);
       const key = keyRef.current;
       showLoadedPicture(
         el,
         () => motionRef.current,
-        () => settle(key, id, "loaded"),
+        () => {
+          settle(key, id, "loaded");
+          shown?.();
+        },
       );
     },
     [settle],
@@ -289,16 +293,16 @@ function usePictureReveal(total: number, resetKey: string) {
 
 const NONE: ReadonlySet<string> = new Set();
 
-/** Turns true a little after the whole picture has loaded, when it has faded in over its small copy. */
-function useWholeIn(): [whole: boolean, loaded: () => void] {
+/** Turns true a little after the whole picture shows, when it has faded in over its small copy. */
+function useWholeIn(): [whole: boolean, shown: () => void] {
   const [whole, setWhole] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(timer.current), []);
-  const loaded = useCallback(() => {
+  const shown = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setWhole(true), PICTURE_FADE_MS + 50);
   }, []);
-  return [whole, loaded];
+  return [whole, shown];
 }
 
 /**
@@ -398,11 +402,11 @@ function OceanPicture({
   layer: OceanMapSvg["layers"][number];
   /** The map is shown too large for the small copy. */
   whole: boolean;
-  onLoad: (el: PictureElement, id: string) => void;
+  onLoad: (el: PictureElement, id: string, shown?: () => void) => void;
   onError: (el: PictureElement, id: string) => void;
 }) {
   const [noCopy, setNoCopy] = useState(false);
-  const [wholeIn, wholeLoaded] = useWholeIn();
+  const [wholeIn, wholeShown] = useWholeIn();
   const small = noCopy ? undefined : l.small;
   const shared = {
     // Set once; pictureReveal changes the classes on the element.
@@ -427,10 +431,7 @@ function OceanPicture({
       {(whole || !small) && (
         <image
           {...shared}
-          onLoad={(e) => {
-            onLoad(e.currentTarget, l.id);
-            if (small) wholeLoaded();
-          }}
+          onLoad={(e) => onLoad(e.currentTarget, l.id, small ? wholeShown : undefined)}
           onError={(e) => onError(e.currentTarget, l.id)}
           href={normalizeAtlasAssetUrl(l.src)}
         />
@@ -615,11 +616,11 @@ function MapPicture({
   layer: MapLayer;
   height: number;
   dx: number;
-  onLoad: (el: PictureElement, id: string) => void;
+  onLoad: (el: PictureElement, id: string, shown?: () => void) => void;
   onError: (el: PictureElement, id: string) => void;
 }) {
   const id = `${layer.id} ${dx}`;
-  const [wholeIn, wholeLoaded] = useWholeIn();
+  const [wholeIn, wholeShown] = useWholeIn();
   const { copy, picture } = useMemo(
     () => ({
       copy: layer.small ? { height, layers: [{ ...layer, src: layer.small }] } : null,
@@ -632,14 +633,11 @@ function MapPicture({
     return {
       copy: { load: (e) => onLoad(el(e), id) } as L.LeafletEventHandlerFnMap,
       picture: {
-        load: (e) => {
-          onLoad(el(e), id);
-          if (copy) wholeLoaded();
-        },
+        load: (e) => onLoad(el(e), id, copy ? wholeShown : undefined),
         error: (e) => onError(el(e), id),
       } as L.LeafletEventHandlerFnMap,
     };
-  }, [onLoad, onError, id, copy, wholeLoaded]);
+  }, [onLoad, onError, id, copy, wholeShown]);
   const shared = { dx, pane: CANVAS_IMAGE_PANE, className: PICTURE_START_CLASS };
   return (
     <>
