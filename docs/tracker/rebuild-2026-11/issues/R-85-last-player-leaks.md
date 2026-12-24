@@ -48,7 +48,29 @@ Five findings, all run again and all real. Each fix has a case that fails withou
 
 The sound tag stripper, its scan and the marker test were read as well: nothing to change.
 
+## After the last review
+
+Eight findings, all run again and all real. `dmMarkup.ts` no longer takes one syntax out after the other: it
+finds every hidden part in the text as written, joins those inside each other, and stops the build when two overlap.
+Each fix has a case that fails without it.
+
+- A comment that began in a `:::dm` block and ended after it shipped its rest. It now stops the build, and in a
+  short text the publish. So does any other pair that overlaps, and a comment that never closes.
+- A Markdown comment goes whole with quotes, apostrophes, deeper brackets, an address with brackets or on the next
+  line, or a `%%` or HTML comment in it. `<#>` is an address that leads nowhere too.
+- In a short text, `:::dm` followed by another `:::word` stays as written, so the publish scan stops on it.
+- `:::` and `dm` with a non-breaking space between them is a DM block.
+- `%%` in code indented by four spaces that pairs with one elsewhere stops the build.
+- What the publish scan would stop on, such as `<?php` in a code block, now stops the build and the note check first.
+- 100 KB of backticks or of marks that never close took seconds. It now takes a few milliseconds.
+
 ## Provisional calls
+
+- A Markdown comment ends at a closing mark that is the last thing on its line. One still open at the blank line
+  stops the build, where it used to go up to the blank line without a word.
+- A `%%` pair over more lines with one end indented by four spaces is sure only when both ends stand equally deep and
+  nothing less deep lies between them. A hidden part that begins in a nested list and ends outside it stops the build.
+- `<!--`, `<?` or `<!NAME` without its end stops the build inside a hidden part and in code as well.
 
 - After a DM block, a closing line that closes nothing stops the build: the block may have ended too soon. In a short
   text the whole text stays as written, so the publish scan finds the `:::dm` and stops.
