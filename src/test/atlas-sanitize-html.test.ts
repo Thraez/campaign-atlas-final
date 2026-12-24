@@ -75,9 +75,12 @@ describe("sanitizeAtlasHtml — removes unsafe content", () => {
   it("keeps to the list of tags, not the library's wider one", () => {
     const out = sanitizeAtlasHtml(
       '<ol start="3"><li>a</li></ol><textarea>b</textarea><select><option>c</option></select>' +
-        '<video src="/v.mp4" autoplay></video><svg><path d="M0 0"></path></svg><p contenteditable="true">d</p>',
+        '<video src="/v.mp4" autoplay></video><svg><path d="M0 0"></path></svg><p contenteditable="true">d</p>' +
+        '<div>e</div><a href="https://example.com" target="w">f</a>',
     );
-    expect(out).toBe('<ol start="3"><li>a</li></ol>bc<p>d</p>');
+    expect(out).toBe(
+      '<ol start="3"><li>a</li></ol>bc<p>d</p><div>e</div><a href="https://example.com">f</a>',
+    );
   });
 
   it("strips <script> tags entirely", () => {

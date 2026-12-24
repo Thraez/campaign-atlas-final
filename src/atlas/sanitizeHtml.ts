@@ -37,6 +37,8 @@ const ALLOWED_TAGS = [
   "details",
   "summary",
   "section",
+  "div",
+  "center",
   // Inline emphasis
   "em",
   "strong",
@@ -53,6 +55,9 @@ const ALLOWED_TAGS = [
   "q",
   "cite",
   "abbr",
+  "ruby",
+  "rt",
+  "rp",
   // Links
   "a",
   // Code
@@ -110,9 +115,9 @@ const ALLOWED_ATTR = [
   "open",
   "colspan",
   "rowspan",
+  "span",
   "scope",
   "align",
-  "target",
   "rel",
   "lang",
   "dir",
