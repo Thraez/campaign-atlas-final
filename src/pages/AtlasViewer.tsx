@@ -773,7 +773,7 @@ export default function AtlasViewer() {
     },
     [isV2, goView, setActiveMapId],
   );
-  /** A pin that opens a map: one step into it, with the pin's story beside it. */
+  /** A pin that opens a map: one step into it, with the pin's story beside it (on a phone, its strip). */
   const pinWays = useMemo<PinWays | undefined>(
     () =>
       // Pins, like frames, take no one away while measuring.
@@ -784,11 +784,14 @@ export default function AtlasViewer() {
               goView({ kind: "map", mapId }, "fit", true, entityId);
               setOpenId(entityId);
               dismissPeek();
-              setMobilePanelOpen(false);
+              if (!hasDesktopAside) {
+                setSheetSize("peek");
+                setMobilePanelOpen(true);
+              }
             },
           }
         : undefined,
-    [data, rulerActive, goView, dismissPeek],
+    [data, rulerActive, goView, dismissPeek, hasDesktopAside],
   );
   /** The maps the open story leads to, besides the one in view. */
   const mapsOf = (e: Entity | null) =>

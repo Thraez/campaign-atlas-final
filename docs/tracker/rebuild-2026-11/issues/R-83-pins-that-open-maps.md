@@ -13,8 +13,9 @@ Closes `world-5`, `world-8`, `story-two-scale-test`, `story-ocean-hover-card` an
 
 - **A pin can open a map** (`world-5`). In the pin's settings the DM picks a map under **Opens a map**.
   Players see an arrow on the pin and "Opens Brindlecross" under its name. One click, tap, Enter or
-  Space goes to that map, and the pin's note opens beside it. Back returns to where they were, in one
-  step. The note itself has a button to the map too, and the hover card says where the pin leads.
+  Space goes to that map, and the pin's note opens beside it. On a phone or tablet the note comes as the
+  small strip of the story sheet (R-78), and the map stays free above it. Back returns to where they were,
+  in one step. The note itself has a button to the map too, and the hover card says where the pin leads.
 - **Only for players who get the map.** For the others the pin ships as if it had no link. The editor
   tells the DM which campaigns that is.
 - **Pointing at a map shows its story in one line** (`story-ocean-hover-card`), with a mouse only, when
@@ -39,7 +40,8 @@ every map). Added here for `world-8`: the frames of every map, and that each one
 
 ## Provisional calls (for Isak's look)
 
-1. The click goes to the map, not to the note. On a wide screen the note opens beside the new map.
+1. The click goes to the map, not to the note. On a wide screen the note opens beside the new map, below that
+   as the strip, also when another story was open taller.
 2. The map may be in another world (a portal).
 3. While measuring, the pin opens its note like any other pin and takes no one away.
 4. The link adds no visibility rule: it never shows or finds a map for a campaign.
@@ -51,8 +53,9 @@ every map). Added here for `world-8`: the frames of every map, and that each one
 - The legend doesn't explain the arrow. The pin's name and its hover card do.
 - A pin's browser tooltip (`title`) is set once by Leaflet, so while measuring it still says that the
   pin opens a map.
-- On a phone the pin's note stays closed after the tap; search and links open it. With the sheet of
-  R-78 it should arrive as the small strip: see `pinWays` in `AtlasViewer.tsx`.
+- On a phone on its side the strip covers the lower part of the map it opens, as every strip does (R-78).
+- Reload or Back to a page with the note open shows it at half height, not as the strip, like any linked
+  story (R-78).
 - `atlas:migrate-v2` back to v1 drops the link, with a warning. v1 can't hold it.
 
 ## Checked
@@ -66,3 +69,8 @@ By hand in headless Chrome (2026-12-24, Windows), on the two built test sites an
 arrow, the name and the hover card; one click and Enter into the map; Back; the plain pin in the campaign
 without the map; the ruler; a phone's tap; the one-line card of a map on the ocean and on a map. In the
 editor: choose a map, clear it, choose one of another world, go to it, and the saved file.
+
+After joining with R-78 (2026-12-24), again on the two built test sites. Phone (390 x 780, touch): the tap,
+the strip, half and full height, Show on map, Back, a reload, a tap while another story's strip is open,
+search and "Open the map" from the story. Also a phone on its side, a narrow window with the keyboard (Enter
+on the pin, Escape), the campaign without the map, and a wide screen with a click, Enter, Back and search.

@@ -138,6 +138,10 @@ const canvasView = () =>
 const frameLabels = () =>
   [...document.querySelectorAll(".atlas-canvas-label")].map((t) => t.textContent);
 
+const archPin = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-leaflet="Marker"]')].find((m) =>
+    m.textContent!.includes("Lantern Arch"),
+  )!;
 const urlParam = (name: string) => new URLSearchParams(window.location.search).get(name);
 const searchFor = async (text: string) => {
   fireEvent.click(screen.getByRole("button", { name: /search atlas/i }));
@@ -228,6 +232,34 @@ describe("the story sheet on a phone (R-78)", () => {
     expect(urlParam("entity")).toBe("gilda-moth");
     fireEvent.click(within(sheet()).getByRole("button", { name: "Read about Gilda Moth" }));
     expect(sheet()).toHaveAttribute("data-size", "half");
+  });
+
+  it("a pin that opens a map brings its story as the strip, and Back takes it away (R-83)", async () => {
+    await open("main", "/?map=quessaly-world");
+    const len = window.history.length;
+    fireEvent.click(archPin());
+    await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
+    const arch = () => screen.queryByRole("dialog", { name: "The Lantern Arch" });
+    expect(arch()).toHaveAttribute("data-size", "peek");
+    expect(urlParam("entity")).toBe("the-lantern-arch");
+    expect(window.history.length).toBe(len + 1);
+    // Read on, then tap the pin again after Back: the strip, not the height it had.
+    fireEvent.click(within(arch()!).getByRole("button", { name: /^Read about/ }));
+    expect(arch()).toHaveAttribute("data-size", "half");
+    act(() => window.history.back());
+    await waitFor(() => expect(canvasView()).toBe("map:quessaly-world"));
+    await waitFor(() => expect(arch()).toBeNull());
+    fireEvent.click(archPin());
+    await waitFor(() => expect(arch()).toHaveAttribute("data-size", "peek"));
+  });
+
+  it("sandbox: the same pin brings its strip and stays on its map (R-83)", async () => {
+    await open("sandbox", "/?map=quessaly-world");
+    fireEvent.click(archPin());
+    const strip = await screen.findByRole("dialog", { name: "The Lantern Arch" });
+    expect(strip).toHaveAttribute("data-size", "peek");
+    expect(canvasView()).toBe("map:quessaly-world");
+    expect(document.body.innerHTML).not.toMatch(/brindlecross/i);
   });
 
   it("the strip closes with its X, and leaves nothing open", async () => {
@@ -389,11 +421,6 @@ describe("AtlasViewer, v2 output", () => {
     act(() => window.history.back());
     await waitFor(() => expect(canvasView()).toBe("ocean"));
   });
-
-  const archPin = () =>
-    [...document.querySelectorAll<HTMLElement>('[data-leaflet="Marker"]')].find((m) =>
-      m.textContent!.includes("Lantern Arch"),
-    )!;
 
   it("main: a pin that opens a map takes one click and one Back step, with its story (R-83)", async () => {
     await open("main", "/?map=quessaly-world");
