@@ -298,6 +298,24 @@ describe("Sync", () => {
     expect(picks).toEqual([{ key: "03_Entities/Pip.md", stamp: "s2" }]);
   });
 
+  it("lets in a note that only stopped the build for players, and ticks it", async () => {
+    const problem = "Players see this note, and its text points at a file (map.png).";
+    check.lines = [
+      line({ visibility: "player", hold: "wont-build", problem, canTick: false, ticked: false }),
+    ];
+    open();
+    await typeVault();
+    await press("Check");
+    expect(
+      await screen.findByText(new RegExp("points at a file.*Change it in Obsidian")),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sync 0 notes" })).toBeDisabled();
+    await press(/Change type.* of Pip Sorrel/);
+    check = { ...check, lines: [line({ visibility: "dm", ticked: true })] };
+    fireEvent.change(screen.getByLabelText("Who sees it"), { target: { value: "dm" } });
+    expect(await screen.findByRole("button", { name: "Sync 1 note" })).toBeEnabled();
+  });
+
   it("keeps a list of what to skip, and uses it", async () => {
     saved.settings = { vaultPath: "/vault", ignoreGlobs: ["Sketches"] };
     open();

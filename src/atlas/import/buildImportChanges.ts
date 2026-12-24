@@ -19,6 +19,7 @@ import { mergeImportFrontmatter } from "./mergeImportFrontmatter";
 import { readNote } from "../content/readNote";
 import { rewriteFrontmatter } from "../content/frontmatterRewrite";
 import { VAULT_NAME_KEY, vaultNameToRecord } from "../content/vaultFileName";
+import { withoutVaultRecord } from "./vaultRecord";
 import { VAULT_SOURCE_KEY, VAULT_SOURCE_VALUE } from "./vaultSourceMarker";
 import { isHeldForOtherWorld, otherWorldMessage, type StagingRow } from "./stagingState";
 
@@ -126,14 +127,17 @@ export async function buildImportChanges(
       }
       // create/path-collision: the visibility Staging showed (the note's tag,
       // else the vault folder rule; see stagingState).
-      content = rewriteFrontmatter(row.rawContent, {
-        title: row.title,
-        id: row.resolvedId,
-        type: row.inferredType,
-        visibility: row.resolvedVisibility,
-        tagsAdd: row.inferredType ? [row.inferredType] : [],
-        ...(fromVault ? { source: VAULT_SOURCE_VALUE, vaultName } : {}),
-      });
+      content = rewriteFrontmatter(
+        fromVault ? row.rawContent : withoutVaultRecord(row.rawContent),
+        {
+          title: row.title,
+          id: row.resolvedId,
+          type: row.inferredType,
+          visibility: row.resolvedVisibility,
+          tagsAdd: row.inferredType ? [row.inferredType] : [],
+          ...(fromVault ? { source: VAULT_SOURCE_VALUE, vaultName } : {}),
+        },
+      );
     }
 
     changes.push({ path: row.targetPath, content: finish(content), kind: "entity-md", baseHash });

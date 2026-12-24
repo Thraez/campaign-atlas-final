@@ -216,11 +216,15 @@ Fix: In scripts/atlas/editor-publish/warnings.ts publishWarnings, loop over each
 
 ### notes-synced-links-stop-publish: A synced lore note that links to a DM-only person stops every publish, and can't be fixed in the editor
 
+State: fixed in R-73.
+
 What is wrong: Reproduced: a visible 01_Lore note linking a dm 03_Entities note, both ticked with no warning, gives exit 8 and nothing written. The stop is deliberate: checkBuildGates in build-atlas.ts, R-17, and R-64 provisional call 6, which is marked for Isak's look. The old build has the same gate, so it is not a regression, and it fails safe. But no ADR drops the promise in GOALS.md:80 and ux-flows (f), which both say plain text for players. 'Can't be fixed in the editor' is slightly too strong: the lore note can be hidden there, and the note panel names the problem. The link itself can only be fixed in Obsidian. I rate it below release-blocking because nothing leaks and there are ways round it, but it should be settled before the first real sync, since the folder defaults make it common.
 
 Fix: Isak decides. Either let an already redacted link pass with a warning (scripts/build-atlas.ts:2219, exit 8, and scripts/atlas/editor-publish/warnings.ts:35), or keep the stop and change GOALS.md:80 and ux-flows (f). In both cases have finishPlan in scripts/atlas/editor-routes/importPlan.ts list such links on the line in Sync's Check, before anything is written.
 
 ### notes-sync-lets-in-build-breakers: Sync ticks notes that the build then refuses, without saying so (team)
+
+State: fixed in R-73.
 
 What is wrong: Reproduced both cases: a visible note with an unclosed %% and one with a local picture link were each listed as new, ticked, with no hold and no warning, then written. The strict build then exited 1 with validation errors. noteProblem (src/atlas/content/noteSource.ts:113) covers both but isn't called from importPlan.ts, and the Sync team's uncommitted work doesn't call it there either. The build fails closed and the sync can be undone, so it isn't a safety problem. docs/TODO.md:109 lists four real notes with an unclosed DM block.
 
@@ -228,11 +232,15 @@ Fix: In scripts/atlas/editor-routes/importPlan.ts finishPlan (the block() chain)
 
 ### notes-synced-people-are-lore: Synced notes lose the type their vault folder gives them, so people arrive as Lore (team)
 
+State: fixed in R-73.
+
 What is wrong: Reproduced: untagged notes in 03_Entities/NPCs and 02_Regions/Settlements both came as type lore into quessaly/lore/. stagingState.ts:256 passes only input.filename, so inferTypeFromPath never sees a folder. R-65 records it as a known limit that 'needs its own call', so it was postponed rather than dropped. Its reason (changing types of notes already synced) hardly applies while no real sync has run. The note panel offers no type field for a synced note. The list does show the type, but not that it was guessed. The Sync team's uncommitted type choice per new note eases it but leaves the default wrong.
 
 Fix: In src/atlas/import/stagingState.ts:256 pass input.vaultRelPath ?? input.filename for v2 syncs, and check that ids and titles still come out the same. Carry typeWasGuessed through finishPlan in importPlan.ts to ImportLine and say it in importWords.ts. Do it before the first real sync.
 
 ### notes-second-computer: Sync's memory stays on one computer, so the other one misreads the vault (team)
+
+State: fixed in R-73.
 
 What is wrong: Reproduced: after a sync with .local-atlas removed, all three unchanged notes were listed as ticked updates. After also renaming one vault note and deleting another, the renamed one came as a ticked new note with no rename line, and the deleted one gave no line. .gitignore:35 ignores .local-atlas, and docs/IMPORT_EXPORT.md calls the map machine-local, but nothing says a second computer is unsupported. The false updates only rewrite the same text, and one full sync there rebuilds the map. The lasting harm is duplicate or orphan notes when a rename or delete happens before that. Edits made on the atlas file outside the editor would also lose their 'edited here' hold.
 
@@ -369,6 +377,8 @@ What is wrong: commands.ts:237-241 adds to atlas.worlds, deleteMap keeps the wor
 Fix: Add deleteWorld(id) to src/editor/model/commands.ts, refused while the world has maps or notes: drop it from atlas.worlds and set.worlds (the store already deletes the file when undo removes a world). Add the button to src/editor/panels/WorldPanel.tsx, disabled with the reason when not empty.
 
 ### notes-vault-picture-update: A picture redrawn in the vault under the same name never arrives (team)
+
+State: fixed in R-73.
 
 What is wrong: Reproduced, not only read: a note embedding p.png was synced, the vault picture was replaced with a different one, and the next Check gave no lines and unchanged=1. planSync hashes note text only (src/atlas/sync/sync.ts), and copyVaultImage runs only for notes being written. No document lists this as a limit. The way round is to change the note's text a little or set the picture in the editor.
 

@@ -76,7 +76,8 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const newPort = () => createV2VaultPort({ root, contentRoot: disk(""), world: "quessaly" });
+const newPort = () =>
+  createV2VaultPort({ root, contentRoot: disk(""), world: "quessaly", notes: [] });
 /** Copy the picture `rawSrc` out of Pip's note, as a sync does. */
 const copy = (rawSrc: string, entityId = "pip", port = newPort(), vaultRoot = vault) =>
   port.copyVaultImage({

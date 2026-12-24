@@ -20,7 +20,7 @@
 
 import type { ImportFolderConfig, EntityVisibility } from "../content/schema";
 import { inferTypeFromTags } from "./inferTypeFromTags";
-import { defaultVisibilityForVaultPath, inferTypeFromPath } from "./inferType";
+import { defaultVisibilityForVaultPath, inferTypeFromPath, typeFromVaultFolder } from "./inferType";
 import { slugify } from "../content/slugify";
 import { readNote, type Note } from "../content/readNote";
 import { lookupByPath, type SyncMap, type VaultNoteState } from "./syncMap";
@@ -91,6 +91,8 @@ export interface StagingContext {
    * are global across worlds, so it would be a second copy the build refuses.
    */
   idsInOtherWorlds?: ReadonlyMap<string, string>;
+  /** Schema v2: a vault note with no type of its own gets its vault folder's (R-73). */
+  typeFromVaultFolder?: boolean;
   /** entity id → { visibility, type, sourcePath } from the DM atlas. Used to detect exposure/type conflicts. */
   entityMeta?: ReadonlyMap<
     string,
@@ -105,6 +107,8 @@ export interface StagingRow {
   title: string;
   /** Inferred entity type — DM-editable via the type dropdown. */
   inferredType: string;
+  /** The vault's type, when the DM chose another one: what the next sync compares with. */
+  vaultType?: string;
   /** Frontmatter `path` if the file declared one. Tooltip-only — never the target. */
   frontmatterPath?: string;
   /** Resolved entity id — matches build-atlas.ts id derivation. Used for update detection. */
@@ -162,6 +166,8 @@ export interface StagingRow {
   renamedFrom?: string;
   /** The atlas copy was written or edited in the atlas: writing this row replaces that. */
   localEdits?: boolean;
+  /** A picture the note embeds is new or redrawn in the vault since the last sync. */
+  pictureChanged?: boolean;
   /** Hash of the raw vault bytes for this row (vault scans only). */
   vaultHash?: string;
   /** Set when tags/aliases arrived as a comma-jammed scalar string instead of a YAML list. */
@@ -203,6 +209,8 @@ function stagingTitle(note: Note, filename: string): string {
 function extractStagingFields(
   raw: string,
   relPath: string,
+  /** Given when the folder a note came from may say its type. */
+  vaultRelPath?: string,
 ): {
   note: Note;
   type: string;
@@ -225,7 +233,8 @@ function extractStagingFields(
   const { data, atlas } = note;
   const explicit = note.type;
   const fromTags = explicit ? null : inferTypeFromTags(data.tags);
-  const fromFolder = explicit || fromTags ? null : inferTypeFromPath(relPath);
+  const fromVault = vaultRelPath === undefined ? null : typeFromVaultFolder(vaultRelPath);
+  const fromFolder = explicit || fromTags ? null : (fromVault ?? inferTypeFromPath(relPath));
   const type = explicit ?? fromTags ?? (fromFolder && fromFolder !== "note" ? fromFolder : "lore");
   // Guessed = no explicit type, no recognized tag, and the folder gave no useful signal.
   const typeWasGuessed = !explicit && !fromTags && fromFolder === "note";
@@ -253,7 +262,11 @@ function nextRowId(filename: string): string {
 
 export function buildStagingRow(input: RawImportFile, ctx: StagingContext): StagingRow {
   const { note, type, typeWasExplicit, typeWasGuessed, frontmatterPath, frontmatterWarning } =
-    extractStagingFields(input.raw, input.filename);
+    extractStagingFields(
+      input.raw,
+      input.filename,
+      ctx.typeFromVaultFolder ? input.vaultRelPath : undefined,
+    );
   const parseError = note.parseError;
   // What the vault asks for: the note's own tag (readNote, as the build reads
   // it), else the vault folder rule. An unreadable note is dm (fail closed).

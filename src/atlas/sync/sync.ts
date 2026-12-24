@@ -58,6 +58,7 @@ import {
   recordSync,
   type SyncMap,
 } from "../import/syncMap";
+import { withVaultRecord } from "../import/vaultRecord";
 import { hasVaultSourceMarker } from "../import/vaultSourceMarker";
 import { cleanV2Note } from "../import/v2Note";
 import { readNote } from "../content/readNote";
@@ -274,6 +275,7 @@ export function stagingContext(world: SyncWorld, syncMap?: SyncMap): StagingCont
     ]),
     existingById: world.existingById,
     existingPaths: new Set(world.existingById.values()),
+    typeFromVaultFolder: world.v2 !== undefined,
     entityMeta: world.entityMeta,
     idsInOtherWorlds: world.idsInOtherWorlds,
     syncMap,
@@ -302,16 +304,22 @@ export async function planSync(
   // Moves that change nothing else: these are recorded right away.
   const plainMoves: [from: string, to: string][] = [];
   const inputs: RawImportFile[] = [];
+  const redrawn = new Set<string>();
   for (const [relPath, raw] of Object.entries(files)) {
     const hash = await hashContent(raw);
     let vaultState = classifyVaultNote(syncMap, relPath, hash);
     const sameText = vaultState === "new" ? findPathByApprovedHash(syncMap, hash) : undefined;
+    const known = sameText ?? (vaultState === "unchanged" ? relPath : undefined);
+    if (known && (await pictureChanged(port, source, relPath, raw, syncMap[known].pictures))) {
+      redrawn.add(relPath);
+    }
     if (sameText) {
       vaultState = "unchanged";
       if (left(sameText)) {
         moves.push([sameText, relPath]);
-        if (titleFollowsFilename(raw, sameText, relPath)) vaultState = "changed";
-        else plainMoves.push([sameText, relPath]);
+        if (redrawn.has(relPath) || titleFollowsFilename(raw, sameText, relPath)) {
+          vaultState = "changed";
+        } else plainMoves.push([sameText, relPath]);
       }
     } else if (vaultState === "new") {
       const was = pathOfSameId(syncMap, raw, relPath, left);
@@ -319,6 +327,8 @@ export async function planSync(
         moves.push([was, relPath]);
         vaultState = "changed";
       }
+    } else if (redrawn.has(relPath)) {
+      vaultState = "changed";
     }
     inputs.push({
       filename: relPath.split("/").pop() ?? relPath,
@@ -341,7 +351,11 @@ export async function planSync(
   for (const row of staged) {
     const held = await holdWrittenHere(port, world, await holdLocalEdits(port, syncMap, row));
     const renamedFrom = cameFrom.get(row.vaultRelPath ?? "");
-    rows.push(renamedFrom === undefined ? held : { ...held, renamedFrom });
+    rows.push({
+      ...held,
+      ...(renamedFrom === undefined ? {} : { renamedFrom }),
+      ...(redrawn.has(row.vaultRelPath ?? "") ? { pictureChanged: true } : {}),
+    });
   }
 
   const inVault = new Set(rows.map((r) => r.resolvedId));
@@ -352,6 +366,37 @@ export async function planSync(
       : [];
   });
   return { source, rows, counts: countByFolder(rows), moves, gone };
+}
+
+/** The pictures a note embeds, as written there. */
+const imageEmbeds = (raw: string) =>
+  [...raw.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) => m[1].split("|")[0].trim());
+
+/** Each embedded picture Sync can read, with the hash of what the vault has now. */
+async function pictureHashes(
+  port: VaultPort,
+  { vaultRoot, candidateFolders }: SyncSource,
+  noteRelPath: string,
+  raw: string,
+): Promise<Record<string, string>> {
+  const out: [string, string][] = [];
+  for (const rawSrc of port.hashVaultImage ? new Set(imageEmbeds(raw)) : []) {
+    const hash = await port.hashVaultImage!({ vaultRoot, candidateFolders, noteRelPath, rawSrc });
+    if (hash !== null) out.push([rawSrc, hash]);
+  }
+  return Object.fromEntries(out);
+}
+
+/** A picture is redrawn, or is there now and wasn't. One that is gone changes nothing here. */
+async function pictureChanged(
+  port: VaultPort,
+  source: SyncSource,
+  relPath: string,
+  raw: string,
+  synced: Record<string, string> = {},
+): Promise<boolean> {
+  const now = await pictureHashes(port, source, relPath, raw);
+  return Object.entries(now).some(([src, hash]) => synced[src] !== hash);
 }
 
 /** The note has no title of its own, and its new filename gives it another one. */
@@ -570,9 +615,7 @@ export async function commitSync(
       rowsForCommit.push(row);
       continue;
     }
-    const embeds = [...row.rawContent.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) =>
-      m[1].split("|")[0].trim(),
-    );
+    const embeds = imageEmbeds(row.rawContent);
     if (embeds.length === 0) {
       rowsForCommit.push(row);
       continue;
@@ -593,9 +636,35 @@ export async function commitSync(
     const show = v2 ? (file: string) => `![[${file}]]` : undefined;
     rowsForCommit.push({ ...row, rawContent: rewriteEmbeds(row.rawContent, copied, show) });
   }
-  const changes = rowsForCommit.some((r, i) => r !== rows[i])
+  let changes = rowsForCommit.some((r, i) => r !== rows[i])
     ? await build(rowsForCommit)
     : firstChanges;
+
+  const pictures = new Map<string, Record<string, string>>();
+  if (source) {
+    for (const r of vaultRows) {
+      pictures.set(r.targetPath, await pictureHashes(port, source, r.vaultRelPath!, r.rawContent));
+    }
+  }
+  const vaultType = (r: StagingRow) => r.vaultType ?? r.inferredType;
+  if (v2) {
+    // The note says itself what it was synced from, for the DM's other computers (R-73).
+    const byPath = new Map(vaultRows.map((r) => [r.targetPath, r]));
+    changes = await Promise.all(
+      changes.map(async (c) => {
+        const r = byPath.get(c.path);
+        if (!r?.vaultHash) return c;
+        const seen = pictures.get(c.path) ?? {};
+        const content = await withVaultRecord(c.content, {
+          path: r.vaultRelPath!,
+          hash: r.vaultHash,
+          type: vaultType(r),
+          ...(Object.keys(seen).length > 0 ? { pictures: seen } : {}),
+        });
+        return { ...c, content };
+      }),
+    );
+  }
 
   // A vault sync says so, so the port can refuse it while hosting is public (R-01).
   const written = await port.writeAtlasFiles(changes, source ? { origin: "sync" } : undefined);
@@ -614,9 +683,10 @@ export async function commitSync(
         syncMap,
         r.vaultRelPath!,
         r.resolvedId,
-        r.inferredType,
+        vaultType(r),
         r.vaultHash,
         syncedFileHash,
+        pictures.get(r.targetPath),
       );
     }
     try {

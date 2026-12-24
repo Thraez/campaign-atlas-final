@@ -14,7 +14,9 @@ export type HoldReason =
   /** The atlas file isn't in a folder notes may be written to. */
   | "bad-folder"
   /** Another note already has the file name. */
-  | "name-taken";
+  | "name-taken"
+  /** The build would refuse the atlas with this note in it: `problem` says why (R-73). */
+  | "wont-build";
 
 export interface ImportLine {
   /** The vault path, the pasted note's key, or `gone:` and the vault path. */
@@ -23,6 +25,8 @@ export interface ImportLine {
   title: string;
   id: string;
   type: string;
+  /** Nothing in the note or its vault folder says the type. */
+  typeGuessed?: boolean;
   /** The atlas file, from the content root. */
   path: string;
   /** The vault path. */
@@ -42,6 +46,12 @@ export interface ImportLine {
   stale?: boolean;
   /** Pins, regions and routes that use the note, for one that is gone. */
   uses?: number;
+  /** With `wont-build`: what is wrong, for the DM. */
+  problem?: string;
+  /** Links in a note for players to notes they don't get, as written. */
+  hiddenLinks?: string[];
+  /** The text may be as it was, but a picture in it is new or redrawn. */
+  pictureChanged?: boolean;
   warning?: string;
   canTick: boolean;
   /** Ticked when the list opens. */

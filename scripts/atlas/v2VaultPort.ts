@@ -11,10 +11,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { suffixedName } from "../../src/atlas/assets/imageEncoding";
 import { worldSyncMap, type SyncMap } from "../../src/atlas/import/syncMap";
+import { withVaultRecords } from "../../src/atlas/import/vaultRecord";
 import { ConflictError } from "../../src/atlas/save/localFsSave";
 import { HostingPublicError } from "../../src/atlas/sync/hosting";
-import { VaultScanError, type VaultPort } from "../../src/atlas/sync/vaultPort";
+import { makeIgnore } from "../../src/atlas/import/ignoreRules";
 import {
+  VaultScanError,
+  type VaultImageCopyRequest,
+  type VaultPort,
+} from "../../src/atlas/sync/vaultPort";
+import {
+  findVaultImage,
   handleVaultScanRequest,
   indexVaultImages,
   readVaultImage,
@@ -47,6 +54,8 @@ export interface StagedImport {
 
 export interface V2VaultPort extends VaultPort {
   staged: StagedImport;
+  /** The world's sync map as this computer has it, without what the notes say themselves. */
+  storedSyncMap(): Promise<SyncMap>;
   /** Whether the world's `_atlas/images/` has this picture, staged ones too. */
   hasPicture(file: string): boolean;
 }
@@ -59,12 +68,21 @@ export function createV2VaultPort(opts: {
   root: string;
   contentRoot: string;
   world: string;
+  /** The world's notes, whose records know what another computer synced (R-73). */
+  notes: readonly { id: string; text: string }[];
 }): V2VaultPort {
-  const { root, contentRoot, world } = opts;
+  const { root, contentRoot, world, notes } = opts;
   const staged: StagedImport = { notes: new Map(), images: new Map(), syncMap: null };
   const imageDir = `${world}/_atlas/images`;
   const pictures = new Set(listFiles(insideRoot(contentRoot, imageDir)));
   let vaultImages: Promise<string[]> | undefined;
+  // What the DM skips is skipped for pictures too: a note may embed one from there.
+  let skipped: (relPath: string) => boolean = () => false;
+  const imagesOf = (vaultRoot: string) =>
+    (vaultImages ??= indexVaultImages(path.resolve(vaultRoot)).then((all) =>
+      all.filter((p) => !skipped(p)),
+    ));
+  const storedSyncMap = async () => worldSyncMap(await readRepoSyncMapFile(root), world);
 
   const read = (rel: string): string | null => {
     const abs = insideRoot(contentRoot, rel);
@@ -73,10 +91,12 @@ export function createV2VaultPort(opts: {
 
   return {
     staged,
+    storedSyncMap,
     hasPicture: (file) =>
       PICTURE.test(file) && (pictures.has(file) || staged.images.has(`${imageDir}/${file}`)),
 
     async scanVault(source) {
+      skipped = makeIgnore(source.ignoreGlobs);
       const r = await handleVaultScanRequest(
         source.vaultRoot,
         source.ignoreGlobs,
@@ -88,8 +108,7 @@ export function createV2VaultPort(opts: {
 
     async copyVaultImage(req) {
       if (!v2SyncAllowed(root)) throw new HostingPublicError();
-      vaultImages ??= indexVaultImages(path.resolve(req.vaultRoot));
-      const image = await readVaultImage(req, await vaultImages);
+      const image = await readVaultImage(req, await imagesOf(req.vaultRoot));
       if (image.ok === false) return image;
       if (!PICTURE.test(image.name)) return { ok: false, reason: "unsupported" };
       // Never overwrite: the same bytes reuse the file, others take the next name.
@@ -102,6 +121,8 @@ export function createV2VaultPort(opts: {
       }
       return { ok: false, reason: "write-failed" };
     },
+
+    hashVaultImage: async (req) => hashVaultImage(req, await imagesOf(req.vaultRoot)),
 
     async readAtlasFile(p) {
       return read(fromLogical(p));
@@ -121,8 +142,8 @@ export function createV2VaultPort(opts: {
       return { saved: changes.length };
     },
 
-    async loadSyncMap(worldId) {
-      return staged.syncMap ?? worldSyncMap(await readRepoSyncMapFile(root), worldId);
+    async loadSyncMap() {
+      return staged.syncMap ?? withVaultRecords(await storedSyncMap(), notes);
     },
 
     // The world is known to exist: its world.yaml was read.
@@ -143,6 +164,27 @@ function listFiles(dir: string): string[] {
     .readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile())
     .map((d) => path.relative(dir, path.join(d.parentPath, d.name)).split(path.sep).join("/"));
+}
+
+/** Picture hashes by file, size and time: a check reads each one of them once. */
+const hashes = new Map<string, { of: string; hash: string }>();
+
+async function hashVaultImage(
+  req: Omit<VaultImageCopyRequest, "entityId" | "index">,
+  index: string[],
+): Promise<string | null> {
+  const found = await findVaultImage(req, index);
+  if (found.ok === false || !PICTURE.test(found.relPath)) return null;
+  const of = `${found.size} ${found.mtimeMs}`;
+  const known = hashes.get(found.abs);
+  if (known?.of === of) return known.hash;
+  try {
+    const hash = hashOf(await fs.promises.readFile(found.abs));
+    hashes.set(found.abs, { of, hash });
+    return hash;
+  } catch {
+    return null;
+  }
 }
 
 function readBytes(abs: string): Buffer | null {

@@ -20,6 +20,7 @@ import { planImport, planWrites } from "./editor-routes/importPlan";
 import { applyImport } from "./editor-routes/importRuns";
 import { readLocalAtlasJson } from "./fsVaultPort";
 import { v2SyncAllowed } from "./v2VaultPort";
+import { saveVaultNames } from "./vaultNames";
 
 const PUBLIC =
   "Sync is off: this atlas's files are public, so notes from your vault stay out. " +
@@ -88,7 +89,7 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
       ignore: args.ignoreGlobs ?? saved.ignoreGlobs ?? [],
     },
   };
-  const { check } = await planImport(root, req);
+  const { check, vaultNames, hasSynced } = await planImport(root, req);
   const { lines } = check;
 
   const held = lines.filter(needsLook);
@@ -114,6 +115,8 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
   if (!write) return out.join("\n");
 
   const picks = lines.filter((l) => l.ticked && !needsLook(l));
+  // As the panel's check does: the build needs them, though there is nothing to write.
+  if (vaultNames) saveVaultNames(root, req.world, vaultNames, { onlyKnown: !hasSynced });
   if (picks.length === 0) return [...out, "Nothing to write."].join("\n");
   const writes = await planWrites(root, req, picks);
   await applyImport(root, writes, { world: req.world, kind: "sync" });

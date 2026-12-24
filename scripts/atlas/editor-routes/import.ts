@@ -99,9 +99,10 @@ export const importCheckRoute: DevRoute = {
   handle: ({ root, body }) =>
     editorReply(async () => {
       const req = readRequest(body);
-      const { check, vaultNames } = await planImport(root, req);
-      // A renamed or deleted DM note is known without a sync that writes something.
-      if (vaultNames) saveVaultNames(root, req.world, vaultNames, { onlyKnown: true });
+      const { check, vaultNames, hasSynced } = await planImport(root, req);
+      // A renamed or deleted DM note is known without a sync that writes something, and so
+      // are they all on a computer that finds nothing to sync because another one did.
+      if (vaultNames) saveVaultNames(root, req.world, vaultNames, { onlyKnown: !hasSynced });
       return { status: 200, json: { ...check } };
     }),
 };

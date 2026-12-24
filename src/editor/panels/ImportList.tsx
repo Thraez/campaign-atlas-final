@@ -147,7 +147,9 @@ export function ImportList({
 
 /** A new note, unless nothing chosen here could bring it in. */
 const canChoose = (l: ImportLine) =>
-  l.what === "new" && (l.canTick || l.hold === "bad-folder" || l.hold === "name-taken");
+  l.what === "new" &&
+  // What stops the build may stop only a note for players.
+  (l.canTick || l.hold === "bad-folder" || l.hold === "name-taken" || l.hold === "wont-build");
 
 export function ImportDone({
   result,

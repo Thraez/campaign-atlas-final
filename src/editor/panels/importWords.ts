@@ -32,6 +32,9 @@ function holdText(line: ImportLine, kind: ImportKind): string {
     "no-name": "It has no name.",
     "bad-folder": "Notes can't go in that folder.",
     "name-taken": `Another note already has the file ${line.path}.`,
+    "wont-build": `With this note in it the atlas can't be published. ${line.problem}${
+      kind === "sync" ? " Change it in Obsidian, then check again." : ""
+    }`,
   };
   return texts[line.hold!];
 }
@@ -49,6 +52,16 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
     }
   }
   if (line.hold) out.push(holdText(line, kind));
+  if (line.typeGuessed && kind === "sync") {
+    out.push(`Nothing says what kind of note it is, so it comes in as ${line.type}.`);
+  }
+  if (line.pictureChanged) out.push("A picture in it is new or changed.");
+  if (line.hiddenLinks) {
+    const names = line.hiddenLinks.map((n) => `"${n}"`).join(", ");
+    out.push(
+      `It links to ${names}, which players don't get. They will see "…" in place of ${line.hiddenLinks.length === 1 ? "that link" : "those links"}.`,
+    );
+  }
   if (line.localEdits && line.hold !== "local-edits" && line.hold !== "written-here") {
     out.push("It was written or edited here. Ticking it replaces the text here.");
   }

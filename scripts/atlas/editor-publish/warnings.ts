@@ -1,14 +1,13 @@
 /** What the DM may want to know before publishing, but that stops nothing (E12). */
 import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { findWikilinks } from "../../../src/atlas/content/parseWikilinks";
-import { createProjectionContext } from "../../../src/atlas/content/projectEntityForPlayer";
 import { scanContentFolder } from "../../../src/atlas/content/scanContentFolder";
-import { vaultNameOf, vaultNameTargets } from "../../../src/atlas/content/vaultFileName";
 import type { Finding } from "../../../src/editor/publish/types";
 import { notesShippingNowhere } from "../build/notesShippingNowhere";
+import { noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
 import { secretWarnings } from "./secretWarnings";
-import { unknownVaultNames } from "../vaultNames";
+import { unknownVaultNames, worldsWithoutVaultNames } from "../vaultNames";
 import { locate, readText, type Content, type Known } from "./content";
 
 /** `NO_SCALE` of the editor's `model/scale.ts`: a scale left for later. */
@@ -24,22 +23,15 @@ export function publishWarnings(c: Content): Finding[] {
     readContentFiles(c.cfg.contentRoot, c.cfg.contentRoot),
     c.cfg,
   );
-  // As the build resolves them (R-79): by Obsidian file name too, and a name only
-  // the vault's DM notes have is hidden, not missing.
-  const read = notes.map((n) => ({ ...n.note, vaultName: vaultNameOf(n.note.atlas) }));
-  const fileNames = vaultNameTargets(read);
+  const read = notes.map((n) => n.note);
   const dmNames = unknownVaultNames(c.root, c.cfg.contentRoot, [...read, ...excluded]);
-  const links = createProjectionContext(
-    read.map((n) => ({ ...n, aliases: [...n.aliases, fileNames.get(n.id) ?? n.title] })),
-    [
-      ...excluded,
-      ...excluded.flatMap((n) => {
-        const title = vaultNameOf(n.atlas);
-        return title ? [{ id: `vault file: ${title}`, title }] : [];
-      }),
-      ...dmNames.map((title) => ({ id: `vault: ${title}`, title })),
-    ],
-  );
+  const links = noteLinkContext(read, excluded, dmNames);
+  for (const id of worldsWithoutVaultNames(c.root, notes)) {
+    const name = model.worlds.find((w) => w.world.id === id)?.world.name ?? id;
+    out.push({
+      message: `This computer hasn't read your vault for ${name} yet, so it can't tell which names there are DM only. Open Sync and press Check first, or players may read such a name where a note links to it.`,
+    });
+  }
   for (const { note } of notes) {
     const k = known({ kind: "note", note: note.id });
     if (!k || k.shipsTo.size === 0) continue;

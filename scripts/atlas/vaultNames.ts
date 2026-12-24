@@ -14,6 +14,7 @@ import yaml from "js-yaml";
 import { looseNameKey } from "../../src/atlas/content/looseNameKey";
 import { readNote, type Note } from "../../src/atlas/content/readNote";
 import { fileStem, vaultNameOf } from "../../src/atlas/content/vaultFileName";
+import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
 import { defaultVisibilityForVaultPath, isIgnoredPath } from "../../src/atlas/import/inferType";
 
 export const VAULT_NAMES_FILE = ".local-atlas/vault-names.json";
@@ -139,6 +140,20 @@ export function saveVaultNames(
   fs.renameSync(tmp, file);
 }
 
+/**
+ * The worlds with synced notes whose list this computer doesn't have, because
+ * another one synced them. A link there to a DM-only vault note isn't known.
+ */
+export function worldsWithoutVaultNames(
+  root: string,
+  notes: readonly { world: string; note: Pick<Note, "atlas"> }[],
+): string[] {
+  const known = readFile(root)?.worlds ?? {};
+  const synced = notes.filter((n) => hasVaultSourceMarker(n.note.atlas));
+  const worlds = new Set(synced.map((n) => n.world));
+  return [...worlds].filter((w) => !Object.hasOwn(known, w)).sort();
+}
+
 /** Every name, id and title in the `_atlas` YAML files: worlds, maps, regions, campaigns. */
 function yamlNames(contentDir: string): string[] {
   const out: string[] = [];
@@ -175,12 +190,20 @@ export function unknownVaultNames(
 ): string[] {
   const file = readFile(root);
   if (!file) return [];
+  return namesNotInAtlas(Object.values(file.worlds).flat(), contentDir, notes);
+}
+
+/** Of these names, those no note, map or place in the atlas has. */
+export function namesNotInAtlas(
+  found: readonly string[],
+  contentDir: string,
+  notes: readonly Pick<Note, "id" | "title" | "aliases" | "atlas">[],
+): string[] {
   const held = new Set(
     [
       ...notes.flatMap((n) => [n.id, n.title, ...n.aliases, vaultNameOf(n.atlas) ?? ""]),
       ...yamlNames(contentDir),
     ].map(looseNameKey),
   );
-  const names = new Set(Object.values(file.worlds).flat());
-  return [...names].filter((n) => !held.has(looseNameKey(n)));
+  return [...new Set(found)].filter((n) => !held.has(looseNameKey(n)));
 }

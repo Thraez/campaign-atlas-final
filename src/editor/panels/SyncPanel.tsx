@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { defaultVisibilityForVaultPath, isIgnoredPath } from "@/atlas/import/inferType";
 import type {
   ImportCheck,
+  ImportLine,
   ImportRequest,
   ImportResult,
   ImportStatus,
@@ -109,7 +110,10 @@ export function SyncPanel({
     void during("Saving", () => saveSettings(next));
   };
 
-  /** Ask again with what the DM chose for one note. What was ticked stays ticked. */
+  /**
+   * Ask again with what the DM chose for one note. What was ticked stays
+   * ticked, and so is a note that this choice lets in.
+   */
   const choose = (key: string, patch: NoteChoice) =>
     during("Checking", async () => {
       if (!list) return;
@@ -117,8 +121,14 @@ export function SyncPanel({
       const req = { ...list.req, choices: { ...of, [key]: { ...of[key], ...patch } } };
       const found = await api.check(req);
       setList({ req, check: found });
-      const can = new Set(found.lines.filter((l) => l.canTick).map((l) => l.key));
-      setTicked((t) => new Set([...t].filter((k) => can.has(k))));
+      const could = new Set(list.check.lines.filter((l) => l.canTick).map((l) => l.key));
+      const letIn = (l: ImportLine) => l.key === key && l.ticked && !could.has(key);
+      setTicked(
+        (t) =>
+          new Set(
+            found.lines.filter((l) => l.canTick && (t.has(l.key) || letIn(l))).map((l) => l.key),
+          ),
+      );
     });
 
   const check = () =>
@@ -239,7 +249,9 @@ export function SyncPanel({
         >
           Check
         </Button>
-        {vault && folders.length > 0 && chosen.size === 0 && <Hint>Tick a folder first.</Hint>}
+        {folders.length > 0 && (!world || chosen.size === 0) && (
+          <Hint>{world ? "Tick a folder first." : "Choose a world first."}</Hint>
+        )}
       </fieldset>
       {busy && (
         <p role="status" className="text-xs text-muted-foreground">
