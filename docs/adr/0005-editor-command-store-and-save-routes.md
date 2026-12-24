@@ -1,6 +1,6 @@
 # 0005. The new editor: one command store over the source files, and its own save routes
 
-Status: proposed (2026-12-03)
+Status: accepted (2026-12-23); Isak accepted it with every recommended answer under "Open for Isak"
 
 ## Context
 

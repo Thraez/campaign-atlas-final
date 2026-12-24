@@ -79,12 +79,9 @@ describe("loaded content resolves for campaign main", () => {
       ships: false,
       reason: "secret",
     });
-    expect(r.notes.filter((n) => n.ships).map((n) => n.id)).toEqual([
-      "spy",
-      "hermit",
-      "smith",
-      "vault-keeper",
-    ]);
+    // Sorted: folder order differs between file systems.
+    const shipped = r.notes.filter((n) => n.ships).map((n) => n.id);
+    expect(shipped.sort()).toEqual(["hermit", "smith", "spy", "vault-keeper"]);
     expect(r.orphanEntries).toEqual([]);
   });
 

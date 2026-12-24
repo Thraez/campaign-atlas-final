@@ -27,6 +27,10 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { dumpYaml } from "@/atlas/yaml/dump";
 import { fogToYamlObject, type FogDraftAPI } from "@/atlas/fog/useFogDraft";
 
+const NEEDS_AREA = "Need at least 3 points that aren't all on one line.";
+const NEEDS_CENTER = "Click a center first, and use a radius of at least 1.";
+const NO_AREA = "Nothing revealed: that shape has no area. Try a larger size.";
+
 interface Props {
   map: MapDocument;
   project: AtlasProject;
@@ -102,9 +106,9 @@ export function FogTab({
       if (e.key === "Enter") {
         e.preventDefault();
         if (isPolygonTool) {
-          if (!finishDraftPolygon()) toast.warning("Need at least 3 points.");
+          if (!finishDraftPolygon()) toast.warning(NEEDS_AREA);
         } else {
-          if (!finishDraftCircle(circleRadius)) toast.warning("Click a center first.");
+          if (!finishDraftCircle(circleRadius)) toast.warning(NEEDS_CENTER);
         }
       } else if (e.key === "Escape") {
         e.preventDefault();
@@ -203,7 +207,7 @@ export function FogTab({
                   variant="default"
                   className="h-6 text-xs"
                   onClick={() => {
-                    if (!finishDraftPolygon()) toast.warning("Need at least 3 points.");
+                    if (!finishDraftPolygon()) toast.warning(NEEDS_AREA);
                   }}
                 >
                   Finish
@@ -235,7 +239,7 @@ export function FogTab({
                     variant="default"
                     className="h-6 text-xs flex-1"
                     onClick={() => {
-                      if (!finishDraftCircle(circleRadius)) toast.warning("Click a center first.");
+                      if (!finishDraftCircle(circleRadius)) toast.warning(NEEDS_CENTER);
                     }}
                   >
                     Add
@@ -261,8 +265,8 @@ export function FogTab({
                 onClick={() => {
                   const r = regionApi.effective.find((x) => x.id === regionApi.selectedId);
                   if (r) {
-                    revealRegion(r);
-                    toast.success(`Revealed region "${r.name}"`);
+                    if (revealRegion(r)) toast.success(`Revealed region "${r.name}"`);
+                    else toast.warning(NO_AREA);
                   }
                 }}
               >
@@ -291,8 +295,9 @@ export function FogTab({
                     const r = routeApi.effective.find((x) => x.id === routeApi.selectedId);
                     if (r) {
                       const pts = routeApi.resolveRoute(r);
-                      revealAroundRoute(r, pts, routePadding);
-                      toast.success(`Revealed around route "${r.name}"`);
+                      if (revealAroundRoute(r, pts, routePadding))
+                        toast.success(`Revealed around route "${r.name}"`);
+                      else toast.warning(NO_AREA);
                     }
                   }}
                 >
@@ -348,8 +353,8 @@ export function FogTab({
                   toast.error("Entity has no placement on this map.");
                   return;
                 }
-                revealAroundPin(c, pinRadius);
-                toast.success("Revealed around pin");
+                if (revealAroundPin(c, pinRadius)) toast.success("Revealed around pin");
+                else toast.warning(NO_AREA);
               }}
             >
               Reveal around pin
@@ -389,7 +394,7 @@ export function FogTab({
                   variant="default"
                   className="h-6 text-xs"
                   onClick={() => {
-                    if (!finishDraftPolygon()) toast.warning("Need at least 3 points.");
+                    if (!finishDraftPolygon()) toast.warning(NEEDS_AREA);
                   }}
                 >
                   Finish
@@ -421,7 +426,7 @@ export function FogTab({
                     variant="default"
                     className="h-6 text-xs flex-1"
                     onClick={() => {
-                      if (!finishDraftCircle(circleRadius)) toast.warning("Click a center first.");
+                      if (!finishDraftCircle(circleRadius)) toast.warning(NEEDS_CENTER);
                     }}
                   >
                     Add

@@ -27,6 +27,7 @@ import {
   type ServedCampaign,
 } from "./serveCampaigns";
 import { stampPathFor, writeScansStamp } from "./scansStamp";
+import { CAN_LINK_FILES, linkDir } from "../../src/test/helpers/links";
 
 const V2_CONTENT = path.resolve(__dirname, "../../src/test/fixtures/scan-registry/v2/content");
 
@@ -209,7 +210,7 @@ describe("planServe refuses a missing or stale build, naming atlas:publish:next"
     const site = path.join(root, "dist-campaigns", "b");
     const elsewhere = path.join(root, "elsewhere-b");
     fs.renameSync(site, elsewhere);
-    fs.symlinkSync(elsewhere, site);
+    linkDir(elsewhere, site);
     expect(() => planServe({ root, configPath })).toThrow(ServeRefusal);
     expect(() => planServe({ root, configPath })).toThrow(/dist-campaigns\/b is not a directory/);
   });
@@ -217,7 +218,7 @@ describe("planServe refuses a missing or stale build, naming atlas:publish:next"
     const { root, configPath } = builtRoot();
     const sites = path.join(root, "dist-campaigns");
     fs.renameSync(sites, path.join(root, "elsewhere"));
-    fs.symlinkSync(path.join(root, "elsewhere"), sites);
+    linkDir(path.join(root, "elsewhere"), sites);
     expect(() => planServe({ root, configPath })).toThrow(/dist-campaigns\/ is not a directory/);
   });
   it("refuses a site without atlas/atlas.json", () => {
@@ -280,12 +281,13 @@ describe("resolveSitePath", () => {
     fs.writeFileSync(path.join(site, "index.html"), "index");
     fs.writeFileSync(path.join(site, "atlas", "atlas.json"), "{}");
     fs.writeFileSync(path.join(outside, "secret.txt"), "secret");
-    fs.symlinkSync(path.join(outside, "secret.txt"), path.join(site, "leak.txt"));
-    fs.symlinkSync(outside, path.join(site, "leakdir"));
+    if (CAN_LINK_FILES)
+      fs.symlinkSync(path.join(outside, "secret.txt"), path.join(site, "leak.txt"));
+    linkDir(outside, path.join(site, "leakdir"));
   });
   const fileOf = (u: string) => {
     const r = resolveSitePath(site, u);
-    return r.kind === "file" ? path.relative(site, r.file) : r.status;
+    return r.kind === "file" ? path.relative(site, r.file).replace(/\\/g, "/") : r.status;
   };
 
   it("serves files and falls back to index.html for unknown paths and dirs", () => {
@@ -335,7 +337,7 @@ describe("resolveSitePath", () => {
     expect(r.kind).toBe("refused");
   });
   it("refuses a link whose target is outside the site", () => {
-    expect(fileOf("/leak.txt")).toBe(403);
+    if (CAN_LINK_FILES) expect(fileOf("/leak.txt")).toBe(403);
     expect(fileOf("/leakdir/secret.txt")).toBe(403);
   });
 });
@@ -393,7 +395,11 @@ describe("startServe", () => {
     // is a site changed while served. The per-request stamp check (tested
     // below) would answer 503; switched off here, the path guard must still
     // refuse the link on its own.
-    fs.symlinkSync(path.join(root, "secret.txt"), path.join(root, "dist-campaigns", "a", "s.txt"));
+    if (CAN_LINK_FILES)
+      fs.symlinkSync(
+        path.join(root, "secret.txt"),
+        path.join(root, "dist-campaigns", "a", "s.txt"),
+      );
     before = snapshot(path.join(root, "dist-campaigns"));
     running = await startServe(plan, 0, { guardFor: () => () => null });
     return () => running.close();
@@ -436,7 +442,7 @@ describe("startServe", () => {
     expect(r.body).not.toContain("outside");
     expect(r.body).not.toContain("site b");
   });
-  it("refuses a link out of the site dir", async () => {
+  it.runIf(CAN_LINK_FILES)("refuses a link out of the site dir", async () => {
     const r = await raw(port("a"), "/s.txt");
     expect(r.status).toBe(403);
     expect(r.body).not.toContain("outside");

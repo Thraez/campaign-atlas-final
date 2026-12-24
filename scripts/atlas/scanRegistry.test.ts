@@ -627,7 +627,7 @@ describe("campaign dirs (R-15)", () => {
       const derived = scanTasks(ctx).filter(
         (t) => t.label.startsWith("check-derived-secrets") && t.campaign === "a",
       );
-      const reqs = JSON.stringify(derived.map((t) => t.requires));
+      const reqs = JSON.stringify(derived.map((t) => t.requires)).replace(/\\\\/g, "/");
       expect(derived.length).toBeGreaterThan(0);
       expect(reqs).toContain("out/stores/a/must-not-ship.json");
       expect(reqs).toContain("out/stores/a/atlas");

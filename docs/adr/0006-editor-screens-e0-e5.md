@@ -1,6 +1,6 @@
 # 0006. Editor screens for phase 4: the shell, the ocean, the map tree, Add map, Align, Nest
 
-Status: proposed (2026-12-03)
+Status: accepted (2026-12-23); Isak accepted it with every recommended answer under "Open for Isak"
 
 ## Context
 

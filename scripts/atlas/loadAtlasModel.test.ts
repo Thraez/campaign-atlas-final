@@ -13,6 +13,7 @@ import { loadWorldConfig } from "./loadWorldConfig";
 import { parseNoteFields } from "./parseFrontmatter";
 import { readContentFiles } from "./readContentFiles";
 import { scanContentFolder } from "../../src/atlas/content/scanContentFolder";
+import { CAN_LINK_FILES, linkDir } from "../../src/test/helpers/links";
 
 const REPO = path.resolve(__dirname, "../..");
 const FIX = path.join(REPO, "src/test/fixtures/atlas-model");
@@ -745,28 +746,32 @@ describe("loadAtlasModel: symlinks are refused", () => {
         path.join(outside, "pinned.md"),
         "---\natlas:\n  placements:\n    - { x: 1, y: 2 }\n---\n",
       );
-      fs.symlinkSync(path.join(outside, "pinned.md"), path.join(root, world, "linked.md"));
-      fs.symlinkSync(outside, path.join(root, world, "linked-folder"));
+      if (CAN_LINK_FILES)
+        fs.symlinkSync(path.join(outside, "pinned.md"), path.join(root, world, "linked.md"));
+      linkDir(outside, path.join(root, world, "linked-folder"));
       const issues = issuesOf(() => load(root, world));
       expect(issues.map((i) => i.file).sort()).toEqual([
         `content/${world}/linked-folder`,
-        `content/${world}/linked.md`,
+        ...(CAN_LINK_FILES ? [`content/${world}/linked.md`] : []),
       ]);
       expect(issues.every((i) => /is a symlink/.test(i.message))).toBe(true);
     }
   });
 
-  it("a symlinked campaign file says so, not that the file is missing", () => {
-    const root = copy("v2");
-    const main = path.join(root, "_atlas/campaigns/main.yaml");
-    const real = path.join(root, "aldmoor/main-campaign.yaml");
-    fs.renameSync(main, real);
-    fs.symlinkSync(real, main);
-    const issues = issuesOf(() => load(root));
-    expect(issues).toEqual([
-      expect.objectContaining({ file: MAIN, message: expect.stringMatching(/is a symlink/) }),
-    ]);
-  });
+  it.runIf(CAN_LINK_FILES)(
+    "a symlinked campaign file says so, not that the file is missing",
+    () => {
+      const root = copy("v2");
+      const main = path.join(root, "_atlas/campaigns/main.yaml");
+      const real = path.join(root, "aldmoor/main-campaign.yaml");
+      fs.renameSync(main, real);
+      fs.symlinkSync(real, main);
+      const issues = issuesOf(() => load(root));
+      expect(issues).toEqual([
+        expect.objectContaining({ file: MAIN, message: expect.stringMatching(/is a symlink/) }),
+      ]);
+    },
+  );
 
   it("a listed world can't be a symlinked folder or lead outside the root", () => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-outside-"));
@@ -774,7 +779,7 @@ describe("loadAtlasModel: symlinks are refused", () => {
     const root = copy("v2");
     fs.cpSync(path.join(root, "brine"), path.join(outside, "brine"), { recursive: true });
     fs.rmSync(path.join(root, "brine"), { recursive: true });
-    fs.symlinkSync(path.join(outside, "brine"), path.join(root, "brine"));
+    linkDir(path.join(outside, "brine"), path.join(root, "brine"));
     // Caught by the content-root walk, before atlas.yaml is read.
     expect(issuesOf(() => load(root))).toEqual([
       expect.objectContaining({
@@ -783,6 +788,7 @@ describe("loadAtlasModel: symlinks are refused", () => {
       }),
     ]);
 
+    if (!CAN_LINK_FILES) return;
     // A real folder whose world.yaml links out of the root.
     const root2 = copy("v2");
     const file = path.join(root2, "brine/_atlas/world.yaml");

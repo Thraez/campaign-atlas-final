@@ -4,6 +4,7 @@
  * Mirrors notes/playerNotes.ts storage rules: a probe-guarded getStorage(), every
  * read/write in try/catch, so private browsing / full quota degrades to empty.
  */
+import { playerKey } from "@/lib/playerScope";
 import { getStorage } from "@/lib/safeStorage";
 
 const STORAGE_KEY = "atlas-visited-v1";
@@ -14,7 +15,7 @@ function loadMap(): VisitedMap {
   const s = getStorage();
   if (!s) return {};
   try {
-    const raw = s.getItem(STORAGE_KEY);
+    const raw = s.getItem(playerKey(STORAGE_KEY));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -49,7 +50,7 @@ export function markVisited(entityId: string): void {
     const map = loadMap();
     if (map[entityId]) return;
     map[entityId] = { visitedAt: new Date().toISOString() };
-    s.setItem(STORAGE_KEY, JSON.stringify(map));
+    s.setItem(playerKey(STORAGE_KEY), JSON.stringify(map));
   } catch {
     // Quota / serialization issue — drop silently; the viewer keeps working.
   }
@@ -67,7 +68,7 @@ export function _resetVisitedForTests(): void {
   const s = getStorage();
   if (!s) return;
   try {
-    s.removeItem(STORAGE_KEY);
+    s.removeItem(playerKey(STORAGE_KEY));
   } catch {
     /* ignore */
   }

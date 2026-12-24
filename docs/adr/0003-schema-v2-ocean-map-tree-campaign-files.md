@@ -72,7 +72,7 @@ placements of maps that ship), and per map `parent`, `frame`, `enterZoom`. The v
 nothing. `worlds` and `ocean` list only worlds that ship to the campaign: a world with no map that
 ships there is left out, and its id and name are guarded (ADR-0004, rule 5).
 
-*Addendum, 2026-11-11 (R-32), provisional until Isak accepts it:* a v2 player `atlas.json` also
+*Addendum, 2026-11-11 (R-32), accepted by Isak 2026-12-23:* a v2 player `atlas.json` also
 emits per map `zoom` (`{ min, max }`, the authored range from `world.yaml`), which the viewer's
 zoom handoff needs; the v1 output still gains nothing.
 
@@ -106,7 +106,7 @@ stay invented.
 
 ## Addendum: Pin label and style
 
-Status: proposed (2026-12-03), made provisionally by the migration builder on Isak's behalf.
+Status: accepted (2026-12-23); made provisionally by the migration builder on 2026-12-03.
 
 v1 pins (`atlas.placements` in a note) carry an optional `label` and a `pin` style block
 (`preset`, `color`, `icon`, `shape`, `labelMode`, `labelMinZoom`, `priority`), and the live site
@@ -134,3 +134,4 @@ ships both. The first v2 schema had neither, so the migration refused (or, with
   the build (4); `content-next/` is committed, replacing his round-2 "local only" (9). Questions
   5-8 are in ADR-0004.
 - 2026-12-03: addendum "Pin label and style" proposed (pins keep `label` and `pin` in v2).
+- 2026-12-23: Isak accepted that addendum and the zoom range one.

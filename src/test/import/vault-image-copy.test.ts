@@ -12,6 +12,7 @@ import { rewriteEmbeds } from "@/atlas/import/resolveVaultImage";
 import { MAX_IMAGE_WIDTH } from "@/atlas/assets/imageEncoding";
 import { buildStagingRows, type StagingContext } from "@/atlas/import/stagingState";
 import type { ImportFolderConfig } from "@/atlas/content/schema";
+import { CAN_LINK_FILES, linkDir } from "@/test/helpers/links";
 
 let root: string;
 let outRoot: string;
@@ -135,7 +136,7 @@ describe("handleVaultImageCopyRequest", () => {
 describe("vault image copy safety (eval-2026-10/05)", () => {
   const imagesDir = () => path.join(outRoot, "atlas", "assets", "images");
 
-  it("refuses a symlinked image that points outside the vault", async () => {
+  it.runIf(CAN_LINK_FILES)("refuses a symlinked image that points outside the vault", async () => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), "vault-outside-"));
     try {
       fs.copyFileSync(
@@ -157,7 +158,7 @@ describe("vault image copy safety (eval-2026-10/05)", () => {
 
   it("refuses an image reached through a symlinked folder into a DM folder", async () => {
     const link = path.join(root, "03_Entities", "dmlink");
-    fs.symlinkSync(path.join(root, "10_DmNotesAndSecrets"), link);
+    linkDir(path.join(root, "10_DmNotesAndSecrets"), link);
     try {
       const res = await copy("dmlink/cabal-lair.png", "symlink-dir");
       expect(res.ok).toBe(false);
@@ -168,14 +169,14 @@ describe("vault image copy safety (eval-2026-10/05)", () => {
   });
 
   it("still copies when the vault root itself is a symlink", async () => {
-    const linkDir = fs.mkdtempSync(path.join(os.tmpdir(), "vault-link-"));
-    const linkedRoot = path.join(linkDir, "vault");
-    fs.symlinkSync(root, linkedRoot);
+    const linkHome = fs.mkdtempSync(path.join(os.tmpdir(), "vault-link-"));
+    const linkedRoot = path.join(linkHome, "vault");
+    linkDir(root, linkedRoot);
     try {
       const res = await copy("portrait.png", "linked-root", 0, linkedRoot);
       expect(res).toEqual({ ok: true, target: "/atlas/assets/images/linked-root-1.webp" });
     } finally {
-      fs.rmSync(linkDir, { recursive: true, force: true });
+      fs.rmSync(linkHome, { recursive: true, force: true });
     }
   });
 

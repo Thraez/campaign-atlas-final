@@ -384,7 +384,9 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
     const maps: MapV2[] = [];
     for (const m of world.maps) {
       if (!m.scale) {
-        refuse.push(`map "${m.id}" has no scale; v2 requires one, so add one to world.yaml first`);
+        refuse.push(
+          `map "${m.id}" has no scale; v2 requires one, so add one to world.yaml first, e.g. scale: { unitsPerPixel: 0.5, unitLabel: mi }`,
+        );
         continue;
       }
       const regions: RegionV2[] = [];

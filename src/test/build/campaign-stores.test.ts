@@ -37,6 +37,7 @@ import {
 import { scanTasks } from "../../../scripts/atlas/scanRegistry";
 import { readPlayerImageRefs } from "../../../scripts/atlas/playerImageRefs";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
+import { linkDir } from "@/test/helpers/links";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const CAMPAIGNS = { main: "Lantern Road", sandbox: "Sandbox" } as const;
@@ -646,7 +647,7 @@ describe("R-17: where the stores root may be", () => {
   it("not public/ through a symlink", async () => {
     const root = testWorld();
     fs.mkdirSync(path.join(root, "public"));
-    fs.symlinkSync(path.join(root, "public"), path.join(root, "pub-link"));
+    linkDir(path.join(root, "public"), path.join(root, "pub-link"));
     await refused(root, "pub-link");
     await refused(root, "pub-link/x");
     expect(fs.readdirSync(path.join(root, "public"))).toEqual([]);

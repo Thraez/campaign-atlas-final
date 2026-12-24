@@ -23,6 +23,7 @@ import type { MustNotShipFile } from "../../scripts/atlas/build/campaignStore";
 import { findSecretsInText } from "../../scripts/check-derived-secrets";
 import { brandIndexHtml, brandManifest } from "../../scripts/atlas/campaignSiteBranding";
 import { listTextFiles } from "../../scripts/atlas/playerArtifact";
+import { CAN_LINK_FILES } from "@/test/helpers/links";
 
 const ISO_CONTENT = path.resolve(__dirname, "fixtures/campaign-isolation/content");
 const INDEX_HTML = fs.readFileSync(path.resolve(__dirname, "../../index.html"), "utf8");
@@ -691,7 +692,7 @@ describe("check-campaign-isolation: assets (exit 25)", () => {
     expect(scan(o)).toBe(EXIT.assets);
   });
 
-  it("a symlink in the store", () => {
+  it.runIf(CAN_LINK_FILES)("a symlink in the store", () => {
     const o = output();
     const real = path.join(o.root, "elsewhere.png");
     put(real, "png");

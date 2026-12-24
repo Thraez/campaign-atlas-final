@@ -286,6 +286,25 @@ describe("validateWorldFileV2", () => {
     }
   });
 
+  it("rejects a colour that isn't one: wrong hex length, junk or empty calls (R-47)", () => {
+    for (const color of ["#12345", "#1234567", "rgb()", "rgb(,,,)", "hsl(....)", "rgb(1 2)"]) {
+      const sample = worldSample();
+      firstOf(sample, "pins").pin = { color };
+      expect(paths(validateWorldFileV2(sample)), color).toEqual(["maps[1].pins[0].pin.color"]);
+    }
+  });
+
+  it("rejects a pin label with an unclosed DM block or a secret marker (R-47)", () => {
+    for (const label of ["Pier %%smugglers", "Pier :::dm smugglers", "Pier {{secret:x}}"]) {
+      const sample = worldSample();
+      firstOf(sample, "pins").label = label;
+      expect(paths(validateWorldFileV2(sample)), label).toEqual(["maps[1].pins[0].label"]);
+    }
+    const closed = worldSample();
+    firstOf(closed, "pins").label = "Pier %%smugglers%%";
+    expect(validateWorldFileV2(closed).ok).toBe(true);
+  });
+
   it("drops an empty pin style", () => {
     const sample = worldSample();
     firstOf(sample, "pins").pin = {};

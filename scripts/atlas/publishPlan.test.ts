@@ -18,6 +18,7 @@ import {
 } from "./publishPlan";
 import { CAMPAIGN_PUBLIC_DIR_ENV, sitePublicDir } from "./campaignSitePublicDir";
 import { stampPathFor, stampProblem } from "./scansStamp";
+import { linkDir } from "../../src/test/helpers/links";
 
 const ROOT = path.resolve(__dirname, "../..");
 const V2_CONTENT = path.resolve(__dirname, "../../src/test/fixtures/scan-registry/v2/content");
@@ -347,7 +348,7 @@ describe("stageCampaignPublicDir", () => {
     ).toThrow(/atlas\.json/);
 
     write(path.join(store, "atlas.json"));
-    fs.symlinkSync(path.join(pub, "robots.txt"), path.join(store, "linked.txt"));
+    linkDir(pub, path.join(store, "linked"));
     expect(() =>
       stageCampaignPublicDir({ publicDir: pub, storeDir: store, dest: path.join(root, "d") }),
     ).toThrow(/link/);

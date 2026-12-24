@@ -715,10 +715,10 @@ describe("--check: the migration changes nothing a player sees", () => {
 });
 
 describe("the CLI", () => {
-  const tsx = path.join(ROOT, "node_modules/.bin/tsx");
+  const tsx = path.join(ROOT, "node_modules/tsx/dist/cli.mjs");
   const cli = path.join(ROOT, "scripts/atlas/migrate-v2.ts");
   const run = (cwd: string, ...args: string[]) =>
-    spawnSync(tsx, [cli, ...args], { cwd, encoding: "utf8", timeout: 170_000 });
+    spawnSync(process.execPath, [tsx, cli, ...args], { cwd, encoding: "utf8", timeout: 170_000 });
 
   it("dry run: prints the plan and writes nothing", () => {
     const d = copyProject(FIXTURE);

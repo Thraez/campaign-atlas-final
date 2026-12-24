@@ -52,7 +52,7 @@ function walk(entry: string) {
       else external.set(spec, path.relative(SRC, file));
     }
   }
-  return { files: [...files].map((f) => path.relative(SRC, f)), external };
+  return { files: [...files].map((f) => path.relative(SRC, f).replace(/\\/g, "/")), external };
 }
 
 describe("Publish Check import chain is browser-safe (R-11c)", () => {
