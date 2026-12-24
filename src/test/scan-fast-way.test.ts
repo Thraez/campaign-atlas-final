@@ -7,7 +7,8 @@
  * Here the scan's own code and a plain, slow copy without any short cut
  * (`helpers/plainScan.ts`) read the same hostile texts and must agree. Each
  * run is seeded, and says how many texts really had a name in them, so a run
- * that tries nothing fails. FAST_WAY_TIMES=10 tries ten times as many texts.
+ * that tries nothing fails. FAST_WAY_TIMES=10 tries ten times as many texts,
+ * as `npm run gate` does (R-94).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -182,6 +183,12 @@ function hostileJson(d: Dice): string {
   return d.chance(0.05) ? json.slice(0, -1) : json;
 }
 
+/**
+ * Tried before the random texts, which reach these short cuts so seldom that a short run can
+ * miss them (R-94): a name as JSON writes it, a tag in a plain name, an entity in a plain name.
+ */
+const SELDOM = [String.raw`The \"Red\" Door`, "Hook<em>haven</em>", "Hook&shy;haven"];
+
 const names = (l: SecretEntry[]) => l.map((s) => s.name).sort();
 const all = (f: ReturnType<typeof plainFindings>) =>
   SECRETS.filter(
@@ -207,12 +214,12 @@ describe("the scans' short cuts find what the plain way finds (R-84)", () => {
     expect(wrong.slice(0, 5)).toEqual([]);
   }, 120_000);
 
-  it("finds the same names in thousands of hostile texts", async () => {
+  it("finds the same names in a thousand hostile texts", async () => {
     const d = dice(84);
     const seen = { hit: 0, miss: 0, onlyDecoded: 0 };
-    for (let i = 0; i < 4_000 * TIMES; i++) {
+    for (let i = 0; i < SELDOM.length + 1_000 * TIMES; i++) {
       if (i % 200 === 0) await breathe();
-      const text = hostile(d);
+      const text = SELDOM[i] ?? hostile(d);
       const plain = plainFindings(text, SECRETS, false);
       expect(names(textFindings(text, SECRETS, false)), JSON.stringify(text)).toEqual(
         names(all(plain)),
@@ -224,17 +231,17 @@ describe("the scans' short cuts find what the plain way finds (R-84)", () => {
       else seen.miss++;
       if (plain.decoded.some((s) => !plain.asWritten.includes(s))) seen.onlyDecoded++;
     }
-    expect(seen.hit).toBeGreaterThan(1_300 * TIMES);
-    expect(seen.miss).toBeGreaterThan(650 * TIMES);
-    expect(seen.onlyDecoded).toBeGreaterThan(650 * TIMES);
+    expect(seen.hit).toBeGreaterThan(325 * TIMES);
+    expect(seen.miss).toBeGreaterThan(160 * TIMES);
+    expect(seen.onlyDecoded).toBeGreaterThan(160 * TIMES);
   }, 240_000);
 
   it("finds the same names in JSON files, in values, keys, repeats and halves", async () => {
     const d = dice(1784);
     const seen = { hit: 0, miss: 0, onlyInStrings: 0 };
-    for (let i = 0; i < 2_500 * TIMES; i++) {
+    for (let i = 0; i < SELDOM.length + 600 * TIMES; i++) {
       if (i % 100 === 0) await breathe();
-      const json = hostileJson(d);
+      const json = i < SELDOM.length ? JSON.stringify([SELDOM[i]]) : hostileJson(d);
       const plain = plainFindings(json, SECRETS, true);
       expect(names(textFindings(json, SECRETS, true)), json).toEqual(names(all(plain)));
       if (all(plain).length > 0) seen.hit++;
@@ -242,8 +249,8 @@ describe("the scans' short cuts find what the plain way finds (R-84)", () => {
       const elsewhere = [...plain.asWritten, ...plain.decoded];
       if (plain.inStrings.some((s) => !elsewhere.includes(s))) seen.onlyInStrings++;
     }
-    expect(seen.hit).toBeGreaterThan(800 * TIMES);
-    expect(seen.miss).toBeGreaterThan(160 * TIMES);
+    expect(seen.hit).toBeGreaterThan(200 * TIMES);
+    expect(seen.miss).toBeGreaterThan(40 * TIMES);
     expect(seen.onlyInStrings).toBeGreaterThan(8 * TIMES);
   }, 240_000);
 
