@@ -59,7 +59,9 @@ export function collectVaultNames(
           ? !note.isSecret
           : !noteIsSecret("player", note.atlas) && defaultVisibilityForVaultPath(rel) === "player"
         : false;
-    for (const name of [fileStem(rel), note.title, ...note.aliases]) {
+    const names = [fileStem(rel), note.title, ...note.aliases];
+    if (note.parseError !== undefined) names.push(...namesInRawText(raw));
+    for (const name of names) {
       const key = looseNameKey(name);
       if (!key) continue;
       if (forPlayers) open.set(key, name.trim());
@@ -97,6 +99,46 @@ export function collectVaultNames(
   walk(root);
   const names = [...secret].filter(([, key]) => !open.has(key)).map(([name]) => name);
   return { names: names.sort(), open: [...open.values()].sort(), complete };
+}
+
+/**
+ * The titles and aliases that stand in properties YAML can't read: both sides of a git merge, a line
+ * with a stray quote. Taken from the text line by line, so a name may come with something extra or in
+ * two forms; it is only ever added to the names to keep back.
+ */
+export function namesInRawText(raw: string): string[] {
+  const names: string[] = [];
+  const add = (text: string) => {
+    const name = text
+      .replace(/\s+#.*$/, "")
+      .trim()
+      .replace(/^["']|["']$/g, "")
+      .trim();
+    // A sign or two is no name: the build would search every page for it.
+    if (looseNameKey(name).length > 2) names.push(name);
+  };
+  let inList = false;
+  const lines = raw.split(/\r?\n/);
+  const start = lines.findIndex((l) => l.trim() === "---");
+  if (start === -1) return [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() === "---") break;
+    const key = /^\s*(title|alias|aliases)\s*:(.*)$/i.exec(line);
+    if (key) {
+      const value = key[2].trim();
+      const many = key[1].toLowerCase() !== "title";
+      inList = many && (value === "" || (value.startsWith("[") && !value.includes("]")));
+      if (many)
+        value
+          .replace(/^\[|\].*$/g, "")
+          .split(",")
+          .forEach(add);
+      else add(value);
+    } else if (inList && /^\s*-\s/.test(line)) add(line.replace(/^\s*-\s+/, ""));
+    else if (inList && /^\s+\S/.test(line)) line.replace(/\].*$/, "").split(",").forEach(add);
+    else if (!/^(<{7}|={7}|>{7}|\|{7})|^\s*$/.test(line)) inList = false;
+  }
+  return names;
 }
 
 interface NamesFile {

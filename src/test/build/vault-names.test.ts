@@ -21,6 +21,7 @@ import { planImport, planWrites } from "../../../scripts/atlas/editor-routes/imp
 import { applyImport } from "../../../scripts/atlas/editor-routes/importRuns";
 import {
   collectVaultNames,
+  namesInRawText,
   saveVaultNames,
   VAULT_NAMES_FILE,
 } from "../../../scripts/atlas/vaultNames";
@@ -221,7 +222,8 @@ describe("the list of vault names", () => {
         "The Drowned Bargain",
       ],
       open: ["Corven"],
-      complete: true,
+      // Broken.md may have had a title and aliases, so the names of before stay too.
+      complete: false,
     });
   });
 
@@ -267,6 +269,40 @@ describe("the list of vault names", () => {
     expect((await build()).ok).toBe(true);
     expect(shipped()).toContain("It began with");
     expect(shipped()).not.toMatch(/nine eels/i);
+  });
+
+  it("reads names out of properties that YAML can't read, also at the first sync (R-97)", async () => {
+    const plot = fs.readFileSync(path.join(vault, PLOT), "utf8");
+    inVault(PLOT, plot.replace(/^---\n/, '---\nmood: "never closed\n'));
+    inVault(FERRY, "It began with the [[Pact of Nine Eels]].\n");
+    await sync();
+    expect(listed()).toEqual(expect.arrayContaining(["Pact of Nine Eels", "The Drowned Bargain"]));
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).toContain("It began with");
+    expect(shipped()).not.toMatch(/nine eels/i);
+  });
+
+  it.each([
+    [
+      "title: Old Varn\naliases:\n  - 'The Crow'\n  - Red Hand # his gang\ntags:\n  - npc",
+      ["Old Varn", "The Crow", "Red Hand"],
+    ],
+    [
+      'title: "Old Varn\naliases: [The Crow, "Red Hand"]\nmood: grim',
+      ["Old Varn", "The Crow", "Red Hand"],
+    ],
+    [
+      "aliases: [The Crow,\n  Red Hand]\n<<<<<<< HEAD\ntitle: Old Varn\n=======\ntitle: Varn\n>>>>>>> b",
+      ["The Crow", "Red Hand", "Old Varn", "Varn"],
+    ],
+    [
+      "aliases:\n<<<<<<< HEAD\n- The Crow\n=======\n- Red Hand\n>>>>>>> b",
+      ["The Crow", "Red Hand"],
+    ],
+    ["atlas:\n  aliases: The Crow\n  title: ab", ["The Crow"]],
+  ])("names in broken properties, case %#", (properties, names) => {
+    expect(namesInRawText(`---\n${properties}\n---\ntitle: Not This\n`)).toEqual(names);
+    expect(namesInRawText(`---\r\n${properties.replace(/\n/g, "\r\n")}\r\n---\r\n`)).toEqual(names);
   });
 
   it("leaves out names the world already uses", async () => {

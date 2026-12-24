@@ -99,8 +99,9 @@ names of a damaged DM-only note in the vault stay on the list of secret names.
 
 ## Known limits
 
-- A DM-only vault note whose properties can't be read at its very first sync gives only its file name to
-  the list of secret names. Its title and aliases come in once it is repaired and synced again.
+- The title and aliases of a DM-only vault note whose properties can't be read are taken from the text
+  line by line (`namesInRawText`). One written in a way that doesn't look like a title or alias line is
+  missed until the note is repaired and synced again.
 - When zeros replaced the start of a vault note, marker and id with it, only the computer that synced it
   could know it, and only by its file name.
 - A file that was cut off but still reads as good YAML can't be noticed.
