@@ -2,6 +2,13 @@
 # branches are joined (docs/agents/testing.md).
 # One path a line. Goal: about a minute. Publishing with git and the letter tests run in the full run only.
 
+# Who gets what
+src/atlas/content/resolveCampaign.test.ts
+src/test/content/projectEntityForPlayer.test.ts
+src/test/content/projectEntityForPlayer-gaps.test.ts
+src/test/content/projectEntityForPlayer-strict.test.ts
+src/test/safety-fortress.test.ts
+
 # The build
 src/test/v2/build-v2.test.ts
 src/test/build/hidden-markers.test.ts
@@ -22,6 +29,7 @@ src/test/sentinel-scan.test.ts
 src/test/artifact-shape.test.ts
 src/test/campaign-isolation-scan.test.ts
 src/test/fog/check-fog-safety.test.ts
+src/test/check-image-privacy.test.ts
 src/test/secrets/check-player-secrets.test.ts
 src/test/playerFiles.test.ts
 scripts/atlas/publishPlan.test.ts

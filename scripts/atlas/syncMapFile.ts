@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { SYNC_MAP_BEFORE, syncMapDamaged } from "./syncMapDamage";
 import {
   isLegacySyncMap,
   legacySyncMapWorld,
@@ -54,7 +55,7 @@ export async function readRepoSyncMapFile(repoRoot: string): Promise<SyncMapFile
   try {
     raw = JSON.parse(text);
   } catch (e) {
-    throw new Error(`.local-atlas/sync-map.json is not valid JSON: ${(e as Error).message}`);
+    throw new Error(syncMapDamaged(repoRoot, (e as Error).message));
   }
   // Only an old flat map needs the DM build, to learn which world it belongs to.
   const legacyWorld = isLegacySyncMap(raw)
@@ -204,7 +205,10 @@ export async function saveWorldSyncMap(
       const next = withWorldSyncMap(await readRepoSyncMapFile(repoRoot), worldId, map);
       const target = path.join(repoRoot, ".local-atlas", "sync-map.json");
       const tmp = `${target}.${process.pid}.tmp`;
-      await fs.writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
+      await fs.writeFile(tmp, JSON.stringify(next, null, 2), { encoding: "utf8", flush: true });
+      // It could be read just now, so it is a way back when this one gets damaged.
+      const before = path.join(repoRoot, ".local-atlas", SYNC_MAP_BEFORE);
+      await fs.copyFile(target, before).catch(() => undefined);
       await fs.rename(tmp, target);
     });
   const result = inProcess.then(run, run);

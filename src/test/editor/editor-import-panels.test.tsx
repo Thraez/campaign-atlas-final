@@ -136,6 +136,7 @@ beforeEach(async () => {
       return list.map((f) => ({ path: f.path, hash: `${f.path}${writes}` }));
     },
     upload: () => Promise.reject(new Error("no")),
+    aside: async () => {},
     trash: async () => {},
     note: readNote,
     images: async () => [],
@@ -204,12 +205,21 @@ describe("Sync", () => {
       [{ key: "03_Entities/Pip.md", stamp: "s1" }],
     );
     expect(ready().undo).toBe("Sync 1 note");
-    expect(screen.getByText("1 note with no place yet.")).toBeInTheDocument();
+    expect(screen.getByText("1 note on no map yet.")).toBeInTheDocument();
     await press("Place them");
     expect(onPlace).toHaveBeenCalled();
     await press("Undo this sync");
     await waitFor(() => expect(api.undo).toHaveBeenCalledWith("1-a", true));
     expect(ready().undo).toBeNull();
+  });
+
+  it("asks if it is the right folder when none of the vault's notes are in it (R-97)", async () => {
+    check = { lines: [], unchanged: 0, folders: [], otherVault: true };
+    open();
+    await typeVault();
+    await press("Check");
+    expect((await screen.findByRole("alert")).textContent).toContain("Nothing is taken as deleted");
+    expect(screen.queryByText(/Nothing to do/)).toBeNull();
   });
 
   it("says why each note is held, and Tick all leaves those and gone notes alone", async () => {
@@ -406,7 +416,7 @@ describe("Sync", () => {
     status = { canSync: false, last: null };
     open();
     expect(await screen.findByText(/Sync is off for now/)).toBeInTheDocument();
-    expect(screen.getByText(/repository private/)).toBeInTheDocument();
+    expect(screen.getByText(/has to be made private/)).toBeInTheDocument();
     await typeVault();
     await press("Check");
     expect(await screen.findByRole("button", { name: "Sync 1 note" })).toBeDisabled();
@@ -590,7 +600,7 @@ describe("the store", () => {
   });
 });
 
-it("the map tree opens at the notes with no place", () => {
+it("the map tree opens at the notes on no map", () => {
   render(
     <MapTreePanel
       set={ready().set}

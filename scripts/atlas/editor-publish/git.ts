@@ -28,7 +28,12 @@ export function git(
       (e, stdout, stderr) =>
         resolve(
           e
-            ? { ok: false, error: stderr.trim() || stdout.trim() || e.message }
+            ? {
+                ok: false,
+                error: [stderr.trim() || stdout.trim() || e.message, e.killed && "git timed out"]
+                  .filter(Boolean)
+                  .join("\n"),
+              }
             : { ok: true, out: stdout.trim() },
         ),
     );

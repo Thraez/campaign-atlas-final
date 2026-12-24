@@ -25,10 +25,10 @@ import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
 import type { LayerV2, MapV2, PinV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
-import { NO_ATLAS_YET } from "../../scripts/atlas/devRoutes";
 import { editorApi, imageUrl, type EditorNote } from "./api";
 import { rememberCampaign, rememberedCampaign } from "./chosenCampaign";
-import { StartScreen } from "./start/StartScreen";
+import { CantOpen } from "./start/CantOpen";
+import { UnreadableNotes } from "./shell/UnreadableNotes";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
@@ -44,7 +44,7 @@ import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
 import { stopsOf } from "./model/mapEdits";
-import { noteOfMap, placesOf, type NotePlace } from "./model/noteCommands";
+import { noteOfMap, placesOf, setNoteSeen, type NotePlace } from "./model/noteCommands";
 import { ALL_NOTES, notesOnMaps } from "./model/noteList";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
@@ -83,15 +83,19 @@ import { WorldPanel } from "./panels/WorldPanel";
 import { HelpPanel } from "./panels/HelpPanel";
 import { grewTooBig } from "./model/bigPicture";
 import { stillFound } from "./model/stillFound";
+import { StillFoundHere } from "./panels/SearchOnly";
 import { useGoTo } from "./useGoTo";
 import { panelFromLink } from "./shell/panelLink";
+import { NarrowScreen } from "./shell/NarrowScreen";
+import { useNarrow } from "./shell/useNarrow";
 import { ConfirmDelete } from "./shell/ConfirmDelete";
 import { DETAILS_ID, focusDetailsIfLost } from "./shell/focusBack";
 import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { MapKey } from "./shell/MapKey";
 import { TopBar } from "./shell/TopBar";
-import { STEP_TOAST, takeStep, warnNewlyShown } from "./shell/warnNewlyShown";
+import { refuse, say, saved, sayUnsaved, settled } from "./shell/say";
+import { sayWithUndo, takeStep, warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
 import { uploadMaps, type AddMapsRequest } from "./uploadMaps";
 import { useMapEdits } from "./useMapEdits";
@@ -149,9 +153,6 @@ const STAYS: readonly Tool["kind"][] = [
 
 type Ready = Extract<EditorState, { status: "ready" }>;
 
-/** Why something wasn't done. Nothing is lost by it, so it doesn't wait to be closed. */
-const REFUSED = { id: "refused", duration: 8000 };
-
 async function hashImage(path: string): Promise<string> {
   const res = await fetch(imageUrl(path));
   if (!res.ok) throw new Error(`Error ${res.status}`);
@@ -163,6 +164,8 @@ async function hashImage(path: string): Promise<string> {
 export default function EditorPage() {
   const [store] = useState(() => new EditorStore(editorApi, hashImage));
   const state = useSyncExternalStore(store.subscribe, store.getState);
+  const [anyway, setAnyway] = useState(false);
+  const tooNarrow = useNarrow() && !anyway;
 
   useEffect(() => {
     document.title = "Atlas editor";
@@ -188,16 +191,14 @@ export default function EditorPage() {
 
   if (state.status === "loading") return <AtlasLoader label="Opening the editor…" />;
   if (state.status === "error") {
-    if (state.code === NO_ATLAS_YET) return <StartScreen onStarted={() => store.load()} />;
-    return (
-      <main className="flex h-screen flex-col items-center justify-center gap-4 p-6 text-center">
-        <h1 className="font-display text-xl">The editor can't open the atlas</h1>
-        <p className="max-w-prose text-sm text-muted-foreground">{state.message}</p>
-        <Button onClick={() => void store.load()}>Try again</Button>
-      </main>
-    );
+    return <CantOpen code={state.code} message={state.message} onOpen={() => store.load()} />;
   }
-  return <Editor store={store} state={state} />;
+  return (
+    <>
+      <Editor store={store} state={state} covered={tooNarrow} />
+      {tooNarrow && <NarrowScreen onGoOn={() => setAnyway(true)} />}
+    </>
+  );
 }
 
 /** The canvas centred on a rectangle, with room around it to work in. */
@@ -228,7 +229,16 @@ function Judge({ id, verdictsFor }: { id: string; verdictsFor: (id: string) => V
   return null;
 }
 
-function Editor({ store, state }: { store: EditorStore; state: Ready }) {
+function Editor({
+  store,
+  state,
+  covered,
+}: {
+  store: EditorStore;
+  state: Ready;
+  /** Something lies over all of it, so its keys do nothing. */
+  covered: boolean;
+}) {
   const { set } = state;
   const [view, setView] = useState<CanvasView>({ kind: "ocean" });
   const [camera, setCamera] = useState<CanvasCamera>("fit");
@@ -366,9 +376,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     (label: string, command: cmd.Command): boolean => {
       const before = store.getState();
       const problem = store.run(label, command);
-      if (problem) toast.error(problem, REFUSED);
+      if (problem) refuse(problem);
       else {
-        toast.dismiss(REFUSED.id);
+        settled();
         warnNewlyShown(store, before);
       }
       return problem === null;
@@ -396,33 +406,20 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     });
   }, []);
 
+  const { kind: saving } = state.save;
+  useEffect(() => {
+    if (saving === "saved") saved();
+  }, [saving]);
+
   const step = useCallback((way: "undo" | "redo") => takeStep(store, way), [store]);
   /** After a delete, which asks nothing first: say it, with the way back. */
   const sayDeleted = useCallback(
     (what: string) => {
       // The button that did it is often gone with the thing.
       focusDetailsIfLost();
-      const now = store.getState();
-      if (now.status !== "ready") return;
-      toast(what, {
-        id: STEP_TOAST.id,
-        duration: 8000,
-        action: {
-          label: "Undo",
-          onClick: (e) => {
-            // Only while it is still the last thing done.
-            const s = store.getState();
-            const last = s.status === "ready" && s.set === now.set && s.undo === now.undo;
-            if (last) {
-              // "Undone" takes the place of this message, so it must not close.
-              e.preventDefault();
-              step("undo");
-            } else toast("You have done more since. Press Undo at the top until it is back.");
-          },
-        },
-      });
+      sayWithUndo(store, what);
     },
-    [store, step],
+    [store],
   );
   /** The plan is of the atlas as it was drawn: never carry it out on another. */
   const showMany = (plan: ShowPlan, to: string, done: () => void) => {
@@ -433,15 +430,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       now.notes === state.notes &&
       now.texts === state.texts;
     if (!same) {
-      toast.error("The atlas changed just now, so nothing is shown. Try again.", REFUSED);
+      refuse("The atlas changed just now, so nothing is shown. Try again.");
       return;
     }
     const names = [...plan.shows, ...plan.along.filter((x) => x.comes)].map((x) => x.name);
     const problem = store.run(`Show ${names.length} to ${to}`, plan.command, plan.texts);
     if (problem) {
-      toast.error(problem, REFUSED);
+      refuse(problem);
       return;
     }
+    settled();
     done();
     sayDeleted(`${to} gets ${names.join(", ")} the next time you publish.`);
   };
@@ -521,7 +519,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       open(parent);
       setTool(null);
       const list = parent === null ? "Maps on the ocean" : "Maps inside it";
-      toast(
+      say(
         `Added ${done.ids.length} maps, side by side. Under "${list}", press Move beside a name to place it.`,
       );
     }
@@ -566,7 +564,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       if (run("Delete pin", cmd.deletePin(map.id, s.index))) {
         sayDeleted(`The pin of ${name} is deleted. Its note stays.`);
         if (routes.length > 0)
-          toast(
+          say(
             `${routes.join(", ")} stopped at this pin. The line stays, but it is DM only now: pick it to show it to players again.`,
           );
       }
@@ -596,7 +594,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const drawn = useUnfinished(tool, viewId, (was) => {
     const now = store.getState();
     if (now.status !== "ready" || !cmd.findMap(now.set, was.mapId)) {
-      toast("The map it was on is gone.");
+      say("The map it was on is gone.");
       return;
     }
     if (viewId !== was.mapId) open(was.mapId);
@@ -723,8 +721,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     await store.flush();
     const s = store.getState();
     if (s.status !== "ready") return;
-    if (s.save.kind === "saved") toast("Saved.", STEP_TOAST);
-    else toast.error("Not saved yet. The top bar says why.");
+    if (s.save.kind === "saved") say("Saved.", 2500);
+    else sayUnsaved();
   };
 
   // Keys. Through a ref, so the listener is added once and sees this render.
@@ -732,7 +730,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   useEffect(() => {
     keys.current = (e) => {
       // A dialog or a menu took it.
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || covered) return;
       const el = e.target instanceof HTMLElement ? e.target : null;
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
@@ -1359,6 +1357,18 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const foggedPins = (map: MapV2): number[] =>
     (map.pins ?? []).flatMap((_, i) => (verdicts?.why("pin", map.id, i) === "fogged" ? [i] : []));
 
+  /** The notes with a pin here that the chosen campaign finds only by search or a link. */
+  const searchOnlyHere =
+    // The fog panel says it itself, and a tool needs the map clear.
+    here && verdicts && !clicking && tool?.kind !== "fog"
+      ? [...new Set((here.pins ?? []).map((p) => p.note))].flatMap((id) => {
+          const note = verdicts.searchOnly(id) ? notes.get(id) : undefined;
+          return note ? [note] : [];
+        })
+      : [];
+  const hideNote = (note: EditorNote, from: string) =>
+    run(`Hide ${note.title}`, setNoteSeen(note, from, false));
+
   /** A note without a pin opens in its own panel. */
   const unpinned = (t: Target) => (t.kind === "note" ? notes.get(t.note) : undefined);
   const screenProps = {
@@ -1405,10 +1415,19 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         onUndo={() => step("undo")}
         onRedo={() => step("redo")}
         onRetry={() => void store.flush()}
-        onReload={() => void store.reload()}
+        onReload={() =>
+          void store.reload().then(({ problem, kept }) => {
+            if (problem) {
+              refuse(`Your changes couldn't be kept, so nothing was read. ${problem}`);
+              return;
+            }
+            settled();
+            if (kept) say("What you hadn't saved is under Earlier versions.");
+          })
+        }
         onKeepMine={() =>
           void store.keepMine().then((problem) => {
-            if (problem) toast.error(problem);
+            if (problem) refuse(problem);
           })
         }
         onHistory={() => openAside("history")}
@@ -1416,6 +1435,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         onPreview={() => setScreen("preview")}
         onPublish={() => setScreen("publish")}
       />
+      <UnreadableNotes notes={state.notes} onOpen={(path) => setTool({ kind: "note", path })} />
       {screen === "preview" && (
         <PreviewScreen
           campaigns={campaigns}
@@ -1426,7 +1446,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
       )}
       {screen === "publish" && (
-        <PublishScreen {...screenProps} hosting={state.hosting} campaigns={campaigns} />
+        <PublishScreen
+          {...screenProps}
+          hosting={state.hosting}
+          campaigns={campaigns}
+          onHideNote={(id, from) => {
+            const note = notes.get(id);
+            return !!note && hideNote(note, from);
+          }}
+        />
       )}
       <div className="flex min-h-0 flex-1">
         <TaskBar
@@ -1439,7 +1467,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
         <main
           ref={stage}
-          className={`${tool?.kind === "ruler" ? "atlas-ruler " : ""}relative isolate min-w-0 flex-1`}
+          className={`${tool?.kind === "ruler" ? "atlas-ruler " : ""}relative isolate min-w-0 flex-1 overflow-hidden`}
         >
           <AtlasCanvas
             tree={tree}
@@ -1623,6 +1651,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 onView={setViewing}
               />
             )}
+            <StillFoundHere
+              key={`${viewId} ${campaign}`}
+              campaign={campaigns.find((c) => c.id === campaign)?.name ?? ""}
+              notes={searchOnlyHere}
+              onHide={(note) => hideNote(note, campaign)}
+            />
           </div>
         </main>
         <aside

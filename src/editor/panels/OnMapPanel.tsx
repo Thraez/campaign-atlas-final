@@ -170,7 +170,7 @@ export function OnMapPanel({
         value={noPin ? "noPin" : "here"}
         options={[
           { value: "here", label: "On this map" },
-          { value: "noPin", label: "Notes with no pin" },
+          { value: "noPin", label: "Notes on no map" },
         ]}
         onChange={(v) => setNoPin(v === "noPin")}
       />

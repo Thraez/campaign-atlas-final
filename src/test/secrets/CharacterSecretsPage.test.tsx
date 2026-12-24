@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -185,7 +184,8 @@ describe("CharacterSecretsPage — skip link and main landmark", () => {
   });
 });
 
-it("the heading is never wider than a phone with large text allows (R-87)", () => {
-  const page = fs.readFileSync("src/atlas/secrets/CharacterSecretsPage.tsx", "utf8");
-  expect(page).toMatch(/<h2 className="[^"]*text-\[length:min\(1\.5rem,10vw\)\]/);
+it("the heading is never wider than a phone with large text allows (R-87)", async () => {
+  renderPage();
+  const text = await screen.findByText("Your character's secrets");
+  expect(text.closest("h2")).toHaveClass("text-[length:min(1.5rem,10vw)]");
 });

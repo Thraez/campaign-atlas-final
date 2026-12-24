@@ -17,6 +17,7 @@ import {
   readSourcePath,
 } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
+import { diskWords } from "../diskWords";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import { keepVersionBefore, noteSaved } from "../editor-history/versions";
 import { trashNote } from "./image";
@@ -70,6 +71,8 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
     root,
     cfg,
     writes.map((w) => w.path),
+    new Date(),
+    (body as { over?: unknown }).over === true,
   );
   const notes = writes.filter((w) => !readSourcePath(w.path));
   const now = readSourceFiles(contentRoot);
@@ -119,32 +122,7 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
     text: w.text,
     abs: insideRoot(contentRoot, w.path),
   }));
-  const temps: string[] = [];
-  const replaced: typeof targets = [];
-  try {
-    for (const t of targets) {
-      if (t.text === null) continue;
-      fs.mkdirSync(path.dirname(t.abs), { recursive: true });
-      const tmp = `${t.abs}.${process.pid}.tmp`;
-      temps.push(tmp);
-      fs.writeFileSync(tmp, t.text, "utf8");
-    }
-    for (const t of targets) {
-      replaced.push(t);
-      if (t.text === null) fs.rmSync(t.abs, { force: true });
-      else fs.renameSync(`${t.abs}.${process.pid}.tmp`, t.abs);
-    }
-  } catch (e) {
-    for (const t of replaced) {
-      const old = now.get(t.path);
-      if (old === undefined) fs.rmSync(t.abs, { force: true });
-      else fs.writeFileSync(t.abs, old, "utf8");
-    }
-    const why = e instanceof Error ? e.message : String(e);
-    throw new EditorRouteError(500, "WriteFailed", `nothing was saved: ${why}`);
-  } finally {
-    for (const tmp of temps) fs.rmSync(tmp, { force: true });
-  }
+  replaceFiles(targets, now);
   for (const w of targets) if (w.text === null) removeEmptyFolders(contentRoot, w.path);
   noteSaved(cfg, targets);
   return {
@@ -153,6 +131,52 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
       files: writes.map((w) => ({ path: w.path, hash: w.text === null ? null : hashOf(w.text) })),
     },
   };
+}
+
+/**
+ * Write every file, or put back what was there. Each goes beside its place
+ * first and is on the disk before it takes that place, so a computer that
+ * stops leaves a file as it was or as it will be, never half. `now`: the texts there are.
+ */
+export function replaceFiles(
+  targets: readonly { path: string; abs: string; text: string | null }[],
+  now: ReadonlyMap<string, string>,
+): void {
+  const tmpOf = (abs: string) => `${abs}.${process.pid}.tmp`;
+  const temps: string[] = [];
+  const replaced: (typeof targets)[number][] = [];
+  try {
+    for (const t of targets) {
+      if (t.text === null) continue;
+      fs.mkdirSync(path.dirname(t.abs), { recursive: true });
+      temps.push(tmpOf(t.abs));
+      fs.writeFileSync(tmpOf(t.abs), t.text, { encoding: "utf8", flush: true });
+    }
+    for (const t of targets) {
+      if (t.text === null) fs.rmSync(t.abs, { force: true });
+      else fs.renameSync(tmpOf(t.abs), t.abs);
+      // Only now: a file that couldn't be replaced is as it was.
+      replaced.push(t);
+    }
+  } catch (e) {
+    const stuck: string[] = [];
+    for (const t of replaced) {
+      const old = now.get(t.path);
+      try {
+        if (old === undefined) fs.rmSync(t.abs, { force: true });
+        else fs.writeFileSync(t.abs, old, "utf8");
+      } catch {
+        stuck.push(t.path); // The others still go back.
+      }
+    }
+    const what =
+      stuck.length === 0
+        ? "Nothing was saved."
+        : `This couldn't be put back as it was: ${stuck.join(", ")}.`;
+    throw new EditorRouteError(500, "WriteFailed", `${what} ${diskWords(e)}`);
+  } finally {
+    for (const tmp of temps) fs.rmSync(tmp, { force: true });
+  }
 }
 
 export const writeRoute: DevRoute = {

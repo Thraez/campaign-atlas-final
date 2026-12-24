@@ -107,7 +107,7 @@ function runStep(step: GateStep, index: number): Promise<StepExit> {
       cwd: ROOT,
       stdio: ["ignore", logFd, logFd],
       shell: process.platform === "win32",
-      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
+      env: { ...process.env, ...step.env, FORCE_COLOR: "0", NO_COLOR: "1" },
     });
     // A failed spawn may never emit "close".
     child.on("error", (err) => {

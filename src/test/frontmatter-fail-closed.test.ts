@@ -93,6 +93,8 @@ describe("review repro: gray-matter frontmatter the parser must not skip", () =>
     "opening fence with a language": "---yaml\ntitle: A\n---\nbody\n",
     "no closing fence": TRAITOR,
     "dirty closing fence": "---\ntitle: A\n---x: 1\nbody\n",
+    "an empty line above": "\n---\ntitle: A\natlas:\n  visibility: dm\n---\nbody\n",
+    "a heading above": "# A\n---\natlas:\n  visibility: dm\n---\nbody\n",
   };
   for (const folder of folders) {
     for (const [label, raw] of Object.entries(broken)) {
@@ -103,6 +105,26 @@ describe("review repro: gray-matter frontmatter the parser must not skip", () =>
       });
     }
   }
+
+  it.each([
+    "\r\n\r\n---\r\ntitle: A\r\n---\r\n",
+    " ---\ntitle: A\n---\n",
+    "\u200B---\n\n'title': A\n---\n",
+    "\n---\nvisibility: dm\nno end\n",
+    "Plans.\n\n---\ntags: [x]\natlas: { visibility: dm }\n---\n",
+    'Plans.\n---\nvisibility: "hidden"\n---\n',
+  ])("properties below the first line are an error, case %#", (raw) => {
+    expect(() => parseFrontmatter(raw)).toThrow(/first line/);
+  });
+
+  it.each([
+    "\n---\n\nA line above the text.\n",
+    "One.\n\n---\n\nTwo.\n\n---\n\nThree.\n",
+    "One.\n\n---\n\nLoot: gold\nThe atlas: a book.\n\n---\n",
+    "| a |\n| --- |\n| visibility: dm |\n",
+  ])("a line across the text is no property, case %#", (raw) => {
+    expect(parseFrontmatter(raw)).toEqual({ data: {}, content: raw });
+  });
 
   it("a clean opening fence with trailing spaces is read, not dropped", () => {
     const p = parseFrontmatter(VILLAIN);

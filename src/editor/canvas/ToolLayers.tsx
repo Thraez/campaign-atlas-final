@@ -2,13 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Marker, Polygon, Polyline, useMapEvents } from "react-leaflet";
 import type { LeafletMouseEvent } from "leaflet";
-import { toast } from "sonner";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
 import type { Stop } from "../model/mapEdits";
 import { POINT_ICON } from "./handleIcon";
 import { ROUTE_COLOR } from "./RouteItem";
 import { stopNear } from "./stopNear";
+import { say } from "../shell/say";
 
 /** Whether a point is on a map of this size. */
 const onMap = (p: Point, size: { width: number; height: number }) =>
@@ -37,7 +37,7 @@ function useMiddle(
   useEffect(() => {
     pick.current = (p) => {
       if (onMap(p, size)) onPick(p);
-      else toast("The cross isn't on the map. Move the map with the arrow keys.", { id: "cross" });
+      else say("The cross isn't on the map. Move the map with the arrow keys.");
     };
   });
   const { height } = size;

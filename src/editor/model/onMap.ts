@@ -79,7 +79,7 @@ export function itemsOnMap(
     ...(map.sound ?? []).map((s): MapItem => ({
       key: `sound ${s.id}`,
       kind: "sound",
-      name: soundName(s),
+      name: soundName(map, s),
       points: soundPoints(map, s),
       selection: { kind: "sound", mapId, soundId: s.id },
       hiddenFrom: hidden((v) => v.sound(mapId, s.id)),

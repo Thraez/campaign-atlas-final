@@ -14,6 +14,7 @@ import type React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AtlasProject } from "@/atlas/content/schema";
+import type { SourceSet } from "@/atlas/content/v2SourceSet";
 
 type LL = { lat: number; lng: number };
 type Handler = () => void;
@@ -178,6 +179,7 @@ let reduceMotion = false;
 vi.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => reduceMotion }));
 
 const { buildMapTree } = await import("@/atlas/ocean/mapTree");
+const { buildEditorTree } = await import("@/editor/model/tree");
 const { AtlasCanvas } = await import("@/atlas/canvas/AtlasCanvas");
 const { oceanFitBox } = await import("@/atlas/canvas/canvasGeometry");
 const { oceanMinZoom, SETTLE_IDLE_MS } = await import("@/atlas/canvas/OceanZoomLimit");
@@ -411,6 +413,67 @@ describe("one ocean view (Q-01)", () => {
     // Raised to the floor, so on the fit; a resize never animates.
     expectOnFit();
     for (const call of fake.panTo.mock.calls) expect(call[1]).toMatchObject({ animate: false });
+  });
+
+  // R-96: the editor moves a map while the ocean is open, so the fit itself changes.
+  const twoMaps = (bx: number) =>
+    buildEditorTree(
+      {
+        atlas: {
+          worlds: ["w"],
+          ocean: { width: 12000, height: 6000, sea: "default" },
+          onOcean: [
+            { map: "a", x: 500, y: 1000, scale: 1, rotation: 0 },
+            { map: "b", x: bx, y: 1000, scale: 1, rotation: 0 },
+          ],
+        },
+        worlds: new Map([
+          [
+            "w",
+            {
+              maps: ["a", "b"].map((id) => ({
+                id,
+                name: id,
+                width: 1000,
+                height: 1000,
+                layers: [],
+              })),
+            },
+          ],
+        ]),
+      } as unknown as SourceSet,
+      (p) => p,
+      { omit: "b" },
+    );
+  const onOcean = (t: ReturnType<typeof twoMaps>) => (
+    <AtlasCanvas tree={t} view={OCEAN} camera="fit" onCameraChange={vi.fn()} />
+  );
+  /** The ocean pixels from the left to the right edge of the screen. */
+  const across = () => {
+    const half = fake.size.x / 2 / 2 ** fake.zoom;
+    return [fake.center.lng - half, fake.center.lng + half];
+  };
+
+  it.each([1600, 5000])("a map dropped nearer the others (x %i) stays on screen", (x) => {
+    fake.size = { x: 800, y: 600 };
+    const r = render(onOcean(twoMaps(9000)));
+    expect(across()[1]).toBeGreaterThan(10000);
+    act(() => r.rerender(onOcean(twoMaps(x))));
+    const [left, right] = across();
+    expect(left).toBeLessThan(500);
+    expect(right).toBeGreaterThan(x + 1000);
+    expect(fake.zoom).toBeCloseTo(fake.options.minZoom, 9);
+  });
+
+  it("a map dropped while zoomed in, or further out, doesn't move the camera", () => {
+    fake.size = { x: 800, y: 600 };
+    const r = render(onOcean(twoMaps(5000)));
+    const fitted = [fake.center, fake.zoom];
+    act(() => r.rerender(onOcean(twoMaps(9000))));
+    expect([fake.center, fake.zoom]).toEqual(fitted);
+    act(() => fake.moveTo({ lat: 4500, lng: 1200 }, 0));
+    act(() => r.rerender(onOcean(twoMaps(1600))));
+    expect([fake.center, fake.zoom]).toEqual([{ lat: 4500, lng: 1200 }, 0]);
   });
 
   it("a resize at the floor re-fits even after a drag there (at the floor the camera is the fit)", () => {

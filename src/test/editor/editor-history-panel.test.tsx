@@ -7,6 +7,7 @@ import type { HistoryApi } from "@/editor/history/api";
 import { HistoryPanel } from "@/editor/history/HistoryPanel";
 import { differsWords, listWords, whenWords } from "@/editor/history/words";
 import * as c from "@/editor/model/commands";
+import { resizeOcean } from "@/editor/model/world";
 import { EditorStore } from "@/editor/store";
 import { editorServer } from "../helpers/editorServer";
 import { ATLAS_FILES, historyApiOf, MILLER, noteText } from "../helpers/historyAtlas";
@@ -58,7 +59,9 @@ it("shows what differs and what players see, brings it back, and says so", async
   await screen.findByText("Players of Red Table will also see: The Miller.");
   await waitFor(() => expect(button("Bring back what is ticked").disabled).toBe(false));
   fireEvent.click(button("Bring back what is ticked"));
-  await screen.findByText("Done. If this isn't what you wanted, press Undo.");
+  await screen.findByText(
+    "Brought back: The Vale: maps, pins, areas and routes. If this isn't what you wanted, press Undo.",
+  );
   await waitFor(() => expect(screen.queryByRole("checkbox", { name: /^The Vale/ })).toBeNull());
   expect((await box(/^The Miller/)).checked).toBe(false);
   const s = store.getState();
@@ -136,12 +139,12 @@ it("says what a returned campaign won't see, ticks the maps too on request, and 
   await screen.findByRole("group", { name: "What won't come back like this" });
   await waitFor(() => expect(button("Bring back what is ticked").disabled).toBe(false));
   fireEvent.click(button("Bring back what is ticked"));
-  const done = (await screen.findByText(/^Done\. If this isn't what you wanted/)).closest(
+  const done = (await screen.findByText(/^Brought back: What Red Table sees/)).closest(
     "[role=status]",
   );
   expect(done).toHaveTextContent("see nothing on the maps of The Vale");
   act(() => void store.undo());
-  await waitFor(() => expect(screen.queryByText(/^Done\. If this/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/^Brought back/)).toBeNull());
 });
 
 it("says in sentences what differs in the atlas's own files, with the lines behind a fold", async () => {
@@ -156,4 +159,41 @@ it("says in sentences what differs in the atlas's own files, with the lines behi
   await screen.findByText("Harbour was found. Now it is not found.");
   fireEvent.click(screen.getByRole("button", { name: /^What differs in The Vale/ }));
   await screen.findByText("Different on Valley: the pin of The Miller.");
+});
+
+it("says what of the ocean does and doesn't come back when a map that lay on it is gone (R-99)", async () => {
+  await api.keep();
+  expect(store.run("Delete", c.deleteMap("valley"))).toBeNull();
+  await store.flush();
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole("button", { name: /things are different now$/ }));
+  fireEvent.click(await box(/^The ocean, and where maps lie on it/));
+  // Alone it would do nothing at all: it says so, instead of doing it.
+  await screen.findByText(/^Nothing would change like this/);
+  expect(button("Bring back what is ticked").disabled).toBe(true);
+  const missing = screen.getByRole("group", { name: "What won't come back like this" });
+  expect(missing).toHaveTextContent(
+    "Valley isn't in the atlas now, so its place on the ocean won't come back. Tick the world too to bring back the map.",
+  );
+  fireEvent.click(within(missing).getByRole("button", { name: /^Also tick .*The Vale/ }));
+  await waitFor(() => expect(screen.queryByText(/its place on the ocean won't/)).toBeNull());
+  await waitFor(() => expect(button("Bring back what is ticked").disabled).toBe(false));
+  fireEvent.click(button("Bring back what is ticked"));
+  await screen.findByText(/^Brought back: where Valley lies on the ocean; The Vale: maps/);
+});
+
+it("names what of the ocean came back beside what didn't (R-99)", async () => {
+  await api.keep();
+  expect(store.run("Delete", c.deleteMap("valley"))).toBeNull();
+  expect(store.run("Resize", resizeOcean(2000, 1000))).toBeNull();
+  await store.flush();
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole("button", { name: /things are different now$/ }));
+  fireEvent.click(await box(/^The ocean, and where maps lie on it/));
+  await waitFor(() => expect(button("Bring back what is ticked").disabled).toBe(false));
+  fireEvent.click(button("Bring back what is ticked"));
+  const done = (await screen.findByText(/^Brought back: the size and look of the ocean\./)).closest(
+    "[role=status]",
+  );
+  expect(done).toHaveTextContent("its place on the ocean won't come back");
 });

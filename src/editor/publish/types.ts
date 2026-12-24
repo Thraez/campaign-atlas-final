@@ -30,6 +30,16 @@ export interface Finding {
   file?: string;
   line?: number;
   target?: Target;
+  /** Notes to set to DM only from here, for one campaign. */
+  notes?: { campaign: string; list: FoundNote[] };
+}
+
+/** A note players find only by search or a link. */
+export interface FoundNote {
+  note: string;
+  title: string;
+  /** Where its pins are, that these players don't see. */
+  where: string;
 }
 
 export type ChangedKind =

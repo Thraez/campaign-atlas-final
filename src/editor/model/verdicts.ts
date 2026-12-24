@@ -26,6 +26,8 @@ export interface Verdicts {
   region: (mapId: string, regionId: string) => string | null;
   sound: (mapId: string, soundId: string) => string | null;
   note: (id: string) => string | null;
+  /** These players get the note, but no pin of it: they find it only by search or a link. */
+  searchOnly: (id: string) => boolean;
   /** Hidden things that share a name with something this campaign sees. Publishing stops on them. */
   collisions: NameCollision[];
   /**
@@ -86,6 +88,7 @@ function resolveVerdicts(set: SourceSet, notes: readonly EditorNote[], campaign:
   for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, v.reason);
   for (const v of r.sound) if (!v.ships) hidden.set(`sound ${v.map} ${v.id}`, v.reason);
   for (const v of r.notes) if (!v.ships) hidden.set(`note ${v.id}`, v.reason);
+  const searchOnly = new Set(r.searchOnlyNotes);
   const words = (key: string) => {
     const why = hidden.get(key);
     return why ? reason(why) : null;
@@ -99,6 +102,7 @@ function resolveVerdicts(set: SourceSet, notes: readonly EditorNote[], campaign:
     region: (map, id) => words(`region ${map} ${id}`),
     sound: (map, id) => words(`sound ${map} ${id}`),
     note: (id) => words(`note ${id}`),
+    searchOnly: (id) => searchOnly.has(id),
     collisions: r.collisions,
     hides: (map, id) =>
       r.regions.some((v) => v.map === map && v.id === id && HIDES.includes(v.reason)),

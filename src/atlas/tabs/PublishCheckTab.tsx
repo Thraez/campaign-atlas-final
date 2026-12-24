@@ -205,7 +205,11 @@ export function PublishCheckTab({
                       ? "Your branch is behind — pull first in GitHub Desktop."
                       : publish.pushReason === "conflict"
                         ? "There’s a merge conflict to resolve."
-                        : ""}
+                        : publish.pushReason === "locked"
+                          ? "Git is busy, or was cut off before and left a lock file."
+                          : publish.pushReason === "refused"
+                            ? "GitHub refused it."
+                            : ""}
               </div>
             )}
           </div>

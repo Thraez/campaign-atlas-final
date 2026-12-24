@@ -7,13 +7,15 @@
  *   atlas:migrate-v2 --out <dir>          check, then write the migrated tree to <dir>
  *   atlas:migrate-v2 --down --out <dir>   check, then write the v2 -> v1 tree to <dir>
  *   atlas:migrate-v2 --check              build both and compare the player output
- *   --config <file>                       the atlas config (default atlas.config.json)
+ *   --config <file>                       the atlas config (default atlas.config.json), here or
+ *                                         in an unpacked backup, with that one's pictures
  *
  * It never writes to the content root or the vault: `--out` must be a new or
  * empty folder outside both, and is written only when the check passes.
  * Replacing the content root with the copy is a separate, manual
  * step (ADR-0003 "Versions").
  */
+import fs from "node:fs";
 import path from "node:path";
 import {
   checkMigration,
@@ -115,21 +117,24 @@ async function runCheck(args: Args, root: string, configPath: string): Promise<b
 
 async function main(): Promise<number> {
   const args = parseArgs(process.argv.slice(2));
-  const root = process.cwd();
-  const configPath = path.resolve(root, args.config);
+  const cwd = process.cwd();
+  const configPath = path.resolve(cwd, args.config);
+  // An unpacked backup (R-97) has its own pictures beside its config.
+  const beside = path.dirname(configPath);
+  const root = fs.existsSync(path.join(beside, "public/atlas/assets")) ? beside : cwd;
   if (args.check) return (await runCheck(args, root, configPath)) ? 0 : 1;
   const config = readConfig(configPath);
   const contentRoot = path.resolve(path.dirname(configPath), config.contentRoot);
-  const guarded = args.out ? guardedFolders(root) : [];
+  const guarded = args.out ? guardedFolders(cwd) : [];
   const opts = {
     contentRoot,
     config,
     root,
     publicDir: path.join(root, "public"),
   };
-  const out = args.dryRun || !args.out ? undefined : path.resolve(root, args.out);
+  const out = args.dryRun || !args.out ? undefined : path.resolve(cwd, args.out);
   // Refuse a bad --out before the work, so a dry run says so too.
-  if (args.out) checkOutDir(path.resolve(root, args.out), contentRoot, guarded);
+  if (args.out) checkOutDir(path.resolve(cwd, args.out), contentRoot, guarded);
   const plan = args.down ? planMigrateDown(opts) : planMigrateUp(opts);
   if (out && !plan.alreadyDone) {
     // Written only when the check passes: same plan, built and compared first.

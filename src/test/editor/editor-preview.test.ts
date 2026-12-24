@@ -56,7 +56,10 @@ describe("the player preview", () => {
     expect(first.preview!.scans).toBeGreaterThan(8);
     const { url } = first.preview!;
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/atlas$/);
-    const html = await (await fetch(url)).text();
+    const page = await fetch(url);
+    // So the app looks for no service worker, which isn't there (R-99).
+    expect(page.headers.get("Server-Timing")).toBe("atlas-preview");
+    const html = await page.text();
     expect(html).toContain("<title>Sandbox</title>");
     const atlas = await (await fetch(new URL("/atlas/atlas.json", url))).json();
     expect(atlas.campaign.name).toBe("Sandbox");
@@ -114,7 +117,8 @@ describe("the player preview", () => {
   it("can be stopped, and lets go of the build lock", async () => {
     const job = startJob("preview", (c) => buildPreview(c, { root: ROOT, campaign: "main", dir }));
     expect(isBuildInFlight()).toBe(true);
-    await new Promise((r) => setTimeout(r, 300));
+    // The build's process is started in the same turn as its step.
+    await vi.waitFor(() => expect(job.steps[0]?.state).toBe("running"));
     await stopJob("preview");
     expect(job.state).toBe("stopped");
     expect(job.preview).toBeUndefined();

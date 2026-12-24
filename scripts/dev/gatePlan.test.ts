@@ -23,6 +23,10 @@ describe("GATE_STEPS", () => {
     ]);
   });
 
+  it("tries ten times the random scan texts in the test step (R-94)", () => {
+    expect(GATE_STEPS.find((s) => s.name === "test:ci")?.env).toEqual({ FAST_WAY_TIMES: "10" });
+  });
+
   it("scans dist with both secret checks", () => {
     const secrets = GATE_STEPS.find((s) => s.name === "atlas:check-secrets");
     const derived = GATE_STEPS.find((s) => s.name === "atlas:check-derived");
