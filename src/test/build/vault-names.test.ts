@@ -317,8 +317,8 @@ describe("the list of vault names", () => {
     ],
     // What comes after the aliases is no name.
     ["atlas:\n  aliases:\n    - The Crow\n  tags:\n    - lantern\n  type: npc", ["The Crow"]],
-    ["aliases:\n\n- lantern", []],
-    ["aliases:\n  - The Crow\n\n- lantern", ["The Crow"]],
+    ["aliases: Varn, the Old\nx: [", ["Varn, the Old", "Varn", "the Old"]],
+    ["aliases:\n  - The Crow\n  # his gang\n\n  - Red Hand", ["The Crow", "Red Hand"]],
     ["aliases: [The Crow\ntags: [lantern]", ["The Crow"]],
   ])("names in broken properties, case %#", (properties, names) => {
     // The text is no property. In a merge it is read too: a second note may start anywhere in it.
@@ -335,9 +335,26 @@ describe("the list of vault names", () => {
     expect(collectVaultNames(vault).names).toContain("The Red Hand");
   });
 
+  it("takes no bullets from the text when the properties have no end", () => {
+    expect(namesInRawText("---\naliases:\n  - The Crow\n\n- lantern\n")).toEqual(["The Crow"]);
+  });
+
   it("reads a line of a million spaces at once", () => {
     const ms = quickest(400, () => namesInRawText(`---\ntitle: a${" ".repeat(1_000_000)}b\n---\n`));
     expect(ms).toBeLessThan(400);
+  });
+
+  it("a hidden note in a player folder stays hidden with an empty line above its properties (R-97)", async () => {
+    inVault(
+      "01_Lore/Late.md",
+      "\n---\ntitle: The Red Hand\natlas:\n  visibility: dm\n---\nTheir plan.\n",
+    );
+    inVault(FERRY, "It began with [[The Red Hand]].\n");
+    await sync();
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).toContain("It began with");
+    expect(shipped()).not.toMatch(/red hand|their plan/i);
+    expect(listed()).toContain("The Red Hand");
   });
 
   it("leaves out names the world already uses", async () => {

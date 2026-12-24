@@ -60,8 +60,7 @@ export function collectVaultNames(
           : !noteIsSecret("player", note.atlas) && defaultVisibilityForVaultPath(rel) === "player"
         : false;
     const names = [fileStem(rel), note.title, ...note.aliases];
-    // With an empty line or a space before the first `---`, the note reads as one without properties.
-    if (note.parseError !== undefined || (!forPlayers && /^\s+---\s*$/m.test(raw.slice(0, 200)))) {
+    if (note.parseError !== undefined) {
       names.push(...namesInRawText(raw));
     }
     for (const name of names) {
@@ -126,8 +125,8 @@ const MERGE_MARK = /^(?:<{7}|={7}|>{7}|\|{7})(?:\s|$)/;
 /**
  * The titles and aliases that stand in properties YAML can't read: both sides of a git merge, a line
  * with a stray quote. Taken from the text line by line, so a name may come with something extra or in
- * two forms; it is only ever added to the names to keep back. A list ends at the next property or an
- * empty line: an ordinary word on it would stop every Publish.
+ * two forms; it is only ever added to the names to keep back. A list ends at the next property:
+ * an ordinary word on it would stop every Publish.
  */
 export function namesInRawText(raw: string): string[] {
   const names: string[] = [];
@@ -185,8 +184,19 @@ export function namesInRawText(raw: string): string[] {
         : below(i + 1, (l) => l.trim() !== "" && !ANY_KEY.test(l) && !isItem(l));
       listParts([value, ...rest].join(" ")).forEach(add);
     } else if (value === "" || value.startsWith("#") || value.startsWith("&")) {
-      for (const l of below(i + 1, isItem)) add(l.replace(/^\s*-\s+/, ""));
-    } else listParts(value).forEach(add);
+      // An empty line or a comment doesn't end the list when another name follows it.
+      const list = below(i + 1, (l) => isItem(l) || /^\s*(?:#.*)?$/.test(l));
+      if (!lines.slice(i + 1).some((l) => l.trim() === "---")) {
+        // Without an end to the properties, what comes after an empty line may be the note's text.
+        const empty = list.findIndex((l) => l.trim() === "");
+        if (empty !== -1) list.length = empty;
+      }
+      for (const l of list.filter(isItem)) add(l.replace(/^\s*-\s+/, ""));
+    } else {
+      // `aliases: Varn, the Old` is one name or two.
+      add(value);
+      if (value.includes(",")) listParts(value).forEach(add);
+    }
   }
   return names;
 }
