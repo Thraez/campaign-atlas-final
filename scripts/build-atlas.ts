@@ -31,6 +31,7 @@ import {
 import { tokenizeWikilinks, renderLinkTokens } from "./atlas/parseWikilinks";
 import {
   createProjectionContext,
+  excludedTwinId,
   looseNameKey,
   projectEntityWithReport,
   type ProjectionReport,
@@ -235,8 +236,10 @@ const HIDDEN_ITEM_ID = "(hidden item) ";
  * as a secret link target, so a wikilink to one is redacted like a link to a
  * hidden note. Names a note owns are left to the note's own entry: it is
  * secret too (a shipped note can't share a hidden name: rule 8 fails the build).
- * So is a file name (`vaultNames`). `pinLabels`: the campaign's hidden ones.
- * They are often plain words ("Camp"), so only links to them are redacted.
+ * So is a hidden note's file name (`vaultNames`); one of a player note is not:
+ * a hidden item wins over it. `pinLabels`: the campaign's hidden ones. They are
+ * often plain words ("Camp"), so only links to them are redacted, and a player
+ * note's file name wins over them.
  */
 function hiddenItemLinkTargets(
   mustNotShip: MustNotShip,
@@ -245,8 +248,11 @@ function hiddenItemLinkTargets(
   vaultNames: ReadonlyMap<string, string>,
   excluded: readonly ExcludedNoteName[],
 ): ExcludedNoteName[] {
-  const owned = new Set([...vaultNames.values()].map((n) => n.toLowerCase()));
+  const owned = new Set<string>();
+  const playerFiles = new Set<string>();
   for (const n of notes) {
+    const file = vaultNames.get(n.id)?.toLowerCase();
+    if (file !== undefined) (n.isSecret ? owned : playerFiles).add(file);
     for (const name of [n.id, n.title, ...(n.parsed.atlas.aliases ?? [])])
       owned.add(name.toLowerCase());
   }
@@ -254,7 +260,8 @@ function hiddenItemLinkTargets(
     for (const name of [n.id, n.title, ...(n.aliases ?? [])]) owned.add(name.toLowerCase());
   }
   const out: ExcludedNoteName[] = [];
-  for (const value of new Set([...mustNotShip.ids, ...mustNotShip.names, ...pinLabels])) {
+  const labels = pinLabels.filter((l) => !playerFiles.has(l.toLowerCase()));
+  for (const value of new Set([...mustNotShip.ids, ...mustNotShip.names, ...labels])) {
     if (!value.trim() || owned.has(value.toLowerCase())) continue;
     owned.add(value.toLowerCase());
     out.push({ id: `${HIDDEN_ITEM_ID}${value}`, title: value, aliases: [] });
@@ -264,10 +271,19 @@ function hiddenItemLinkTargets(
 
 const stemOf = (rel: string) => path.basename(rel.replace(/\\/g, "/"), ".md");
 
+/** The names a link can lead to these notes by: title, alias and recorded file name, not id. */
+const linkNames = (notes: readonly AllParsed[]) =>
+  new Set(
+    notes
+      .flatMap((n) => [n.title, ...(n.parsed.atlas.aliases ?? []), n.vaultName ?? ""])
+      .map(looseNameKey),
+  );
+
 /**
- * What an archived note shares with notes that ship, by `nameKey`: its names
- * (`twinNames`), and its file names, which a note that ships may have as its
- * own file's name too.
+ * What an archived note shares with notes that ship, by `nameKey`, and so is
+ * not searched for in the output: its names (`twinNames`), and its file names,
+ * which a note that ships may have as its own file's name too. A link by such
+ * a name is still redacted when it leads to no note that ships (`linkNames`).
  */
 type OpenNames = ReadonlyMap<Note, { names: ReadonlySet<string>; files: ReadonlySet<string> }>;
 
@@ -281,22 +297,13 @@ type OpenNames = ReadonlyMap<Note, { names: ReadonlySet<string>; files: Readonly
 function hiddenFileLinkTargets(
   notes: readonly AllParsed[],
   excluded: readonly Note[],
-  open: OpenNames,
 ): ExcludedNoteName[] {
-  const taken = new Set(
-    [
-      ...notes.flatMap((n) => [n.title, ...(n.parsed.atlas.aliases ?? []), n.vaultName ?? ""]),
-      ...excluded.flatMap((n) => [n.title, ...n.aliases]),
-    ].map(looseNameKey),
-  );
+  const taken = linkNames(notes);
+  for (const n of excluded) for (const x of [n.title, ...n.aliases]) taken.add(looseNameKey(x));
   const names = [
     ...notes.filter((n) => n.isSecret).map((n) => stemOf(n.rel)),
     // A synced note that was archived is still named by its Obsidian file name.
-    ...excluded.flatMap((n) =>
-      [stemOf(n.relPath), vaultNameOf(n.atlas) ?? ""].filter(
-        (x) => !open.get(n)?.files.has(nameKey(x)),
-      ),
-    ),
+    ...excluded.flatMap((n) => [stemOf(n.relPath), vaultNameOf(n.atlas) ?? ""]),
   ];
   return [...new Set(names)]
     .filter((name) => !taken.has(looseNameKey(name)))
@@ -309,23 +316,21 @@ function hiddenFileLinkTargets(
  * the name either. The resolver lists the titles of the notes it knows, but no
  * file name, and nothing of a folder-excluded note. A file name or an id counts
  * with spaces for its dashes too, as prose writes it. `redacted`: the ids the
- * links led to, and the names behind the ids that are no note's.
+ * links led to, and the names behind the ids that are no note's. `shipped`:
+ * the names players get from maps, areas, routes and the like.
  */
 function redactedNoteNames(
   redacted: { ids: ReadonlySet<string>; names: readonly string[] },
   notes: readonly AllParsed[],
   excluded: readonly Note[],
   open: OpenNames,
+  shipped: readonly string[],
 ): string[] {
   const linked = new Set(redacted.names.map(looseNameKey));
   // Obsidian allows one file name in two folders: a player note's is no secret.
-  // Nor is its id, which is in the atlas as written.
+  // Nor is its id, which is in the atlas as written, nor what a map or area says.
   const shipping = notes.filter((n) => !n.isSecret);
-  const shown = new Set(
-    shipping
-      .flatMap((n) => [n.title, ...(n.parsed.atlas.aliases ?? []), n.vaultName ?? ""])
-      .map(looseNameKey),
-  );
+  const shown = new Set([...linkNames(shipping), ...shipped.map(looseNameKey)]);
   const shownIds = new Set(shipping.map((n) => n.id.toLowerCase()));
   const isShown = (name: string) =>
     shown.has(looseNameKey(name)) || shownIds.has(name.toLowerCase());
@@ -345,7 +350,8 @@ function redactedNoteNames(
     const titles = [title, ...aliases];
     const files = [stemOf(file), ...(vaultName ? [vaultName] : [])];
     const all = [...titles, id, ...files].map(looseNameKey);
-    if (!redacted.ids.has(id) && !all.some((n) => linked.has(n))) return [];
+    const isLinked = redacted.ids.has(id) || redacted.ids.has(excludedTwinId(id));
+    if (!isLinked && !all.some((n) => linked.has(n))) return [];
     return [
       ...titles.filter((n) => !twin?.names.has(nameKey(n))),
       ...[id, ...files.filter((n) => !twin?.files.has(nameKey(n)))]
@@ -1008,9 +1014,9 @@ export async function buildAtlas(
   // Folder-excluded notes (`_dm/`, `_drafts/`, ...) are never read into
   // entities and never ship, but a public-entry wikilink to their title would
   // still leak the display text, so the cross-ref index treats them as secret
-  // targets. A note that also parsed (same id) is already covered. An archived
-  // note gives up the names a note that ships to this v2 campaign has, so the
-  // links lead to that note.
+  // targets. One with the id of a parsed note (deleted, then written again)
+  // keeps the names no parsed note has. An archived note gives up the names
+  // links know a note that ships to this v2 campaign by, so they lead there.
   const openNames = new Map<Note, { names: Set<string>; files: Set<string> }>();
   if (res && v2) {
     const shipping = files.filter((n) => res.noteShips(n.id));
@@ -1021,14 +1027,17 @@ export async function buildAtlas(
       openNames.set(n, { names, files: new Set([...names, ...stems]) });
     }
   }
+  const parsedNames = linkNames(allParsed);
+  const shippingLinkNames = linkNames(allParsed.filter((p) => !p.isSecret));
   const excludedNotes: ExcludedNoteName[] = scan.excluded
-    .filter((n) => n.title && !slugSeen.has(n.id))
-    // Of two with one id, the one that gives up nothing counts.
-    .sort((a, b) => Number(openNames.has(a)) - Number(openNames.has(b)))
-    .filter((n, i, all) => all.findIndex((o) => o.id === n.id) === i)
+    .filter((n) => n.title)
     .map((n) => {
       const open = openNames.get(n)?.names;
-      const names = [n.title, ...n.aliases].filter((x) => !open?.has(nameKey(x)));
+      const givesUp = (x: string) =>
+        slugSeen.has(n.id)
+          ? parsedNames.has(looseNameKey(x))
+          : open?.has(nameKey(x)) && shippingLinkNames.has(looseNameKey(x));
+      const names = [n.title, ...n.aliases].filter((x) => !givesUp(x));
       return { id: n.id, title: names[0] ?? "", aliases: names.slice(1) };
     });
 
@@ -1045,11 +1054,12 @@ export async function buildAtlas(
   const vaultNames = vaultNameTargets(
     allParsed.map((p) => ({ ...p, aliases: p.parsed.atlas.aliases })),
   );
+  const shippedNames = res ? shippingNames(model, res.resolution).names : [];
   const dmVaultNames = res
     ? unknownVaultNames(
         path.dirname(configPath),
         [...scan.notes, ...scan.excluded],
-        () => shippingNames(model, res.resolution).names,
+        () => shippedNames,
       )
     : [];
   const hiddenTargets: ExcludedNoteName[] = [
@@ -1063,7 +1073,7 @@ export async function buildAtlas(
           excludedNotes,
         )
       : []),
-    ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded, openNames) : []),
+    ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded) : []),
     ...dmVaultNames.map((name) => ({ id: `${HIDDEN_ITEM_ID}vault:${name}`, title: name })),
   ];
   const projectionCtx = createProjectionContext(
@@ -1104,9 +1114,13 @@ export async function buildAtlas(
   const excludedById = new Map(scan.excluded.map((n) => [n.id, n]));
   for (const { id, title, aliases = [] } of excludedNotes) {
     const note = excludedById.get(id)!;
-    allEntityVisibility.set(id, typeof note.atlas.visibility === "string" ? note.visibility : "dm");
+    const isTwin = slugSeen.has(id);
+    allEntityVisibility.set(
+      isTwin ? excludedTwinId(id) : id,
+      typeof note.atlas.visibility === "string" ? note.visibility : "dm",
+    );
     secretNames.add(title);
-    secretNames.add(id);
+    if (!isTwin) secretNames.add(id);
     for (const a of aliases) secretNames.add(a);
   }
 
@@ -2008,6 +2022,7 @@ export async function buildAtlas(
       allParsed,
       scan.excluded,
       openNames,
+      shippedNames,
     );
     const secrets = mustNotShipSecrets(
       { ...store.mustNotShip, names: [...names, ...behindLinks] },

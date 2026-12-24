@@ -28,6 +28,11 @@ function note(rel: string, title: string, visibility: string, body: string, atla
     `---\ntitle: ${title}\natlas:\n  visibility: ${visibility}\n${atlas}---\n${body}\n`,
   );
 }
+const editWorld = (was: string, now: string) => {
+  const text = fs.readFileSync(at("_atlas/world.yaml"), "utf8");
+  expect(text).toContain(was);
+  fs.writeFileSync(at("_atlas/world.yaml"), text.replace(was, now));
+};
 /** A note players of `main` get, with `body`. */
 const ferry = (body: string) => note("lore/night-ferry.md", "The Night Ferry", "player", body);
 const vaultHas = (...names: string[]) =>
@@ -239,4 +244,91 @@ describe("a new note with a name an archived one had", () => {
       expect(await build()).toMatchObject({ ok: false, exitCode: 12 });
     },
   );
+
+  it.each(["archive/skarn-old.md", "archive/skarnhold.md"])(
+    "%s keeps its links hidden when the new note has its name only as an id",
+    async (rel) => {
+      note(rel, "Skarnhold", "dm", "Old plans.", "  id: skarn-old\n");
+      note("npcs/rook.md", "Captain Rook", "player", "A captain.", "  id: skarnhold\n");
+      ferry("Rowed by [[Skarnhold|the traitor]].");
+      expect(await ferryText()).not.toMatch(/skarnhold|traitor/i);
+    },
+  );
+
+  it("keeps its links hidden when the new note has its file name only as a file", async () => {
+    note("archive/skarnhold.md", "Vorn", "dm", "Old plans.", "  id: vorn\n");
+    note("npcs/skarnhold.md", "Captain Rook", "player", "A captain.", "  id: rook\n");
+    ferry("Rowed by [[skarnhold|the traitor]].");
+    expect(await ferryText()).not.toMatch(/skarnhold|traitor/i);
+  });
+
+  describe("and the same id", () => {
+    beforeEach(() => {
+      const other = "  id: mira-vale\n  aliases: [Vex, Eel Queen]\n";
+      note("archive/mira.md", "Mira Vale", "dm", "Old plans.", other);
+      newMira();
+    });
+
+    it("gets the links, and the archived note's other names are redacted", async () => {
+      ferry(`${linked} Not [[Vex]], [[Vex|the traitor]], [[Eel Queen]] or [[people/Vex|crone]].`);
+      const text = await ferryText();
+      expect(text).toContain("Mira Vale");
+      expect(text).not.toMatch(/vex|traitor|queen|crone/i);
+      expect(entity("the-night-ferry").links[0].resolvedId).toBe("mira-vale");
+      expect(scanHits()).toEqual([]);
+    });
+
+    it("stops the publish when another of its names is left beside the link", async () => {
+      ferry("Not [[Vex]], the Eel Queen.");
+      expect(await build()).toMatchObject({ ok: false, exitCode: 12 });
+    });
+  });
+
+  it("redacts the other names of a note in _dm with the new note's id", async () => {
+    note("_dm/plan-nine.md", "Vex", "dm", "Plans.", "  id: mira-vale\n");
+    newMira();
+    ferry(`${linked} Not [[Vex|the traitor]].`);
+    expect(await ferryText()).not.toMatch(/vex|traitor/i);
+    expect(entity("the-night-ferry").links[0].resolvedId).toBe("mira-vale");
+  });
+
+  it("redacts the names of both when two archived notes have one id", async () => {
+    note("archive/a.md", "Vex", "dm", "Old plans.", "  id: old-one\n");
+    note("archive/b.md", "Ysk", "dm", "Old plans.", "  id: old-one\n");
+    ferry("Not [[Vex]] or [[Ysk|the traitor]].");
+    expect(await ferryText()).not.toMatch(/vex|ysk|traitor/i);
+  });
+});
+
+describe("a hidden note named like something players get", () => {
+  beforeEach(() => editWorld("name: Reedmere", "name: Reed Mere"));
+
+  it("does not stop the publish for its id", async () => {
+    note("npcs/vorn.md", "Vorn", "dm", "Plans.", "  id: reed-mere\n");
+    ferry("They fear [[Vorn|the lord]].");
+    expect(await ferryText()).not.toMatch(/vorn|the lord/i);
+    expect(scanHits()).toEqual([]);
+  });
+
+  it("does not stop the publish for its Obsidian file name", async () => {
+    note("npcs/vorn.md", "Vorn", "dm", "Plans.", "  vaultName: Reed Mere\n");
+    ferry("They fear [[Vorn|the lord]].");
+    expect(await ferryText()).not.toMatch(/vorn|the lord/i);
+    expect(scanHits()).toEqual([]);
+  });
+
+  it("still does when the campaign hides that thing", async () => {
+    note("npcs/vorn.md", "Vorn", "dm", "Plans.", "  vaultName: Heron Flats\n");
+    ferry("They fear [[Vorn]] of the Heron Flats.");
+    expect(await build()).toMatchObject({ ok: false, exitCode: 12 });
+    expect(deriveSecretsFromVault(configPath(), "main").map((s) => s.name)).toContain(
+      "Heron Flats",
+    );
+  });
+});
+
+it("redacts a link to a hidden area that is also a player note's Obsidian file name", async () => {
+  note("npcs/tam.md", "Captain Tam", "player", "A captain.", "  vaultName: The Murkwater\n");
+  ferry("Over [[The Murkwater]].");
+  expect(await ferryText()).not.toContain("Murkwater");
 });

@@ -50,7 +50,8 @@ export function archivedOnly(
  * Which names of an archived note are no secret (as `nameKey`s), given the
  * notes that ship: a shipping note's own title or id, and an alias it shares
  * with a shipping note of the same title or id. Any other name it had stays
- * secret.
+ * secret. This is for the text search: no link leads to a note by its id, so
+ * the build gives a link up only where a shipping note answers to it.
  */
 export function twinNames(archived: Note, shipping: readonly Note[]): Set<string> {
   const own = new Set([nameKey(archived.title), nameKey(archived.id)]);

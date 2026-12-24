@@ -408,12 +408,33 @@ and `editor-page.test.tsx`.
 5. **Bug: Find started Place pin for a note that has a place.** It now goes to the note's first pin or area,
    or opens the map whose story it is, and starts Place pin only for a note with no place.
 
+A second review, of these fixes, found four more. Each was reproduced first and has a test in
+`hidden-link-names.test.ts`:
+
+1. **Leak: a new note's id opened an archived note's title to links.** With the archived "Skarnhold" and a
+   player note with the id `skarnhold` but another title, `[[Skarnhold|the traitor]]` shipped. No link leads to
+   a note by its id. A link to an archived name is now let through only when a note that ships has it as its
+   title, alias or recorded file name. The text search still skips an id that ships.
+2. **Leak: an archived note with the same id as the new note was not known to links at all.** This is the usual
+   case: delete a note, then write it again. `[[Vex]]`, an alias only the old note had, shipped. The names the
+   new note lacks are now redacted, for `_dm/` and `_drafts/` too, and both names count when two notes that are
+   never read share an id.
+3. **False stop: a hidden note whose id or file name is also the name of a public area.** Publishing stopped,
+   though players get that name from the area. Names from maps, areas, routes, pins and the like now count as
+   shown, per campaign, in the build and in the scan.
+4. **False stop: a link to a hidden area that is also a player note's Obsidian file name.** It is redacted
+   again: the hidden area wins.
+
 Provisional calls:
 
 - A link to a hidden pin's label is redacted, unless something players get has that name. The label is not in
   must-not-ship: labels are often plain words ("Camp"), and the search would stop publishes for them.
 - An id with spaces for its dashes ("old manor") is searched for only when a link to that note was taken out.
   Searched for always, common words would stop publishes.
+- A hidden pin's label does not win over a player note's Obsidian file name: labels are often plain words, and
+  the link means the note.
+- A link by the bare file name of an archived note (`[[mira]]`) is redacted, also when the new note's file has
+  that name. It led nowhere before.
 - Publish no longer says "there is no such note" about a name the build takes out for all of its players.
 
 Known limits:

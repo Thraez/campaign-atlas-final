@@ -25,7 +25,7 @@
  * is on their own.
  *
  * Also searched for (R-79): the Obsidian file name Sync recorded in a secret
- * note (`atlas.vaultName`), and the names of the vault's DM-only notes, which
+ * note (`atlas.vaultName`), unless something that ships has that name, and the names of the vault's DM-only notes, which
  * are in no content folder: `.local-atlas/vault-names.json` beside the config,
  * written by Sync, less the ones something that ships has. Without that file
  * (another computer, CI) the latter are not searched for.
@@ -55,7 +55,7 @@ import path from "node:path";
 import { listTextFiles } from "./atlas/playerArtifact";
 import { readContentFiles } from "./atlas/readContentFiles";
 import { loadAtlasModel } from "./atlas/loadAtlasModel";
-import { shippingNamesOf } from "./atlas/shippingNames";
+import { shippingNamesOf, type ShippingNames } from "./atlas/shippingNames";
 import { unknownVaultNames, VAULT_NAMES_FILE } from "./atlas/vaultNames";
 import { looseNameKey } from "../src/atlas/content/looseNameKey";
 import type { Note } from "../src/atlas/content/readNote";
@@ -208,6 +208,13 @@ export function deriveSecretsFromVault(configPath: string, campaign?: string): S
   );
   const openIds = new Set(open.map((n) => nameKey(n.id)));
   const root = path.dirname(configPath);
+  // Nor is what players get from a map, an area, a route and the like. Loading
+  // the whole model is only worth it when a name is left to ask about.
+  let shown: ShippingNames | undefined;
+  const shownElsewhere = () =>
+    (shown ??= shippingNamesOf(loadAtlasModel(contentDir, cfg, { root }), campaign));
+  const isShownElsewhere = (name: string) =>
+    shownElsewhere().names.some((n) => looseNameKey(n) === looseNameKey(name));
   const rules = { include: cfg.include ?? [], exclude: cfg.exclude ?? [] };
   const isArchived = archivedOnly(contentDir, root, rules);
   const archived = new Set(campaign === undefined ? [] : scan.excluded.filter(isArchived));
@@ -243,7 +250,8 @@ export function deriveSecretsFromVault(configPath: string, campaign?: string): S
       vaultName &&
       isReportableName(vaultName) &&
       !openNames.has(looseNameKey(vaultName)) &&
-      !openIds.has(nameKey(vaultName))
+      !openIds.has(nameKey(vaultName)) &&
+      !isShownElsewhere(vaultName)
     ) {
       secrets.push({ name: vaultName, source: rel, field: "alias" });
     }
@@ -252,7 +260,7 @@ export function deriveSecretsFromVault(configPath: string, campaign?: string): S
   // The ids of what ships are in the atlas as written, so they can't be searched for.
   const shippedIds = new Set<string>();
   const vaultOnly = unknownVaultNames(root, all, () => {
-    const { names, ids } = shippingNamesOf(loadAtlasModel(contentDir, cfg, { root }), campaign);
+    const { names, ids } = shownElsewhere();
     for (const id of ids) shippedIds.add(nameKey(id));
     return names;
   });
