@@ -25,6 +25,9 @@ const BUILD: Record<number, string> = {
   22: "Two sound areas on a map can't be told apart.",
 };
 
+/** A line that already says it to the DM (exit 8, R-81). */
+const VAULT_LINK = /^entity "[^"]+": ((?:The link|This note) .*)$/;
+
 function unique(findings: Finding[]): Finding[] {
   const seen = new Set<string>();
   return findings
@@ -66,9 +69,10 @@ export function explainBuild(
   return unique(
     about.map((l) => {
       const detail = l.trim().replace(/^[✗!]\s*/, "");
+      const own = code === 8 ? VAULT_LINK.exec(detail)?.[1] : undefined;
       return {
-        message,
-        detail,
+        message: own ?? message,
+        ...(own ? {} : { detail }),
         campaign: c.campaigns.find((x) => x.id === failed)?.name,
         ...locate(c, detail, failed),
       };

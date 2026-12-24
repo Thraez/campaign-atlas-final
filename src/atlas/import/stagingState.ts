@@ -213,8 +213,13 @@ export interface StagingRow {
   localEdits?: boolean;
   /** A picture the note embeds is new or redrawn in the vault since the last sync. */
   pictureChanged?: boolean;
-  /** Hash of the raw vault bytes for this row (vault scans only). */
+  /**
+   * Hash of the vault note's text (vault scans only), on schema v2 without the
+   * links that are taken out of the atlas's copy (R-81).
+   */
   vaultHash?: string;
+  /** With `vaultHash`, for a copy players get: how many links those are. */
+  linksOut?: number;
   /** Set when tags/aliases arrived as a comma-jammed scalar string instead of a YAML list. */
   frontmatterWarning?: string;
 }

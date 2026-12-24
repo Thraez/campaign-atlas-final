@@ -93,7 +93,12 @@ export interface SyncWorld {
    * written in the atlas is never replaced without asking. `folders` are the
    * world's own note folders, which may be written beside the import ones.
    */
-  v2?: { hasPicture: (file: string) => boolean; folders: readonly string[] };
+  v2?: {
+    hasPicture: (file: string) => boolean;
+    folders: readonly string[];
+    /** Takes the names of DM-only vault notes out of a text that is written (R-81). */
+    takeOut?: (text: string) => string;
+  };
 }
 
 /** A synced note that isn't in the vault any more. */
@@ -588,7 +593,7 @@ export async function commitSync(
       readFile,
       finish: (text) => {
         if (!v2) return text;
-        const clean = cleanV2Note(text, v2.hasPicture);
+        const clean = cleanV2Note(v2.takeOut?.(text) ?? text, v2.hasPicture);
         droppedPictures += clean.dropped;
         return clean.text;
       },
@@ -690,6 +695,7 @@ export async function commitSync(
           type: vaultType(r),
           ...(Object.keys(seen).length > 0 ? { pictures: seen } : {}),
           ...(r.vaultAsks ? { asks: r.vaultAsks } : {}),
+          ...(r.linksOut === undefined ? {} : { linksOut: r.linksOut }),
         });
         return { ...c, content };
       }),

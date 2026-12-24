@@ -12,6 +12,11 @@ import { vaultNameOf, vaultNameTargets } from "../../src/atlas/content/vaultFile
 
 export type LinkNote = Pick<Note, "id" | "title" | "aliases" | "atlas" | "visibility" | "isSecret">;
 
+const VAULT_ONLY = "vault: ";
+/** The link leads to one of the `dmNames`: a DM-only note the atlas doesn't have. */
+export const isVaultOnly = (resolvedId: string | undefined): boolean =>
+  resolvedId?.startsWith(VAULT_ONLY) === true;
+
 /** `excluded`: notes in folders the build skips. `dmNames`: `unknownVaultNames`. */
 export function noteLinkContext(
   notes: readonly LinkNote[],
@@ -28,7 +33,7 @@ export function noteLinkContext(
         const title = vaultNameOf(n.atlas);
         return title ? [{ id: `vault file: ${title}`, title }] : [];
       }),
-      ...dmNames.map((title) => ({ id: `vault: ${title}`, title })),
+      ...dmNames.map((title) => ({ id: `${VAULT_ONLY}${title}`, title })),
     ],
   );
 }
