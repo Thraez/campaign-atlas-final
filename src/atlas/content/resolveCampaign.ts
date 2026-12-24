@@ -272,6 +272,12 @@ export interface CampaignResolution {
   badHidingRegions: { map: MapId; region: string }[];
   /** Shipped notes whose every pin is hidden, some by rule 9: the build warns. DM-only. */
   hiddenPinNotes: HiddenPinNote[];
+  /**
+   * Shipped notes that have pins, none of which ships, for any reason: players
+   * find them only by search or a link (rule 6). A linked area or a map of the
+   * note that ships is a place too, so such a note isn't here. DM-only.
+   */
+  searchOnlyNotes: NoteId[];
   /** DM-facing; never shipped. */
   warnings: string[];
 }
@@ -929,6 +935,8 @@ export function resolveCampaign(
   const regionExempt = new Map<string, Set<string>>();
   /** Per note id: whether any pin ships, and the hiding regions that hid its pins (rule 9). */
   const pinsByNote = new Map<NoteId, { anyShips: boolean; hiddenBy: { map: MapId; region: string }[] }>();
+  /** Notes linked to an area that ships. */
+  const shownAreaNotes = new Set<NoteId>();
   const IN_HIDDEN: Verdict = { ships: false, reason: "in-hidden-region" };
 
   for (const entry of entries) {
@@ -962,6 +970,7 @@ export function resolveCampaign(
       if (v.ships && areaHiddenBy(r.points, hidingHere).length > 0) v = IN_HIDDEN;
       regionShips.set(r.id, (regionShips.get(r.id) ?? true) && v.ships);
       regions.push({ id: r.id, map: map.id, ...v });
+      if (v.ships && r.entityId !== undefined) shownAreaNotes.add(r.entityId);
       if (!v.ships && r.entityId !== undefined && noteIdShips(r.entityId)) {
         const keys = regionExempt.get(itemKey(map.id, r.id)) ?? new Set<string>();
         for (const n of notesById.get(r.entityId) ?? []) {
@@ -1028,6 +1037,14 @@ export function resolveCampaign(
     );
     hiddenPinNotes.push({ note, regions });
   }
+  // The same for any reason a pin is left out, unless the note is met on a map some other way.
+  const placesShown = new Set([
+    ...entries.flatMap((e) => (mapShips.get(e) === true ? [e.map.id] : [])),
+    ...shownAreaNotes,
+  ]);
+  const searchOnlyNotes = [...pinsByNote].flatMap(([note, seen]) =>
+    !seen.anyShips && !placesShown.has(note) && noteIdShips(note) ? [note] : [],
+  );
 
   // --- Must-not-ship and collisions (rule 8) --------------------------------
   // Items are matched by map and id; a duplicate id ships only if every copy does.
@@ -1168,6 +1185,7 @@ export function resolveCampaign(
     orphanEntries,
     badHidingRegions,
     hiddenPinNotes,
+    searchOnlyNotes,
     warnings,
   };
 }

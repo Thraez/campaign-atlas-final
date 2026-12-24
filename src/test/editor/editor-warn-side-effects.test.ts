@@ -132,7 +132,5 @@ it("a sound given to an area that players see", () => {
   run(addSound("oskmark", "sound-9", "audio/frog-chorus.ogg", [[1, 1], [9, 1], [9, 9]])); // prettier-ignore
   run(moveSound("oskmark", "sound-9", "reedmere"));
   vi.runAllTimers();
-  expect(said()).toEqual([
-    "Players now see what was hidden before. Lantern Road: frog-chorus.ogg.",
-  ]);
+  expect(said()).toEqual(["Players now see what was hidden before. Lantern Road: Reedmere."]);
 });

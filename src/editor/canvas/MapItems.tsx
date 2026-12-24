@@ -116,7 +116,7 @@ export function MapItems({
           <Area
             key={`sound ${s.id}-${fixed}-${picked}`}
             size={map}
-            region={{ id: s.id, name: `${soundName(s)} (sound)`, color: SOUND_COLOR, points }}
+            region={{ id: s.id, name: `${soundName(map, s)} (sound)`, color: SOUND_COLOR, points }}
             hidden={false}
             picked={picked}
             still={fixed}

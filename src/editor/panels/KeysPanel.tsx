@@ -53,16 +53,17 @@ export function KeysPanel({
     },
     [world],
   );
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Open again, so it is being dealt with.
+    toast.dismiss("keys-unsaved");
+    return () => {
       if (!unsaved.has(world)) return;
       toast.warning(
         `The player keys of ${name} aren't saved yet. Open Player keys again and press Save keys.`,
         { id: "keys-unsaved", duration: 12000 },
       );
-    },
-    [world, name],
-  );
+    };
+  }, [world, name]);
   return (
     <Panel title={`Player keys: ${name}`} onClose={onClose}>
       <Hint>

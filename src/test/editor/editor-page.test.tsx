@@ -125,7 +125,7 @@ it("a sound given to an area is added, picked, and undone", async () => {
   });
   fireEvent.change(screen.getByLabelText("Where it plays"), { target: { value: "saltmeadow" } });
   fireEvent.click(screen.getByRole("button", { name: "Add sound" }));
-  await panel("frog-chorus.ogg");
+  await panel("Saltmeadow");
   screen.getByText(/who see Saltmeadow/);
   fireEvent.click(screen.getByRole("button", { name: "Undo: Add sound" }));
   await panel("Quessaly");
@@ -303,10 +303,56 @@ it("the Undo in a message about a delete never takes back something done later",
   await screen.findByText(/^The pin of the-lantern-arch is deleted/);
   const who = () => screen.getByLabelText<HTMLSelectElement>("Lantern Road: who sees it");
   fireEvent.change(who(), { target: { value: "dm" } });
-  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-  await screen.findByText(/^You have done more since/);
+  // It can't, so it is gone.
+  await waitFor(() => expect(screen.queryByText(/^The pin of the-lantern-arch is/)).toBeNull());
   expect(who().value).toBe("dm");
   screen.getByRole("button", { name: "Undo: Change who sees the map" });
+});
+
+it("the Undo in a message about a delete leaves a name alone that the click on it saved", async () => {
+  const { toast } = await import("sonner");
+  const { Toaster } = await import("@/components/ui/sonner");
+  render(<Toaster />);
+  toast.dismiss();
+  await find("the-lantern-arch");
+  fireEvent.click(await screen.findByRole("button", { name: "Delete pin" }));
+  const words = await screen.findByText(/^The pin of the-lantern-arch is deleted/);
+  const message = words.closest<HTMLElement>("[data-sonner-toast]")!;
+  const undo = within(message).getByRole("button", { name: "Undo" });
+  const name = screen.getByLabelText<HTMLInputElement>("Name");
+  name.focus();
+  fireEvent.change(name, { target: { value: "Quessaly Coast" } });
+  // Mouse down on the button leaves the field, which saves the name; the click
+  // then lands on a message that is fading out.
+  act(() => name.blur());
+  screen.getByRole("button", { name: "Undo: Rename map" });
+  fireEvent.click(undo);
+  await screen.findByText(/^You have done more since/);
+  screen.getByRole("button", { name: "Undo: Rename map" });
+  expect(name.value).toBe("Quessaly Coast");
+  await waitFor(() => expect(message.isConnected).toBe(false));
+});
+
+it("a double click on the Undo in a message takes back one step", async () => {
+  const { toast } = await import("sonner");
+  const { Toaster } = await import("@/components/ui/sonner");
+  render(<Toaster />);
+  toast.dismiss();
+  await find("the-lantern-arch");
+  const who = () => screen.findByLabelText<HTMLSelectElement>("Lantern Road: who sees it");
+  fireEvent.change(await who(), { target: { value: "dm" } });
+  const before = screen.getByRole("button", { name: /^Undo: / }).getAttribute("aria-label")!;
+  fireEvent.click(screen.getByRole("button", { name: "Delete pin" }));
+  const words = await screen.findByText(/^The pin of the-lantern-arch is deleted/);
+  const message = words.closest<HTMLElement>("[data-sonner-toast]")!;
+  const undo = within(message).getByRole("button", { name: "Undo" });
+  fireEvent.click(undo);
+  fireEvent.click(undo);
+  await screen.findByText("Undone: Delete pin");
+  await waitFor(() => expect(message.isConnected).toBe(false));
+  // The step before the delete is still done, and nothing says otherwise.
+  screen.getByRole("button", { name: before });
+  expect(screen.queryByText(/^You have done more since/)).toBeNull();
 });
 
 it("a map no campaign sees is marked on the map around it, and not faded", async () => {
@@ -360,7 +406,7 @@ it("a sound that was added can be deleted, and brought back", async () => {
   });
   fireEvent.change(screen.getByLabelText("Where it plays"), { target: { value: "saltmeadow" } });
   fireEvent.click(screen.getByRole("button", { name: "Add sound" }));
-  await panel("frog-chorus.ogg");
+  await panel("Saltmeadow");
   fireEvent.click(screen.getByRole("button", { name: "Delete sound" }));
   await screen.findByText("The sound is deleted.");
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));

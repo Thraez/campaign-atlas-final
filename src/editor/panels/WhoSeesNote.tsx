@@ -16,6 +16,7 @@ import {
   setNoteSeen,
 } from "../model/noteCommands";
 import { Group, Hint, Problem, SELECT } from "./fields";
+import { StillFoundNote } from "./SearchOnly";
 import { campaignName, type NoteActions, type NoteView } from "./noteUi";
 
 const OWN: Record<string, string> = {
@@ -86,6 +87,7 @@ export function WhoSeesNote({
             const name = campaignName(set, c);
             const shown = isPlayerVisible(choice(c));
             const why = view.verdictsFor(c).note(note.id);
+            const hide = () => run("Change who sees the note", setNoteSeen(note, c, false));
             return (
               <li key={c} className="space-y-1">
                 <div className="flex items-center gap-2">
@@ -108,6 +110,9 @@ export function WhoSeesNote({
                 </div>
                 {why && !stale && shown && (
                   <p className="text-xs text-primary">Still hidden. {why}</p>
+                )}
+                {shown && !stale && view.verdictsFor(c).searchOnly(note.id) && (
+                  <StillFoundNote campaign={name} onHide={hide} />
                 )}
                 {why && !stale && !shown && !entry && <Hint>{why}</Hint>}
               </li>

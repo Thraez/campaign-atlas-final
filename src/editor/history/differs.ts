@@ -72,7 +72,7 @@ function itemsOf(map: MapV2, noteTitle: (id: string) => string) {
     ]),
     ...(map.sound ?? []).map((s): [string, string, unknown] => [
       `sound ${s.id}`,
-      `the sound ${soundName(s)}`,
+      `the sound ${soundName(map, s)}`,
       s,
     ]),
   ];
