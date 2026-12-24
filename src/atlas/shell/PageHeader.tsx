@@ -51,7 +51,7 @@ export function PageHeader({
       <span className="text-muted-foreground max-sm:hidden" aria-hidden="true">
         /
       </span>
-      <h1 className="min-w-0 flex-1 truncate font-display text-lg !font-semibold !normal-case !tracking-normal">
+      <h1 className="min-w-0 flex-1 truncate sm:flex-[1_0_auto] font-display text-lg !font-semibold !normal-case !tracking-normal">
         {title}
       </h1>
       {children && (
