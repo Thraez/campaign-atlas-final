@@ -112,7 +112,7 @@ it("a route's points: stop at a pin, add one, remove one", () => {
 
 it("a route's notes say who can read them, also when the files are public", () => {
   const { rerender } = render(<RouteWords value="" isPublic onCommit={() => true} />);
-  screen.getByText(/anyone can read its files/);
+  screen.getByText(/anyone can read them, DM only notes too/);
   expect(screen.queryByText(/only you/i)).toBeNull();
   rerender(<RouteWords value="" isPublic={false} onCommit={() => true} />);
   screen.getByText("This is never put on the players' site.");

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { campaignChanges } from "../../../src/atlas/publish/campaignChanges";
-import type { CampaignChanges } from "../../../src/editor/publish/types";
+import type { CampaignChanges, Finding } from "../../../src/editor/publish/types";
 import { publishPlan, runPlan, toolArgv, type PublishStep } from "../publishPlan";
 import { siteDigest, stampProblem } from "../scansStamp";
 import { runChild, type RunChild } from "./child";
@@ -80,6 +80,16 @@ export async function runCheck(
   c.step(READ);
   const content = readContent(root);
   const check = (c.job.check = { warnings: publishWarnings(content), campaigns: null });
+  const online = content.cfg.pagesCampaign;
+  if (online !== undefined && !content.campaigns.some((x) => x.id === online)) {
+    throw new JobFailure([
+      {
+        message: `The campaign "${online}", whose site is the one online, isn't in the atlas any more. Bring it back with Earlier versions, or choose another campaign in the settings file.`,
+        detail: `"pagesCampaign": "${online}"`,
+        file: path.basename(configPathOf(root)),
+      },
+    ]);
+  }
   const digest = siteDigest(content.cfg.contentRoot);
   const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-publish-"));
   try {
@@ -101,7 +111,10 @@ export async function runCheck(
       const { code, lines } = await run(argv, { cwd: root, signal: c.signal, env: step.env });
       if (step.label === "player build") {
         if (code !== 0) throw new JobFailure(explainBuild(content, code, lines));
-        check.warnings.push(...hiddenLinkWarnings(content, lines));
+        check.warnings.push(
+          ...hiddenLinkWarnings(content, lines),
+          ...goneCampaigns(before, content),
+        );
         c.job.check = { ...check, ...changesSince(before, content, stores) };
       } else if (code !== 0) {
         throw new JobFailure([
@@ -131,6 +144,22 @@ export async function runCheck(
   } finally {
     fs.rmSync(scratchDir, { recursive: true, force: true });
   }
+}
+
+/** The campaigns that were published and aren't in the atlas now: nothing here takes their site down. */
+function goneCampaigns(before: Published, content: Content): Finding[] {
+  if (before.ok === false || !before.stores || !fs.existsSync(before.stores)) return [];
+  const { stores } = before;
+  return fs.readdirSync(stores).flatMap((id): Finding[] => {
+    if (content.campaigns.some((c) => c.id === id)) return [];
+    const was = readStore(stores, id);
+    if (!was) return [];
+    return [
+      {
+        message: `The campaign ${was.campaign?.name ?? id} is deleted. If its players have a site of their own, that stays online as it is until you take it down: docs/PRIVATE-HOSTING.md, part 10, says how.`,
+      },
+    ];
+  });
 }
 
 function changesSince(before: Published, content: Content, stores: ReadonlyMap<string, string>) {

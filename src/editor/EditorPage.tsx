@@ -754,17 +754,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       id: `task ${t.id}`,
       label: t.label,
       kind: "Task",
+      ...("words" in t && { words: [...t.words] }),
       run: () => {
         if (task !== t.id) pickTask(t.id);
       },
     })),
-    {
-      id: "history",
-      label: "Earlier versions",
-      kind: "Task",
-      words: ["history", "restore", "backup", "bring back", "mistake", "full copy"],
-      run: () => setTool({ kind: "history" }),
-    },
     ...(here
       ? [{ id: "ruler", label: "Ruler", kind: "Task", run: () => setTool({ kind: "ruler" }) }]
       : []),
@@ -1056,6 +1050,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       return (
         <CampaignsPanel
           set={set}
+          notes={state.notes}
+          online={state.pagesCampaign}
           verdictsFor={verdictsFor}
           run={run}
           onShow={setCampaign}
@@ -1449,7 +1445,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       {askedCampaign && (
         <ConfirmDelete
           name={askedCampaign.name}
-          what="Its fog and what you chose to show its players go too. Your maps and notes stay."
+          what="Its fog and what you chose to show its players go too. Your maps and notes stay. If its players have a site of their own, that stays online as it is until you take it down: docs/PRIVATE-HOSTING.md, part 10, says how."
           submit="Delete campaign"
           onDelete={() => {
             if (run("Delete campaign", cmd.deleteCampaign(askedCampaign.id)))

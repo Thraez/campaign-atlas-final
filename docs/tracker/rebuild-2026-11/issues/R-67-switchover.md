@@ -34,23 +34,23 @@ players, nothing missing for the DM, no difference after migrating back. Two war
 Strict publish of the migrated content with `ATLAS_BASE=/campaign-atlas-final/`: all 16 scans clean.
 The integrity smoke test caught all 22 faults. No name from the test world is in the output.
 
-| | v1 today | v2 |
-|---|---|---|
-| Build, site and scans | 8 + 44 + 12 s | 91 s in all, migration 16 s |
-| `dist/` | 16 MB, 49 files | 16 MB, 44 files |
-| Player atlas | 1 map, 3 notes, 3 pins | the same |
+|                       | v1 today               | v2                          |
+| --------------------- | ---------------------- | --------------------------- |
+| Build, site and scans | 8 + 44 + 12 s          | 91 s in all, migration 16 s |
+| `dist/`               | 16 MB, 49 files        | 16 MB, 44 files             |
+| Player atlas          | 1 map, 3 notes, 3 pins | the same                    |
 
 Every difference between the two `dist/` folders:
 
-| Difference | Wanted |
-|---|---|
-| The six map images have hashed names, same bytes | Yes |
-| `atlas.json`: version 2, `ocean`, `campaign`, map `zoom`; stamps | Yes, players see no new content |
-| The site opens on the ocean, with the map on it | Yes, the v2 home view |
-| Name: "The complete world of Astrath Deeprealm" / "Astrath Atlas" become "Astrath Deeprealm" | Yes, the campaign's name |
-| The link preview has no picture (it was a leftover from another host) | Yes |
-| `404.html` is made by the publish, not the workflow; six `.gitkeep` files gone | Yes |
-| `sw.js` lists the new files | Yes |
+| Difference                                                                                   | Wanted                          |
+| -------------------------------------------------------------------------------------------- | ------------------------------- |
+| The six map images have hashed names, same bytes                                             | Yes                             |
+| `atlas.json`: version 2, `ocean`, `campaign`, map `zoom`; stamps                             | Yes, players see no new content |
+| The site opens on the ocean, with the map on it                                              | Yes, the v2 home view           |
+| Name: "The complete world of Astrath Deeprealm" / "Astrath Atlas" become "Astrath Deeprealm" | Yes, the campaign's name        |
+| The link preview has no picture (it was a leftover from another host)                        | Yes                             |
+| `404.html` is made by the publish, not the workflow; six `.gitkeep` files gone               | Yes                             |
+| `sw.js` lists the new files                                                                  | Yes                             |
 
 Search index and app icons are identical. Players see nothing new.
 
@@ -81,10 +81,10 @@ The switch PR, on a new branch:
    Pages artifact" as it is:
 
    ```yaml
-      - name: Build, scan and assemble the site
-        env:
-          ATLAS_BASE: /${{ github.event.repository.name }}/
-        run: npm run atlas:publish
+   - name: Build, scan and assemble the site
+     env:
+       ATLAS_BASE: /${{ github.event.repository.name }}/
+     run: npm run atlas:publish
    ```
 
 5. `.github/workflows/atlas-pr-check.yml`, job `scan`: the same step in place of "Build player-safe
@@ -119,7 +119,7 @@ No test needs an edit: those that describe today's `content/` as v1 skip themsel
 - Before the first save in the new editor: revert the PR. That brings back content, config and
   workflow in one step, and the old editor with them.
 - After it, a revert loses what was edited since. Instead run `npm run atlas:migrate-v2 -- --down --out
-  <folder>`, revert the PR, then put that folder in place of `content/`. It refuses what v1 can't hold
+<folder>`, revert the PR, then put that folder in place of `content/`. It refuses what v1 can't hold
   (a second campaign, a map inside a map). Copies of the pictures stay in `_atlas/`; they do no harm.
 - Retire (below) ends this. Wait for some weeks of normal use first.
 
@@ -163,7 +163,9 @@ until then the old editor is the only one that can edit `content/`. The plan kee
 ## Provisional calls (for Isak's look)
 
 1. The campaign's id is `main` and its name "Astrath Deeprealm" (the world's name). The name can be
-   changed later in the Campaigns panel. The id is in links, so better not.
+   changed later in the Campaigns panel. The id is in links, so better not. Give it the group's name
+   before a second campaign gets a site: that site may not say the world's name while a campaign has it,
+   so publishing stops. The Campaigns panel says so (R-77).
 2. The home page is the ocean with one map on it, not the map itself as today.
 3. `main` keeps the plain storage names for good, so players lose nothing.
 4. After the switch `/atlas/edit` opens the live content and the test world can only be published and

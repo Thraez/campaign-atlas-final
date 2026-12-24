@@ -112,6 +112,18 @@ describe("a note, a pin and a deleted map", () => {
     expect(sees("red").map("harbour")).not.toBeNull();
   });
 
+  it("says that a map comes back unfound when what a campaign sees doesn't come too", async () => {
+    await edit();
+    const { what } = await look();
+    const alone = what(WORLD);
+    expect(alone.tell).toContainEqual(expect.stringMatching(/^Blue Table and Red Table had found/));
+    expect(sees("red", alone).map("harbour")).not.toBeNull();
+    const files = ["red", "blue"].map((id) => `_atlas/campaigns/${id}.yaml`);
+    const all = what(WORLD, ...files);
+    expect(all.tell).toEqual([]);
+    expect(sees("red", all).map("harbour")).toBeNull();
+  });
+
   it("the atlas as it was before is an earlier version too", async () => {
     await edit();
     const before = (await api.list()).length;

@@ -124,7 +124,8 @@ export function Problem({ children }: { children: ReactNode }) {
 export function PublicWarning() {
   return (
     <p className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
-      This test world is public: use invented maps only.
+      The files of this atlas are public on GitHub, also what players can't see. Use only pictures
+      anyone may see.
     </p>
   );
 }

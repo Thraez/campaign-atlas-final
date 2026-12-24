@@ -378,6 +378,20 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     );
   }
 
+  // A deleted map comes back unfound: what a campaign had found of it is in the campaign's file.
+  const nowMaps = new Set(allMaps(now.set).map((m) => m.map.id));
+  const comesBack = [...mapIds].filter((id) => !nowMaps.has(id));
+  const forgot = [...set.campaigns.values()].filter((c) => {
+    const had = then.campaigns.get(c.id)?.maps ?? {};
+    const has = (maps: object) => comesBack.some((id) => Object.hasOwn(maps, id));
+    return !ticked.has(campaignFile(c.id)) && has(had) && !has(c.maps);
+  });
+  if (forgot.length > 0) {
+    tell.push(
+      `${listWords(forgot.map((c) => c.name))} had found maps that come back now. Tick what they see too, or their players don't get those maps.`,
+    );
+  }
+
   const wanted = new Set([
     ...[...set.worlds].flatMap(([id, w]) => (ticked.has(worldFile(id)) ? picturesOf(id, w) : [])),
     ...notes.flatMap((n) =>

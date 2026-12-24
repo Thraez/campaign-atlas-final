@@ -181,7 +181,9 @@ function Changes({ of: c }: { of: CampaignChanges }) {
       <summary className="cursor-pointer text-sm">
         <strong>{c.name}</strong>{" "}
         {c.isNew
-          ? `New campaign: its players get all ${count} things below.`
+          ? count === 0
+            ? "New campaign. Its players see nothing yet."
+            : "New campaign: its players get everything below."
           : count === 0
             ? "Nothing changes."
             : `${count} ${count === 1 ? "change" : "changes"}`}

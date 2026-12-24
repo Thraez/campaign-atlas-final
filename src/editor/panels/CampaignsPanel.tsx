@@ -4,9 +4,11 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CampaignFileV2, CampaignNotesMode } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import type { EditorNote } from "../api";
+import { nameRefusal, nameWarning } from "../model/campaignNames";
 import * as cmd from "../model/commands";
 import type { Verdicts } from "../model/verdicts";
-import { Field, Group, Hint, Panel, SelectField, TextField } from "./fields";
+import { Field, Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
 import { Input } from "@/components/ui/input";
 
 const NOTES: { value: CampaignNotesMode; label: string }[] = [
@@ -23,6 +25,8 @@ function sees(set: SourceSet, c: CampaignFileV2, v: Verdicts): string {
 
 export function CampaignsPanel({
   set,
+  notes,
+  online,
   verdictsFor,
   run,
   onShow,
@@ -30,6 +34,9 @@ export function CampaignsPanel({
   onClose,
 }: {
   set: SourceSet;
+  notes: readonly EditorNote[];
+  /** The campaign whose site is the one online. Publishing needs it. */
+  online?: string;
   verdictsFor: (campaign: string) => Verdicts;
   run: (label: string, c: cmd.Command) => boolean;
   /** Look at the atlas as this campaign. */
@@ -40,6 +47,14 @@ export function CampaignsPanel({
   const [name, setName] = useState("");
   const [copyFrom, setCopyFrom] = useState("");
   const list = set.atlas.campaigns.flatMap((id) => set.campaigns.get(id) ?? []);
+  const warning = nameWarning(
+    set,
+    notes,
+    name,
+    set.campaigns.has(copyFrom) ? verdictsFor(copyFrom) : null,
+    list.length === 0,
+  );
+  const refusal = name.trim() ? nameRefusal(set, name, "") : null;
   const add = () => {
     const id = cmd.newCampaignId(set, name);
     if (run(`Add ${name.trim()}`, cmd.addCampaign(id, name, copyFrom || null))) {
@@ -60,6 +75,7 @@ export function CampaignsPanel({
             value={c.name}
             onCommit={(v) => run("Rename campaign", cmd.updateCampaign(c.id, { name: v }))}
           />
+          <NameWarning of={nameWarning(set, notes, c.name, verdictsFor(c.id), list.length < 2)} />
           <SelectField
             label="Notes start"
             value={c.notes}
@@ -80,7 +96,7 @@ export function CampaignsPanel({
               variant="outline"
               size="icon"
               className="h-9 w-9"
-              disabled={list.length < 2}
+              disabled={list.length < 2 || c.id === online}
               title={list.length < 2 ? "Keep at least one campaign" : undefined}
               aria-label={`Delete ${c.name}`}
               onClick={() => onDelete(c.id)}
@@ -88,6 +104,12 @@ export function CampaignsPanel({
               <Trash2 />
             </Button>
           </div>
+          {list.length > 1 && c.id === online && (
+            <Hint>
+              Your public site is the one of this campaign, so it can&apos;t be deleted. You can
+              give it another name.
+            </Hint>
+          )}
         </section>
       ))}
       <Group title="New campaign">
@@ -108,6 +130,7 @@ export function CampaignsPanel({
               />
             )}
           </Field>
+          {refusal ? <Problem>{refusal}</Problem> : <NameWarning of={warning} />}
           <SelectField
             label="Its players start with"
             value={copyFrom}
@@ -117,7 +140,7 @@ export function CampaignsPanel({
             ]}
             onChange={setCopyFrom}
           />
-          <Button type="submit" className="w-full" disabled={!name.trim()}>
+          <Button type="submit" className="w-full" disabled={!name.trim() || refusal !== null}>
             Add campaign
           </Button>
         </form>
@@ -125,3 +148,10 @@ export function CampaignsPanel({
     </Panel>
   );
 }
+
+const NameWarning = ({ of }: { of: string | null }) =>
+  of && (
+    <p role="status" className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
+      {of}
+    </p>
+  );

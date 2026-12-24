@@ -79,11 +79,11 @@ describe("writing", () => {
     await openPage();
     await click("Write note");
     await click("New note");
-    expect(screen.getByText(/anyone can read its files/)).toBeTruthy();
+    expect(screen.getByText(/anyone can read them, DM only notes too/)).toBeTruthy();
     await user.type(screen.getByLabelText("Title"), "Mira Voss");
     await click("Write it");
     await screen.findByRole("region", { name: "Mira Voss" });
-    expect(screen.getByText(/anyone can read its files/)).toBeTruthy();
+    expect(screen.getByText(/anyone can read them, DM only notes too/)).toBeTruthy();
     await user.type(box(), "She sells maps.");
     await user.leave();
     await saved();

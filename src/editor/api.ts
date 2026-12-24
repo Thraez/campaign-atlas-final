@@ -10,6 +10,8 @@ export interface SourceFile {
 
 export interface SourceReply {
   hosting: "public" | "private";
+  /** The campaign whose site is the one online, when the config names one. */
+  pagesCampaign?: string;
   /** Folders in the content root, whose names a new world can't take. */
   folders: string[];
   files: SourceFile[];

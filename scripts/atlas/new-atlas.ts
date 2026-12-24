@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { renameHeld } from "./build/renameHeld";
 import { DEV_EDITOR_V2_PATHS } from "./devRoutes";
 import { listNames } from "./editor-routes/contentRoot";
 import { editorConfigFile, LIVE_CONFIG, newEditorOwnsLive, realEntries } from "./liveContent";
@@ -78,7 +79,7 @@ function putAside(t: Target): string {
   const aside = path.join(t.root, "backups", `content-${stamp}`);
   try {
     fs.mkdirSync(path.dirname(aside), { recursive: true });
-    fs.renameSync(t.folder, aside);
+    renameHeld(t.folder, aside);
   } catch {
     throw new Stop(
       `The folder ${rel(t, t.folder)} can't be moved while something is using it. ` +
@@ -96,7 +97,7 @@ function putBack(t: Target, aside: string): void {
       const abs = path.join(t.folder, dir);
       if (fs.existsSync(abs)) fs.rmdirSync(abs);
     }
-    fs.renameSync(aside, t.folder);
+    renameHeld(aside, t.folder);
   } catch {
     throw new Stop(
       `The new atlas could not be written, and the old folder could not be moved back. ` +

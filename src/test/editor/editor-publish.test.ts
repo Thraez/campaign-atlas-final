@@ -29,7 +29,7 @@ import {
   stopJob,
   type JobControl,
 } from "../../../scripts/atlas/editor-publish/jobs";
-import { publishedStores } from "../../../scripts/atlas/editor-publish/published";
+import { publishedStores, type Published } from "../../../scripts/atlas/editor-publish/published";
 import { commitAndPush, compareUrl } from "../../../scripts/atlas/editor-publish/push";
 import { publishWarnings } from "../../../scripts/atlas/editor-publish/warnings";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
@@ -128,8 +128,10 @@ function fakeRun(over: Partial<Record<"build" | "site" | "scans", RunChild>> = {
   };
   return { ran, run };
 }
-const check = (run: RunChild, published = async () => ({ ok: true as const, stores: null })) =>
-  finish("check", (c) => runCheck(c, root, { run, stage: () => {}, published }));
+const check = (
+  run: RunChild,
+  published: () => Promise<Published> = async () => ({ ok: true, stores: null }),
+) => finish("check", (c) => runCheck(c, root, { run, stage: () => {}, published }));
 
 describe("the publish check", () => {
   it("runs the whole chain in order, stamps the sites and is green", async () => {
@@ -288,6 +290,34 @@ describe("the publish check", () => {
     expect(ran).toEqual([]);
     const line = fs.readFileSync(disk(WORLD), "utf8").split("\n").indexOf("    name: 12") + 1;
     expect(job.findings[0]).toMatchObject({ file: `content-next/${WORLD}`, line });
+  });
+
+  it("says a deleted campaign's site stays online", async () => {
+    const stores = path.join(root, "was");
+    for (const id of ["main", "sandbox", "old-table"]) {
+      put(`was/${id}/atlas/atlas.json`, atlasOf(id === "old-table" ? "The Old Table" : id));
+    }
+    const { run } = fakeRun();
+    const job = await check(run, async () => ({ ok: true, stores }));
+    expect(job.state).toBe("done");
+    const gone = job.check!.warnings.filter((w) => /is deleted/.test(w.message));
+    expect(gone.map((w) => w.message)).toEqual([
+      expect.stringMatching(/^The campaign The Old Table is deleted\. .* stays online/),
+    ]);
+  });
+
+  it("stops in plain words when the campaign whose site is online is gone", async () => {
+    const cfg = path.join(root, "atlas.next.config.json");
+    const raw = JSON.parse(fs.readFileSync(cfg, "utf8"));
+    fs.writeFileSync(cfg, JSON.stringify({ ...raw, pagesCampaign: "gone" }));
+    const { ran, run } = fakeRun();
+    const job = await check(run);
+    expect(job.state).toBe("failed");
+    expect(ran).toEqual([]);
+    expect(job.findings[0]).toMatchObject({
+      message: expect.stringMatching(/^The campaign "gone", whose site is the one online/),
+      file: "atlas.next.config.json",
+    });
   });
 
   it("stopped, starts no further step", async () => {

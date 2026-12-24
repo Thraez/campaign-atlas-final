@@ -13,6 +13,7 @@ type Item = Record<string, unknown>;
 
 /** The parts of a player `atlas.json` this reads. */
 export interface PlayerAtlas {
+  campaign?: { name?: string };
   maps?: Item[];
   entities?: Item[];
   placements?: Item[];

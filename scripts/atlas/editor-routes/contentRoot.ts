@@ -38,6 +38,8 @@ export interface EditorConfig {
   /** Absolute, symlinks resolved. */
   contentRoot: string;
   hosting: "public" | "private";
+  /** The campaign whose site is the one online (`pagesSite.ts`). */
+  pagesCampaign?: string;
   include: string[];
   exclude: string[];
 }
@@ -91,6 +93,7 @@ export function readEditorConfig(root: string): EditorConfig {
     contentRoot: fs.realpathSync(contentRoot),
     // Fail closed: anything but "private" counts as public.
     hosting: raw.hosting === "private" ? "private" : "public",
+    ...(typeof raw.pagesCampaign === "string" && { pagesCampaign: raw.pagesCampaign }),
     include: list(raw.include),
     exclude: list(raw.exclude),
   };

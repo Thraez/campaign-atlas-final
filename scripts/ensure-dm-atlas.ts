@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { liveContentIsV2, newEditorOwnsLive } from "./atlas/liveContent.js";
 import { runBuild } from "./build-atlas.js";
 
 const ROOT = process.cwd();
@@ -70,6 +71,8 @@ function getNewestSourceMtime(contentRoot: string): number {
 }
 
 async function main(): Promise<void> {
+  // No atlas yet: nothing to build, and the editor offers to start one (R-77).
+  if (newEditorOwnsLive(ROOT) && !liveContentIsV2(ROOT)) return;
   const contentRoot = readContentRoot();
   const atlasMtime = getAtlasMtime();
   const newestSource = getNewestSourceMtime(contentRoot);

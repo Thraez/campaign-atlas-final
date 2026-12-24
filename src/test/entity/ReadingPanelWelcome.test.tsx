@@ -113,6 +113,7 @@ describe("ReadingPanelWelcome", () => {
       />,
     );
     expect(screen.queryByText(/Start anywhere/i)).toBeNull();
+    expect(screen.getByText(/^Pick a pin on the map/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /search the atlas/i }));
     expect(onSearch).toHaveBeenCalled();
   });

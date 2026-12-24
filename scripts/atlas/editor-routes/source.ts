@@ -15,6 +15,7 @@ export const sourceRoute: DevRoute = {
         status: 200,
         json: {
           hosting: cfg.hosting,
+          pagesCampaign: cfg.pagesCampaign,
           folders: topFolders(cfg.contentRoot),
           files: [...readSourceFiles(cfg.contentRoot)].map(([path, text]) => ({
             path,

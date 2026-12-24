@@ -211,13 +211,19 @@ export interface PinLocation {
   y: number;
 }
 
+/**
+ * The id every map's first layer gets from the editor. It tells nothing, and the word is in the player
+ * app itself: as a secret it would stop every publish while no map ships (R-77).
+ */
+export const FIRST_LAYER_ID = "base";
+
 /** Everything about this campaign that must not appear in its player output. */
 export interface MustNotShip {
   /** Ids of every world, map, region, route, sound area and note that doesn't ship. */
   ids: string[];
   /** Their names, titles and aliases. */
   names: string[];
-  /** Image paths (`src`, `tileSrc`, as written and normalised by `normalizePath`) of every layer of a map that doesn't ship; its layer ids are in `ids` unless a shipped map's layer uses the same id. */
+  /** Image paths (`src`, `tileSrc`, as written and normalised by `normalizePath`) of every layer of a map that doesn't ship; its layer ids are in `ids`, but not `FIRST_LAYER_ID` nor one a shipped map's layer uses. */
   paths: string[];
   /** Pins that don't ship, by location. */
   pinLocations: PinLocation[];
@@ -1116,7 +1122,7 @@ export function resolveCampaign(
   // A hidden map's layers: ids no shipped layer uses are secret; an image a
   // shipped layer also uses is a collision (the file ships anyway).
   for (const h of hiddenLayers) {
-    if (!shippedLayerIds.has(normalizeName(h.layer))) ids.add(h.layer);
+    if (h.layer !== FIRST_LAYER_ID && !shippedLayerIds.has(normalizeName(h.layer))) ids.add(h.layer);
     for (const key of h.paths) {
       const shippedMap = shippedLayerPaths.get(key);
       if (shippedMap === undefined) continue;
