@@ -1,0 +1,189 @@
+/** R-79 (world-3): "Closest in" on the real Leaflet map: the zoom button stops, or enters. */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import L from "leaflet";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MapDocument } from "@/atlas/content/schema";
+import type { AtlasCanvas as Canvas } from "@/atlas/canvas/AtlasCanvas";
+import { buildMapTree } from "@/atlas/ocean/mapTree";
+import { makeMap, makeProject } from "../helpers/makeProject";
+
+// Leaflet looks for SVG support as it loads, and jsdom lacks this one method.
+vi.hoisted(() => {
+  (SVGElement.prototype as unknown as { createSVGRect: () => object }).createSVGRect = () => ({});
+});
+// Calm mode: a zoom lands at once.
+vi.mock("@/hooks/use-reduce-motion", async (original) => ({
+  ...(await original<object>()),
+  useReduceMotion: () => true,
+}));
+const { AtlasCanvas } = await import("@/atlas/canvas/AtlasCanvas");
+
+type Props = Parameters<typeof Canvas>[0];
+
+const treeOf = (isle: Partial<MapDocument>, cove?: Partial<MapDocument>) =>
+  buildMapTree({
+    ...makeProject({
+      maps: [
+        makeMap({ id: "isle", name: "Isle", width: 800, height: 600, ...isle }),
+        ...(cove
+          ? [
+              makeMap({
+                id: "cove",
+                name: "Cove",
+                width: 400,
+                height: 300,
+                parent: "isle",
+                frame: { x: 300, y: 225, width: 200, height: 150, rotation: 0 },
+                ...cove,
+              }),
+            ]
+          : []),
+      ],
+    }),
+    schemaVersion: 2,
+    ocean: {
+      width: 4000,
+      height: 3000,
+      sea: "default",
+      onOcean: [{ map: "isle", x: 0, y: 0, scale: 1, rotation: 0 }],
+    },
+  } as Parameters<typeof buildMapTree>[0]);
+
+let shown: { view: Props["view"]; zoom: number };
+function Host({
+  tree,
+  camera = { center: [400, 300], zoom: 0 },
+}: {
+  tree: Props["tree"];
+  camera?: Exclude<Props["camera"], "fit" | null | undefined>;
+}) {
+  const [at, setAt] = useState<Pick<Props, "view" | "camera">>({
+    view: { kind: "map", mapId: "isle" },
+    camera,
+  });
+  return (
+    <AtlasCanvas
+      tree={tree}
+      view={at.view}
+      camera={at.camera}
+      onViewChange={(view, camera) => {
+        // Entering a map need not move its camera again.
+        shown = { view, zoom: camera.zoom };
+        setAt({ view, camera });
+      }}
+      onCameraChange={(camera) => {
+        shown = { view: at.view, zoom: camera.zoom };
+        setAt((s) => ({ ...s, camera }));
+      }}
+    />
+  );
+}
+const zoomIn = async (times: number) => {
+  for (let i = 0; i < times; i++) {
+    const plus = screen.getByRole("button", { name: "Zoom in" });
+    fireEvent.mouseDown(plus);
+    fireEvent.click(plus);
+    // As between real clicks: until then the canvas reports no camera after a handoff.
+    await act(() => Promise.resolve());
+  }
+};
+
+beforeEach(() => {
+  // As in a browser; without it Leaflet rounds every zoom to a whole one.
+  vi.spyOn(L.Browser as { any3d: boolean }, "any3d", "get").mockReturnValue(true);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+it("the zoom button stops at the map's closest zoom, and turns off there", async () => {
+  render(<Host tree={treeOf({ zoom: { min: -1, max: 1.5 } })} />);
+  await zoomIn(4);
+  expect(shown).toEqual({ view: { kind: "map", mapId: "isle" }, zoom: 1.5 });
+  expect(screen.getByRole("button", { name: "Zoom in" })).toHaveClass("leaflet-disabled");
+});
+
+it("a map inside is still entered past a low limit, and then has its own", async () => {
+  const tree = treeOf(
+    { zoom: { min: -1, max: 0.5 } },
+    { enterZoom: 2.5, zoom: { min: -1, max: 1.75 } },
+  );
+  render(<Host tree={tree} />);
+  await zoomIn(8);
+  expect(shown).toEqual({ view: { kind: "map", mapId: "cove" }, zoom: 1.75 });
+});
+
+describe("already at the limit, away from the map inside", () => {
+  // The isle's limit is raised to 2.5, where the cove (300 to 500, 225 to 375) is entered.
+  const tree = () => treeOf({ zoom: { min: -1, max: 0.5 } }, { enterZoom: 2.5 });
+  const plus = () => screen.getByRole("button", { name: "Zoom in" });
+  const wheelIn = async (clientX: number) => {
+    const box = document.querySelector(".leaflet-container")!;
+    fireEvent.wheel(box, { deltaY: -100, clientX, clientY: 300 });
+    // Leaflet zooms on a wheel 40 ms later.
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+  };
+
+  it("the zoom button is off over the open map, and enters the map inside under the centre", async () => {
+    render(<Host tree={tree()} camera={{ center: [100, 100], zoom: 2.5 }} />);
+    expect(plus()).toHaveClass("leaflet-disabled");
+    cleanup();
+    render(<Host tree={tree()} camera={{ center: [400, 300], zoom: 2.5 }} />);
+    expect(plus()).not.toHaveClass("leaflet-disabled");
+    await zoomIn(1);
+    expect(shown.view).toEqual({ kind: "map", mapId: "cove" });
+  });
+
+  it("a pinch gets room to enter the map inside under the fingers, not beside it", () => {
+    render(<Host tree={tree()} camera={{ center: [290, 300], zoom: 2.5 }} />);
+    const pinchAt = (x: number) =>
+      fireEvent.touchStart(document.querySelector(".leaflet-container")!, {
+        touches: [x - 20, x + 20].map((clientX) => ({ clientX, clientY: 300 })),
+      });
+    pinchAt(420);
+    expect(plus()).toHaveClass("leaflet-disabled");
+    pinchAt(500);
+    expect(plus()).not.toHaveClass("leaflet-disabled");
+  });
+
+  it("a resize there leaves the zoom button on", async () => {
+    render(<Host tree={tree()} camera={{ center: [400, 300], zoom: 2.5 }} />);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(700);
+    fireEvent(window, new Event("resize"));
+    await act(() => new Promise((r) => setTimeout(r, 80)));
+    expect(plus()).not.toHaveClass("leaflet-disabled");
+  });
+
+  it("the wheel enters the map inside under the pointer, and does nothing beside it", async () => {
+    // 10 px of the isle left of the cove: the pointer needs 57 px to reach it.
+    render(<Host tree={tree()} camera={{ center: [290, 300], zoom: 2.5 }} />);
+    const before = shown;
+    await wheelIn(420);
+    expect(shown).toBe(before);
+    await wheelIn(500);
+    expect(shown.view).toEqual({ kind: "map", mapId: "cove" });
+  });
+
+  it("a zoom that went past the limit beside the map inside can still enter it after a pan", async () => {
+    // The centre is just inside the cove; the double-click lands on the isle, 35 units to its left.
+    render(<Host tree={tree()} camera={{ center: [305, 300], zoom: 2.5 }} />);
+    const box = document.querySelector<HTMLElement>(".leaflet-container")!;
+    fireEvent.dblClick(box, { clientX: 200, clientY: 300 });
+    await act(() => Promise.resolve());
+    expect(shown).toEqual({ view: { kind: "map", mapId: "isle" }, zoom: 3.5 });
+    expect(plus()).toHaveClass("leaflet-disabled");
+
+    fireEvent.focus(box);
+    const beside = shown;
+    // Shift pans three steps at once: 21 units, onto the cove.
+    fireEvent.keyDown(box, { key: "ArrowRight", code: "ArrowRight", keyCode: 39, shiftKey: true });
+    await waitFor(() => expect(shown).not.toBe(beside));
+    expect(plus()).not.toHaveClass("leaflet-disabled");
+    await zoomIn(1);
+    expect(shown.view).toEqual({ kind: "map", mapId: "cove" });
+  });
+});

@@ -138,4 +138,8 @@ Also fixed: a long list in any editor panel made the whole page scroll.
 - Part 2 in headless Chrome on the test world: a full check with public and with private hosting, warnings,
   tips, what passed, copy report, Show in editor, fog, Hide area, copies, keys, panel links, Preview with
   its recent list. "Commit and push" was not pressed; its tests use a throwaway repository.
-- Not run on a real vault.
+- After the review: `editor-help-while-drawing.test.tsx`, and new cases in `sync-v2-notes.test.ts`,
+  `editor-import-routes.test.ts`, `editor-help-and-copies.test.tsx` and `publish-screens.test.tsx`.
+- Merged with `phase6-all` at `effab3a4` (scale and zoom), no conflicts. After that in headless Chrome: help
+  and copies over a half-drawn area, a full Publish check, and Preview of one campaign.
+- Not run on a real vault. `npm run dev:test-world` itself was not started. The full gate was not run.
