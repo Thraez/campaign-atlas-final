@@ -26,9 +26,14 @@ if (typeof filePath !== "string" || !filePath.trim()) {
 const projectRoot = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 const fullPath = path.resolve(projectRoot, filePath).toLowerCase();
 
-const forbiddenRoots = ["public/atlas", ".local-atlas", "dist", "dist-ssr"].map((p) =>
-  path.join(projectRoot, p).toLowerCase(),
-);
+const forbiddenRoots = [
+  "public/atlas",
+  ".atlas-campaigns",
+  "dist-campaigns",
+  ".local-atlas",
+  "dist",
+  "dist-ssr",
+].map((p) => path.join(projectRoot, p).toLowerCase());
 
 for (const root of forbiddenRoots) {
   if (fullPath === root || fullPath.startsWith(root + path.sep)) {

@@ -84,7 +84,7 @@ What was done, for doing it again:
 4. `publish-atlas.yml`, job `build`, and `atlas-pr-check.yml`, job `scan`: one step, `npm run atlas:publish`
    with `ATLAS_BASE`, in place of the player build, the site build, the scans and the 404 page.
 5. `scripts/atlas/backup.ts`: nothing. `content/` holds the images and is already in the list.
-6. The docs. `AGENTS.md` is not changed yet: see "Left for the owner".
+6. The docs. `AGENTS.md` too: see "AGENTS.md and the hook".
 7. `public/atlas/` stays as it is. Nothing publishes it any more, but going back needs it.
 
 Tests: `safety-ci-and-docs.test.ts` holds that the config names a Pages campaign (without it a publish would
@@ -103,17 +103,10 @@ Found by the review, and fixed:
 - The new editor saves without a build, so the DM's `/atlas` stayed old until a restart. Opening or reloading it
   now builds first when a file changed or went away (0.3 seconds on the real content).
 
-## Left for the owner
+## AGENTS.md and the hook
 
-`AGENTS.md` (which `CLAUDE.md` loads) tells agents how to work, so it was not changed on an agent's word. These
-lines are out of date:
-
-- "`npm run atlas:build:player`: strict player atlas in `public/atlas/`": now in `.atlas-campaigns/<id>/atlas/`.
-- "Never hand-edit `public/atlas/atlas.json`, `.local-atlas/`, `dist/`, `dist-ssr/`": add `.atlas-campaigns/` and
-  `dist-campaigns/`, also in `.claude/hooks/block-generated-paths.mjs`.
-- "Keep `AtlasPlacementEditor` and `/__atlas/save` behind the `__INCLUDE_EDITOR__` gate": add `src/editor/` and
-  `/__atlas/v2/`.
-- "`maps:optimize` owns them": it works on `public/atlas/assets/maps` only, which is no longer used.
+Isak agreed on 2026-12-24. `AGENTS.md` names the new output folders and the new editor's paths, and
+`.claude/hooks/block-generated-paths.mjs` also blocks `.atlas-campaigns/` and `dist-campaigns/`.
 
 ## Addresses, old links and saved data
 
