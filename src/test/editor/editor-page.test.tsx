@@ -56,7 +56,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 const find = async (name: string) => {
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-  const box = await screen.findByRole("combobox", { name: "Find a map, a note or a task" });
+  const box = await screen.findByRole("combobox", {
+    name: "Find a map, an area, a note or a task",
+  });
   fireEvent.change(box, { target: { value: name } });
   await act(async () => {
     fireEvent.keyDown(box, { key: "Enter" });
@@ -81,12 +83,25 @@ it("Find goes to the area of a note without a pin, and to the map a note is the 
   screen.getByRole("button", { name: "Delete area" });
   // The map itself has the same name; this is the note.
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-  const box = await screen.findByRole("combobox", { name: "Find a map, a note or a task" });
+  const box = await screen.findByRole("combobox", {
+    name: "Find a map, an area, a note or a task",
+  });
   fireEvent.change(box, { target: { value: "oskmark" } });
   fireEvent.click(screen.getByRole("option", { name: "oskmark Note on a map" }));
   await panel("Oskmark");
   expect(where().textContent).toContain("Oskmark");
   expect(screen.queryByText(/^Click .* where/)).toBeNull();
+});
+
+it("Find opens an area by its name, on its own map, picked", async () => {
+  await find("reedmere");
+  await panel("Reedmere");
+  expect(where().textContent).toContain("Oskmark");
+  screen.getByRole("button", { name: "Delete area" });
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  const box = await screen.findByRole("combobox", { name: /^Find a map/ });
+  fireEvent.change(box, { target: { value: "saltmeadow" } });
+  screen.getByRole("option", { name: "Saltmeadow Area on Quessaly" });
 });
 
 it("a world's settings and its player keys are reached from the ocean", async () => {

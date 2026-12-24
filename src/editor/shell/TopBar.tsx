@@ -51,7 +51,7 @@ export function TopBar({
   onRetry,
   onReload,
   onKeepMine,
-  onCopies,
+  onHistory,
   onHelp,
   onPreview,
   onPublish,
@@ -75,8 +75,8 @@ export function TopBar({
   onRetry: () => void;
   onReload: () => void;
   onKeepMine: () => void;
-  /** Open the older saved copies. */
-  onCopies: () => void;
+  /** Open Earlier versions. */
+  onHistory: () => void;
   onHelp: () => void;
   onPreview: () => void;
   onPublish: () => void;
@@ -125,7 +125,7 @@ export function TopBar({
           onRetry={onRetry}
           onReload={onReload}
           onKeepMine={onKeepMine}
-          onCopies={onCopies}
+          onHistory={onHistory}
         />
         <div className="flex shrink-0">
           <Button
@@ -204,13 +204,13 @@ function SaveChip({
   onRetry,
   onReload,
   onKeepMine,
-  onCopies,
+  onHistory,
 }: {
   save: SaveState;
   onRetry: () => void;
   onReload: () => void;
   onKeepMine: () => void;
-  onCopies: () => void;
+  onHistory: () => void;
 }) {
   const quiet = "flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground";
   const loud =
@@ -220,8 +220,8 @@ function SaveChip({
       {save.kind === "saved" && (
         <button
           type="button"
-          onClick={onCopies}
-          title="See older saved copies"
+          onClick={onHistory}
+          title="See earlier versions"
           className={`${quiet} rounded px-1.5 py-1 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
         >
           <Check className="h-4 w-4" aria-hidden /> Saved

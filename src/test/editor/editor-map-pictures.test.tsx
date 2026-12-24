@@ -99,11 +99,13 @@ describe("the pictures panel", () => {
     onImage.mockClear();
     render(<Harness seenBy={["Main"]} />);
     choose();
-    expect(screen.getByRole("alert").textContent).toContain("Players of Main see this map");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Players of Main see this map",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Don't use it" }));
     expect(onImage).not.toHaveBeenCalled();
     choose();
-    fireEvent.click(screen.getByRole("button", { name: "Use it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use it" }));
     await waitFor(() => expect(onImage).toHaveBeenCalledTimes(1));
   });
 

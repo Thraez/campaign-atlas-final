@@ -20,6 +20,7 @@ import { publishedStores, readStore, type Published } from "./published";
 import { runScans } from "./scans";
 import { recordReveals } from "./reveals";
 import { publishTips } from "./tips";
+import { tooBigFindings } from "./tooBig";
 import { notePassed } from "./passed";
 import { publishWarnings } from "./warnings";
 
@@ -108,6 +109,8 @@ export async function runCheck(
       },
     ]);
   }
+  const tooBig = tooBigFindings(content);
+  if (tooBig.length > 0) throw new JobFailure(tooBig);
   const onDisk = () => ({
     digest: siteDigest(content.cfg.contentRoot),
     written: writeTimes(content.cfg.contentRoot),
@@ -128,8 +131,7 @@ export async function runCheck(
     const before = await published(content, previewDirOf(root), c.signal);
     unchanged(read);
     if (before.ok && before.behind) check.behind = true;
-    // Two lists of what is new would not merge, so then the one on main stays.
-    else putBack = recordReveals(content, before);
+    putBack = recordReveals(content, before).putBack;
     // With what `recordReveals` wrote.
     const checked = onDisk();
 

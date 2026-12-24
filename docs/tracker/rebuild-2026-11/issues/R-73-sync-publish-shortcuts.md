@@ -77,7 +77,7 @@ Also fixed: a long list in any editor panel made the whole page scroll.
   being drawn, help and copies open over it, and closing them goes back to it (after review).
 - **Panel links**: `?panel=calendar&world=<id>`, also `copies`, `help`, `keys`, `pictures`, `world` and
   the tasks on the left. The timeline's calendar link uses it.
-- **Older saved copies**, behind "Saved" in the top bar: the last few versions of each file, what differs,
+- **Older saved copies** (R-82 replaced them with Earlier versions), behind "Saved" in the top bar: the last few versions of each file, what differs,
   what players would see again and which pictures are gone. Bringing one back is one undo step.
 - **`npm run dev:test-world`** opens the new editor on `content-next/`. The top bar then says "Test world".
 
@@ -123,7 +123,7 @@ Also fixed: a long list in any editor panel made the whole page scroll.
 - A deleted file's copies are kept but not listed; Undo or Git brings a file back.
 - "Published" means `main` as this computer last fetched it. The date is that of the campaign's file, not
   of one map. With private hosting the editor can't see whether a site was sent.
-- `npm run atlas:publish` doesn't write "Recently revealed"; only the editor's check does.
+- `npm run atlas:publish` doesn't write "Recently revealed"; only the editor's check does. (Done in R-82.)
 - The links in "Keys and help" show the real atlas as last built here, also from the test world.
 
 ## Checked

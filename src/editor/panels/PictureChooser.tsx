@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { smallImageUrl } from "../api";
+import { bigNotePictureWords } from "../model/bigPicture";
 import { layerPath } from "../model/tree";
 import { pictureName, useNotePictures } from "../useNotePictures";
+import { BigPicture } from "./BigPicture";
 import { Hint, Problem } from "./fields";
 import type { NoteActions } from "./noteUi";
 
@@ -28,14 +30,22 @@ export function PictureChooser({
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const [big, setBig] = useState<{ file: File; words: string[] } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   // As it is when the upload is done: the DM may have typed on in the note.
   const latest = useRef(onPick);
   useEffect(() => {
     latest.current = onPick;
   });
-  const upload = async (file: File | undefined) => {
+  const take = (file: File | undefined) => {
     if (!file) return;
+    setRefused(null);
+    const words = bigNotePictureWords(file.name, file.size);
+    if (words.length > 0) setBig({ file, words });
+    else void upload(file);
+  };
+  const upload = async (file: File) => {
+    setBig(null);
     setBusy(true);
     setRefused(null);
     try {
@@ -75,10 +85,22 @@ export function PictureChooser({
         className="hidden"
         aria-label="Picture file"
         onChange={(e) => {
-          void upload(e.target.files?.[0]);
+          take(e.target.files?.[0]);
           e.target.value = "";
         }}
       />
+      {big && (
+        <BigPicture words={big.words}>
+          <div className="flex gap-2 pt-1">
+            <Button size="sm" onClick={() => void upload(big.file)}>
+              Use it
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setBig(null)}>
+              Don't use it
+            </Button>
+          </div>
+        </BigPicture>
+      )}
       {(refused ?? problem) && <Problem>{refused ?? problem}</Problem>}
       {list?.length === 0 && <Hint>This world has no pictures yet. Upload one.</Hint>}
       {list && list.length > 0 && found.length === 0 && <Hint>No picture matches.</Hint>}

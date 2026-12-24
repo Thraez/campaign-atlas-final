@@ -4,11 +4,18 @@
  * A version is every source file and every note as it was, and the hash of
  * each map picture (the pictures themselves aren't copied: a deleted map's is
  * in the editor's trash for a while). One is kept before a save or an import
- * changes files, when the last one is older than 30 minutes.
+ * changes files, when the last one is 10 minutes old, and always when a save
+ * replaces a text that another program wrote.
+ *
+ * Older ones go (`thin.ts`). What goes leaves a part behind: the files whose
+ * text no version has any more, as long as it is one of the last few texts of
+ * a file. So a file can go back a few steps however long ago those were. The
+ * saved copies the editor kept before (R-73) are parts too.
  *
  * Kept in `.atlas-backups/editor-history/<content folder>/`, which git ignores
  * and no build reads (the texts hold DM secrets):
  *   versions/<time>.json   path -> hash, for the texts and for the pictures
+ *   parts/<time>.json      the same, for some of the files
  *   texts/<hash>.gz        each text once, however many versions have it
  *   pictures.json          picture hashes already worked out, by size and time
  */
@@ -18,7 +25,9 @@ import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { readNotePath } from "../../../src/atlas/content/noteSource";
 import { contentFilter } from "../../../src/atlas/content/scanContentFolder";
+import type { AtlasFileV2 } from "../../../src/atlas/content/schemaV2";
 import {
+  ATLAS_FILE,
   parseSourceText,
   readMapImagePath,
   readSourcePath,
@@ -36,7 +45,11 @@ import { isVaultNote, readSyncMapSignals, SyncMapUnreadableError } from "../vaul
 import { timesToDrop } from "./thin";
 
 export const HISTORY_DIR = ".atlas-backups/editor-history";
-export const VERSION_EVERY_MS = 30 * 60 * 1000;
+export const VERSION_EVERY_MS = 10 * 60 * 1000;
+/** How many different texts of a file always stay, the one it has now included. */
+export const TEXTS_KEPT = 7;
+/** Where R-73 kept its copies: `<content folder>/<file>/<time>.txt`. */
+export const OLD_COPIES_DIR = ".local-atlas/saved-copies";
 
 interface Version {
   /** ISO time. */
@@ -47,6 +60,8 @@ interface Version {
   unreadable: string[];
   /** Map picture -> hash. */
   pictures: Record<string, string>;
+  /** Only in a part: the campaigns there were then. */
+  campaigns?: string[];
 }
 
 export interface VersionSummary {
@@ -54,6 +69,8 @@ export interface VersionSummary {
   at: string;
   /** How many files aren't as they are now. */
   differs: number;
+  /** It holds some of the files only. */
+  part: boolean;
 }
 
 export interface VersionFile {
@@ -69,6 +86,10 @@ export interface VersionFile {
 export interface VersionDetail {
   id: string;
   at: string;
+  /** Set when it holds some of the files only: the campaigns there were then. */
+  campaigns?: string[];
+  /** Notes that couldn't be read then, so what they were isn't known. */
+  unreadable?: string[];
   /** The files that aren't as they are now. */
   files: VersionFile[];
   /** Every picture there is now. */
@@ -85,11 +106,17 @@ function historyDir(root: string, cfg: EditorConfig): string {
 }
 
 const versionsDir = (dir: string) => path.join(dir, "versions");
-const versionFile = (dir: string, id: string) => path.join(versionsDir(dir), `${id}.json`);
+const partsDir = (dir: string) => path.join(dir, "parts");
+const PART = "part-";
+const isPart = (id: string) => id.startsWith(PART);
+const versionFile = (dir: string, id: string) =>
+  isPart(id)
+    ? path.join(partsDir(dir), `${id.slice(PART.length)}.json`)
+    : path.join(versionsDir(dir), `${id}.json`);
 const textFile = (dir: string, hash: string) =>
   path.join(dir, "texts", `${hash.slice("sha256:".length)}.gz`);
 const idOf = (at: string) => at.replace(/[:.]/g, "-");
-const ID = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/;
+const ID = /^(?:part-)?\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/;
 
 function writeWhole(file: string, data: string | Buffer): void {
   const tmp = `${file}.${process.pid}.tmp`;
@@ -163,21 +190,32 @@ async function hashPictures(dir: string, contentRoot: string): Promise<Record<st
   return Object.fromEntries(Object.entries(next).map(([p, k]) => [p, k.hash]));
 }
 
-/** Newest first. */
-function versionIds(dir: string): string[] {
-  if (!fs.existsSync(versionsDir(dir))) return [];
-  return fs
-    .readdirSync(versionsDir(dir))
-    .flatMap((f) => (f.endsWith(".json") && ID.test(f.slice(0, -5)) ? [f.slice(0, -5)] : []))
-    .sort()
-    .reverse();
-}
+const idsIn = (dir: string): string[] =>
+  fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .flatMap((f) => (f.endsWith(".json") && ID.test(f.slice(0, -5)) ? [f.slice(0, -5)] : []))
+    : [];
+
+/** The whole versions, newest first. */
+const versionIds = (dir: string): string[] => idsIn(versionsDir(dir)).sort().reverse();
+const partIds = (dir: string): string[] => idsIn(partsDir(dir)).map((id) => PART + id);
 
 const timeOf = (id: string) =>
-  new Date(id.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z$/, "T$1:$2:$3.$4Z"));
+  new Date(id.replace(PART, "").replace(/T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z$/, "T$1:$2:$3.$4Z"));
+
+/** Newest first; at the same moment a whole version comes before a part. */
+const allIds = (dir: string): string[] =>
+  [...versionIds(dir), ...partIds(dir)].sort((a, b) => timeOf(b).getTime() - timeOf(a).getTime());
 
 function readVersion(dir: string, id: string): Version {
   return JSON.parse(fs.readFileSync(versionFile(dir, id), "utf8")) as Version;
+}
+
+function keepText(dir: string, text: string): string {
+  const hash = hashOf(text);
+  if (!fs.existsSync(textFile(dir, hash))) writeWhole(textFile(dir, hash), gzipSync(text));
+  return hash;
 }
 
 /** Keep the atlas as it is on disk now. */
@@ -185,15 +223,11 @@ export async function keepVersion(root: string, cfg: EditorConfig, now = new Dat
   const dir = historyDir(root, cfg);
   fs.mkdirSync(versionsDir(dir), { recursive: true });
   fs.mkdirSync(path.join(dir, "texts"), { recursive: true });
+  takeInOldCopies(root, cfg);
   const { texts, unreadable } = readTexts(cfg);
   const pictures = await hashPictures(dir, cfg.contentRoot);
   const files: Version["files"] = {};
-  for (const [p, text] of texts) {
-    files[p] = hashOf(text);
-    if (!fs.existsSync(textFile(dir, files[p]))) {
-      writeWhole(textFile(dir, files[p]), gzipSync(text));
-    }
-  }
+  for (const [p, text] of texts) files[p] = keepText(dir, text);
   const version: Version = { at: now.toISOString(), files, unreadable, pictures };
   // Last, so a version never names a text that isn't there.
   writeWhole(versionFile(dir, idOf(version.at)), JSON.stringify(version));
@@ -201,38 +235,180 @@ export async function keepVersion(root: string, cfg: EditorConfig, now = new Dat
 }
 
 function thin(dir: string, now: Date): void {
-  const drop = timesToDrop(versionIds(dir).map(timeOf), now);
-  if (drop.length === 0) return;
-  for (const t of drop) fs.rmSync(versionFile(dir, idOf(t.toISOString())), { force: true });
-  const used = new Set<string>();
+  const drop = new Set(
+    timesToDrop(versionIds(dir).map(timeOf), now).map((t) => idOf(t.toISOString())),
+  );
+  if (drop.size === 0) return;
+  let kept: Map<string, Version>;
   try {
-    for (const id of versionIds(dir)) {
-      for (const hash of Object.values(readVersion(dir, id).files)) used.add(textFile(dir, hash));
-    }
+    kept = new Map(allIds(dir).map((id) => [id, readVersion(dir, id)]));
   } catch {
-    return; // One can't be read: leave every text, it may be needed.
+    return; // One can't be read, so what the others are needed for isn't known.
   }
+  // A version and a part of one moment: an earlier run stopped half way. They
+  // go on as one, or the part would go as if the version still had its texts.
+  for (const id of drop) {
+    const [v, part] = [kept.get(id)!, kept.get(PART + id)];
+    if (!part) continue;
+    kept.set(id, { ...v, files: { ...part.files, ...v.files } });
+    kept.delete(PART + id);
+  }
+  const [newest] = versionIds(dir);
+  const there = kept.get(newest)!.files;
+  const key = (p: string, hash: string) => `${hash} ${p}`;
+  const whole = new Set<string>();
+  for (const [id, v] of kept) {
+    if (isPart(id) || drop.has(id)) continue;
+    for (const [p, hash] of Object.entries(v.files)) whole.add(key(p, hash));
+  }
+  const last = new Map<string, Set<string>>();
+  /** Whether only this one still has one of the last texts of a file that is there. */
+  const needed = ([p, hash]: [string, string]) => {
+    const texts = last.get(p) ?? new Set();
+    last.set(p, texts);
+    if (texts.has(hash) || texts.size >= TEXTS_KEPT) return false;
+    texts.add(hash);
+    return !whole.has(key(p, hash));
+  };
+  // The parts are all there before a version goes.
+  for (const [id, v] of kept) {
+    const files = Object.entries(v.files);
+    const mine = files.filter((f) =>
+      Object.hasOwn(there, f[0]) ? needed(f) : isPart(id) && !whole.has(key(...f)),
+    );
+    if (!isPart(id) && !drop.has(id)) continue;
+    if (mine.length > 0 && (!isPart(id) || mine.length < files.length)) {
+      writePart(dir, { ...v, campaigns: v.campaigns ?? campaignsIn(dir, v) }, mine);
+    }
+    if (mine.length === 0)
+      fs.rmSync(versionFile(dir, isPart(id) ? id : PART + id), { force: true });
+    if (!isPart(id)) fs.rmSync(versionFile(dir, id), { force: true });
+  }
+  const used = new Set(
+    allIds(dir).flatMap((id) =>
+      Object.values(readVersion(dir, id).files).map((hash) => textFile(dir, hash)),
+    ),
+  );
   for (const f of fs.readdirSync(path.join(dir, "texts"))) {
     const abs = path.join(dir, "texts", f);
     if (!used.has(abs)) fs.rmSync(abs, { force: true });
   }
 }
 
+/** Keep these files of `v`, with what is kept of that moment already. */
+function writePart(dir: string, v: Version, files: [string, string][]): void {
+  fs.mkdirSync(partsDir(dir), { recursive: true });
+  const part: Version = { ...v, files: Object.fromEntries(files), unreadable: [] };
+  writeWhole(versionFile(dir, PART + idOf(v.at)), JSON.stringify(part));
+}
+
+const campaignsOf = (atlasText: string): string[] =>
+  (parseSourceText(ATLAS_FILE, atlasText) as AtlasFileV2 | null)?.campaigns ?? [];
+
+/** The campaigns of a whole version. None when that can't be read: then nothing it shows is open. */
+function campaignsIn(dir: string, v: Version): string[] {
+  try {
+    return campaignsOf(readText(dir, v.files[ATLAS_FILE]));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Make the saved copies of R-73 parts, once. The files one save replaced have
+ * one time, so they are one part. The old folder goes only when every copy in
+ * it is kept here; when anything fails it stays, and the next time tries again.
+ */
+function takeInOldCopies(root: string, cfg: EditorConfig): void {
+  const top = path.join(root, ...OLD_COPIES_DIR.split("/"), path.basename(cfg.contentRoot));
+  if (!fs.existsSync(top)) return;
+  try {
+    const dir = historyDir(root, cfg);
+    fs.mkdirSync(path.join(dir, "texts"), { recursive: true });
+    const byTime = new Map<string, [string, string][]>();
+    /** `atlas.yaml` as it was at some moment, oldest first. */
+    const atlases: { time: number; campaigns: string[] }[] = [];
+    for (const d of fs.readdirSync(top, { recursive: true, withFileTypes: true })) {
+      if (!d.isFile()) continue;
+      const rel = path.relative(top, d.parentPath).split(path.sep).join("/");
+      const id = d.name.replace(/\.txt$/, "");
+      if (id === d.name || isPart(id) || !ID.test(id)) throw new Error(`${d.name} isn't a copy`);
+      const text = fs.readFileSync(path.join(d.parentPath, d.name), "utf8");
+      byTime.set(id, [...(byTime.get(id) ?? []), [rel, keepText(dir, text)]]);
+      if (rel === ATLAS_FILE) {
+        atlases.push({ time: timeOf(id).getTime(), campaigns: campaignsOf(text) });
+      }
+    }
+    for (const id of versionIds(dir)) {
+      const campaigns = campaignsIn(dir, readVersion(dir, id));
+      atlases.push({ time: timeOf(id).getTime(), campaigns });
+    }
+    const nowAtlas = fs.readFileSync(path.join(cfg.contentRoot, ATLAS_FILE), "utf8");
+    atlases.push({ time: Infinity, campaigns: campaignsOf(nowAtlas) });
+    atlases.sort((a, b) => a.time - b.time);
+    for (const [id, files] of byTime) {
+      const time = timeOf(id).getTime();
+      // Surely there then: on both sides of that moment.
+      const after = atlases.find((a) => a.time >= time)!.campaigns;
+      const before = atlases.filter((a) => a.time < time).at(-1)?.campaigns ?? after;
+      const campaigns = after.filter((c) => before.includes(c));
+      const at = timeOf(id).toISOString();
+      const old = fs.existsSync(versionFile(dir, PART + id)) && readVersion(dir, PART + id);
+      const all = [...Object.entries(old ? old.files : {}), ...files];
+      writePart(dir, { at, files: {}, unreadable: [], pictures: {}, campaigns }, all);
+    }
+    fs.rmSync(top, { recursive: true, force: true });
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    console.warn(`[atlas] The older saved copies in ${top} couldn't be taken over yet. ${why}`);
+  }
+}
+
+/** What this server last wrote to a file, by absolute path. */
+const written = new Map<string, string>();
+
+/** Told by each save, so a text from another program is known by the next one. */
+export function noteSaved(
+  cfg: EditorConfig,
+  files: readonly { path: string; text: string | null }[],
+): void {
+  for (const f of files) {
+    const abs = path.join(cfg.contentRoot, f.path);
+    if (f.text === null) written.delete(abs);
+    else written.set(abs, hashOf(f.text));
+  }
+}
+
+/** Whether a file's text is another program's and not in the last version. */
+function fromElsewhere(cfg: EditorConfig, rel: string, last: Version): boolean {
+  const abs = path.join(cfg.contentRoot, rel);
+  if (!fs.existsSync(abs) || last.unreadable.includes(rel)) return false;
+  const hash = hashOf(fs.readFileSync(abs, "utf8"));
+  const had = Object.hasOwn(last.files, rel) ? last.files[rel] : undefined;
+  return written.get(abs) !== hash && had !== hash;
+}
+
 /**
  * Called before files change. Never throws: a version that can't be kept must
- * not stop the save.
+ * not stop the save. `paths`: the files a save is about to replace.
  */
 export async function keepVersionBefore(
   root: string,
   cfg: EditorConfig,
+  paths: readonly string[] = [],
   now = new Date(),
 ): Promise<void> {
   try {
-    const recent = versionIds(historyDir(root, cfg)).some((id) => {
+    const dir = historyDir(root, cfg);
+    const recent = versionIds(dir).find((id) => {
       const age = now.getTime() - timeOf(id).getTime();
       return age >= 0 && age < VERSION_EVERY_MS;
     });
-    if (!recent) await keepVersion(root, cfg, now);
+    if (recent) {
+      const last = readVersion(dir, recent);
+      if (!paths.some((p) => fromElsewhere(cfg, p, last))) return;
+    }
+    await keepVersion(root, cfg, now);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     console.warn(`[atlas] Couldn't keep an earlier version. The save goes on. ${why}`);
@@ -274,7 +450,10 @@ function meaningOf(file: string, hash: string, text: () => string): string {
 /** The files that aren't as they were in a version. */
 function differing(dir: string, version: Version, now: Texts): string[] {
   const skip = new Set([...version.unreadable, ...now.unreadable]);
-  const paths = new Set([...Object.keys(version.files), ...now.texts.keys()]);
+  const paths = new Set([
+    ...Object.keys(version.files),
+    ...(version.campaigns ? [] : now.texts.keys()),
+  ]);
   return [...paths].filter((p) => {
     if (skip.has(p)) return false;
     const then = Object.hasOwn(version.files, p) ? version.files[p] : undefined;
@@ -294,11 +473,15 @@ function differing(dir: string, version: Version, now: Texts): string[] {
 /** Newest first. */
 export function listVersions(root: string, cfg: EditorConfig): VersionSummary[] {
   const dir = historyDir(root, cfg);
+  takeInOldCopies(root, cfg);
   const now = readTexts(cfg);
-  return versionIds(dir).flatMap((id) => {
+  return allIds(dir).flatMap((id) => {
     try {
       const version = readVersion(dir, id);
-      return [{ id, at: version.at, differs: differing(dir, version, now).length }];
+      const differs = differing(dir, version, now).length;
+      // A part that is as it is now has nothing to give.
+      if (isPart(id) && differs === 0) return [];
+      return [{ id, at: version.at, differs, part: isPart(id) }];
     } catch {
       return []; // Damaged.
     }
@@ -318,6 +501,8 @@ export function openVersion(root: string, cfg: EditorConfig, id: string): Versio
   return {
     id,
     at: version.at,
+    ...(version.campaigns && { campaigns: version.campaigns }),
+    ...(version.unreadable.length > 0 && { unreadable: version.unreadable }),
     files: differing(dir, version, now).map((p) => {
       const then = Object.hasOwn(version.files, p) ? readText(dir, version.files[p]) : null;
       const text = now.texts.get(p) ?? null;
@@ -329,13 +514,34 @@ export function openVersion(root: string, cfg: EditorConfig, id: string): Versio
       };
     }),
     here,
-    inTrash: Object.entries(version.pictures).flatMap(([p, hash]) => {
-      const at = readMapImagePath(p);
-      if (!at || present.has(p)) return [];
-      const name = `${hash.slice("sha256:".length)}-${at.world}-${at.file}`;
-      return fs.existsSync(path.join(root, TRASH_DIR, name)) ? [{ path: p, hash }] : [];
-    }),
+    inTrash: trashedPictures(root, cfg, version).filter((p) => !present.has(p.path)),
   };
+}
+
+/** Of what is in the trash, the pictures of a version. An old copy didn't say which: all of them. */
+function trashedPictures(root: string, cfg: EditorConfig, version: Version) {
+  const dir = path.join(root, TRASH_DIR);
+  if (!fs.existsSync(dir)) return [];
+  const names = new Set(fs.readdirSync(dir));
+  const known = Object.entries(version.pictures);
+  if (version.campaigns && known.length === 0) {
+    const worlds = topFolders(cfg.contentRoot);
+    const newestLast = [...names].sort(
+      (a, b) => fs.statSync(path.join(dir, a)).mtimeMs - fs.statSync(path.join(dir, b)).mtimeMs,
+    );
+    const found = newestLast.flatMap((name) => {
+      const [, hex, rest] = /^([0-9a-f]{64})-(.+)$/.exec(name) ?? [];
+      const world = worlds.find((w) => rest?.startsWith(`${w}-`));
+      const p = world && `${world}/_atlas/images/${rest.slice(world.length + 1)}`;
+      return p && readMapImagePath(p) ? [{ path: p, hash: `sha256:${hex}` }] : [];
+    });
+    return [...new Map(found.map((f) => [f.path, f])).values()];
+  }
+  return known.flatMap(([p, hash]) => {
+    const at = readMapImagePath(p);
+    const name = at && `${hash.slice("sha256:".length)}-${at.world}-${at.file}`;
+    return name && names.has(name) ? [{ path: p, hash }] : [];
+  });
 }
 
 function vaultNotes(root: string): (text: string, path: string) => boolean {

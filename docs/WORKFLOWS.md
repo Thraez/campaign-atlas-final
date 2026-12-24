@@ -93,8 +93,9 @@ With an `.ogg`, give a second file (`.m4a` or `.mp3`) for browsers that can't pl
 
 - **Just now:** **Undo** (Ctrl+Z).
 - **Earlier today, or last week:** **Earlier versions**. The editor keeps your maps, pins, fog and notes
-  as they were, about every half hour while you work: every one for two days, then one a day for two
-  months, then one a month. Pick a time, tick what you want back and press **Bring back what is ticked**.
+  as they were, about every ten minutes while you work: every one for two days, then one a day for two
+  months, then one a month. The last seven texts of each file stay longer. **Saved** in the top bar opens
+  the list too. Pick a time, see what differs, tick what you want back and press **Bring back what is ticked**.
   It says what your players would see because of it. You can undo that too.
 - **A deleted note** is also in the `archive` folder of its world.
 

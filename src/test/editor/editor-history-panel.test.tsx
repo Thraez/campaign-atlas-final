@@ -46,7 +46,7 @@ it("shows what differs and what players see, brings it back, and says so", async
   store.run("Edit", (s) => s, new Map([[MILLER, noteText("The Miller", "New.")]]));
   await store.flush();
   render(<Harness />);
-  const list = await screen.findByRole("list", { name: "Versions" });
+  const list = await screen.findByRole("group", { name: "Versions" });
   fireEvent.click(
     within(list).getByRole("button", { name: /^Today .*2 things are different now$/ }),
   );
@@ -72,6 +72,26 @@ it("a synced note is there, unticked and disabled", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /1 thing is different now$/ }));
   const note = await box(/^The Miller.*From your vault: bring it back in Obsidian$/);
   expect([note.checked, note.disabled]).toEqual([false, true]);
+  // Its old text can be read and copied here.
+  fireEvent.click(button("What differs in The Miller"));
+  expect(await screen.findByLabelText("Only then")).toHaveTextContent("Grinds corn.");
+  expect(screen.getByLabelText("Only now")).toHaveTextContent("New.");
+  button("Copy the whole old text");
+});
+
+it("shows one day at a time, and says when only a few files are kept", async () => {
+  const at = (h: number) => new Date(2026, 11, 20, h, 5).toISOString();
+  api.list = async () => [
+    { id: "b", at: new Date().toISOString(), differs: 0, part: false },
+    { id: "a", at: at(9), differs: 1, part: true },
+  ];
+  render(<Harness />);
+  await screen.findByRole("button", { name: /The same as now$/ });
+  expect(screen.queryByText(/1 file is kept/)).toBeNull();
+  const day = screen.getAllByRole("button", { expanded: false })[0];
+  expect(day).toHaveTextContent("1 version");
+  fireEvent.click(day);
+  screen.getByText("1 file is kept, and it is different now");
 });
 
 it("offers to tick what must come too", async () => {

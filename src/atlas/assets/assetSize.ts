@@ -29,6 +29,9 @@ export const MAP_BUDGET_ERROR_BYTES = 800 * 1024 * 1024;
 /** Whether a shipped path (`atlas/assets/maps/…`) is a map's picture. */
 export const isMapAsset = (refPath: string) => /(^|\/)assets\/maps\//.test(refPath);
 
+/** For a DM to read: "31.2 MB", "25 MB". Rounded up, so a file over a limit never reads as the limit. */
+export const formatMb = (n: number): string => `${Math.ceil((n / (1024 * 1024)) * 10) / 10} MB`;
+
 export function formatBytes(n: number): string {
   if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
   if (n >= 1024) return `${(n / 1024).toFixed(2)} KB`;
