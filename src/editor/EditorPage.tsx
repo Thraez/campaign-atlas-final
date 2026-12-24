@@ -84,7 +84,7 @@ import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { MapKey } from "./shell/MapKey";
 import { TopBar } from "./shell/TopBar";
-import { warnNewlyShown } from "./shell/warnNewlyShown";
+import { STEP_TOAST, takeStep, warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
 import { uploadMaps, type AddMapsRequest } from "./uploadMaps";
 import { useMapEdits } from "./useMapEdits";
@@ -102,7 +102,8 @@ type Tool =
   | { kind: "newNote"; title: string; then: "edit" | "place" }
   | { kind: "note"; path: string }
   | { kind: "drawRoute"; points: Point[]; fields: cmd.RouteFields }
-  | { kind: "drawArea"; points: Point[]; name: string; hiddenFrom: ReadonlySet<string> }
+  // Who sees it, not who doesn't: a campaign added meanwhile then doesn't.
+  | { kind: "drawArea"; points: Point[]; name: string; shownTo: ReadonlySet<string> }
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "onMap" | "ruler" }
@@ -133,9 +134,6 @@ const STAYS: readonly Tool["kind"][] = [
   "help",
 ];
 
-/** A delete, an undo and a redo share one message: the last one is what counts. */
-const STEP_TOAST = { id: "step", duration: 2500, action: undefined };
-
 type Ready = Extract<EditorState, { status: "ready" }>;
 
 async function hashImage(path: string): Promise<string> {
@@ -154,6 +152,8 @@ export default function EditorPage() {
     document.title = "Atlas editor";
     void store.load();
     const leave = (e: BeforeUnloadEvent) => {
+      // A field reports what was typed in it when it is left.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       if (!store.hasUnsaved()) return;
       void store.flush();
       e.preventDefault();
@@ -361,19 +361,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     });
   }, []);
 
-  /** Undo or redo, saying what; an import of notes can refuse, and says why. */
-  const step = useCallback(
-    (way: "undo" | "redo") => {
-      const now = store.getState();
-      const what = now.status === "ready" ? now[way] : null;
-      void store[way]().then((problem) => {
-        if (problem) toast.error(problem);
-        // One message that changes, however often it is pressed.
-        else if (what) toast(`${way === "undo" ? "Undone" : "Done again"}: ${what}`, STEP_TOAST);
-      });
-    },
-    [store],
-  );
+  const step = useCallback((way: "undo" | "redo") => takeStep(store, way), [store]);
   /** After a delete, which asks nothing first: say it, with the way back. */
   const sayDeleted = useCallback(
     (what: string) => {
@@ -548,11 +536,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     }
   };
 
+  const allBut = (some: ReadonlySet<string>) =>
+    new Set(set.atlas.campaigns.filter((c) => !some.has(c)));
+
   const finishArea = () => {
     if (tool?.kind !== "drawArea" || !here || tool.points.length < 3) return;
-    const { name, points, hiddenFrom } = tool;
+    const { name, points, shownTo } = tool;
     const id = cmd.newRegionId(set);
-    if (run(`Add ${name}`, cmd.addRegion(here.id, id, name, points, hiddenFrom))) {
+    if (run(`Add ${name}`, cmd.addRegion(here.id, id, name, points, allBut(shownTo)))) {
       setTool(null);
       setPicked({ kind: "region", mapId: here.id, regionId: id });
     }
@@ -608,8 +599,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       });
     } else if (t === "drawArea") {
       if (!here) return;
-      const hiddenFrom = new Set(set.atlas.campaigns);
-      setTool({ kind: "drawArea", points: [], name: "", hiddenFrom });
+      setTool({ kind: "drawArea", points: [], name: "", shownTo: new Set() });
     } else if (t === "sound") {
       if (here) setTool({ kind: "sound", points: [], src: "", regionId: "" });
     } else if (t === "fog") {
@@ -1019,13 +1009,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           map={here}
           points={tool.points}
           name={tool.name}
-          hiddenFrom={tool.hiddenFrom}
+          hiddenFrom={allBut(tool.shownTo)}
           verdictsFor={verdictsFor}
           onName={(name) => {
             setTool({ ...tool, name });
             return true;
           }}
-          onHiddenFrom={(hiddenFrom) => setTool({ ...tool, hiddenFrom })}
+          onHiddenFrom={(hiddenFrom) => setTool({ ...tool, shownTo: allBut(hiddenFrom) })}
           onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
           onFinish={finish}
           onClose={() => setTool(null)}

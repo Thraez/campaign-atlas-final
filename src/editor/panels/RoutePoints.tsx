@@ -1,5 +1,4 @@
 /** A route's points and stops as a list, and the DM's own words about it (R-71). */
-import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,6 +9,7 @@ import { stopsOf } from "../model/mapEdits";
 import { routePoints } from "../model/routePoints";
 import { Field, Group, Hint, SELECT } from "./fields";
 import { PUBLIC_NOTE } from "./noteUi";
+import { useDraft } from "./useDraft";
 
 const FREE = "";
 
@@ -113,7 +113,7 @@ export function RouteWords({
   isPublic: boolean;
   onCommit: (v: string) => boolean;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const { text, type, commit } = useDraft(value, onCommit);
   return (
     <div className="space-y-1">
       <Field label="Your own notes about it">
@@ -121,17 +121,14 @@ export function RouteWords({
           <Textarea
             id={id}
             rows={3}
-            value={draft ?? value}
+            value={text}
             placeholder="Who watches the road, what happens at night"
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
-              if (draft !== null && draft !== value) onCommit(draft);
-              setDraft(null);
-            }}
+            onChange={(e) => type(e.target.value)}
+            onBlur={commit}
             onKeyDown={(e) => {
               if (e.key !== "Escape") return;
               e.stopPropagation();
-              setDraft(null);
+              type(null);
             }}
           />
         )}

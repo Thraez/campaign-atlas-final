@@ -380,6 +380,8 @@ Fix: scripts/atlas/editor-publish/check.ts:135: also list campaigns found in the
 
 ### editor-job-save-tests: No test saves a hidden area or fog and reads the file back (team)
 
+State: fixed in R-75: `editor-saves-each-job.test.ts` saves each job through the real routes and reads it back as a second window and as the build; `editor-random-edits.test.ts` does it for random edits.
+
 What is wrong: True on phase6-all: addRegion and paintFog are only tested in memory, and editor-store.test.ts uses an in-memory server. But a team has already written most of it. The phase6-review worktree has an uncommitted src/test/editor/editor-random-edits.test.ts that runs EditorStore on the real v2 routes over a temporary copy of content-next. It makes random edits including areas, fog, campaigns, pins, routes and notes, flushes, checks the save state is 'saved', reloads the files with the build's own loader, and compares what ships per campaign with what the editor says. That covers the dangerous case (a wrong save showing players something). I read that test but did not run it. It does not cover adding a map, and it compares what ships, not the exact data.
 
 Fix: Make sure phase6-review's src/test/editor/editor-random-edits.test.ts is committed and merged. Then add one short per-job test using src/test/helpers/editorServer.ts: run the command (add map, hide area and fog at least), flush, load a second EditorStore, and expect the same `set`.

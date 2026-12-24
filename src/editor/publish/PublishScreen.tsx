@@ -198,7 +198,7 @@ function Sent({
         <p>
           {sites
             ? "Nothing to merge: main has all of this already."
-            : "Nothing to send: this is what is published already."}
+            : "Nothing to send: everything here is published already."}
         </p>
         {sites && <SendSites sites={sites} sendUrl={sendUrl} />}
       </div>

@@ -33,6 +33,17 @@ interface Entry {
   value: string;
 }
 
+/**
+ * A note's secrets as far as they can be compared. Each build locks them with
+ * new random numbers, so of the locked text only the length says anything. One
+ * for a character is left out: its key is never in git, so the published side
+ * is always built without it.
+ */
+const secretsOf = (v: unknown) =>
+  list(v)
+    .filter((s) => s.lockType !== "character")
+    .map(({ salt: _s, iv: _i, ciphertext, ...s }) => ({ ...s, length: text(ciphertext).length }));
+
 /** Every thing a player can see, by a key that is the same in both builds. */
 function entries(a: PlayerAtlas): Map<string, Entry> {
   const out = new Map<string, Entry>();
@@ -60,8 +71,9 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
   }
   const titles = new Map(list(a.entities).map((e) => [e.id, text(e.title)]));
   // Backlinks change when another note does: that note is the change.
-  for (const { backlinks: _, ...e } of list(a.entities)) {
-    out.set(`note ${e.id}`, { what: "note", name: text(e.title), value: JSON.stringify(e) });
+  for (const { backlinks: _, secrets, ...e } of list(a.entities)) {
+    const value = JSON.stringify([e, secretsOf(secrets)]);
+    out.set(`note ${e.id}`, { what: "note", name: text(e.title), value });
   }
   const names = new Map(list(a.maps).map((m) => [m.id, text(m.name)]));
   for (const { regions, routes, soundscape, ...m } of list(a.maps)) {

@@ -48,6 +48,16 @@ export const forgetCheck = () => {
   green = null;
 };
 
+/** When each file was last written: a change that was taken back leaves the digest as it was. */
+const writeTimes = (dir: string): string =>
+  fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => path.join(e.parentPath, e.name))
+    .sort()
+    .map((f) => `${f} ${fs.statSync(f).mtimeMs}`)
+    .join("\n");
+
 const READ = "Read the atlas";
 const COMPARE = "Look up what is published now";
 
@@ -88,11 +98,16 @@ export async function runCheck(
     passed: [],
     campaigns: null,
   });
-  const unchanged = (digest: string) => {
-    if (siteDigest(content.cfg.contentRoot) === digest) return;
+  const onDisk = () => ({
+    digest: siteDigest(content.cfg.contentRoot),
+    written: writeTimes(content.cfg.contentRoot),
+  });
+  const unchanged = (was: ReturnType<typeof onDisk>) => {
+    const now = onDisk();
+    if (now.digest === was.digest && now.written === was.written) return;
     throw new JobFailure([{ message: "The atlas changed while it was checked. Check it again." }]);
   };
-  const read = siteDigest(content.cfg.contentRoot);
+  const read = onDisk();
   let putBack = () => {};
   const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-publish-"));
   try {
@@ -105,7 +120,8 @@ export async function runCheck(
     if (before.ok && before.behind) check.behind = true;
     // Two lists of what is new would not merge, so then the one on main stays.
     else putBack = recordReveals(content, before);
-    const digest = siteDigest(content.cfg.contentRoot);
+    // With what `recordReveals` wrote.
+    const checked = onDisk();
 
     const stores = new Map(
       steps.flatMap((s) => (s.stage ? [[s.stage.campaign, s.stage.storeDir]] : [])),
@@ -138,10 +154,10 @@ export async function runCheck(
       onStep: (s) => c.step(label(s)),
     });
     if (code !== 0) throw new Error(`the publish ended with ${code}`);
-    unchanged(digest);
+    unchanged(checked);
     const sites = steps.flatMap((s) => s.stamp ?? []);
     if (sites.length === 0) throw new Error("no site was checked");
-    green = { root, content: digest, sites };
+    green = { root, content: checked.digest, sites };
   } finally {
     // What is new to players counts from a publish, so only a green check keeps it.
     if (!green) putBack();

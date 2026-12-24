@@ -142,4 +142,15 @@ Also fixed: a long list in any editor panel made the whole page scroll.
   `editor-import-routes.test.ts`, `editor-help-and-copies.test.tsx` and `publish-screens.test.tsx`.
 - Merged with `phase6-all` at `effab3a4` (scale and zoom), no conflicts. After that in headless Chrome: help
   and copies over a half-drawn area, a full Publish check, and Preview of one campaign.
+- Merged with `phase6-all` at `ee5b6bf3` (the R-75 review), tests only, not looked at in a browser again. Both
+  sides had changed the same places. What was kept:
+  - Sync: R-75's way to tell notes with one text apart, then this ticket's look for redrawn pictures. What a
+    note itself says about who sees it follows R-75 (capital letters, a wrong place), and that is what is
+    remembered.
+  - A note the build refuses had two hold reasons for the same thing. This ticket's stays, as it says more.
+  - Skipped pictures: R-75's rule now also counts for the look for redrawn ones.
+  - Publish: R-75's stricter checks on commits and on files changed and changed back; the second starts after
+    "Recently revealed" is written. This ticket's texts and link for private hosting.
+  - Changes for players: this ticket's list per world with its calendar and credits; R-75's comparing of secrets.
+  - Hide area: R-75's rule for a campaign added meanwhile, with this ticket's list of notes that stay readable.
 - Not run on a real vault. `npm run dev:test-world` itself was not started. The full gate was not run.

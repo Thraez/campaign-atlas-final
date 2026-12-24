@@ -317,7 +317,7 @@ function withChoice(
     {
       included: row.included,
       inferredType: type?.trim() || undefined,
-      resolvedVisibility: isNew && isValidVisibility(visibility) ? visibility : undefined,
+      resolvedVisibility: isNew ? chosenVisibility(visibility) : undefined,
     },
     ctx,
   );
@@ -333,6 +333,12 @@ function withChoice(
     { targetPath: toLogical(`${atlas.worldId}/${folder}/${file}`) },
     ctx,
   );
+}
+
+/** What the DM chose; nothing the atlas knows is dm. Undefined when they chose nothing. */
+function chosenVisibility(visibility: string | undefined): EntityVisibility | undefined {
+  if (visibility === undefined || isValidVisibility(visibility)) return visibility;
+  return "dm";
 }
 
 /** The draft's text with the title the DM typed. */

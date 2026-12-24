@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import { noteEntry } from "../../../src/atlas/content/noteSource";
+import { DEVICE, noteEntry } from "../../../src/atlas/content/noteSource";
 import { readNote } from "../../../src/atlas/content/readNote";
 import { contentFilter } from "../../../src/atlas/content/scanContentFolder";
 import {
@@ -112,7 +112,8 @@ function imageStem(name: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 60)
     .replace(/-+$/, "");
-  return stem || "map";
+  if (!stem) return "map";
+  return DEVICE.test(stem) ? `${stem}-map` : stem;
 }
 
 /** Whether an image with this name is in the trash: undo may still bring it back there. */

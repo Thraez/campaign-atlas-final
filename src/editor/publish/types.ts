@@ -85,7 +85,7 @@ export interface CheckResult {
 
 export interface PushResult {
   branch: string;
-  /** False: what is published already is what is here. */
+  /** False: everything that is here is published already. */
   sent: boolean;
   /** GitHub's page to open the pull request; null when the remote isn't on GitHub. */
   compareUrl: string | null;

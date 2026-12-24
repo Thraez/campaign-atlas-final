@@ -30,6 +30,7 @@ import {
   removeEmptyFolders,
 } from "./contentRoot";
 import { usesOf, type ImportWrites } from "./importPlan";
+import { readNoteFile } from "./notes";
 
 export const IMPORT_LOG_DIR = ".local-atlas/editor-imports";
 const KEEP_RUNS = 20;
@@ -163,8 +164,8 @@ async function apply(
     to: undo ? n.before : n.after,
   }));
   for (const n of notes) {
-    const now = fs.existsSync(n.abs) ? fs.readFileSync(n.abs, "utf8") : null;
-    if (now !== n.from) throw changed(n.path);
+    // Refuses a file that isn't UTF-8: as text it couldn't be put back.
+    if (readNoteFile(contentRoot, n.path) !== n.from) throw changed(n.path);
   }
   const map = worldSyncMap(await readRepoSyncMapFile(root), run.world);
   const nextMap: SyncMap = { ...map };
@@ -208,18 +209,27 @@ async function apply(
       fs.writeFileSync(`${n.abs}.${process.pid}.tmp`, n.to, "utf8");
     }
     for (const n of notes) {
+      if (n.to === null) fs.rmSync(n.abs, { force: true });
+      else fs.renameSync(`${n.abs}.${process.pid}.tmp`, n.abs);
+      // Only now: a file that couldn't be replaced can't be written back either.
       done.push(() => {
         if (n.from === null) fs.rmSync(n.abs, { force: true });
         else fs.writeFileSync(n.abs, n.from, "utf8");
       });
-      if (n.to === null) fs.rmSync(n.abs, { force: true });
-      else fs.renameSync(`${n.abs}.${process.pid}.tmp`, n.abs);
     }
     if (Object.keys(run.syncMap).length > 0) await saveWorldSyncMap(root, run.world, nextMap);
   } catch (e) {
-    for (const back of done.reverse()) back();
     const why = e instanceof Error ? e.message : String(e);
-    throw new EditorRouteError(500, "WriteFailed", `Nothing was saved: ${why}`);
+    let stuck = 0;
+    for (const back of done.reverse()) {
+      try {
+        back();
+      } catch {
+        stuck++; // The others still go back.
+      }
+    }
+    const what = stuck === 0 ? "Nothing was saved" : `${stuck} files couldn't be put back`;
+    throw new EditorRouteError(500, "WriteFailed", `${what}: ${why}`);
   } finally {
     for (const tmp of temps) fs.rmSync(tmp, { force: true });
   }

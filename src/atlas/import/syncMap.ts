@@ -57,11 +57,16 @@ export function classifyVaultNote(
 /**
  * Exact-hash lookup used to spot a renamed/moved note: a note with no entry at
  * its own path whose bytes match a hash recorded elsewhere. Exact match only —
- * deliberately not fuzzy (design §3, June §5.3).
+ * deliberately not fuzzy (design §3, June §5.3). Several notes can have one
+ * text (a template): `ok` says which path will do.
  */
-export function findPathByApprovedHash(map: SyncMap, hash: string): string | undefined {
+export function findPathByApprovedHash(
+  map: SyncMap,
+  hash: string,
+  ok: (relPath: string) => boolean = () => true,
+): string | undefined {
   for (const [relPath, entry] of Object.entries(map)) {
-    if (entry.approvedHash === hash) return relPath;
+    if (entry.approvedHash === hash && ok(relPath)) return relPath;
   }
   return undefined;
 }

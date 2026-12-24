@@ -142,6 +142,12 @@ describe("a note's secrets in a player build (R-72)", () => {
   it("Publish says which secret is left out, before it is sent", () => {
     const found = publishWarnings(readContent(root)).filter((f) => /secret/i.test(f.message));
     expect(found).toMatchObject([
+      // Its key is here, but not on GitHub, where the site is built.
+      {
+        message: expect.stringMatching(
+          /^Haskel Thimbleby has a secret for Ada Quill\. Player keys/,
+        ),
+      },
       {
         message: "A secret in Haskel Thimbleby is left out of the player site.",
         detail: "Tam Rusk has no player key yet, so nobody could open it.",

@@ -75,6 +75,8 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
 
   const stale = writes.filter((w) => {
     const current = now.get(w.path);
+    // Windows and macOS: another file's name, in other letters.
+    if (current === undefined && fs.existsSync(insideRoot(contentRoot, w.path))) return true;
     return (current === undefined ? null : hashOf(current)) !== w.baseHash;
   });
   if (stale.length > 0) {

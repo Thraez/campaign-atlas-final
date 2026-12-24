@@ -26,7 +26,17 @@ export function secretWarnings(c: Content): Finding[] {
     if (all.length === 0) return [];
     const characters = charactersOf(c.cfg.contentRoot, world);
     const at = { file: k.file, target: k.target };
-    return all.flatMap((s): Finding[] => {
+    const kept = all.filter((s) => s.lock === "character" && !secretProblem(s, all, characters));
+    const names = [...new Set(kept.map((s) => s.who))].join(", ");
+    const onlyHere: Finding[] = names
+      ? [
+          {
+            message: `${note.title} has a secret for ${names}. Player keys stay on this computer, so a site that is built on GitHub leaves it out.`,
+            ...at,
+          },
+        ]
+      : [];
+    const problems = all.flatMap((s): Finding[] => {
       const problem = secretProblem(s, all, characters);
       if (problem) {
         const message = `A secret in ${note.title} is left out of the player site.`;
@@ -38,5 +48,6 @@ export function secretWarnings(c: Content): Finding[] {
       }
       return [];
     });
+    return [...onlyHere, ...problems];
   });
 }
