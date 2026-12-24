@@ -54,6 +54,12 @@ vi.mock("@/atlas/canvas/AtlasCanvas", async (importOriginal) => {
   };
 });
 
+// The real one needs a laid-out map. This one shows whether the viewer asks for it.
+vi.mock("@/atlas/AtlasMinimap", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/atlas/AtlasMinimap")>()),
+  AtlasMinimap: () => <div className="atlas-minimap" role="img" aria-label="Minimap" />,
+}));
+
 const { runBuild } = await import("../../../scripts/build-atlas");
 const { parseAtlasProject } = await import("@/atlas/content/atlasGuard");
 const { default: AtlasViewer } = await import("@/pages/AtlasViewer");
@@ -220,6 +226,50 @@ describe("the story sheet on a phone (R-78)", () => {
     fireEvent.click(within(sheet()).getByRole("button", { name: "Close panel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(urlParam("entity")).toBeNull();
+  });
+
+  it("keeps the focus in the sheet when its height changes: on the handle for the keyboard", async () => {
+    await open("main", "/?entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    const onMap = () => within(sheet()).getByRole("button", { name: "Show on map" });
+    onMap().focus();
+    fireEvent.keyDown(onMap(), { key: "Enter" });
+    fireEvent.click(onMap());
+    const strip = within(sheet()).getByRole("button", { name: "Read about Gilda Moth" });
+    expect(strip).toHaveFocus();
+    fireEvent.pointerDown(strip);
+    fireEvent.click(strip);
+    expect(sheet()).toHaveFocus();
+  });
+
+  it("takes the minimap and Wander off the map while it lies over them", async () => {
+    // A tablet: wide enough for both, too narrow for the side panel.
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 820 });
+    await open("main", "/?map=brindlecross&entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    expect(document.querySelector(".atlas-minimap")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Wander/ })).not.toBeInTheDocument();
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Close panel" }));
+    await waitFor(() => expect(document.querySelector(".atlas-minimap")).not.toBeNull());
+    expect(screen.getByRole("button", { name: /^Wander/ })).toBeInTheDocument();
+  });
+
+  it("a phone on its side has no minimap", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 812 });
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-height: 500px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      await open("main", "/?map=brindlecross");
+      expect(screen.getByRole("button", { name: /^Wander/ })).toBeInTheDocument();
+      expect(document.querySelector(".atlas-minimap")).toBeNull();
+    } finally {
+      window.matchMedia = real;
+    }
   });
 });
 
@@ -670,7 +720,7 @@ describe("AtlasViewer, v2 phone bar", () => {
     const bar = header();
     expect(bar.getByRole("navigation", { name: "Breadcrumb" })).toBeInTheDocument();
     expect(bar.getByRole("button", { name: /search atlas/i })).toBeInTheDocument();
-    for (const name of [/distance/i, /calm mode/i, /offline options/i, /grid/i]) {
+    for (const name of [/distance/i, /calm mode/i, /offline/i, /grid/i]) {
       expect(bar.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(document.querySelector("header [data-campaign-chip]")).toBeNull();

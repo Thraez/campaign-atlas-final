@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { liftBy, nextSize, sheetHeightPx, sizeAfterDrag } from "@/atlas/entity/storySheetSizes";
 
@@ -34,5 +35,15 @@ describe("the story sheet's heights", () => {
     expect(liftBy("peek", H, 0)).toBe(66);
     expect(liftBy("peek", H, 1)).toBe(33);
     expect(liftBy("full", H, 0)).toBe(liftBy("half", H, 0));
+  });
+  it("the strip grows with the reader's text size, as its style does", () => {
+    const root = document.documentElement;
+    root.style.fontSize = "32px";
+    try {
+      expect(sheetHeightPx("peek", H)).toBe(264);
+      expect(sheetHeightPx("full", H)).toBe(H - 80);
+    } finally {
+      root.style.fontSize = "";
+    }
   });
 });

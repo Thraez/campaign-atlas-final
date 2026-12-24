@@ -4,11 +4,12 @@
  * ocean and no breadcrumb.
  *
  * On a phone bar (`compact`, R-38) a trail longer than three levels folds its
- * earlier levels into a "…" menu, and the buttons are 40 px tall.
+ * earlier levels into a "…" menu, and the buttons are 40 px tall. With large text
+ * more levels fold, until the name of the map in view can be read.
  *
  * PLAYER-SAFE: reads only the map tree.
  */
-import { useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
@@ -27,6 +28,11 @@ const keyOf = (c: BreadcrumbItem) => (c.kind === "ocean" ? "ocean" : c.map.id);
 
 export const COMPACT_MAX_CRUMBS = 3;
 
+/** A name cut to less than this many root font sizes can't be read. */
+const READABLE_REM = 5;
+
+const rootFontPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
 export function MapBreadcrumb({
   tree,
   view,
@@ -39,9 +45,27 @@ export function MapBreadcrumb({
   compact?: boolean;
 }) {
   const crumbs = view.kind === "map" ? breadcrumb(tree, view.mapId) : [{ kind: "ocean" as const }];
+  const viewKey = view.kind === "map" ? view.mapId : "ocean";
+  /** Levels folded on top of the usual ones, for one map and one screen width. */
+  const [extra, setExtra] = useState({ viewKey, levels: 0 });
+  const levels = extra.viewKey === viewKey ? extra.levels : 0;
   const { hidden, shown } = compact
-    ? collapseCrumbs(crumbs, COMPACT_MAX_CRUMBS)
+    ? collapseCrumbs(crumbs, COMPACT_MAX_CRUMBS - levels)
     : { hidden: [], shown: crumbs };
+  const lastRef = useRef<HTMLSpanElement>(null);
+  const canFold = compact && shown.length > 1;
+  useLayoutEffect(() => {
+    const el = lastRef.current;
+    if (!el || !canFold) return;
+    const cut = el.scrollWidth > el.clientWidth && el.clientWidth < READABLE_REM * rootFontPx();
+    if (cut) setExtra({ viewKey, levels: levels + 1 });
+  }, [viewKey, levels, canFold]);
+  useEffect(() => {
+    if (!compact) return;
+    const again = () => setExtra({ viewKey: "", levels: 0 });
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+  }, [compact]);
   const tap = compact ? "min-h-10 min-w-10 px-1" : "";
   const navRef = useRef<HTMLElement>(null);
   const sep = (
@@ -102,7 +126,11 @@ export function MapBreadcrumb({
             >
               {(i > 0 || hidden.length > 0) && sep}
               {last ? (
-                <span aria-current="page" className="truncate font-medium text-foreground">
+                <span
+                  ref={lastRef}
+                  aria-current="page"
+                  className="truncate font-medium text-foreground"
+                >
                   {labelOf(c)}
                 </span>
               ) : (

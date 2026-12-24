@@ -7,7 +7,16 @@
  * (`snippet`, and `search.ts`, which owns matching and ranking) and can be tested in isolation — it takes
  * plain props and calls callbacks, with no react-leaflet dependency.
  */
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { MapPlacement } from "@/atlas/content/schema";
 import type { SearchIndexEntry } from "@/atlas/content/loader";
 import { Button } from "@/components/ui/button";
@@ -76,7 +85,10 @@ const IN_NOTES = "In your notes";
 
 /** The line under a title when no found text goes there. */
 function blurb(e: Found): string {
-  return e.summary?.trim() || e.excerpt?.trim() || (e.bodyText ?? "").slice(0, 160).trim();
+  // The excerpt is markdown, `[[links]]` and all: only for an index without the plain text.
+  return (
+    e.summary?.trim() || (e.bodyText ?? "").slice(0, 160).trim() || searchBodyText(e.excerpt ?? "")
+  );
 }
 
 /** Mark what was found in the title and in the line under it. */
@@ -197,6 +209,8 @@ export function SearchPalette({
     [placed, notes],
   );
 
+  /** What the list shows: on a slow phone it comes a moment after the letters. */
+  const listed = useDeferredValue(query);
   const filtered = !!activeType || !!activeTag || thisMapOnly || recentOnly;
 
   const {
@@ -216,7 +230,7 @@ export function SearchPalette({
     // Matching and ranking belong to the shared search module (same rule as
     // Browse and Timeline); the palette adds the player's notes, near misses,
     // snippets and marks.
-    const q = compileQuery(query);
+    const q = compileQuery(listed);
     // Nothing typed (or only empty quotes): what was opened last, what is new, and the maps;
     // for a reader who has opened nothing yet, the maps and then everything.
     if (q.isEmpty) {
@@ -266,7 +280,7 @@ export function SearchPalette({
     }
     return { rows, total, exact: true };
   }, [
-    query,
+    listed,
     placed,
     maps,
     noted,
@@ -278,17 +292,33 @@ export function SearchPalette({
     recentOnly,
     recentlyRevealed,
   ]);
-  const typed = query.trim() !== "";
+  const typed = listed.trim() !== "";
   const pick = (e: Found) => {
     if (e.mapId) onPickMap?.(e.mapId);
     else onPick(e.id, placedIds.has(e.id));
   };
 
+  // The rows keep one function, so a letter typed doesn't draw them all again.
+  const latestPick = useRef(pick);
+  useEffect(() => {
+    latestPick.current = pick;
+  });
+  const pickRow = useCallback((e: Found) => latestPick.current(e), []);
+
+  // Enter pressed before the list had caught up with the letters: open the first of
+  // the new list, never of the old one.
+  const enterWaits = useRef(false);
+  useEffect(() => {
+    if (!enterWaits.current || listed !== query) return;
+    enterWaits.current = false;
+    if (results[0]) pick(results[0].e);
+  });
+
   // Reset selection and scroll position when filters or query change.
   useEffect(() => {
     setActiveIndex(-1);
     if (listRef.current) listRef.current.scrollTop = 0;
-  }, [query, activeType, activeTag, thisMapOnly, recentOnly]);
+  }, [listed, activeType, activeTag, thisMapOnly, recentOnly]);
 
   // Scroll active item into view.
   useEffect(() => {
@@ -331,9 +361,14 @@ export function SearchPalette({
       }
       return;
     }
-    if (results.length === 0) return;
     // Enter on a filter, a result or the Timeline link presses that.
     if (e.key === "Enter" && !(e.target instanceof HTMLInputElement)) return;
+    if (e.key === "Enter" && listed !== query) {
+      e.preventDefault();
+      enterWaits.current = true;
+      return;
+    }
+    if (results.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((i) => (i + 1) % results.length);
@@ -375,8 +410,8 @@ export function SearchPalette({
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-border py-2 pl-4 pr-2">
-          <Search className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+        <div className="flex shrink-0 items-center gap-2 border-b border-border py-2 pl-4 pr-2 max-md:gap-1">
+          <Search className="mr-1 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
           <Input
             autoFocus
             aria-label="Search"
@@ -402,7 +437,7 @@ export function SearchPalette({
                 setQuery("");
                 dialogRef.current?.querySelector("input")?.focus();
               }}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+              className="flex h-10 w-[40px] shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -411,10 +446,10 @@ export function SearchPalette({
             type="button"
             aria-label="Close search"
             onClick={onClose}
-            className="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded px-2 text-sm text-muted-foreground hover:text-foreground"
+            className="flex min-h-10 min-w-[40px] shrink-0 items-center justify-center rounded px-[8px] text-sm text-muted-foreground hover:text-foreground"
           >
             <span className="md:hidden">Close</span>
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] max-md:hidden">
+            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[0.625rem] max-md:hidden">
               Esc
             </kbd>
           </button>
@@ -479,7 +514,7 @@ export function SearchPalette({
             <Link
               to="/atlas/timeline"
               onClick={onClose}
-              className="atlas-phone-target ml-auto inline-flex items-center whitespace-nowrap px-2 text-[11px] text-muted-foreground hover:text-foreground"
+              className="atlas-phone-target ml-auto inline-flex items-center whitespace-nowrap px-2 text-[0.6875rem] text-muted-foreground hover:text-foreground"
             >
               Timeline →
             </Link>
@@ -487,7 +522,7 @@ export function SearchPalette({
         </div>
 
         {typed && resultTotal > 0 && (
-          <div className="shrink-0 px-4 pt-2 text-[11px] text-muted-foreground">
+          <div className="shrink-0 px-4 pt-2 text-[0.6875rem] text-muted-foreground">
             {countLabel}
             {resultTotal > MAX_ROWS && <span className="ml-1">(showing first {MAX_ROWS})</span>}
           </div>
@@ -517,7 +552,7 @@ export function SearchPalette({
             <div className="space-y-3 p-6 text-center text-sm text-muted-foreground">
               <p>
                 {typed
-                  ? `Nothing found for "${query.trim()}".`
+                  ? `Nothing found for "${listed.trim()}".`
                   : "Nothing here with these filters."}
               </p>
               {filtered ? (
@@ -534,7 +569,7 @@ export function SearchPalette({
                 {row.group && row.group !== results[i - 1]?.group && (
                   <div
                     role="presentation"
-                    className="px-4 pb-1 pt-3 text-[11px] uppercase tracking-wider text-muted-foreground"
+                    className="px-4 pb-1 pt-3 text-[0.6875rem] uppercase tracking-wider text-muted-foreground"
                   >
                     {row.group}
                   </div>
@@ -546,7 +581,7 @@ export function SearchPalette({
                   placed={placedIds.has(row.e.id)}
                   where={row.e.where ?? null}
                   image={imageOf && !row.e.mapId ? (imageOf(row.e.id) ?? null) : undefined}
-                  onPick={pick}
+                  onPick={pickRow}
                   onPoint={setActiveIndex}
                 />
               </Fragment>
@@ -558,7 +593,8 @@ export function SearchPalette({
   );
 }
 
-function ResultRow({
+/** Kept as drawn until its own row changes: cleaning the marked text is slow on a phone. */
+const ResultRow = memo(function ResultRow({
   row: { e, titleHtml, textHtml },
   index,
   active,
@@ -618,18 +654,20 @@ function ResultRow({
         <span className="flex flex-wrap items-baseline gap-x-2">
           {titleHtml ? (
             <span
-              className="text-[15px] font-medium"
+              className="text-[0.9375rem] font-medium"
               dangerouslySetInnerHTML={{ __html: sanitizeAtlasHtml(titleHtml) }}
             />
           ) : (
-            <span className="text-[15px] font-medium">{e.title}</span>
+            <span className="text-[0.9375rem] font-medium">{e.title}</span>
           )}
           {type && (
-            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
               {type}
             </span>
           )}
-          {e.dateLabel && <span className="text-[11px] text-muted-foreground">{e.dateLabel}</span>}
+          {e.dateLabel && (
+            <span className="text-[0.6875rem] text-muted-foreground">{e.dateLabel}</span>
+          )}
         </span>
         {where && (
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -655,4 +693,4 @@ function ResultRow({
       )}
     </button>
   );
-}
+});

@@ -9,10 +9,17 @@ const ORDER: readonly SheetSize[] = ["peek", "half", "full"];
 /** A drag this long always goes on to the next height. */
 const STEP_PX = 40;
 
+/** The strip and the gap above a full sheet grow with the reader's text size. */
+function rem(n: number): number {
+  const root = typeof document === "undefined" ? null : document.documentElement;
+  return n * ((root && parseFloat(getComputedStyle(root).fontSize)) || 16);
+}
+
 export function sheetHeightPx(size: SheetSize, screenHeight: number): number {
-  if (size === "peek") return 132;
-  if (size === "half") return Math.max(screenHeight * 0.52, Math.min(288, screenHeight - 40));
-  return screenHeight - 40;
+  const full = screenHeight - rem(2.5);
+  if (size === "peek") return rem(8.25);
+  if (size === "half") return Math.max(screenHeight * 0.52, Math.min(rem(18), full));
+  return full;
 }
 
 /** What a press on the handle does: the strip opens, half and full change places. */

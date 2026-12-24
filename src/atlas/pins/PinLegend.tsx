@@ -30,7 +30,7 @@ export function PinLegendList(props: PinLegendProps) {
   if (presets.length === 0) return null;
   return (
     <section aria-label="Legend" className="px-3 pb-2">
-      <h3 className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+      <h3 className="mb-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
         On this map
       </h3>
       <div className="grid grid-cols-2 gap-x-2">
@@ -56,7 +56,7 @@ export function PinLegend(props: PinLegendProps) {
         aria-label={open ? "Collapse pin legend" : "Expand pin legend"}
         title="Pin legend"
       >
-        <span className="text-[11px] leading-none">Legend</span>
+        <span className="text-[0.6875rem] leading-none">Legend</span>
         {open ? (
           <ChevronUp className="h-3 w-3" aria-hidden="true" />
         ) : (
@@ -84,7 +84,7 @@ function PinRows({ presets }: { presets: PinPreset[] }) {
           __html: pinSvg({ color: preset.color, shape: preset.shape }),
         }}
       />
-      <span className="text-[11px] text-foreground leading-tight">
+      <span className="text-[0.6875rem] text-foreground leading-tight">
         {preset.id === "npc" ? playerTypeLabel("npc") : preset.label}
       </span>
     </div>

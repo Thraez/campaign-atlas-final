@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "@testing-library/react";
 import { render, screen, fireEvent, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { MemoryRouter } from "react-router";
 import { SearchPalette } from "@/atlas/search/SearchPalette";
 import { _resetVisitedForTests } from "@/atlas/visited/visitedPlaces";
@@ -634,5 +635,46 @@ describe("filter chips expose their pressed state", () => {
     expect(tag).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(tag);
     expect(tag).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("the line under a result", () => {
+  it("is plain words, never the brackets of a link", () => {
+    const arch = entry({
+      id: "arch",
+      title: "Arch",
+      excerpt: "Climbs [[the-stair|the stair]] at dusk",
+      bodyText: "Climbs the stair at dusk",
+    });
+    const old = entry({ id: "old", title: "Old", excerpt: "Near [[The Well]]", bodyText: "" });
+    renderPalette({ index: [arch, old] });
+    expect(screen.getByText("Climbs the stair at dusk")).toBeInTheDocument();
+    expect(screen.getByText("Near The Well")).toBeInTheDocument();
+  });
+});
+
+describe("a list slower than the typing", () => {
+  it("Enter opens what was typed, not what was listed before", () => {
+    const onPick = vi.fn();
+    const { rerender } = renderPalette({ query: "iron", onPick });
+    const again = (query: string) => (
+      <MemoryRouter>
+        <SearchPalette
+          query={query}
+          setQuery={vi.fn()}
+          index={INDEX}
+          placements={PLACEMENTS}
+          onPick={onPick}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    // The letters are in and Enter is pressed before the list is drawn again.
+    act(() => {
+      flushSync(() => rerender(again("silver")));
+      fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    });
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith("silver-lake", false);
   });
 });

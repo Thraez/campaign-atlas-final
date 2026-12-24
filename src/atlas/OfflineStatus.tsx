@@ -280,7 +280,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
           <span>{text.label}</span>
         </DropdownMenuLabel>
         {text.note && (
-          <div className="px-2 pb-1.5 pl-[1.875rem] text-[11px] text-muted-foreground">
+          <div className="px-2 pb-1.5 pl-[1.875rem] text-[0.6875rem] text-muted-foreground">
             {text.note}
           </div>
         )}
@@ -298,7 +298,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
             <span className="flex items-center">
               <Download className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Save the whole atlas
             </span>
-            <span className="pl-[1.375rem] text-[11px] text-muted-foreground">
+            <span className="pl-[1.375rem] text-[0.6875rem] text-muted-foreground">
               Every map and picture, for a table with no signal
             </span>
           </DropdownMenuItem>
@@ -318,7 +318,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
           <span className="flex items-center">
             <Trash2 className="h-3.5 w-3.5 mr-2" aria-hidden="true" /> Remove the saved copy
           </span>
-          <span className="pl-[1.375rem] text-[11px] text-muted-foreground">
+          <span className="pl-[1.375rem] text-[0.6875rem] text-muted-foreground">
             Frees the space. Your own notes and visited places stay
           </span>
         </DropdownMenuItem>
@@ -328,7 +328,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
           </DropdownMenuItem>
         )}
         {install === "ios" && (
-          <div className="flex items-start gap-2 px-2 py-1.5 text-[11px] text-muted-foreground">
+          <div className="flex items-start gap-2 px-2 py-1.5 text-[0.6875rem] text-muted-foreground">
             <Smartphone className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
             <span>To install: tap Share in your browser, then Add to Home Screen.</span>
           </div>
@@ -336,7 +336,7 @@ export function OfflineMenu({ className, row = false }: OfflineMenuProps) {
         {(progress ?? done) && (
           <>
             <DropdownMenuSeparator />
-            <div role="status" className="px-2 py-1.5 text-[11px] text-muted-foreground">
+            <div role="status" className="px-2 py-1.5 text-[0.6875rem] text-muted-foreground">
               {progress ?? done}
             </div>
           </>

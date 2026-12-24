@@ -72,4 +72,51 @@ describe("MapBreadcrumb, compact (R-38)", () => {
     );
     expect(screen.queryByRole("button", { name: "Earlier levels" })).not.toBeInTheDocument();
   });
+
+  describe("with large text, when the map's name is cut to a letter (R-78)", () => {
+    // jsdom lays nothing out: the last name fits only once it stands alone.
+    const cutWhile = (test: (el: HTMLElement) => boolean) => {
+      vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(200);
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return test(this) ? 20 : 200;
+      });
+    };
+    const nav = () => screen.getByRole("navigation", { name: "Breadcrumb" });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("folds the levels before it, and no level is lost", async () => {
+      cutWhile((el) => (el.closest("ol")?.querySelectorAll("li").length ?? 0) > 2);
+      render(
+        <MapBreadcrumb
+          tree={chainTree()}
+          view={{ kind: "map", mapId: "d" }}
+          onGo={vi.fn()}
+          compact
+        />,
+      );
+      expect(within(nav()).getByText("Map D")).toHaveAttribute("aria-current", "page");
+      expect(within(nav()).queryByRole("button", { name: "Map C" })).not.toBeInTheDocument();
+      fireEvent.keyDown(screen.getByRole("button", { name: "Earlier levels" }), { key: "Enter" });
+      const items = await screen.findAllByRole("menuitem");
+      expect(items.map((i) => i.textContent)).toEqual(["Ocean", "Map A", "Map B", "Map C"]);
+    });
+
+    it("stops at the last name, however little room there is, and tries again on a resize", () => {
+      cutWhile(() => true);
+      render(
+        <MapBreadcrumb
+          tree={chainTree()}
+          view={{ kind: "map", mapId: "a" }}
+          onGo={vi.fn()}
+          compact
+        />,
+      );
+      expect(within(nav()).queryByRole("button", { name: "Ocean" })).not.toBeInTheDocument();
+      vi.restoreAllMocks();
+      fireEvent(window, new Event("resize"));
+      expect(within(nav()).getByRole("button", { name: "Ocean" })).toBeInTheDocument();
+    });
+  });
 });

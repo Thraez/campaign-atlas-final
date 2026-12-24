@@ -199,14 +199,16 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
     <div className="pt-3 border-t border-border">
       <button
         type="button"
-        className="atlas-phone-target flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
+        className="atlas-phone-target flex w-full items-center justify-between text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
         <span>
           My notes{" "}
           {savedAt && (
-            <span className="normal-case text-[10px] ml-1">· saved {formatRelative(savedAt)}</span>
+            <span className="normal-case text-[0.625rem] ml-1">
+              · saved {formatRelative(savedAt)}
+            </span>
           )}
         </span>
         <span aria-hidden="true">{open ? "−" : "+"}</span>
@@ -222,7 +224,7 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
             aria-label={`Private notes for ${entityTitle}`}
           />
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-[0.625rem] text-muted-foreground">
               Stored locally in this browser. Never uploaded.
             </p>
             <div className="flex gap-1.5">
@@ -282,7 +284,7 @@ function ImageThumb({ src, alt, onClick }: { src: string; alt: string; onClick: 
         src={src}
         alt={alt}
         className="h-24 w-24 object-cover block"
-        fallbackClassName="h-24 w-24 flex items-center justify-center text-[10px] text-muted-foreground text-center px-1.5 leading-tight bg-muted/30"
+        fallbackClassName="h-24 w-24 flex items-center justify-center text-[0.625rem] text-muted-foreground text-center px-1.5 leading-tight bg-muted/30"
         loading="lazy"
       />
     </button>
@@ -298,7 +300,7 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
     <div className="atlas-player-profile space-y-2 pt-1" data-testid="player-profile-block">
       {hasKnownFor && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             Known for
           </span>
           <p className="mt-0.5">{profile.known_for}</p>
@@ -306,7 +308,7 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
       )}
       {hasTraits && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             Visible traits
           </span>
           <ul className="mt-0.5 list-disc list-inside space-y-0.5">
@@ -318,7 +320,9 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
       )}
       {hasRumors && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Rumors</span>
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+            Rumors
+          </span>
           <ul className="mt-0.5 list-disc list-inside space-y-0.5">
             {profile.rumors!.map((r, i) => (
               <li key={i}>{r}</li>
@@ -505,7 +509,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
               // The formatted date, the same one the Timeline lists the event by.
               const kicker = [typeLabel, entity.race, entity.dateLabel].filter(Boolean).join(" · ");
               return kicker ? (
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
                   {kicker}
                 </div>
               ) : null;
@@ -513,7 +517,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
             {entity.visibility === "rumor" && (
               <Badge
                 variant="outline"
-                className="text-[9px] uppercase tracking-wider whitespace-nowrap border-amber-500/40 text-amber-500 px-1.5 py-0 h-4"
+                className="text-[0.5625rem] uppercase tracking-wider whitespace-nowrap border-amber-500/40 text-amber-500 px-1.5 py-0 h-4"
                 title="Heard of, but not confirmed"
               >
                 Rumored
@@ -564,7 +568,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
             <nav aria-label="On this page" data-testid="on-this-page">
               <button
                 type="button"
-                className="atlas-phone-target flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
+                className="atlas-phone-target flex w-full items-center justify-between text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
                 onClick={() => setTocOpen((v) => !v)}
                 aria-expanded={tocOpen}
               >
@@ -693,7 +697,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
 
           {entity.backlinks.filter((b) => !connectionTargetIds.has(b.id)).length > 0 && (
             <div className="pt-3 border-t border-border">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+              <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-2">
                 Mentioned in
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -718,7 +722,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
 
           {connectionGroups.length > 0 && (
             <div className="pt-3 border-t border-border" data-testid="connections-section">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+              <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-2">
                 Connections
               </div>
               <div className="flex flex-col gap-1">
@@ -748,7 +752,9 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                             )}
                           </button>
                           {r.visibility === "dm" && (
-                            <span className="text-[10px] text-muted-foreground shrink-0">(DM)</span>
+                            <span className="text-[0.625rem] text-muted-foreground shrink-0">
+                              (DM)
+                            </span>
                           )}
                         </span>
                       );

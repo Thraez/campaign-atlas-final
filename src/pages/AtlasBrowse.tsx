@@ -183,7 +183,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
             src={normalizeAtlasAssetUrl(e.images[0])}
             alt=""
             loading="lazy"
-            className="h-16 w-16 shrink-0 rounded border border-border object-cover"
+            className="aspect-square w-[min(4rem,18vw)] shrink-0 self-start rounded border border-border object-cover"
             fallbackClassName="hidden"
           />
         )}
@@ -203,7 +203,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
             {type && (
               <Link
                 to={`/atlas/type/${encodeURIComponent(e.type)}`}
-                className="relative z-10 text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground max-md:-my-3 max-md:-ml-2 max-md:p-3 max-md:pl-2"
+                className="relative z-10 text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground max-md:-my-3 max-md:-ml-2 max-md:p-3 max-md:pl-2"
               >
                 {type}
               </Link>
@@ -314,14 +314,14 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
         />
         {mode === "browse" && !mine && allTags.length > 0 && (
           <div className={FILTER_GROUP}>
-            <span className="mr-1 shrink-0 text-[10px] uppercase tracking-wider text-muted-foreground">
+            <span className="mr-1 shrink-0 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
               Tags:
             </span>
             {(showAllTags ? allTags : allTags.slice(0, TAG_FACET_INITIAL)).map((t) => (
               <Link
                 key={t}
                 to={`/atlas/tag/${encodeURIComponent(t)}`}
-                className="filter-chip shrink-0 rounded bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wider hover:bg-accent hover:text-accent-foreground"
+                className="filter-chip shrink-0 rounded bg-muted px-2 py-0.5 text-[0.625rem] uppercase tracking-wider hover:bg-accent hover:text-accent-foreground"
               >
                 #{t}
               </Link>
@@ -329,7 +329,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
             {!showAllTags && allTags.length > TAG_FACET_INITIAL && (
               <button
                 onClick={() => setShowAllTags(true)}
-                className="filter-chip shrink-0 rounded bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wider text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                className="filter-chip shrink-0 rounded bg-muted px-2 py-0.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               >
                 +{allTags.length - TAG_FACET_INITIAL} more
               </button>
@@ -339,7 +339,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
         {mode !== "browse" && (
           <Link
             to="/atlas/browse"
-            className="filter-chip shrink-0 rounded bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wider hover:bg-accent hover:text-accent-foreground"
+            className="filter-chip shrink-0 rounded bg-muted px-2 py-0.5 text-[0.625rem] uppercase tracking-wider hover:bg-accent hover:text-accent-foreground"
           >
             everything
           </Link>
@@ -347,7 +347,8 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
       </FilterRow>
 
       <main id="browse-main" className="flex-1 min-h-0" aria-label="Browse entries">
-        <ScrollArea className="h-full">
+        {/* Radix lays its content out as a table, which grows past the page with large text. */}
+        <ScrollArea className="h-full [&_[data-radix-scroll-area-viewport]>div]:!block">
           <div className="max-w-5xl mx-auto px-4 md:px-6 py-5">
             {entries.length === 0 ? (
               <div className="mx-auto max-w-md py-16 text-center text-sm text-muted-foreground">
@@ -421,7 +422,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
 
                 <nav
                   aria-label="Jump to letter"
-                  className="sticky top-6 self-start hidden sm:flex flex-col items-center gap-0.5 text-[10px] select-none"
+                  className="sticky top-6 self-start hidden sm:flex flex-col items-center gap-0.5 text-[0.625rem] select-none"
                 >
                   {ALL_LETTERS.map((letter) => {
                     const isActive = activeLetters.has(letter);

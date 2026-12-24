@@ -27,11 +27,14 @@ What a player meets, gone through on a phone first. Closes `story-search-stays-o
 - **Browse and Timeline.** One header with the menu on every page. Cards with a picture, the first line and the
   place. Filters in one row that scrolls on a phone. Browse also finds by place. The timeline goes by year,
   with the calendar's month names. "My notes" has a page of its own.
-- **Slow phones.** The page starts to load the atlas before the app has started. Fonts come with the site, and
-  story text uses a book face the device has.
+- **Slow phones.** The page starts to load the atlas before the app has started. The heading
+  font no longer holds up the first picture, and story text uses a book face the device has.
 - **Offline.** "Save the whole atlas" in the menu, for a table with no signal. It says what is saved, goes on when one
   file fails, and stops when the phone is full. Also "Install as an app".
-- **Menu on phones.** The pin legend and the tools are in it. The minimap is gone from phones.
+- **Menu on phones.** The pin legend and the tools are in it. The minimap is gone from phones, on their side
+  too. On a tablet the minimap, Wander and the scale bar step aside while a story lies over them.
+- **Large text (200%).** Everything a player reads grows, small labels too. The path at the top folds earlier
+  maps into "…" until the name of the map in view can be read. The scale bar stays clear of Wander.
 
 ## Found and fixed on the way
 
@@ -40,6 +43,14 @@ What a player meets, gone through on a phone first. Closes `story-search-stays-o
 - With large text (200%) a story ran out of its panel at the right.
 - The "zoom in or tap" hint lay over "Done measuring", and was wrong while measuring.
 - The white system scroll bars in search and under a story's pictures.
+- Search showed the brackets of a `[[link]]` in the line under a result.
+- Every letter typed in search drew all the results twice, and cleaned their text each time. With 700 entries on
+  a phone four times slower than this computer a letter took a quarter of a second or more, the first one over
+  half a second. Now it is about a tenth, the first a fifth. The letter comes first and the list follows; Enter
+  always opens what was typed.
+- With large text the Timeline ran off the screen at the right.
+- "Browse" was cut to "Br…" in the header on a tablet. Browse and Timeline are in the menu there.
+- A yellow line stood in the story strip after a drag: a focus ring, cut off.
 - `world-yaml-conflict-recovers.test.tsx` ("closing the dialog mid-recovery") failed at times on a busy
   computer: it waited 50 ms for a file to be read again. It now presses Save until the review opens. This
   refused one commit here, and may be what refused the earlier one.
@@ -68,13 +79,15 @@ What a player meets, gone through on a phone first. Closes `story-search-stays-o
 6. The badge for an entry the players only heard of says "Rumored", with the longer words in its tooltip.
 7. On a phone the share button opens the phone's own share list; elsewhere it copies the link.
 8. "Save the whole atlas" took the place of "Save this map".
+9. Wander is away while a story's strip is open on a phone or tablet. Close the strip to wander on.
+10. A map's name in the path folds the maps before it only when it would be cut to a few letters.
 
 ## Known limits
 
 - Tried in headless Chrome only: no real phone, no iPhone, no screen reader.
-- A tablet and a phone on its side keep the minimap, and the sheet covers part of it and of Wander.
-- With 700 entries on a phone four times slower than this computer, the first letter typed in search takes
-  about half a second, later ones a fifth.
-- With text at 200% the last map in the path at the top is cut to a letter on a phone.
+- With text at 200% on a phone a long name in the path still ends in "…" ("Brindl…"), and the top bar takes
+  two or three rows.
+- A phone on its side has room for the story or the map, not both: at half height a strip of map shows.
+- The heading font still comes from Google. Until it is in, or without a connection, headings show in Georgia.
 - Search of a story's whole text needs the search file; until it has loaded, names, tags and first lines are
   searched.

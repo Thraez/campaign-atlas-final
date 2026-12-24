@@ -107,7 +107,7 @@ export function AtlasNavMenu({
           <div className="px-4 py-3 border-t border-border space-y-2">
             {footer}
             {publishedAt && (
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-[0.6875rem] text-muted-foreground">
                 Updated {new Date(publishedAt).toLocaleDateString()}
               </div>
             )}
@@ -137,7 +137,7 @@ function NavItem({
       <Icon className="h-4 w-4 text-muted-foreground" aria-hidden={true} />
       <span className="flex-1">{label}</span>
       {badge && (
-        <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted border border-border">
+        <span className="text-[0.625rem] uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted border border-border">
           {badge}
         </span>
       )}

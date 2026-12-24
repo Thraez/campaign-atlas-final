@@ -51,7 +51,7 @@ export function PageHeader({
       <span className="text-muted-foreground max-sm:hidden" aria-hidden="true">
         /
       </span>
-      <h1 className="min-w-0 flex-1 truncate sm:flex-[1_0_auto] font-display text-lg !font-semibold !normal-case !tracking-normal">
+      <h1 className="min-w-0 flex-auto truncate sm:flex-[1_0_auto] font-display text-lg !font-semibold !normal-case !tracking-normal">
         {title}
       </h1>
       {children && (
@@ -60,7 +60,7 @@ export function PageHeader({
         </div>
       )}
       {page !== "browse" && (
-        <Button asChild variant="ghost" size="sm" className="hidden md:inline-flex">
+        <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
           <Link to="/atlas/browse">
             <LayoutGrid className="h-4 w-4" aria-hidden="true" />
             Browse
@@ -68,7 +68,7 @@ export function PageHeader({
         </Button>
       )}
       {page !== "timeline" && dated && (
-        <Button asChild variant="ghost" size="sm" className="hidden md:inline-flex">
+        <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
           <Link to="/atlas/timeline">
             <CalendarClock className="h-4 w-4" aria-hidden="true" />
             Timeline

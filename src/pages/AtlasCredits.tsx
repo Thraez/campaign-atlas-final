@@ -126,7 +126,9 @@ export default function AtlasCredits() {
                     <span className="text-foreground">{row.title}</span>
                   )}
                   {row.typeLabel && (
-                    <span className="text-[10px] uppercase tracking-wider">{row.typeLabel}</span>
+                    <span className="text-[0.625rem] uppercase tracking-wider">
+                      {row.typeLabel}
+                    </span>
                   )}
                 </p>
               </li>

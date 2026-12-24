@@ -70,7 +70,7 @@ import { whereIs } from "@/atlas/story/whereIs";
 import { atlasName } from "@/atlas/content/atlasName";
 import { MapCreditOverlay, activeMapCredits } from "@/atlas/map/MapCreditOverlay";
 import { useHasDesktopAside } from "@/hooks/use-has-desktop-aside";
-import { usePhoneBar } from "@/hooks/use-phone-bar";
+import { useLowScreen, usePhoneBar } from "@/hooks/use-phone-bar";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { CalmModeToggle } from "@/atlas/CalmModeToggle";
@@ -335,6 +335,7 @@ export default function AtlasViewer() {
   // sit in a dead zone where neither the aside nor the sheet is mounted.
   const hasDesktopAside = useHasDesktopAside();
   const phoneBarQuery = usePhoneBar();
+  const lowScreen = useLowScreen();
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   /** How tall the story stands below the desktop width (R-78). */
   const [sheetSize, setSheetSize] = useState<SheetSize>("half");
@@ -1008,7 +1009,11 @@ export default function AtlasViewer() {
   };
   const hasChildFrames =
     !!activeMap && (data.tree.byId.get(activeMap.id)?.children.length ?? 0) > 0;
-  const minimapHeight = activeMap && !phoneBar ? minimapHeightFor(activeMap) : null;
+  // An open story covers the bottom of the map: what stands there would only show in pieces.
+  const sheetOpen = !hasDesktopAside && mobilePanelOpen && !!openEntity_;
+  // No room for it on a phone (ux-flows p7), on its side or not.
+  const showMinimap = !phoneBar && !lowScreen && !sheetOpen;
+  const minimapHeight = activeMap && showMinimap ? minimapHeightFor(activeMap) : null;
   // While measuring, a tap on a map's frame is a point, and the hint would be wrong.
   const showLegend = isV2 && !rulerActive && (!activeMap || hasChildFrames);
   const openPlacements = openEntity_
@@ -1051,8 +1056,7 @@ export default function AtlasViewer() {
 
       {/* (markers, layers, regions, routes, fog, grid handled inside WrappedWorld) */}
 
-      {/* No room for it on a phone (ux-flows p7). */}
-      {!phoneBar && <AtlasMinimap map={activeMap} layers={activeMap.layers} />}
+      {showMinimap && <AtlasMinimap map={activeMap} layers={activeMap.layers} />}
     </>
   ) : null;
 
@@ -1198,7 +1202,7 @@ export default function AtlasViewer() {
           >
             <Search className="h-4 w-4" aria-hidden="true" />
             {!phoneBar && <span className="hidden sm:inline">Search</span>}
-            <kbd className="hidden md:inline lg:hidden xl:inline text-[10px] px-1.5 py-0.5 rounded bg-muted border border-border">
+            <kbd className="hidden md:inline lg:hidden xl:inline text-[0.625rem] px-1.5 py-0.5 rounded bg-muted border border-border">
               {isMac ? "⌘K" : "Ctrl K"}
             </kbd>
           </Button>
@@ -1238,7 +1242,7 @@ export default function AtlasViewer() {
             </Button>
           )}
           {!phoneBar && <OfflineMenu />}
-          <span className="hidden xl:block text-[11px] text-muted-foreground ml-2">
+          <span className="hidden xl:block text-[0.6875rem] text-muted-foreground ml-2">
             Updated {new Date(data.project.publishedAt).toLocaleDateString()}
           </span>
         </header>
@@ -1365,12 +1369,14 @@ export default function AtlasViewer() {
             )}
 
             {/* Wander button + discovery meter — bottom-left map overlay */}
-            <WanderControl
-              discovered={meter.discovered}
-              total={meter.total}
-              canWander={meter.discovered < meter.total}
-              onWander={wander}
-            />
+            {!sheetOpen && (
+              <WanderControl
+                discovered={meter.discovered}
+                total={meter.total}
+                canWander={meter.discovered < meter.total}
+                onWander={wander}
+              />
+            )}
 
             {/* Notices: one stack above the bottom row, top to bottom. */}
             <MapNoticeDock
@@ -1396,7 +1402,7 @@ export default function AtlasViewer() {
             </MapNoticeDock>
 
             {/* Scale bar: bottom-center; above Wander on a phone (Q-03) */}
-            {activeMap && scaleBar && (
+            {activeMap && scaleBar && !sheetOpen && (
               <div
                 className="atlas-scale-bar absolute z-map-control pointer-events-none select-none"
                 role="note"
@@ -1408,7 +1414,7 @@ export default function AtlasViewer() {
                     style={{ width: `${scaleBar.barWidth}px` }}
                     aria-hidden="true"
                   />
-                  <span className="text-[10px] text-muted-foreground leading-none">
+                  <span className="text-[0.625rem] text-muted-foreground leading-none">
                     {scaleBar.label}
                   </span>
                 </div>

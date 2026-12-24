@@ -181,7 +181,8 @@ export default function AtlasTimeline() {
       )}
 
       <main id="timeline-main" className="flex-1 min-h-0" aria-label="Timeline events">
-        <ScrollArea className="h-full">
+        {/* Radix lays its content out as a table, which grows past the page with large text. */}
+        <ScrollArea className="h-full [&_[data-radix-scroll-area-viewport]>div]:!block">
           <div className="max-w-3xl mx-auto px-4 md:px-6 py-6">
             {calendar?.name && (
               <p className="mb-6 font-prose text-sm italic text-muted-foreground">
@@ -268,7 +269,7 @@ export default function AtlasTimeline() {
                                     {e.title}
                                   </span>
                                   {playerTypeLabel(e.type) && (
-                                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                                    <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
                                       {playerTypeLabel(e.type)}
                                     </span>
                                   )}

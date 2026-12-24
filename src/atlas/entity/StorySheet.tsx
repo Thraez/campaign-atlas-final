@@ -48,11 +48,14 @@ export function StorySheet({
   const start = useRef<{ y: number; height: number } | null>(null);
   const wasDrag = useRef(false);
   const content = useRef<HTMLDivElement>(null);
+  const byFinger = useRef(false);
 
   // A new height can take the focused button away: the keyboard goes on at the handle.
+  // After a finger the sheet itself has the focus, so no ring shows round the handle.
   useEffect(() => {
     if (document.activeElement && document.activeElement !== document.body) return;
-    content.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    const handle = content.current?.querySelector<HTMLElement>("button");
+    (byFinger.current ? content.current : handle)?.focus({ preventScroll: true });
   }, [size]);
 
   const grip = {
@@ -96,9 +99,11 @@ export function StorySheet({
         <Dialog.Content
           ref={content}
           aria-describedby={undefined}
+          onPointerDownCapture={() => (byFinger.current = true)}
+          onKeyDownCapture={() => (byFinger.current = false)}
           data-size={size}
           data-dragging={dragged !== null ? "" : undefined}
-          className="atlas-story-sheet fixed inset-x-0 bottom-0 z-40 mx-auto flex flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-card shadow-2xl sm:max-w-2xl"
+          className="atlas-story-sheet fixed inset-x-0 bottom-0 z-40 mx-auto flex flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-card shadow-2xl outline-none sm:max-w-2xl"
           style={dragged !== null ? { height: dragged } : undefined}
           onEscapeKeyDown={(e) => keepOpen && e.preventDefault()}
           onInteractOutside={(e) => e.preventDefault()}
@@ -164,7 +169,8 @@ const Pill = () => (
 function Strip({ entity, where }: { entity: Entity; where: string | null }) {
   const type = playerTypeLabel(entity.type);
   const lead = leadLine(entity);
-  const tile = "aspect-square w-[min(4.5rem,22vw)] shrink-0 rounded border border-border";
+  const tile =
+    "aspect-square w-[min(4.5rem,22vw)] shrink-0 self-start rounded border border-border";
   return (
     <span className="flex min-h-0 w-full gap-3">
       {entity.images[0] && (
@@ -176,10 +182,16 @@ function Strip({ entity, where }: { entity: Entity; where: string | null }) {
         />
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-display text-lg leading-tight">{entity.title}</span>
+        <span className="line-clamp-2 break-words font-display text-lg leading-tight">
+          {entity.title}
+        </span>
         {(type || where) && (
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            {type && <span className="shrink-0 text-[10px] uppercase tracking-wider">{type}</span>}
+          <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {type && (
+              <span className="shrink-0 text-[0.625rem] uppercase tracking-wider [@media(max-width:16rem)]:hidden">
+                {type}
+              </span>
+            )}
             {where && (
               <span className="flex min-w-0 items-center gap-1">
                 <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
@@ -189,7 +201,7 @@ function Strip({ entity, where }: { entity: Entity; where: string | null }) {
           </span>
         )}
         {lead ? (
-          <span className="line-clamp-2 font-prose text-sm leading-snug text-foreground/85">
+          <span className="line-clamp-2 font-prose text-sm leading-snug text-foreground/85 [@media(max-width:16rem)]:line-clamp-1">
             {lead}
           </span>
         ) : (
