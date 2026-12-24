@@ -84,7 +84,7 @@ function seenBy(
     });
     for (const r of routes ?? []) add(v.route(map.id, r.id), `route ${map.id} ${r.id}`, r.name, r);
     for (const r of regions ?? []) add(v.region(map.id, r.id), `area ${map.id} ${r.id}`, r.name, r);
-    for (const s of sound ?? []) add(v.sound(map.id, s.id), `sound ${map.id} ${s.id}`, soundName(s), s); // prettier-ignore
+    for (const s of sound ?? []) add(v.sound(map.id, s.id), `sound ${map.id} ${s.id}`, soundName(map, s), s); // prettier-ignore
   }
   for (const n of notes) {
     add(v.note(n.id), `note ${n.id}`, `the note "${n.title}"`, {

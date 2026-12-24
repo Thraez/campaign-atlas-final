@@ -8,7 +8,8 @@
  * campaign's build and the scans, a few seconds. The campaign's name goes into
  * the page's head and manifest as the publish puts it there, and the scans
  * read the finished site, so a mix-up of two campaigns fails them. Only the
- * service worker is left out: the app starts none inside a frame.
+ * service worker is left out, and the page says it is a preview, so the app
+ * starts none and has no offline button, also in a tab of its own.
  *
  * Everything is under `.local-atlas/player-preview/`, a dir per campaign.
  * Nothing is served that didn't pass every scan, or that changed since.
@@ -18,6 +19,7 @@ import fs from "node:fs";
 import type http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { PREVIEW_MARK } from "../../../src/atlas/previewMark";
 import { campaignStoreDir } from "../build/campaignStore";
 import { CAMPAIGN_PUBLIC_DIR_ENV } from "../campaignSitePublicDir";
 import { brandIndexHtml, brandManifest } from "../campaignSiteBranding";
@@ -42,6 +44,12 @@ export const PREVIEW_STEPS = {
 };
 
 let server: http.Server | null = null;
+
+/** Tell the app it is a preview: it then starts no service worker and offers nothing to save offline. */
+export function markPreview(html: string): string {
+  if (!html.includes("</head>")) throw new Error("index.html has no head to mark as a preview");
+  return html.replace("</head>", `<meta name="${PREVIEW_MARK}" content="yes" /></head>`);
+}
 
 /** Take the preview off its port. */
 export function closePreview(): void {
@@ -158,7 +166,7 @@ export async function buildPreview(
     const f = path.join(site, file);
     fs.writeFileSync(f, change(fs.readFileSync(f, "utf8")));
   };
-  rewrite("index.html", (html) => brandIndexHtml(html, it.name));
+  rewrite("index.html", (html) => markPreview(brandIndexHtml(html, it.name)));
   rewrite("manifest.webmanifest", (m) =>
     JSON.stringify({ ...(JSON.parse(m) as object), ...brandManifest(it.name) }),
   );

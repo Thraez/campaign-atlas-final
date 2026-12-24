@@ -43,12 +43,9 @@ const byId = <T>(list: readonly T[], id: (x: T) => string) =>
 function lookUps(c: Content) {
   const maps = c.loaded.model.worlds.flatMap((w) => w.maps);
   const titles = byId(c.loaded.notes, (n) => n.note.id);
-  const noteFiles = new Map<string, string>();
   const mapFiles = new Map<string, string>();
   for (const k of c.known) {
-    if (k.target.kind === "note" && !noteFiles.has(k.target.note)) {
-      noteFiles.set(k.target.note, k.file);
-    } else if (k.target.kind === "map" && !mapFiles.has(k.target.mapId)) {
+    if (k.target.kind === "map" && !mapFiles.has(k.target.mapId)) {
       mapFiles.set(k.target.mapId, k.file);
     }
   }
@@ -56,7 +53,6 @@ function lookUps(c: Content) {
     maps,
     mapOf: byId(maps, (m) => m.id),
     mapFiles,
-    noteFiles,
     titleOf: (note: string) => titles.get(note)?.note.title ?? note,
   };
 }
@@ -134,43 +130,44 @@ function lostParts(c: Content, look: LookUps, r: CampaignResolution): Finding[] 
   return out;
 }
 
+/** Where the pins are of a note these players get, in a few words. */
+const PIN_IS: Partial<Record<ShipReason, string>> = {
+  visibility: "its pin is DM only",
+  fogged: "its pin is under fog",
+  "map-hidden": "its pin is on a map they don't get",
+};
+
+/** One line, with the notes as a list: it is meant to be read, not to stop anything. */
 function stillReadable(look: LookUps, r: CampaignResolution): Finding[] {
+  if (r.searchOnlyNotes.length === 0) return [];
   const { mapOf, titleOf } = look;
-  const out: Finding[] = [];
-  const noteAt = (note: string) => ({
-    file: look.noteFiles.get(note),
-    target: { kind: "note", note } as const,
-  });
-  const inArea = new Set(r.hiddenPinNotes.map((h) => h.note));
-  for (const { note, regions } of r.hiddenPinNotes) {
-    const areas = regions.map(({ map, region }) => {
-      return mapOf.get(map)?.regions?.find((a) => a.id === region)?.name ?? region;
-    });
-    out.push({
-      message: `They can still read ${titleOf(note)} by search or a link, though its pins are hidden by ${nameList(areas)}. Set the note itself to DM only if they shouldn't.`,
-      ...noteAt(note),
-    });
-  }
-  const ships = new Set(r.notes.filter((n) => n.ships).map((n) => n.id));
-  const pins = new Map<string, ShipReason[]>();
-  for (const p of r.pins) pins.set(p.note, [...(pins.get(p.note) ?? []), p.reason]);
-  const fogged = [...pins]
-    .filter(
-      ([note, why]) =>
-        ships.has(note) && !inArea.has(note) && why.includes("fogged") && !why.includes("ships"),
-    )
-    .map(([note]) => note);
-  if (fogged.length === 1) {
-    out.push({
-      message: `They can still read ${titleOf(fogged[0])} by search or a link, though its pins are under fog.`,
-      ...noteAt(fogged[0]),
-    });
-  } else if (fogged.length > 1) {
-    const titles = fogged.map((n) => titleOf(n)).sort((a, b) => a.localeCompare(b));
-    out.push({
-      message: `They can still read ${fogged.length} notes by search or a link, though their pins are under fog: ${nameList(titles)}.`,
-      ...(titles.length > FEW + 1 ? { detail: titles.join("\n") } : {}),
-    });
-  }
-  return out;
+  const areas = new Map(
+    r.hiddenPinNotes.map(({ note, regions }) => [
+      note,
+      regions.map(
+        ({ map, region }) => mapOf.get(map)?.regions?.find((a) => a.id === region)?.name || region,
+      ),
+    ]),
+  );
+  const pins = new Map<string, Set<ShipReason>>();
+  for (const p of r.pins) pins.set(p.note, (pins.get(p.note) ?? new Set()).add(p.reason));
+  const where = (note: string) =>
+    [...(pins.get(note) ?? [])]
+      .flatMap((why) =>
+        why === "in-hidden-region"
+          ? [`its pin is in a hidden area, ${nameList(areas.get(note) ?? [])}`]
+          : (PIN_IS[why] ?? []),
+      )
+      .join("; ");
+  const list = r.searchOnlyNotes
+    .map((note) => ({ note, title: titleOf(note), where: where(note) }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  const [what, them, one] =
+    list.length === 1 ? ["this note", "it", "it"] : [`these ${list.length} notes`, "them", "one"];
+  return [
+    {
+      message: `Players can still find ${what} by search or a link, though no pin of ${them} is shown to them. Set ${one} to DM only if they shouldn't read it.`,
+      notes: { campaign: r.campaign, list },
+    },
+  ];
 }

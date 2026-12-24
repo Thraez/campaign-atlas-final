@@ -1,6 +1,5 @@
 /** What differs from now in one file, in words and as lines, and its old text to copy. */
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { readSourcePath } from "@/atlas/content/v2SourceSet";
 import { Fold, Hint, Problem } from "../panels/fields";
@@ -9,6 +8,7 @@ import type { VersionFile } from "./api";
 import { differsInWords } from "./differs";
 import { changesIn } from "./lines";
 import type { Version } from "./restore";
+import { refuse, say } from "../shell/say";
 
 const MOST_LINES = 40;
 
@@ -70,8 +70,8 @@ export function WhatDiffers({
           size="sm"
           onClick={() =>
             void navigator.clipboard.writeText(text).then(
-              () => toast("The old text is copied."),
-              () => toast.error("The text couldn't be copied. Select it here instead."),
+              () => say("The old text is copied."),
+              () => refuse("The text couldn't be copied. Select it here instead."),
             )
           }
         >

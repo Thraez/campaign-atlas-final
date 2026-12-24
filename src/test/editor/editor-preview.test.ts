@@ -58,6 +58,8 @@ describe("the player preview", () => {
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/atlas$/);
     const html = await (await fetch(url)).text();
     expect(html).toContain("<title>Sandbox</title>");
+    // So the app looks for no service worker, which isn't there (R-99).
+    expect(html).toContain('<meta name="atlas-preview"');
     const atlas = await (await fetch(new URL("/atlas/atlas.json", url))).json();
     expect(atlas.campaign.name).toBe("Sandbox");
   });

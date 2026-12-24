@@ -26,7 +26,13 @@ function names(
     ...c.maps.map((id) => `${maps.get(id)} (map, with everything on it)`),
     ...c.routes.map((id) => `${map.routes!.find((r) => r.id === id)!.name} (route)`),
     ...c.regions.map((id) => `${map.regions!.find((r) => r.id === id)!.name} (area)`),
-    ...c.sounds.map((id) => `${soundName(map.sound!.find((s) => s.id === id)!)} (sound)`),
+    ...c.sounds.map(
+      (id) =>
+        `${soundName(
+          map,
+          map.sound!.find((s) => s.id === id)!,
+        )} (sound)`,
+    ),
   ];
 }
 

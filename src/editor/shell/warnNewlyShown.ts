@@ -3,11 +3,9 @@ import { newlyShown } from "../model/newlyShown";
 import { noteChoice } from "../model/noteCommands";
 import { campaignVerdicts } from "../model/verdicts";
 import type { EditorState, EditorStore } from "../store";
+import { refuse, say, settled } from "./say";
 
 type Ready = Extract<EditorState, { status: "ready" }>;
-
-/** A delete, an undo and a redo share one message: the last one is what counts. */
-export const STEP_TOAST = { id: "step", duration: 2500, action: undefined };
 
 /** The warning on screen about a step: gone when that step is taken back. */
 const warnings = new WeakMap<object, string | number>();
@@ -19,12 +17,28 @@ export function takeStep(store: EditorStore, way: "undo" | "redo"): void {
   const warning = warnings.get(store.nextStep(way) ?? {});
   void store[way]().then((problem) => {
     if (problem) {
-      toast.error(problem);
+      refuse(problem);
       return;
     }
+    settled();
     if (warning !== undefined) toast.dismiss(warning);
-    if (what) toast(`${way === "undo" ? "Undone" : "Done again"}: ${what}`, STEP_TOAST);
+    if (what) say(`${way === "undo" ? "Undone" : "Done again"}: ${what}`, 2500);
     warnNewlyShown(store, before, way === "undo" ? "redo" : "undo");
+  });
+}
+
+/** Say what the last step did, with the way back for as long as it is the last. */
+export function sayWithUndo(store: EditorStore, words: string): void {
+  const own = store.nextStep("undo");
+  const id = toast(words, {
+    duration: Infinity,
+    action: { label: "Undo", onClick: () => takeStep(store, "undo") },
+    onDismiss: () => stop(),
+  });
+  const stop = store.subscribe(() => {
+    if (store.nextStep("undo") === own) return;
+    stop();
+    toast.dismiss(id);
   });
 }
 
@@ -119,15 +133,16 @@ function tell(store: EditorStore, shown: string[], back: "undo" | "redo", own: o
   if (shown.length === 0) return;
   const label = back === "undo" ? "Undo" : "Redo";
   const id = toast.warning(`Players now see what was hidden before. ${shown.join(". ")}.`, {
-    duration: 15000,
+    // Closed by the DM, or by taking the step back: what it says stays true till then.
+    duration: Infinity,
     action: {
       label,
       onClick: () => {
         // Another step would be taken back, and these things would stay shown.
         if (own && store.nextStep(back) === own) takeStep(store, back);
         else if (back === "undo")
-          toast("You have done more since. Press Undo at the top until it is back."); // prettier-ignore
-        else toast("You have done more since, so Redo can't hide it again.");
+          say("You have done more since. Press Undo at the top until it is back.");
+        else say("You have done more since, so Redo can't hide it again.");
       },
     },
   });

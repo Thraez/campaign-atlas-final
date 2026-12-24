@@ -58,7 +58,7 @@ export function underFog(
     ),
     ...(map.sound ?? []).flatMap((s) =>
       why("sound", map.id, s.id) === "fogged" && !gone.some((g) => g.sounds.includes(s.id))
-        ? [`${soundName(s)} (sound, ${whole})`]
+        ? [`${soundName(map, s)} (sound, ${whole})`]
         : [],
     ),
   ];

@@ -1,11 +1,11 @@
 /** The tips, the list of what passed, and the check as a report to keep (R-73). */
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Hint } from "../panels/fields";
 import { Findings, type ShowInEditor } from "./JobParts";
 import { reportText } from "./report";
 import type { CheckResult, Job } from "./types";
+import { refuse, say } from "../shell/say";
 
 const FEW = 5;
 
@@ -58,8 +58,8 @@ function download(text: string, name: string) {
 export function KeepReport({ job }: { job: Job }) {
   const copy = () =>
     navigator.clipboard.writeText(reportText(job)).then(
-      () => toast("Report copied."),
-      () => toast.error("The browser didn't allow copying. Download it instead."),
+      () => say("Report copied."),
+      () => refuse("The browser didn't allow copying. Download it instead."),
     );
   const day = (job.endedAt ?? new Date().toISOString()).slice(0, 10);
   return (

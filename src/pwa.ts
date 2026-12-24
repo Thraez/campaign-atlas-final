@@ -11,6 +11,7 @@
 import { Workbox } from "workbox-window";
 import { logger } from "@/lib/logger";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
+import { PREVIEW_MARK } from "@/atlas/previewMark";
 import { DISPLAY_FONT_CSS } from "@/lib/displayFont";
 import {
   ATLAS_ASSETS_CACHE,
@@ -38,10 +39,13 @@ function isInIframe(): boolean {
   }
 }
 
+/** The DM's preview of a site (`editor-publish/preview.ts`): it has no service worker to start. */
+const isPreview = () => document.querySelector(`meta[name="${PREVIEW_MARK}"]`) !== null;
+
 export function shouldEnableServiceWorker(): boolean {
   if (!("serviceWorker" in navigator)) return false;
   if (!import.meta.env.PROD) return false; // dev mode
-  if (isInIframe()) return false;
+  if (isInIframe() || isPreview()) return false;
   return true;
 }
 

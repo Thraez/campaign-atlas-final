@@ -1,7 +1,6 @@
 /** A world's pictures: how big each is, what uses it, its credit, and deleting one. */
 import { useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +28,7 @@ import { layerPath } from "../model/tree";
 import { setAssetCredit, setCredits } from "../model/world";
 import { useWorldFiles } from "../useWorldFiles";
 import { CheckField, Group, Hint, Panel, Problem, TextField } from "./fields";
+import { refuse, say } from "../shell/say";
 
 const SHOWN = 30;
 const isWeb = (src: string) => /^(https?:|data:)/i.test(src);
@@ -138,8 +138,8 @@ export function PicturesPanel({
     setDeleting(true);
     const why = await onDelete(layerPath(id, src));
     setDeleting(false);
-    if (why) toast.error(`${nameOf(src)} wasn't deleted. ${why}`);
-    else toast(`Deleted ${nameOf(src)}. Undo brings it back.`);
+    if (why) refuse(`${nameOf(src)} wasn't deleted. ${why}`);
+    else say(`Deleted ${nameOf(src)}. Undo brings it back.`);
   };
 
   return (

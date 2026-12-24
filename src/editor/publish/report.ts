@@ -19,6 +19,7 @@ const findingText = (f: Finding) =>
   [
     `- ${f.campaign ? `${f.campaign}: ` : ""}${f.message}`,
     ...(f.file ? [`  ${f.file}${f.line ? `, line ${f.line}` : ""}`] : []),
+    ...(f.notes?.list ?? []).map((n) => `  - ${n.title} (${n.where})`),
     ...(f.detail ? f.detail.split("\n").map((l) => `  ${l}`) : []),
   ].join("\n");
 

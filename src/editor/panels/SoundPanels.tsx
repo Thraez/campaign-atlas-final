@@ -148,7 +148,7 @@ export function SoundPanel({
                   className="w-full justify-start px-2"
                   onClick={() => onPick(s.id)}
                 >
-                  <Volume2 /> <span className="truncate">{soundName(s)}</span>
+                  <Volume2 /> <span className="truncate">{soundName(map, s)}</span>
                 </Button>
               </li>
             ))}
@@ -233,7 +233,7 @@ export function SoundInspector({
     .filter((c) => verdictsFor(c).sound(map.id, id) === null)
     .map((c) => set.campaigns.get(c)?.name ?? c);
   return (
-    <Panel title={soundName(sound)} onClose={onClose}>
+    <Panel title={soundName(map, sound)} onClose={onClose}>
       {problem && <Problem>{problem}</Problem>}
       <Hint>
         A sound on {map.name}. It plays when the place fills at least half of the screen.
@@ -243,7 +243,7 @@ export function SoundInspector({
       <TextField
         label="Name (not on the players' site)"
         value={sound.name ?? ""}
-        placeholder={soundName(sound)}
+        placeholder={soundName(map, sound)}
         onCommit={(name) => update("Name sound", { name })}
       />
       <FileField

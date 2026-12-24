@@ -670,19 +670,29 @@ describe("what a hidden place does to the things in it", () => {
     expect(said("Sandbox").join()).not.toContain("Hookhaven");
   });
 
-  it("names the notes players can still read, once their pins are in a hidden area or under fog", () => {
+  it("lists the notes players can still find, once their pins are in a hidden area or under fog", () => {
     const main = publishWarnings(readContent(root)).filter((f) => f.campaign === "Lantern Road");
-    const well = main.find((f) => /can still read Mossbeck Well/.test(f.message))!;
-    expect(well.message).toContain("hidden by The Murkwater");
-    expect(well.target).toEqual({ kind: "note", note: "mossbeck-well" });
+    const found = main.filter((f) => f.notes);
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toMatch(/^Players can still find .* by search or a link/);
+    expect(found[0].notes!.campaign).toBe("main");
+    expect(found[0].notes!.list).toContainEqual({
+      note: "mossbeck-well",
+      title: "Mossbeck Well",
+      where: "its pin is in a hidden area, The Murkwater",
+    });
     edit("_atlas/campaigns/main.yaml", (t) =>
       t.replace(/oskmark:\s+state: open/, "oskmark:\n    state: fogged"),
     );
-    const fog = said("Lantern Road").join("\n");
-    expect(fog).toMatch(/can still read .*under fog/);
+    const list = () =>
+      publishWarnings(readContent(root))
+        .filter((f) => f.campaign === "Lantern Road")
+        .flatMap((f) => f.notes?.list ?? []);
+    expect(list().map((n) => n.where)).toContain("its pin is under fog");
+    expect(list().map((n) => n.note)).toContain("mossbeck-well");
     // A hidden note is nobody's to read.
     edit("quessaly/places/mossbeck-well.md", (t) => t.replace(/visibility: \w+/, "visibility: dm"));
-    expect(said("Lantern Road").join()).not.toMatch(/still read[^.]*Mossbeck Well/);
+    expect(list().map((n) => n.note)).not.toContain("mossbeck-well");
   });
 });
 

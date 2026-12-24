@@ -123,6 +123,13 @@ describe("shouldEnableServiceWorker()", () => {
     expect(shouldEnableServiceWorker()).toBe(false);
   });
 
+  it("disabled in the DM's preview, also in a tab of its own (R-99)", async () => {
+    document.head.innerHTML = '<meta name="atlas-preview" content="yes" />';
+    const { shouldEnableServiceWorker } = await loadPwa();
+    expect(shouldEnableServiceWorker()).toBe(false);
+    document.head.innerHTML = "";
+  });
+
   it("disabled when reading window.top throws (cross-origin iframe) — treated as iframed", async () => {
     setIframeCheckThrows();
     const { shouldEnableServiceWorker } = await loadPwa();

@@ -99,15 +99,88 @@ export interface ShowInEditor {
   onShow: (t: Target) => void;
 }
 
+/** Sets a note to DM only for one campaign from the list; null while that can't be done. */
+export interface HideNotes {
+  isHidden: (note: string, campaign: string) => boolean;
+  hide: ((note: string, campaign: string) => void) | null;
+}
+
+const FEW_NOTES = 5;
+
+function FoundNotes({
+  notes: { campaign, list },
+  name,
+  hiding,
+  canShow,
+  onShow,
+}: {
+  notes: NonNullable<Finding["notes"]>;
+  /** The campaign's name. */
+  name: string;
+  hiding?: HideNotes;
+} & ShowInEditor) {
+  const rows = (
+    <ul className="mt-1 divide-y">
+      {list.map(({ note, title, where }) => {
+        const target = { kind: "note", note } as const;
+        return (
+          <li key={note} className="flex flex-wrap items-center gap-2 py-1.5">
+            <span className="min-w-0 flex-1 basis-40 break-words">
+              {title} <span className="text-xs text-muted-foreground">{where}</span>
+            </span>
+            {canShow(target) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Show ${title} in editor`}
+                onClick={() => onShow(target)}
+              >
+                Show in editor
+              </Button>
+            )}
+            {hiding?.isHidden(note, campaign) ? (
+              <span role="status" className="text-xs text-primary">
+                DM only now
+              </span>
+            ) : (
+              hiding && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={`Set ${title} to DM only for ${name}`}
+                  disabled={!hiding.hide}
+                  onClick={() => hiding.hide?.(note, campaign)}
+                >
+                  Set to DM only
+                </Button>
+              )
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  if (list.length <= FEW_NOTES) return rows;
+  return (
+    <details>
+      <summary className="cursor-pointer text-xs">Show the {list.length} notes</summary>
+      {rows}
+    </details>
+  );
+}
+
 export function Findings({
   findings,
   quiet = false,
+  hiding,
   canShow,
   onShow,
 }: {
   findings: Finding[];
   /** Tips: the technical part starts folded. What stops a publish shows it. */
   quiet?: boolean;
+  /** For findings that list notes. */
+  hiding?: HideNotes;
 } & ShowInEditor) {
   return (
     <ul className="space-y-2">
@@ -123,6 +196,15 @@ export function Findings({
                 {f.file}
                 {f.line ? `, line ${f.line}` : ""}
               </p>
+            )}
+            {f.notes && (
+              <FoundNotes
+                notes={f.notes}
+                name={f.campaign ?? f.notes.campaign}
+                hiding={hiding}
+                canShow={canShow}
+                onShow={onShow}
+              />
             )}
             {f.detail && (
               <details open={!quiet} className="text-xs text-muted-foreground">

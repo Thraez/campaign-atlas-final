@@ -125,7 +125,7 @@ it("a sound given to an area is added, picked, and undone", async () => {
   });
   fireEvent.change(screen.getByLabelText("Where it plays"), { target: { value: "saltmeadow" } });
   fireEvent.click(screen.getByRole("button", { name: "Add sound" }));
-  await panel("frog-chorus.ogg");
+  await panel("Saltmeadow");
   screen.getByText(/who see Saltmeadow/);
   fireEvent.click(screen.getByRole("button", { name: "Undo: Add sound" }));
   await panel("Quessaly");
@@ -302,8 +302,8 @@ it("the Undo in a message about a delete never takes back something done later",
   await screen.findByText(/^The pin of the-lantern-arch is deleted/);
   const who = () => screen.getByLabelText<HTMLSelectElement>("Lantern Road: who sees it");
   fireEvent.change(who(), { target: { value: "dm" } });
-  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-  await screen.findByText(/^You have done more since/);
+  // It can't, so it is gone.
+  await waitFor(() => expect(screen.queryByText(/^The pin of the-lantern-arch is/)).toBeNull());
   expect(who().value).toBe("dm");
   screen.getByRole("button", { name: "Undo: Change who sees the map" });
 });
@@ -359,7 +359,7 @@ it("a sound that was added can be deleted, and brought back", async () => {
   });
   fireEvent.change(screen.getByLabelText("Where it plays"), { target: { value: "saltmeadow" } });
   fireEvent.click(screen.getByRole("button", { name: "Add sound" }));
-  await panel("frog-chorus.ogg");
+  await panel("Saltmeadow");
   fireEvent.click(screen.getByRole("button", { name: "Delete sound" }));
   await screen.findByText("The sound is deleted.");
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
