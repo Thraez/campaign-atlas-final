@@ -52,12 +52,16 @@ beforeEach(async () => {
   render(<EditorPage />);
   await screen.findByRole("navigation", { name: "Tasks" });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // The chosen campaign is kept there.
+  localStorage.clear();
+});
 
 const find = async (name: string) => {
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });
   const box = await screen.findByRole("combobox", {
-    name: "Find a map, an area, a note or a task",
+    name: "Find a map, an area, a note, a secret or a task",
   });
   fireEvent.change(box, { target: { value: name } });
   await act(async () => {
@@ -84,7 +88,7 @@ it("Find goes to the area of a note without a pin, and to the map a note is the 
   // The map itself has the same name; this is the note.
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });
   const box = await screen.findByRole("combobox", {
-    name: "Find a map, an area, a note or a task",
+    name: "Find a map, an area, a note, a secret or a task",
   });
   fireEvent.change(box, { target: { value: "oskmark" } });
   fireEvent.click(screen.getByRole("option", { name: "oskmark Note on a map" }));

@@ -8,7 +8,7 @@ import { Group, Hint, Panel } from "./fields";
 type Key = { keys: string[]; or?: string[]; does: string };
 
 const EVERYWHERE: Key[] = [
-  { keys: ["Ctrl", "K"], does: "Find a map, an area, a note or a task" },
+  { keys: ["Ctrl", "K"], does: "Find a map, an area, a note, a secret or a task" },
   { keys: ["Ctrl", "Z"], does: "Undo" },
   { keys: ["Ctrl", "Y"], or: ["Ctrl", "Shift", "Z"], does: "Do it again" },
   { keys: ["Ctrl", "S"], does: "Save now. It also saves by itself" },

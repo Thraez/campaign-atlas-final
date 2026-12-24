@@ -1,6 +1,6 @@
 /** Small things that would make the players' atlas better (R-73). They stop nothing. */
 import type { Finding } from "../../../src/editor/publish/types";
-import { knownByTarget, lineOfId, readText, type Content, type Known } from "./content";
+import { knownByTarget, lineOfId, linesOf, type Content, type Known } from "./content";
 
 const said = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
@@ -40,7 +40,7 @@ export function publishTips(c: Content): Finding[] {
   for (const m of c.loaded.model.worlds.flatMap((w) => w.maps)) {
     const map = find({ kind: "map", mapId: m.id });
     if (!ships(map)) continue;
-    const text = readText(c.root, map.file).split("\n");
+    const text = linesOf(c, map.file);
     const at = { file: map.file, line: lineOfId(text, m.id), target: map.target };
     if (m.layers.length === 0) out.push({ message: `${m.name} has no picture.`, ...at });
     for (const r of m.regions ?? []) {

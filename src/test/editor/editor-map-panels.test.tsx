@@ -27,8 +27,9 @@ describe("On this map", () => {
   const go = vi.fn();
   const edit = vi.fn();
   const placeNote = vi.fn();
-  const open = () =>
-    render(
+  const show = vi.fn();
+  const open = (campaign = "") => {
+    const panel = (chosen: string) => (
       <OnMapPanel
         set={set}
         notes={new Map(TEST_NOTES.map((n) => [n.id, n]))}
@@ -36,14 +37,19 @@ describe("On this map", () => {
         world="quessaly"
         unplaced={TEST_NOTES.filter((n) => n.id === "saltmeadow")}
         verdictsFor={(x) => campaignVerdicts(set, TEST_NOTES, x)}
+        campaign={chosen}
         picked={null}
+        onShow={show}
         onGo={go}
         onEdit={edit}
         onPlace={placeNote}
         onMark={() => {}}
         onClose={() => {}}
-      />,
+      />
     );
+    const { rerender } = render(panel(campaign));
+    return { choose: (chosen: string) => rerender(panel(chosen)) };
+  };
 
   it("finds, jumps and opens settings", () => {
     open();
@@ -64,6 +70,38 @@ describe("On this map", () => {
     button(/^The Murkwater/);
     button(/^Heron Flats/);
     expect(screen.queryByRole("button", { name: /^Reedmere/ })).toBeNull();
+  });
+
+  it("ticks hidden pins, and asks to show exactly those to one campaign (R-93)", () => {
+    open();
+    // Seen by every campaign, or not a pin: nothing to tick.
+    const boxes = screen.getAllByRole("checkbox").map((b) => b.getAttribute("aria-label"));
+    expect(boxes).toEqual([
+      expect.stringContaining("haskel-thimbleby"),
+      expect.stringContaining("marra-quillon"),
+      expect.stringContaining("mossbeck-well"),
+    ]);
+    expect(screen.queryByRole("button", { name: /^Show to/ })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: /marra-quillon/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /mossbeck-well/ }));
+    // Out of sight by a filter, still ticked and counted.
+    fireEvent.change(screen.getByLabelText("Find in this list"), { target: { value: "marra" } });
+    screen.getByText("2 ticked");
+    fireEvent.click(button("Show to Lantern Road…"));
+    const pins = map(set, O).pins!;
+    expect(show).toHaveBeenCalledWith([pins[1], pins[2]], "main", expect.any(Function));
+    fireEvent.click(button("Untick all"));
+    expect(screen.queryByRole("button", { name: /^Show to/ })).toBeNull();
+  });
+
+  it("drops the ticks when another campaign is chosen (R-93)", () => {
+    const { choose } = open("main");
+    fireEvent.click(screen.getByRole("checkbox", { name: /marra-quillon/ }));
+    button("Show to Lantern Road…");
+    choose("sandbox");
+    expect(screen.queryByText(/ticked$/)).toBeNull();
+    choose("main");
+    expect(screen.queryByText(/ticked$/)).toBeNull();
   });
 
   it("lists the notes with no pin, ready to place", () => {

@@ -10,7 +10,7 @@ import { localBodyUrls } from "./bodyUrls";
 import { findDmMarkup, stripDmBlocks, stripDmFromShippingString } from "./dmMarkup";
 import { findWikilinks, type ResolveContext } from "./parseWikilinks";
 import { normaliseTags } from "./frontmatterRewrite";
-import { hiddenTexts } from "./noteSecrets";
+import { hiddenTexts, secretsIn, type NoteSecret } from "./noteSecrets";
 import { readNote, type Note } from "./readNote";
 import { extractImageEmbedFilenames, resolveImageEmbeds } from "./renderEntityMarkdown";
 import type { EntityVisibility } from "./schema";
@@ -84,6 +84,8 @@ export interface NoteEntry {
    * they are never the note's own; they only keep a picture from being deleted.
    */
   secretPictures?: string[];
+  /** Its secrets, to find one by: who it is for and what players see of it, never the hidden text. */
+  secrets?: Pick<NoteSecret, "index" | "who" | "teaser">[];
 
   /** When it happened, as written; `dateValue` overrules its place in the order. */
   date?: string;
@@ -128,6 +130,15 @@ function secretPictures({ atlas }: Note): Pick<NoteEntry, "secretPictures"> {
   return found.length > 0 ? { secretPictures: [...new Set(found)] } : {};
 }
 
+function secretList({ atlas }: Note): Pick<NoteEntry, "secrets"> {
+  const found = secretsIn(atlas).map(({ index, who, teaser }) => ({
+    index,
+    who,
+    teaser: teaser.trim(),
+  }));
+  return found.length > 0 ? { secrets: found } : {};
+}
+
 export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry {
   const images = note.atlas.images;
   const listed = (Array.isArray(images) ? images : [images]).filter(
@@ -149,6 +160,7 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     playerLinks: targets(stripDmBlocks(note.body).text, true),
     pictures: [...new Set([...listed.map(noteImagePath), ...embeds])],
     ...secretPictures(note),
+    ...secretList(note),
     ...noteDate(note),
   };
 }

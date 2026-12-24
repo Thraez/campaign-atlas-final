@@ -14,6 +14,7 @@ export function NoteFinder({
   notes,
   placed = NONE,
   picked = null,
+  autoFocus,
   onPick,
   onNew,
 }: {
@@ -21,11 +22,13 @@ export function NoteFinder({
   /** Ids of notes that are on a map: listed last. */
   placed?: ReadonlySet<string>;
   picked?: string | null;
+  autoFocus?: boolean;
   onPick: (note: EditorNote) => void;
   /** Gets what was typed in the search box. */
   onNew: (title: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [typed, setTyped] = useState(false);
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
     return notes
@@ -44,8 +47,21 @@ export function NoteFinder({
         className="h-9"
         aria-label="Find a note"
         placeholder="Find a note"
+        autoFocus={autoFocus}
+        // Until then there is no text to undo here, and Ctrl+Z is for the atlas.
+        data-nothing-typed={typed ? undefined : ""}
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setTyped(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || !query.trim()) return;
+          e.preventDefault();
+          // Only when there is no doubt which one.
+          if (found.length === 1) onPick(found[0]);
+          else if (found.length === 0) onNew(query.trim());
+        }}
       />
       <Button
         size="sm"

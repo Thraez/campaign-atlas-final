@@ -78,6 +78,15 @@ export const updateSound =
       ...(bed && { bed: { ...s.bed, ...bed } }),
     }));
 
+/** Keep a sound with a shape of its own from one campaign's players. */
+export const hideSound =
+  (mapId: string, id: string, campaign: string): Command =>
+  (set) =>
+    withSound(set, mapId, id, (s) => ({
+      ...s,
+      visibility: perCampaign(set, s.visibility, campaign, "dm"),
+    }));
+
 /**
  * Let it follow an area, or with null give it a shape of its own. That one
  * starts as the area's, for the DM only: its players came from the area.

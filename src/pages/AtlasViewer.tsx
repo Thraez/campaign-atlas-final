@@ -521,7 +521,10 @@ export default function AtlasViewer() {
         ? data.tree.roots.map((r) => r.map)
         : [];
     if (maps.length === 0) return null;
-    const layerSrcs = maps.flatMap((m) => m.layers.map((l) => l.src));
+    // The ocean shows the small copies; a map its whole pictures, with their copies under them.
+    const layerSrcs = maps.flatMap((m) =>
+      m.layers.flatMap((l) => (!l.small ? [l.src] : activeMap ? [l.src, l.small] : [l.small])),
+    );
     return { key: [activeMap?.id ?? "", ...layerSrcs].join("\n"), layerSrcs };
   }, [activeMap, data]);
   useEffect(() => setOfflineMap(offlineMap), [offlineMap]);

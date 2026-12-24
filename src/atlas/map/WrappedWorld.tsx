@@ -197,6 +197,7 @@ export const WrappedWorld = memo(function WrappedWorld({
       <PlacementMarkers
         dx={dx}
         H={H}
+        wrapWidth={map.wrapX ? map.width : 0}
         placements={placements}
         entityById={entityById}
         onOpenEntity={onOpenEntity}

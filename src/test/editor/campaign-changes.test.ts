@@ -50,6 +50,12 @@ describe("what changes for a campaign's players", () => {
     ]);
   });
 
+  it("doesn't call a map changed because its picture got a small copy (R-91)", () => {
+    const after = structuredClone(before);
+    after.maps![0].layers = [{ src: "1.fog.png", small: "3.fog.png" }];
+    expect(campaignChanges(before, after)).toEqual([]);
+  });
+
   it("names the settings around the maps: campaign, world, calendar and ocean", () => {
     const v2: PlayerAtlas = {
       ...structuredClone(before),

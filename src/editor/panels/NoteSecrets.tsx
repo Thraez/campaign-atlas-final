@@ -39,6 +39,7 @@ export function NoteSecrets({
   seen,
   characters,
   added,
+  lookedUp,
   actions,
 }: {
   raw: string;
@@ -48,6 +49,8 @@ export function NoteSecrets({
   characters: readonly string[] | null;
   /** The id of the one that was just added. */
   added: string | null;
+  /** The one to come in at. */
+  lookedUp?: { index: number };
   actions: SecretActions;
 }) {
   const secrets = noteSecrets(raw);
@@ -72,6 +75,7 @@ export function NoteSecrets({
               readOnly={readOnly}
               characters={characters}
               isNew={s.id !== "" && s.id === added}
+              lookedUp={lookedUp?.index === s.index ? lookedUp : undefined}
               actions={actions}
             />
           </li>
@@ -100,6 +104,7 @@ function Secret({
   readOnly,
   characters,
   isNew,
+  lookedUp,
   actions,
 }: {
   secret: NoteSecret;
@@ -108,6 +113,7 @@ function Secret({
   readOnly: boolean;
   characters: readonly string[] | null;
   isNew: boolean;
+  lookedUp?: object;
   actions: SecretActions;
 }) {
   const card = useRef<HTMLElement>(null);
@@ -116,6 +122,12 @@ function Secret({
     card.current?.scrollIntoView?.({ block: "center" });
     card.current?.querySelector<HTMLElement>("select, input")?.focus({ preventScroll: true });
   }, [isNew]);
+  useEffect(() => {
+    if (!lookedUp) return;
+    card.current?.scrollIntoView?.({ block: "center" });
+    // The card, not a field: it is there to be read.
+    card.current?.focus({ preventScroll: true });
+  }, [lookedUp]);
   const isCharacter = s.lock === "character";
   const title = !isCharacter
     ? "Secret behind a password"
@@ -125,7 +137,12 @@ function Secret({
   const known = characters ?? [];
   const names = s.who && !known.includes(s.who) ? [s.who, ...known] : known;
   return (
-    <section ref={card} aria-label={title} className="space-y-3 rounded-md border p-3">
+    <section
+      ref={card}
+      tabIndex={-1}
+      aria-label={title}
+      className="space-y-3 rounded-md border p-3 focus:border-primary focus:outline-none"
+    >
       <header className="flex items-center gap-2">
         {isCharacter ? (
           <KeyRound className="h-4 w-4 shrink-0 text-primary" aria-hidden />

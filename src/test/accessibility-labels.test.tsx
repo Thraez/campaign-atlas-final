@@ -33,6 +33,7 @@ vi.mock("react-leaflet", () => {
       getNorthEast: () => ({ lng: 500, lat: 500 }),
     }),
     getZoom: () => 0,
+    getContainer: () => document.body,
     latLngToContainerPoint: () => ({ x: 0, y: 0 }),
     project: () => ({ x: 0, y: 0 }),
     on: () => {},

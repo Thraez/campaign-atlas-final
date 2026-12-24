@@ -218,7 +218,7 @@ Leaflet map + searchable entities + detail panels + deep-linkable viewport.
 | `src/atlas/map/whenMapHasSize.ts`    | Runs a fly/setView/fitBounds once the map has a size (a hidden map projects to NaN); player-safe                                           | `whenMapHasSize`                                                                         |
 | `src/atlas/entity/EntityPanel.tsx`   | Entity detail (desktop aside / mobile sheet), notes, handout export                                                                        | `EntityPanel`, `NotesPanel`                                                              |
 | `src/atlas/pins/presets.ts`          | Entity-type → pin visual preset registry                                                                                                   | `PIN_PRESETS`, `PinPreset`                                                               |
-| `src/atlas/pins/labelVisibility.ts`  | Zoom-dependent label thresholding                                                                                                          | `shouldShowLabel`                                                                        |
+| `src/atlas/pins/labelLayout.ts`      | Which pin names stand on the map: they give way to each other, the most important first                                                    | `placeLabels`                                                                            |
 
 **Entry:** page load fetches `atlas.json` + `search-index.json`, parses the deep-link
 URL; `MapContainer` (react-leaflet) with flat CRS; Cmd/Ctrl-K opens search.

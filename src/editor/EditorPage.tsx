@@ -23,10 +23,11 @@ import { boxOf, placementCorners } from "@/atlas/canvas/canvasGeometry";
 import { RulerLayer } from "@/atlas/ruler/RulerLayer";
 import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
-import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
+import type { LayerV2, MapV2, PinV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
 import { NO_ATLAS_YET } from "../../scripts/atlas/devRoutes";
 import { editorApi, imageUrl, type EditorNote } from "./api";
+import { rememberCampaign, rememberedCampaign } from "./chosenCampaign";
 import { StartScreen } from "./start/StartScreen";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
@@ -68,6 +69,7 @@ import { NewNotePanel, NotesPanel } from "./panels/NotesPanel";
 import { NotePanel } from "./panels/NotePanel";
 import { PicturesPanel } from "./panels/PicturesPanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
+import { ShowManyDialog } from "./panels/ShowManyDialog";
 import { usualSpeed } from "./panels/RouteFields";
 import { SyncPanel } from "./panels/SyncPanel";
 import { WhichMapPanel } from "./panels/WhichMapPanel";
@@ -75,6 +77,7 @@ import { PreviewScreen } from "./publish/PreviewScreen";
 import { PublishScreen } from "./publish/PublishScreen";
 import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
+import type { ShowPlan } from "./model/showMany";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
 import { HelpPanel } from "./panels/HelpPanel";
@@ -105,10 +108,12 @@ type Tool =
   | { kind: "tree"; toUnplaced?: boolean }
   | { kind: "sync" }
   | { kind: "pasteNotes" }
-  | { kind: "placePin"; note: string | null }
+  /** `placed`: the pin just put down here, before the next one. */
+  | { kind: "placePin"; note: string | null; placed?: { mapId: string; index: number } }
   | { kind: "notes" }
   | { kind: "newNote"; title: string; then: "edit" | "place" }
-  | { kind: "note"; path: string }
+  /** `secret`: come in at that one of its secrets. */
+  | { kind: "note"; path: string; secret?: { index: number } }
   | { kind: "drawRoute"; points: Point[]; fields: cmd.RouteFields }
   // Who sees it, not who doesn't: a campaign added meanwhile then doesn't.
   | { kind: "drawArea"; points: Point[]; name: string; shownTo: ReadonlySet<string> }
@@ -232,10 +237,24 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   /** Help or Earlier versions over a drawing tool, which keeps its points beneath it. */
   const [aside, setAside] = useState<"help" | "history" | null>(null);
   const [picked, setPicked] = useState<Selection | null>(null);
-  const [chosen, setCampaign] = useState("");
+  const [chosen, setChosen] = useState(rememberedCampaign);
+  const setCampaign = (id: string) => {
+    setChosen(id);
+    rememberCampaign(id);
+  };
   const [opacity, setOpacity] = useState(0.6);
   const [asking, setAsking] = useState<Selection | null>(null);
   const [askingCampaign, setAskingCampaign] = useState<string | null>(null);
+  /** Ticked pins, while the DM reads what showing them does. */
+  const [showing, setShowing] = useState<{
+    mapId: string;
+    pins: PinV2[];
+    campaign: string;
+    /** Untick them, once they are shown. */
+    done: () => void;
+  } | null>(null);
+  /** The kind of the last new note: the next is often one more of them. */
+  const [lastType, setLastType] = useState<string | undefined>();
   const [screen, setScreen] = useState<"preview" | "publish" | null>(null);
   /** Open while set: `from` had the focus before. */
   const [finding, setFinding] = useState<{ from: Element | null } | null>(null);
@@ -405,6 +424,27 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     },
     [store, step],
   );
+  /** The plan is of the atlas as it was drawn: never carry it out on another. */
+  const showMany = (plan: ShowPlan, to: string, done: () => void) => {
+    const now = store.getState();
+    const same =
+      now.status === "ready" &&
+      now.set === set &&
+      now.notes === state.notes &&
+      now.texts === state.texts;
+    if (!same) {
+      toast.error("The atlas changed just now, so nothing is shown. Try again.", REFUSED);
+      return;
+    }
+    const names = [...plan.shows, ...plan.along.filter((x) => x.comes)].map((x) => x.name);
+    const problem = store.run(`Show ${names.length} to ${to}`, plan.command, plan.texts);
+    if (problem) {
+      toast.error(problem, REFUSED);
+      return;
+    }
+    done();
+    sayDeleted(`${to} gets ${names.join(", ")} the next time you publish.`);
+  };
   const goTo = useGoTo(stage, open, (to, at) => {
     setTool(null);
     setPicked(to);
@@ -697,16 +737,19 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
       );
-      // Text has an undo of its own. A list or a colour has none.
+      // Text has an undo of its own. A list, a colour or a box nobody typed in has none.
       const writing =
-        typing && !el?.closest("select, input[type=color], input[type=file], input[type=radio]");
+        typing &&
+        !el?.closest(
+          "select, input[type=color], input[type=file], input[type=radio], [data-nothing-typed]",
+        );
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
         // Never the browser's own window to save the page.
         e.preventDefault();
         if (!e.repeat) void saveNow(el);
         return;
       }
-      if (asking || askingCampaign || finding || screen) return;
+      if (asking || askingCampaign || showing || finding || screen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         // Leaving a field saves what is typed in it.
@@ -896,6 +939,16 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       words: n.aliases,
       run: () => openNote(n),
     })),
+    // Under its note's name, and under the words players see of it.
+    ...state.notes.flatMap((n) =>
+      (n.secrets ?? []).map(({ index, who, teaser }) => ({
+        id: `secret ${n.path} ${index}`,
+        label: who ? `Secret for ${who}` : teaser || "Secret behind a password",
+        kind: `Secret in ${n.title}`,
+        words: [n.title, ...n.aliases, who, teaser, "secret"],
+        run: () => setTool({ kind: "note", path: n.path, secret: { index } }),
+      })),
+    ),
   ];
 
   const panel = () => {
@@ -993,6 +1046,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           picked={tool.note}
           onPick={(note) => setTool({ ...tool, note })}
           onNew={(title) => setTool({ kind: "newNote", title, then: "place" })}
+          done={
+            tool.placed && tool.placed.mapId === viewId && here?.pins?.[tool.placed.index]
+              ? { at: tool.placed.index, name: pinName(here, tool.placed.index) }
+              : undefined
+          }
+          onSettings={() => {
+            setPicked({ kind: "pin", ...tool.placed! });
+            setTool(null);
+          }}
           onClose={() => setTool(null)}
         />
       );
@@ -1018,12 +1080,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           view={noteView}
           title={tool.title}
           world={(here && cmd.findMap(set, here.id)?.world) || set.atlas.worlds[0]}
-          type={tool.then === "place" ? "place" : undefined}
+          type={lastType ?? (tool.then === "place" ? "place" : undefined)}
           submit={tool.then === "place" ? "Write it, then place it" : "Write it"}
           onCreate={(n) => {
             const made = create(n);
-            if (made)
-              (tool.then === "place" ? place : edit)(tool.then === "place" ? made.id : made.path);
+            if (!made) return;
+            setLastType(n.type);
+            (tool.then === "place" ? place : edit)(tool.then === "place" ? made.id : made.path);
           }}
           onOpen={(n) => (tool.then === "place" ? place(n.id) : edit(n.path))}
           onClose={() => setTool(null)}
@@ -1034,6 +1097,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       return (
         <NotePanel
           path={tool.path}
+          secret={tool.secret}
           view={noteView}
           actions={noteActions}
           onClose={showNote.close}
@@ -1148,7 +1212,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           world={cmd.findMap(set, here.id)!.world}
           unplaced={unplaced}
           verdictsFor={verdictsFor}
+          campaign={campaign}
           picked={picked}
+          onShow={(pins, to, done) => setShowing({ mapId: here.id, pins, campaign: to, done })}
           onGo={(x) => {
             setPicked(x.kind === "map" ? null : x.selection);
             look(x.points);
@@ -1351,7 +1417,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         onPublish={() => setScreen("publish")}
       />
       {screen === "preview" && (
-        <PreviewScreen campaigns={campaigns} campaign={campaign} {...screenProps} />
+        <PreviewScreen
+          campaigns={campaigns}
+          campaign={campaign}
+          map={here && { id: here.id, name: here.name }}
+          getsMap={(c) => !!here && verdictsFor(c).map(here.id) === null}
+          {...screenProps}
+        />
       )}
       {screen === "publish" && (
         <PublishScreen {...screenProps} hosting={state.hosting} campaigns={campaigns} />
@@ -1446,8 +1518,10 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 onPick={(p) => {
                   const index = here.pins?.length ?? 0;
                   if (!run("Place pin", cmd.addPin(here.id, tool.note!, p))) return;
-                  setTool(null);
-                  setPicked({ kind: "pin", mapId: here.id, index });
+                  // Ready for the next one. Closed, it leaves this pin's settings open.
+                  const placed = { mapId: here.id, index };
+                  setTool({ kind: "placePin", note: null, placed });
+                  setPicked({ kind: "pin", ...placed });
                 }}
               />
             )}
@@ -1563,6 +1637,17 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       </div>
       {finding && (
         <Finder entries={finderEntries()} from={finding.from} onClose={() => setFinding(null)} />
+      )}
+      {showing && set.campaigns.has(showing.campaign) && (
+        <ShowManyDialog
+          atlas={{ set, notes: state.notes, texts: state.texts }}
+          campaign={showing.campaign}
+          mapId={showing.mapId}
+          pins={showing.pins}
+          load={noteActions.load}
+          onShow={(plan) => showMany(plan, set.campaigns.get(showing.campaign)!.name, showing.done)}
+          onClose={() => setShowing(null)}
+        />
       )}
       {asking && asked && (
         <ConfirmDelete
