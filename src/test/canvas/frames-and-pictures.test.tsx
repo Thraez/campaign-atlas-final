@@ -42,9 +42,14 @@ vi.mock("react-leaflet", async () => {
         const tip = {
           getElement: () => root.querySelector('[data-leaflet="Tooltip"]'),
           update() {},
+          setLatLng() {},
         };
         eventHandlers?.add?.({
-          target: { getElement: () => root.querySelector("path"), getTooltip: () => tip },
+          target: {
+            getElement: () => root.querySelector("path"),
+            getTooltip: () => tip,
+            getCenter: () => ({ lat: 0, lng: 0 }),
+          },
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);

@@ -200,6 +200,17 @@ function Outline({
     };
   }, []);
 
+  // Leaflet places a label only when it opens: when the outline gets another
+  // place (a move, or its undo), take the label along.
+  const place = JSON.stringify(positions);
+  const labelledAt = useRef(place);
+  useEffect(() => {
+    if (labelledAt.current === place) return;
+    labelledAt.current = place;
+    const outline = layer.current;
+    if (outline) outline.getTooltip()?.setLatLng(outline.getCenter());
+  }, [place]);
+
   return (
     <Polygon
       positions={positions}

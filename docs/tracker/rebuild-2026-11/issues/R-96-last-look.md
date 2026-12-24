@@ -78,3 +78,7 @@ they were seen in Chrome only (3) or not tested.
 - "On no map" is the word, since a note on an area counts as placed although it has no pin.
 - A map dropped further out does not move the view; the user can zoom out to the new fit.
 - The editor on a phone is left for a design, not patched further.
+
+Later the same day, by eye in a browser: moving a world map on the ocean from fully zoomed out
+works and all maps stay on screen. Found and fixed: after Undo of a move the map went back but its
+name stayed behind (`label-follows-map.leaflet.test.tsx`).
