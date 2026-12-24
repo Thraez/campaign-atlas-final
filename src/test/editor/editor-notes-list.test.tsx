@@ -5,6 +5,7 @@ import { noteEntry } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import type { EditorApi } from "@/editor/api";
 import EditorPage from "@/editor/EditorPage";
+import { NoteFinder } from "@/editor/panels/NoteFinder";
 import { ALL_NOTES, listNotes, misfiledNotes, notesOnMaps } from "@/editor/model/noteList";
 import { editorNote } from "@/test/helpers/editorNote";
 import { editorServer } from "@/test/helpers/editorServer";
@@ -54,6 +55,15 @@ describe("the order and the filters", () => {
     const other = editorNote({ id: "u", title: "Oskmark", world: "skerrow" });
     const on = notesOnMaps(set, [town, other]);
     expect([on.has("t"), on.has("u")]).toEqual([true, false]);
+  });
+});
+
+describe("an atlas with no notes", () => {
+  it("says so, and not that nothing matches (R-96)", () => {
+    render(<NoteFinder notes={[]} onPick={() => {}} onNew={() => {}} />);
+    expect(screen.getByText("No notes yet.")).toBeInTheDocument();
+    expect(screen.queryByText("No note matches.")).toBeNull();
+    cleanup();
   });
 });
 

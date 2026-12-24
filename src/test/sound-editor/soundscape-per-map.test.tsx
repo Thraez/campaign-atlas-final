@@ -13,7 +13,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { render, act, waitFor, cleanup } from "@testing-library/react";
 import { useUndoStack } from "@/atlas/useUndoStack";
 import { useEditorSession, SESSION_IDB_KEY } from "@/atlas/session/useEditorSession";
-import { idbDelete } from "@/atlas/session/idbStore";
+import { idbDelete, idbGet } from "@/atlas/session/idbStore";
 import { useSoundscapeDraft } from "@/atlas/sound-editor/useSoundscapeDraft";
 import { SoundscapeTab } from "@/atlas/tabs/SoundscapeTab";
 import type { MapDocument } from "@/atlas/content/schema";
@@ -210,8 +210,10 @@ describe("the soundscape draft belongs to one map (eval-44)", () => {
   it("Discard all clears the sound draft, and a reload restores it", async () => {
     const first = await mount();
     drawZone();
-    // Let the session's debounced persist land, then reload.
-    await new Promise((r) => setTimeout(r, 400));
+    // Reload once the session has saved the edit for later.
+    await waitFor(async () => expect(await idbGet(SESSION_IDB_KEY)).not.toBeNull(), {
+      timeout: 5_000,
+    });
     first.unmount();
 
     await mount();

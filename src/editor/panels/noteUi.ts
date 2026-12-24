@@ -79,4 +79,4 @@ export const sees = (v: NoteView, campaign: string, id: string) =>
   v.verdictsFor(campaign).note(id) === null;
 
 export const PUBLIC_NOTE =
-  "The files of this atlas are public on GitHub: anyone can read them, DM only notes too. Write only what anyone may read.";
+  "The files of this atlas are public on the internet: anyone can read them, DM only notes too. Write only what anyone may read.";

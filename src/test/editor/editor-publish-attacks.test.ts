@@ -135,16 +135,31 @@ describe("only the checked content is sent", () => {
     expect(remoteBranches()).toBe("refs/heads/main");
   });
 
-  it("never sends the players' keys, also when git already follows the file", async () => {
-    const keys = "content-next/quessaly/_dm/character-keys.yaml";
-    put(keys, "Gilda: first-key\n");
+  // The file itself, Windows' own name for a copy, a backup, and one in a folder of its own.
+  // One sending push serves all four (R-94). Each then needs a push of its own while git follows
+  // it: the refusal names no file, so one push could not tell which of them it missed.
+  it("never sends the players' keys or a copy, also when git already follows one (R-88)", async () => {
+    const copies = [
+      "character-keys.yaml",
+      "character-keys - Copy.yaml",
+      "character-keys.bak.yaml",
+      "old/Character-Keys.yaml",
+    ].map((name) => `content-next/quessaly/_dm/${name}`);
+    for (const copy of copies) put(copy, "Gilda: first-key\n");
+    // Git leaves every one of them alone; what it would take is listed here by name.
+    expect(git("status", "--porcelain", "--untracked-files=all")).toBe("");
     edit("\nMore.\n");
     expect((await push()).push!.sent).toBe(true);
     expect(sentFiles()).toEqual([NOTE]);
-    git("add", "--force", keys);
-    const job = await push();
-    expect(job.state).toBe("failed");
-    expect(onRemote("log", "--all", "--name-only")).not.toContain("character-keys");
+    const missed: string[] = [];
+    for (const copy of copies) {
+      git("add", "--force", copy);
+      const said = (await push()).findings[0]?.message ?? "sent";
+      if (!said.startsWith("Git follows the file with the players' keys")) missed.push(copy);
+      git("reset", "--quiet", "--", copy);
+    }
+    expect(missed).toEqual([]);
+    expect(onRemote("log", "--all", "--name-only")).not.toMatch(/character-keys/i);
   });
 
   // Committed and removed again: only the commits in between still hold it.
@@ -157,21 +172,6 @@ describe("only the checked content is sent", () => {
     fs.rmSync(path.join(root, rel));
   };
   const KEYS = "content-next/quessaly/_dm/character-keys.yaml";
-
-  // Windows' own name for a copy, a backup, and one in a folder of its own.
-  it.each(["character-keys - Copy.yaml", "character-keys.bak.yaml", "old/Character-Keys.yaml"])(
-    "never sends a copy of the players' keys: _dm/%s (R-88)",
-    async (name) => {
-      const copy = `content-next/quessaly/_dm/${name}`;
-      put(copy, "Gilda: first-key\n");
-      edit("\nMore.\n");
-      expect((await push()).push!.sent).toBe(true);
-      expect(sentFiles()).toEqual([NOTE]);
-      git("add", "--force", copy);
-      expect((await push()).state).toBe("failed");
-      expect(onRemote("log", "--all", "--name-only")).not.toMatch(/character-keys/i);
-    },
-  );
 
   it("never sends a player's key, whatever file it is in (R-88)", async () => {
     put(KEYS, "Gilda: k3y-of-gilda\n");

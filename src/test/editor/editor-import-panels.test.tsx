@@ -205,7 +205,7 @@ describe("Sync", () => {
       [{ key: "03_Entities/Pip.md", stamp: "s1" }],
     );
     expect(ready().undo).toBe("Sync 1 note");
-    expect(screen.getByText("1 note with no place yet.")).toBeInTheDocument();
+    expect(screen.getByText("1 note on no map yet.")).toBeInTheDocument();
     await press("Place them");
     expect(onPlace).toHaveBeenCalled();
     await press("Undo this sync");
@@ -416,7 +416,7 @@ describe("Sync", () => {
     status = { canSync: false, last: null };
     open();
     expect(await screen.findByText(/Sync is off for now/)).toBeInTheDocument();
-    expect(screen.getByText(/repository private/)).toBeInTheDocument();
+    expect(screen.getByText(/has to be made private/)).toBeInTheDocument();
     await typeVault();
     await press("Check");
     expect(await screen.findByRole("button", { name: "Sync 1 note" })).toBeDisabled();
@@ -600,7 +600,7 @@ describe("the store", () => {
   });
 });
 
-it("the map tree opens at the notes with no place", () => {
+it("the map tree opens at the notes on no map", () => {
   render(
     <MapTreePanel
       set={ready().set}

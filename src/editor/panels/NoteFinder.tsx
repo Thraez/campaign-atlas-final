@@ -91,7 +91,9 @@ export function NoteFinder({
           </li>
         ))}
       </ul>
-      {found.length === 0 && <Hint>No note matches.</Hint>}
+      {found.length === 0 && (
+        <Hint>{notes.length === 0 ? "No notes yet." : "No note matches."}</Hint>
+      )}
       {found.length > SHOWN && <Hint>{found.length - SHOWN} more. Type to narrow the list.</Hint>}
     </>
   );

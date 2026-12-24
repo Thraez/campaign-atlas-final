@@ -6,6 +6,7 @@
 import type { AtlasProject, MapDocument, MapLayer } from "@/atlas/content/schema";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { placementCorners } from "@/atlas/canvas/canvasGeometry";
 import { buildMapTree, type MapTree } from "@/atlas/ocean/mapTree";
 import { allMaps } from "./commands";
 
@@ -75,5 +76,11 @@ export function buildEditorTree(
     placements: [],
     assets: [],
   };
-  return buildMapTree(project);
+  const tree = buildMapTree(project);
+  // The map being placed is drawn with handles, not here, but still belongs to the
+  // ocean's fit: without it the floor rose and zoomed past it and its handles (R-96).
+  const left = set.atlas.onOcean.find((p) => p.map === omit);
+  const map = left && allMaps(set).find(({ map }) => map.id === omit)?.map;
+  if (tree.ocean && left && map) tree.ocean.keepInView = placementCorners(left, map);
+  return tree;
 }

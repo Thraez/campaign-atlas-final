@@ -122,5 +122,12 @@ during a Publish check, a backup put in place under the open editor.
 By command: Publish's commit step killed twice (with and without a lock left) and run again, and a
 backup unpacked whole, damaged, cut off and from before v2.
 
+After a review (2026-12-24): damaged vault notes in `check-vault-content`, `editor-publish-attacks` and
+`vault-names`, and Put back after Reload in `editor-hard-to-break`; each fails without its fix. With
+`phase6-all` of that day taken in, the broken files screen was looked at again at 1300, 600 and 400
+pixels wide and the bar at 1300, 800 and 600: all words fit.
+
 Not tried for real: a full disk, a folder without write access, a network that fails and a push GitHub
-refuses. Tests play those errors.
+refuses. Tests play those errors. Also not
+looked at in the browser: the words for a file where a folder should be, and the hint in Sync for a
+folder with nothing to read in it.
