@@ -39,7 +39,7 @@ uploads, images or `world.yaml`. Until H-04 makes the repo private, keeping real
 the DM: the H-04 block is the only guard for map uploads.
 
 **On schema v2 content** `npm run atlas:sync` runs by the rules of the new editor's Sync panel (R-73,
-`scripts/atlas/syncV2Cli.ts`). `--dry-run` lists every note with its file, type and who would see it.
+`scripts/atlas/syncV2Cli.ts`). `--world <id>` is always needed. `--dry-run` lists every note with its file, type and who would see it.
 `--write` needs no DM build, writes only what the panel ticks by itself, and can be undone from the
 panel ("Undo it"). A note edited on both sides stops the run (`--skip-held` leaves it out); one that
 would show players something new always does.

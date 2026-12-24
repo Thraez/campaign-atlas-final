@@ -53,7 +53,8 @@ Also fixed: a long list in any editor panel made the whole page scroll.
 2. A type changed both here and in the vault is held for the DM.
 3. A picture that is gone from the vault changes nothing by itself. One that appears later does.
 4. The links on a line are read as if every note that is ticked by itself came in.
-5. The skip list belongs to this computer, as the vault path does.
+5. The command always wants `--world`, also in an atlas with one world.
+6. The skip list belongs to this computer, as the vault path does.
 
 ## Known limits
 

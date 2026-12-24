@@ -42,13 +42,14 @@ function worldOf(root: string, wanted: string | undefined): string {
   const worlds = [...readSourceFiles(readEditorConfig(root).contentRoot).keys()].flatMap(
     (p) => /^([^/]+)\/_atlas\/world\.yaml$/.exec(p)?.[1] ?? [],
   );
-  if (wanted !== undefined && !worlds.includes(wanted)) {
-    throw new Error(`There is no world "${wanted}". Worlds: ${worlds.join(", ")}`);
-  }
-  if (wanted === undefined && worlds.length !== 1) {
+  // Never picked for the DM, not even when there is one (R-13).
+  if (wanted === undefined) {
     throw new Error(`Which world? Add --world with one of: ${worlds.join(", ")}`);
   }
-  return wanted ?? worlds[0];
+  if (!worlds.includes(wanted)) {
+    throw new Error(`There is no world "${wanted}". Worlds: ${worlds.join(", ")}`);
+  }
+  return wanted;
 }
 
 function describe(l: ImportLine): string {
