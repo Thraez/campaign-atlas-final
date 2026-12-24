@@ -38,6 +38,8 @@ the switch (R-67). They are in a commit of their own. The old README is `docs/ar
 4. First steps began with "Open a map" when there was none.
 5. The warning about public files said "test world", also in a real atlas.
 6. `npm run dev` built the old way, with errors, when there was no atlas yet.
+7. Earlier versions said "Players see nothing new" while an old world or campaign name went back to their site.
+   It now names these too, and a world's calendar, credits and water, the ocean, and where maps lie on it.
 
 ## Where things are
 
@@ -58,8 +60,10 @@ the switch (R-67). They are in a commit of their own. The old README is `docs/ar
    while the editor's trash has it.
 4. A full copy holds DM secrets and isn't locked with a password.
 5. "Earlier versions" is a button on the left. Before, only Find had it.
+6. Earlier versions names the picture credits of a world that go back, also when players don't get that picture.
+   One name too many is better than one too few.
 
-6. **To decide: two ways back.** R-73 built "Older saved copies" (behind "Saved": per file, ten minutes apart, six
+7. **To decide: two ways back.** R-73 built "Older saved copies" (behind "Saved": per file, ten minutes apart, six
    kept) while this ticket built "Earlier versions" (the whole atlas, for months, one step, with what
    players would see). Both work and both are kept. One is enough for a DM. My advice: let "Saved" open
    Earlier versions, keep versions ten minutes apart for the last hours, and drop the saved copies.

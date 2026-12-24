@@ -7,7 +7,7 @@
  */
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
-import { allMaps } from "../model/commands";
+import { allMaps, findMap } from "../model/commands";
 import { noteOverride } from "../model/noteCommands";
 import { soundName } from "../model/sound";
 import { campaignVerdicts } from "../model/verdicts";
@@ -28,6 +28,9 @@ interface Seen {
   is: string[];
 }
 
+/** They come with a map, world or campaign that is new, so then they go without saying. */
+const WITH_IT = ["fog ", "place ", "water ", "credit settings ", "ocean"];
+
 function seenBy(
   set: SourceSet,
   notes: readonly EditorNote[],
@@ -47,6 +50,29 @@ function seenBy(
     const old = out.get(key);
     out.set(key, { name, is: [...(old?.is ?? []), JSON.stringify(is)].sort() });
   };
+  add(null, "campaign", `the campaign name "${file.name}"`, { name: file.name });
+  add(null, "ocean", "the size and look of the ocean", set.atlas.ocean);
+  for (const p of set.atlas.onOcean) {
+    const name = `the place of ${findMap(set, p.map)?.map.name ?? p.map} on the ocean`;
+    add(v.map(p.map), `place ${p.map}`, name, p);
+  }
+  for (const [id, w] of set.worlds) {
+    // As in the build: a world is published once one of its maps is.
+    if (w.maps.every((m) => v.map(m.id) !== null)) continue;
+    const { name } = w.world;
+    add(null, `world ${id}`, `the world name "${name}"`, { name });
+    if (w.calendar) add(null, `calendar ${id}`, `the calendar of ${name}`, w.calendar);
+    add(null, `water ${id}`, `the water of ${name}`, w.water ?? {});
+    // Also those of pictures they don't get: better one too many than one too few.
+    const credits = Object.entries(w.assetCredits ?? {}).filter(([, c]) => c.enabled && c.credit);
+    if (credits.length > 0) {
+      add(null, `credits ${id}`, `the picture credits of ${name}`, credits.sort());
+    }
+    add(null, `credit settings ${id}`, `how the picture credits of ${name} are shown`, {
+      badges: w.credits?.badges ?? true,
+      page: w.credits?.page ?? true,
+    });
+  }
   for (const { map } of allMaps(set)) {
     const { pins, routes, regions, sound, ...own } = map;
     add(v.map(map.id), `map ${map.id}`, map.name, own);
@@ -79,9 +105,8 @@ export function shownBy(now: Now, out: Pick<Outcome, "set" | "notes" | "texts">)
     const older = new Set<string>();
     for (const [key, x] of seenBy(out.set, out.notes, campaign, texts, "then")) {
       const was = before.get(key);
-      // The fog of a map they don't have yet goes without saying.
       if (!was) {
-        if (!key.startsWith("fog ")) fresh.add(x.name);
+        if (!WITH_IT.some((k) => key.startsWith(k))) fresh.add(x.name);
       } else if (JSON.stringify(was.is) !== JSON.stringify(x.is)) older.add(x.name);
     }
     if (fresh.size + older.size === 0) return [];

@@ -10,6 +10,7 @@ import { outcomeOf, readVersion, type Outcome } from "@/editor/history/restore";
 import { shownBy } from "@/editor/history/shown";
 import * as c from "@/editor/model/commands";
 import { forgetNote } from "@/editor/model/noteCommands";
+import { renameWorld } from "@/editor/model/world";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { EditorStore } from "@/editor/store";
 import { hashOf } from "../../../scripts/atlas/editor-routes/contentRoot";
@@ -229,6 +230,64 @@ describe("who sees it", () => {
       ["red", [], ['the note "The Ferry"']],
       ["blue", [], ['the note "The Ferry"']],
     ]);
+  });
+
+  it("names an old world name, only for a campaign that gets the world", async () => {
+    await start({
+      ...ATLAS_FILES,
+      [WORLD]: String(ATLAS_FILES[WORLD]).replace("The Vale", "Vale of the Hidden Lich"),
+      "_atlas/campaigns/blue.yaml": "id: blue\nname: Blue Table\nnotes: vault\nmaps: {}\n",
+    });
+    run(renameWorld("vale", "The Vale"));
+    const { now, what } = await look();
+    expect(shownBy(now, what(WORLD))).toEqual([
+      { campaign: "red", name: "Red Table", fresh: [], older: ['the world name "Vale of the Hidden Lich"'] }, // prettier-ignore
+    ]);
+  });
+
+  it("names an old campaign name, also of a campaign that comes back", async () => {
+    await start({ ...ATLAS_FILES, [RED]: campaignText("red", "Slaves of the Lich") });
+    run(c.updateCampaign("red", { name: "Red Table" }));
+    const { now, what } = await look();
+    const name = 'the campaign name "Slaves of the Lich"';
+    expect(shownBy(now, what(RED))).toEqual([
+      { campaign: "red", name: "Slaves of the Lich", fresh: [], older: [name] },
+    ]);
+    run(c.deleteCampaign("red"));
+    const later = await look();
+    expect(shownBy(later.now, later.what(RED))[0].fresh).toContain(name);
+  });
+
+  it("names the calendar, credits, water and ocean that go back", async () => {
+    const extra = `calendar: { name: Lich Reckoning, months: [{ name: Frost, days: 30 }] }
+credits: { badges: true, page: true }
+assetCredits:
+  images/valley.png: { credit: The Lich, enabled: true }
+water: { intensity: 0.9 }
+`;
+    await start({ ...ATLAS_FILES, [WORLD]: `${ATLAS_FILES[WORLD]}${extra}` });
+    run((s) => {
+      const w = { ...s.worlds.get("vale")! };
+      w.calendar = { name: "Common Reckoning", months: [{ name: "Frost", days: 30 }] };
+      w.credits = { badges: true, page: false };
+      w.assetCredits = { "images/valley.png": { credit: "The Lich", enabled: false } };
+      w.water = { intensity: 0.1 };
+      const ocean = { ...s.atlas.ocean, width: 2000 };
+      const onOcean = s.atlas.onOcean.map((p) => ({ ...p, x: 5 }));
+      return { ...s, atlas: { ...s.atlas, ocean, onOcean }, worlds: new Map([["vale", w]]) };
+    });
+    const { now, what } = await look();
+    const [red] = shownBy(now, what(WORLD));
+    expect(red.fresh).toEqual(["the picture credits of The Vale"]);
+    expect(red.older).toEqual([
+      "the calendar of The Vale",
+      "the water of The Vale",
+      "how the picture credits of The Vale are shown",
+    ]);
+    expect(shownBy(now, what(ATLAS))[0]).toMatchObject({
+      fresh: [],
+      older: ["the size and look of the ocean", "the place of Valley on the ocean"],
+    });
   });
 
   it("names a picture and a fog that go back", async () => {
