@@ -1,17 +1,19 @@
 /**
- * Tickets 11 and 20: permanent pin labels, decided once per zoom, de-clutter
- * the way they did: of two pins closer than 70 screen px, the higher priority
- * keeps its permanent label, in every wrap copy; at a closer zoom both show.
+ * Tickets 11, 20 and R-91: permanent pin labels, decided once per zoom, give
+ * way to each other: of two that would overlap, the higher priority keeps its
+ * permanent label, in every wrap copy; at a closer zoom both show.
  * On one mounted map, each label's mode follows the zoom both ways.
  * Real Leaflet + react-leaflet in jsdom.
  */
 import { describe, it, expect } from "vitest";
-import { act, render } from "@testing-library/react";
-import { MapContainer } from "react-leaflet";
+import { act, render, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
+import { MapContainer, useMap } from "react-leaflet";
 import L from "leaflet";
 import type { Entity, MapPlacement } from "@/atlas/content/schema";
 import { FlatCRS } from "@/atlas/map/flatCRS";
 import { WrappedWorld } from "@/atlas/map/WrappedWorld";
+import { placeBySize } from "@/atlas/pins/measureLabels";
 import { makeEntity, makeMap, makePlacement } from "../helpers/makeProject";
 
 const entities = new Map<string, Entity>([
@@ -120,5 +122,97 @@ describe("pin label de-cluttering", () => {
     const after = tooltipsOf(m, "Crown");
     expect(after).toHaveLength(3);
     after.forEach((t) => expect(crown).toContain(t));
+  });
+});
+
+/** One copy of the map at zoom 0 with these pins of Crown and Hamlet. */
+function renderPins(pins: MapPlacement[], first?: React.ReactNode) {
+  return render(
+    <MapContainer crs={FlatCRS} center={[500, 500]} zoom={0} style={{ width: 800, height: 600 }}>
+      {first}
+      <WrappedWorld
+        dx={0}
+        map={makeMap({ layers: [] })}
+        placements={pins}
+        entityById={entities}
+        showGrid={null}
+        onOpenEntity={() => {}}
+        visited={new Set()}
+        openId={null}
+      />
+    </MapContainer>,
+  );
+}
+
+/** Sets the view as it opens, as the canvas's camera does. */
+function OpenAt({ zoom }: { zoom: number }) {
+  const m = useMap();
+  useEffect(() => {
+    m.setView([500, 500], zoom, { animate: false });
+  }, [m, zoom]);
+  return null;
+}
+
+describe("names on a crowded map (R-91)", () => {
+  it("two pins of one note, which share an id, give way to each other", () => {
+    // The build names a placement `note@map`, however many pins the note has there.
+    const twice = [500, 520].map((x) =>
+      makePlacement({ id: "town@overview", entityId: "town", x, y: 500 }),
+    );
+    renderPins(twice);
+    expect(document.querySelectorAll(".atlas-viewer-pin")).toHaveLength(2);
+    expect(shownLabels()).toEqual(["Hamlet"]);
+  });
+
+  it("names are placed for the zoom the map opens at, set before the pins listen", () => {
+    renderPins(placements, <OpenAt zoom={2} />);
+    expect(shownLabels()).toEqual(["Crown", "Hamlet"]);
+  });
+
+  it("puts pins on in groups, the most important first, until all are there", async () => {
+    const many = Array.from({ length: 130 }, (_, i) =>
+      makePlacement({ id: `town${i}@overview`, entityId: "town", x: i * 7, y: 500 }),
+    );
+    // Last in the list, but the most important.
+    many.push(makePlacement({ id: "capital@overview", entityId: "capital", x: 500, y: 900 }));
+    renderPins(many);
+    const pins = () => document.querySelectorAll(".atlas-viewer-pin").length;
+    expect(pins()).toBeLessThan(131);
+    expect(document.querySelector('.atlas-viewer-pin[title^="Crown"]')).not.toBeNull();
+    await waitFor(() => expect(pins()).toBe(131));
+  });
+
+  it("every pin is a stop for the Tab key and says its name on focus, shown or not", () => {
+    renderPins(placements);
+    expect(shownLabels()).toEqual(["Crown"]);
+    const hamlet = document.querySelector<HTMLElement>('.atlas-viewer-pin[title^="Hamlet"]')!;
+    expect(hamlet.tabIndex).toBe(0);
+    act(() => hamlet.focus());
+    expect(shownLabels()).toEqual(["Crown", "Hamlet"]);
+  });
+
+  it("a name put down by its known size lies where Leaflet would put it", () => {
+    const el = document.createElement("div");
+    document.body.append(el);
+    const m = L.map(el, { center: [500, 500], zoom: 0, crs: FlatCRS });
+    const at = (known: boolean) => {
+      const marker = L.marker([480, 530]).addTo(m);
+      const tip = L.tooltip({ permanent: true, direction: "top", offset: [0, -24] });
+      const box = { width: 91, height: 21 };
+      if (known) placeBySize(tip, box);
+      const make = tip as unknown as { _initLayout(): void; _container: HTMLElement };
+      const init = make._initLayout.bind(tip);
+      make._initLayout = () => {
+        init();
+        Object.defineProperty(make._container, "offsetWidth", { value: known ? 0 : box.width });
+        Object.defineProperty(make._container, "offsetHeight", { value: known ? 0 : box.height });
+      };
+      marker.bindTooltip(tip);
+      const pos = L.DomUtil.getPosition(make._container);
+      return { x: pos.x, y: pos.y, cls: make._container.className };
+    };
+    expect(at(true)).toEqual(at(false));
+    m.remove();
+    el.remove();
   });
 });
