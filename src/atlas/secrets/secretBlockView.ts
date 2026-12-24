@@ -76,11 +76,14 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
       submit.disabled = false;
       if (html) {
         markUnlocked(secret.id);
+        // The field that had the keyboard goes away: go to what it opened. Not
+        // when the player is typing somewhere else by now.
+        const at = document.activeElement;
+        const waiting = !at || at === document.body || host.contains(at);
         showReveal(html);
-        // The field that had the keyboard is gone: go to what it opened.
         const open = host.querySelector<HTMLElement>(".atlas-secret-open");
         if (open) open.tabIndex = -1;
-        open?.focus({ preventScroll: true });
+        if (waiting) open?.focus({ preventScroll: true });
       } else {
         msg.textContent = "The seal holds firm.";
       }

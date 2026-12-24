@@ -118,9 +118,11 @@ export function FogPanel({
       {campaign && fog?.state !== "fogged" && (
         <>
           <Hint>
-            {fog?.state === "open"
-              ? "The players see the whole map."
-              : "The players don't know this map exists."}{" "}
+            {fog?.state !== "open"
+              ? "The players don't know this map exists."
+              : unseen
+                ? "Once they get this map, they see all of it."
+                : "The players see the whole map."}{" "}
             Choose "Found, with fog" to show only parts of it.
           </Hint>
           <Button className="w-full" onClick={() => onState("fogged")}>

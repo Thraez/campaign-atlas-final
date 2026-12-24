@@ -111,6 +111,20 @@ it("password form submit — the keyboard goes to what was opened", async () => 
   await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("the secret"));
 });
 
+it("password form submit — the keyboard stays with a player who has moved on", async () => {
+  let opened = (_html: string) => {};
+  mockReveal.mockReturnValue(new Promise((r) => (opened = r)));
+  const h = makeHost();
+  mountSecretBlock(h, makeSecret({ lockType: "password" }));
+  h.querySelector("input")!.focus();
+  h.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  const notes = document.body.appendChild(document.createElement("textarea"));
+  notes.focus();
+  opened("<p>the secret</p>");
+  await vi.waitFor(() => expect(h.querySelector(".atlas-secret-open")).not.toBeNull());
+  expect(document.activeElement).toBe(notes);
+});
+
 it("password form submit — wrong passphrase shows 'The seal holds firm.'", async () => {
   mockReveal.mockResolvedValue(null);
   const h = makeHost();
