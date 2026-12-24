@@ -617,6 +617,19 @@ describe("saving the whole atlas", () => {
     expect(assetUrlsIn(ATLAS).sort()).toEqual(ALL);
   });
 
+  it("takes a file name whole, and writes it as the cache does", async () => {
+    const { assetUrlsIn } = await loadPwa();
+    const atlas = JSON.stringify({
+      images: ["atlas/assets/maps/old town (north).webp", "/atlas/assets/a.webp"],
+      body: "![x](atlas/assets/b.webp) and atlas/assets/ in words",
+    });
+    expect(assetUrlsIn(atlas)).toEqual([
+      "/atlas/assets/maps/old%20town%20(north).webp",
+      "/atlas/assets/a.webp",
+      "/atlas/assets/b.webp",
+    ]);
+  });
+
   it("stores them all, tells how far it is, and then says so", async () => {
     const fake = installAtlas();
     const { saveWholeAtlas, getOfflineCoverage } = await loadPwa();
@@ -633,8 +646,11 @@ describe("saving the whole atlas", () => {
     const fake = installAtlas(failing);
     const { saveWholeAtlas } = await loadPwa();
     expect(await saveWholeAtlas()).toEqual({ ok: false, reason: "failed" });
+    const failing0 = [...failing];
     failing.length = 0;
+    // The others came in all the same.
     const before = fake.stored("atlas-assets");
+    expect(before).toEqual(ALL.filter((u) => !failing0.includes(u)));
     fake.fetches.length = 0;
     expect(await saveWholeAtlas()).toEqual({ ok: true });
     const again = fake.fetches.map((f) => f.url).filter((u) => u.includes("/assets/"));

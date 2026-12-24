@@ -77,7 +77,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
       if (activeWorld && e.world !== activeWorld) return false;
       if (mode === "tag" && !e.tags.includes(facetDecoded)) return false;
       if (mode === "type" && e.type !== facetDecoded) return false;
-      const doc = entitySearchDoc(e);
+      const doc = entitySearchDoc(e, project && whereIs(project, e));
       if (!mine) return searchMatches(doc, q);
       // Among my notes, what I wrote counts too.
       const text = `${doc.searchText ?? ""} ${toSearchText(notes[e.id].text)}`;

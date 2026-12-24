@@ -57,11 +57,10 @@ vi.mock("@/atlas/canvas/AtlasCanvas", async (importOriginal) => {
 const { runBuild } = await import("../../../scripts/build-atlas");
 const { parseAtlasProject } = await import("@/atlas/content/atlasGuard");
 const { default: AtlasViewer } = await import("@/pages/AtlasViewer");
-const { makeSearchIndex } = await import("../helpers/makeProject");
-
 const ROOT = path.resolve(__dirname, "../../..");
 let root: string;
 const projects = {} as Record<"main" | "sandbox", AtlasProject>;
+const indexes = {} as Record<"main" | "sandbox", unknown>;
 
 beforeAll(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-r33-"));
@@ -76,6 +75,9 @@ beforeAll(async () => {
   for (const c of ["main", "sandbox"] as const) {
     const file = path.join(root, ".atlas-campaigns", c, "atlas", "atlas.json");
     projects[c] = parseAtlasProject(JSON.parse(fs.readFileSync(file, "utf8")), file);
+    indexes[c] = JSON.parse(
+      fs.readFileSync(path.join(path.dirname(file), "search-index.json"), "utf8"),
+    );
   }
 }, 120_000);
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -97,7 +99,7 @@ async function open(
       Promise.resolve({
         ok: true,
         json: () =>
-          Promise.resolve(String(u).includes("search-index") ? makeSearchIndex() : project),
+          Promise.resolve(String(u).includes("search-index") ? indexes[campaign] : project),
       } as unknown as Response),
     ),
   );
@@ -118,6 +120,108 @@ const canvasView = () =>
   document.querySelector("[data-canvas-view]")?.getAttribute("data-canvas-view");
 const frameLabels = () =>
   [...document.querySelectorAll(".atlas-canvas-label")].map((t) => t.textContent);
+
+const urlParam = (name: string) => new URLSearchParams(window.location.search).get(name);
+const searchFor = async (text: string) => {
+  fireEvent.click(screen.getByRole("button", { name: /search atlas/i }));
+  const box = await screen.findByRole("textbox", { name: "Search" });
+  fireEvent.change(box, { target: { value: text } });
+  return screen.queryAllByRole("option");
+};
+
+describe("search opens any map (R-78)", () => {
+  it("finds a map by its name and opens it from another one", async () => {
+    await open("main", "/?map=skerrow-isles");
+    const row = (await searchFor("tallowford")).find((r) => r.id === "sp-result-map:tallowford")!;
+    expect(row).toHaveTextContent("Oskmark, Quessaly");
+    fireEvent.click(row);
+    await waitFor(() => expect(canvasView()).toBe("map:tallowford"));
+    expect(urlParam("entity")).toBeNull();
+  });
+
+  it("sandbox: a map only main has is not found", async () => {
+    await open("sandbox", "/?map=oskmark");
+    for (const name of ["tallowford", "brindlecross", "skerrow", "hookhaven"]) {
+      await searchFor(name);
+      const ids = screen.queryAllByRole("option").map((r) => r.id);
+      expect(ids.filter((id) => id.startsWith("sp-result-map:"))).toEqual([]);
+      fireEvent.keyDown(window, { key: "Escape" });
+    }
+    await searchFor("quessaly");
+    expect(document.getElementById("sp-result-map:quessaly-world")).not.toBeNull();
+  });
+
+  it("a story picked while another map is open goes to the story's own map, as one Back step", async () => {
+    await open("main", "/?map=tallowford");
+    const len = window.history.length;
+    fireEvent.click((await searchFor("gilda"))[0]);
+    await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
+    expect(urlParam("entity")).toBe("gilda-moth");
+    expect(canvasProps.camera).toMatchObject({ center: [200, 150] });
+    expect(window.history.length).toBe(len + 1);
+  });
+
+  it("a story on the map in view stays on it, and one with no spot leaves the map alone", async () => {
+    await open("main", "/?map=tallowford");
+    fireEvent.click((await searchFor("pellam"))[0]);
+    await waitFor(() => expect(urlParam("entity")).toBe("pellam-ferry"));
+    expect(canvasView()).toBe("map:tallowford");
+    fireEvent.click((await searchFor("mossbeck"))[0]);
+    await waitFor(() => expect(urlParam("entity")).toBe("mossbeck-well"));
+    expect(canvasView()).toBe("map:tallowford");
+  });
+});
+
+describe("the story sheet on a phone (R-78)", () => {
+  const originalWidth = window.innerWidth;
+  beforeEach(() => Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 }));
+  afterEach(() =>
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth }),
+  );
+  const sheet = () => screen.getByRole("dialog", { name: "Gilda Moth" });
+
+  it("a linked story opens at half; its handle makes it taller and shorter", async () => {
+    await open("main", "/?entity=gilda-moth");
+    expect(await screen.findByRole("dialog", { name: "Gilda Moth" })).toHaveAttribute(
+      "data-size",
+      "half",
+    );
+    // The spot shows above the sheet, not behind it.
+    const { center } = canvasProps.camera as { center: [number, number] };
+    expect(center[0]).toBe(200);
+    expect(center[1]).toBeGreaterThan(150);
+    fireEvent.click(within(sheet()).getByRole("button", { name: /taller/ }));
+    expect(sheet()).toHaveAttribute("data-size", "full");
+    fireEvent.click(within(sheet()).getByRole("button", { name: /shorter/ }));
+    expect(sheet()).toHaveAttribute("data-size", "half");
+  });
+
+  it("a link with a centre keeps it: a reload does not move the map", async () => {
+    await open("main", "/?map=brindlecross&entity=gilda-moth&cx=200&cy=260&cz=0");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    expect(canvasProps.camera).toMatchObject({ center: [200, 260] });
+  });
+
+  it("Show on map folds the story to a strip, which opens it again", async () => {
+    await open("main", "/?entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Show on map" }));
+    expect(sheet()).toHaveAttribute("data-size", "peek");
+    expect(sheet()).toHaveTextContent("Brindlecross, Oskmark");
+    expect(urlParam("entity")).toBe("gilda-moth");
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Read about Gilda Moth" }));
+    expect(sheet()).toHaveAttribute("data-size", "half");
+  });
+
+  it("the strip closes with its X, and leaves nothing open", async () => {
+    await open("main", "/?entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Show on map" }));
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Close panel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(urlParam("entity")).toBeNull();
+  });
+});
 
 describe("a region with no note (R-79)", () => {
   it("lists the places and maps inside it, and a map there can be entered", async () => {
@@ -498,10 +602,12 @@ describe("AtlasViewer, v2 output", () => {
       expect(notices()).toHaveLength(1);
       fireEvent.click(document.querySelector('[aria-label="Search atlas (Ctrl+K)"]')!);
       const dialog = await screen.findByRole("dialog");
-      fireEvent.change(within(dialog).getByLabelText("Search"), { target: { value: "iron" } });
-      await waitFor(() => expect(dialog.querySelector("#sp-result-iron-tower")).not.toBeNull());
-      fireEvent.click(dialog.querySelector("#sp-result-iron-tower")!);
-      await waitFor(() => expect(search().get("entity")).toBe("iron-tower"));
+      fireEvent.change(within(dialog).getByLabelText("Search"), { target: { value: "haskel" } });
+      await waitFor(() =>
+        expect(dialog.querySelector("#sp-result-haskel-thimbleby")).not.toBeNull(),
+      );
+      fireEvent.click(dialog.querySelector("#sp-result-haskel-thimbleby")!);
+      await waitFor(() => expect(search().get("entity")).toBe("haskel-thimbleby"));
       expect(notices()).toHaveLength(0);
     });
 
@@ -568,6 +674,15 @@ describe("AtlasViewer, v2 phone bar", () => {
       expect(bar.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(document.querySelector("header [data-campaign-chip]")).toBeNull();
+  });
+
+  it("keeps the pin legend and the minimap off the map; the menu has the legend (R-78)", async () => {
+    await open("main", "/?map=oskmark");
+    expect(screen.queryByRole("button", { name: /pin legend/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /minimap/i })).not.toBeInTheDocument();
+    openMenu();
+    const legend = await screen.findByRole("region", { name: "Legend" });
+    expect(legend).toHaveTextContent("Person");
   });
 
   it("offers the ruler and calm mode in the menu, under the campaign's name; the ruler closes it", async () => {

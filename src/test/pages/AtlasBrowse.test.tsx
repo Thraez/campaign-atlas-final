@@ -127,6 +127,23 @@ describe("AtlasBrowse — A–Z jump rail", () => {
   });
 });
 
+describe("AtlasBrowse: places (R-78)", () => {
+  it("shows where an entry is and finds it by that place", async () => {
+    const project = {
+      ...makeProject([
+        makeEntity({ id: "gilda", title: "Gilda", type: "npc" }),
+        makeEntity({ id: "tideshore", title: "Tideshore" }),
+      ]),
+      maps: [{ id: "town", name: "Brindlecross" }],
+      placements: [{ id: "p", entityId: "gilda", mapId: "town", x: 1, y: 1 }],
+    } as unknown as AtlasProject;
+    renderBrowse("/atlas/browse?q=person+brindlecross", project);
+    expect(await screen.findByText("Gilda")).toBeInTheDocument();
+    expect(screen.getByText("Brindlecross")).toBeInTheDocument();
+    expect(screen.queryByText("Tideshore")).not.toBeInTheDocument();
+  });
+});
+
 describe("AtlasBrowse — URL filter state", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -210,7 +210,7 @@ describe("SearchPalette", () => {
   it("selects with ArrowDown and commits with Enter", () => {
     const onPick = vi.fn();
     renderPalette({ query: "", onPick });
-    const input = screen.getByPlaceholderText(/Search titles/i);
+    const input = screen.getByPlaceholderText(/Search people/i);
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
     // First row (index order) is Iron Tower, which is placed.
@@ -220,7 +220,7 @@ describe("SearchPalette", () => {
   it("reports typing through setQuery (controlled input)", () => {
     const setQuery = vi.fn();
     renderPalette({ query: "", setQuery });
-    fireEvent.change(screen.getByPlaceholderText(/Search titles/i), {
+    fireEvent.change(screen.getByPlaceholderText(/Search people/i), {
       target: { value: "iron" },
     });
     expect(setQuery).toHaveBeenCalledWith("iron");
@@ -231,7 +231,7 @@ describe("SearchPalette", () => {
     const { container } = renderPalette({ query: "", onClose });
     const backdrop = container.querySelector(".fixed.inset-0") as HTMLElement;
     // Clicking inside the card must not close (stopPropagation).
-    fireEvent.click(within(backdrop).getByPlaceholderText(/Search titles/i));
+    fireEvent.click(within(backdrop).getByPlaceholderText(/Search people/i));
     expect(onClose).not.toHaveBeenCalled();
     // Clicking the backdrop itself closes.
     fireEvent.click(backdrop);
@@ -504,6 +504,33 @@ describe("who was that innkeeper (R-78)", () => {
     expect(screen.getByText("In your notes")).toBeInTheDocument();
     expect(resultButtons()).toHaveLength(1);
     expect(resultButtons()[0]).toHaveTextContent("Owes us forty florins");
+  });
+
+  const MAPS = [
+    { id: "map:lake", mapId: "lake", title: "Silver Lake", where: "Vale", onThisMap: true },
+    { id: "map:far", mapId: "far", title: "Far Coast", where: null, onThisMap: false },
+  ].map((m) => ({ ...m, type: "map", aliases: [], tags: [] }));
+
+  it("finds maps by name beside the stories, the story first, and picks them as maps", () => {
+    const onPick = vi.fn();
+    const onPickMap = vi.fn();
+    renderWith("silver lake", { maps: MAPS, onPick, onPickMap });
+    expect(resultButtons().map((b) => b.id)).toEqual([
+      "sp-result-silver-lake",
+      "sp-result-map:lake",
+    ]);
+    expect(resultButtons()[1]).toHaveTextContent("Vale");
+    fireEvent.click(resultButtons()[1]);
+    expect(onPickMap).toHaveBeenCalledWith("lake");
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("offers the maps first when nothing is typed or opened yet, and filters them", () => {
+    renderWith("", { maps: MAPS });
+    expect(screen.getByText("Maps")).toBeInTheDocument();
+    expect(resultButtons()[0]).toHaveTextContent("Silver Lake");
+    fireEvent.click(screen.getByRole("button", { name: /this map only/i }));
+    expect(resultButtons().map((b) => b.id)).toEqual(["sp-result-map:lake"]);
   });
 
   it("a filter looks through everything, not only what was opened", () => {

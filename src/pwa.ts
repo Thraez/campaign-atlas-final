@@ -210,14 +210,25 @@ function atlasDataUrls(): string[] {
 let atlasAssets: Promise<string[] | null> | null = null;
 
 /**
- * Every map, picture and sound `atlas.json` names, read from its text so a
- * picture inside a story counts too. Only what this site ships: the file is
- * the player's own atlas.
+ * Every map, picture and sound `atlas.json` names, also one inside a story. A
+ * value that is a file name counts whole, spaces and all. Written as the cache
+ * lists them (`storedPaths`). Only what this site ships: the file is the
+ * player's own atlas.
  */
 export function assetUrlsIn(atlasJson: string): string[] {
-  const found = atlasJson.match(/atlas\/assets\/[^"'\\\s)?#<>&]+/g) ?? [];
-  return [...new Set(found)].map((src) => normalizeAtlasAssetUrl(src));
+  const found = new Set<string>();
+  const read = (v: unknown): void => {
+    if (typeof v === "string") {
+      if (/^\/?atlas\/assets\/[^"<>\n]+$/.test(v)) found.add(v);
+      else for (const src of v.match(/atlas\/assets\/[^"'\\\s)?#<>&]+/g) ?? []) found.add(src);
+    } else if (v && typeof v === "object") Object.values(v).forEach(read);
+  };
+  read(JSON.parse(atlasJson));
+  return [...new Set([...found].map((src) => pathOf(normalizeAtlasAssetUrl(src))))];
 }
+
+/** A URL's path as the browser writes it; the origin doesn't matter. */
+const pathOf = (url: string) => new URL(url, "https://atlas.invalid/").pathname;
 
 function storedAtlasAssets(): Promise<string[] | null> {
   atlasAssets ??= caches
@@ -239,7 +250,7 @@ async function wholeAtlasStored(): Promise<boolean> {
 
 async function storedPaths(): Promise<Set<string>> {
   const keys = await (await caches.open(ATLAS_ASSETS_CACHE)).keys();
-  return new Set(keys.map((r) => new URL(r.url, window.location.href).pathname));
+  return new Set(keys.map((r) => pathOf(r.url)));
 }
 
 function isExternal(src: string): boolean {
@@ -313,7 +324,8 @@ const SAVES_AT_ONCE = 4;
  * Ask the site for each URL and store it. "no-cache" checks with the server,
  * so a map replaced under the same name is refreshed (`put` replaces the older
  * copy; the `atlas-assets` route is CacheFirst), but a map the page has just
- * downloaded is not downloaded a second time.
+ * downloaded is not downloaded a second time. One file that fails doesn't stop
+ * the others; it is reported at the end.
  */
 async function storeFresh(
   cacheName: string,
@@ -323,16 +335,24 @@ async function storeFresh(
   if (urls.length === 0) return;
   const cache = await caches.open(cacheName);
   const queue = [...urls];
+  let failed: unknown = null;
   const work = async () => {
     for (let url = queue.shift(); url; url = queue.shift()) {
-      const res = await fetch(url, { cache: "no-cache" });
-      if (!res.ok) throw new Error(`${res.status} ${url}`);
-      const bytes = onStored ? Number(res.headers.get("content-length") ?? 0) : 0;
-      await cache.put(url, res);
-      onStored?.(bytes);
+      try {
+        const res = await fetch(url, { cache: "no-cache" });
+        if (!res.ok) throw new Error(`${res.status} ${url}`);
+        const bytes = onStored ? Number(res.headers.get("content-length") ?? 0) : 0;
+        await cache.put(url, res);
+        onStored?.(bytes);
+      } catch (err) {
+        failed ??= err;
+        // No space or no network: the rest would only fail the same way.
+        if (isFull(err) || !navigator.onLine) queue.length = 0;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(SAVES_AT_ONCE, urls.length) }, work));
+  if (failed) throw failed;
 }
 
 /** Store the notes; `revealed.json` too, which not every site has. */
@@ -364,10 +384,11 @@ async function storeDisplayFont(): Promise<void> {
   }
 }
 
+const isFull = (err: unknown) => err instanceof DOMException && err.name === "QuotaExceededError";
+
 const saveFailure = (err: unknown): SaveForOfflineResult => {
   logger.warn("[pwa] could not save the atlas for offline use", err);
-  const full = err instanceof DOMException && err.name === "QuotaExceededError";
-  return { ok: false, reason: full ? "full" : "failed" };
+  return { ok: false, reason: isFull(err) ? "full" : "failed" };
 };
 
 /**

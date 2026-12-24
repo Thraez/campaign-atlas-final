@@ -1,7 +1,7 @@
 /**
  * The atlas search palette: the Cmd/Ctrl-K overlay that searches names, stories,
- * tags, kinds and places, and the player's own notes, with filters and keyboard
- * navigation. On a phone it fills the screen, with the filters on one line.
+ * tags, kinds and places, the maps, and the player's own notes, with filters and
+ * keyboard navigation. On a phone it fills the screen, with the filters on one line.
  *
  * Extracted verbatim from AtlasViewer so it lives beside its collaborators
  * (`snippet`, and `search.ts`, which owns matching and ranking) and can be tested in isolation — it takes
@@ -12,7 +12,7 @@ import type { MapPlacement } from "@/atlas/content/schema";
 import type { SearchIndexEntry } from "@/atlas/content/loader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, MapPin, Sparkles, X } from "lucide-react";
+import { Search, Map as MapIcon, MapPin, Sparkles, X } from "lucide-react";
 import { Link } from "react-router";
 import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { FilterChip } from "@/atlas/FilterChip";
@@ -25,6 +25,7 @@ import {
   searchEntries,
   toSearchText,
 } from "@/atlas/search/search";
+import type { MapEntry } from "@/atlas/search/mapEntries";
 import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
 import { loadVisitedOrdered } from "@/atlas/visited/visitedPlaces";
 import { loadAllNotes } from "@/atlas/notes/playerNotes";
@@ -44,13 +45,19 @@ interface SearchPaletteProps {
   whereOf?: (id: string) => string | null;
   /** An entry's first picture, as in atlas.json. Without it rows have no pictures. */
   imageOf?: (id: string) => string | undefined;
+  /** The maps this atlas shows, found by name beside the entries. */
+  maps?: MapEntry[];
   onPick: (id: string, fly: boolean) => void;
+  onPickMap?: (mapId: string) => void;
   onClose: () => void;
 }
 
+/** A row's entry: a note, or a map (`mapId`). */
+type Found = SearchIndexEntry & Partial<Pick<MapEntry, "mapId" | "where" | "onThisMap">>;
+
 /** One row: the entry, and what to show of it when a query found it. */
 interface Row {
-  e: SearchIndexEntry;
+  e: Found;
   /** Heading above the first row that has it; rows of one group stand together. */
   group?: string;
   titleHtml?: string | null;
@@ -59,18 +66,21 @@ interface Row {
 
 const MAX_ROWS = 40;
 const RECENT_ROWS = 8;
+/** Maps offered before anything is typed. */
+const MAP_ROWS = 6;
+const NO_MAPS: MapEntry[] = [];
 /** With fewer exact matches than this, near misses are offered too. */
 const FEW = 3;
 
 const IN_NOTES = "In your notes";
 
 /** The line under a title when no found text goes there. */
-function blurb(e: SearchIndexEntry): string {
+function blurb(e: Found): string {
   return e.summary?.trim() || e.excerpt?.trim() || (e.bodyText ?? "").slice(0, 160).trim();
 }
 
 /** Mark what was found in the title and in the line under it. */
-function foundRow(e: SearchIndexEntry, terms: string[]): Row {
+function foundRow(e: Found, terms: string[]): Row {
   const titleHtml = highlightMatch(e.title, terms);
   const inSummary = e.summary ? highlightMatch(e.summary, terms) : null;
   // The summary says who someone is: only a hit the reader can't see yet replaces it.
@@ -134,6 +144,8 @@ export function SearchPalette({
   onMap = true,
   whereOf,
   imageOf,
+  maps = NO_MAPS,
+  onPickMap,
 }: SearchPaletteProps) {
   const placedIds = useMemo(() => new Set(placements.map((p) => p.entityId)), [placements]);
   const [activeType, setActiveType] = useState<string | null>(null);
@@ -154,9 +166,9 @@ export function SearchPalette({
 
   const allTypes = useMemo(() => {
     const m = new Map<string, number>();
-    index.forEach((e) => m.set(e.type, (m.get(e.type) ?? 0) + 1));
+    [...index, ...maps].forEach((e) => m.set(e.type, (m.get(e.type) ?? 0) + 1));
     return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
-  }, [index]);
+  }, [index, maps]);
 
   const allTags = useMemo(() => {
     const m = new Map<string, number>();
@@ -168,7 +180,7 @@ export function SearchPalette({
 
   /** The index with each entry's place, so "brindlecross innkeeper" finds her. */
   const placed = useMemo(
-    () => (whereOf ? index.map((e) => ({ ...e, where: whereOf(e.id) })) : index),
+    (): Found[] => (whereOf ? index.map((e) => ({ ...e, where: whereOf(e.id) })) : index),
     [index, whereOf],
   );
   /** The player's own notes as docs, for the entries there are. Read once per opening. */
@@ -192,18 +204,21 @@ export function SearchPalette({
     total: resultTotal,
     exact,
   } = useMemo((): { rows: Row[]; total: number; exact: boolean } => {
-    const passes = (e: SearchIndexEntry) =>
+    const passes = (e: Found) =>
       (!activeType || e.type === activeType) &&
       (!activeTag || e.tags.includes(activeTag)) &&
-      (!thisMapOnly || placedIds.has(e.id)) &&
+      (!thisMapOnly || (e.mapId ? !!e.onThisMap : placedIds.has(e.id))) &&
       (!recentOnly || !recentlyRevealed || recentlyRevealed.has(e.id));
-    const pool = filtered ? placed.filter(passes) : placed;
+    // Maps last: of a town's story and its map by the same name, the story comes first.
+    const all: Found[] = [...placed, ...maps];
+    const pool = filtered ? all.filter(passes) : all;
 
     // Matching and ranking belong to the shared search module (same rule as
     // Browse and Timeline); the palette adds the player's notes, near misses,
     // snippets and marks.
     const q = compileQuery(query);
-    // Nothing typed (or only empty quotes): what was opened last, then what is new.
+    // Nothing typed (or only empty quotes): what was opened last, what is new, and the maps;
+    // for a reader who has opened nothing yet, the maps and then everything.
     if (q.isEmpty) {
       if (!filtered) {
         const byId = new Map(pool.map((e) => [e.id, e]));
@@ -215,7 +230,14 @@ export function SearchPalette({
           ...recent.map((e) => ({ e, group: "Recently viewed" })),
           ...fresh.slice(0, MAX_ROWS).map((e) => ({ e, group: "New in the atlas" })),
         ];
-        if (rows.length > 0) return { rows, total: rows.length, exact: false };
+        const mapRows = maps.slice(0, MAP_ROWS).map((e): Row => ({ e, group: "Maps" }));
+        if (rows.length > 0) {
+          return { rows: [...rows, ...mapRows], total: rows.length, exact: false };
+        }
+        if (mapRows.length > 0) {
+          const stories = placed.slice(0, MAX_ROWS).map((e): Row => ({ e, group: "Stories" }));
+          return { rows: [...mapRows, ...stories], total: pool.length, exact: false };
+        }
       }
       return { rows: pool.slice(0, MAX_ROWS).map((e) => ({ e })), total: pool.length, exact: true };
     }
@@ -246,6 +268,7 @@ export function SearchPalette({
   }, [
     query,
     placed,
+    maps,
     noted,
     filtered,
     activeType,
@@ -256,6 +279,10 @@ export function SearchPalette({
     recentlyRevealed,
   ]);
   const typed = query.trim() !== "";
+  const pick = (e: Found) => {
+    if (e.mapId) onPickMap?.(e.mapId);
+    else onPick(e.id, placedIds.has(e.id));
+  };
 
   // Reset selection and scroll position when filters or query change.
   useEffect(() => {
@@ -317,7 +344,7 @@ export function SearchPalette({
       e.preventDefault();
       const idx = activeIndex >= 0 ? activeIndex : 0;
       const r = results[idx];
-      if (r) onPick(r.e.id, placedIds.has(r.e.id));
+      if (r) pick(r.e);
     }
   };
   const clearFilters = () => {
@@ -355,7 +382,7 @@ export function SearchPalette({
             aria-label="Search"
             aria-activedescendant={activeResultId}
             aria-controls="sp-results-listbox"
-            placeholder="Search titles, stories and tags…"
+            placeholder="Search people, places, maps…"
             title='"Quotes" find an exact phrase'
             enterKeyHint="search"
             autoCapitalize="off"
@@ -484,7 +511,7 @@ export function SearchPalette({
           id="sp-results-listbox"
           role="listbox"
           aria-label="Search results"
-          className="min-h-0 overflow-y-auto overscroll-contain py-1 max-md:flex-1 md:max-h-[60vh]"
+          className="atlas-thin-scroll min-h-0 overflow-y-auto overscroll-contain py-1 max-md:flex-1 md:max-h-[60vh]"
         >
           {results.length === 0 ? (
             <div className="space-y-3 p-6 text-center text-sm text-muted-foreground">
@@ -517,9 +544,9 @@ export function SearchPalette({
                   index={i}
                   active={i === activeIndex}
                   placed={placedIds.has(row.e.id)}
-                  where={whereOf?.(row.e.id) ?? null}
-                  image={imageOf && (imageOf(row.e.id) ?? null)}
-                  onPick={onPick}
+                  where={row.e.where ?? null}
+                  image={imageOf && !row.e.mapId ? (imageOf(row.e.id) ?? null) : undefined}
+                  onPick={pick}
                   onPoint={setActiveIndex}
                 />
               </Fragment>
@@ -548,7 +575,7 @@ function ResultRow({
   where: string | null;
   /** Absent: rows have no pictures. Null: this entry has none. */
   image?: string | null;
-  onPick: (id: string, fly: boolean) => void;
+  onPick: (e: Found) => void;
   onPoint: (index: number) => void;
 }) {
   const type = playerTypeLabel(e.type);
@@ -562,13 +589,17 @@ function ResultRow({
       role="option"
       aria-selected={active}
       data-index={index}
-      onClick={() => onPick(e.id, placed)}
+      onClick={() => onPick(e)}
       onMouseEnter={() => onPoint(index)}
       className={`flex w-full items-start gap-3 px-4 py-2.5 text-left ${
         active ? "bg-primary/15" : "hover:bg-primary/10"
       }`}
     >
-      {image ? (
+      {e.mapId ? (
+        <span className={tile} aria-hidden="true">
+          <MapIcon className="h-5 w-5 text-primary/80" />
+        </span>
+      ) : image ? (
         <AtlasImage
           src={normalizeAtlasAssetUrl(image)}
           alt=""

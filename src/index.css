@@ -648,6 +648,10 @@ path.leaflet-interactive:focus-visible {
   max-width: 240px;
 }
 
+.atlas-prose {
+  font-family: var(--font-prose);
+  line-height: 1.6;
+}
 .atlas-prose blockquote {
   border-left: 3px solid hsl(var(--primary) / 0.6);
   padding-left: 0.75rem;
@@ -943,9 +947,10 @@ path.leaflet-interactive:focus-visible {
 
 /* Map corner controls (Q-03). Top-left: Leaflet's zoom bar (10px in, 10px
    down), Reset under it, the canvas legend to its right. Top-right: the pin
-   legend, and on a phone "Done measuring" under it with the ruler hint under
-   that, as one group. Bottom: Wander left, minimap right, the scale bar
-   centred between them (or above Wander on a phone), the notice dock above.
+   legend; on the v2 phone bar it is in the menu, and "Done measuring" has the
+   corner with the ruler hint under it, as one group. Bottom: Wander left,
+   minimap right (none on the v2 phone bar), the scale bar centred between
+   them (or above Wander on a phone), the notice dock above.
    Touch widths (and coarse pointers) get 40px tap targets. */
 .atlas-reset-view {
   left: 10px; /* lines up with the zoom bar's outer edge */
@@ -981,7 +986,7 @@ path.leaflet-interactive:focus-visible {
   position: absolute;
   z-index: var(--z-map-control);
   right: 0.75rem;
-  top: 60px; /* under the 40px pin legend at top-3 */
+  top: 0.75rem;
 }
 @media (max-width: 1023px), (pointer: coarse) {
   .leaflet-container .leaflet-bar.leaflet-control-zoom a {
@@ -1007,7 +1012,7 @@ path.leaflet-interactive:focus-visible {
   }
 }
 @media (max-width: 767px) {
-  /* Below the top row (zoom bar left, pin legend right), clear of both. */
+  /* Below the top row (zoom bar left, v1's pin legend right), clear of both. */
   #atlas-main .atlas-ruler-hint {
     top: 60px;
   }
@@ -1015,7 +1020,7 @@ path.leaflet-interactive:focus-visible {
 /* With "Done measuring" on screen (the v2 phone bar; AtlasViewer sets the
    attribute), right under it, so the two read as one group. */
 #atlas-main[data-ruler-done] .atlas-ruler-hint {
-  top: 106px;
+  top: 58px;
   left: auto;
   right: 0.75rem;
   transform: none;
@@ -1026,6 +1031,40 @@ path.leaflet-interactive:focus-visible {
   .atlas-scale-bar {
     left: 0.75rem;
     bottom: 82px;
+    transform: none;
+  }
+}
+
+/* A scroll bar in the atlas's own colours, where the system's white one would stand out. */
+.atlas-thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.5) transparent;
+}
+
+/* The story on a phone (R-78, src/atlas/entity/StorySheet.tsx). The heights are
+   in src/atlas/entity/storySheetSizes.ts too. */
+.atlas-story-sheet {
+  padding-bottom: env(safe-area-inset-bottom);
+  transition: height 220ms ease-out;
+  animation: atlas-story-sheet-in 220ms ease-out both;
+}
+.atlas-story-sheet[data-size="peek"] {
+  height: calc(8.25rem + env(safe-area-inset-bottom));
+}
+.atlas-story-sheet[data-size="half"] {
+  height: max(52dvh, min(18rem, 100dvh - 2.5rem));
+}
+.atlas-story-sheet[data-size="full"] {
+  height: calc(100dvh - 2.5rem);
+}
+.atlas-story-sheet[data-dragging] {
+  transition: none;
+}
+@keyframes atlas-story-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
     transform: none;
   }
 }
