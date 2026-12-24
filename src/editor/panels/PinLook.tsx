@@ -10,8 +10,9 @@ import {
   type PinPresetId,
   type PinShape,
 } from "@/atlas/pins/presets";
+import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { Button } from "@/components/ui/button";
-import { ColorInput, Field, Group, Hint, NumberField, SelectField } from "./fields";
+import { ColorInput, Field, Fold, Hint, NumberField, SelectField } from "./fields";
 
 const SHAPES: { value: PinShape; label: string }[] = [
   { value: "teardrop", label: "Drop" },
@@ -45,13 +46,13 @@ export function PinLook({
   const change = (patch: PinOverride) =>
     onStyle(diffPinOverride(type, { ...own, preset: own?.preset ?? usual, ...patch }));
   return (
-    <Group title="Look">
+    <Fold title="Look">
       <SelectField
-        label="Kind of place"
+        label="Kind"
         value={own?.preset ?? usual}
         options={Object.values(PIN_PRESETS).map((p) => ({
           value: p.id,
-          label: p.id === usual ? `${p.label} (from its note)` : p.label,
+          label: `${playerTypeLabel(p.label)}${p.id === usual ? " (from its note)" : ""}`,
         }))}
         // Another kind brings its own look.
         onChange={(preset) => onStyle(diffPinOverride(type, { preset: preset as PinPresetId }))}
@@ -95,6 +96,6 @@ export function PinLook({
           Use the usual look
         </Button>
       )}
-    </Group>
+    </Fold>
   );
 }

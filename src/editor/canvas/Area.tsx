@@ -1,7 +1,7 @@
 /**
  * One area on the map in view. Picked, it shows its corners: drag one to move
  * it, drag a small one between two to add a corner, right-click one to take
- * it away.
+ * it away. The handle in the middle moves the whole area.
  */
 import { useMemo, useState } from "react";
 import { Marker, Polygon, Tooltip } from "react-leaflet";
@@ -10,11 +10,12 @@ import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
 import type { RegionV2 } from "@/atlas/content/schemaV2";
 import { DEFAULT_REGION_FILL_OPACITY } from "@/atlas/map/featureStyle";
-import { MIDPOINT_ICON, POINT_ICON } from "./handleIcon";
-import { stackBySize } from "./stackBySize";
+import { boundsOf, shift } from "../model/shift";
+import { MIDPOINT_ICON, MOVE_ICON, POINT_ICON } from "./handleIcon";
+import { stackBySize } from "@/atlas/map/stackBySize";
 
 export const AREA_COLOR = "#9fb6c9";
-/** The fill of an area that hides things; the pattern is drawn by `AreaHatch`. */
+/** The fill of a hidden area; the pattern is drawn by `AreaHatch`. */
 const HATCH_ID = "editor-area-hatch";
 
 export function AreaHatch() {
@@ -28,23 +29,28 @@ export function AreaHatch() {
 }
 
 export function Area({
-  height,
+  size,
   region,
-  hides,
+  hidden,
+  partly = false,
   picked,
   still,
   onSelect,
   onReshape,
 }: {
-  /** The map's height in pixels. */
-  height: number;
+  /** The map's, in pixels. */
+  size: { width: number; height: number };
   region: RegionV2;
-  hides: boolean;
+  /** Hidden from the players looked at: striped. */
+  hidden: boolean;
+  /** Hidden from some campaigns, not from all: a dashed edge only. */
+  partly?: boolean;
   picked: boolean;
   still: boolean;
   onSelect: () => void;
   onReshape: (points: Point[]) => boolean;
 }) {
+  const { height } = size;
   // The shape while a corner is dragged.
   const [draft, setDraft] = useState<Point[] | null>(null);
   const points = draft ?? region.points;
@@ -62,6 +68,15 @@ export function Area({
       }),
     [region.points, height],
   );
+  const middle = useMemo(() => {
+    const b = boundsOf(region.points);
+    return [b.x + b.width / 2, b.y + b.height / 2] as Point;
+  }, [region.points]);
+  const grip = useMemo(() => toLatLng(height, middle), [height, middle]);
+  const moved = (e: L.LeafletEvent) => {
+    const [x, y] = where(e);
+    return shift(region.points, [x - middle[0], y - middle[1]], size);
+  };
   const where = (e: L.LeafletEvent) => fromLatLng(height, (e.target as L.Marker).getLatLng());
   const put = (i: number, p: Point) => region.points.map((q, j) => (j === i ? p : q));
   const insert = (i: number, p: Point) => [
@@ -84,9 +99,9 @@ export function Area({
           color,
           weight: picked ? 3 : 1.5,
           opacity: picked ? 1 : (region.strokeOpacity ?? 0.8),
-          dashArray: hides ? "6 5" : undefined,
-          fillColor: hides ? `url(#${HATCH_ID})` : color,
-          fillOpacity: hides ? 0.55 : (region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY),
+          dashArray: hidden || partly ? "6 5" : undefined,
+          fillColor: hidden ? `url(#${HATCH_ID})` : color,
+          fillOpacity: hidden ? 0.55 : (region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY),
         }}
         eventHandlers={{
           add: (e) => {
@@ -97,7 +112,13 @@ export function Area({
         }}
       >
         {!still && !picked && (
-          <Tooltip sticky>{hides ? `${region.name} (hidden)` : region.name}</Tooltip>
+          <Tooltip sticky>
+            {hidden
+              ? `${region.name} (hidden)`
+              : partly
+                ? `${region.name} (hidden from some campaigns)`
+                : region.name}
+          </Tooltip>
         )}
       </Polygon>
       {picked &&
@@ -131,6 +152,26 @@ export function Area({
             />,
           ];
         })}
+      {picked && !still && (
+        <Marker
+          key={`whole ${grip}`}
+          position={grip}
+          icon={MOVE_ICON}
+          draggable
+          keyboard={false}
+          zIndexOffset={2000}
+          title="Drag to move the whole area"
+          eventHandlers={{
+            drag: (e) => setDraft(moved(e)),
+            dragend: (e) => {
+              const next = moved(e);
+              // At the map's edge the area stops before the pointer does.
+              (e.target as L.Marker).setLatLng(grip);
+              done(next);
+            },
+          }}
+        />
+      )}
     </>
   );
 }

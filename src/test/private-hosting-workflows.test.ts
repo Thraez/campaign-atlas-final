@@ -59,7 +59,9 @@ describe("publish-atlas.yml", () => {
   it("refuses hosting: private before it builds, whatever the repo is", () => {
     const steps = load("publish-atlas.yml").jobs.build.steps;
     const guard = steps.findIndex((s) => s.name === "Refuse private hosting on GitHub Pages");
-    const build = steps.findIndex((s) => s.run?.includes("atlas:build:player"));
+    const build = steps.findIndex((s) =>
+      /\bnpm run atlas:(build:player|publish)\b/.test(s.run ?? ""),
+    );
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(build);
     expect(steps[guard].if).toBeUndefined();

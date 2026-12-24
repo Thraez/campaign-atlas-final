@@ -1,10 +1,12 @@
 /** Sound (R-66): add a sound to the map in view, and the settings of one that is picked. */
+import { useState } from "react";
 import { Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MapV2, SoundAreaV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { Command } from "../model/commands";
 import { moveSound, setSoundVisibility, soundName, updateSound } from "../model/sound";
+import { typedSound } from "../model/soundFile";
 import type { Verdicts } from "../model/verdicts";
 import { useWorldFiles, type WorldFiles } from "../useWorldFiles";
 import { Group, Hint, Panel, Problem, RangeField, SelectField, TextField } from "./fields";
@@ -28,16 +30,24 @@ function FileField({
   files,
   value,
   none,
+  typeLabel = "Or type its name or web address",
   onChange,
 }: {
   label: string;
+  /** The label of the box to type a file's name in. */
+  typeLabel?: string;
   files: WorldFiles | null;
   value: string;
   /** The choice for no file, if there may be none. */
   none?: string;
   onChange: (src: string) => void;
 }) {
+  const [refused, setRefused] = useState<string | null>(null);
   const known = files?.audio ?? [];
+  const pick = (src: string) => {
+    setRefused(null);
+    onChange(src);
+  };
   // Not known yet, or on the web: neither is missing.
   const missing = !!files && !!value && !known.includes(value) && !/^https?:/i.test(value);
   return (
@@ -53,10 +63,25 @@ function FileField({
           ...known.map((a) => ({ value: a, label: a.replace(/^audio\//, "") })),
         ]}
         onChange={(v) => {
-          if (v || none !== undefined) onChange(v);
+          if (v || none !== undefined) pick(v);
         }}
       />
       {missing && <Problem>This file isn't there, so players won't hear it.</Problem>}
+      <TextField
+        label={typeLabel}
+        value=""
+        placeholder="frog-chorus"
+        onCommit={(text) => {
+          if (!text.trim()) return false;
+          const read = files
+            ? typedSound(text, known)
+            : { problem: "The list of sound files isn't here yet. Try again in a moment." };
+          if ("src" in read) pick(read.src);
+          else setRefused(read.problem);
+          return "src" in read;
+        }}
+      />
+      {refused && <Problem>{refused}</Problem>}
     </>
   );
 }
@@ -216,7 +241,7 @@ export function SoundInspector({
           " Drag a corner to move it, a small dot to add one; right-click a corner to remove it."}
       </Hint>
       <TextField
-        label="Name (only you see it)"
+        label="Name (not on the players' site)"
         value={sound.name ?? ""}
         placeholder={soundName(sound)}
         onCommit={(name) => update("Name sound", { name })}
@@ -233,6 +258,7 @@ export function SoundInspector({
           files={files}
           value={bed.srcFallback ?? ""}
           none="None"
+          typeLabel="Or type the second file's name or web address"
           onChange={(v) => update("Change the sound", { bed: { srcFallback: v || undefined } })}
         />
       )}

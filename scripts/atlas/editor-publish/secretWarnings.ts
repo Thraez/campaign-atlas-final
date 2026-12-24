@@ -1,0 +1,42 @@
+/** Secrets the build would leave out of the player site, for the DM to put right first (R-72). */
+import fs from "node:fs";
+import path from "node:path";
+import type { Finding } from "../../../src/editor/publish/types";
+import { isInText, noteSecrets, secretProblem } from "../../../src/atlas/content/noteSecrets";
+import {
+  characterKeysPath,
+  parseCharacterKeys,
+} from "../../../src/atlas/secrets/characterKeysFile";
+import type { Content } from "./content";
+
+/** The characters of a world that have a key. Never the keys. */
+function charactersOf(contentRoot: string, world: string): string[] {
+  const file = characterKeysPath(contentRoot, world);
+  const keys = fs.existsSync(file) ? parseCharacterKeys(fs.readFileSync(file, "utf8")) : null;
+  return keys?.ok ? keys.entries.filter((e) => e.key).map((e) => e.name) : [];
+}
+
+export function secretWarnings(c: Content): Finding[] {
+  return c.known.flatMap((k): Finding[] => {
+    if (k.target.kind !== "note" || k.shipsTo.size === 0) return [];
+    const { note: id } = k.target;
+    const { world, note } = c.loaded.notes.find((n) => n.note.id === id)!;
+    const raw = fs.readFileSync(path.resolve(c.root, k.file), "utf8");
+    const all = noteSecrets(raw);
+    if (all.length === 0) return [];
+    const characters = charactersOf(c.cfg.contentRoot, world);
+    const at = { file: k.file, target: k.target };
+    return all.flatMap((s): Finding[] => {
+      const problem = secretProblem(s, all, characters);
+      if (problem) {
+        const message = `A secret in ${note.title} is left out of the player site.`;
+        return [{ message, detail: problem, ...at }];
+      }
+      if (s.lock === "password" && !isInText(raw, s.id)) {
+        const message = `A secret in ${note.title} has no place in the text, so players can't find it.`;
+        return [{ message, ...at }];
+      }
+      return [];
+    });
+  });
+}

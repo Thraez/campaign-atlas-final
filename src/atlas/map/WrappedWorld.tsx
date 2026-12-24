@@ -17,7 +17,9 @@ import type { Entity, MapDocument, MapPlacement, Region } from "@/atlas/content/
 import { gridLines } from "./geometry";
 import { isPressKey, nameShape } from "./shapeKeys";
 import { RegionShape, RouteShape } from "./featureShapes";
+import { DEFAULT_REGION_FILL_OPACITY } from "./featureStyle";
 import { routeTooltipLines } from "./featureStyle";
+import { stackBySize } from "./stackBySize";
 import { PlacementMarkers } from "./PlacementMarkers";
 import { MapImageLayers } from "./MapImageLayers";
 
@@ -71,13 +73,26 @@ export const WrappedWorld = memo(function WrappedWorld({
           // Peek only for an entity the loaded atlas holds; anything else keeps
           // the name-only tooltip.
           const peekId = ent && onPinPeek && peekEnabled ? ent.id : undefined;
-          const add = (e: LeafletEvent) => nameShape(e.target as Path, `${region.name}, area`);
+          const add = (e: LeafletEvent) => {
+            const shape = e.target as Path;
+            nameShape(shape, `${region.name}, area`);
+            const path = shape.getElement?.();
+            if (!path) return;
+            stackBySize(path, region.points);
+            // What the region lights up to under the mouse: always more than its own fill.
+            const fill = region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY;
+            (path as SVGElement).style.setProperty(
+              "--atlas-region-hover-fill",
+              String(Math.min(1, fill + 0.17)),
+            );
+          };
           return (
             <RegionShape
               key={`${region.id}-${dx}`}
               region={region}
               entityType={ent?.type}
               positions={region.points.map(([x, y]) => [H - y, x + dx] as [number, number])}
+              className="atlas-region"
               hideTooltip={peekId !== undefined && !rulerActive}
               eventHandlers={
                 rulerActive
@@ -132,7 +147,8 @@ export const WrappedWorld = memo(function WrappedWorld({
               positions={points.map(([x, y]) => [H - y, x + dx] as [number, number])}
               scale={map.scale}
               eventHandlers={{
-                add: (e) => nameShape(e.target as Path, `${name}, ${detail}`, "img"),
+                add: (e) =>
+                  nameShape(e.target as Path, detail ? `${name}, ${detail}` : name, "img"),
               }}
             />
           );

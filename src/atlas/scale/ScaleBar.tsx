@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 import type { MapScale } from "@/atlas/content/schema";
+import { hasScale } from "@/atlas/map/geometry";
 import { niceScaleNumber } from "./scaleBarUtils";
 
 export interface ScaleBarState {
@@ -30,7 +31,7 @@ export function ScaleBarController({
   });
 
   useEffect(() => {
-    if (!scale || scale.unitsPerPixel <= 0) {
+    if (!hasScale(scale)) {
       onChangeRef.current(null);
       return;
     }

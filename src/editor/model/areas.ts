@@ -22,6 +22,7 @@ export interface AreaContents {
   maps: string[];
   routes: string[];
   regions: string[];
+  sounds: string[];
 }
 
 /** Why a drawn area can't be used, or null. */
@@ -37,9 +38,16 @@ export function areaContents(
   area: { id?: string; points: readonly Point[] },
 ): AreaContents {
   const { points } = area;
-  if (areaProblem(points)) return { pins: [], maps: [], routes: [], regions: [] };
+  if (areaProblem(points)) {
+    return { pins: [], maps: [], routes: [], regions: [], sounds: [] };
+  }
   const touches = (other: readonly Point[]) =>
     polygonsTouch(other, points) && !polygonContainsStrictly(other, points);
+  const regions = (map.regions ?? [])
+    .filter((r) => r.id !== area.id && touches(r.points))
+    .map((r) => r.id);
+  // A sound that follows an area goes when that area goes.
+  const gone = new Set([area.id, ...regions]);
   return {
     pins: (map.pins ?? []).flatMap((p, i) => (pointInOrOnPolygon(p.x, p.y, points) ? [i] : [])),
     maps: childMaps
@@ -48,8 +56,9 @@ export function areaContents(
     routes: (map.routes ?? [])
       .filter((r) => pathReachesPolygon(routePoints(map, r), points))
       .map((r) => r.id),
-    regions: (map.regions ?? [])
-      .filter((r) => r.id !== area.id && touches(r.points))
-      .map((r) => r.id),
+    regions,
+    sounds: (map.sound ?? [])
+      .filter((s) => (s.regionId !== undefined ? gone.has(s.regionId) : touches(s.points ?? [])))
+      .map((s) => s.id),
   };
 }

@@ -176,6 +176,33 @@ describe("the publish check", () => {
     expect(notChecked(root, contentRoot)).toMatch(/changed after it was checked/);
   });
 
+  it("warns about each link the build took out, once, with the campaigns it is hidden from", async () => {
+    const line = (note: string, to: string) =>
+      `  ! entity "${note}": wikilink "${to}" resolves to dm entity "x" — spoiler leak, redacted from player output`;
+    const { run } = fakeRun({
+      build: async () => ({
+        code: 0,
+        lines: [
+          "--- campaign main ---",
+          line("saltmeadow", "The Ninth Lantern"),
+          line("saltmeadow", "The Ninth Lantern"),
+          "--- campaign sandbox ---",
+          line("saltmeadow", "The Ninth Lantern"),
+        ],
+      }),
+    });
+    const job = await check(run);
+    expect(job.state).toBe("done");
+    expect(job.check!.warnings.filter((w) => /Ninth Lantern/.test(w.message))).toEqual([
+      expect.objectContaining({
+        message: expect.stringMatching(
+          /hidden from the players of Lantern Road and Sandbox\. They see "…"/,
+        ),
+        target: { kind: "note", note: "saltmeadow" },
+      }),
+    ]);
+  });
+
   it("stops at the first red step, names the place, and isn't green", async () => {
     const { ran, run } = fakeRun({
       build: async () => ({
@@ -300,14 +327,22 @@ describe("warnings", () => {
   it("names monuments without a picture, maps without a scale, dead links and notes no campaign gets", () => {
     fs.writeFileSync(
       disk("quessaly/places/plain-stone.md"),
-      "---\natlas:\n  id: plain-stone\n  type: monument\n  visibility: player\ntitle: Plain Stone\n---\nSee [[Nobody Wrote This]]. ![[a.png]]\n%% [[Nor This]] %%\n",
+      "---\natlas:\n  id: plain-stone\n  type: monument\n  visibility: player\ntitle: Plain Stone\n---\nSee [[Nobody Wrote This]] in [[The Murkwater]] by [[Smugglers Cellar]]. ![[a.png]]\n%% [[Nor This]] %%\n",
     );
-    edit("quessaly/_atlas/world.yaml", (t) => t.replace(/unitLabel: \w+/, "unitLabel: px"));
+    edit("quessaly/_atlas/world.yaml", (t) =>
+      t
+        .replace(/unitLabel: \w+/, "unitLabel: px")
+        .replace(/( +)(- \{ note: the-lantern-arch, x: 150.*\n)/, (all, pad) => {
+          return `${all}${pad}- { note: the-lantern-arch, x: 5, y: 5, visibility: dm, label: Smugglers Cellar }\n`;
+        }),
+    );
     const found = publishWarnings(readContent(root));
     const said = found.map((f) => f.message);
+    // Hidden, so the build takes the link out and says so itself.
+    expect(said.filter((m) => /Murkwater|Smugglers/.test(m))).toEqual([]);
     expect(said).toContain("Plain Stone is a monument without a picture.");
     expect(said).toContain(
-      'Plain Stone links to "Nobody Wrote This", but there is no such note. Players see plain text.',
+      'Plain Stone links to "Nobody Wrote This", but there is no such note. Players will read the name "Nobody Wrote This".',
     );
     expect(said.join()).not.toMatch(/Nor This|a\.png/);
     expect(said.some((m) => m.endsWith("has no scale."))).toBe(true);
@@ -362,6 +397,23 @@ describe("what a failure is about", () => {
     expect(explainScan(c, { ...report, code: 20, lines: [] })[0].message).toMatch(
       /missing a file this safety check needs/,
     );
+  });
+
+  it("names the map whose picture is too big, and leaves out the size check's notes", () => {
+    const found = explainScan(readContent(root), {
+      label: "l",
+      scan: "audit-assets",
+      campaign: "main",
+      code: 13,
+      lines: [
+        "  ORPHAN             atlas/assets/images/x.png :: 3 B",
+        '  OVERSIZE (error)   atlas/assets/maps/0123.fog.png :: 26.00 MB > 25.00 MB :: map "oskmark"',
+        "  BUDGET             3.00 MB total (warn > 40.00 MB, fail > 80.00 MB) :: PASS",
+      ],
+    });
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toMatch(/too big to publish/);
+    expect(found[0].target).toEqual({ kind: "map", mapId: "oskmark" });
   });
 
   it("reads the line of a path into a YAML file", () => {

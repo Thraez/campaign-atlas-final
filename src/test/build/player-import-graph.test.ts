@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import fs from "node:fs";
 import path from "node:path";
 import { EDITOR_ONLY_PATHS, isEditorOnlyPath } from "@/test/helpers/editorOnlyPaths";
 import {
@@ -21,7 +22,7 @@ import {
  * What the walk skips:
  * - any `import()` in the true branch of an `__INCLUDE_EDITOR__ ? … : …` conditional, in any
  *   file. vite.config.ts defines `__INCLUDE_EDITOR__` as `false` in player builds, so that
- *   branch is dead code. Today the only one is the editor route in `src/App.tsx`.
+ *   branch is dead code. Today these are the editor routes in `src/App.tsx`.
  * - `import type` / `export type` statements: the compiler erases them.
  * Every other import, static or dynamic, counts.
  *
@@ -41,8 +42,31 @@ describe("player import graph", () => {
     expect(graph.size).toBeGreaterThan(50);
   });
 
-  it("skips the __INCLUDE_EDITOR__-gated editor route", () => {
-    expect(graph.has(path.join(SRC, "pages", "AtlasPlacementEditor.tsx"))).toBe(false);
+  // Each editor page: there, known as editor-only, and behind the gate in App.tsx and nowhere else.
+  // A page that moves fails here rather than being looked for under its old name.
+  it.each(["pages/AtlasPlacementEditor.tsx", "editor/EditorPage.tsx"])(
+    "skips the __INCLUDE_EDITOR__-gated page %s",
+    (page) => {
+      const file = path.join(SRC, page);
+      expect(fs.existsSync(file)).toBe(true);
+      expect(isEditorOnlyPath(page)).toBe(true);
+      expect(graph.has(file)).toBe(false);
+      // Only the gate keeps it out: without it, App.tsx leads there.
+      const app = fs.readFileSync(path.join(SRC, "App.tsx"), "utf8");
+      expect(runtimeImports("App.tsx", app)).not.toContain(`./${page}`);
+      const ungated = app.replaceAll("__INCLUDE_EDITOR__", "true");
+      expect(runtimeImports("App.tsx", ungated)).toContain(`./${page}`);
+    },
+  );
+
+  it("walks from the page's only script", () => {
+    const html = fs.readFileSync(path.resolve(SRC, "../index.html"), "utf8");
+    expect([...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "/src/main.tsx",
+    ]);
+  });
+
+  it("skips the gated canvas harness", () => {
     // R-31: the shared canvas's dev harness (/__canvas) is gated the same way.
     expect(graph.has(path.join(SRC, "atlas", "canvas-harness", "CanvasHarnessPage.tsx"))).toBe(
       false,
@@ -62,6 +86,8 @@ describe("player import graph", () => {
 
   it("reaches no file in an editor-only path", () => {
     expect(EDITOR_ONLY_PATHS.length).toBeGreaterThan(0);
+    // A path that is gone guards nothing: drop or correct it.
+    expect(EDITOR_ONLY_PATHS.filter((p) => !fs.existsSync(path.join(SRC, p)))).toEqual([]);
     const leaks = [...graph.keys()]
       .filter((file) => isEditorOnlyPath(srcRelative(file)))
       .map((file) => importChain(file, graph));

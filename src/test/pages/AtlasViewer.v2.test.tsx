@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AtlasProject } from "@/atlas/content/schema";
+import { insideOfRegion } from "@/atlas/story/inside";
 
 vi.mock("react-leaflet", async () => {
   const { makeReactLeafletModule } = await import("../helpers/reactLeafletMock");
@@ -85,8 +86,11 @@ afterEach(() => {
 });
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
-async function open(campaign: "main" | "sandbox", url = "/") {
-  const project = projects[campaign];
+async function open(
+  campaign: "main" | "sandbox",
+  url = "/",
+  project: AtlasProject = projects[campaign],
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn((u: string) =>
@@ -114,6 +118,37 @@ const canvasView = () =>
   document.querySelector("[data-canvas-view]")?.getAttribute("data-canvas-view");
 const frameLabels = () =>
   [...document.querySelectorAll(".atlas-canvas-label")].map((t) => t.textContent);
+
+describe("a region with no note (R-79)", () => {
+  it("lists the places and maps inside it, and a map there can be entered", async () => {
+    const project = structuredClone(projects.main);
+    const map = project.maps.find((m) => m.id === "oskmark")!;
+    // One area over the whole map, with no note of its own.
+    map.regions = [
+      {
+        id: "r-all",
+        mapId: map.id,
+        name: "Everything",
+        visibility: "player",
+        points: [
+          [0, 0],
+          [map.width, 0],
+          [map.width, map.height],
+          [0, map.height],
+        ],
+      },
+    ];
+    const inside = insideOfRegion(project, map, map.regions[0]);
+    expect(inside.places.length).toBeGreaterThan(0);
+    await open("main", "/?map=oskmark", project);
+    const popup = within(document.querySelector<HTMLElement>('[data-leaflet="Popup"]')!);
+    for (const p of inside.places) {
+      expect(popup.getByRole("button", { name: p.title })).toBeInTheDocument();
+    }
+    fireEvent.click(popup.getByRole("button", { name: "Tallowford" }));
+    await waitFor(() => expect(canvasView()).toBe("map:tallowford"));
+  });
+});
 
 describe("AtlasViewer, v2 output", () => {
   it.each(["main", "sandbox"] as const)(
@@ -210,6 +245,47 @@ describe("AtlasViewer, v2 output", () => {
     expect(document.querySelector(".atlas-ruler")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /distance ruler/i }));
     expect(document.querySelector(".atlas-canvas.atlas-ruler")).not.toBeNull();
+  });
+
+  it("the ruler is off, and says why, on a map with no scale (R-79)", async () => {
+    const map = projects.main.maps.find((m) => m.id === "oskmark")!;
+    const { scale } = map;
+    map.scale = { unitsPerPixel: 1, unitLabel: "px" };
+    try {
+      await open("main", "/?map=oskmark");
+      const ruler = screen.getByRole("button", { name: /distance ruler/i });
+      expect(ruler).toBeDisabled();
+      expect(ruler).toHaveAttribute("title", "This map has no scale to measure by");
+      // The button style's own class would keep the tooltip from ever showing.
+      expect(ruler).not.toHaveClass("disabled:pointer-events-none");
+    } finally {
+      map.scale = scale;
+    }
+  });
+
+  describe("a campaign site's home is the ocean (R-79)", () => {
+    beforeEach(() => vi.stubGlobal("__CAMPAIGN_SITE__", true));
+    const home = () =>
+      within(document.querySelector("header")!).getByRole("link", { name: "Home" });
+
+    it("the compass shows the ocean without leaving the page, as one Back step", async () => {
+      await open("main", "/?map=oskmark");
+      expect(home()).toHaveAttribute("href", "/atlas");
+      const len = window.history.length;
+      fireEvent.click(home());
+      await waitFor(() => expect(canvasView()).toBe("ocean"));
+      expect(window.history.length).toBe(len + 1);
+      act(() => window.history.back());
+      await waitFor(() => expect(canvasView()).toBe("map:oskmark"));
+    });
+
+    it("the compass on the ocean adds no Back step", async () => {
+      await open("main");
+      const len = window.history.length;
+      fireEvent.click(home());
+      expect(canvasView()).toBe("ocean");
+      expect(window.history.length).toBe(len);
+    });
   });
 
   describe("history and camera memory", () => {

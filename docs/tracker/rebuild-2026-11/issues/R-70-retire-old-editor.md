@@ -256,6 +256,8 @@ the migration reads v1 with the v1 loader and checks itself with the v1 build.
 
 **Step 4, leftovers.** Packages, unused exports, docs, `bin/`, `worlds[0]` in `atlasName.ts`, `viewCredits.ts` and
 `AtlasViewer.tsx` (the plan wants none), and `scripts/dev/retire-graph.ts`.
+Once those hits are gone, set `SCANNED` in `src/test/build/default-world-allowlist.test.ts` to all of `src`, and
+allow only the first choice in the forms of the new editor (R-79, `world-7`).
 
 ### The trial, 2026-12-23
 

@@ -20,6 +20,7 @@ import type {
   RouteV2,
   SoundAreaV2,
   VisibilityValue,
+  WaypointV2,
   WorldFileV2,
 } from "@/atlas/content/schemaV2";
 import type { EntityVisibility } from "@/atlas/content/schema";
@@ -471,7 +472,7 @@ export const deletePin =
 
 // ── Routes ─────────────────────────────────────────────────────────────────
 
-function withRoute(
+export function withRoute(
   set: SourceSet,
   mapId: string,
   routeId: string,
@@ -489,7 +490,21 @@ function withRoute(
   });
 }
 
-export type RouteFields = Pick<RouteV2, "name" | "mode" | "speed" | "color" | "weight" | "dashed">;
+export type RouteFields = Pick<
+  RouteV2,
+  "name" | "mode" | "speed" | "color" | "weight" | "dashed" | "description"
+>;
+
+/** A point right on a pin is a stop there: the route then follows the pin. */
+export function pointOrStop(map: MapV2, p: Point): WaypointV2 {
+  const pin = map.pins?.find(({ x, y }) => {
+    const [px, py] = roundPoint([x, y]);
+    return px === p[0] && py === p[1];
+  });
+  // A stop means its note's first pin, so a second one can't be a stop.
+  const first = pin && map.pins!.find((q) => q.note === pin.note) === pin;
+  return first ? { entityId: pin.note } : p;
+}
 
 /**
  * `route-1`, `area-2`: not made from the name. An id goes out with what players
@@ -531,7 +546,7 @@ export const addRoute =
           id,
           ...fields,
           name: fields.name.trim(),
-          waypoints: points.map(roundPoint),
+          waypoints: points.map((p) => pointOrStop(m, roundPoint(p))),
           visibility: "dm",
         },
       ],
@@ -542,16 +557,12 @@ export const updateRoute =
   (mapId: string, routeId: string, patch: Partial<RouteFields>): Command =>
   (set) => {
     checkRoute(patch);
-    return withRoute(set, mapId, routeId, (r) => ({ ...r, ...patch }));
+    return withRoute(set, mapId, routeId, (r) => {
+      const next = { ...r, ...patch };
+      if (!next.description?.trim()) delete next.description;
+      return next;
+    });
   };
-
-export const moveWaypoint =
-  (mapId: string, routeId: string, index: number, at: Point): Command =>
-  (set) =>
-    withRoute(set, mapId, routeId, (r) => ({
-      ...r,
-      waypoints: r.waypoints.map((w, i) => (i === index ? roundPoint(at) : w)),
-    }));
 
 export const deleteRoute =
   (mapId: string, routeId: string): Command =>
@@ -831,7 +842,7 @@ export const deleteCampaign =
     };
   };
 
-function withCampaignMap(
+export function withCampaignMap(
   set: SourceSet,
   campaign: string,
   mapId: string,

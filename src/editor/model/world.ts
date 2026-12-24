@@ -6,6 +6,7 @@ import type {
   WaterConfig,
   WorldCalendar,
 } from "@/atlas/content/schema";
+import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { CommandError, findMap, withWorld, type Command } from "./commands";
 
 export const renameWorld =
@@ -13,6 +14,37 @@ export const renameWorld =
   (set) => {
     if (!name.trim()) throw new CommandError("Give the world a name.");
     return withWorld(set, world, (w) => ({ ...w, world: { ...w.world, name: name.trim() } }));
+  };
+
+/** Why a world can't be deleted, or null: only an empty one can. */
+export function worldInUse(
+  set: SourceSet,
+  notes: readonly { world: string }[],
+  world: string,
+): string | null {
+  const maps = set.worlds.get(world)?.maps.length ?? 0;
+  const own = notes.filter((n) => n.world === world).length;
+  const has = [
+    ...(maps > 0 ? [maps === 1 ? "1 map" : `${maps} maps`] : []),
+    ...(own > 0 ? [own === 1 ? "1 note" : `${own} notes`] : []),
+  ];
+  return has.length > 0 ? `It still has ${has.join(" and ")}.` : null;
+}
+
+/** Take an empty world out of the atlas. Pictures and keys in its folder stay on disk. */
+export const deleteWorld =
+  (world: string, notes: readonly { world: string }[]): Command =>
+  (set) => {
+    if (!set.worlds.has(world)) throw new CommandError("That world is gone.");
+    const inUse = worldInUse(set, notes, world);
+    if (inUse) throw new CommandError(`${inUse} Delete those first.`);
+    const worlds = new Map(set.worlds);
+    worlds.delete(world);
+    return {
+      ...set,
+      atlas: { ...set.atlas, worlds: set.atlas.worlds.filter((id) => id !== world) },
+      worlds,
+    };
   };
 
 /** A calendar with nothing in it is no calendar. */

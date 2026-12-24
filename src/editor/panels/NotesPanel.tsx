@@ -1,27 +1,20 @@
 /** Write note (R-63): find a note to open, or start a new one. */
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EditorNote } from "../api";
 import { Field, Hint, Panel, Problem, SelectField } from "./fields";
-import { NoteFinder } from "./NoteFinder";
+import { NotesList } from "./NotesList";
 import { PUBLIC_NOTE, typeOptions, type NoteView } from "./noteUi";
 
 export function NotesPanel({
-  view,
-  onOpen,
-  onNew,
   onClose,
-}: {
-  view: NoteView;
-  onOpen: (note: EditorNote) => void;
-  onNew: (title: string) => void;
-  onClose: () => void;
-}) {
+  ...list
+}: ComponentProps<typeof NotesList> & { onClose: () => void }) {
   return (
     <Panel title="Notes" onClose={onClose}>
-      <NoteFinder notes={view.notes} onPick={onOpen} onNew={onNew} />
+      <NotesList {...list} />
     </Panel>
   );
 }
@@ -31,6 +24,7 @@ export function NewNotePanel({
   title: firstTitle,
   world: firstWorld,
   submit,
+  type: firstType = "npc",
   onCreate,
   onOpen,
   onClose,
@@ -40,12 +34,14 @@ export function NewNotePanel({
   world: string;
   /** What the button says it does next. */
   submit: string;
+  /** What it is about, at first. */
+  type?: string;
   onCreate: (n: { title: string; type: string; world: string }) => void;
   onOpen: (note: EditorNote) => void;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(firstTitle);
-  const [type, setType] = useState("npc");
+  const [type, setType] = useState(firstType);
   const [world, setWorld] = useState(firstWorld);
   const [problem, setProblem] = useState<string | null>(null);
   const key = title.trim().toLowerCase();

@@ -19,7 +19,7 @@ export function PhoneBarTools({
   /** Present when the map has a grid. */
   grid?: { on: boolean; toggle: () => void };
   rulerActive: boolean;
-  /** Absent on the ocean, which has no scale to measure by. */
+  /** Absent where there is no scale to measure by: the ocean, or a map without one. */
   onToggleRuler?: () => void;
   close: () => void;
 }) {

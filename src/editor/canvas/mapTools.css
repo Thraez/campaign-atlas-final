@@ -1,0 +1,14 @@
+/* Handles and overlays of the map tools (R-71). Editor-only. */
+.editor-handle.editor-handle--move {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: hsl(var(--primary));
+  cursor: move;
+}
+.editor-handle.editor-handle--stop {
+  border-radius: 50%;
+  border-width: 3px;
+  background: transparent;
+  pointer-events: none;
+}

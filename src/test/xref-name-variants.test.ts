@@ -78,7 +78,69 @@ describe("secret wikilinks are redacted in every spelling", () => {
 
   it("every link was redacted, none left as a broken link with its text", () => {
     const e = atlas.entities[0];
-    expect(e.links.map((l) => l.target)).toEqual(["", "", "", "", ""]);
+    // Not even an empty entry: players could count those.
+    expect(e.links).toEqual([]);
     expect(e.body).not.toContain("[[");
+  });
+});
+
+describe("a link by file name to a hidden note with another title", () => {
+  // Obsidian links by file name: `old-manor.md`, titled "Vorn", is [[old-manor]].
+  const build = async (dir: string, visibility: string, strict: boolean) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "xref-file-name-"));
+    try {
+      const write = (rel: string, text: string) => {
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.writeFileSync(path.join(root, rel), text);
+      };
+      write(
+        "atlas.config.json",
+        JSON.stringify({
+          contentRoot: "content",
+          outputDir: "out",
+          defaultWorld: "w",
+          include: ["**/*.md"],
+          exclude: ["**/_dm/**"],
+        }),
+      );
+      write(
+        "content/w/_atlas/world.yaml",
+        "schemaVersion: 1\nmaps:\n  - id: m1\n    name: M\n    width: 100\n    height: 100\n    layers: []\n",
+      );
+      write(
+        `content/w/${dir}/old-manor.md`,
+        `---\ntitle: Vorn\natlas:\n  visibility: ${visibility}\n---\nx\n`,
+      );
+      write(
+        "content/w/events/rumour.md",
+        "---\ntitle: Rumour\natlas:\n  visibility: player\n---\nSee [[old-manor]].\n",
+      );
+      const outDir = path.join(root, "player-out");
+      const r = await runBuild({
+        player: true,
+        strict,
+        configPath: path.join(root, "atlas.config.json"),
+        outDir,
+      });
+      const file = path.join(outDir, "atlas.json");
+      return { ...r, text: fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "" };
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it.each([
+    ["a hidden note", "npcs", "dm"],
+    ["a note in _dm", "_dm", "player"],
+  ])("%s: strict fails (exit 8), else the link is redacted", async (_, dir, visibility) => {
+    expect(await build(dir, visibility, true)).toMatchObject({ ok: false, exitCode: 8 });
+    const loose = await build(dir, visibility, false);
+    expect(loose).toMatchObject({ ok: true });
+    expect(loose.text).toContain("Rumour");
+    expect(loose.text).not.toContain("old-manor");
+  });
+
+  it("a note players get may be linked by its file name", async () => {
+    expect(await build("npcs", "player", true)).toMatchObject({ ok: true });
   });
 });

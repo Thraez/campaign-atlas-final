@@ -183,7 +183,7 @@ describe("ticket 15 — shared region and route drawing", () => {
     const editor = shape(render(<RouteLayer map={MAP} api={routeApi()} />).container, "Polyline");
     expect(editor.path).toEqual(viewer.path);
     expect(viewer.tooltip).toContain("King's Road");
-    expect(viewer.tooltip).toContain("70.0 mi");
+    expect(viewer.tooltip).toContain("70 mi");
     expect(editor.tooltip).toBe(viewer.tooltip);
   });
 });
