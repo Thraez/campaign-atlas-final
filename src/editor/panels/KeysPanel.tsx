@@ -41,7 +41,10 @@ export function KeysPanel({
         stay on this computer: they are never published, and Undo doesn't touch them. Press Save
         keys when you are done. A new key only works after the next publish.
       </Hint>
-      <CharacterKeysPanel key={world} contentRoot="" world={world} io={io} />
+      {/* Its own height, so Save keys follows the list. */}
+      <div>
+        <CharacterKeysPanel key={world} contentRoot="" world={world} io={io} />
+      </div>
     </Panel>
   );
 }

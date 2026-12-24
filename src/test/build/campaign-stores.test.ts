@@ -432,9 +432,19 @@ describe("R-17: a note body linking an item hidden in the campaign", () => {
     expect(wordsIn(sandbox, ["Brindlecross", "brindlecross", "Hookhaven", "hookhaven"])).toEqual(
       [],
     );
-    // Nor does either say that something was taken out.
-    for (const s of [main, sandbox])
+    // Nor does either say that something was taken out, or how often. (The two maps
+    // ship in main, but no note has their name, so there the links stay plain text.)
+    for (const [s, plain] of [
+      [main, ["Brindlecross", "Hookhaven"]],
+      [sandbox, []],
+    ] as const) {
       expect(wordsIn(s, ["crossRef", "redacted", "spoiler"])).toEqual([]);
+      const atlas = JSON.parse(fs.readFileSync(path.join(s, "atlas.json"), "utf8"));
+      expect(atlas.buildReport.unresolvedLinks).toBe(plain.length);
+      const haskel = atlas.entities.find((e: { id: string }) => e.id === "haskel-thimbleby");
+      const broken = haskel.links.filter((l: { broken: boolean }) => l.broken);
+      expect(broken.map((l: { target: string }) => l.target)).toEqual(plain);
+    }
   });
 });
 
@@ -465,6 +475,66 @@ describe("a link by file name to a hidden note with another title", () => {
     expect(words).toEqual([]);
     expect(loose, loose.error).toMatchObject({ ok: true });
     expect(wordsIn(storeOf(root, "main"), ["old-manor"])).toEqual([]);
+  });
+
+  // The link alone used to stop a strict build (exit 8); what is left in the text still must.
+  it.each([
+    ["a hidden note's file name", "quessaly/npcs/old-manor.md", "dm", "the old-manor road"],
+    ["a file name written with spaces", "quessaly/npcs/old-manor.md", "dm", "the Old Manor road"],
+    ["a file name in _dm", "quessaly/_dm/old-manor.md", "player", "the old-manor road"],
+    ["a title in _dm", "quessaly/_dm/old-manor.md", "player", "the road to Vorn"],
+  ])("%s in plain text beside the link stops the build", async (_, rel, visibility, text) => {
+    const root = vault(rel, visibility);
+    fs.appendFileSync(content(root, "quessaly/places/saltmeadow.md"), `\nTake ${text}.\n`);
+    silence();
+    const r = await runBuild({ player: true, strict: true, campaign: "main" }, root);
+    vi.restoreAllMocks();
+    expect(r).toMatchObject({ ok: false, exitCode: 12 });
+    expect(fs.existsSync(storeOf(root, "main"))).toBe(false);
+  });
+
+  // Sync records what the note is called in Obsidian (`atlas.vaultName`).
+  it.each([
+    ["a hidden note", "quessaly/npcs/old-manor.md", "dm"],
+    ["a note in _dm", "quessaly/_dm/old-manor.md", "player"],
+  ])(
+    "%s: its Obsidian file name beside the link stops the build too",
+    async (_, rel, visibility) => {
+      const root = vault(rel, visibility);
+      const file = content(root, rel);
+      const note = fs.readFileSync(file, "utf8");
+      fs.writeFileSync(
+        file,
+        note.replace("  type: npc\n", "  type: npc\n  vaultName: Grey Heron\n"),
+      );
+      const place = content(root, "quessaly/places/saltmeadow.md");
+      fs.appendFileSync(place, "\n[[Grey Heron|there]]. Ask for the Grey Heron.\n");
+      silence();
+      const r = await runBuild({ player: true, strict: true, campaign: "main" }, root);
+      vi.restoreAllMocks();
+      expect(r).toMatchObject({ ok: false, exitCode: 12 });
+    },
+  );
+
+  // The isolation scan compares must-not-ship.json with the content: a name only the build added fails it.
+  it.each([
+    ["a hidden note", "quessaly/npcs/old-manor.md", "dm"],
+    ["a note in _dm", "quessaly/_dm/old-manor.md", "player"],
+  ])("%s: the store with the link removed passes its scans", async (_, rel, visibility) => {
+    const root = vault(rel, visibility);
+    silence();
+    const r = await runBuild({ player: true, strict: true, campaign: "main" }, root);
+    expect(r, r.error).toMatchObject({ ok: true });
+    const results: [string, number][] = [];
+    const tasks = scanTasks({
+      root,
+      configPath: path.join(root, "atlas.config.json"),
+      contentDir: path.join(root, "content-next"),
+    }).filter((t) => t.campaign === "main" && t.label.includes(".atlas-campaigns"));
+    for (const t of tasks) results.push([t.label, await t.run()]);
+    vi.restoreAllMocks();
+    expect(results.some(([label]) => label.startsWith("check-campaign-isolation "))).toBe(true);
+    expect(results.filter(([, code]) => code !== 0)).toEqual([]);
   });
 
   it("a note players get may be linked by its file name", async () => {

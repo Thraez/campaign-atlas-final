@@ -29,6 +29,7 @@ export function RouteItem({
   stops,
   picked,
   still,
+  hidden,
   faded,
   edits,
   onSelect,
@@ -38,6 +39,9 @@ export function RouteItem({
   stops: readonly Stop[];
   picked: boolean;
   still: boolean;
+  /** Players don't get it: the chosen campaign's, or any campaign's while none is chosen. */
+  hidden: boolean;
+  /** A campaign is chosen, and doesn't get it. */
   faded: boolean;
   edits: RouteEdits;
   onSelect: () => void;
@@ -91,7 +95,7 @@ export function RouteItem({
         pathOptions={{
           color: r.color ?? ROUTE_COLOR,
           weight: (r.weight ?? 3) + (picked ? 2 : 0),
-          opacity: faded ? 0.35 : 0.95,
+          opacity: faded ? 0.35 : hidden ? 0.6 : 0.95,
           dashArray: r.dashed ? "8 6" : undefined,
         }}
       />
@@ -104,7 +108,7 @@ export function RouteItem({
         pathOptions={{ weight: 16, opacity: 0 }}
         eventHandlers={{ click: onSelect }}
       >
-        {!still && <Tooltip sticky>{r.name}</Tooltip>}
+        {!still && <Tooltip sticky>{hidden ? `${r.name} (hidden)` : r.name}</Tooltip>}
       </Polyline>
       {picked &&
         !still &&

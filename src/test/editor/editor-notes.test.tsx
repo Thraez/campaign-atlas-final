@@ -169,7 +169,7 @@ describe("who sees it", () => {
       screen.queryByLabelText<HTMLSelectElement>(/^Lantern Road: who sees the note/);
     await user.choose(own(), "dm");
     expect(main()).toBeNull();
-    expect(screen.getByText(/The note itself is DM only/)).toBeTruthy();
+    expect(screen.getByText(/Set it to Players, then choose here/)).toBeTruthy();
     await user.choose(own(), "player");
     await user.choose(main()!, "dm");
     expect(main()!.value).toBe("dm");

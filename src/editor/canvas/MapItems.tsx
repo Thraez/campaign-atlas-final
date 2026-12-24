@@ -1,7 +1,9 @@
 /**
  * What is on the map in view: pins, routes and areas, which can be picked and
- * dragged. What the chosen campaign can't see is drawn faded; an area that
- * hides what is inside it is hatched.
+ * dragged. What the chosen campaign doesn't get is faded, or striped if it is
+ * an area, whatever the reason: its own setting, its note, fog, or a hidden area
+ * it reaches into. While none is chosen, what is hidden from every campaign is
+ * marked, so nothing looks safer than it is.
  */
 import { useMemo } from "react";
 import { Marker, Tooltip } from "react-leaflet";
@@ -14,7 +16,7 @@ import { isPlayerVisible } from "@/atlas/content/visibility";
 import { pinIcon } from "@/atlas/map/pinIcon";
 import { resolvePinStyle, type PinOverride } from "@/atlas/pins/presets";
 import type { EditorNote } from "../api";
-import type { Verdicts } from "../model/verdicts";
+import { hiddenFromCount, type HiddenFrom, type Verdicts } from "../model/verdicts";
 import { stopsOf } from "../model/mapEdits";
 import { soundName, soundPoints } from "../model/sound";
 import { Area } from "./Area";
@@ -31,15 +33,19 @@ export type Selection =
 export { ROUTE_COLOR };
 export const SOUND_COLOR = "#7fd1ae";
 
-/** An area hidden from only some campaigns counts as hiding while none is chosen. */
-const shownToAll = (r: RegionV2, campaigns: readonly string[]) =>
-  campaigns.every((c) => isPlayerVisible(visibilityFor(r.visibility, c)));
+/** By the area's own setting alone, until the real answer is worked out. */
+const byItself = (r: RegionV2, campaigns: readonly string[]): HiddenFrom =>
+  hiddenFromCount(
+    campaigns.filter((c) => !isPlayerVisible(visibilityFor(r.visibility, c))).length,
+    campaigns.length,
+  );
 
 export function MapItems({
   map,
   notes,
   campaigns,
   verdicts,
+  hiddenFrom,
   selection,
   still,
   sounds,
@@ -55,6 +61,8 @@ export function MapItems({
   campaigns: readonly string[];
   /** What the chosen campaign gets, or null when none is chosen. */
   verdicts: Verdicts | null;
+  /** While none is chosen: from how many campaigns something is hidden. */
+  hiddenFrom: ((why: (v: Verdicts) => string | null) => HiddenFrom) | null;
   selection: Selection | null;
   /** A tool is on: items are shown but take no clicks. */
   still: boolean;
@@ -78,12 +86,19 @@ export function MapItems({
       {map.regions?.map((r) => {
         const picked = selection?.kind === "region" && selection.regionId === r.id;
         if (off.has("areas") && !picked) return null;
+        const why = (v: Verdicts) => v.region(map.id, r.id);
+        const from = verdicts
+          ? why(verdicts) === null
+            ? "none"
+            : "all"
+          : (hiddenFrom?.(why) ?? byItself(r, campaigns));
         return (
           <Area
             key={`${r.id}-${still}-${picked}`}
             size={map}
             region={r}
-            hides={verdicts ? verdicts.hides(map.id, r.id) : !shownToAll(r, campaigns)}
+            hidden={from === "all"}
+            partly={from === "some"}
             picked={picked}
             still={still}
             onSelect={() => onSelect({ kind: "region", mapId: map.id, regionId: r.id })}
@@ -102,7 +117,7 @@ export function MapItems({
             key={`sound ${s.id}-${fixed}-${picked}`}
             size={map}
             region={{ id: s.id, name: `${soundName(s)} (sound)`, color: SOUND_COLOR, points }}
-            hides={false}
+            hidden={false}
             picked={picked}
             still={fixed}
             onSelect={() => onSelect({ kind: "sound", mapId: map.id, soundId: s.id })}
@@ -113,6 +128,9 @@ export function MapItems({
       {map.routes?.map((r) => {
         const picked = selection?.kind === "route" && selection.routeId === r.id;
         if (off.has("routes") && !picked) return null;
+        const hidden = verdicts
+          ? !!verdicts.route(map.id, r.id)
+          : hiddenFrom?.((v) => v.route(map.id, r.id)) === "all";
         return (
           <RouteItem
             key={r.id}
@@ -121,7 +139,8 @@ export function MapItems({
             stops={stops}
             picked={picked}
             still={still}
-            faded={!!verdicts?.route(map.id, r.id)}
+            hidden={hidden}
+            faded={hidden && !!verdicts}
             edits={routeEdits}
             onSelect={() => onSelect({ kind: "route", mapId: map.id, routeId: r.id })}
           />
@@ -132,19 +151,21 @@ export function MapItems({
         const name = p.label ?? note?.title ?? p.note;
         const picked = selection?.kind === "pin" && selection.index === i;
         if (off.has("pins") && !picked) return null;
-        const hidden = !!verdicts?.pin(map.id, i);
+        const faded = !!verdicts?.pin(map.id, i);
+        const hidden = faded || hiddenFrom?.((v) => v.pin(map.id, i)) === "all";
+        const mark = faded ? "editor-pin-hidden" : hidden ? "editor-pin-unseen" : "";
         return (
           <Marker
             key={`${p.note}-${i}-${still}`}
             position={at([p.x, p.y])}
             icon={pinIcon(resolvePinStyle(note?.type, p.pin as PinOverride | undefined), {
-              dim: hidden,
-              extraClass: `${picked ? "editor-pin-picked" : ""} ${hidden ? "editor-pin-hidden" : ""}`,
+              dim: faded,
+              extraClass: `${picked ? "editor-pin-picked" : ""} ${mark}`,
               ariaLabel: hidden ? `${name} (hidden)` : name,
             })}
             interactive={!still}
             draggable={!still}
-            opacity={hidden ? 0.5 : 1}
+            opacity={faded ? 0.5 : 1}
             zIndexOffset={picked ? 1000 : 0}
             eventHandlers={{
               click: () => onSelect({ kind: "pin", mapId: map.id, index: i }),
@@ -153,7 +174,7 @@ export function MapItems({
             }}
           >
             <Tooltip key={String(picked)} permanent={picked} direction="top" offset={[0, -30]}>
-              {name}
+              {hidden ? `${name} (hidden)` : name}
             </Tooltip>
           </Marker>
         );

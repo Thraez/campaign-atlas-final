@@ -1,4 +1,5 @@
 /** The labelled task bar (ADR-0006, E0). Only tasks that work are on it. */
+import { useEffect, useRef } from "react";
 import {
   ClipboardPaste,
   CloudFog,
@@ -13,6 +14,7 @@ import {
   Users,
   Volume2,
 } from "lucide-react";
+import { PICKED } from "../panels/fields";
 
 export type Task =
   | "addMap"
@@ -44,41 +46,61 @@ export const TASKS = [
   { id: "pasteNotes", label: "Paste notes", icon: ClipboardPaste },
 ] as const;
 
-/** Tasks that work on the map on screen. */
+/** Tasks that work on the map on screen. On the ocean they ask which map first. */
 export const NEEDS_MAP: readonly Task[] = ["drawRoute", "drawArea", "fog", "sound", "onMap"];
+
+/** The bar's parts, in this order. A task that is in neither list is about the whole atlas. */
+const ADDS: readonly Task[] = ["addMap", "placePin", "notes"];
+const PARTS = [
+  { title: "Add", has: (t: Task) => ADDS.includes(t) },
+  { title: "On a map", has: (t: Task) => NEEDS_MAP.includes(t) },
+  { title: "The atlas", has: (t: Task) => !ADDS.includes(t) && !NEEDS_MAP.includes(t) },
+];
 
 export function TaskBar({
   active,
-  onOcean,
   onPick,
 }: {
   /** The open tool, a task here or not. */
   active: string | null;
-  onOcean: boolean;
   onPick: (t: Task) => void;
 }) {
+  // A panel that closes takes the keyboard's place on the page with it: it goes
+  // back to the task that opened the panel.
+  const nav = useRef<HTMLElement>(null);
+  const last = useRef(active);
+  useEffect(() => {
+    if (!active && last.current && document.activeElement === document.body) {
+      nav.current?.querySelector<HTMLElement>(`[data-task="${last.current}"]`)?.focus();
+    }
+    last.current = active;
+  }, [active]);
   return (
     <nav
+      ref={nav}
       aria-label="Tasks"
-      className="flex w-24 shrink-0 flex-col gap-1 overflow-y-auto border-r bg-card p-2"
+      className="editor-scroll flex w-24 shrink-0 flex-col gap-2 border-r bg-card p-2"
     >
-      {TASKS.map(({ id, label, icon: Icon }) => {
-        const off = onOcean && NEEDS_MAP.includes(id);
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={active === id}
-            disabled={off}
-            title={off ? "Open a map first" : undefined}
-            onClick={() => onPick(id)}
-            className={`flex flex-col items-center gap-1 rounded-md px-1 py-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 ${active === id ? "bg-primary text-primary-foreground" : "hover:bg-secondary"}`}
-          >
-            <Icon className="h-5 w-5" aria-hidden />
-            {label}
-          </button>
-        );
-      })}
+      {PARTS.map(({ title, has }) => (
+        <div key={title} role="group" aria-label={title} className="space-y-0.5">
+          <p className="px-1 text-center text-[11px] leading-tight text-muted-foreground">
+            {title}
+          </p>
+          {TASKS.filter((t) => has(t.id)).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              data-task={id}
+              aria-pressed={active === id}
+              onClick={() => onPick(id)}
+              className={`flex w-full flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === id ? PICKED : "hover:bg-secondary"}`}
+            >
+              <Icon className="h-5 w-5" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+      ))}
     </nav>
   );
 }

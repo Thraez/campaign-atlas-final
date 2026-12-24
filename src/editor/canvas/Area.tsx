@@ -15,7 +15,7 @@ import { MIDPOINT_ICON, MOVE_ICON, POINT_ICON } from "./handleIcon";
 import { stackBySize } from "@/atlas/map/stackBySize";
 
 export const AREA_COLOR = "#9fb6c9";
-/** The fill of an area that hides things; the pattern is drawn by `AreaHatch`. */
+/** The fill of a hidden area; the pattern is drawn by `AreaHatch`. */
 const HATCH_ID = "editor-area-hatch";
 
 export function AreaHatch() {
@@ -31,7 +31,8 @@ export function AreaHatch() {
 export function Area({
   size,
   region,
-  hides,
+  hidden,
+  partly = false,
   picked,
   still,
   onSelect,
@@ -40,7 +41,10 @@ export function Area({
   /** The map's, in pixels. */
   size: { width: number; height: number };
   region: RegionV2;
-  hides: boolean;
+  /** Hidden from the players looked at: striped. */
+  hidden: boolean;
+  /** Hidden from some campaigns, not from all: a dashed edge only. */
+  partly?: boolean;
   picked: boolean;
   still: boolean;
   onSelect: () => void;
@@ -95,9 +99,9 @@ export function Area({
           color,
           weight: picked ? 3 : 1.5,
           opacity: picked ? 1 : (region.strokeOpacity ?? 0.8),
-          dashArray: hides ? "6 5" : undefined,
-          fillColor: hides ? `url(#${HATCH_ID})` : color,
-          fillOpacity: hides ? 0.55 : (region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY),
+          dashArray: hidden || partly ? "6 5" : undefined,
+          fillColor: hidden ? `url(#${HATCH_ID})` : color,
+          fillOpacity: hidden ? 0.55 : (region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY),
         }}
         eventHandlers={{
           add: (e) => {
@@ -108,7 +112,13 @@ export function Area({
         }}
       >
         {!still && !picked && (
-          <Tooltip sticky>{hides ? `${region.name} (hidden)` : region.name}</Tooltip>
+          <Tooltip sticky>
+            {hidden
+              ? `${region.name} (hidden)`
+              : partly
+                ? `${region.name} (hidden from some campaigns)`
+                : region.name}
+          </Tooltip>
         )}
       </Polygon>
       {picked &&

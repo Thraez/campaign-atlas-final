@@ -85,7 +85,7 @@ export function WhoSees({
                   </select>
                 )}
               </div>
-              {why && <p className="text-xs text-primary">Still hidden: {why}</p>}
+              {why && <p className="text-xs text-primary">Still hidden. {why}</p>}
             </li>
           );
         })}

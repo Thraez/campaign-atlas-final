@@ -25,6 +25,7 @@ import type { MapEdits } from "../useMapEdits";
 import {
   ColorInput,
   Field,
+  Fold,
   Group,
   Hint,
   NumberField,
@@ -34,14 +35,16 @@ import {
   SelectField,
   TextField,
 } from "./fields";
+import { FirstSteps } from "./FirstSteps";
 import { PinLook } from "./PinLook";
 import { MapSettings } from "./MapSettings";
-import type { NoteActions, NoteView } from "./noteUi";
+import { typeName, type NoteActions, type NoteView } from "./noteUi";
 import { PlaceNote } from "./PlaceNote";
 import { RouteFields } from "./RouteFields";
 import { RoutePoints, RouteWords } from "./RoutePoints";
 import { SoundInspector } from "./SoundPanels";
 import { WhoSees } from "./WhoSees";
+import { WhoSeesNote } from "./WhoSeesNote";
 
 export interface InspectorActions {
   run: (label: string, c: cmd.Command) => boolean;
@@ -60,6 +63,8 @@ export interface InspectorActions {
 }
 
 interface Props {
+  /** The map on screen, or null for the ocean. */
+  here: string | null;
   set: SourceSet;
   notes: ReadonlyMap<string, EditorNote>;
   verdictsFor: (campaign: string) => Verdicts;
@@ -131,7 +136,7 @@ function OceanInspector({ set, actions }: Props) {
     w !== undefined && h !== undefined && actions.run("Resize the ocean", resizeOcean(w, h));
   return (
     <Panel title="The ocean">
-      <Hint>Every world lies here. Click a map, or zoom in on it, to go there.</Hint>
+      <FirstSteps />
       <Group title="Maps on the ocean">
         {top.length > 0 ? (
           <MapList maps={top} actions={actions} />
@@ -160,13 +165,13 @@ function OceanInspector({ set, actions }: Props) {
           </ul>
         </Group>
       )}
-      <Group title="Size of the ocean">
+      <Fold title="Size of the ocean">
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Width" value={width} onCommit={(w) => resize(w, height)} />
           <NumberField label="Height" value={height} onCommit={(h) => resize(width, h)} />
         </div>
         <Hint>In pixels. The maps stay where they are; room is added right and below.</Hint>
-      </Group>
+      </Fold>
     </Panel>
   );
 }
@@ -188,6 +193,7 @@ function CopyButton({ label, onClick }: { label: string; onClick: () => void }) 
 }
 
 function MapInspector({
+  here,
   set,
   verdictsFor,
   actions,
@@ -197,6 +203,7 @@ function MapInspector({
   world,
 }: Props & { map: MapV2; world: string }) {
   const { run } = actions;
+  const away = map.id !== here;
   const inside = cmd.subtree(set, map.id);
   const update = (label: string, patch: cmd.MapPatch) => run(label, cmd.updateMap(map.id, patch));
   const children = cmd.allMaps(set).flatMap(({ map: m }) => (m.parent === map.id ? [m] : []));
@@ -204,7 +211,12 @@ function MapInspector({
   const units = [...new Set<string>([...UNITS, map.scale.unitLabel])].filter((u) => u !== "px");
   const at = { kind: "map", mapId: map.id } as const;
   return (
-    <Panel title={map.name}>
+    <Panel title={map.name} onClose={away ? () => actions.select(null) : undefined}>
+      {away && (
+        <Button className="w-full" onClick={() => actions.open(map.id)}>
+          Open this map
+        </Button>
+      )}
       <TextField
         label="Name"
         value={map.name}
@@ -291,25 +303,27 @@ function MapInspector({
           />
         </div>
       </Group>
-      <Group title="Zoom range">
-        <div className="grid grid-cols-2 gap-3">
-          <NumberField
-            label="Furthest out"
-            value={map.zoom.min}
-            onCommit={(min) =>
-              min !== undefined && update("Set zoom", { zoom: { ...map.zoom, min } })
-            }
-          />
-          <NumberField
-            label="Closest in"
-            value={map.zoom.max}
-            onCommit={(max) =>
-              max !== undefined && update("Set zoom", { zoom: { ...map.zoom, max } })
-            }
-          />
-        </div>
-      </Group>
-      <MapSettings map={map} update={update} />
+      <Fold title="Zoom, water, grid and sound">
+        <Group title="Zoom range">
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField
+              label="Furthest out"
+              value={map.zoom.min}
+              onCommit={(min) =>
+                min !== undefined && update("Set zoom", { zoom: { ...map.zoom, min } })
+              }
+            />
+            <NumberField
+              label="Closest in"
+              value={map.zoom.max}
+              onCommit={(max) =>
+                max !== undefined && update("Set zoom", { zoom: { ...map.zoom, max } })
+              }
+            />
+          </div>
+        </Group>
+        <MapSettings map={map} update={update} />
+      </Fold>
       {children.length > 0 && (
         <Group title="Maps inside it">
           <MapList maps={children} actions={actions} />
@@ -357,9 +371,20 @@ function PinInspector({
     <Panel title={note?.title ?? pin.note} onClose={() => actions.select(null)}>
       <Hint>
         {note
-          ? `A pin for the ${note.type} note "${note.title}" on ${map.name}. Drag it to move it.`
+          ? `${typeName(note.type)}, on ${map.name}. Drag the pin to move it.`
           : `The note "${pin.note}" doesn't exist, so players never see this pin.`}
       </Hint>
+      <PlaceNote
+        note={note}
+        view={noteView}
+        actions={noteActions}
+        whoSees={false}
+        onWrite={() => {
+          const title = pin.label ?? pin.note;
+          const made = noteActions.create({ world, title, type: "place", id: pin.note });
+          if (made) noteActions.edit(made.path);
+        }}
+      />
       <TextField
         key={`${map.id}-${index}`}
         label="Name on the map"
@@ -367,22 +392,14 @@ function PinInspector({
         placeholder={note?.title ?? pin.note}
         onCommit={(v) => actions.run("Name pin", cmd.setPinLabel(map.id, index, v))}
       />
-      <div className="grid grid-cols-2 gap-3">
-        <NumberField
-          label="From the left"
-          value={pin.x}
-          onCommit={(x) =>
-            x !== undefined && actions.run("Move pin", cmd.movePin(map.id, index, [x, pin.y]))
-          }
-        />
-        <NumberField
-          label="From the top"
-          value={pin.y}
-          onCommit={(y) =>
-            y !== undefined && actions.run("Move pin", cmd.movePin(map.id, index, [pin.x, y]))
-          }
-        />
-      </div>
+      <WhoSees
+        title="Who sees the pin"
+        set={set}
+        visibility={pin.visibility}
+        whyHidden={(c) => verdictsFor(c).pin(map.id, index)}
+        onVisibility={(c, v) => actions.run("Change who sees the pin", cmd.setVisibility(at, c, v))}
+      />
+      {note && <WhoSeesNote note={note} view={noteView} run={noteActions.run} />}
       <PinLook
         pin={pin}
         type={note?.type}
@@ -390,22 +407,24 @@ function PinInspector({
           actions.run("Change how the pin looks", cmd.setPinStyle(map.id, index, style))
         }
       />
-      <WhoSees
-        set={set}
-        visibility={pin.visibility}
-        whyHidden={(c) => verdictsFor(c).pin(map.id, index)}
-        onVisibility={(c, v) => actions.run("Change who sees the pin", cmd.setVisibility(at, c, v))}
-      />
-      <PlaceNote
-        note={note}
-        view={noteView}
-        actions={noteActions}
-        onWrite={() => {
-          const title = pin.label ?? pin.note;
-          const made = noteActions.create({ world, title, type: "place", id: pin.note });
-          if (made) noteActions.edit(made.path);
-        }}
-      />
+      <Fold title="Exact place">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            label="From the left"
+            value={pin.x}
+            onCommit={(x) =>
+              x !== undefined && actions.run("Move pin", cmd.movePin(map.id, index, [x, pin.y]))
+            }
+          />
+          <NumberField
+            label="From the top"
+            value={pin.y}
+            onCommit={(y) =>
+              y !== undefined && actions.run("Move pin", cmd.movePin(map.id, index, [pin.x, y]))
+            }
+          />
+        </div>
+      </Fold>
       <RemoveButton label="Delete pin" onClick={() => actions.remove(at)} />
     </Panel>
   );
@@ -528,26 +547,6 @@ function AreaInspector({
           noteActions.edit(made.path);
         }}
       />
-      <Field label="Colour">
-        {(fieldId) => (
-          <ColorInput
-            id={fieldId}
-            value={region.color}
-            fallback={AREA_COLOR}
-            onCommit={(color) => update("Colour area", { color })}
-          />
-        )}
-      </Field>
-      <RangeField
-        label="Strength of the fill"
-        value={region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY}
-        onCommit={(fillOpacity) => update("Change the area's look", { fillOpacity })}
-      />
-      <RangeField
-        label="Strength of the line"
-        value={region.strokeOpacity ?? DEFAULT_REGION_STROKE_OPACITY}
-        onCommit={(strokeOpacity) => update("Change the area's look", { strokeOpacity })}
-      />
       <WhoSees
         set={set}
         visibility={region.visibility}
@@ -557,6 +556,28 @@ function AreaInspector({
         }
       />
       <InsideList set={set} notes={notes} map={map} area={region} hides={hides} />
+      <Fold title="Look">
+        <Field label="Colour">
+          {(fieldId) => (
+            <ColorInput
+              id={fieldId}
+              value={region.color}
+              fallback={AREA_COLOR}
+              onCommit={(color) => update("Colour area", { color })}
+            />
+          )}
+        </Field>
+        <RangeField
+          label="Strength of the fill"
+          value={region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY}
+          onCommit={(fillOpacity) => update("Change the area's look", { fillOpacity })}
+        />
+        <RangeField
+          label="Strength of the line"
+          value={region.strokeOpacity ?? DEFAULT_REGION_STROKE_OPACITY}
+          onCommit={(strokeOpacity) => update("Change the area's look", { strokeOpacity })}
+        />
+      </Fold>
       <AreaPlace
         key={`place ${id}`}
         map={map}

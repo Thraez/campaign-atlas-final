@@ -10,14 +10,17 @@
  *   14  GEOMETRY-LEAK fog geometry not stripped from player atlas
  *   15  IN-FOG-CONTENT player pin inside fog, or any part of a region's area or
  *                     a route's path inside fog, per source geometry
- *   16  ALPHA-LEAK    redacted PNG opaque at a known-fogged location
+ *   16  ALPHA-LEAK    redacted PNG not fully transparent at a pixel whose centre
+ *                     is under fog (every pixel, at the picture's own size)
  *   21  SOUND-IN-FOG  shipped sound-only area (no regionId) with any part of its
  *                     area inside fog per source geometry, fog between lit
  *                     corners included (arch-02; ride-on areas follow their
  *                     region, which 15 checks)
  *
  * "Inside fog" means outside every reveal or inside a fog shape (`conceals`),
- * which loadWorldConfig carries through (R-07b).
+ * which loadWorldConfig carries through (R-07b). Checks 15 and 21 use the
+ * resolver's own tests, so what lies past the map's border is left out, and
+ * something wholly off a fogged map is under fog.
  *
  * The artifact dir is the built site (`dist`, atlas.json in `dist/atlas/`) or
  * the source store (`public/atlas`); see `atlas/playerArtifact.ts`. The scan
@@ -76,6 +79,8 @@ import {
   frameQuads,
   frameUnderFog,
   pathUnderFog,
+  pointUnderFog,
+  type FogMapSize,
 } from "../src/atlas/content/resolveCampaign";
 import { loadAtlasModel, type LoadAtlasModelConfig } from "./atlas/loadAtlasModel";
 import { V1_CAMPAIGN_ID } from "../src/atlas/content/v1Model";
@@ -146,11 +151,16 @@ type AtlasConfig = Omit<LoadAtlasModelConfig, "include" | "exclude"> & {
 /** v2 content with no campaign given or named (the legacy `dist`/`public/atlas` pair). */
 class NoCampaignError extends Error {}
 
+/** A map the source doesn't have: nothing is on it, so everything reads as under fog. */
+const NO_SIZE: FogMapSize = { width: NaN, height: NaN };
+
 /** What the source says the artifact's campaign must honour. */
 interface SourceFog {
   v2: boolean;
   /** The campaign's fog per source map, for every map fogged in it. */
   fogs: Map<string, FogOverlay>;
+  /** The size of every source map: fog is decided inside it, as the resolver does. */
+  sizes: Map<string, FogMapSize>;
   /** Source-relative path to each fogged map's layer images (v2: to compare bytes). */
   foggedImages: Array<{ map: string; file: string }>;
   /** v2: maps whose frame is under the parent's fog, and their subtrees (rule 4). */
@@ -197,7 +207,9 @@ function loadSourceFog(
     w.maps.map((m) => ({ map: m, assetDir: path.join(contentRoot, w.world.id, "_atlas") })),
   );
   const fogs = new Map<string, FogOverlay>();
+  const sizes = new Map<string, FogMapSize>();
   for (const { map } of maps) {
+    sizes.set(map.id, map);
     const fog = campaignFog(map.id, campaign);
     if (fog) fogs.set(map.id, fog);
   }
@@ -220,7 +232,8 @@ function loadSourceFog(
       if (map.parent === undefined || !map.frame) continue;
       const quads = frameQuads(map.frame);
       const parentFog = fogs.get(map.parent) ?? null;
-      if (quads?.some((q) => frameUnderFog(q, parentFog))) fogHidden.add(map.id);
+      const parentSize = sizes.get(map.parent) ?? NO_SIZE;
+      if (quads?.some((q) => frameUnderFog(q, parentFog, parentSize))) fogHidden.add(map.id);
     }
     for (let grew = true; grew;) {
       grew = false;
@@ -235,6 +248,7 @@ function loadSourceFog(
   return {
     v2,
     fogs,
+    sizes,
     foggedImages: v2 ? imagesOf(new Set(fogs.keys())) : [],
     fogHidden,
     fogHiddenImages: imagesOf(fogHidden),
@@ -271,6 +285,54 @@ export interface RunOpts {
    * artifact has no fog map (R-18).
    */
   publish?: boolean;
+}
+
+/**
+ * The redacted picture's pixels whose centre is under fog but which aren't
+ * fully transparent. The picture may be larger or smaller than its layer, so
+ * each pixel is placed on the map the way `redactLayer` places it. Along a row
+ * lit-ness only changes where a fog edge crosses it, so `isLit` is asked once
+ * per stretch instead of once per pixel.
+ */
+function opaqueUnderFog(
+  data: Buffer,
+  info: { width: number; height: number; channels: number },
+  layer: PlayerLayer,
+  fog: FogOverlay,
+): { x: number; y: number; alpha: number; count: number } | null {
+  const shapes = [...fog.reveals, ...(fog.conceals ?? [])];
+  let first: { x: number; y: number; alpha: number } | null = null;
+  let count = 0;
+  for (let row = 0; row < info.height; row++) {
+    const y = layer.y + ((row + 0.5) * layer.height) / info.height;
+    // The crossings as `pointInPolygon` computes them, so the stretches are exact.
+    const crossings: number[] = [];
+    for (const poly of shapes) {
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i];
+        const [xj, yj] = poly[j];
+        if (yi > y !== yj > y) crossings.push(((xj - xi) * (y - yi)) / (yj - yi) + xi);
+      }
+    }
+    crossings.sort((a, b) => a - b);
+    let next = 0;
+    let lit = false;
+    for (let col = 0; col < info.width; col++) {
+      const x = layer.x + ((col + 0.5) * layer.width) / info.width;
+      let crossed = col === 0;
+      while (next < crossings.length && crossings[next] <= x) {
+        next++;
+        crossed = true;
+      }
+      if (crossed) lit = isLit(x, y, fog);
+      if (lit) continue;
+      const alpha = data[(row * info.width + col) * info.channels + 3];
+      if (alpha === 0) continue;
+      first ??= { x, y, alpha };
+      count++;
+    }
+  }
+  return first && { ...first, count };
 }
 
 const sha256 = (bytes: Buffer) => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -353,6 +415,7 @@ export async function run(opts: RunOpts): Promise<number> {
   }
 
   const sourceFogByMapId = source?.fogs ?? new Map<string, FogOverlay>();
+  const sizeOf = (id: string): FogMapSize => source?.sizes.get(id) ?? NO_SIZE;
   const findings: Finding[] = [];
   const outputMaps = atlas.maps ?? [];
 
@@ -498,7 +561,7 @@ export async function run(opts: RunOpts): Promise<number> {
     // Check placements
     for (const p of atlas.placements ?? []) {
       if (p.mapId !== m.id) continue;
-      if (!isLit(p.x, p.y, srcFog)) {
+      if (pointUnderFog([p.x, p.y], srcFog, sizeOf(m.id))) {
         findings.push({
           code: 15,
           message: `placement "${p.entityId}" on map "${m.id}" at (${p.x},${p.y}) is inside fog by source geometry`,
@@ -508,7 +571,7 @@ export async function run(opts: RunOpts): Promise<number> {
 
     // Regions: the whole area, fog between lit vertices included.
     for (const r of m.regions ?? []) {
-      if (areaUnderFog(r.points, srcFog)) {
+      if (areaUnderFog(r.points, srcFog, sizeOf(m.id))) {
         findings.push({
           code: 15,
           message: `region "${r.id}" on map "${m.id}" has part of its area inside fog by source geometry`,
@@ -518,7 +581,7 @@ export async function run(opts: RunOpts): Promise<number> {
 
     // Routes: the whole resolved path, a fog gap between lit points included.
     for (const t of m.routes ?? []) {
-      if (t.resolvedPoints && pathUnderFog(t.resolvedPoints, srcFog)) {
+      if (t.resolvedPoints && pathUnderFog(t.resolvedPoints, srcFog, sizeOf(m.id))) {
         findings.push({
           code: 15,
           message: `route "${t.id}" on map "${m.id}" has part of its path inside fog by source geometry`,
@@ -536,7 +599,7 @@ export async function run(opts: RunOpts): Promise<number> {
     if (!srcFog || !srcFog.enabled) continue;
     (m.soundscape?.areas ?? []).forEach((a, i) => {
       if (a.regionId) return;
-      if (areaUnderFog(a.points, srcFog)) {
+      if (areaUnderFog(a.points, srcFog, sizeOf(m.id))) {
         findings.push({
           code: 21,
           message: `sound area #${i} on map "${m.id}" has part of its area inside fog by source geometry`,
@@ -545,48 +608,27 @@ export async function run(opts: RunOpts): Promise<number> {
     });
   }
 
-  // ----- 16 ALPHA-LEAK (requires source fog + sharp; samples a known-fogged corner) -----
+  // ----- 16 ALPHA-LEAK (requires source fog; every pixel of every redacted layer) -----
   for (const m of fogMaps) {
     const srcFog = sourceFogByMapId.get(m.id);
     if (!srcFog || !srcFog.enabled) continue;
-
-    // Find a corner of the map that is NOT lit (fogged).
-    // Typical reveals don't cover the entire map edge, so a corner is usually fogged.
-    const probe: Array<[number, number]> = [
-      [0, 0],
-      [m.width - 1, 0],
-      [0, m.height - 1],
-      [m.width - 1, m.height - 1],
-    ];
-    const foggedPoint = probe.find(([x, y]) => !isLit(x, y, srcFog));
-    if (!foggedPoint) continue; // no known-fogged corner — skip alpha check
 
     for (const layer of m.layers) {
       if (!layer.src.endsWith(".fog.png")) continue; // already flagged by check 13
       const layerAbs = resolveAssetFile(atlasDir, layer.src);
       if (!layerAbs || !fs.existsSync(layerAbs)) continue; // already flagged (17)
 
-      // Convert map-space fogged point to layer-local coords.
-      const lx = foggedPoint[0] - layer.x;
-      const ly = foggedPoint[1] - layer.y;
-      if (lx < 0 || ly < 0 || lx >= layer.width || ly >= layer.height) continue;
-
-      const buf = fs.readFileSync(layerAbs);
-      const { data, info } = await sharp(buf)
+      const { data, info } = await sharp(fs.readFileSync(layerAbs))
         .ensureAlpha()
         .raw()
         .toBuffer({ resolveWithObject: true });
-
-      const idx = (Math.round(ly) * info.width + Math.round(lx)) * info.channels;
-      const a = data[idx + 3];
-
-      // Tolerance of 8 accounts for tiny Gaussian feather smear at corners.
-      if (a > 8) {
+      const leak = opaqueUnderFog(data, info, layer, srcFog);
+      if (leak) {
         findings.push({
           code: 16,
           message:
-            `layer "${layer.id}" on map "${m.id}" alpha=${a} at known-fogged corner ` +
-            `(${foggedPoint[0]},${foggedPoint[1]}) — should be 0`,
+            `layer "${layer.id}" on map "${m.id}" has ${leak.count} pixel(s) under fog that still show the picture, ` +
+            `the first at map (${leak.x.toFixed(1)},${leak.y.toFixed(1)}) with alpha ${leak.alpha} (should be 0)`,
         });
       }
     }

@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Check, Circle, Loader2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { useFocusBack } from "../shell/focusBack";
 import type { Finding, Job, JobStep, Target } from "./types";
 
 /** Covers the editor, which stays as it was underneath. */
@@ -21,11 +22,13 @@ export function FullScreen({
   onBack: () => void;
   children: ReactNode;
 }) {
+  const back = useFocusBack();
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => !open && canLeave && onBack()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={back}
           className="fixed inset-0 z-50 flex flex-col bg-background text-foreground [color-scheme:dark] focus:outline-none"
         >
           <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-3">
@@ -64,7 +67,7 @@ export function Steps({ job }: { job: Job }) {
     <div className="space-y-3">
       <progress
         aria-label="Progress"
-        className="h-2 w-full"
+        className="editor-progress"
         max={job.steps.length || 1}
         value={job.steps.filter((s) => s.state === "done").length}
       />
@@ -96,7 +99,16 @@ export interface ShowInEditor {
   onShow: (t: Target) => void;
 }
 
-export function Findings({ findings, canShow, onShow }: { findings: Finding[] } & ShowInEditor) {
+export function Findings({
+  findings,
+  quiet = false,
+  canShow,
+  onShow,
+}: {
+  findings: Finding[];
+  /** Tips: the technical part starts folded. What stops a publish shows it. */
+  quiet?: boolean;
+} & ShowInEditor) {
   return (
     <ul className="space-y-2">
       {findings.map((f, i) => (
@@ -113,9 +125,10 @@ export function Findings({ findings, canShow, onShow }: { findings: Finding[] } 
               </p>
             )}
             {f.detail && (
-              <p className="whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
-                {f.detail}
-              </p>
+              <details open={!quiet} className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer">Technical details</summary>
+                <p className="mt-1 whitespace-pre-wrap break-words font-mono">{f.detail}</p>
+              </details>
             )}
           </div>
           {f.target && canShow(f.target) && (

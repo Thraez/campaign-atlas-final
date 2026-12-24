@@ -79,7 +79,7 @@ The mayor's chief advisor is [[Vampire Lord]].
 …the display text `Vampire Lord` would itself leak the secret name. The build catches this:
 
 - In standard player builds: the link is rendered as `…` (redacted) and the build warns.
-- In **strict** player builds (`atlas:build:player`): v1 content fails the build with exit 8. Schema v2 content only warns, because the whole link, text included, is already `…` (decided 2026-12-23); Publish lists each one. A relationship, area or route that names something hidden still fails (5, 6, 7), and so does a hidden name found anywhere in the output (12).
+- In **strict** player builds (`atlas:build:player`): v1 content fails the build with exit 8. Schema v2 content only warns, because the whole link, text included, is already `…` (decided 2026-12-23); Publish lists each one. A relationship, area or route that names something hidden still fails (5, 6, 7), and so does a hidden name found anywhere in the output (12), the title, aliases and file name of each note behind a removed link included.
 - Redaction goes by the link's target only. Author-written text in a link to a shipped note (its display alias or heading, e.g. an alias that names a secret) is not redacted; only the name scan (`check-no-secrets`) covers it, and only for whole names.
 
 Similarly, player-visible **regions** and **routes** that reference DM-only entities fail strict builds (exits 6 and 7).
@@ -283,6 +283,8 @@ Folders listed under `exclude` in `atlas.config.json` (default: `_drafts`, `_dm`
 
 - Files in those folders never enter the build pipeline.
 - Their titles, ids, and aliases are loaded into the cross-reference index _only_ to catch wikilinks from public entries — but they ship nothing.
+
+The name scans (`check-derived-secrets`, `check-image-privacy`) count those titles, ids and aliases as secret. One exception, decided per v2 campaign: a name of a note in `<world>/archive/` is let through where a note that ships to that campaign has the same title or id, so a deleted note can be written again. Its other names, and everything in `_dm`, `_drafts` and `deprecated`, stay secret. Test: `src/test/build/archived-note-twin.test.ts`.
 
 This means `_dm/Secret-Prep.md` and `_drafts/Wip.md` are safe to keep alongside published content.
 

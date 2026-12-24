@@ -24,6 +24,7 @@ export function NewNotePanel({
   title: firstTitle,
   world: firstWorld,
   submit,
+  type: firstType = "npc",
   onCreate,
   onOpen,
   onClose,
@@ -33,12 +34,14 @@ export function NewNotePanel({
   world: string;
   /** What the button says it does next. */
   submit: string;
+  /** What it is about, at first. */
+  type?: string;
   onCreate: (n: { title: string; type: string; world: string }) => void;
   onOpen: (note: EditorNote) => void;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(firstTitle);
-  const [type, setType] = useState("npc");
+  const [type, setType] = useState(firstType);
   const [world, setWorld] = useState(firstWorld);
   const [problem, setProblem] = useState<string | null>(null);
   const key = title.trim().toLowerCase();
