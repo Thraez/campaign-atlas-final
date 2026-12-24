@@ -405,7 +405,6 @@ export async function writeScaleWorld(outDir: string, N: ScaleOptions): Promise<
       // The repo's own v2 config, with this content and stores of its own.
       {
         ...JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8")),
-        defaultWorld: worldIds[0],
         outputDir: "stores",
       },
       null,

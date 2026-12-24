@@ -9,9 +9,10 @@ Model: Opus
 The whole suite (`npm run test:ci`, four shards) took 5 min 39 s on 2026-12-24 (one test failed in
 that run). Twelve files took most of the test time. The goal is about 3 minutes.
 
-**The new time of the whole suite is not measured yet.** Each file was only run alone. The remembered
-styles and the sanitizer's browser entry reach every component test, and most of those have not run
-with them yet. Both are settled by the one full run after all branches of the round are merged.
+**The whole suite, run once on everything merged (2026-12-24, eb98bd4a): 5 min 20 s**, four shards of 76 to
+83 s one after another, on a quiet computer. The goal of 3 minutes is not reached. Meanwhile the suite had grown to
+some 7,240 tests. The component tests pass with the remembered styles and the sanitizer's browser entry. In each
+shard, loading the files costs almost as much as the tests: that is where the next gain is.
 
 ## What was slow, and what was done
 

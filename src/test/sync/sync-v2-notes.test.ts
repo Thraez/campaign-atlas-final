@@ -102,7 +102,7 @@ describe("the type of a note that doesn't say it", () => {
     expect(lore).not.toHaveProperty("typeGuessed", true);
     const odd = await line("03_Entities/constructor/Odd.md");
     expect(odd).toMatchObject({ type: "lore", typeGuessed: true });
-    expect(lineReasons(odd, "sync").join()).toContain("so it comes in as lore");
+    expect(lineReasons(odd, "sync").join()).toContain("so it comes in as Lore");
   });
 
   it("stays what the DM chose when the vault note changes later", async () => {
