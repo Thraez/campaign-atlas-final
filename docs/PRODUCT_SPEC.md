@@ -13,7 +13,7 @@ A static, GitHub-Pages-hosted interactive atlas for D&D worlds, with Obsidian ma
 - A map their players can browse without seeing DM-only content.
 - A search-and-wiki experience for the lore they've written.
 - A "5-minute session prep" loop: edit canon, drag a pin, push, done.
-- Confidence that secrets do not leak — *ever*.
+- Confidence that secrets do not leak — _ever_.
 
 The atlas is **not** for:
 
@@ -24,10 +24,10 @@ The atlas is **not** for:
 ## The spine
 
 ```text
-Obsidian markdown + world.yaml          ← canon
+Markdown + YAML in content/             ← canon
    │
    ▼
-   npm run atlas:build:player --strict  ← build pipeline
+   npm run atlas:publish                ← build and scans, per campaign
    │
    ▼
    atlas.json + search-index.json       ← generated artifact
@@ -43,13 +43,13 @@ Two modes:
 
 ## What makes this different from other DM tools
 
-| Atlas | World Anvil | Obsidian-only | Foundry |
-|---|---|---|---|
-| Static public site, no auth | Hosted with paid tiers | Private vault only | Hosted, focused on session play |
-| Markdown is canon | Proprietary editor | Markdown is canon | Built-in editor / JSON state |
-| One-way publish (DM-edit, player-read) | Read/comment by tier | Local-only | Multi-user real-time |
-| Aggressive build-time spoiler scan | Visibility tags, manual review | None (private) | Player permission system |
-| Free, open-source, self-hosted | Subscription | Free, local | Subscription / one-time license |
+| Atlas                                  | World Anvil                    | Obsidian-only      | Foundry                         |
+| -------------------------------------- | ------------------------------ | ------------------ | ------------------------------- |
+| Static public site, no auth            | Hosted with paid tiers         | Private vault only | Hosted, focused on session play |
+| Markdown is canon                      | Proprietary editor             | Markdown is canon  | Built-in editor / JSON state    |
+| One-way publish (DM-edit, player-read) | Read/comment by tier           | Local-only         | Multi-user real-time            |
+| Aggressive build-time spoiler scan     | Visibility tags, manual review | None (private)     | Player permission system        |
+| Free, open-source, self-hosted         | Subscription                   | Free, local        | Subscription / one-time license |
 
 This atlas is the niche where:
 
@@ -62,7 +62,7 @@ This atlas is the niche where:
 
 1. **Obsidian-markdown canon, always.** The tool reads `.md` and `.yaml`. It never writes a binary format you can't open in another tool. `content/` is a valid Obsidian vault on its own.
 2. **Strict player-safe publish.** Multiple independent checks before any deploy. Hard exit codes for each failure mode. The publish chain is the spine.
-3. **Local-first DM editor.** The Creator Cockpit at `/atlas/edit` runs in `npm run dev`. It is physically removed from production builds. No accounts, no hosted editor.
+3. **Local-first DM editor.** The editor at `/atlas/edit` runs in `npm run dev`. It is physically removed from production builds. No accounts, no hosted editor.
 4. **Generated artifacts are derived.** `atlas.json` is never canon. A pre-tool hook prevents AI agents from hand-editing it. Humans should respect the same rule.
 
 ## How features get prioritized

@@ -3,9 +3,6 @@
 From nothing to a site your players can open. No code, a few commands. Words like world, map, campaign
 and fog are explained in [GLOSSARY.md](../GLOSSARY.md).
 
-> These pages describe the atlas after the switch to the new editor (ticket R-67). Until then
-> `/atlas/edit` opens the old editor, and the new one is at `/atlas/edit-next`, on a test world.
-
 ## 1. Set it up once
 
 You need [Node](https://nodejs.org) (the version in `.nvmrc`) and [Git](https://git-scm.com), and an

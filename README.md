@@ -10,9 +10,6 @@ you.
 - **Your files stay yours**: notes are plain Markdown, the rest is YAML, in one folder. Notes can come from
   your Obsidian vault.
 
-> This page describes the atlas after the switch to the new editor (ticket R-67). Until then `/atlas/edit`
-> opens the old editor on `content/`, and the new one is at `/atlas/edit-next`, on a test world.
-
 ## Start here
 
 |                                                                              |                                                             |

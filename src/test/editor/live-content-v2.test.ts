@@ -124,7 +124,7 @@ describe("after the switch (v2 content)", () => {
     expect(fs.existsSync(path.join(root, "content", "vale"))).toBe(false);
   });
 
-  it("the DM's /atlas shows the map images of the live content", async () => {
+  it("the DM's /atlas shows the map images of the live content, and plays its sounds", async () => {
     const built = await runBuild({ player: false, strict: false }, root);
     expect(built, built.error).toMatchObject({ ok: true });
     const router = createDevRouter([...DEV_ROUTES, ...EDITOR_V2_ROUTES], root);
@@ -139,6 +139,16 @@ describe("after the switch (v2 content)", () => {
         const res = await fetch(normalizeAtlasAssetUrl(src, `${origin}/`));
         expect(res.status, src).toBe(200);
         expect(res.headers.get("content-type"), src).toMatch(/^image\//);
+      }
+      const beds = atlas.maps.flatMap((m) => (m.soundscape?.areas ?? []).map((a) => a.bed));
+      const sounds = beds.flatMap((b) =>
+        b?.srcFallback ? [b.src, b.srcFallback] : (b?.src ?? []),
+      );
+      expect(sounds.length).toBeGreaterThan(0);
+      for (const src of sounds) {
+        const res = await fetch(normalizeAtlasAssetUrl(src, `${origin}/`));
+        expect(res.status, src).toBe(200);
+        expect(res.headers.get("content-type"), src).toMatch(/^audio\//);
       }
     } finally {
       await new Promise((r) => server.close(r));
