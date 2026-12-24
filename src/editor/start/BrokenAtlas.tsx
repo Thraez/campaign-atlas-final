@@ -52,7 +52,7 @@ export function BrokenAtlas({ message, onOpen }: { message: string; onOpen: () =
                   {b.file}
                   {b.line && `, line ${b.line}`}
                 </p>
-                <p className="break-words text-sm">{b.why}</p>
+                <p className="break-words text-sm">{b.why[0].toUpperCase() + b.why.slice(1)}.</p>
               </li>
             ))}
           </ul>
@@ -76,8 +76,8 @@ export function BrokenAtlas({ message, onOpen }: { message: string; onOpen: () =
             </ul>
             <Hint>
               What you changed in {back.files.length === 1 ? "that file" : "those files"} after that
-              moment isn&apos;t in it, who sees what included. Look before you publish. The files as
-              they are now are kept in .atlas-backups/put-aside.
+              moment is lost, also who may see something. Check that before you publish. The files
+              as they are now are kept in .atlas-backups/put-aside.
             </Hint>
             <Button
               disabled={busy}

@@ -20,6 +20,7 @@ export function UnreadableNotes({
         <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
         {bad.length === 1 ? "A note can't be read" : `${bad.length} notes can't be read`}. Players
         don&apos;t get {bad.length === 1 ? "it" : "them"}, and nothing is saved over the file.
+        Earlier versions may still have the text.
       </p>
       <ul className="pl-6">
         {bad.map((n) => (

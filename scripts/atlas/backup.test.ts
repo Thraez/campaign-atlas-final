@@ -245,6 +245,7 @@ describe("in the DM's words (R-97)", () => {
 
   it.each([
     ["ENOSPC", /No backup was made. The disk is full/],
+    ["EEXIST", /No backup was made. There is a file named/],
     ["EACCES", /No backup was made. This computer doesn't let/],
   ])("%s: says why, and leaves no half zip", async (code, words) => {
     put("content/_atlas/atlas.yaml", "x");

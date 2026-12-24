@@ -72,9 +72,11 @@ export function SyncPanel({
     }
   };
 
+  const [emptyVault, setEmptyVault] = useState(false);
   const listFolders = async (path: string, ignore: readonly string[] = []) => {
     const found = (await api.vaultFolders(path, ignore)).filter((f) => !isIgnoredPath(f.name));
     setFolders(found);
+    setEmptyVault(found.length === 0);
     return found;
   };
 
@@ -87,6 +89,7 @@ export function SyncPanel({
   ) => {
     setVault(path);
     setFolders([]);
+    setEmptyVault(false);
     const found = await listFolders(path, ignoreGlobs);
     setChosen(
       new Set(
@@ -273,6 +276,7 @@ export function SyncPanel({
         >
           Check
         </Button>
+        {emptyVault && <Hint>There are no folders to read in there. Is it the right place?</Hint>}
         {folders.length > 0 && (!world || toRead.length === 0) && (
           <Hint>{world ? "Tick a folder first." : "Choose a world first."}</Hint>
         )}

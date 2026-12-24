@@ -14,6 +14,9 @@ export function diskWords(e: unknown): string {
       return `This computer doesn't let the editor write ${name}. It may be open in another program or read-only. Close or unlock it, then try again.`;
     case "EROFS":
       return "The disk can only be read, not written.";
+    case "EEXIST":
+    case "ENOTDIR":
+      return `There is a file named ${name} where a folder should be. Move it away, then try again.`;
     default:
       return message ?? String(e);
   }
