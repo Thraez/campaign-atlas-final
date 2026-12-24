@@ -406,7 +406,7 @@ describe("Sync", () => {
     status = { canSync: false, last: null };
     open();
     expect(await screen.findByText(/Sync is off for now/)).toBeInTheDocument();
-    expect(screen.getByText(/repository private/)).toBeInTheDocument();
+    expect(screen.getByText(/has to be made private/)).toBeInTheDocument();
     await typeVault();
     await press("Check");
     expect(await screen.findByRole("button", { name: "Sync 1 note" })).toBeDisabled();

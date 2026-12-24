@@ -24,23 +24,26 @@ The joined work of R-90 to R-95 looked at in headless Chrome, on the invented co
 6. **An atlas with no notes said "No note matches."** It says "No notes yet."
 7. **On a very narrow window the editor's map buttons lay on top of the side panel.** They are cut off
    with the map now. The editor still does not fit a phone, see below.
+8. **Dropping a world map nearer to the others could leave every map off screen** (from the review of
+   fix 2). The ocean's furthest zoom rose and the view zoomed in on the old middle. Now, when the
+   ocean's fit changes and the view is further out than the new furthest zoom, it shows all the maps
+   again. The same goes for Done, Undo and anything else that changes the fit. Otherwise the view
+   stays where it is.
+9. **Safety checks were counted three ways.** The preview says "Every safety check passed", and the
+   Publish report lists "Safety checks that passed". Only the progress bar still counts.
+10. **Sync's "off for now" box read like a developer's note.** It now says the atlas has to be made
+    private, and where the steps are.
 
 ## Left, most annoying first
 
 1. **The editor does not fit a phone.** At 390 wide the task bar and the panel take the whole screen,
    so there is no map. Proposal: under about 700 wide, say that the editor needs a wider screen. A
    phone layout would need a design.
-2. **Safety checks are counted three ways.** Preview: "All 16 safety checks passed." Publish: a bar
-   that ends at "44 of 44", and "10 kinds of safety check passed". Proposal: say "Every safety check
-   passed" in both, and leave the numbers in the report.
-3. **Sync's "off for now" box reads like a developer's note** ("task H-04", "set hosting to private in
-   both atlas config files"). Proposal: "Ask whoever set up your atlas to make it private", with the
-   steps in the guide.
-4. **A preview as players shows a crossed-out cloud and logs a warning**: the preview has no offline
+2. **A preview as players shows a crossed-out cloud and logs a warning**: the preview has no offline
    worker. Proposal: leave the offline button out of a preview build.
-5. **A sound that follows an area is listed by its file name** ("reed-whisper.ogg") beside one with a
+3. **A sound that follows an area is listed by its file name** ("reed-whisper.ogg") beside one with a
    name. Proposal: list it by the area's name.
-6. **Messages pile up in the editor** as dark edges behind the newest one. Proposal: take a message
+4. **Messages pile up in the editor** as dark edges behind the newest one. Proposal: take a message
    away when the next one makes it out of date.
 
 ## Checked
@@ -66,11 +69,12 @@ print dialog, installing as an app. At 1920 only the ocean, a story, Browse, Tim
 map were looked at. Note pictures were not uploaded and no map was added.
 
 Changed tests: `publish-screens.test.tsx`, `editor-store.test.ts`, `editor-notes-list.test.tsx`,
-`editor-import-panels.test.tsx`, `editor-map-panels.test.tsx`. Only the new and changed cases were run
+`editor-import-panels.test.tsx`, `editor-map-panels.test.tsx`, `one-ocean-view.test.tsx`. Only the new and changed cases were run
 by name (and `editor-import-panels.test.tsx` whole). Fixes 3 and 7 are layout, which jsdom has not:
 they were seen in Chrome only (3) or not tested.
 
 ## Provisional calls
 
 - "On no map" is the word, since a note on an area counts as placed although it has no pin.
+- A map dropped further out does not move the view; the user can zoom out to the new fit.
 - The editor on a phone is left for a design, not patched further.

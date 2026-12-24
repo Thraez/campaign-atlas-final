@@ -199,8 +199,8 @@ export function SyncPanel({
             vault's notes would be too. You can still check what a sync would do.
           </p>
           <p>
-            To turn it on, first make the atlas's GitHub repository private (task H-04). Then set
-            "hosting" to "private" in both atlas config files, at the top of the project folder.
+            To turn it on, the atlas has to be made private. Ask whoever set it up: the steps are in
+            docs/PRIVATE-HOSTING.md, in the project folder.
           </p>
         </div>
       )}

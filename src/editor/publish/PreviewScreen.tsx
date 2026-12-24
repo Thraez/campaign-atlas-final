@@ -68,7 +68,7 @@ export function PreviewScreen({
         at && (
           <span role="status">
             Built {at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} from the saved
-            atlas. All {shown.scans} safety checks passed.
+            atlas. Every safety check passed.
             {map && !onMap && ` These players don't get ${map.name}, so it opens at the start.`}
           </span>
         )

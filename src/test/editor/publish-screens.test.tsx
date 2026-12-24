@@ -83,7 +83,7 @@ describe("Preview as players", () => {
     expect(frame).toHaveAttribute("src", DONE.preview!.url);
     expect(frame.getAttribute("sandbox")).not.toContain("top-navigation");
     expect(screen.getByRole("heading", { name: "What Lantern Road sees" })).toBeInTheDocument();
-    expect(screen.getByText(/^Built .* All 16 safety checks passed\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Built .* Every safety check passed\.$/)).toBeInTheDocument();
     fireEvent.click(button("Back to editing"));
     expect(p.onBack).toHaveBeenCalledOnce();
     expect(calls.at(-1)).toBe("stop preview");

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Hint } from "../panels/fields";
 import { Findings, type ShowInEditor } from "./JobParts";
-import { plural, reportText } from "./report";
+import { reportText } from "./report";
 import type { CheckResult, Job } from "./types";
 
 const FEW = 5;
@@ -29,9 +29,7 @@ export function Passed({ passed }: { passed: CheckResult["passed"] }) {
   return (
     <section aria-label="Passed">
       <details>
-        <summary className="cursor-pointer text-sm">
-          {plural(passed.length, "kind of safety check", "kinds of safety check")} passed
-        </summary>
+        <summary className="cursor-pointer text-sm">Safety checks that passed</summary>
         <ul className="mt-2 space-y-1.5 text-xs">
           {passed.map((p) => (
             <li key={p.what}>
