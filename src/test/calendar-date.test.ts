@@ -92,6 +92,12 @@ describe("parseAtlasDate", () => {
     expect(result!.label).toBe("1 Frostmelt, 500 AS");
   });
 
+  it("YYYY-MM with calendar: names the month, not the 1st, and sorts as day 1", () => {
+    const result = parseAtlasDate("212-02", THREE_MONTH_WITH_EPOCH);
+    expect(result!.label).toBe("Highsun, 212 AS");
+    expect(result!.value).toBe(212 * 105 + 30 + 1);
+  });
+
   it("YYYY only with calendar: label is just year (no month/day parts)", () => {
     const result = parseAtlasDate("1000", THREE_MONTH_CAL);
     expect(result).not.toBeNull();

@@ -12,16 +12,21 @@ import type { Entity } from "@/atlas/content/schema";
 /** Cards at the top of the page that are always rendered. */
 export const EAGER_CARDS = 300;
 const CHUNK = 60;
+/** One column on a phone, else two. `heightOf` counts on it. */
+export const CARD_GRID = "grid grid-cols-1 sm:grid-cols-2 gap-2";
 
 export function CardList({
   list,
   before,
   card,
+  height = () => 78,
 }: {
   list: Entity[];
   /** How many cards the letters above hold. */
   before: number;
   card: (e: Entity) => ReactNode;
+  /** About how tall an entry's card will be. */
+  height?: (e: Entity) => number;
 }) {
   const chunks: Entity[][] = [];
   for (let i = 0; i < list.length; i += CHUNK) chunks.push(list.slice(i, i + CHUNK));
@@ -33,6 +38,7 @@ export function CardList({
           list={chunk}
           eager={before + i * CHUNK < EAGER_CARDS}
           card={card}
+          height={height}
         />
       ))}
     </div>
@@ -43,10 +49,12 @@ function Chunk({
   list,
   eager,
   card,
+  height,
 }: {
   list: Entity[];
   eager: boolean;
   card: (e: Entity) => ReactNode;
+  height: (e: Entity) => number;
 }) {
   const [near, setNear] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
@@ -65,15 +73,15 @@ function Chunk({
     seen.observe(holder.current);
     return () => seen.disconnect();
   }, [shown]);
-  if (shown) return <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{list.map(card)}</div>;
+  if (shown) return <div className={CARD_GRID}>{list.map(card)}</div>;
   return (
     <div
       ref={holder}
       className="h-[--one-column] sm:h-[--two-columns]"
       style={
         {
-          "--one-column": `${heightOf(list, 1)}px`,
-          "--two-columns": `${heightOf(list, 2)}px`,
+          "--one-column": `${heightOf(list, 1, height)}px`,
+          "--two-columns": `${heightOf(list, 2, height)}px`,
         } as CSSProperties
       }
     />
@@ -81,14 +89,10 @@ function Chunk({
 }
 
 /** About how tall the cards will be, so the scrollbar hardly moves when they come. */
-function heightOf(list: Entity[], columns: number): number {
+function heightOf(list: Entity[], columns: number, height: (e: Entity) => number): number {
   let sum = -8;
   for (let i = 0; i < list.length; i += columns) {
-    const row = list.slice(i, i + columns).map((e) => {
-      const lines = e.summary ? Math.min(2, Math.ceil(e.summary.length / 65)) : 0;
-      return 38 + (lines && 2 + lines * 16) + (e.tags.length > 0 ? 28 : 0);
-    });
-    sum += Math.max(...row) + 8;
+    sum += Math.max(...list.slice(i, i + columns).map(height)) + 8;
   }
   return sum;
 }

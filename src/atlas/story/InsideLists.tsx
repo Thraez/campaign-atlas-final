@@ -48,10 +48,10 @@ export function MonumentStrip({
               alt=""
               loading="lazy"
               className={`${small ? "h-12" : "h-24"} w-full rounded border border-border object-cover transition group-hover:border-primary`}
-              fallbackClassName={`${small ? "h-12" : "h-24"} w-full rounded border border-dashed border-border bg-muted/30 text-[9px] text-muted-foreground flex items-center justify-center text-center`}
+              fallbackClassName={`${small ? "h-12" : "h-24"} w-full rounded border border-dashed border-border bg-muted/30 text-[0.5625rem] text-muted-foreground flex items-center justify-center text-center`}
             />
             <span
-              className={`mt-1 block leading-tight group-hover:underline ${small ? "line-clamp-2 text-[10px]" : "text-xs font-medium"}`}
+              className={`mt-1 block leading-tight group-hover:underline ${small ? "line-clamp-2 text-[0.625rem]" : "text-xs font-medium"}`}
             >
               {m.title}
             </span>

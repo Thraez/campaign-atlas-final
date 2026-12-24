@@ -38,7 +38,7 @@ const ferry = (body: string) => note("lore/night-ferry.md", "The Night Ferry", "
 const vaultHas = (...names: string[]) =>
   saveVaultNames(root, "quessaly", { names, complete: true });
 
-const build = () => runBuild({ player: true, strict: true, campaign: "main" }, root);
+const build = (strict = true) => runBuild({ player: true, strict, campaign: "main" }, root);
 const storeDir = () => path.join(root, ".atlas-campaigns/main/atlas");
 interface Shipped {
   id: string;
@@ -51,11 +51,18 @@ const entity = (id: string): Shipped =>
     (e: Shipped) => e.id === id,
   );
 /** The ferry note as built, both its markdown and its HTML. */
-async function ferryText(): Promise<string> {
-  const r = await build();
+async function ferryText(strict = true): Promise<string> {
+  const r = await build(strict);
   expect(r, r.error).toMatchObject({ ok: true });
   const { body, bodyHtml } = entity("the-night-ferry");
   return `${body}\n${bodyHtml}`;
+}
+/** With the link still in the note, only this computer takes it out: a publish stops (R-81). */
+async function ferryTextHere(): Promise<string> {
+  const strict = await build();
+  expect(strict).toMatchObject({ ok: false, exitCode: 8 });
+  expect(strict.error).toMatch(/that is DM only in your vault/);
+  return ferryText(false);
 }
 const scanHits = () =>
   scanArtifactForSecrets(storeDir(), deriveSecretsFromVault(configPath(), "main")).hits.map(
@@ -148,7 +155,7 @@ describe("a name of the vault's DM-only notes", () => {
     pinLabel("Smugglers Cellar");
     vaultHas("Smugglers Cellar");
     ferry("Unloaded in [[Smugglers Cellar]].");
-    expect(await ferryText()).not.toContain("Smugglers");
+    expect(await ferryTextHere()).not.toContain("Smugglers");
     expect(scanHits()).toEqual([]);
     fs.writeFileSync(path.join(storeDir(), "x.json"), '{"a":"the smugglers cellar"}');
     expect(scanHits()).toEqual(["Smugglers Cellar"]);
@@ -158,7 +165,7 @@ describe("a name of the vault's DM-only notes", () => {
     vaultHas("Marra Quillon Plot", "Odd Plan");
     note("lore/plan.md", "The Plan", "player", "Known to all.", "  id: odd-plan\n");
     ferry("Sworn in [[Odd Plan]].");
-    expect(await ferryText()).not.toContain("Odd Plan");
+    expect(await ferryTextHere()).not.toContain("Odd Plan");
     expect(scanHits()).toEqual([]);
   });
 
@@ -173,7 +180,7 @@ describe("a name of the vault's DM-only notes", () => {
   it("is redacted where the campaign hides the area that has it", async () => {
     vaultHas("Heron Flats");
     ferry("Over [[Heron Flats]].");
-    expect(await ferryText()).not.toContain("Heron");
+    expect(await ferryTextHere()).not.toContain("Heron");
   });
 });
 
@@ -331,4 +338,40 @@ it("redacts a link to a hidden area that is also a player note's Obsidian file n
   note("npcs/tam.md", "Captain Tam", "player", "A captain.", "  vaultName: The Murkwater\n");
   ferry("Over [[The Murkwater]].");
   expect(await ferryText()).not.toContain("Murkwater");
+});
+
+describe("a hidden note linked as Obsidian on Windows or an old note may write it", () => {
+  const places = ["_dm/vorn.md", "npcs/vorn.md"];
+
+  it.each(places)("%s is redacted by a path with backslashes", async (rel) => {
+    note(rel, "Grey Heron", "dm", "Plans.", "  id: vorn\n");
+    ferry(
+      "By [[Secrets\\Grey Heron]], [[Secrets\\Old\\Grey Heron.md#Plan|him]], [[Secrets/Old\\vorn]], [[Grey Heron\\\\|it]] and [[\\Grey Heron]].\n\n| a |\n| --- |\n| [[Secrets\\Grey Heron\\|crone]] |",
+    );
+    expect(await ferryText()).not.toMatch(/heron|secrets|\bhim\b|vorn|crone/i);
+    expect(entity("the-night-ferry").links).toEqual([]);
+  });
+
+  it("shows only the last part of such a path when there is no such note", async () => {
+    ferry("To [[Secrets\\Far Port]].");
+    expect(await ferryText()).toContain("<p>To Far Port.</p>");
+  });
+
+  it.each(places)("%s is redacted by an aliases: entry at the top level", async (rel) => {
+    for (const atlas of ["", "  aliases: [Pike]\n"]) {
+      note(rel, "Vorn\naliases: [Eel King, Grey Heron]", "dm", "Plans.", atlas);
+      ferry("They fear [[Eel King]], [[Grey Heron|the lord]] and [[Folk/eel-king]].");
+      expect(await ferryText()).not.toMatch(/eel|heron|lord/i);
+      expect(scanHits()).toEqual([]);
+      ferry("They fear [[Eel King]], the Grey Heron.");
+      expect(await build()).toMatchObject({ ok: false, exitCode: 12 });
+    }
+  });
+
+  it("is redacted for the campaign that doesn't get the note", async () => {
+    note("npcs/vorn.md", "Vorn\naliases: [Eel King]", "player", "A lord.", "  aliases: [Pike]\n");
+    editWorld("notes:\n", "notes:\n  vorn: { visibility: { sandbox: player }, basedOn: player }\n");
+    ferry("They fear [[Eel King]].");
+    expect(await ferryText()).not.toMatch(/eel/i);
+  });
 });

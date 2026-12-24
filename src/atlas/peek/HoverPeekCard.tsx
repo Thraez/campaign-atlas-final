@@ -46,13 +46,13 @@ export function HoverPeekCard({
             src={img}
             alt={entity.title}
             className="flex-none rounded-md object-cover"
-            fallbackClassName="flex-none rounded-md bg-muted/30 border border-dashed border-border flex items-center justify-center text-[9px] text-muted-foreground text-center leading-tight px-1"
+            fallbackClassName="flex-none rounded-md bg-muted/30 border border-dashed border-border flex items-center justify-center text-[0.5625rem] text-muted-foreground text-center leading-tight px-1"
             style={{ height: 52, width: 52 }}
           />
         )}
         <div className="min-w-0 flex-1">
           {typeLabel && (
-            <span className="mb-1 inline-block rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+            <span className="mb-1 inline-block rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] text-muted-foreground">
               {typeLabel}
             </span>
           )}

@@ -9,7 +9,16 @@ import {
 } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { MapPin, X, Link2, Check, Printer, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Map as MapIcon,
+  MapPin,
+  X,
+  Link2,
+  Check,
+  Printer,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +36,7 @@ import { downloadBlob } from "@/lib/download";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
 import { printEntityHandout } from "@/atlas/printHandout";
 import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
-import { copyToClipboard } from "@/lib/clipboard";
+import { shareLink } from "@/lib/shareLink";
 import type {
   AssetCredit,
   CreditsConfig,
@@ -75,21 +84,25 @@ export interface EntityPanelProps {
   inside?: Inside;
   /** The maps this entry is the story of. */
   ownMaps?: MapDocument[];
-  /** Open one of `ownMaps`, or a map listed under "Inside". */
+  /** Where the entry is, in words (`whereIs`). */
+  where?: string | null;
+  /** The maps in this atlas, to name the ones the entry is on or filed under. */
+  maps?: MapDocument[];
+  /** Open one of `ownMaps`, or a map listed under "Inside" or "Found in". */
   onEnterMap?: (mapId: string) => void;
 }
 
-function CopyLinkButton() {
+function CopyLinkButton({ title }: { title: string }) {
   const [copied, setCopied] = useState(false);
   const handle = useCallback(async () => {
-    const ok = await copyToClipboard(window.location.href);
-    if (ok) {
+    const result = await shareLink({ title, url: window.location.href });
+    if (result === "copied") {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } else {
+    } else if (result === "failed") {
       toast.error("Could not copy link");
     }
-  }, []);
+  }, [title]);
   return (
     <Button
       variant="ghost"
@@ -186,14 +199,16 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
     <div className="pt-3 border-t border-border">
       <button
         type="button"
-        className="atlas-phone-target flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
+        className="atlas-phone-target flex w-full items-center justify-between text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
         <span>
           My notes{" "}
           {savedAt && (
-            <span className="normal-case text-[10px] ml-1">· saved {formatRelative(savedAt)}</span>
+            <span className="normal-case text-[0.625rem] ml-1">
+              · saved {formatRelative(savedAt)}
+            </span>
           )}
         </span>
         <span aria-hidden="true">{open ? "−" : "+"}</span>
@@ -209,7 +224,7 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
             aria-label={`Private notes for ${entityTitle}`}
           />
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-[0.625rem] text-muted-foreground">
               Stored locally in this browser. Never uploaded.
             </p>
             <div className="flex gap-1.5">
@@ -269,7 +284,7 @@ function ImageThumb({ src, alt, onClick }: { src: string; alt: string; onClick: 
         src={src}
         alt={alt}
         className="h-24 w-24 object-cover block"
-        fallbackClassName="h-24 w-24 flex items-center justify-center text-[10px] text-muted-foreground text-center px-1.5 leading-tight bg-muted/30"
+        fallbackClassName="h-24 w-24 flex items-center justify-center text-[0.625rem] text-muted-foreground text-center px-1.5 leading-tight bg-muted/30"
         loading="lazy"
       />
     </button>
@@ -285,7 +300,7 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
     <div className="atlas-player-profile space-y-2 pt-1" data-testid="player-profile-block">
       {hasKnownFor && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             Known for
           </span>
           <p className="mt-0.5">{profile.known_for}</p>
@@ -293,7 +308,7 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
       )}
       {hasTraits && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             Visible traits
           </span>
           <ul className="mt-0.5 list-disc list-inside space-y-0.5">
@@ -305,7 +320,9 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
       )}
       {hasRumors && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Rumors</span>
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+            Rumors
+          </span>
           <ul className="mt-0.5 list-disc list-inside space-y-0.5">
             {profile.rumors!.map((r, i) => (
               <li key={i}>{r}</li>
@@ -334,6 +351,8 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
     emptyState,
     inside,
     ownMaps,
+    where,
+    maps,
     onEnterMap,
   },
   ref,
@@ -459,6 +478,20 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
     );
   }
 
+  // The DM can file an entry under a map without giving it a spot there.
+  const filedUnder = (maps ?? []).filter(
+    (m) => entity.inMapIds?.includes(m.id) && !placements.some((p) => p.mapId === m.id),
+  );
+  /** Several spots each say their map; two on one map are counted. */
+  const spotLabel = (p: MapPlacement) => {
+    const name = maps?.find((m) => m.id === p.mapId)?.name;
+    if (placements.length < 2 || !name) return "Show on map";
+    const same = placements.filter((o) => o.mapId === p.mapId);
+    return same.length < 2
+      ? `Show on ${name}`
+      : `Show on ${name} (${same.indexOf(p) + 1} of ${same.length})`;
+  };
+
   const imageUrl = (src: string) => normalizeAtlasAssetUrl(src);
   const lightboxSrc = lightboxIndex !== null ? entity.images[lightboxIndex] : null;
   const lightboxUrl = lightboxSrc ? imageUrl(lightboxSrc) : null;
@@ -470,13 +503,13 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-start justify-between gap-x-2 px-4 py-3 border-b border-border">
         <div className="min-w-0 flex-1 basis-40">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             {(() => {
               const typeLabel = playerTypeLabel(entity.type);
               // The formatted date, the same one the Timeline lists the event by.
               const kicker = [typeLabel, entity.race, entity.dateLabel].filter(Boolean).join(" · ");
               return kicker ? (
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
                   {kicker}
                 </div>
               ) : null;
@@ -484,10 +517,10 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
             {entity.visibility === "rumor" && (
               <Badge
                 variant="outline"
-                className="text-[9px] uppercase tracking-wider border-amber-500/40 text-amber-500 px-1.5 py-0 h-4"
-                title="Rumored — players have heard of this, but it is not confirmed canon."
+                className="text-[0.5625rem] uppercase tracking-wider whitespace-nowrap border-amber-500/40 text-amber-500 px-1.5 py-0 h-4"
+                title="Heard of, but not confirmed"
               >
-                Rumored — uncertain
+                Rumored
               </Badge>
             )}
           </div>
@@ -497,6 +530,12 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
               aka {entity.aliases.join(", ")}
             </div>
           )}
+          {where && (
+            <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+              <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+              <span className="min-w-0 break-words">{where}</span>
+            </div>
+          )}
         </div>
         <div className="flex items-center">
           {readerAffordances && (
@@ -504,7 +543,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
               variant="ghost"
               size="icon"
               onClick={() =>
-                printEntityHandout(entity, entityById, assetCredits, credits, siteName)
+                printEntityHandout(entity, entityById, assetCredits, credits, siteName, where)
               }
               title="Download as printable handout (PDF)"
               aria-label="Download handout as PDF"
@@ -512,20 +551,24 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
               <Printer className="h-4 w-4" aria-hidden="true" />
             </Button>
           )}
-          <CopyLinkButton />
+          <CopyLinkButton title={entity.title} />
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close panel">
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
       </div>
 
-      <ScrollArea ref={scrollAreaRef} className="flex-1">
+      {/* Radix lays its content out as a table, which grows past the panel with large text. */}
+      <ScrollArea
+        ref={scrollAreaRef}
+        className="flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block"
+      >
         <div className="p-4 space-y-4">
           {tocItems.length >= 2 && (
             <nav aria-label="On this page" data-testid="on-this-page">
               <button
                 type="button"
-                className="atlas-phone-target flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
+                className="atlas-phone-target flex w-full items-center justify-between text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
                 onClick={() => setTocOpen((v) => !v)}
                 aria-expanded={tocOpen}
               >
@@ -551,7 +594,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
           )}
 
           {entity.summary && (
-            <p className="text-sm italic text-muted-foreground border-l-2 border-primary pl-3">
+            <p className="font-prose text-base italic leading-snug text-muted-foreground border-l-2 border-primary pl-3">
               {entity.summary}
             </p>
           )}
@@ -559,7 +602,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
           {entity.profile?.player && <PlayerProfileBlock profile={entity.profile.player} />}
 
           {entity.images.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="atlas-thin-scroll flex gap-2 overflow-x-auto pb-1">
               {entity.images.map((src, i) => {
                 const imgCredit = resolveImageCredit(src, assetCredits, entity.credit);
                 return (
@@ -594,7 +637,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                   className="gap-1"
                   onClick={() => onShowOnMap(p)}
                 >
-                  <MapPin className="h-3.5 w-3.5" /> Show on map
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> {spotLabel(p)}
                 </Button>
               ))}
               {onEnterMap &&
@@ -606,9 +649,27 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                     className="gap-1"
                     onClick={() => onEnterMap(m.id)}
                   >
-                    <MapPin className="h-3.5 w-3.5" /> Open the map
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />{" "}
+                    {ownMaps.length > 1 ? `Open the map ${m.name}` : "Open the map"}
                   </Button>
                 ))}
+            </div>
+          )}
+
+          {onEnterMap && filedUnder.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Found in</span>
+              {filedUnder.map((m) => (
+                <Button
+                  key={m.id}
+                  size="sm"
+                  variant="secondary"
+                  className="gap-1"
+                  onClick={() => onEnterMap(m.id)}
+                >
+                  <MapIcon className="h-3.5 w-3.5" aria-hidden="true" /> {m.name}
+                </Button>
+              ))}
             </div>
           )}
 
@@ -636,7 +697,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
 
           {entity.backlinks.filter((b) => !connectionTargetIds.has(b.id)).length > 0 && (
             <div className="pt-3 border-t border-border">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+              <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-2">
                 Mentioned in
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -661,7 +722,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
 
           {connectionGroups.length > 0 && (
             <div className="pt-3 border-t border-border" data-testid="connections-section">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+              <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-2">
                 Connections
               </div>
               <div className="flex flex-col gap-1">
@@ -691,7 +752,9 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                             )}
                           </button>
                           {r.visibility === "dm" && (
-                            <span className="text-[10px] text-muted-foreground shrink-0">(DM)</span>
+                            <span className="text-[0.625rem] text-muted-foreground shrink-0">
+                              (DM)
+                            </span>
                           )}
                         </span>
                       );

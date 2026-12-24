@@ -78,14 +78,14 @@ export function AtlasNavMenu({
           <Menu className="h-5 w-5" aria-hidden="true" />
         </Button>
       </SheetTrigger>
-      <SheetContent side="left" className="w-72 p-0 flex flex-col">
+      <SheetContent side="left" className="w-72 p-0 flex flex-col overflow-y-auto">
         <SheetHeader className="px-4 py-3 border-b border-border text-left">
           <SheetTitle className="flex items-center gap-2 font-display text-lg text-primary">
             <Compass className="h-5 w-5" aria-hidden="true" /> {worldName ?? "Atlas"}
           </SheetTitle>
           <SheetDescription className="sr-only">Atlas navigation menu</SheetDescription>
         </SheetHeader>
-        <nav className="flex-1 p-2 space-y-1" aria-label="Atlas navigation">
+        <nav className="flex-1 shrink-0 p-2 space-y-1" aria-label="Atlas navigation">
           <NavItem to="/atlas" icon={MapPin} label="Map" />
           <NavItem to="/atlas/browse" icon={LayoutGrid} label="Browse" />
           {showTimeline && <NavItem to="/atlas/timeline" icon={CalendarClock} label="Timeline" />}
@@ -107,7 +107,7 @@ export function AtlasNavMenu({
           <div className="px-4 py-3 border-t border-border space-y-2">
             {footer}
             {publishedAt && (
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-[0.6875rem] text-muted-foreground">
                 Updated {new Date(publishedAt).toLocaleDateString()}
               </div>
             )}
@@ -137,7 +137,7 @@ function NavItem({
       <Icon className="h-4 w-4 text-muted-foreground" aria-hidden={true} />
       <span className="flex-1">{label}</span>
       {badge && (
-        <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted border border-border">
+        <span className="text-[0.625rem] uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted border border-border">
           {badge}
         </span>
       )}

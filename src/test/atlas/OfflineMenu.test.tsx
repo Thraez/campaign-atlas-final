@@ -11,10 +11,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 
-type Coverage = "none" | "notes" | "notes-map-online" | "notes-and-map";
+type Coverage = "none" | "notes" | "notes-map-online" | "notes-and-map" | "everything";
 const pwa = vi.hoisted(() => {
   const listeners = new Set<() => void>();
-  const state = { coverage: null as Coverage | null, updateWaiting: false };
+  const state = {
+    coverage: null as Coverage | null,
+    updateWaiting: false,
+    install: "none" as "none" | "ios" | "prompt",
+  };
   const set = (c: Coverage) => {
     state.coverage = c;
     listeners.forEach((fn) => fn());
@@ -23,14 +27,15 @@ const pwa = vi.hoisted(() => {
     state,
     listeners,
     set,
-    saveCurrentMapForOffline: vi.fn(
-      async (): Promise<{ ok: true } | { ok: false; reason: string }> => {
-        set("notes-and-map");
+    saveWholeAtlas: vi.fn(
+      async (_onProgress?: unknown): Promise<{ ok: true } | { ok: false; reason: string }> => {
+        set("everything");
         return { ok: true };
       },
     ),
     clearOfflineCache: vi.fn(async () => set("none")),
     refreshOfflineCoverage: vi.fn(async () => {}),
+    promptInstall: vi.fn(async () => {}),
   };
 });
 
@@ -48,15 +53,19 @@ vi.mock("@/pwa", () => ({
   },
   getOfflineCoverageSnapshot: () => pwa.state.coverage,
   refreshOfflineCoverage: pwa.refreshOfflineCoverage,
-  saveCurrentMapForOffline: pwa.saveCurrentMapForOffline,
+  saveWholeAtlas: pwa.saveWholeAtlas,
   clearOfflineCache: pwa.clearOfflineCache,
+  subscribeInstall: () => () => {},
+  getInstallWay: () => pwa.state.install,
+  promptInstall: pwa.promptInstall,
 }));
 
 import { OfflineMenu, OfflineStatus, UpdateNotice } from "@/atlas/OfflineStatus";
 
-const SAVE = /save this map for offline/i;
-const NOTES = "Works offline: the notes; pictures you have opened";
-const MAP_AND_NOTES = "Works offline: this map and the notes; pictures you have opened";
+const SAVE = /save the whole atlas/i;
+const NOTES = "Works offline: the stories, and pictures you have opened";
+const MAP_AND_NOTES = "Works offline: the map in view, the stories, and pictures you have opened";
+const EVERYTHING = "Works offline: the whole atlas";
 
 function openMenu() {
   fireEvent.keyDown(screen.getByRole("button", { name: /offline/i }), { key: "Enter" });
@@ -64,15 +73,16 @@ function openMenu() {
 
 beforeEach(() => {
   pwa.state.coverage = "none";
+  pwa.state.install = "none";
   pwa.listeners.clear();
   vi.clearAllMocks();
 });
 
 describe("OfflineMenu", () => {
-  it("before saving, says nothing is saved and offers to save this map", async () => {
+  it("before saving, says nothing is saved and offers to save the atlas", async () => {
     render(<OfflineMenu />);
     openMenu();
-    expect(await screen.findByText("Not saved for offline yet")).toBeInTheDocument();
+    expect(await screen.findByText("Not saved on this device yet")).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: SAVE })).toBeInTheDocument();
     expect(screen.queryByText(/works offline/i)).not.toBeInTheDocument();
   });
@@ -80,7 +90,7 @@ describe("OfflineMenu", () => {
   it("re-reads the caches each time it opens", async () => {
     render(<OfflineMenu />);
     openMenu();
-    await screen.findByText("Not saved for offline yet");
+    await screen.findByText("Not saved on this device yet");
     expect(pwa.refreshOfflineCoverage).toHaveBeenCalled();
   });
 
@@ -89,7 +99,7 @@ describe("OfflineMenu", () => {
     render(<OfflineMenu />);
     openMenu();
     expect(await screen.findByText(NOTES)).toBeInTheDocument();
-    expect(screen.getByText("This map is not saved yet")).toBeInTheDocument();
+    expect(screen.getByText("The map in view is not saved yet")).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: SAVE })).toBeInTheDocument();
   });
 
@@ -99,20 +109,29 @@ describe("OfflineMenu", () => {
     openMenu();
     expect(await screen.findByText(NOTES)).toBeInTheDocument();
     expect(
-      screen.getByText("This map's pictures come from another site and aren't saved"),
+      screen.getByText("The pictures of the map in view come from another site and can't be saved"),
     ).toBeInTheDocument();
     expect(screen.queryByText(MAP_AND_NOTES)).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: SAVE })).not.toBeInTheDocument();
+    // The other maps can still be saved.
+    expect(screen.getByRole("menuitem", { name: SAVE })).toBeInTheDocument();
   });
 
-  it("after saving, names this map and the notes, and pictures already opened", async () => {
+  it("saving shows how far it is, stays open, and then says the whole atlas is here", async () => {
+    let finish: () => void = () => {};
+    pwa.saveWholeAtlas.mockImplementationOnce(async (onProgress) => {
+      (onProgress as (p: object) => void)({ done: 12, total: 40, bytes: 18_200_000 });
+      await new Promise<void>((r) => (finish = r));
+      pwa.set("everything");
+      return { ok: true };
+    });
     render(<OfflineMenu />);
     openMenu();
     fireEvent.click(await screen.findByRole("menuitem", { name: SAVE }));
 
-    await waitFor(() => expect(pwa.saveCurrentMapForOffline).toHaveBeenCalled());
-    openMenu();
-    expect(await screen.findByText(MAP_AND_NOTES)).toBeInTheDocument();
+    expect(await screen.findByText("Saving… 12 of 40 files, 18 MB")).toBeInTheDocument();
+    act(() => finish());
+    expect(await screen.findByText(EVERYTHING)).toBeInTheDocument();
+    expect(screen.getByText("The whole atlas is saved here")).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: SAVE })).not.toBeInTheDocument();
   });
 
@@ -121,13 +140,13 @@ describe("OfflineMenu", () => {
     render(<OfflineMenu />);
     openMenu();
     await screen.findByText(MAP_AND_NOTES);
-    expect(screen.getByText(/the app itself stays/i)).toBeInTheDocument();
+    expect(screen.getByText(/your own notes and visited places stay/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("menuitem", { name: /clear offline cache/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /remove the saved copy/i }));
 
     await waitFor(() => expect(pwa.clearOfflineCache).toHaveBeenCalled());
     openMenu();
-    expect(await screen.findByText("Not saved for offline yet")).toBeInTheDocument();
+    expect(await screen.findByText("Not saved on this device yet")).toBeInTheDocument();
     expect(screen.queryByText(/works offline/i)).not.toBeInTheDocument();
   });
 
@@ -139,17 +158,36 @@ describe("OfflineMenu", () => {
   });
 
   it("says so when the browser can't save for offline", async () => {
-    pwa.saveCurrentMapForOffline.mockImplementationOnce(async () => ({
+    pwa.saveWholeAtlas.mockImplementationOnce(async () => ({
       ok: false,
       reason: "unsupported",
     }));
     render(<OfflineMenu />);
     openMenu();
     fireEvent.click(await screen.findByRole("menuitem", { name: SAVE }));
-    openMenu();
     expect(
-      await screen.findByText("This browser can't save pages for offline use"),
+      await screen.findByText("This browser can't keep pages for offline use"),
     ).toBeInTheDocument();
+  });
+
+  it("offers to install only where that can work", async () => {
+    const { unmount } = render(<OfflineMenu />);
+    openMenu();
+    await screen.findByText("Not saved on this device yet");
+    expect(screen.queryByText(/install/i)).not.toBeInTheDocument();
+    unmount();
+
+    pwa.state.install = "ios";
+    const ios = render(<OfflineMenu />);
+    openMenu();
+    expect(await screen.findByText(/tap Share in your browser/)).toBeInTheDocument();
+    ios.unmount();
+
+    pwa.state.install = "prompt";
+    render(<OfflineMenu />);
+    openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: /install as an app/i }));
+    expect(pwa.promptInstall).toHaveBeenCalled();
   });
 });
 
@@ -165,9 +203,10 @@ describe("OfflineStatus banner while offline", () => {
   it.each([
     [null, "Offline: checking what is saved"],
     ["none", "Offline: the atlas isn't saved on this device"],
-    ["notes", "Offline: showing the saved notes; this map isn't saved"],
-    ["notes-map-online", "Offline: showing the saved notes; this map needs the internet"],
-    ["notes-and-map", "Offline: showing the saved map and notes"],
+    ["notes", "Offline: showing the saved stories; this map isn't saved"],
+    ["notes-map-online", "Offline: showing the saved stories; this map needs the internet"],
+    ["notes-and-map", "Offline: showing the saved map and stories"],
+    ["everything", "Offline: the whole atlas is saved here"],
   ] as const)("coverage %s: %s", (coverage, banner) => {
     pwa.state.coverage = coverage;
     render(<OfflineStatus />);
@@ -195,7 +234,7 @@ describe("UpdateNotice (P-01)", () => {
     pwa.state.updateWaiting = true;
     render(<UpdateNotice />);
     const toast = await screen.findByRole("status");
-    expect(toast).toHaveTextContent("Atlas update available");
+    expect(toast).toHaveTextContent("The atlas has changed");
     expect(toast.className).not.toMatch(/\bfixed\b|z-\[/);
     // Full width on a phone instead of a 100px column of single words.
     expect(toast.className).toMatch(/\bw-full\b/);

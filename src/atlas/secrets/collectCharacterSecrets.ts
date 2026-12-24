@@ -13,13 +13,16 @@ export async function collectCharacterSecrets(
   entities: Entity[],
   characterKey: string,
 ): Promise<CollectedSecret[]> {
-  const out: CollectedSecret[] = [];
-  for (const e of entities) {
-    for (const s of e.secrets ?? []) {
-      if (s.lockType !== "character") continue;
-      const html = await revealToHtml(s, characterKey);
-      if (html !== null) out.push({ entityId: e.id, entityTitle: e.title, secretId: s.id, html });
-    }
-  }
-  return out;
+  // All at once: each try is slow on purpose, and a phone has cores to spare.
+  const tried = entities.flatMap((e) =>
+    (e.secrets ?? [])
+      .filter((s) => s.lockType === "character")
+      .map(async (s): Promise<CollectedSecret | null> => {
+        const html = await revealToHtml(s, characterKey);
+        return html === null
+          ? null
+          : { entityId: e.id, entityTitle: e.title, secretId: s.id, html };
+      }),
+  );
+  return (await Promise.all(tried)).filter((s) => s !== null);
 }
