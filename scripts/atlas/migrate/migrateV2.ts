@@ -59,7 +59,10 @@ import {
 import { V1_CAMPAIGN_ID, V1_ZOOM } from "../../../src/atlas/content/v1Model";
 import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { parseFrontmatter, stringifyFrontmatter } from "../../../src/atlas/content/frontmatter";
-import type { ProjectionContext } from "../../../src/atlas/content/projectEntityForPlayer";
+import {
+  redactSecretLinks,
+  type ProjectionContext,
+} from "../../../src/atlas/content/projectEntityForPlayer";
 import { resolveCampaign } from "../../../src/atlas/content/resolveCampaign";
 import { v1PinVisibility } from "../../../src/atlas/content/pinVisibility";
 import {
@@ -938,8 +941,18 @@ export function planMigrateDown(opts: MigrateOptions, links?: ProjectionContext)
     const v1Maps: Record<string, unknown>[] = [];
     const v1Regions: Record<string, unknown>[] = [];
     const v1Routes: Record<string, unknown>[] = [];
+    /** The v1 build stops on a link to something hidden in a name, and doesn't say where it is. */
+    const linksInName = (what: string, name: string | undefined) => {
+      if (!links || !name) return;
+      for (const l of redactSecretLinks(name, links).links) {
+        plan.warnings.push(
+          `${what}: its name has a link to "${l.target}", which players don't get. Take the link out first`,
+        );
+      }
+    };
     for (const m of world.maps) {
       const where = `map "${m.id}"`;
+      linksInName(where, m.name);
       if (m.parent !== undefined || m.frame !== undefined || m.enterZoom !== undefined) {
         refuse.push(`${where} sits inside another map (parent/frame/enterZoom); v1 maps are flat`);
       }
@@ -1003,6 +1016,9 @@ export function planMigrateDown(opts: MigrateOptions, links?: ProjectionContext)
         }),
       );
       for (const r of m.regions ?? []) {
+        if (SHIPS.has(downVisibility(r.visibility, "", []))) {
+          linksInName(`${where} area "${r.id}"`, r.name);
+        }
         v1Regions.push(
           compact({
             ...r,
@@ -1012,6 +1028,9 @@ export function planMigrateDown(opts: MigrateOptions, links?: ProjectionContext)
         );
       }
       for (const r of m.routes ?? []) {
+        if (SHIPS.has(downVisibility(r.visibility, "", []))) {
+          linksInName(`${where} route "${r.id}"`, r.name);
+        }
         v1Routes.push(
           compact({
             ...r,
@@ -1055,6 +1074,7 @@ export function planMigrateDown(opts: MigrateOptions, links?: ProjectionContext)
             `${pinWhere} opens the map "${p.opensMap}"; dropped (a v1 pin can't open a map)`,
           );
         }
+        if (noteShips) linksInName(`${pinWhere} ${at}`, p.label);
         const list = pinsByNote.get(n.file) ?? [];
         list.push(compact({ mapId: m.id, x: p.x, y: p.y, label: p.label, pin: p.pin }));
         pinsByNote.set(n.file, list);

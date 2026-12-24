@@ -15,8 +15,10 @@ import {
   characterKeysPath,
   parseCharacterKeys,
 } from "../../../src/atlas/secrets/characterKeysFile";
+import { deriveSecretsFromVault, mustNotShipSecrets } from "../../check-derived-secrets";
 import { loadAtlasModel, type LoadAtlasModelConfig } from "../loadAtlasModel";
 import { parseNoteFields } from "../parseFrontmatter";
+import { findSecretsInText } from "../secretSearch";
 import {
   comparePlayerOutputs,
   compareSecrets,
@@ -119,7 +121,12 @@ function whereItFails({ report, project }: BuildAtlasResult): string[] {
     const links = report.warnings.filter((w) => w.includes("spoiler leak"));
     return [...links, "take these links out first, or show players what they lead to"];
   }
-  if (exitCode !== 12) return [];
+  // A tie, an area or a route that leads to a hidden note (5, 6, 7).
+  if (exitCode >= 5 && exitCode <= 7) {
+    const leaks = report.warnings.filter((w) => /spoiler leak|would leak/.test(w));
+    return [...leaks, "take the hidden note out of these first, or hide them from players too"];
+  }
+  if (exitCode !== 12) return report.assetErrors;
   const names = [...new Set([...message.matchAll(/ "(.+)"$/gm)].map((m) => m[1]))];
   return project.entities.flatMap((e) => {
     const text = JSON.stringify(e).toLowerCase();
@@ -129,6 +136,60 @@ function whereItFails({ report, project }: BuildAtlasResult): string[] {
         (name) => `note "${e.id}" says "${name}", which players may not read: take it out first`,
       );
   });
+}
+
+/** A name or path as its words: "vampire_lord.webp" holds "Vampire Lord". */
+const asWords = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * v1 shows a picture's file name, where v2 ships a hash (R-100). `refused`: names
+ * that hold the name of something hidden. `warnings`: every name players will see,
+ * for the DM to read, since only a reader sees what "the-duke-did-it" gives away.
+ */
+function pictureNames(
+  plan: MigrationPlan,
+  v1: BuildAtlasResult,
+  v2: BuildAtlasResult,
+  configPath: string,
+): { refused: string[]; warnings: string[] } {
+  const holds = (value: unknown, file: string) => {
+    const text = JSON.stringify(value);
+    const fogged = file.replace(/\.[^.]+$/, ".fog.png");
+    return [file, fogged].some((f) => text.includes(JSON.stringify(f).slice(1, -1)));
+  };
+  const added = new Set(plan.toPublic);
+  const seen = [...plan.publicAssets.keys()].filter(
+    (p) => added.has(p) || holds(v1.project, path.posix.basename(p)),
+  );
+  const hidden = [
+    ...deriveSecretsFromVault(configPath, MIGRATED_CAMPAIGN),
+    ...(v2.store ? mustNotShipSecrets({ ...v2.store.mustNotShip, paths: [] }, "") : []),
+  ].flatMap((s) => {
+    const words = asWords(s.name);
+    return words ? [{ ...s, name: words }] : [];
+  });
+  const refused = seen.flatMap((p) => {
+    const [hit] = findSecretsInText(asWords(p.replace(/^atlas\/assets\/[^/]+\//, "")), hidden);
+    if (!hit) return [];
+    const file = path.posix.basename(p);
+    const notes = v1.project.entities.filter((e) => holds(e, file)).map((e) => `"${e.id}"`);
+    const where = notes.length > 0 ? ` (in ${notes.join(", ")})` : "";
+    return [
+      `the picture "${file}"${where} has "${hit.name}" in its file name, which players may not read and v1 shows them: give the picture another name first`,
+    ];
+  });
+  const list = (paths: string[]) => paths.map((p) => path.posix.basename(p)).join(", ");
+  const old = seen.filter((p) => !added.has(p));
+  const warnings: string[] = [];
+  if (added.size > 0) {
+    warnings.push(
+      `players will see these new file names; if one gives something away, give the picture another name first: ${list([...added])}`,
+    );
+  }
+  if (old.length > 0) {
+    warnings.push(`players will see these file names too, already in public/: ${list(old)}`);
+  }
+  return { refused, warnings };
 }
 
 async function build(
@@ -326,7 +387,8 @@ export interface DownCheckResult {
 
 /**
  * `--down --out`'s check: the v1 player output of the down-migrated copy must
- * equal the original's v2 player output for campaign `main`.
+ * equal the original's v2 player output for campaign `main`. The comparison is
+ * blind to picture names, so `pictureNames` looks at those.
  */
 export async function checkMigrationDown(opts: {
   root: string;
@@ -363,6 +425,9 @@ export async function checkMigrationDown(opts: {
           v1Assets(v1Player),
         ).differences;
         result.player.push(...(await compareSecrets(v2Player, v1Player, keyFor)));
+        const names = pictureNames(down, v1Player, v2Player, path.resolve(root, opts.configPath));
+        f.push(...names.refused);
+        result.warnings.push(...names.warnings);
       }
     });
   } finally {

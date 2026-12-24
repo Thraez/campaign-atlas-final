@@ -27,6 +27,10 @@ right only when nothing was edited since the switch.
    the choice is out of date), and a picture chosen there. Can't, and is listed: the maps it belongs to.
 5. **Picture only in the world's folder.** Copied to `public/` when the check has passed, without its
    metadata, never over a file. A picture chosen in the new editor gets the path v1 reads.
+6. **Names of pictures.** v2 ships a hash, v1 the file name. The check refuses a picture players see whose
+   name holds the name of something hidden (`vampire_lord.webp`), and lists every other name they will see.
+7. **An area, a route or a tie that leads to a note you hid.** Still refuses, and now names it and the note.
+   A link to something hidden in the name of a map, pin, area or route is named too.
 
 Code: `scripts/atlas/migrate/` (`migrateV2.ts`, `checkMigration.ts`). Tests: `migrateDown.test.ts`.
 Each guard was taken out once to see its test fail.
@@ -42,6 +46,8 @@ Each guard was taken out once to see its test fail.
 5. A pin that opens a map was listed as accepted, but the check would have refused it. It now passes
    with the warning.
 6. A hidden note shown inside another (`![[Note]]`) refuses and names both.
+7. Pictures keep their names, so that the notes still match the vault. A name that says too much in
+   other words (`duke-is-the-murderer.webp`) is only listed: read that list before you go on.
 
 ## Known limits
 
@@ -50,6 +56,6 @@ Each guard was taken out once to see its test fail.
 - More than one campaign, or a map inside a map, refuses.
 - Properties of a note that is changed are written again, so comments in them are lost in the copy. The
   notes in `../v2-content` keep them.
-- A link in a map's or pin's name to something hidden refuses with the link's name, not the pin's.
+- `--down` without `--out` doesn't look at picture names: only the check with `--out` does.
 - Not tried again: the two reverts in git (tried on 2026-12-24, before this work). Not tried: a browser,
   saving in either editor, a full publish, a second campaign, new fog, areas or routes.

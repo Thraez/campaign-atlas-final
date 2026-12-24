@@ -218,4 +218,77 @@ describe("what v2 hides stays hidden", () => {
     expect(refused).toBeInstanceOf(MigrationRefused);
     expect((refused as MigrationRefused).message).toMatch(/gossip\.md: shows "Vampire Lord"/);
   }, 180_000);
+
+  it("a picture named after something hidden refuses, however the name is written", async () => {
+    const d = v2Project();
+    await picture(d, "images/the_vampire_lord.webp", "teal");
+    await picture(d, "images/old-mill.webp", "olive");
+    note(d, "duke", "  visibility: player\n", "![[the_vampire_lord.webp]] A kind man.");
+    note(d, "baker", '  visibility: player\n  images: ["images/old-mill.webp"]\n', "Bread.");
+    // One is hidden by its own setting, the other by the choice made for it.
+    editWorld(d, (w) => {
+      w.notes = { "old-mill": { visibility: { main: "dm" }, basedOn: "player" } };
+    });
+    const r = await checkMigrationDown({ root: d, ...CONFIG });
+    expect(r.ok).toBe(false);
+    const said = r.failures.join("\n");
+    expect(said).toMatch(/"the_vampire_lord\.webp" \(in "duke"\) has "vampire lord"/i);
+    expect(said).toMatch(/"old-mill\.webp" \(in "baker"\) has "old mill"/i);
+  }, 180_000);
+
+  it("lists the file names players will see, and none that only the DM sees", async () => {
+    const d = v2Project();
+    await picture(d, "images/duke-is-the-murderer.webp", "teal");
+    await picture(d, "images/trapdoor.webp", "maroon");
+    note(
+      d,
+      "duke",
+      "  visibility: player\n",
+      "![[duke-is-the-murderer.webp]]\n\n%%dm\n![[trapdoor.webp]]\n%%",
+    );
+    const r = await checkMigrationDown({ root: d, ...CONFIG });
+    expect(r).toMatchObject({ failures: [], ok: true });
+    const lines = r.warnings.filter((w) => w.startsWith("players will see"));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/new file names.*: duke-is-the-murderer\.webp$/);
+    expect(lines[1]).toMatch(/already in public\/: .*vale-base\.png/);
+    expect(lines.join()).not.toContain("trapdoor");
+  }, 180_000);
+
+  it("an area, a route or a tie that leads to a hidden note is named", async () => {
+    const hide = { visibility: { main: "dm" }, basedOn: "player" };
+    const failures = async (edit: (w: any) => void, d = v2Project()) => {
+      editWorld(d, edit);
+      const r = await checkMigrationDown({ root: d, ...CONFIG });
+      expect(r.ok).toBe(false);
+      return r.failures.join("\n");
+    };
+    const area = await failures((w) => (w.notes = { harbor: hide }));
+    expect(area).toMatch(/region "harbor-ward".*"harbor"/);
+    expect(area).toContain("take the hidden note out of these first");
+    expect(await failures((w) => (w.notes = { watchtower: hide }))).toMatch(
+      /route "harbor-road".*"watchtower"/,
+    );
+    const d = v2Project();
+    note(
+      d,
+      "duke",
+      "  visibility: player\n  relationships:\n" +
+        "    - { entity: vampire-lord, type: ally, visibility: player }\n",
+      "A kind man.",
+    );
+    expect(await failures(() => {}, d)).toMatch(/entity "duke": relationship.*"vampire-lord"/);
+  }, 180_000);
+
+  it("a link to something hidden in a pin's name is named with its pin", async () => {
+    const d = v2Project();
+    editWorld(d, (w) => {
+      pinsOf(w).find((p) => p.note === "harbor").label = "Home of [[Vampire Lord]]";
+    });
+    const r = await checkMigrationDown({ root: d, ...CONFIG });
+    expect(r.ok).toBe(false);
+    expect(r.warnings.join("\n")).toMatch(
+      /pin of note "harbor" .*its name has a link to "Vampire Lord"/,
+    );
+  }, 180_000);
 });
