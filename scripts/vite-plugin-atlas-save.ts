@@ -453,8 +453,7 @@ async function cleanImageBytes(buf: Buffer, source: string, target: string): Pro
   // A JPG map is already lossy, so it is never re-encoded (ticket
   // eval-2026-10/29): its metadata segments are dropped and the compressed
   // image data is kept byte for byte. Under any other name it would have to
-  // be re-encoded, so that is refused; the editor names it `.jpg`
-  // (mapLayerTarget.ts).
+  // be re-encoded, so that is refused.
   if (isTargetIn(target, "maps") && isJpegFormat(format)) {
     if (!isJpegFormat(formatOfFileName(target))) {
       throw new MapFormatRefusedError(
@@ -576,7 +575,7 @@ async function decodeAndCleanAsset(
     // the filename, so a `.webp` target under assets/images/ IS the
     // instruction to convert — one decider, and the name can never
     // disagree with the bytes. Maps keep their own extension
-    // (src/atlas/assets/mapLayerTarget.ts) and never match:
+    // and never match:
     // fog redaction and map labels both want lossless.
     stripped = await cleanImageBytes(buf, mime, targetPath);
   } catch (e) {

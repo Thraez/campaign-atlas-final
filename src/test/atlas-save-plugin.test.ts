@@ -1385,7 +1385,7 @@ describe("editor image add publishes WebP", () => {
   });
 
   it("does not clamp a WebP map — the ceiling is for portraits, not cartography", async () => {
-    // buildSaveBatch can carry a map targetPath that already ends in .webp
+    // A map can already end in .webp
     // (maps:optimize repoints world.yaml to a .webp twin). Only the extension
     // guards the convert branch, so without the assets/images/ scoping a
     // re-saved map would silently lose resolution down to MAX_IMAGE_WIDTH.

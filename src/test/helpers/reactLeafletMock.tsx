@@ -84,8 +84,7 @@ export const stableMap = STABLE_MAP;
 
 /** Build the mock module object passed to `vi.mock("react-leaflet", ...)`. */
 export function makeReactLeafletModule() {
-  // forwardRef so layers that attach a ref to an overlay (e.g.
-  // MapLayerEditableOverlay → ImageOverlay) don't trip React's
+  // forwardRef so layers that attach a ref to an overlay don't trip React's
   // "function components cannot be given refs" warning.
   // SVGOverlay is an <svg>, so the SVG it holds (<g>, <image>, <rect>) renders
   // in the SVG namespace, as it does in Leaflet.

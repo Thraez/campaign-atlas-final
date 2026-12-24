@@ -1,12 +1,12 @@
 /**
- * Which content the editors work on (R-67). `atlas.config.json` names the live
- * content. While that is schema v1 the old editor owns it and the new one
- * works on the test world; once it is v2 the new editor owns it, `/atlas/edit`
- * opens it, and the old editor's writes are refused. The switch is therefore
- * a change of content, and going back is the same change undone. Live content
- * that isn't there yet is an atlas waiting to be started: the new editor's too.
+ * Which content the editor works on (R-67). `atlas.config.json` names the live
+ * content. Once that is schema v2 the editor owns it, and every write through
+ * the old editor's routes is refused. While it is schema v1 the editor works on
+ * the test world: the page that edited v1 is gone (R-70), so going back to v1
+ * also means bringing that page back. Live content that isn't there yet is an
+ * atlas waiting to be started, and the editor's too.
  *
- * Node builtins only: `vite.config.ts` loads it.
+ * Node builtins only: `vite.config.ts` loads it, through the save plugin.
  */
 import fs from "node:fs";
 import path from "node:path";

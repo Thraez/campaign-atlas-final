@@ -33,8 +33,7 @@
  *   - v1 fog `color` is dropped: v2 has no fog colour (it is DM-only drawing).
  *
  * Pure: no file IO. The input is a minimal v1 shape (`V1WorldInput`) that
- * `scripts/atlas/loadAtlasModel.ts` maps `loadWorldConfig`'s result into, and
- * that `validateProject` can map an `AtlasProject` into.
+ * `scripts/atlas/loadAtlasModel.ts` maps `loadWorldConfig`'s result into.
  */
 import type {
   AssetCredit,

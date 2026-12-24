@@ -7,8 +7,7 @@
  * physically excluded from player production builds via the
  * `__INCLUDE_EDITOR__` build-time flag in vite.config.ts (see src/App.tsx),
  * not merely hidden at runtime. This function still controls in-page UI
- * affordances inside editor builds (e.g. the "Edit pins" header link, the
- * BuildReportPanel) so editor builds can be deployed safely to non-DMs.
+ * affordances inside editor builds (e.g. the "Edit pins" header link) so editor builds can be deployed safely to non-DMs.
  *
  * Enable via `VITE_ENABLE_DM_TOOLS=true` in `.env.local` (or in dev).
  * In dev mode the flag defaults to ON for convenience.

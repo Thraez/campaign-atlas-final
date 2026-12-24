@@ -1,6 +1,6 @@
 /**
- * Player keys (R-66): the old editor's own panel, with its guards against
- * losing keys, on the new editor's route.
+ * Player keys (R-66): the keys panel, with its guards against losing keys, on
+ * the editor's route.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
