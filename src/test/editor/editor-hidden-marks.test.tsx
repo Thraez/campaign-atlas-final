@@ -36,7 +36,8 @@ function draw(set: SourceSet, mapId: string, campaign: string | null) {
         sounds={false}
         onSelect={() => {}}
         onMovePin={() => {}}
-        onMoveWaypoint={() => {}}
+        off={new Set()}
+        routeEdits={{ set: () => {}, insert: () => {}, remove: () => {} }}
         onReshape={() => true}
         onReshapeSound={() => true}
       />

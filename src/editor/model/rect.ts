@@ -61,11 +61,23 @@ export const moveBy = (r: Rect, dx: number, dy: number): Rect => ({
   y: r.y + dy,
 });
 
-/** Drag a corner to `to`; the opposite corner stays. `keepRatio` keeps the proportions. */
-export function dragCorner(r: Rect, corner: number, to: Point, keepRatio: boolean): Rect {
+/**
+ * Drag a corner to `to`; the opposite corner stays, or with `fromCentre` the
+ * centre does. `keepRatio` keeps the proportions.
+ */
+export function dragCorner(
+  r: Rect,
+  corner: number,
+  to: Point,
+  keepRatio: boolean,
+  fromCentre = false,
+): Rect {
+  const c = centre(r);
   const fixed = corners(r)[(corner + 2) % 4];
   const [sx, sy] = SIDES[corner];
-  const d = turn([to[0] - fixed[0], to[1] - fixed[1]], -r.rotation);
+  const [ox, oy] = fromCentre ? c : fixed;
+  const reach = fromCentre ? 2 : 1;
+  const d = turn([(to[0] - ox) * reach, (to[1] - oy) * reach], -r.rotation);
   const least = Math.max(r.width, r.height) * 0.02;
   let w = Math.max(least, d[0] * sx);
   let h = Math.max(least, d[1] * sy);
@@ -74,6 +86,7 @@ export function dragCorner(r: Rect, corner: number, to: Point, keepRatio: boolea
     w = r.width * k;
     h = r.height * k;
   }
+  if (fromCentre) return around(c, w, h, r.rotation);
   const [cx, cy] = turn([(sx * w) / 2, (sy * h) / 2], r.rotation);
   return around([fixed[0] + cx, fixed[1] + cy], w, h, r.rotation);
 }

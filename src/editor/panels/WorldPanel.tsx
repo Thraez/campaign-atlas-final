@@ -24,6 +24,8 @@ export function WorldPanel({
   run,
   onKeys,
   onPictures,
+  inUse,
+  onDelete,
   onClose,
 }: {
   world: WorldFileV2;
@@ -32,6 +34,9 @@ export function WorldPanel({
   onKeys: () => void;
   /** Open the list of its pictures. */
   onPictures: () => void;
+  /** Why it can't be deleted, or null. */
+  inUse: string | null;
+  onDelete: () => void;
   onClose: () => void;
 }) {
   const { id, name } = world.world;
@@ -77,6 +82,18 @@ export function WorldPanel({
       </Group>
       <Calendar key={id} world={id} calendar={world.calendar} run={run} />
       <Credits world={world} run={run} onPictures={onPictures} />
+      <div className="space-y-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          disabled={inUse !== null}
+          onClick={onDelete}
+        >
+          <Trash2 /> Delete world
+        </Button>
+        {inUse && <Hint>{inUse} Only an empty world can be deleted.</Hint>}
+      </div>
     </Panel>
   );
 }

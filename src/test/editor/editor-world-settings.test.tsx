@@ -74,6 +74,8 @@ describe("the world panel", () => {
           run={run}
           onKeys={() => {}}
           onPictures={() => {}}
+          inUse={null}
+          onDelete={() => {}}
           onClose={() => {}}
         />
         <pre data-testid="world">{JSON.stringify(world(set))}</pre>

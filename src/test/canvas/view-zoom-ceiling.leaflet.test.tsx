@@ -1,5 +1,5 @@
 /** R-79 (world-3): "Closest in" on the real Leaflet map: the zoom button stops, or enters. */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import L from "leaflet";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -165,6 +165,25 @@ describe("already at the limit, away from the map inside", () => {
     await wheelIn(420);
     expect(shown).toBe(before);
     await wheelIn(500);
+    expect(shown.view).toEqual({ kind: "map", mapId: "cove" });
+  });
+
+  it("a zoom that went past the limit beside the map inside can still enter it after a pan", async () => {
+    // The centre is just inside the cove; the double-click lands on the isle, 35 units to its left.
+    render(<Host tree={tree()} camera={{ center: [305, 300], zoom: 2.5 }} />);
+    const box = document.querySelector<HTMLElement>(".leaflet-container")!;
+    fireEvent.dblClick(box, { clientX: 200, clientY: 300 });
+    await act(() => Promise.resolve());
+    expect(shown).toEqual({ view: { kind: "map", mapId: "isle" }, zoom: 3.5 });
+    expect(plus()).toHaveClass("leaflet-disabled");
+
+    fireEvent.focus(box);
+    const beside = shown;
+    // Shift pans three steps at once: 21 units, onto the cove.
+    fireEvent.keyDown(box, { key: "ArrowRight", code: "ArrowRight", keyCode: 39, shiftKey: true });
+    await waitFor(() => expect(shown).not.toBe(beside));
+    expect(plus()).not.toHaveClass("leaflet-disabled");
+    await zoomIn(1);
     expect(shown.view).toEqual({ kind: "map", mapId: "cove" });
   });
 });

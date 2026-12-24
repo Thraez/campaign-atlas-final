@@ -1,5 +1,5 @@
 /** The inspector (ADR-0006, E9): what is picked, or the map on screen. */
-import { Globe, Trash2 } from "lucide-react";
+import { Copy, Globe, List, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { EntityVisibility } from "@/atlas/content/schema";
@@ -20,6 +20,8 @@ import { resizeOcean } from "../model/world";
 import { RouteLength } from "./DrawRoutePanel";
 import { AREA_COLOR } from "../canvas/Area";
 import { InsideList } from "./AreaPanels";
+import { AreaPlace } from "./AreaPlace";
+import type { MapEdits } from "../useMapEdits";
 import {
   ColorInput,
   Field,
@@ -39,6 +41,7 @@ import { MapSettings } from "./MapSettings";
 import { typeName, type NoteActions, type NoteView } from "./noteUi";
 import { PlaceNote } from "./PlaceNote";
 import { RouteFields } from "./RouteFields";
+import { RoutePoints, RouteWords } from "./RoutePoints";
 import { SoundInspector } from "./SoundPanels";
 import { WhoSees } from "./WhoSees";
 import { WhoSeesNote } from "./WhoSeesNote";
@@ -52,6 +55,9 @@ export interface InspectorActions {
   /** Open a world's own settings. */
   world: (id: string) => void;
   select: (s: Selection | null) => void;
+  edits: MapEdits;
+  /** Open the list of what is on the map in view. */
+  list: () => void;
   /** Delete what is picked, asking first where it takes other things with it. */
   remove: (s: Selection) => void;
 }
@@ -174,6 +180,14 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
   return (
     <Button variant="outline" size="sm" className="w-full" onClick={onClick}>
       <Trash2 /> {label}
+    </Button>
+  );
+}
+
+function CopyButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="secondary" size="sm" className="w-full" onClick={onClick}>
+      <Copy /> {label}
     </Button>
   );
 }
@@ -327,6 +341,9 @@ function MapInspector({
             .join(", ")}
           . The map is {map.width} by {map.height} pixels.
         </Hint>
+        <Button variant="secondary" size="sm" className="w-full" onClick={actions.list}>
+          <List /> List them all
+        </Button>
       </Group>
       <Button variant="ghost" size="sm" className="w-full" onClick={() => actions.world(world)}>
         <Globe /> Settings of the world {set.worlds.get(world)?.world.name}
@@ -415,8 +432,10 @@ function PinInspector({
 
 function RouteInspector({
   set,
+  notes,
   verdictsFor,
   actions,
+  noteView,
   map,
   routeId,
 }: Props & { map: MapV2; routeId: string }) {
@@ -431,7 +450,15 @@ function RouteInspector({
         unit={map.scale.unitLabel}
         onChange={(patch) => actions.run("Change route", cmd.updateRoute(map.id, routeId, patch))}
       />
-      <Hint>Drag a point on the map to move it.</Hint>
+      <RoutePoints
+        map={map}
+        route={route}
+        pinName={(i) => {
+          const pin = map.pins![i];
+          return pin.label ?? notes.get(pin.note)?.title ?? pin.note;
+        }}
+        edits={actions.edits.route(map.id)}
+      />
       <WhoSees
         set={set}
         visibility={route.visibility}
@@ -440,6 +467,15 @@ function RouteInspector({
           actions.run("Change who sees the route", cmd.setVisibility(at, c, v))
         }
       />
+      <RouteWords
+        key={`words ${routeId}`}
+        value={route.description ?? ""}
+        isPublic={noteView.isPublic}
+        onCommit={(description) =>
+          actions.run("Write about the route", cmd.updateRoute(map.id, routeId, { description }))
+        }
+      />
+      <CopyButton label="Copy route" onClick={() => actions.edits.copyRoute(map.id, routeId)} />
       <RemoveButton label="Delete route" onClick={() => actions.remove(at)} />
     </Panel>
   );
@@ -467,7 +503,7 @@ function AreaInspector({
     <Panel title={region.name} onClose={() => actions.select(null)}>
       <Hint>
         An area on {map.name}. Drag a corner to move it, a small dot to add one; right-click a
-        corner to remove it.
+        corner to remove it. The handle in the middle moves the whole area.
       </Hint>
       <TextField
         key={id}
@@ -544,6 +580,13 @@ function AreaInspector({
           onCommit={(strokeOpacity) => update("Change the area's look", { strokeOpacity })}
         />
       </Fold>
+      <AreaPlace
+        key={`place ${id}`}
+        map={map}
+        points={region.points}
+        onMove={(points) => update("Move area", { points })}
+      />
+      <CopyButton label="Copy area" onClick={() => actions.edits.copyArea(map.id, id)} />
       <RemoveButton label="Delete area" onClick={() => actions.remove(at)} />
     </Panel>
   );

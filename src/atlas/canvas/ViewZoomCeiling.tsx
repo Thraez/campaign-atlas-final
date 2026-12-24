@@ -74,7 +74,8 @@ export function ViewZoomCeiling({
     const aim = (at?: Point) => {
       const room = enters(fromLatLng(viewHeight, map.getCenter())) || (!!at && enters(at));
       // A zoom that used the room but entered nothing stays where it is.
-      set(room ? limit + ENTER_ROOM : Math.max(limit, map.getZoom()));
+      const max = Math.max(limit, map.getZoom());
+      set(room ? max + ENTER_ROOM : max);
     };
     const aimAt = (clientX: number, clientY: number) => {
       const r = box.getBoundingClientRect();

@@ -119,6 +119,21 @@ it("a map's pictures open from its inspector", async () => {
   screen.getByText(/use invented maps only/);
 });
 
+it("the list of what is on a map opens from the map, and stays while its things are picked", async () => {
+  await find("Oskmark");
+  fireEvent.click(screen.getByRole("button", { name: "List them all" }));
+  await panel("On Oskmark");
+  const row = screen.getByRole("button", { name: /^Reedmere/ });
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Change Reedmere" }));
+  await panel("Reedmere");
+  fireEvent.click(screen.getByRole("button", { name: "Copy area" }));
+  await panel("Reedmere copy");
+  fireEvent.click(screen.getByRole("button", { name: "Undo: Copy area" }));
+  await panel("Oskmark");
+});
+
 it("a pin deleted without a question says so, with a way back", async () => {
   const { toast } = await import("sonner");
   const { Toaster } = await import("@/components/ui/sonner");
@@ -154,6 +169,22 @@ it.each(["Draw route", "Hide area", "Fog", "Sound"])(
     expect(where().textContent).toContain("Tallowford");
   },
 );
+
+it("On this map asks which map on the ocean, and lists what is on it", async () => {
+  fireEvent.click(task("On this map"));
+  const asks = await panel("On this map");
+  fireEvent.click(within(asks).getByRole("button", { name: "Tallowford" }));
+  await panel("On Tallowford");
+  expect(task("On this map").getAttribute("aria-pressed")).toBe("true");
+});
+
+it("a world with maps on it can't be deleted, and says why", async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Settings of Quessaly" }));
+  await panel("World: Quessaly");
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Delete world" });
+  expect(button.disabled).toBe(true);
+  screen.getByText(/^It still has \d+ maps/);
+});
 
 it("the question which map goes away with its task, or with Escape", async () => {
   fireEvent.click(task("Fog"));
