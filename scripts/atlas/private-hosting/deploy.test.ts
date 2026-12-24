@@ -10,7 +10,7 @@ import path from "node:path";
 import { runScript } from "../../../src/test/helpers/runScript";
 import { scanLabelsFor } from "../publishPlan";
 import { scanTasks } from "../scanRegistry";
-import { stampPathFor, writeScansStamp } from "../scansStamp";
+import { contentDigest, stampPathFor, writeScansStamp } from "../scansStamp";
 import { accountFrom, openProblem, wranglerArgv, WRANGLER, type Fetch } from "./cloudflare";
 import { deploy, parseDeployArgs, probePaths, type Action } from "./deploy";
 import { DeployRefusal, readProjects, SITES_FILE } from "./sites";
@@ -31,13 +31,21 @@ const put = (file: string, text: string | Buffer) => {
 /** The names in the fixture. */
 const NAMES: Record<string, string> = { a: "Campaign A", b: "Campaign B" };
 
-function stamp(root: string, id: string): void {
+const contentOf = (root: string, folder = "content") =>
+  contentDigest(path.join(root, folder), path.join(root, CONFIG));
+
+function stamp(root: string, id: string, content = contentOf(root)): void {
   const tasks = scanTasks({
     root,
     configPath: path.join(root, CONFIG),
     contentDir: path.join(root, "content"),
   });
-  writeScansStamp({ campaign: id, siteDir: siteOf(root, id), scans: scanLabelsFor(tasks, id) });
+  writeScansStamp({
+    campaign: id,
+    siteDir: siteOf(root, id),
+    scans: scanLabelsFor(tasks, id),
+    content,
+  });
 }
 const siteOf = (root: string, id: string) => path.join(root, "dist-campaigns", id);
 
@@ -219,6 +227,9 @@ describe("what may be sent", () => {
     const atlas = path.join(root, "content-2", "_atlas", "campaigns", "a.yaml");
     put(atlas, fs.readFileSync(atlas, "utf8").replace(NAMES.a, "Quite Another Table"));
     put(path.join(root, CONFIG), JSON.stringify({ ...cfg, contentRoot: "content-2" }));
+    await refused(root, /stale: the content or the config changed/);
+    // Also when the stamp says it is that world's.
+    for (const id of ["a", "b"]) stamp(root, id, contentOf(root, "content-2"));
     await refused(root, /holds another campaign's atlas/);
   });
 
@@ -236,7 +247,12 @@ describe("what may be sent", () => {
 
   it("refuses a stamp from another list of scans", async () => {
     const root = world();
-    writeScansStamp({ campaign: "a", siteDir: siteOf(root, "a"), scans: ["check-no-secrets x"] });
+    writeScansStamp({
+      campaign: "a",
+      siteDir: siteOf(root, "a"),
+      scans: ["check-no-secrets x"],
+      content: contentOf(root),
+    });
     await refused(root, /another list of scans/);
   });
 

@@ -158,6 +158,75 @@ describe("only the checked content is sent", () => {
   };
   const KEYS = "content-next/quessaly/_dm/character-keys.yaml";
 
+  // Windows' own name for a copy, a backup, and one in a folder of its own.
+  it.each(["character-keys - Copy.yaml", "character-keys.bak.yaml", "old/Character-Keys.yaml"])(
+    "never sends a copy of the players' keys: _dm/%s (R-88)",
+    async (name) => {
+      const copy = `content-next/quessaly/_dm/${name}`;
+      put(copy, "Gilda: first-key\n");
+      edit("\nMore.\n");
+      expect((await push()).push!.sent).toBe(true);
+      expect(sentFiles()).toEqual([NOTE]);
+      git("add", "--force", copy);
+      expect((await push()).state).toBe("failed");
+      expect(onRemote("log", "--all", "--name-only")).not.toMatch(/character-keys/i);
+    },
+  );
+
+  it("never sends a player's key, whatever file it is in (R-88)", async () => {
+    put(KEYS, "Gilda: k3y-of-gilda\n");
+    put("content-next/quessaly/_dm/keys for the table.txt", "Gilda has k3y-of-gilda\n");
+    edit("\nMore.\n");
+    const job = await push();
+    expect(job.state).toBe("failed");
+    expect(job.findings[0].detail).toBe("content-next/quessaly/_dm/keys for the table.txt");
+    expect(JSON.stringify(job.findings)).not.toContain("k3y-of-gilda");
+    expect(remoteBranches()).toBe("refs/heads/main");
+  });
+
+  it("leaves out a file that was still being written (R-88)", async () => {
+    put("content-next/quessaly/_atlas/world.yaml.4242.tmp", "half");
+    edit("\nMore.\n");
+    expect((await push()).push!.sent).toBe(true);
+    expect(sentFiles()).toEqual([NOTE]);
+  });
+
+  describe("a note from the vault in an earlier commit (R-88)", () => {
+    const VAULT = "content-next/quessaly/places/from the vault.md";
+    const MARKED = "---\ntitle: Vault\natlas:\n  source: vault\n---\nOnly in the vault.\n";
+    const comeAndGone = () => {
+      put(VAULT, MARKED);
+      git("add", VAULT);
+      git("commit", "--quiet", "-m", "add");
+      git("rm", "--quiet", VAULT);
+      git("commit", "--quiet", "-m", "remove");
+    };
+
+    it("is not sent while hosting is public, also from a branch that was merged in", async () => {
+      git("switch", "--quiet", "-c", "side");
+      comeAndGone();
+      git("switch", "--quiet", "main");
+      edit("\nMore.\n");
+      git("commit", "--quiet", "-am", "more");
+      git("merge", "--quiet", "--no-edit", "side");
+      const job = await push();
+      expect(job.state).toBe("failed");
+      expect(job.findings[0].detail).toBe(VAULT);
+      expect(remoteBranches()).toBe("refs/heads/main");
+    });
+
+    it("may be sent once hosting is private", async () => {
+      const config = path.join(root, "atlas.next.config.json");
+      const cfg = JSON.parse(fs.readFileSync(config, "utf8"));
+      fs.writeFileSync(config, JSON.stringify({ ...cfg, hosting: "private" }));
+      git("commit", "--quiet", "-am", "private");
+      git("push", "--quiet", "origin", "main");
+      comeAndGone();
+      edit("\nMore.\n");
+      expect((await push()).push!.sent).toBe(true);
+    });
+  });
+
   it.each([KEYS, "src/private.ts"])("sees %s in an earlier commit", async (rel) => {
     comeAndGo(rel);
     edit("\nMore.\n");

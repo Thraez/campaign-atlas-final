@@ -15,12 +15,12 @@ import os from "node:os";
 import path from "node:path";
 import {
   deriveSecretsFromVault,
-  findSecretsInText,
   foreignCampaignRefs,
   run,
   scanArtifactForSecrets,
   secretsFromMustNotShip,
 } from "../../scripts/check-derived-secrets";
+import { findSecretsInText } from "../../scripts/atlas/secretSearch";
 
 const ROOT = path.resolve(__dirname, "../..");
 const FIXTURE_CONFIG = path.resolve(__dirname, "fixtures/atlas-build/atlas.config.json");
@@ -313,6 +313,26 @@ describe("scanArtifactForSecrets", () => {
     const hit = r.hits.find((h) => h.match.name === "Secret Lair");
     expect(hit).toBeDefined();
     expect(hit!.match.field).toBe("title");
+  });
+
+  // In JSON a line break is written `\\n`, and that n stood right before the name (R-88).
+  it.each([
+    ["after a line break", "Beware of\nSecret Lair"],
+    ["after a tab", "Beware of\tSecret Lair"],
+    ["over two lines", "Beware of the Secret\nLair"],
+    ["with a hard space", "the Secret&nbsp;Lair"],
+    ["with a tag in it", "the <em>Secret</em> <b>La</b>ir"],
+  ])("finds a name %s", (label, summary) => {
+    const dir = path.join(tmpRoot, label);
+    fs.mkdirSync(dir, { recursive: true });
+    const entity = { id: "x", title: "x", summary, aliases: ["Lair of no Secret"] };
+    fs.writeFileSync(path.join(dir, "atlas.json"), JSON.stringify({ entities: [entity] }));
+    const secret = { name: "Secret Lair", source: "x.md", field: "title" as const };
+    const names = (s: object) =>
+      scanArtifactForSecrets(dir, [{ ...secret, ...s }]).hits.map((h) => h.match.name);
+    expect(names({})).toEqual(["Secret Lair"]);
+    expect(names({ textOnly: true })).toEqual(["Secret Lair"]);
+    expect(names({ name: "Secret Lairs" })).toEqual([]);
   });
 
   it("clean artifact passes", () => {

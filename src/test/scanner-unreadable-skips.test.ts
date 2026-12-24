@@ -15,7 +15,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { scanFile, DM_CONTENT_SENTINELS } from "../../scripts/check-no-secrets";
-import { scanArtifactForSecrets, type SecretEntry } from "../../scripts/check-derived-secrets";
+import { scanArtifactForSecrets } from "../../scripts/check-derived-secrets";
+import { type SecretEntry } from "../../scripts/atlas/secretSearch";
 
 const SENTINEL = DM_CONTENT_SENTINELS[0];
 

@@ -33,9 +33,9 @@ import type { AddressInfo } from "node:net";
 import { campaignArtifacts, LEGACY_OUTPUT } from "./scanRegistry.js";
 import { loadAtlasModel, type LoadAtlasModelConfig } from "./loadAtlasModel.js";
 import { listTextFiles } from "./playerArtifact.js";
-import { findSecretsInText, isReportableName } from "../check-derived-secrets.js";
-import { decodeForSearch } from "../check-campaign-isolation.js";
-import { stampGuard, stampProblem } from "./scansStamp.js";
+import { isReportableName } from "../check-derived-secrets.js";
+import { kindOf, textSearch } from "./secretSearch.js";
+import { contentDigest, contentProblem, stampGuard, stampProblem } from "./scansStamp.js";
 
 export const PUBLISH_COMMAND = "npm run atlas:publish:next";
 export const DEFAULT_PICKER_PORT = 4300;
@@ -113,7 +113,8 @@ function newestChange(dir: string, extra: string[]): { file: string; mtimeMs: nu
  * content lists has no site (or no `atlas/atlas.json` in it), a site dir (or
  * `dist-campaigns/`) is a link, or a file or directory under the content root,
  * or the config, is newer than a site's `atlas/atlas.json`, or a site has no
- * valid scans-passed stamp for what it holds now (R-42, `scansStamp.ts`). Throws a plain
+ * valid scans-passed stamp for what it holds now (R-42, `scansStamp.ts`), or
+ * was built from other content than is there now, whatever the dates say (R-88). Throws a plain
  * error when the config or content can't be loaded or isn't v2.
  */
 export function planServe({
@@ -145,6 +146,7 @@ export function planServe({
   if (!rootStat) refuse("dist-campaigns/ is missing");
   if (!rootStat!.isDirectory()) refuse("dist-campaigns/ is not a directory (a link?)");
   const newest = newestChange(contentDir, [configPath]);
+  const content = contentDigest(contentDir, configPath);
   const rel = (p: string) => path.relative(root, p).split(path.sep).join("/");
   return sites.map((site) => {
     const dirStat = fs.lstatSync(site.dir, { throwIfNoEntry: false });
@@ -161,6 +163,8 @@ export function planServe({
     // Newer than the content is not proof the scans passed on it (R-42).
     const unscanned = stampProblem(site.campaign, site.dir);
     if (unscanned) refuse(`${rel(site.dir)}: ${unscanned}`);
+    const other = contentProblem(site.dir, content);
+    if (other) refuse(`${rel(site.dir)} is stale: ${other}`);
     return {
       id: site.campaign,
       name: names.get(site.campaign) ?? site.campaign,
@@ -188,14 +192,10 @@ export function siteLeaks(site: ServedCampaign, all: ServedCampaign[]): string[]
   ];
   const { files, unreadable } = listTextFiles(site.siteDir, "serve");
   const out = unreadable.map((d) => `${d}: can't be read`);
+  const search = textSearch(secrets);
   for (const file of files) {
     const text = fs.readFileSync(file, "utf8");
-    const hits = new Set(
-      [
-        ...findSecretsInText(text, secrets),
-        ...findSecretsInText(decodeForSearch(text), secrets),
-      ].map((s) => s.name),
-    );
+    const hits = new Set(search(text, kindOf(file)).map((s) => s.name));
     for (const h of hits) out.push(`${file}: holds ${JSON.stringify(h)}`);
   }
   return out;

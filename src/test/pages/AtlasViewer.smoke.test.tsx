@@ -606,6 +606,39 @@ describe("Lazy search-index loading (Q66)", () => {
     ).toBe(1);
   });
 
+  it("shows only what the loaded atlas has, when the stored search list is older (R-88)", async () => {
+    const project = makeProject({
+      entities: [makeEntity({ id: "iron-tower", title: "Iron Tower", body: "Rebuilt in stone." })],
+    });
+    const older = [
+      { ...makeSearchIndex()[0], summary: "Seat of the traitor.", bodyText: "Zorvane lives here." },
+      { ...makeSearchIndex()[0], id: "gone", title: "Zorvane", bodyText: "The traitor." },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        const body = String(url).includes("search-index") ? older : project;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <AtlasViewer />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(document.querySelector("main#atlas-main")).toBeInTheDocument());
+    fireEvent.click(document.querySelector('[aria-label="Search atlas (Ctrl+K)"]')!);
+    const dialog = await screen.findByRole("dialog");
+    const search = (value: string) =>
+      fireEvent.change(within(dialog).getByLabelText("Search"), { target: { value } });
+    search("stone");
+    await waitFor(() => expect(dialog.querySelector("#sp-result-iron-tower")).not.toBeNull());
+    for (const word of ["zorvane", "traitor"]) {
+      search(word);
+      await waitFor(() => expect(dialog.querySelector('[id^="sp-result-"]')).toBeNull());
+    }
+  });
+
   it("does not re-fetch search-index.json when search is closed and reopened", async () => {
     render(
       <MemoryRouter>

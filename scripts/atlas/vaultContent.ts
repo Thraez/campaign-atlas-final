@@ -16,6 +16,7 @@ import path from "node:path";
 import { readNote } from "../../src/atlas/content/readNote";
 import { allSyncMapEntries, SyncMapFormatError } from "../../src/atlas/import/syncMap";
 import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
+import { hashContent } from "../../src/atlas/save/localFsSave";
 
 export interface SyncMapSignals {
   ids: Set<string>;
@@ -144,4 +145,22 @@ export function readVaultFingerprints(repoRoot: string): VaultFingerprints {
   };
   walk(vaultRoot);
   return { ok: true, vaultRoot, prints, notes };
+}
+
+/**
+ * Whether a note came from the vault, on every signal this computer has, for
+ * the scan of `content/` and for the commits a publish would send. Throws
+ * `SyncMapUnreadableError` when the sync map can't be read.
+ */
+export function vaultNoteTest(repoRoot: string): {
+  fromVault: (raw: string, relPath: string) => Promise<boolean>;
+  vault: VaultFingerprints;
+} {
+  const signals = readSyncMapSignals(repoRoot);
+  const vault = readVaultFingerprints(repoRoot);
+  const fromVault = async (raw: string, relPath: string) =>
+    isVaultNote(raw, relPath, signals) ||
+    signals.hashes.has(await hashContent(raw)) ||
+    (vault.ok && noteFingerprints(raw, relPath).some((p) => vault.prints.has(p)));
+  return { fromVault, vault };
 }

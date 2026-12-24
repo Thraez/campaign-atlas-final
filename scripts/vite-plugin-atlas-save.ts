@@ -1346,6 +1346,8 @@ export async function handleVaultScanRequest(
 export interface VaultFolderSummary {
   name: string;
   noteCount: number;
+  /** How many of them a scan with this skip list would read. */
+  toRead: number;
 }
 
 /**
@@ -1356,6 +1358,7 @@ export interface VaultFolderSummary {
  */
 export async function handleVaultFoldersRequest(
   vaultRoot: string,
+  ignoreGlobs: string[] = [],
 ): Promise<
   { ok: true; folders: VaultFolderSummary[] } | { ok: false; status: number; error: string }
 > {
@@ -1367,28 +1370,32 @@ export async function handleVaultFoldersRequest(
   }
 
   const rootResolved = path.resolve(vaultRoot);
+  const isIgnored = makeIgnore(ignoreGlobs);
 
-  async function countMd(dir: string): Promise<number> {
-    let total = 0;
+  async function countMd(dir: string, count: Omit<VaultFolderSummary, "name">): Promise<void> {
     let entries;
     try {
       entries = await fs.readdir(dir, { withFileTypes: true });
     } catch {
-      return 0;
+      return;
     }
     for (const e of entries) {
       const abs = path.join(dir, e.name);
-      if (e.isDirectory()) total += await countMd(abs);
-      else if (e.name.endsWith(".md") && isReadableVaultPath(rootResolved, abs)) total += 1;
+      if (e.isDirectory()) await countMd(abs, count);
+      else if (e.name.endsWith(".md") && isReadableVaultPath(rootResolved, abs)) {
+        count.noteCount += 1;
+        if (!isIgnored(path.relative(rootResolved, abs).split(path.sep).join("/")))
+          count.toRead += 1;
+      }
     }
-    return total;
   }
 
   const folders: VaultFolderSummary[] = [];
   for (const e of await fs.readdir(rootResolved, { withFileTypes: true })) {
     if (!e.isDirectory()) continue;
-    const abs = path.join(rootResolved, e.name);
-    folders.push({ name: e.name, noteCount: await countMd(abs) });
+    const folder = { name: e.name, noteCount: 0, toRead: 0 };
+    await countMd(path.join(rootResolved, e.name), folder);
+    folders.push(folder);
   }
   folders.sort((a, b) => b.noteCount - a.noteCount);
   return { ok: true, folders };
@@ -1812,7 +1819,7 @@ export const DEV_ROUTES: readonly DevRoute[] = [
     },
   },
 
-  // GET /__atlas/vault-folders?vaultRoot=<abs>
+  // GET /__atlas/vault-folders?vaultRoot=<abs>&ignore=<entry>&ignore=...
   // Read-only folder-summary listing so the DM can pick folders before any note is read.
   {
     method: "GET",
@@ -1822,7 +1829,7 @@ export const DEV_ROUTES: readonly DevRoute[] = [
     handle: async ({ url }) => {
       const vaultRoot = url.searchParams.get("vaultRoot") ?? "";
       if (!vaultRoot) return { status: 400, json: { error: "MissingVaultRoot" } };
-      const result = await handleVaultFoldersRequest(vaultRoot);
+      const result = await handleVaultFoldersRequest(vaultRoot, url.searchParams.getAll("ignore"));
       return result.ok
         ? { status: 200, json: { folders: result.folders } }
         : { status: result.status, json: { error: result.error } };

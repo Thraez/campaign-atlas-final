@@ -72,11 +72,22 @@ export function SyncPanel({
     }
   };
 
-  const openVault = async (path: string, saved: readonly string[] | undefined) => {
+  const listFolders = async (path: string, ignore: readonly string[] = []) => {
+    const found = (await api.vaultFolders(path, ignore)).filter((f) => !isIgnoredPath(f.name));
+    setFolders(found);
+    return found;
+  };
+
+  const openVault = async (
+    path: string,
+    {
+      candidateFolders: saved,
+      ignoreGlobs,
+    }: Pick<SyncSettings, "candidateFolders" | "ignoreGlobs">,
+  ) => {
     setVault(path);
     setFolders([]);
-    const found = (await api.vaultFolders(path)).filter((f) => !isIgnoredPath(f.name));
-    setFolders(found);
+    const found = await listFolders(path, ignoreGlobs);
     setChosen(
       new Set(
         found
@@ -91,11 +102,17 @@ export function SyncPanel({
       const [now, saved] = await Promise.all([api.status(), loadSettings()]);
       setStatus(now);
       setSettings(saved);
-      if (saved.vaultPath) await openVault(saved.vaultPath, saved.candidateFolders);
+      if (saved.vaultPath) await openVault(saved.vaultPath, saved);
     });
     // Once, when the panel opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Folders where "Never read" leaves no note at all. */
+  const skipped = new Set(
+    folders.filter((f) => f.noteCount > 0 && f.toRead === 0).map((f) => f.name),
+  );
+  const toRead = [...chosen].filter((n) => !skipped.has(n));
 
   const forget = () => {
     setList(null);
@@ -107,7 +124,9 @@ export function SyncPanel({
     forget();
     const next = { ...settings, ignoreGlobs };
     setSettings(next);
-    void during("Saving", () => saveSettings(next));
+    void during("Saving", async () => {
+      await Promise.all([saveSettings(next), listFolders(vault, ignoreGlobs)]);
+    });
   };
 
   /**
@@ -137,7 +156,7 @@ export function SyncPanel({
       setList(null);
       const req: ImportRequest = {
         world,
-        vault: { root: vault, folders: [...chosen], ignore: settings.ignoreGlobs ?? [] },
+        vault: { root: vault, folders: toRead, ignore: settings.ignoreGlobs ?? [] },
       };
       const found = await api.check(req);
       setList({ req, check: found });
@@ -193,7 +212,10 @@ export function SyncPanel({
           onCommit={(v) => {
             const path = v.trim().replace(/^"(.*)"$/, "$1");
             forget();
-            if (path) void during("Opening your vault", () => openVault(path, undefined));
+            if (path)
+              void during("Opening your vault", () =>
+                openVault(path, { ignoreGlobs: settings.ignoreGlobs }),
+              );
             return true;
           }}
         />
@@ -218,7 +240,8 @@ export function SyncPanel({
                     <input
                       type="checkbox"
                       className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                      checked={chosen.has(f.name)}
+                      checked={chosen.has(f.name) && !skipped.has(f.name)}
+                      disabled={skipped.has(f.name)}
                       onChange={(e) => {
                         forget();
                         const next = new Set(chosen);
@@ -230,8 +253,9 @@ export function SyncPanel({
                     <span className="min-w-0 flex-1 break-words">
                       {f.name}
                       <span className="block text-xs text-muted-foreground">
-                        {notesCount(f.noteCount)}. New ones:{" "}
-                        {whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}
+                        {skipped.has(f.name)
+                          ? "Skipped: it is under Never read."
+                          : `${notesCount(f.toRead)}. New ones: ${whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}`}
                       </span>
                     </span>
                   </label>
@@ -244,12 +268,12 @@ export function SyncPanel({
         {folders.length > 0 && <SkipList entries={settings.ignoreGlobs ?? []} onChange={skip} />}
         <Button
           type="button"
-          disabled={!vault || !world || chosen.size === 0}
+          disabled={!vault || !world || toRead.length === 0}
           onClick={() => void check()}
         >
           Check
         </Button>
-        {folders.length > 0 && (!world || chosen.size === 0) && (
+        {folders.length > 0 && (!world || toRead.length === 0) && (
           <Hint>{world ? "Tick a folder first." : "Choose a world first."}</Hint>
         )}
       </fieldset>
