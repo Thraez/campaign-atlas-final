@@ -47,9 +47,9 @@ beforeEach(() => {
   server = editorServer();
   current.api = server.api;
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
-  server.close();
+  await server.close();
 });
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });

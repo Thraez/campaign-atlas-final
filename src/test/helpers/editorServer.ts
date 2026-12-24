@@ -68,6 +68,9 @@ export function editorServer(files?: Record<string, string | Buffer>) {
     put,
     /** Any of the routes, for what `api` doesn't have. */
     call,
-    close: () => fs.rmSync(root, { recursive: true, force: true }),
+    /** Await it: a save still under way holds a folder open, and Windows only lets go of it once
+     *  that save can go on. A clean-up that blocks would wait for nothing. */
+    close: () =>
+      fs.promises.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   };
 }

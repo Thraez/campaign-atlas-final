@@ -28,6 +28,9 @@ const put = (file: string, text: string | Buffer) => {
   fs.writeFileSync(file, text);
 };
 
+/** The names in the fixture. */
+const NAMES: Record<string, string> = { a: "Campaign A", b: "Campaign B" };
+
 function stamp(root: string, id: string): void {
   const tasks = scanTasks({
     root,
@@ -63,7 +66,10 @@ function world(): string {
     put(path.join(site, "atlas", "search-index.json"), "[]");
     put(path.join(site, "atlas", "assets", "maps", "m.png"), "png");
     put(path.join(site, "atlas", "assets", "audio", "22b6eaf0.ogg"), "ogg");
-    put(path.join(site, "atlas", "atlas.json"), JSON.stringify({ campaign: { id } }));
+    put(
+      path.join(site, "atlas", "atlas.json"),
+      JSON.stringify({ campaign: { id, name: NAMES[id] } }),
+    );
     const later = new Date(Date.now() + 60_000);
     fs.utimesSync(path.join(site, "atlas", "atlas.json"), later, later);
   }
@@ -81,7 +87,12 @@ interface FakeProject {
 }
 
 /** A pretend Cloudflare: projects, uploads, and which addresses are open to strangers. */
-function cloud(over: { project?: Partial<FakeProject> | null; open?: (url: string) => boolean }) {
+function cloud(over: {
+  project?: Partial<FakeProject> | null;
+  open?: (url: string) => boolean;
+  /** Runs as wrangler does, after the files are up; its answer is the exit code. */
+  after?: () => number;
+}) {
   let uploads = 0;
   const sent: { project: string; files: string[]; cwd: string[]; headers: string }[] = [];
   const created: unknown[] = [];
@@ -122,7 +133,7 @@ function cloud(over: { project?: Partial<FakeProject> | null; open?: (url: strin
         const headers = fs.readFileSync(path.join(dir, "_headers"), "utf8");
         sent.push({ project: name, files, cwd: fs.readdirSync(cwd), headers });
         project!.latest_deployment = { url: `https://${++uploads}.blue-door.pages.dev` };
-        return 0;
+        return over.after?.() ?? 0;
       },
       fetch,
       log: (l) => lines.push(l),
@@ -198,6 +209,19 @@ describe("what may be sent", () => {
     for (const id of ["c", "dist", "(legacy)", "../a"]) await refused(root, /no project/, id);
   });
 
+  it("refuses a site that was built from another world with the same campaign id", async () => {
+    const root = world();
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, CONFIG), "utf8")) as object;
+    fs.cpSync(path.join(root, "content"), path.join(root, "content-2"), {
+      recursive: true,
+      preserveTimestamps: true,
+    });
+    const atlas = path.join(root, "content-2", "_atlas", "campaigns", "a.yaml");
+    put(atlas, fs.readFileSync(atlas, "utf8").replace(NAMES.a, "Quite Another Table"));
+    put(path.join(root, CONFIG), JSON.stringify({ ...cfg, contentRoot: "content-2" }));
+    await refused(root, /holds another campaign's atlas/);
+  });
+
   it("refuses a DM site: the editor or DM text in it, stamped or not", async () => {
     for (const [text, why] of [
       ['fetch("/__atlas/save")', /DM site: the editor/],
@@ -265,6 +289,12 @@ describe("the sign-in", () => {
     expect(c.asked).toContain("https://blue-door.pages.dev/atlas/assets/audio/22b6eaf0.ogg");
   });
 
+  it("looks also when the upload said it failed, because the files may be up", async () => {
+    const c = cloud({ after: () => 1, open: (u) => u.startsWith("https://1.") });
+    await expect(c.run(world(), "send")).rejects.toThrow(/STRANGERS MAY BE ABLE TO OPEN IT/);
+    await expect(cloud({ after: () => 1 }).run(world(), "send")).rejects.toThrow(/exit 1/);
+  });
+
   it("counts anything but the sign-in page as open", async () => {
     const answer =
       (status: number, location?: string): Fetch =>
@@ -329,6 +359,10 @@ describe("the settings", () => {
     expect(() => accountFrom(env)).toThrow(/32 letters/);
     expect(() => accountFrom(env)).not.toThrow(/very-secret/);
     expect(wranglerArgv("npm-cli.js", "p", "dir")).not.toContain("very-secret");
+    // Fetch quotes a header it can't send, so a key pasted with a line break would be printed.
+    const pasted = { CLOUDFLARE_ACCOUNT_ID: "0".repeat(32), CLOUDFLARE_API_TOKEN: "very\nsecret" };
+    expect(() => accountFrom(pasted)).toThrow(/CLOUDFLARE_API_TOKEN/);
+    expect(() => accountFrom(pasted)).not.toThrow(/very/);
   });
 
   it("runs an exact wrangler version, to the live branch", () => {

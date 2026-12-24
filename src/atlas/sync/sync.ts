@@ -12,10 +12,10 @@
  *   3. classifies each note against the sync map: a note with no entry at its
  *      path whose bytes match an entry elsewhere has moved, so it counts as
  *      unchanged and, unless `dryRun`, its entry is re-keyed and saved (a copy,
- *      whose original is still in the vault, moves nothing). A moved note that
- *      takes its title from its filename has a new title, so it counts as
- *      changed; one that names its own `atlas.id` is followed even when its
- *      text changed too;
+ *      whose original is still in the vault, moves nothing, and is a new note
+ *      when its filename gives it another title). A moved note that takes its
+ *      title from its filename has a new title, so it counts as changed; one
+ *      that keeps its id is followed even when its text changed too;
  *   4. builds Staging rows (`stagingState.ts`), with the sync map for identity;
  *   5. holds a changed update for review when the atlas copy differs from what
  *      the last sync wrote (the DM edited it in the editor), and on schema v2
@@ -58,6 +58,7 @@ import {
   recordSync,
   type SyncMap,
 } from "../import/syncMap";
+import { withVaultRecord } from "../import/vaultRecord";
 import { hasVaultSourceMarker } from "../import/vaultSourceMarker";
 import { cleanV2Note } from "../import/v2Note";
 import { readNote } from "../content/readNote";
@@ -274,6 +275,7 @@ export function stagingContext(world: SyncWorld, syncMap?: SyncMap): StagingCont
     ]),
     existingById: world.existingById,
     existingPaths: new Set(world.existingById.values()),
+    typeFromVaultFolder: world.v2 !== undefined,
     entityMeta: world.entityMeta,
     idsInOtherWorlds: world.idsInOtherWorlds,
     syncMap,
@@ -299,49 +301,89 @@ export async function planSync(
       source.candidateFolders.some((f) => p === f || p.startsWith(`${f}/`)));
   const left = (p: string) => !Object.hasOwn(files, p) && scanned(p);
   const moves: [from: string, to: string][] = [];
-  // Moves that change nothing else: these are recorded right away.
-  const plainMoves: [from: string, to: string][] = [];
-  const inputs: RawImportFile[] = [];
+  const inputs: (RawImportFile & { vaultRelPath: string; vaultHash: string })[] = [];
   for (const [relPath, raw] of Object.entries(files)) {
-    const hash = await hashContent(raw);
-    let vaultState = classifyVaultNote(syncMap, relPath, hash);
-    const sameText = vaultState === "new" ? findPathByApprovedHash(syncMap, hash) : undefined;
-    if (sameText) {
-      vaultState = "unchanged";
-      if (left(sameText)) {
-        moves.push([sameText, relPath]);
-        if (titleFollowsFilename(raw, sameText, relPath)) vaultState = "changed";
-        else plainMoves.push([sameText, relPath]);
-      }
-    } else if (vaultState === "new") {
-      const was = pathOfSameId(syncMap, raw, relPath, left);
-      if (was !== undefined && !moves.some(([from]) => from === was)) {
-        moves.push([was, relPath]);
-        vaultState = "changed";
-      }
-    }
-    inputs.push({
-      filename: relPath.split("/").pop() ?? relPath,
-      raw,
-      vaultRelPath: relPath,
-      vaultState,
-      vaultHash: hash,
-    });
+    const vaultHash = await hashContent(raw);
+    const vaultState = classifyVaultNote(syncMap, relPath, vaultHash);
+    const filename = relPath.split("/").pop() ?? relPath;
+    inputs.push({ filename, raw, vaultRelPath: relPath, vaultState, vaultHash });
   }
+  // Which note each new path was. The ones that kept their filename choose first.
+  const free = (p: string) => left(p) && !moves.some(([from]) => from === p);
+  let fresh = inputs.filter((i) => i.vaultState === "new");
+  const follow = (ok: (from: string, to: string) => boolean) => {
+    fresh = fresh.filter((i) => {
+      const to = i.vaultRelPath;
+      const from = findPathByApprovedHash(syncMap, i.vaultHash, (p) => free(p) && ok(p, to));
+      if (from === undefined) return true;
+      moves.push([from, to]);
+      i.vaultState = titleFollowsFilename(i.raw, from, to) ? "changed" : "unchanged";
+      return false;
+    });
+  };
+  follow((from, to) => nameOf(from) === nameOf(to));
+  // Several left with one text: which was which is a guess, so the DM looks.
+  const guessed = new Set(
+    fresh.flatMap(({ vaultHash, vaultRelPath }) => {
+      const was = Object.keys(syncMap).filter(
+        (p) => syncMap[p].approvedHash === vaultHash && free(p),
+      );
+      const now = fresh.filter((i) => i.vaultHash === vaultHash);
+      return was.length > 1 || now.length > 1 ? [vaultRelPath] : [];
+    }),
+  );
+  follow(() => true);
+  for (const i of fresh) {
+    const to = i.vaultRelPath;
+    if (findPathByApprovedHash(syncMap, i.vaultHash, (p) => !titleFollowsFilename(i.raw, p, to))) {
+      i.vaultState = "unchanged"; // A copy of a note that is still there.
+      continue;
+    }
+    const was = pathOfSameId(syncMap, i.raw, to, free);
+    if (was !== undefined) {
+      moves.push([was, to]);
+      i.vaultState = "changed";
+    }
+  }
+  const cameFrom = new Map(moves.map(([from, to]) => [to, from]));
+  // The same text may still show a picture that was redrawn.
+  const redrawn = new Set<string>();
+  for (const i of inputs) {
+    const to = i.vaultRelPath;
+    const entry = syncMap[cameFrom.get(to) ?? to];
+    if (entry?.approvedHash !== i.vaultHash) continue;
+    if (await pictureChanged(port, source, to, i.raw, entry.pictures)) {
+      redrawn.add(to);
+      i.vaultState = "changed";
+    }
+  }
+  // Moves that change nothing else: these are recorded right away.
+  const stayed = new Set(
+    inputs.flatMap((i) => (i.vaultState === "unchanged" ? [i.vaultRelPath] : [])),
+  );
+  const plainMoves = moves.filter(([, to]) => stayed.has(to));
   if (plainMoves.length > 0 && !opts.dryRun) {
     let recorded = syncMap;
     for (const [from, to] of plainMoves) recorded = moveSyncEntry(recorded, from, to);
     await port.saveSyncMap(world.worldId, recorded);
   }
   for (const [from, to] of moves) syncMap = moveSyncEntry(syncMap, from, to);
-  const cameFrom = new Map(moves.map(([from, to]) => [to, from]));
 
   const staged = buildStagingRows(inputs, stagingContext(world, syncMap));
   const rows: StagingRow[] = [];
   for (const row of staged) {
     const held = await holdWrittenHere(port, world, await holdLocalEdits(port, syncMap, row));
     const renamedFrom = cameFrom.get(row.vaultRelPath ?? "");
-    rows.push(renamedFrom === undefined ? held : { ...held, renamedFrom });
+    const needsReview =
+      renamedFrom !== undefined && row.vaultState === "changed" && guessed.has(row.vaultRelPath!)
+        ? (held.needsReview ?? { reason: "rename-link" as const })
+        : undefined;
+    rows.push({
+      ...held,
+      ...(renamedFrom === undefined ? {} : { renamedFrom }),
+      ...(needsReview ? { needsReview, included: false } : {}),
+      ...(redrawn.has(row.vaultRelPath ?? "") ? { pictureChanged: true } : {}),
+    });
   }
 
   const inVault = new Set(rows.map((r) => r.resolvedId));
@@ -354,15 +396,47 @@ export async function planSync(
   return { source, rows, counts: countByFolder(rows), moves, gone };
 }
 
+/** The pictures a note embeds, as written there. */
+const imageEmbeds = (raw: string) =>
+  [...raw.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) => m[1].split("|")[0].trim());
+
+/** Each embedded picture Sync can read, with the hash of what the vault has now. */
+async function pictureHashes(
+  port: VaultPort,
+  { vaultRoot, candidateFolders }: SyncSource,
+  noteRelPath: string,
+  raw: string,
+): Promise<Record<string, string>> {
+  const out: [string, string][] = [];
+  for (const rawSrc of port.hashVaultImage ? new Set(imageEmbeds(raw)) : []) {
+    const hash = await port.hashVaultImage!({ vaultRoot, candidateFolders, noteRelPath, rawSrc });
+    if (hash !== null) out.push([rawSrc, hash]);
+  }
+  return Object.fromEntries(out);
+}
+
+/** A picture is redrawn, or is there now and wasn't. One that is gone changes nothing here. */
+async function pictureChanged(
+  port: VaultPort,
+  source: SyncSource,
+  relPath: string,
+  raw: string,
+  synced: Record<string, string> = {},
+): Promise<boolean> {
+  const now = await pictureHashes(port, source, relPath, raw);
+  return Object.entries(now).some(([src, hash]) => synced[src] !== hash);
+}
+
+const nameOf = (p: string) => p.split("/").pop();
+
 /** The note has no title of its own, and its new filename gives it another one. */
 function titleFollowsFilename(raw: string, from: string, to: string): boolean {
-  const stem = (p: string) => p.split("/").pop();
-  if (stem(from) === stem(to)) return false;
+  if (nameOf(from) === nameOf(to)) return false;
   const { data } = readNote(raw, to);
   return !(typeof data.title === "string" && data.title.trim());
 }
 
-/** The one path that left the vault and was last synced as the id this note gives itself. */
+/** The one path that left the vault and was last synced as the id this note has. */
 function pathOfSameId(
   syncMap: SyncMap,
   raw: string,
@@ -370,7 +444,6 @@ function pathOfSameId(
   left: (path: string) => boolean,
 ): string | undefined {
   const note = readNote(raw, relPath);
-  if (!note.idFromFrontmatter) return undefined;
   const paths = Object.keys(syncMap).filter((p) => syncMap[p].id === note.id && left(p));
   return paths.length === 1 ? paths[0] : undefined;
 }
@@ -570,9 +643,7 @@ export async function commitSync(
       rowsForCommit.push(row);
       continue;
     }
-    const embeds = [...row.rawContent.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) =>
-      m[1].split("|")[0].trim(),
-    );
+    const embeds = imageEmbeds(row.rawContent);
     if (embeds.length === 0) {
       rowsForCommit.push(row);
       continue;
@@ -582,6 +653,7 @@ export async function commitSync(
       const result = await port.copyVaultImage({
         vaultRoot: source.vaultRoot,
         candidateFolders: source.candidateFolders,
+        ignoreGlobs: source.ignoreGlobs,
         noteRelPath: row.vaultRelPath,
         rawSrc,
         entityId: row.resolvedId,
@@ -593,9 +665,36 @@ export async function commitSync(
     const show = v2 ? (file: string) => `![[${file}]]` : undefined;
     rowsForCommit.push({ ...row, rawContent: rewriteEmbeds(row.rawContent, copied, show) });
   }
-  const changes = rowsForCommit.some((r, i) => r !== rows[i])
+  let changes = rowsForCommit.some((r, i) => r !== rows[i])
     ? await build(rowsForCommit)
     : firstChanges;
+
+  const pictures = new Map<string, Record<string, string>>();
+  if (source) {
+    for (const r of vaultRows) {
+      pictures.set(r.targetPath, await pictureHashes(port, source, r.vaultRelPath!, r.rawContent));
+    }
+  }
+  const vaultType = (r: StagingRow) => r.vaultType ?? r.inferredType;
+  if (v2) {
+    // The note says itself what it was synced from, for the DM's other computers (R-73).
+    const byPath = new Map(vaultRows.map((r) => [r.targetPath, r]));
+    changes = await Promise.all(
+      changes.map(async (c) => {
+        const r = byPath.get(c.path);
+        if (!r?.vaultHash) return c;
+        const seen = pictures.get(c.path) ?? {};
+        const content = await withVaultRecord(c.content, {
+          path: r.vaultRelPath!,
+          hash: r.vaultHash,
+          type: vaultType(r),
+          ...(Object.keys(seen).length > 0 ? { pictures: seen } : {}),
+          ...(r.vaultAsks ? { asks: r.vaultAsks } : {}),
+        });
+        return { ...c, content };
+      }),
+    );
+  }
 
   // A vault sync says so, so the port can refuse it while hosting is public (R-01).
   const written = await port.writeAtlasFiles(changes, source ? { origin: "sync" } : undefined);
@@ -614,9 +713,11 @@ export async function commitSync(
         syncMap,
         r.vaultRelPath!,
         r.resolvedId,
-        r.inferredType,
+        vaultType(r),
         r.vaultHash,
         syncedFileHash,
+        pictures.get(r.targetPath),
+        r.vaultAsks,
       );
     }
     try {

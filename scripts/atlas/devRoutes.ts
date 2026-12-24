@@ -48,12 +48,19 @@ export const DEV_EDITOR_V2_PATHS = {
   preview: "/__atlas/v2/preview",
   publishCheck: "/__atlas/v2/publish-check",
   publishPush: "/__atlas/v2/publish-push",
+  /** GET the last finished publish check. */
+  publishReport: "/__atlas/v2/publish-report",
   job: "/__atlas/v2/job",
   jobStop: "/__atlas/v2/job-stop",
   /** GET the names of a world's images and sounds. */
   files: "/__atlas/v2/files",
   /** GET one sound file. */
   audio: "/__atlas/v2/audio",
+  /** GET the files that have older copies, and one copy's text. */
+  copies: "/__atlas/v2/copies",
+  copy: "/__atlas/v2/copy",
+  /** GET a campaign's file as `main` holds it, and since when. */
+  published: "/__atlas/v2/published",
   /** GET and POST a world's player keys, apart from the source files. */
   keys: "/__atlas/v2/keys",
   /** Earlier versions: GET the list, POST keeps the atlas as it is now. */

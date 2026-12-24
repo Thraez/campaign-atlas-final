@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { campaignChanges } from "../../../src/atlas/publish/campaignChanges";
-import type { CampaignChanges, Finding } from "../../../src/editor/publish/types";
+import type { CampaignChanges, CheckResult, Finding } from "../../../src/editor/publish/types";
 import { publishPlan, runPlan, toolArgv, type PublishStep } from "../publishPlan";
 import { siteDigest, stampProblem } from "../scansStamp";
 import { runChild, type RunChild } from "./child";
@@ -18,6 +18,9 @@ import { JobFailure, type JobControl } from "./jobs";
 import { previewDirOf } from "./preview";
 import { publishedStores, readStore, type Published } from "./published";
 import { runScans } from "./scans";
+import { recordReveals } from "./reveals";
+import { publishTips } from "./tips";
+import { notePassed } from "./passed";
 import { publishWarnings } from "./warnings";
 
 interface GreenCheck {
@@ -44,6 +47,16 @@ export function notChecked(root: string, contentRoot: string): string | null {
 export const forgetCheck = () => {
   green = null;
 };
+
+/** When each file was last written: a change that was taken back leaves the digest as it was. */
+const writeTimes = (dir: string): string =>
+  fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => path.join(e.parentPath, e.name))
+    .sort()
+    .map((f) => `${f} ${fs.statSync(f).mtimeMs}`)
+    .join("\n");
 
 const READ = "Read the atlas";
 const COMPARE = "Look up what is published now";
@@ -79,7 +92,12 @@ export async function runCheck(
   c.plan([READ]);
   c.step(READ);
   const content = readContent(root);
-  const check = (c.job.check = { warnings: publishWarnings(content), campaigns: null });
+  const check: CheckResult = (c.job.check = {
+    warnings: publishWarnings(content),
+    tips: publishTips(content),
+    passed: [],
+    campaigns: null,
+  });
   const online = content.cfg.pagesCampaign;
   if (online !== undefined && !content.campaigns.some((x) => x.id === online)) {
     throw new JobFailure([
@@ -90,7 +108,17 @@ export async function runCheck(
       },
     ]);
   }
-  const digest = siteDigest(content.cfg.contentRoot);
+  const onDisk = () => ({
+    digest: siteDigest(content.cfg.contentRoot),
+    written: writeTimes(content.cfg.contentRoot),
+  });
+  const unchanged = (was: ReturnType<typeof onDisk>) => {
+    const now = onDisk();
+    if (now.digest === was.digest && now.written === was.written) return;
+    throw new JobFailure([{ message: "The atlas changed while it was checked. Check it again." }]);
+  };
+  const read = onDisk();
+  let putBack = () => {};
   const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-publish-"));
   try {
     const steps = plan({ root, configPath: configPathOf(root), scratchDir });
@@ -98,6 +126,12 @@ export async function runCheck(
     c.plan([...new Set([COMPARE, ...steps.map(label)])]);
     c.step(COMPARE);
     const before = await published(content, previewDirOf(root), c.signal);
+    unchanged(read);
+    if (before.ok && before.behind) check.behind = true;
+    // Two lists of what is new would not merge, so then the one on main stays.
+    else putBack = recordReveals(content, before);
+    // With what `recordReveals` wrote.
+    const checked = onDisk();
 
     const stores = new Map(
       steps.flatMap((s) => (s.stage ? [[s.stage.campaign, s.stage.storeDir]] : [])),
@@ -105,7 +139,7 @@ export async function runCheck(
     const spawn = async (step: PublishStep): Promise<number> => {
       const argv = toolArgv(step.run!, root);
       if (step.label === "scans") {
-        await runScans(c, content, argv, run);
+        await runScans(c, content, argv, run, (r) => notePassed(check, content, r));
         return 0;
       }
       const { code, lines } = await run(argv, { cwd: root, signal: c.signal, env: step.env });
@@ -115,7 +149,7 @@ export async function runCheck(
           ...hiddenLinkWarnings(content, lines),
           ...goneCampaigns(before, content),
         );
-        c.job.check = { ...check, ...changesSince(before, content, stores) };
+        Object.assign(check, changesSince(before, content, stores));
       } else if (code !== 0) {
         throw new JobFailure([
           {
@@ -133,15 +167,13 @@ export async function runCheck(
       onStep: (s) => c.step(label(s)),
     });
     if (code !== 0) throw new Error(`the publish ended with ${code}`);
-    if (siteDigest(content.cfg.contentRoot) !== digest) {
-      throw new JobFailure([
-        { message: "The atlas changed while it was checked. Check it again." },
-      ]);
-    }
+    unchanged(checked);
     const sites = steps.flatMap((s) => s.stamp ?? []);
     if (sites.length === 0) throw new Error("no site was checked");
-    green = { root, content: digest, sites };
+    green = { root, content: checked.digest, sites };
   } finally {
+    // What is new to players counts from a publish, so only a green check keeps it.
+    if (!green) putBack();
     fs.rmSync(scratchDir, { recursive: true, force: true });
   }
 }
@@ -170,7 +202,12 @@ function changesSince(before: Published, content: Content, stores: ReadonlyMap<s
     const store = stores.get(id);
     const now = store ? readStore(path.dirname(path.dirname(store)), id) : null;
     if (!now) throw new Error(`the build wrote nothing for ${id}`);
-    return { id, name, isNew: was === null, changes: campaignChanges(was, now) };
+    const gets = {
+      notes: now.entities?.length ?? 0,
+      maps: now.maps?.length ?? 0,
+      pins: now.placements?.length ?? 0,
+    };
+    return { id, name, isNew: was === null, changes: campaignChanges(was, now), gets };
   });
   return { campaigns };
 }

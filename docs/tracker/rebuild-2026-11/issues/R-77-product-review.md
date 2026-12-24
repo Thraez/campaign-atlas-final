@@ -59,6 +59,11 @@ the switch (R-67). They are in a commit of their own. The old README is `docs/ar
 4. A full copy holds DM secrets and isn't locked with a password.
 5. "Earlier versions" is a button on the left. Before, only Find had it.
 
+6. **To decide: two ways back.** R-73 built "Older saved copies" (behind "Saved": per file, ten minutes apart, six
+   kept) while this ticket built "Earlier versions" (the whole atlas, for months, one step, with what
+   players would see). Both work and both are kept. One is enough for a DM. My advice: let "Saved" open
+   Earlier versions, keep versions ten minutes apart for the last hours, and drop the saved copies.
+
 ## Known limits
 
 - A full copy doesn't wait for a running sync. Made in the middle of one, it can hold half of it.

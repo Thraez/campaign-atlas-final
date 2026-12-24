@@ -13,6 +13,7 @@ import path from "node:path";
 import { looseNameKey } from "../../src/atlas/content/looseNameKey";
 import { readNote, type Note } from "../../src/atlas/content/readNote";
 import { fileStem, vaultNameOf } from "../../src/atlas/content/vaultFileName";
+import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
 import { defaultVisibilityForVaultPath, isIgnoredPath } from "../../src/atlas/import/inferType";
 
 export const VAULT_NAMES_FILE = ".local-atlas/vault-names.json";
@@ -112,12 +113,16 @@ function readFile(root: string): NamesFile | null {
   );
 }
 
-/** Replaces one world's names. `onlyKnown`: only when the world has a list already. */
+/**
+ * Replaces one world's names. `seenBefore` false: the folder holds none of the
+ * notes synced before, so it may be the wrong one, or not downloaded yet. Then
+ * no list is made, which would end Publish's warning, and no name is taken off.
+ */
 export function saveVaultNames(
   root: string,
   world: string,
   found: VaultNames,
-  opts: { onlyKnown?: boolean } = {},
+  { seenBefore = true }: { seenBefore?: boolean } = {},
 ): void {
   let old: NamesFile | null = null;
   try {
@@ -126,16 +131,31 @@ export function saveVaultNames(
     // Damaged: this writes a good one.
   }
   const had = new Map(Object.entries(old?.worlds ?? {}));
-  if (opts.onlyKnown && !had.has(world)) return;
-  const names = found.complete
-    ? found.names
-    : [...new Set([...(had.get(world) ?? []), ...found.names])].sort();
+  if (!seenBefore && !had.has(world)) return;
+  const names =
+    found.complete && seenBefore
+      ? found.names
+      : [...new Set([...(had.get(world) ?? []), ...found.names])].sort();
   const next: NamesFile = { version: 1, worlds: Object.fromEntries(had.set(world, names)) };
   const file = path.join(root, VAULT_NAMES_FILE);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
   fs.renameSync(tmp, file);
+}
+
+/**
+ * The worlds with synced notes whose list this computer doesn't have, because
+ * another one synced them. A link there to a DM-only vault note isn't known.
+ */
+export function worldsWithoutVaultNames(
+  root: string,
+  notes: readonly { world: string; note: Pick<Note, "atlas"> }[],
+): string[] {
+  const known = readFile(root)?.worlds ?? {};
+  const synced = notes.filter((n) => hasVaultSourceMarker(n.note.atlas));
+  const worlds = new Set(synced.map((n) => n.world));
+  return [...worlds].filter((w) => !Object.hasOwn(known, w)).sort();
 }
 
 /**
@@ -150,8 +170,17 @@ export function unknownVaultNames(
   notes: readonly Pick<Note, "title" | "aliases" | "atlas">[],
   shipping: () => readonly string[],
 ): string[] {
-  const file = readFile(root);
-  const names = new Set(Object.values(file?.worlds ?? {}).flat());
+  const names = Object.values(readFile(root)?.worlds ?? {}).flat();
+  return namesNotInAtlas(names, notes, shipping);
+}
+
+/** Of these names of DM-only vault notes, those `unknownVaultNames` means. */
+export function namesNotInAtlas(
+  found: readonly string[],
+  notes: readonly Pick<Note, "title" | "aliases" | "atlas">[],
+  shipping: () => readonly string[],
+): string[] {
+  const names = new Set(found);
   if (names.size === 0) return [];
   const held = new Set(
     [

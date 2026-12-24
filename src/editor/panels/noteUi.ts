@@ -31,6 +31,8 @@ export interface NoteActions {
   /** Read a note's text. Resolves to why it couldn't be read, or null. */
   load: (path: string) => Promise<string | null>;
   type: (path: string, text: string) => void;
+  /** An opened note's text as it is now, which may be newer than the one on screen. */
+  textNow: (path: string) => string | null | undefined;
   endTyping: () => void;
   /** Show a note in the note editor. */
   edit: (path: string) => void;

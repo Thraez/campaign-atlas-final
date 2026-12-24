@@ -5,7 +5,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createDevRouter,
   DEV_ROUTES,
@@ -14,7 +14,12 @@ import {
 import { DEV_API_PATHS } from "../../../scripts/atlas/devRoutes";
 import { readEditorConfig } from "../../../scripts/atlas/editor-routes/contentRoot";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
-import { editorConfigFile, liveContentIsV2 } from "../../../scripts/atlas/liveContent";
+import { childEnv } from "../../../scripts/atlas/editor-publish/child";
+import {
+  editorConfigFile,
+  liveContentIsV2,
+  TEST_WORLD_ENV,
+} from "../../../scripts/atlas/liveContent";
 import { runBuild } from "../../../scripts/build-atlas";
 import { parseAtlasProject } from "@/atlas/content/atlasGuard";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
@@ -76,6 +81,19 @@ describe("after the switch (v2 content)", () => {
     expect(liveContentIsV2(root)).toBe(true);
     expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content"));
     expect([...loadCampaignStores(root).values()][0]).toContain(".live-stores");
+  });
+
+  it("npm run dev:test-world opens the test world, and the old editor stays refused", async () => {
+    vi.stubEnv(TEST_WORLD_ENV, "1");
+    try {
+      expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content-next"));
+      expect(await handleSaveRequest(save, root)).toMatchObject({ status: 403 });
+      // What it starts for a publish or a preview is told its config, and not this.
+      expect(childEnv()).not.toHaveProperty(TEST_WORLD_ENV);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content"));
   });
 
   it("every write of the old editor is refused, and nothing is written", async () => {

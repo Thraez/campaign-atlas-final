@@ -58,6 +58,8 @@ export type EditorState =
       texts: NoteTexts;
       hosting: SourceReply["hosting"];
       pagesCampaign?: string;
+      /** The invented test world is open, not the real one. */
+      testWorld: boolean;
       folders: string[];
       /** Goes up when a picture is deleted or brought back: its folder is to be read again. */
       pictures: number;
@@ -199,6 +201,7 @@ export class EditorStore {
         texts: new Map(),
         hosting: source.hosting,
         pagesCampaign: source.pagesCampaign,
+        testWorld: source.testWorld === true,
         folders: source.folders,
         pictures: 0,
         save: { kind: "saved" },
@@ -258,6 +261,12 @@ export class EditorStore {
   private addStep(label: string, before: Doc) {
     this.undoSteps = [...this.undoSteps, { label, ...before }].slice(-UNDO_LIMIT);
     this.redoSteps = [];
+  }
+
+  /** What Undo or Redo would take next, to see whether it is still the same step; null: nothing. */
+  nextStep(way: "undo" | "redo"): object | null {
+    if (this.typing) return way === "undo" ? this.typing : null;
+    return (way === "undo" ? this.undoSteps : this.redoSteps).at(-1) ?? null;
   }
 
   /** Resolves to why it couldn't, or null. A change to the maps is undone at once. */
@@ -754,6 +763,10 @@ export class EditorStore {
         steps.map((s) => ("texts" in s ? { ...s, texts: without(s.texts) } : s));
       this.undoSteps = forget(this.undoSteps);
       this.redoSteps = forget(this.redoSteps);
+      if (this.typing) {
+        const { before } = this.typing;
+        this.typing = { ...this.typing, before: { ...before, texts: without(before.texts) } };
+      }
       const texts = without(this.getTexts());
       if (now.text === null) this.savedNotes.delete(path);
       else {
@@ -799,15 +812,17 @@ export class EditorStore {
    * name. Returns why it couldn't.
    */
   async keepMine(): Promise<string | null> {
-    const s = this.state;
-    if (s.status !== "ready") return null;
+    if (this.state.status !== "ready") return null;
     let source: SourceReply;
     try {
       source = await this.api.source();
-      await this.keepMyNotes(s.save.kind === "conflict" ? s.save.paths : []);
+      await this.keepMyNotes(this.state.save.kind === "conflict" ? this.state.save.paths : []);
     } catch (e) {
       return e instanceof Error ? e.message : String(e);
     }
+    // As it is now: the DM may have changed something while we read.
+    const s = this.getState();
+    if (s.status !== "ready") return null;
     const known = filesOf(s.set);
     const mine = new Set(this.dirty(s.set).map((d) => d.path));
     // One we don't know is never ours to delete.
@@ -845,9 +860,14 @@ export class EditorStore {
     const ours = atlas.campaigns.every((c) => oldCampaigns.includes(c))
       ? s.set
       : spelledOutFor(s.set, oldCampaigns);
+    // And theirs before one added here.
+    const theirCampaigns = disk.set.atlas.campaigns;
+    const theirs = atlas.campaigns.every((c) => theirCampaigns.includes(c))
+      ? disk.set
+      : spelledOutFor(disk.set, theirCampaigns);
     const merged: SourceSet = {
       atlas,
-      worlds: pick(ours.worlds, disk.set.worlds, worldFile),
+      worlds: pick(ours.worlds, theirs.worlds, worldFile),
       campaigns: pick(s.set.campaigns, disk.set.campaigns, campaignFile),
     };
     const check = checkSourceSet(merged);

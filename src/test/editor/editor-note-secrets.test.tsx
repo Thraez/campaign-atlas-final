@@ -26,10 +26,10 @@ beforeEach(() => {
   // Only the player keys are read with fetch here.
   vi.stubGlobal("fetch", async () => Response.json({ text: `Ada Quill: ${KEY}\n` }));
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
-  server.close();
+  await server.close();
 });
 
 const click = (name: string | RegExp) => {

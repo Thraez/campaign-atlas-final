@@ -6,27 +6,43 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { KNOWN_ENTITY_TYPES } from "@/atlas/content/entityCategory";
-import type { ImportCheck, ImportRequest, ImportResult, NoteDraft } from "@/atlas/sync/importLine";
+import { stripDmBlocks } from "@/atlas/content/dmMarkup";
+import type {
+  ImportCheck,
+  ImportLine,
+  ImportRequest,
+  ImportResult,
+  NoteDraft,
+} from "@/atlas/sync/importLine";
 import type { EditorNote } from "../api";
 import { importApi, type ImportApi } from "../importApi";
 import type { EditorStore } from "../store";
 import { Field, Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
 import { ImportDone } from "./ImportList";
 import { lineReasons, notesCount, whoText } from "./importWords";
+import { NoteChoices } from "./NoteChoices";
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** A name for pasted text that has none of its own: its first heading or line. */
+/**
+ * A name for pasted text that has none of its own: its first heading or line,
+ * outside the DM-only parts, since the name ends up in what players get.
+ */
 function firstLine(text: string): string {
   const body = text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
-  const line = body.split(/\r?\n/).find((l) => l.trim()) ?? "";
+  const line =
+    stripDmBlocks(body)
+      .text.split(/\r?\n/)
+      .find((l) => l.trim()) ?? "";
   return line
     .replace(/^#+\s*/, "")
     .replace(/[*_`[\]]/g, "")
     .trim()
     .slice(0, 60);
 }
+
+/** What a tick on a held note says yes to: this reason, for this atlas note. */
+const approvalOf = (l: ImportLine) => JSON.stringify([l.key, l.id, l.hold]);
 
 export function PasteNotesPanel({
   store,
@@ -111,17 +127,17 @@ export function PasteNotesPanel({
   const isTicked = (key: string) => {
     const line = lineOf(key);
     if (!line?.canTick) return false;
-    return line.hold ? approved.has(key) : !unticked.has(key);
+    return line.hold ? approved.has(approvalOf(line)) : !unticked.has(key);
   };
-  const tick = (key: string, on: boolean) => {
-    const put = (s: ReadonlySet<string>, has: boolean) => {
+  const tick = (line: ImportLine, on: boolean) => {
+    const put = (s: ReadonlySet<string>, key: string, has: boolean) => {
       const next = new Set(s);
       if (has) next.add(key);
       else next.delete(key);
       return next;
     };
-    setUnticked((s) => put(s, !on));
-    setApproved((s) => put(s, on));
+    setUnticked((s) => put(s, line.key, !on));
+    setApproved((s) => put(s, approvalOf(line), on));
   };
 
   const picked = drafts.filter((d) => isTicked(d.key));
@@ -223,7 +239,6 @@ export function PasteNotesPanel({
             const line = lineOf(d.key);
             const title = d.title ?? line?.title ?? d.filename.replace(/\.(md|markdown)$/i, "");
             const isNew = line?.what !== "update";
-            const folder = line?.path.split("/")[1] ?? d.folder ?? "";
             return (
               <Group key={d.key} title={title || d.filename}>
                 <TextField
@@ -235,32 +250,15 @@ export function PasteNotesPanel({
                     return true;
                   }}
                 />
-                <SelectField
-                  label="Type"
-                  value={d.type ?? line?.type ?? ""}
-                  options={typeOptions(d.type ?? line?.type)}
-                  onChange={(type) => change(d.key, { type })}
+                <NoteChoices
+                  line={line}
+                  choice={d}
+                  folders={folders}
+                  isNew={isNew}
+                  onChange={(patch) => change(d.key, patch)}
                 />
-                {isNew ? (
-                  <>
-                    <SelectField
-                      label="Who sees it"
-                      value={d.visibility ?? line?.visibility ?? "dm"}
-                      options={visibilityOptions(d.visibility ?? line?.visibility)}
-                      onChange={(visibility) => change(d.key, { visibility })}
-                    />
-                    <SelectField
-                      label="Folder"
-                      value={folder}
-                      options={[...new Set([...folders, ...(folder ? [folder] : [])])].map((f) => ({
-                        value: f,
-                        label: f,
-                      }))}
-                      onChange={(f) => change(d.key, { folder: f })}
-                    />
-                  </>
-                ) : (
-                  line && <Hint>The atlas has this note. Who sees it: {whoText(line)}.</Hint>
+                {!isNew && line && (
+                  <Hint>The atlas has this note. Who sees it: {whoText(line)}.</Hint>
                 )}
                 {line && lineReasons(line, "paste").map((r) => <Hint key={r}>{r}</Hint>)}
                 <div className="flex items-center justify-between">
@@ -271,7 +269,7 @@ export function PasteNotesPanel({
                       aria-label={`Import ${title}`}
                       checked={isTicked(d.key)}
                       disabled={!line?.canTick}
-                      onChange={(e) => tick(d.key, e.target.checked)}
+                      onChange={(e) => line && tick(line, e.target.checked)}
                     />
                     Import it
                   </label>
@@ -317,15 +315,3 @@ export function PasteNotesPanel({
     </Panel>
   );
 }
-
-const typeOptions = (now: string | undefined) =>
-  [...new Set([...(now ? [now] : []), "lore", ...KNOWN_ENTITY_TYPES])]
-    .sort()
-    .map((t) => ({ value: t, label: t.replace(/_/g, " ") }));
-
-const visibilityOptions = (now: string | undefined) => [
-  { value: "dm", label: "DM only" },
-  { value: "player", label: "Players" },
-  { value: "rumor", label: "Players, as a rumour" },
-  ...(now === "hidden" ? [{ value: "hidden", label: "DM only (hidden)" }] : []),
-];

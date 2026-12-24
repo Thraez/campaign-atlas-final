@@ -13,11 +13,13 @@ type Item = Record<string, unknown>;
 
 /** The parts of a player `atlas.json` this reads. */
 export interface PlayerAtlas {
-  campaign?: { name?: string };
   maps?: Item[];
   entities?: Item[];
   placements?: Item[];
-  ocean?: { onOcean?: Item[] };
+  worlds?: Item[];
+  campaign?: Item;
+  calendar?: Item;
+  ocean?: Item & { onOcean?: Item[] };
 }
 
 const list = (v: unknown): Item[] => (Array.isArray(v) ? (v as Item[]) : []);
@@ -31,13 +33,47 @@ interface Entry {
   value: string;
 }
 
+/**
+ * A note's secrets as far as they can be compared. Each build locks them with
+ * new random numbers, so of the locked text only the length says anything. One
+ * for a character is left out: its key is never in git, so the published side
+ * is always built without it.
+ */
+const secretsOf = (v: unknown) =>
+  list(v)
+    .filter((s) => s.lockType !== "character")
+    .map(({ salt: _s, iv: _i, ciphertext, ...s }) => ({ ...s, length: text(ciphertext).length }));
+
 /** Every thing a player can see, by a key that is the same in both builds. */
 function entries(a: PlayerAtlas): Map<string, Entry> {
   const out = new Map<string, Entry>();
+  if (a.campaign) {
+    const name = text(a.campaign.name);
+    out.set("campaign", { what: "campaign", name, value: name });
+  }
+  if (a.ocean) {
+    const { onOcean: _, ...sea } = a.ocean;
+    out.set("ocean", { what: "ocean", name: "size and water", value: JSON.stringify(sea) });
+  }
+  const worlds = list(a.worlds);
+  for (const { calendar, defaultMapId: _, assetCredits, ...w } of worlds) {
+    // With one world, its calendar is the atlas's.
+    const months = calendar ?? (worlds.length === 1 ? a.calendar : undefined);
+    const name = text(w.name);
+    // By picture, whose file name changes with the fog on it: the texts are what players read.
+    const credits = Object.values(assetCredits ?? {})
+      .map((v) => JSON.stringify(v))
+      .sort();
+    out.set(`world ${w.id}`, { what: "world", name, value: JSON.stringify([w, credits]) });
+    if (months) {
+      out.set(`calendar ${w.id}`, { what: "calendar", name, value: JSON.stringify(months) });
+    }
+  }
   const titles = new Map(list(a.entities).map((e) => [e.id, text(e.title)]));
   // Backlinks change when another note does: that note is the change.
-  for (const { backlinks: _, ...e } of list(a.entities)) {
-    out.set(`note ${e.id}`, { what: "note", name: text(e.title), value: JSON.stringify(e) });
+  for (const { backlinks: _, secrets, ...e } of list(a.entities)) {
+    const value = JSON.stringify([e, secretsOf(secrets)]);
+    out.set(`note ${e.id}`, { what: "note", name: text(e.title), value });
   }
   const names = new Map(list(a.maps).map((m) => [m.id, text(m.name)]));
   for (const { regions, routes, soundscape, ...m } of list(a.maps)) {
@@ -73,7 +109,18 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
   return out;
 }
 
-const ORDER: ChangedKind[] = ["map", "area", "route", "pin", "note", "sound"];
+const ORDER: ChangedKind[] = [
+  "campaign",
+  "world",
+  "calendar",
+  "ocean",
+  "map",
+  "area",
+  "route",
+  "pin",
+  "note",
+  "sound",
+];
 
 /** `before` null: never published, so everything is new. */
 export function campaignChanges(before: PlayerAtlas | null, after: PlayerAtlas): PlayerChange[] {

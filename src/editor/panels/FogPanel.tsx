@@ -1,4 +1,5 @@
 /** Fog (E7): what one campaign has found of the map in view. */
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { Point } from "@/atlas/content/schema";
 import type { CampaignFileV2, MapState, MapV2 } from "@/atlas/content/schemaV2";
@@ -7,6 +8,7 @@ import type { Command } from "../model/commands";
 import { litShare, shareText } from "../model/fog";
 import { hasScale } from "../model/scale";
 import { FogAtOnce } from "./FogAtOnce";
+import { FogPublished } from "./FogPublished";
 import { FogShapeList } from "./FogShapeList";
 import { Choice, Group, Hint, NumberField, Panel, SelectField } from "./fields";
 import { MAP_STATE_OPTIONS } from "./WhoSees";
@@ -26,6 +28,8 @@ export function FogPanel({
   tool,
   points,
   underFog,
+  stillFound,
+  isPublic,
   pinName,
   run,
   onMark,
@@ -48,6 +52,9 @@ export function FogPanel({
   points: number;
   /** Names of what this campaign would see here if it weren't under fog. */
   underFog: string[];
+  /** What it says of the notes under fog, when these players can still read some. */
+  stillFound: ReactNode;
+  isPublic: boolean;
   pinName: (index: number) => string;
   run: (label: string, c: Command) => boolean;
   /** Point a shape out on the map, or none. */
@@ -117,6 +124,7 @@ export function FogPanel({
           <p className="text-lg tabular-nums" aria-live="polite">
             {shareText(litShare(fog, map))} revealed
           </p>
+          <FogPublished campaign={campaign} mapId={map.id} isPublic={isPublic} />
           <Choice
             label="What painting does"
             value={tool.how}
@@ -192,6 +200,7 @@ export function FogPanel({
                   <li key={`${i} ${n}`}>{n}</li>
                 ))}
               </ul>
+              {stillFound}
             </Group>
           )}
           <FogShapeList

@@ -37,6 +37,7 @@ function fakeApi(ends: Partial<Record<JobKind, Job>>, running: Job | null = null
     }),
     latest: vi.fn(async (kind: JobKind) => (started || running ? (ends[kind] ?? job(kind)) : null)),
     stop: vi.fn(async (kind: JobKind) => void calls.push(`stop ${kind}`)),
+    report: vi.fn(async () => null as Job | null),
   };
   if (running) {
     const after = api.latest;
@@ -55,6 +56,7 @@ const TWO = [
   { id: "main", name: "Lantern Road" },
   { id: "sandbox", name: "Sandbox" },
 ];
+const HOSTED = { hosting: "public" as const, campaigns: TWO };
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 const DONE = job("preview", {
@@ -121,14 +123,23 @@ const GREEN = job("check", {
   steps: [{ label: "Safety checks", state: "done" }],
   check: {
     warnings: [{ message: "Saltmeadow has no scale.", target: { kind: "map", mapId: "s" } }],
+    tips: [{ message: "The Inn has no summary.", target: { kind: "note", note: "b" } }],
+    passed: [{ what: "No DM-only picture", campaigns: ["Lantern Road", "Sandbox"] }],
     campaigns: [
       {
         id: "main",
         name: "Lantern Road",
         isNew: false,
         changes: [{ what: "pin", how: "new", name: "The Inn", on: "Oskmark" }],
+        gets: { notes: 12, maps: 3, pins: 1 },
       },
-      { id: "sandbox", name: "Sandbox", isNew: false, changes: [] },
+      {
+        id: "sandbox",
+        name: "Sandbox",
+        isNew: false,
+        changes: [],
+        gets: { notes: 1, maps: 1, pins: 0 },
+      },
     ],
   },
 });
@@ -138,10 +149,15 @@ describe("Publish", () => {
   it("checks first, and sends only on the DM's click once all is green", async () => {
     const pushed = job("push", {
       state: "done",
-      push: { branch: "publish/x", sent: true, compareUrl: "https://github.com/o/r/compare/x" },
+      push: {
+        branch: "publish/x",
+        sent: true,
+        compareUrl: "https://github.com/o/r/compare/x",
+        sendUrl: "https://github.com/o/r/actions/x",
+      },
     });
     const { api, calls } = fakeApi({ check: GREEN, push: pushed });
-    render(<PublishScreen api={api} {...props()} />);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
     await screen.findByText("2 of 16");
     expect(button(SEND)).toBeDisabled();
     await screen.findByText("Every check passed.");
@@ -161,10 +177,98 @@ describe("Publish", () => {
     expect(calls).toEqual(["start check", "start push"]);
   });
 
+  it("says with private hosting that merging alone isn't enough, sent or not", async () => {
+    for (const sent of [true, false]) {
+      const push = { branch: "publish/x", sent, compareUrl: null, sendUrl: "https://gh/send" };
+      const { api } = fakeApi({ check: GREEN, push: job("push", { state: "done", push }) });
+      const { unmount } = render(
+        <PublishScreen {...HOSTED} api={api} {...props()} hosting="private" />,
+      );
+      await screen.findByText("Every check passed.");
+      screen.getByText(/after two more steps: merge the pull request, then send/);
+      screen.getByText(/Something merged there but not sent yet isn't listed/);
+      fireEvent.click(button(SEND));
+      expect(await screen.findByRole("link", { name: /Send a private site/ })).toHaveAttribute(
+        "href",
+        "https://gh/send",
+      );
+      expect(screen.getByText("sandbox")).toBeInTheDocument();
+      expect(screen.queryByText(/published already/)).toBeNull();
+      unmount();
+    }
+  });
+
+  it("says first when this copy is behind what is published", async () => {
+    const behind = { ...GREEN, check: { ...GREEN.check!, behind: true as const } };
+    render(<PublishScreen {...HOSTED} api={fakeApi({ check: behind }).api} {...props()} />);
+    expect(await screen.findByText(/This copy of the atlas is behind/)).toBeInTheDocument();
+  });
+
+  it("gives tips and what passed, and the report to copy", async () => {
+    const copied = vi.fn(async (_: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: copied } });
+    const { api } = fakeApi({ check: GREEN });
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
+    const tips = await screen.findByRole("region", { name: "Tips" });
+    expect(tips).toHaveTextContent("The Inn has no summary.");
+    expect(screen.getByRole("region", { name: "Passed" })).toHaveTextContent(
+      "No DM-only pictureLantern Road, Sandbox",
+    );
+    fireEvent.click(button("Copy report"));
+    const text = copied.mock.calls[0][0];
+    expect(text).toMatch(/every check passed/);
+    expect(text).toContain("- Lantern Road: 12 notes, 3 maps, 1 pin. 1 change.");
+    expect(text).toContain("  - New pin: The Inn on Oskmark");
+    expect(text).toContain("## Tips\n\n- The Inn has no summary.");
+    expect(text).toContain("- No DM-only picture (Lantern Road, Sandbox)");
+    vi.unstubAllGlobals();
+  });
+
+  it("saves the report as a file with the day in its name", async () => {
+    const saved: { name: string; blob: Blob }[] = [];
+    let blob: Blob;
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (b: Blob) => ((blob = b), "blob:x"),
+        revokeObjectURL: () => {},
+      }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push({ name: this.download, blob });
+    });
+    const done = { ...GREEN, endedAt: "2026-12-20T10:00:00Z" };
+    render(<PublishScreen {...HOSTED} api={fakeApi({ check: done }).api} {...props()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Download report" }));
+    expect(saved).toHaveLength(1);
+    expect(saved[0].name).toBe("publish-check-2026-12-20.md");
+    expect(saved[0].blob.size).toBeGreaterThan(100);
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the report of the check before this one", async () => {
+    const { api } = fakeApi({});
+    const old = job("check", {
+      state: "failed",
+      findings: [finding],
+      endedAt: "2026-12-20T10:00:00Z",
+    });
+    vi.mocked(api.report).mockResolvedValue(old);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show its report" }));
+    const report = screen.getByLabelText("Report of the last check");
+    expect(report).toHaveTextContent(/can't be published yet/);
+    expect(report).toHaveTextContent("Lantern Road: The name of something hidden");
+    expect(report).toHaveTextContent("content-next/a/b.md, line 7");
+  });
+
   it("can't send when something is red", async () => {
     const red = job("check", { state: "failed", findings: [finding] });
     const p = props();
-    render(<PublishScreen api={fakeApi({ check: red }).api} {...p} />);
+    render(<PublishScreen {...HOSTED} api={fakeApi({ check: red }).api} {...p} />);
     await screen.findByText("This can't be published yet.");
     expect(button(SEND)).toBeDisabled();
     fireEvent.click(button("Show in editor"));
@@ -174,7 +278,7 @@ describe("Publish", () => {
   it("stops the check when the DM leaves", async () => {
     const p = props();
     const { api, calls } = fakeApi({});
-    render(<PublishScreen api={api} {...p} />);
+    render(<PublishScreen {...HOSTED} api={api} {...p} />);
     await screen.findByText("2 of 16");
     fireEvent.click(button("Back to editing"));
     expect(calls).toEqual(["start check", "stop check"]);
@@ -183,7 +287,7 @@ describe("Publish", () => {
 
   it("picks up a check that is still running", async () => {
     const { api, calls } = fakeApi({ check: GREEN }, job("check"));
-    render(<PublishScreen api={api} {...props()} />);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
     await screen.findByText("Every check passed.");
     expect(calls).toEqual([]);
   });
@@ -193,7 +297,7 @@ describe("Publish", () => {
     api.start = async () => {
       throw new Error("A player preview is being built.");
     };
-    render(<PublishScreen api={api} {...props()} />);
+    render(<PublishScreen {...HOSTED} api={api} {...props()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("A player preview is being built.");
     expect(button("Check again")).toBeEnabled();
   });

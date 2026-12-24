@@ -3,6 +3,12 @@ import type { HoldReason, ImportLine, ImportResult } from "@/atlas/sync/importLi
 
 export type ImportKind = "sync" | "paste";
 
+/** Ticking it replaces text written here, and changes nothing else that needs a thought. */
+export const isOverwrite = (l: ImportLine) =>
+  l.canTick &&
+  (l.hold === "local-edits" || l.hold === "written-here") &&
+  (l.was === undefined || isShown(l.was) === isShown(l.visibility));
+
 const isShown = (v: string) => v === "player" || v === "rumor";
 export const whoSeesIt = (v: string): string =>
   v === "player" ? "Players" : v === "rumor" ? "Players, as a rumour" : "DM only";
@@ -16,7 +22,8 @@ function holdText(line: ImportLine, kind: ImportKind): string {
     "vault-more-secret": `The atlas shows this to players, but ${theirs} keeps it from them. Ticking it hides it from players.`,
     "type-conflict":
       "Its type was changed here and in your vault. Ticking it keeps the type from here.",
-    "rename-link": "It may be a note the atlas already has under another name.",
+    "rename-link":
+      "Other notes had the same text, so it may have been another one. If so, don't tick it, and write something in it in your vault first.",
     "local-edits": "You edited it here since the last sync. Ticking it replaces the text here.",
     "written-here":
       "The atlas has its own note with this name. Ticking it replaces that note's text.",
@@ -26,6 +33,9 @@ function holdText(line: ImportLine, kind: ImportKind): string {
     "no-name": "It has no name.",
     "bad-folder": "Notes can't go in that folder.",
     "name-taken": `Another note already has the file ${line.path}.`,
+    "wont-build": `With this note in it the atlas can't be published. ${line.problem}${
+      kind === "sync" ? " Change it in Obsidian, then check again." : ""
+    }`,
   };
   return texts[line.hold!];
 }
@@ -43,6 +53,16 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
     }
   }
   if (line.hold) out.push(holdText(line, kind));
+  if (line.typeGuessed && kind === "sync") {
+    out.push(`Nothing says what kind of note it is, so it comes in as ${line.type}.`);
+  }
+  if (line.pictureChanged) out.push("A picture in it is new or changed.");
+  if (line.hiddenLinks) {
+    const names = line.hiddenLinks.map((n) => `"${n}"`).join(", ");
+    out.push(
+      `It links to ${names}, which players don't get. They will see "…" in place of ${line.hiddenLinks.length === 1 ? "that link" : "those links"}.`,
+    );
+  }
   if (line.localEdits && line.hold !== "local-edits" && line.hold !== "written-here") {
     out.push("It was written or edited here. Ticking it replaces the text here.");
   }
@@ -62,7 +82,9 @@ export function whoText(line: ImportLine): string {
     : now;
 }
 
-export function resultText(r: ImportResult): string {
+export function resultText(
+  r: Pick<ImportResult, "created" | "updated" | "renamed" | "removed">,
+): string {
   const parts = [
     [r.created, "new"],
     [r.updated, "changed"],

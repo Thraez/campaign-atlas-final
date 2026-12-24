@@ -5,8 +5,10 @@
  *
  * It refuses when the check isn't green for what is on disk, and when the
  * branch would carry anything that isn't content. The commit runs the repo's
- * own hooks. A push that fails can be tried again: the commit is kept.
+ * own hooks. A push that fails can be tried again: the commit is kept. A commit
+ * that turns out to hold anything but the checked content is undone.
  */
+import { contentFilter } from "../../../src/atlas/content/scanContentFolder";
 import type { PushResult } from "../../../src/editor/publish/types";
 import { siteDigest } from "../scansStamp";
 import { classifyGitFailure } from "../gitFailure";
@@ -25,7 +27,7 @@ export const PUSH_STEPS = {
 };
 
 const FAILED: Record<ReturnType<typeof classifyGitFailure>, string> = {
-  offline: "GitHub can't be reached. Your commit is kept: try again when you are online.",
+  offline: "GitHub can't be reached. Nothing is lost: try again when you are online.",
   auth: "GitHub didn't accept your sign-in. Sign in to git on this computer, then try again.",
   behind: "The branch on GitHub has something this computer doesn't. Fetch it in git first.",
   conflict: "Git found a conflict. Sort that out in git first.",
@@ -41,13 +43,81 @@ function need(r: GitResult): string {
   return r.out;
 }
 
-/** GitHub's "open a pull request" page for `branch`, from the remote's address. */
-export function compareUrl(remote: string, branch: string): string | null {
+/** The players' keys: git ignores them, but keeps following a file it knew before. */
+const KEYS = ":(top,icase,glob)**/_dm/character-keys.yaml*";
+/** What the build reads, so what players would miss if git left it out. */
+const READ_BY_BUILD = /\.(md|ya?ml|png|jpe?g|webp|gif|svg|ogg|mp3|m4a|wav)"?$/i;
+
+/**
+ * Every commit, also on a branch merged in that ends as it began: git passes
+ * over those unasked. `-c` names what a merge itself added, not what it only
+ * took over from main.
+ */
+const EVERY_COMMIT = ["log", "--full-history", "-c"];
+
+/** Refuse when a commit since `base`, or what they come to, holds more than the content. */
+async function onlyContent(root: string, base: string, folder: string): Promise<void> {
+  const outside = ["--name-only", "--", ".", `:(exclude)${folder}`];
+  // Every commit that isn't on main yet, and what they come to (a merge may add its own).
+  const others = [
+    need(await git(root, [...EVERY_COMMIT, "--format=", `${base}..HEAD`, ...outside])),
+    need(await git(root, ["diff", base, "HEAD", ...outside])),
+  ]
+    .join("\n")
+    .trim();
+  if (others) {
+    refuse(
+      "This copy of the repo has other changes that aren't on main yet. Publishing sends the atlas only. Get those onto main first, or go back to main.",
+      [...new Set(others.split(/\n+/))].slice(0, 20).join("\n"),
+    );
+  }
+  const keys = ["--format=%h", "--name-only", `${base}..HEAD`, "--", KEYS];
+  if (need(await git(root, [...EVERY_COMMIT, ...keys]))) {
+    refuse("The players' keys are in a commit that isn't on main yet. They must stay here.");
+  }
+}
+
+/** Refuse what git would send differently from what the check read. */
+async function asChecked(root: string, folder: string): Promise<void> {
+  if (need(await git(root, ["ls-files", "--", KEYS]))) {
+    refuse(
+      "Git follows the file with the players' keys, so it would be sent. Tell git to forget that file first.",
+    );
+  }
+  // "H 100644 ...": a plain file git looks at. Not told to skip it, not a repository inside this one.
+  const odd = need(await git(root, ["ls-files", "-v", "-s", "--", folder]))
+    .split("\n")
+    .filter((l) => l && !/^H 100/.test(l));
+  if (odd.length > 0) {
+    refuse(
+      "Git doesn't send these as they are here, so players would get something else than what was checked.",
+      odd
+        .slice(0, 20)
+        .map((l) => l.slice(l.indexOf("\t") + 1))
+        .join("\n"),
+    );
+  }
+}
+
+/** The repo's page on GitHub, from the remote's address; null when it isn't there. */
+function repoUrl(remote: string): string | null {
   const m =
     /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
       remote.trim(),
     );
-  return m ? `https://github.com/${m[1]}/${m[2]}/compare/main...${branch}?expand=1` : null;
+  return m ? `https://github.com/${m[1]}/${m[2]}` : null;
+}
+
+/** GitHub's "open a pull request" page for `branch`. */
+export function compareUrl(remote: string, branch: string): string | null {
+  const repo = repoUrl(remote);
+  return repo && `${repo}/compare/main...${branch}?expand=1`;
+}
+
+/** GitHub's page of "Send a private site" (ADR-0007). */
+export function sendUrl(remote: string): string | null {
+  const repo = repoUrl(remote);
+  return repo && `${repo}/actions/workflows/deploy-private.yml`;
 }
 
 export async function commitAndPush(
@@ -69,57 +139,82 @@ export async function commitAndPush(
     }
   }
   need(await fetchPublished(root));
+  const address = await git(root, ["remote", "get-url", "origin"]);
+  const remote = address.ok ? address.out : "";
 
   const base = need(await git(root, ["merge-base", "HEAD", PUBLISHED]));
-  // Every commit that isn't on main yet, and what they come to (a merge may add its own).
-  const outside = ["--name-only", "--", ".", `:(exclude)${folder}`];
-  const others = [
-    need(await git(root, ["log", "--format=", `${base}..HEAD`, ...outside])),
-    need(await git(root, ["diff", base, "HEAD", ...outside])),
-  ]
-    .join("\n")
-    .trim();
-  if (others) {
+  await onlyContent(root, base, folder);
+  const status = ["status", "--porcelain", "--untracked-files=all", "--", folder];
+  const dirty = need(await git(root, status));
+  // Folders the build passes over, such as `_dm/` with the players' keys, may be left out.
+  const inBuild = contentFilter({ include: [], exclude: cfg.exclude });
+  const ignored = need(await git(root, [...status.slice(0, 3), "--ignored", "--", folder]))
+    .split("\n")
+    .filter((l) => l.startsWith("!! ") && READ_BY_BUILD.test(l))
+    .map((l) => l.slice(3).replace(/^"/, ""))
+    .filter((f) => inBuild(f.slice(folder.length + 1)));
+  if (ignored.length > 0) {
     refuse(
-      "This copy of the repo has other changes that aren't on main yet. Publishing sends the atlas only. Get those onto main first, or go back to main.",
-      [...new Set(others.split(/\n+/))].slice(0, 20).join("\n"),
+      "Git is set to leave these files out, so players would never get them. Give the file or its folder another name.",
+      ignored.slice(0, 20).join("\n"),
     );
   }
-  const dirty = need(
-    await git(root, ["status", "--porcelain", "--untracked-files=all", "--", folder]),
-  );
-  if (!dirty && (await git(root, ["diff", "--quiet", PUBLISHED, "HEAD", "--", folder])).ok) {
-    c.job.push = { branch: "", sent: false, compareUrl: null };
+  const merged = (await git(root, ["merge-base", "--is-ancestor", "HEAD", PUBLISHED])).ok;
+  const same = (await git(root, ["diff", "--quiet", PUBLISHED, "HEAD", "--", folder])).ok;
+  if (!dirty && (merged || same)) {
+    c.job.push = { branch: "", sent: false, compareUrl: null, sendUrl: sendUrl(remote) };
     return;
   }
 
   c.step(PUSH_STEPS.commit);
+  if (dirty) need(await git(root, ["add", "--", folder]));
+  await asChecked(root, folder);
+  const start = need(await git(root, ["rev-parse", "HEAD"]));
   const current = await git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-  const merged = (await git(root, ["merge-base", "--is-ancestor", "HEAD", PUBLISHED])).ok;
   let branch = current.ok ? current.out : "";
-  if (!PUBLISH_BRANCH.test(branch) || merged) {
+  const isNew = !PUBLISH_BRANCH.test(branch) || merged;
+  if (isNew) {
     branch = `publish/${now.toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "")}`;
     need(await git(root, ["switch", "--quiet", "-c", branch]));
   }
-  if (dirty) {
-    need(await git(root, ["add", "--", folder]));
-    // The path again: whatever else is staged stays out of it.
-    need(await git(root, ["commit", "--quiet", "-m", "Update the atlas content", "--", folder]));
-  }
-  const rest = need(
-    await git(root, ["status", "--porcelain", "--untracked-files=all", "--", folder]),
-  );
-  if (rest || siteDigest(cfg.contentRoot) !== checked) {
-    refuse("The atlas changed while it was being saved, so nothing was sent. Check it again.");
+  try {
+    if (dirty) {
+      // The path again: whatever else is staged stays out of it.
+      const commit = ["commit", "--quiet", "-m", "Update the atlas content", "--", folder];
+      const made = await git(root, commit);
+      if (made.ok === false) {
+        // Not `classifyGitFailure`: these are mostly the words of the repo's own checks.
+        refuse(
+          "The atlas couldn't be saved as a commit, so nothing was sent. The repo's own checks may have refused it.",
+          made.error.slice(-1500),
+        );
+      }
+    }
+    // A hook may have put more into the commit.
+    await onlyContent(root, base, folder);
+    await asChecked(root, folder);
+    if (need(await git(root, status)) || siteDigest(cfg.contentRoot) !== checked) {
+      refuse("The atlas changed while it was being saved, so nothing was sent. Check it again.");
+    }
+  } catch (e) {
+    // Undo the commit, or the next push would send it along. The files stay as they are.
+    await git(root, ["reset", "--quiet", "--soft", start]);
+    if (isNew) {
+      await git(root, ["switch", "--quiet", ...(current.ok ? [current.out] : ["--detach"])]);
+      await git(root, ["branch", "--quiet", "-D", branch]);
+    }
+    throw e;
   }
 
   c.step(PUSH_STEPS.push);
-  need(await git(root, ["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`]));
-  const remote = await git(root, ["remote", "get-url", "origin"]);
+  need(
+    await git(root, ["push", "--quiet", "--no-follow-tags", "origin", `HEAD:refs/heads/${branch}`]),
+  );
   const result: PushResult = {
     branch,
     sent: true,
-    compareUrl: remote.ok ? compareUrl(remote.out, branch) : null,
+    compareUrl: compareUrl(remote, branch),
+    sendUrl: sendUrl(remote),
   };
   c.job.push = result;
 }

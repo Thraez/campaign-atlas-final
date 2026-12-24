@@ -19,6 +19,7 @@ import {
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import { keepVersionBefore } from "../editor-history/versions";
+import { keepCopies } from "./copies";
 import { trashNote } from "./image";
 import { checkNoteWrites, isNotePath, moveToArchive, readNoteFile } from "./notes";
 import {
@@ -76,6 +77,8 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
 
   const stale = writes.filter((w) => {
     const current = now.get(w.path);
+    // Windows and macOS: another file's name, in other letters.
+    if (current === undefined && fs.existsSync(insideRoot(contentRoot, w.path))) return true;
     return (current === undefined ? null : hashOf(current)) !== w.baseHash;
   });
   if (stale.length > 0) {
@@ -140,6 +143,13 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
     for (const tmp of temps) fs.rmSync(tmp, { force: true });
   }
   for (const w of targets) if (w.text === null) removeEmptyFolders(contentRoot, w.path);
+  // A deleted note is in the archive or the trash already.
+  const kept = writes.filter((w) => w.text !== null || readSourcePath(w.path));
+  keepCopies(
+    root,
+    cfg,
+    kept.map((w) => ({ path: w.path, text: w.text, old: now.get(w.path) })),
+  );
   return {
     status: 200,
     json: {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { campaignChanges, type PlayerAtlas } from "@/atlas/publish/campaignChanges";
 import { runReported, type ScanMessage } from "../../../scripts/atlas/scanReport";
+import { buildEntitySecrets } from "../../../scripts/atlas/buildSecrets";
 import type { ScanTask } from "../../../scripts/atlas/scanRegistry";
 
 const before: PlayerAtlas = {
@@ -49,10 +50,75 @@ describe("what changes for a campaign's players", () => {
     ]);
   });
 
+  it("names the settings around the maps: campaign, world, calendar and ocean", () => {
+    const v2: PlayerAtlas = {
+      ...structuredClone(before),
+      campaign: { id: "c", name: "Red Tide" },
+      worlds: [
+        { id: "w", name: "Varn", defaultMapId: "m", assetCredits: { "1.png": { text: "Ann" } } },
+        { id: "x", name: "Osk", defaultMapId: "o", calendar: { months: [{ name: "Ebb" }] } },
+      ],
+      calendar: { months: [{ name: "Ebb" }] },
+      ocean: { width: 100, sea: { color: "#111" }, onOcean: [{ map: "m", x: 1 }] },
+    };
+    expect(campaignChanges(v2, structuredClone(v2))).toEqual([]);
+    const after = structuredClone(v2);
+    after.campaign!.name = "Blue Tide";
+    after.worlds![1].name = "Oskland";
+    after.worlds![1].calendar = { months: [{ name: "Flood" }] };
+    after.ocean!.width = 200;
+    // Another first map, or a picture whose fog and so its file name changed, is no new setting.
+    after.worlds![0].defaultMapId = "n";
+    after.worlds![0].assetCredits = { "2.png": { text: "Ann" } };
+    expect(campaignChanges(v2, after)).toEqual([
+      { what: "campaign", how: "changed", name: "Blue Tide" },
+      { what: "world", how: "changed", name: "Oskland" },
+      { what: "calendar", how: "changed", name: "Oskland" },
+      { what: "ocean", how: "changed", name: "size and water" },
+    ]);
+    // With one world the build writes its calendar beside the worlds.
+    const one = { worlds: [{ id: "w", name: "Varn" }], calendar: { months: [{ name: "Ebb" }] } };
+    expect(campaignChanges(one, { ...one, calendar: { months: [] } })).toEqual([
+      { what: "calendar", how: "changed", name: "Varn" },
+    ]);
+  });
+
   it("doesn't blame a note for a link to it", () => {
     const after = structuredClone(before);
     after.entities![0].backlinks = [{ id: "well" }];
     expect(campaignChanges(before, after)).toEqual([]);
+  });
+
+  it("doesn't call a secret changed because it was locked again", async () => {
+    const at = async (reveal: string): Promise<PlayerAtlas> => {
+      const specs = [
+        { id: "s", password: "pw", reveal, teaser: "Knock" },
+        { id: "c", for: "Gilda", reveal: "For Gilda" },
+      ];
+      const { secrets } = await buildEntitySecrets("inn", specs, new Map([["Gilda", "key"]]));
+      return { entities: [{ id: "inn", title: "The Inn", secrets }] };
+    };
+    const was = await at("The cellar is open.");
+    expect(campaignChanges(was, await at("The cellar is open."))).toEqual([]);
+    expect(campaignChanges(was, await at("The cellar is shut now."))).toEqual([
+      { what: "note", how: "changed", name: "The Inn" },
+    ]);
+  });
+
+  it("names a changed calendar, ocean, world and campaign", () => {
+    const at = (n: string): PlayerAtlas => ({
+      calendar: { name: "Reckoning", epochName: n },
+      ocean: { sea: n, onOcean: [] },
+      worlds: [{ id: "w", name: "Vale", credits: n }],
+      campaign: { id: "a", name: n },
+    });
+    expect(campaignChanges(at("1"), at("1"))).toEqual([]);
+    expect(campaignChanges(at("1"), at("2"))).toEqual([
+      { what: "campaign", how: "changed", name: "2" },
+      { what: "world", how: "changed", name: "Vale" },
+      { what: "calendar", how: "changed", name: "Vale" },
+      { what: "ocean", how: "changed", name: "size and water" },
+    ]);
   });
 });
 

@@ -44,7 +44,12 @@ export function latestJob(kind: JobKind): Job | null {
 }
 
 /** Start `work`. Refuses while another job (409) or any other build (423) runs. */
-export function startJob(kind: JobKind, work: (c: JobControl) => Promise<void>): Job {
+export function startJob(
+  kind: JobKind,
+  work: (c: JobControl) => Promise<void>,
+  /** Told the finished job. */
+  onEnd: (job: Job) => void = () => {},
+): Job {
   for (const [k, e] of latest) {
     if (e.job.state === "running") {
       throw new EditorRouteError(409, "Busy", `${NAMES[k]}. Wait for it, or stop it first.`);
@@ -101,7 +106,12 @@ export function startJob(kind: JobKind, work: (c: JobControl) => Promise<void>):
               },
             ];
       job.state = "failed";
-    });
+    })
+    .then(() => {
+      job.endedAt = new Date().toISOString();
+      onEnd(job);
+    })
+    .catch((e: unknown) => console.warn(`[atlas] the end of a ${kind} job: ${String(e)}`));
   latest.set(kind, { job, stop, over });
   holdBuildLockUntilSettled(over);
   return job;

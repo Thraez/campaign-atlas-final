@@ -51,6 +51,8 @@ export class VaultScanError extends Error {
 export interface VaultImageCopyRequest {
   vaultRoot: string;
   candidateFolders: string[];
+  /** The sync's `ignoreGlobs`: a picture they match is refused like one in a folder Sync skips. */
+  ignoreGlobs?: string[];
   /** The note that embeds the image (vault-relative), for relative lookups. */
   noteRelPath: string;
   /** The embed's target as written, e.g. `portrait.png`. */
@@ -79,6 +81,11 @@ export interface VaultPort {
   scanVault(source: SyncSource): Promise<Record<string, string>>;
   /** Copy one embedded image into the published images, refusing anything outside the picked folders. */
   copyVaultImage(req: VaultImageCopyRequest): Promise<VaultImageCopyResult>;
+  /**
+   * Hash of an embedded picture as it is in the vault, or null when Sync may
+   * not or can't read it. Only for a port whose sync notices a redrawn picture (v2).
+   */
+  hashVaultImage?(req: Omit<VaultImageCopyRequest, "entityId" | "index">): Promise<string | null>;
   /** An atlas content file's text (`content/...`), or null when there is none. */
   readAtlasFile(path: string): Promise<string | null>;
   /** Write atlas content (see the contract above). `origin: "sync"` marks a vault sync's write. */

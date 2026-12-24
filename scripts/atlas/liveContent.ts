@@ -13,6 +13,8 @@ import path from "node:path";
 
 export const LIVE_CONFIG = "atlas.config.json";
 export const TEST_WORLD_CONFIG = "atlas.next.config.json";
+/** Set to 1 by `npm run dev:test-world`: the new editor opens the test world whatever is live. */
+export const TEST_WORLD_ENV = "ATLAS_TEST_WORLD";
 
 /**
  * What `dir` holds at its top: each entry that is a file or has one in it. A
@@ -62,4 +64,4 @@ export function newEditorOwnsLive(root: string): boolean {
 
 /** The config the new editor and its canvas read: the live one once that content is the new editor's. */
 export const editorConfigFile = (root: string): string =>
-  newEditorOwnsLive(root) ? LIVE_CONFIG : TEST_WORLD_CONFIG;
+  newEditorOwnsLive(root) && process.env[TEST_WORLD_ENV] !== "1" ? LIVE_CONFIG : TEST_WORLD_CONFIG;

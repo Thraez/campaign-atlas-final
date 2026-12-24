@@ -20,11 +20,12 @@
 
 import type { ImportFolderConfig, EntityVisibility } from "../content/schema";
 import { inferTypeFromTags } from "./inferTypeFromTags";
-import { defaultVisibilityForVaultPath, inferTypeFromPath } from "./inferType";
+import { defaultVisibilityForVaultPath, inferTypeFromPath, typeFromVaultFolder } from "./inferType";
+import { DEVICE } from "../content/noteSource";
 import { slugify } from "../content/slugify";
 import { readNote, type Note } from "../content/readNote";
 import { lookupByPath, type SyncMap, type VaultNoteState } from "./syncMap";
-import { isPlayerVisible } from "../content/visibility";
+import { isPlayerVisible, isValidVisibility } from "../content/visibility";
 import { detectExposureIncrease, resolveType } from "./mergeImportFrontmatter";
 
 /**
@@ -36,7 +37,45 @@ export function inferTargetFolder(type: string, cfg: ImportFolderConfig): string
 }
 
 export function computeTargetPath(worldId: string, folder: string, stem: string): string {
-  return `content/${worldId}/${folder}/${slugify(stem)}.md`;
+  const slug = slugify(stem);
+  return `content/${worldId}/${folder}/${DEVICE.test(slug) ? `${slug}-note` : slug}.md`;
+}
+
+/** What the block holds under `key`, however its letters are cased ("Visibility"). */
+function anyCase(block: unknown, key: string): unknown[] {
+  if (typeof block !== "object" || block === null) return [];
+  return Object.entries(block).flatMap(([k, v]) => (k.trim().toLowerCase() === key ? [v] : []));
+}
+
+/**
+ * Who the vault note itself says may see it. Null when it says nothing: only
+ * then the folder rule counts. One that says who sees it in a way nothing reads (a list, an empty
+ * value, a `visibility:` or Obsidian's `publish: false` outside the `atlas:`
+ * block, a key with a capital letter) is dm, never what its folder says.
+ */
+function ownVisibilityOf(note: Note): EntityVisibility | null {
+  const { data, atlas } = note;
+  const keepsBack = (publish: unknown) => (publish ?? true) !== true;
+  if (note.parseError !== undefined || keepsBack(atlas.publish)) {
+    return isPlayerVisible(note.visibility) ? "dm" : note.visibility;
+  }
+  if (typeof (atlas.visibility ?? "") !== "string") return "dm";
+  // The atlas block's settings under a key nothing reads: they may say the opposite.
+  const misspelt =
+    anyCase(data, "atlas").length > (data.atlas === undefined ? 0 : 1) ||
+    anyCase(data, "atlas.visibility").length > 0 ||
+    anyCase(data, "atlas.publish").length > 0 ||
+    anyCase(atlas, "visibility").length > (atlas.visibility === undefined ? 0 : 1) ||
+    anyCase(atlas, "publish").length > (atlas.publish === undefined ? 0 : 1);
+  if (misspelt) return "dm";
+  if (note.visibilityTagged) return note.visibility;
+  const unread =
+    atlas.visibility !== undefined ||
+    anyCase(data, "publish").some(keepsBack) ||
+    anyCase(data, "visibility").some((v) => !(isValidVisibility(v) && isPlayerVisible(v))) ||
+    typeof (data.atlas ?? {}) !== "object" ||
+    Array.isArray(data.atlas);
+  return unread ? "dm" : null;
 }
 
 /**
@@ -91,6 +130,8 @@ export interface StagingContext {
    * are global across worlds, so it would be a second copy the build refuses.
    */
   idsInOtherWorlds?: ReadonlyMap<string, string>;
+  /** Schema v2: a vault note with no type of its own gets its vault folder's (R-73). */
+  typeFromVaultFolder?: boolean;
   /** entity id → { visibility, type, sourcePath } from the DM atlas. Used to detect exposure/type conflicts. */
   entityMeta?: ReadonlyMap<
     string,
@@ -105,6 +146,8 @@ export interface StagingRow {
   title: string;
   /** Inferred entity type — DM-editable via the type dropdown. */
   inferredType: string;
+  /** The vault's type, when the DM chose another one: what the next sync compares with. */
+  vaultType?: string;
   /** Frontmatter `path` if the file declared one. Tooltip-only — never the target. */
   frontmatterPath?: string;
   /** Resolved entity id — matches build-atlas.ts id derivation. Used for update detection. */
@@ -130,6 +173,12 @@ export interface StagingRow {
    */
   typeWasGuessed: boolean;
   resolvedVisibility: string;
+  /**
+   * Who the vault says may see the note, whatever the atlas has: its visibility,
+   * with "folder:" before it when only the folder says so. A note that gets a
+   * tag of its own then counts as a change.
+   */
+  vaultAsks?: string;
   /** Full file body (text). Preserved verbatim through the commit. */
   rawContent: string;
   /** Last-synced vault type for this entity (from sync-map, §3.6). Undefined on first sync. */
@@ -162,6 +211,8 @@ export interface StagingRow {
   renamedFrom?: string;
   /** The atlas copy was written or edited in the atlas: writing this row replaces that. */
   localEdits?: boolean;
+  /** A picture the note embeds is new or redrawn in the vault since the last sync. */
+  pictureChanged?: boolean;
   /** Hash of the raw vault bytes for this row (vault scans only). */
   vaultHash?: string;
   /** Set when tags/aliases arrived as a comma-jammed scalar string instead of a YAML list. */
@@ -203,6 +254,8 @@ function stagingTitle(note: Note, filename: string): string {
 function extractStagingFields(
   raw: string,
   relPath: string,
+  /** Given when the folder a note came from may say its type. */
+  vaultRelPath?: string,
 ): {
   note: Note;
   type: string;
@@ -225,7 +278,8 @@ function extractStagingFields(
   const { data, atlas } = note;
   const explicit = note.type;
   const fromTags = explicit ? null : inferTypeFromTags(data.tags);
-  const fromFolder = explicit || fromTags ? null : inferTypeFromPath(relPath);
+  const fromVault = vaultRelPath === undefined ? null : typeFromVaultFolder(vaultRelPath);
+  const fromFolder = explicit || fromTags ? null : (fromVault ?? inferTypeFromPath(relPath));
   const type = explicit ?? fromTags ?? (fromFolder && fromFolder !== "note" ? fromFolder : "lore");
   // Guessed = no explicit type, no recognized tag, and the folder gave no useful signal.
   const typeWasGuessed = !explicit && !fromTags && fromFolder === "note";
@@ -253,18 +307,15 @@ function nextRowId(filename: string): string {
 
 export function buildStagingRow(input: RawImportFile, ctx: StagingContext): StagingRow {
   const { note, type, typeWasExplicit, typeWasGuessed, frontmatterPath, frontmatterWarning } =
-    extractStagingFields(input.raw, input.filename);
+    extractStagingFields(
+      input.raw,
+      input.filename,
+      ctx.typeFromVaultFolder ? input.vaultRelPath : undefined,
+    );
   const parseError = note.parseError;
-  // What the vault asks for: the note's own tag (readNote, as the build reads
-  // it), else the vault folder rule. An unreadable note is dm (fail closed).
-  // `atlas.publish: false` keeps any note from players (readNote's isSecret),
-  // so a player or rumor tag beside it reads as dm here, as it does there.
-  const taggedOrFolder: EntityVisibility =
-    note.visibilityTagged || parseError !== undefined
-      ? note.visibility
-      : defaultVisibilityForVaultPath(input.vaultRelPath);
-  const vaultVisibility: EntityVisibility =
-    note.atlas.publish === false && isPlayerVisible(taggedOrFolder) ? "dm" : taggedOrFolder;
+  const own = ownVisibilityOf(note);
+  const vaultVisibility = own ?? defaultVisibilityForVaultPath(input.vaultRelPath);
+  const vaultAsks = `${own === null ? "folder:" : ""}${vaultVisibility}`;
 
   // ── Identity resolution (§5.3 precedence) ──────────────────────────────────
   // Priority: (1) vault atlas.id; (2) sync-map[vaultRelPath]; (3) slugify(title)
@@ -302,10 +353,17 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
     // R-14: the id already names a note in another world. Never a second copy.
     needsReview = { reason: "id-in-other-world", otherWorld };
   } else if (meta) {
+    // The vault asks for what it asked at the last sync: the atlas's own
+    // visibility is then the DM's choice, and it is kept (R-73).
+    const askedBefore = syncEntry?.id === resolvedId && syncEntry.vaultAsks === vaultAsks;
     // Check secrecy increase: canon is hidden-tier, vault wants player visibility
-    if (detectExposureIncrease(meta.visibility, note.atlas)) {
+    if (!askedBefore && detectExposureIncrease(meta.visibility, note.atlas)) {
       needsReview = { reason: "secrecy-increase" };
-    } else if (isPlayerVisible(meta.visibility) && !isPlayerVisible(vaultVisibility)) {
+    } else if (
+      !askedBefore &&
+      isPlayerVisible(meta.visibility) &&
+      !isPlayerVisible(vaultVisibility)
+    ) {
       // The vault keeps this note from players but the atlas shows it: the
       // vault body may hold the secret. Hold it; if ticked, the vault's
       // secrecy is written (see resolvedVisibility below).
@@ -349,6 +407,7 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
     typeWasExplicit,
     typeWasGuessed,
     resolvedVisibility,
+    vaultAsks,
     rawContent: input.raw,
     baseType,
     needsReview,

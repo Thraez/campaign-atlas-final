@@ -32,6 +32,10 @@ export function accountFrom(env: Record<string, string | undefined>): Account {
   if (!/^[0-9a-f]{32}$/i.test(id)) {
     throw new DeployRefusal("CLOUDFLARE_ACCOUNT_ID should be 32 letters and digits");
   }
+  // Fetch quotes a header it can't send in its error, which would print the key.
+  if (!/^[\x21-\x7e]+$/.test(token)) {
+    throw new DeployRefusal("CLOUDFLARE_API_TOKEN has a space or line break in it. Paste it again");
+  }
   return { id, token };
 }
 

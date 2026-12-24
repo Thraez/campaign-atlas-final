@@ -11,6 +11,8 @@
 }
 /* Thin scroll bars that keep their place: a panel doesn't shift when it grows. */
 .editor-scroll {
+  /* Holds its screen-reader texts, which else make the whole page scroll. */
+  position: relative;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: hsl(var(--input)) transparent;

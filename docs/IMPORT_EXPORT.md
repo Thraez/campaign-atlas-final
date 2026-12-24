@@ -38,6 +38,19 @@ Cloudflare Access, repo private). `atlas.config.json` carries `"hosting": "publi
 uploads, images or `world.yaml`. Until H-04 makes the repo private, keeping real maps out is up to
 the DM: the H-04 block is the only guard for map uploads.
 
+**On schema v2 content** `npm run atlas:sync` runs by the rules of the new editor's Sync panel (R-73,
+`scripts/atlas/syncV2Cli.ts`). `--world <id>` is always needed. `--dry-run` lists every note with its file, type and who would see it.
+`--write` needs no DM build, writes only what the panel ticks by itself, and can be undone from the
+panel ("Undo it"). A note edited on both sides stops the run (`--skip-held` leaves it out); one that
+would show players something new always does.
+
+**What a v2 note remembers (R-73).** Sync also writes `atlas.vault` in each v2 note: the vault path, a
+hash of the vault text and of its pictures, the type the vault gives it, who the vault says may see it, and a check that shows whether
+the atlas file was edited since (`src/atlas/import/vaultRecord.ts`). It travels with the repository, so
+another computer sees what changed, moved or is gone without this one's `sync-map.json`. The note's
+record wins over an older entry in the map. A picture redrawn under the same name counts as a change of
+the note. Players never get any of this: their build drops all frontmatter.
+
 **The vault marker.** Every note Sync writes into `content/`, created or updated, gets
 `atlas.source: vault` in its frontmatter (`src/atlas/import/vaultSourceMarker.ts`). Files dropped
 into the Import wizard (no vault path) don't. Sync's own diffing doesn't see it: whether a note is
@@ -118,7 +131,8 @@ The wizard categorizes each `.md` file:
 ### Vault folder names
 
 `src/atlas/import/inferType.ts` infers note types from vault folder names: `03_Entities/NPCs` -> npc,
-`03_Entities/Gods` -> deity, `02_Regions/Places` -> location. Those names must not change without updating the
+`03_Entities/Gods` -> deity, `02_Regions/Places` -> location. A v2 sync also reads a numbered folder
+(`04_Factions` -> faction, `02_Regions` -> region) when no closer folder says a type. Those names must not change without updating the
 importer. Its ignore list (`IGNORED_FOLDERS`) matches whole folder names, lowercase: `templates`, `archive`,
 `00_templates`, `98_templates`, `99_templates`, `z_archive`, `90_inbox`, `z_codex_proposals`, the DM-only
 `00_sessionnotes`, `10_dmnotesandsecrets` and `11_dmtoolbox`, and others. Sync never reads those, even with no

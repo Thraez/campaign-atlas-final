@@ -89,6 +89,7 @@ import { listTextFiles, type ArtifactLayout } from "./atlas/playerArtifact";
 import { readPlayerImageRefs } from "./atlas/playerImageRefs";
 import { STORE_DIR, readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
 import { stripImageMetadata } from "./atlas/pngMetadata";
+import { REVEALED_FILE, revealedFindings } from "./atlas/revealed";
 import { siteIdentityFindings } from "./atlas/campaignSiteBranding";
 import {
   findSecretsInText,
@@ -517,7 +518,8 @@ export function storeAssetFindings(storeDir: string): string[] {
   }
   const have = new Set(files);
   for (const f of files) {
-    if (!(PLAYER_JSON as readonly string[]).includes(f) && !refs.has(f)) {
+    // `revealed.json` is checked against atlas.json, as `run` does with it.
+    if (!(PLAYER_JSON as readonly string[]).includes(f) && f !== REVEALED_FILE && !refs.has(f)) {
       out.push(`${f}: in the store, referenced by nothing`);
     }
   }
@@ -744,6 +746,15 @@ export function run(opts: RunOpts): number {
   }
   if ("atlas.json" in parsed && "search-index.json" in parsed) {
     structural.push(...indexFindings(parsed["atlas.json"], parsed["search-index.json"]));
+  }
+  // Naming no note but this atlas's own, it names nothing hidden or of another campaign.
+  if (fs.existsSync(path.join(atlasDir, REVEALED_FILE))) {
+    try {
+      const revealed = JSON.parse(fs.readFileSync(path.join(atlasDir, REVEALED_FILE), "utf8"));
+      structural.push(...revealedFindings(revealed, parsed["atlas.json"]));
+    } catch (e) {
+      structural.push(`${REVEALED_FILE}: not valid JSON (${(e as Error).message})`);
+    }
   }
   if (layout === "built-site") {
     // The base the site was built with: `atlas:publish` runs both with one environment.

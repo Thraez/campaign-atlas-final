@@ -39,13 +39,22 @@ export const PUBLISH_ROUTES: readonly DevRoute[] = [
   }),
   route("POST", DEV_EDITOR_V2_PATHS.publishCheck, async ({ root }) => {
     const { runCheck } = await import("../editor-publish/check");
+    const { saveReport } = await import("../editor-publish/report");
     readEditorConfig(root);
-    return (await jobs()).startJob("check", (c) => runCheck(c, root));
+    return (await jobs()).startJob(
+      "check",
+      (c) => runCheck(c, root),
+      (job) => saveReport(root, job),
+    );
   }),
   route("POST", DEV_EDITOR_V2_PATHS.publishPush, async ({ root }) => {
     const { commitAndPush } = await import("../editor-publish/push");
     readEditorConfig(root);
     return (await jobs()).startJob("push", (c) => commitAndPush(c, root));
+  }),
+  route("GET", DEV_EDITOR_V2_PATHS.publishReport, async ({ root }) => {
+    const { readReport } = await import("../editor-publish/report");
+    return readReport(root);
   }),
   route("GET", DEV_EDITOR_V2_PATHS.job, async ({ url }) =>
     (await jobs()).latestJob(readKind(url.searchParams.get("kind"))),

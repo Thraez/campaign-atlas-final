@@ -10,6 +10,7 @@
  *
  * Relative imports only: the dev server's config loads this file.
  */
+import { noteImagePath } from "../content/noteSource";
 import { extractImageEmbedFilenames } from "../content/renderEntityMarkdown";
 import { parseFrontmatter, stringifyFrontmatter } from "../content/frontmatter";
 
@@ -29,15 +30,17 @@ export function cleanV2Note(text: string, hasPicture: (file: string) => boolean)
   if (typeof data.atlas === "object" && data.atlas !== null && !Array.isArray(data.atlas)) {
     const { placements, x, y, ...atlas } = data.atlas as Record<string, unknown>;
     let changed = placements !== undefined || x !== undefined || y !== undefined;
-    if (Array.isArray(atlas.images)) {
-      const kept = atlas.images.filter((src: unknown) => {
+    // One picture may be written without a list.
+    const images = typeof atlas.images === "string" ? [atlas.images] : atlas.images;
+    if (Array.isArray(images)) {
+      const kept = images.filter((src: unknown) => {
         if (typeof src !== "string") return false;
         if (isWebAddress(src)) return true;
-        const inFolder = /^\/?(?:(?:atlas\/)?assets\/)?images\/(.+)$/.exec(src.trim())?.[1];
-        return inFolder !== undefined && hasPicture(inFolder);
+        const rel = noteImagePath(src);
+        return rel.startsWith("images/") && hasPicture(rel.slice("images/".length));
       });
-      dropped += atlas.images.length - kept.length;
-      changed ||= kept.length < atlas.images.length;
+      dropped += images.length - kept.length;
+      changed ||= kept.length < images.length;
       if (kept.length > 0) atlas.images = kept;
       else delete atlas.images;
     }

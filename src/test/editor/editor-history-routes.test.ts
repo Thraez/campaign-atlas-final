@@ -31,9 +31,9 @@ beforeEach(() => {
   server = editorServer(ATLAS_FILES);
   api = historyApiOf(server);
 });
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
-  server.close();
+  await server.close();
 });
 
 describe("keeping versions", () => {

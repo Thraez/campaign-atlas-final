@@ -188,6 +188,54 @@ describe("Sync", () => {
     expect(read(PIP_FILE)).not.toContain("lair");
   });
 
+  it("skips the folders and files on the DM's list, by plain name too", async () => {
+    inVault("03_Entities/Old ideas/Bel.md", "---\ntitle: Bel\n---\nHm.\n");
+    const with_ = (...ignore: string[]) =>
+      check(target({ vault: { root: vault, folders: [], ignore } }));
+    expect((await with_()).lines).toHaveLength(3);
+    expect((await with_("old ideas")).lines.map((l) => l.key).sort()).toEqual([TIDES, PIP]);
+    expect((await with_("Pip Sorrel", "01_Lore/")).lines.map((l) => l.id)).toEqual(["bel"]);
+    expect((await with_("**/*sorrel*", "Old")).lines).toHaveLength(2);
+  });
+
+  it("brings a new note in with the type, visibility and folder the DM chose", async () => {
+    const req = target({
+      choices: { [PIP]: { type: "faction", visibility: "player", folder: "factions" } },
+    });
+    const c = await check(req);
+    expect(line(c, PIP)).toMatchObject({
+      type: "faction",
+      visibility: "player",
+      path: "quessaly/factions/pip-sorrel.md",
+    });
+    expect(line(c, TIDES)).toMatchObject({ path: TIDES_FILE });
+    // What was shown for other choices can't be written with these.
+    const was = (await check()).lines.filter((l) => l.key === PIP);
+    expect((await commit(was, req)).status).toBe(409);
+    await sync((l) => l.key === PIP, req);
+    const text = read("quessaly/factions/pip-sorrel.md");
+    expect(text).toMatch(/type: faction/);
+    expect(text).toMatch(/visibility: player/);
+    // The folder still says DM only, as it did when the DM chose: new text just comes in.
+    inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSold out.\n");
+    expect(line(await check(), PIP)).toMatchObject({ visibility: "player", ticked: true });
+    // The note itself now says DM only, so that has to be looked at.
+    inVault(PIP, "---\ntitle: Pip Sorrel\natlas: { visibility: dm }\n---\nSold out.\n");
+    expect(line(await check(), PIP)).toMatchObject({ hold: "vault-more-secret", ticked: false });
+  });
+
+  it("takes no choice for a note the atlas has, nor a folder outside the world", async () => {
+    const out = await check(target({ choices: { [PIP]: { folder: "../skerrow" } } }));
+    expect(line(out, PIP)).toMatchObject({ hold: "bad-folder", canTick: false });
+    await sync();
+    inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSold out.\n");
+    const choices = { [PIP]: { visibility: "player", folder: "lore" } };
+    expect(line(await check(target({ choices })), PIP)).toMatchObject({
+      visibility: "dm",
+      path: PIP_FILE,
+    });
+  });
+
   it("updates a changed note and says who sees it now", async () => {
     await sync();
     inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSells twine now.\n");

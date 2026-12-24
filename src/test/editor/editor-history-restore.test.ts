@@ -28,7 +28,7 @@ const ready = () => {
   return s;
 };
 const start = async (files = ATLAS_FILES) => {
-  server?.close();
+  await server?.close();
   server = editorServer(files);
   api = historyApiOf(server);
   store = await opened();

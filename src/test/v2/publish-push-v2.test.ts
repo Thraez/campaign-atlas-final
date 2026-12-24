@@ -50,6 +50,8 @@ beforeAll(async () => {
   bare = path.join(project.root, "start", "remote");
   fs.cpSync(path.join(project.root, "content"), path.join(root, "content"), { recursive: true });
   fs.copyFileSync(project.config, path.join(root, "atlas.config.json"));
+  // It keeps the players' keys out of git; a followed keys file is refused.
+  fs.copyFileSync(".gitignore", path.join(root, ".gitignore"));
   fs.mkdirSync(bare);
   run(bare, "init", "--quiet", "--bare", "-b", "main");
   git("init", "--quiet", "-b", "main");

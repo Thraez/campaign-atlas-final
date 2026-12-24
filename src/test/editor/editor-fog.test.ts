@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "@/atlas/content/schema";
+import { areaUnderFog } from "@/atlas/content/resolveCampaign";
 import { isLit } from "@/atlas/fog/effectiveLit";
 import {
+  growShape,
   litRings,
   litShare,
   paint,
@@ -117,6 +119,31 @@ describe("painting fog", () => {
     for (const [x, y] of f.reveals.flat()) {
       expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
       expect(x >= 0 && y >= 0 && x <= 400 && y <= 300).toBe(true);
+    }
+  });
+
+  it("reveals an area drawn right up to any edge of the map, and covers it again", () => {
+    const whole = box(0, 0, 400, 300);
+    const areas: Point[][] = [
+      box(300, 100, 400, 200),
+      box(100, 200, 200, 300),
+      box(0, 0, 100, 100),
+      [[100, 100], [200, 100], [150, 300]], // prettier-ignore
+      [[300, 100], [400, 150], [300, 200]], // prettier-ignore
+      whole,
+    ];
+    const hidden = (f: FogShapes, a: Point[]) =>
+      areaUnderFog(a, { mapId: "m", enabled: true, ...f }, SIZE);
+    for (const a of areas) {
+      let f = paint(NONE, growShape(a, 2), "reveal", SIZE);
+      expect(hidden(f, a)).toBe(false);
+      expect(litShare(f, SIZE)).toBeLessThanOrEqual(1);
+      // Painted again, and saved again, it stays the same.
+      expect(hidden(paint(f, [box(10, 10, 12, 12)], "cover", SIZE), box(20, 20, 60, 60))).toBe(
+        hidden(f, box(20, 20, 60, 60)),
+      );
+      f = paint(f, [whole], "cover", SIZE);
+      expect(f).toEqual(NONE);
     }
   });
 

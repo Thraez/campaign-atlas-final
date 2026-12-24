@@ -12,6 +12,8 @@ export interface SourceReply {
   hosting: "public" | "private";
   /** The campaign whose site is the one online, when the config names one. */
   pagesCampaign?: string;
+  /** The invented test world is open, not the real one. */
+  testWorld?: true;
   /** Folders in the content root, whose names a new world can't take. */
   folders: string[];
   files: SourceFile[];

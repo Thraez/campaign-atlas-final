@@ -110,6 +110,20 @@ export function inferTypeFromPath(relPath: string): string {
   return "note";
 }
 
+/**
+ * The type a vault folder gives its notes (R-73): the closest folder that says
+ * one, without the number before its name (`04_Factions`). Null when none does.
+ */
+export function typeFromVaultFolder(relPath: string): string | null {
+  const folders = relPath.split(/[\\/]/).filter(Boolean).slice(0, -1);
+  for (const folder of folders.reverse()) {
+    const name = folder.toLowerCase().replace(/^\d+[\s_.-]+/, "");
+    if (name === "lore") return "lore";
+    if (Object.hasOwn(FOLDER_TYPE_MAP, name)) return FOLDER_TYPE_MAP[name];
+  }
+  return null;
+}
+
 export function isIgnoredPath(relPath: string): boolean {
   const segs = relPath.split(/[\\/]/).map((s) => s.toLowerCase());
   return segs.some((s) => IGNORED_FOLDERS.has(s));

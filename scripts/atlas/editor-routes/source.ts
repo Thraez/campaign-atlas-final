@@ -1,6 +1,7 @@
 /** `GET /__atlas/v2/source` (ADR-0005). Read only. */
 import type { DevRoute } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
+import { editorConfigFile, TEST_WORLD_CONFIG } from "../liveContent";
 import { editorReply, hashOf, readEditorConfig, readSourceFiles, topFolders } from "./contentRoot";
 
 export const sourceRoute: DevRoute = {
@@ -16,6 +17,7 @@ export const sourceRoute: DevRoute = {
         json: {
           hosting: cfg.hosting,
           pagesCampaign: cfg.pagesCampaign,
+          ...(editorConfigFile(root) === TEST_WORLD_CONFIG ? { testWorld: true } : {}),
           folders: topFolders(cfg.contentRoot),
           files: [...readSourceFiles(cfg.contentRoot)].map(([path, text]) => ({
             path,

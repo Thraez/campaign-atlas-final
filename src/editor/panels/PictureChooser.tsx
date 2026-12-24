@@ -1,5 +1,5 @@
 /** Pick one of a world's pictures, or upload a new one (R-63, R-72). */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,12 +29,18 @@ export function PictureChooser({
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  // As it is when the upload is done: the DM may have typed on in the note.
+  const latest = useRef(onPick);
+  useEffect(() => {
+    latest.current = onPick;
+  });
   const upload = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
     setRefused(null);
     try {
-      onPick((await actions.upload(world, file)).src);
+      const { src } = await actions.upload(world, file);
+      latest.current(src);
     } catch (e) {
       setRefused(e instanceof Error ? e.message : String(e));
     }

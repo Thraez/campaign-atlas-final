@@ -32,7 +32,8 @@ export interface Finding {
   target?: Target;
 }
 
-export type ChangedKind = "map" | "note" | "pin" | "area" | "route" | "sound";
+export type ChangedKind =
+  "campaign" | "world" | "calendar" | "ocean" | "map" | "note" | "pin" | "area" | "route" | "sound";
 
 export interface PlayerChange {
   what: ChangedKind;
@@ -48,6 +49,15 @@ export interface CampaignChanges {
   /** Never published before, so all of it is new. */
   isNew: boolean;
   changes: PlayerChange[];
+  /** All its players get, changed or not. */
+  gets: { notes: number; maps: number; pins: number };
+}
+
+/** A safety check that found nothing. */
+export interface PassedCheck {
+  what: string;
+  /** The names of the campaigns it was run for; none for the content folder itself. */
+  campaigns: string[];
 }
 
 export interface PreviewResult {
@@ -61,24 +71,34 @@ export interface PreviewResult {
 
 export interface CheckResult {
   warnings: Finding[];
+  /** Small things that could be better. */
+  tips: Finding[];
+  /** Every safety check that passed, once they ran. */
+  passed: PassedCheck[];
   /** Null until the campaigns are built, or when there is nothing to compare with. */
   campaigns: CampaignChanges[] | null;
+  /** This copy lacks atlas changes that are published already. */
+  behind?: true;
   /** Why there is nothing to compare with. */
   noComparison?: string;
 }
 
 export interface PushResult {
   branch: string;
-  /** False: what is published already is what is here. */
+  /** False: everything that is here is published already. */
   sent: boolean;
   /** GitHub's page to open the pull request; null when the remote isn't on GitHub. */
   compareUrl: string | null;
+  /** GitHub's page to send a private site with, the same way. */
+  sendUrl: string | null;
 }
 
 export interface Job {
   kind: JobKind;
   /** "stopped": the DM stopped it. */
   state: "running" | "done" | "failed" | "stopped";
+  /** ISO date and time, once it is over. */
+  endedAt?: string;
   steps: JobStep[];
   /** Why it failed. */
   findings: Finding[];

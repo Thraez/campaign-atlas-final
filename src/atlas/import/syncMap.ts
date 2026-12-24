@@ -15,6 +15,17 @@ export interface SyncMapEntry {
    * Lets us tell "the DM edited this here" apart from "the sync wrote it".
    */
   syncedFileHash?: string;
+  /**
+   * The vault pictures the note embeds, as written there, to the `sha256:<hex>`
+   * of the picture at the last sync: a picture redrawn under the same name
+   * changes no text (R-73). One that Sync couldn't read isn't listed.
+   */
+  pictures?: Record<string, string>;
+  /**
+   * Who the vault said may see the note at the last sync (`StagingRow.vaultAsks`).
+   * While it says the same, what the DM chose here is no difference to hold (R-73).
+   */
+  vaultAsks?: string;
 }
 
 /** Keyed by vault-relative POSIX path (e.g. "notes/corven.md"). */
@@ -46,11 +57,16 @@ export function classifyVaultNote(
 /**
  * Exact-hash lookup used to spot a renamed/moved note: a note with no entry at
  * its own path whose bytes match a hash recorded elsewhere. Exact match only —
- * deliberately not fuzzy (design §3, June §5.3).
+ * deliberately not fuzzy (design §3, June §5.3). Several notes can have one
+ * text (a template): `ok` says which path will do.
  */
-export function findPathByApprovedHash(map: SyncMap, hash: string): string | undefined {
+export function findPathByApprovedHash(
+  map: SyncMap,
+  hash: string,
+  ok: (relPath: string) => boolean = () => true,
+): string | undefined {
   for (const [relPath, entry] of Object.entries(map)) {
-    if (entry.approvedHash === hash) return relPath;
+    if (entry.approvedHash === hash && ok(relPath)) return relPath;
   }
   return undefined;
 }
@@ -82,6 +98,8 @@ export function recordSync(
   baseType: string,
   approvedHash?: string,
   syncedFileHash?: string,
+  pictures: Record<string, string> = {},
+  vaultAsks?: string,
 ): SyncMap {
   return {
     ...map,
@@ -90,6 +108,8 @@ export function recordSync(
       baseType,
       ...(approvedHash ? { approvedHash } : {}),
       ...(syncedFileHash ? { syncedFileHash } : {}),
+      ...(Object.keys(pictures).length > 0 ? { pictures } : {}),
+      ...(vaultAsks ? { vaultAsks } : {}),
     },
   };
 }

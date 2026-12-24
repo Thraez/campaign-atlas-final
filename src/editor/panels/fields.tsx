@@ -4,6 +4,7 @@ import { ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { readNumber } from "../model/number";
+import { useDraft } from "./useDraft";
 
 export function Panel({
   title,
@@ -163,26 +164,22 @@ export function TextField({
   /** False: refused, so the old value comes back. */
   onCommit: (v: string) => boolean;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft !== null && draft !== value) onCommit(draft);
-    setDraft(null);
-  };
+  const { text, type, commit } = useDraft(value, onCommit);
   return (
     <Field label={label}>
       {(id) => (
         <Input
           id={id}
           className={INPUT}
-          value={draft ?? value}
+          value={text}
           placeholder={placeholder}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => type(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === "Enter") commit();
             if (e.key === "Escape") {
               e.stopPropagation();
-              setDraft(null);
+              type(null);
             }
           }}
         />
