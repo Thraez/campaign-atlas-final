@@ -60,6 +60,19 @@ describe("findCodeRanges", () => {
   });
 });
 
+describe("findCodeRanges — backtick runs", () => {
+  const found = (text: string) => findCodeRanges(text).map((r) => text.slice(r.start, r.end));
+
+  it("a span closes on a run as long as the one that opened it", () => {
+    expect(found("a ``b` c")).toEqual([]);
+    expect(found("a `b`` c` d")).toEqual(["`b`` c`"]);
+  });
+
+  it("a backtick in a fence closes nothing outside it", () => {
+    expect(found("~~~\n`\n~~~\na `b` c")).toEqual(["~~~\n`\n~~~", "`b`"]);
+  });
+});
+
 describe("isInsideCodeRange", () => {
   it("returns true for an index within a range, false outside", () => {
     const ranges = [{ start: 5, end: 10 }];

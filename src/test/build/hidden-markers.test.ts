@@ -271,6 +271,21 @@ maps:
       ),
     "HTML nobody sees": () =>
       inn(`<?note ${M("pi")} ?>\n\n<!NOTE ${M("decl")}>\n\n<![CDATA[ ${M("cdata")} ]]>`),
+    "Markdown comments with marks inside": () =>
+      inn(
+        [
+          `[comment]: # 'The king's brother\n${M("apostrophe")}'`,
+          `[//]: # (one\n%%x%%\n${M("pctline")})`,
+          `[//]:\n/x (${M("nextaddress")})`,
+          `[x]: <#> (${M("angledhash")})`,
+        ].join("\n\n"),
+      ),
+    "a :::dm block with a non-breaking space": () => inn(`:::\u00a0dm\n${M("nbsp")}\n:::`),
+    "a :::dm block with a non-breaking space in a summary": () =>
+      note(
+        "inn.md",
+        `title: Inn\natlas: { visibility: player, summary: "Ale. :::\u00a0dm ${M("nbspsummary")} :::" }`,
+      ),
     "a :::dm block with a title": () => inn(`:::dm The plot\n${M("titled")}\n:::`),
     "a :::dm block with a space": () => inn(`::: dm\n${M("spaced")}\n:::`),
     "a quoted :::dm block": () => inn(`> :::dm\n> ${M("quotedblock")}\n> :::`),
@@ -319,6 +334,12 @@ maps:
     "a :::dm block that only an inner callout closes": () =>
       inn(`:::dm\n:::note\nb\n:::\n${M("open")}`),
     "a :::dm block that may have ended too soon": () => inn(`:::dm\na\n::::\n${M("toosoon")}\n:::`),
+    "a comment that ends after its :::dm block": () =>
+      inn(`:::dm\n<!-- old plan\n:::\n${M("overlap")} -->`),
+    "%% in indented code beside a hidden part": () =>
+      inn(`    %%\n\n%% ${M("indented")} %%\n\nand so:\n\n    %%`),
+    "an example in code that the publish scan would stop on": () =>
+      inn("```php\n<?php echo 1;\n```"),
     "HTML that isn't closed": () => inn(`<?note ${M("unclosed")}`),
     "an SVG map": () => {
       put("vale/_atlas/images/top.svg", `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><!-- ${M("svg")} --></svg>`); // prettier-ignore

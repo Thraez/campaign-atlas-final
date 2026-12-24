@@ -83,6 +83,59 @@ describe("DM markup: strip and detect agree", () => {
     });
   });
 
+  // R-85, last review.
+  it.each([
+    "[comment]: # 'The king's brother\nSECRET'",
+    '[//]: # "He said "run" and\nSECRET"',
+    '[//]: # "He said "run"\nSECRET"',
+    "[//]: # (The heir (see vault (locked)) is\nSECRET)",
+    "[//]: # (The heir (see vault)\nSECRET)",
+    "[//]: https://e.test/Crown_(item) (one\nSECRET)",
+    "[//]: # (one\n%%x%%\nSECRET)",
+    "[//]: # (one\n<!-- x -->\nSECRET)",
+    "[//]:\n/x (SECRET)",
+    "[//]: # words (one\nSECRET)",
+    "[x]: <#> (SECRET)",
+    ":::\u00a0dm\nSECRET\n:::",
+  ])("goes whole, whatever is in it: %j", (hidden) => {
+    expect(findDmMarkup(hidden)).not.toBeNull();
+    expect(stripDmBlocks(`Seen.\n\n${hidden}\n\nAlso.`)).toEqual({
+      text: "Seen.\n\nAlso.",
+      count: 1,
+      unbalanced: false,
+    });
+  });
+
+  it.each([
+    ":::dm\n<!-- old plan\n:::\nSECRET -->",
+    ":::dm\nA %%\n:::\nSECRET\n:::dm\nB %%\n:::",
+    ":::dm\n<?x\n:::\nSECRET ?>",
+    ":::dm\n[//]: # (\n:::\nSECRET)",
+    "%% <!-- %% SECRET -->",
+    "<? <!-- ?> SECRET -->",
+    ":::dm\n<!-- never closed\n:::\nSECRET",
+    "[//]: # (never closed\n\nSECRET",
+    "Type it so:\n\n    %%\n\n%% SECRET %%\n\nand close it so:\n\n    %%",
+    "    %%\n\n- a\n\n    %% SECRET %%\n\nb\n\n    %%",
+    "%<!-- x -->% SECRET",
+    "```php\n<?php echo 1;\n```",
+  ])("stops the build when a hidden part has no sure end: %j", (text) => {
+    expect(stripDmBlocks(text).unbalanced).toBe(true);
+  });
+
+  it("hidden parts inside each other, and a comment in a list, are sure", () => {
+    for (const hidden of [
+      ":::dm\n<!-- a -->\n%% b %%\n[//]: # (c)\n:::",
+      "%%\n:::dm\na\n:::\n%%",
+      "<!-- %% a %% -->",
+    ]) {
+      expect(stripDmBlocks(`Seen.\n\n${hidden}`)).toMatchObject({ count: 1, unbalanced: false });
+      expect(stripDmBlocks(`Seen.\n\n${hidden}`).text.trim()).toBe("Seen.");
+    }
+    const list = "- a\n\n    %%\n    hidden\n    %%\n\n    - b %% c %%";
+    expect(stripDmBlocks(list)).toMatchObject({ count: 2, unbalanced: false });
+  });
+
   it("a closing line that closes nothing, after a :::dm callout, stops the build", () => {
     expect(stripDmBlocks(":::dm\nA\n::::\nB\n:::").unbalanced).toBe(true);
     expect(stripDmBlocks("::::note\n:::dm\nA\n:::\nB\n:::\n::::").unbalanced).toBe(true);
@@ -127,9 +180,29 @@ describe("DM markup: strip and detect agree", () => {
     "Ale. ::::dm x ::: SECRET",
     "Ale.\n:::dm\nx\n::::\nSECRET\n:::",
     "Ale.\n:::dm\nSECRET",
+    "Ale. :::dm :::note SECRET",
+    "A :::dm x :::dm SECRET",
+    "Ale. :::dm <!-- a ::: SECRET -->",
+    "Ale.\n:::dm\nx ::: SECRET",
   ])("a shipping string whose :::dm block has no sure end is left for the scans: %j", (s) => {
     expect(findDmMarkup(stripDmFromShippingString(s) ?? "")).toBe(":::dm");
   });
+
+  it("a non-breaking space before dm changes nothing in a shipping string", () => {
+    expect(stripDmFromShippingString("Ale. :::\u00a0dm SECRET ::: Beer.")).toBe("Ale. Beer.");
+  });
+
+  it.each(["`", "<!a", "<!--", "<?", "{{secret:", "%%", "[//]: # (\n", ":::dm "])(
+    "100 KB of %j is read at once",
+    (piece) => {
+      const text = piece.repeat(100_000 / piece.length);
+      const start = performance.now();
+      stripDmBlocks(text);
+      stripDmFromShippingString(text);
+      findDmMarkup(text);
+      expect(performance.now() - start).toBeLessThan(400);
+    },
+  );
 
   it("an unclosed HTML comment stops the build, as an unclosed %% does", () => {
     expect(stripDmBlocks("Seen. <!-- the king is dead").unbalanced).toBe(true);

@@ -169,7 +169,7 @@ export function noteProblem(raw: string, path: string): string | null {
   }
   const { text, unbalanced } = stripDmBlocks(note.body);
   if (unbalanced) {
-    return "A DM-only part of the text isn't closed. End it with %%, or with ::: on a line of its own if it began with :::dm. The last line needs as many colons as the first.";
+    return "A DM-only part of the text isn't closed. End it with %%, or with ::: on a line of its own if it began with :::dm. The last line needs as many colons as the first. Two hidden parts can't overlap, a comment needs its end too, and an example of <!--, <? or <! can't be in the text, not even as code.";
   }
   const { atlas, data } = note;
   const texts = [note.title, atlas.summary ?? data.summary, note.aliases, atlas.tags ?? data.tags];

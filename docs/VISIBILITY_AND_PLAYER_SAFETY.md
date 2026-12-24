@@ -50,7 +50,7 @@ The lord-mayor seems honorable.
 
 In player builds: the `%% ... %%` is stripped from the body and from every shipping string (summary, aliases, tags, labels, credits, type, region/route names, profile.player freeform fields). In schema v2 a world, campaign or calendar name and a scale unit may not hold one at all: the file is refused.
 
-An HTML comment (`<!-- ... -->`) is stripped the same way: no reader shows it, so a DM may take it for hidden. So are `<? ... ?>`, `<!NAME ... >` and Markdown's own comments, `[//]: # (...)` and `[comment]: <> (...)`, over more lines too, up to a blank line.
+An HTML comment (`<!-- ... -->`) is stripped the same way: no reader shows it, so a DM may take it for hidden. So are `<? ... ?>`, `<!NAME ... >` and Markdown's own comments, `[//]: # (...)` and `[comment]: <> (...)`, over more lines too: the closing bracket or quote must be the last thing on its line. The build stops when a hidden part isn't closed (a Markdown comment: before the next blank line), when two hidden parts overlap, and when `<!--`, `<?` or `<!NAME` without its end is shown as an example, in code too.
 
 If a `%%`, `<!--` or `<?` is opened but never closed, or a `%%` in code pairs with one outside it, the build fails with an error — an unclosed comment block can silently leak everything after it.
 
