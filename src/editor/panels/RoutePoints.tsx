@@ -37,7 +37,8 @@ export function RoutePoints({
       </Hint>
       <details>
         <summary className="cursor-pointer rounded py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {route.waypoints.length} points, {count} of them {count === 1 ? "a stop" : "stops"}
+          {route.waypoints.length} points,{" "}
+          {count === 0 ? "no stops" : count === 1 ? "1 of them a stop" : `${count} of them stops`}
         </summary>
         <ol className="mt-2 space-y-1">
           {route.waypoints.map((w, i) => {

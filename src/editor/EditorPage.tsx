@@ -44,8 +44,11 @@ import type { NotePlace } from "./model/noteCommands";
 import { ALL_NOTES, notesOnMaps } from "./model/noteList";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
+import { stackingOf, stackMap } from "./model/stacking";
+import { underFog } from "./model/underFog";
 import { buildEditorTree, drawnLayers, layerPath } from "./model/tree";
 import { campaignVerdicts, hiddenFromCount, type Verdicts } from "./model/verdicts";
+import { deleteWorld, worldInUse } from "./model/world";
 import { AddMapPanel } from "./panels/AddMapPanel";
 import { AlignPanel } from "./panels/AlignPanel";
 import { DrawAreaPanel } from "./panels/AreaPanels";
@@ -663,17 +666,6 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     return () => window.removeEventListener("keydown", on);
   }, []);
 
-  const overlaps = useMemo(() => {
-    if (!align || !rect || here) return [];
-    const box = boxOf(placementCorners({ map: "", ...rect, scale: 1 }, rect))!;
-    return tree.roots.flatMap((n) => {
-      const b = n.placement && boxOf(placementCorners(n.placement, n.map));
-      const over =
-        b && b.minX < box.maxX && b.maxX > box.minX && b.minY < box.maxY && b.maxY > box.minY;
-      return over ? [n.map.name] : [];
-    });
-  }, [align, rect, here, tree]);
-
   const viewSize = here ?? set.atlas.ocean;
   // Tools that use clicks on the canvas keep it on this view.
   const fog =
@@ -812,7 +804,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           map={aligned.map}
           parentName={here?.name ?? null}
           rect={rect}
-          overlaps={overlaps}
+          stacking={stackingOf(set, align.mapId)}
           mode={align.mode}
           matchStep={align.matchStep}
           opacity={opacity}
@@ -821,6 +813,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           onRect={setRect}
           onEnterZoom={(enterZoom) =>
             run("Set where it opens", cmd.updateMap(align.mapId, { enterZoom }))
+          }
+          onStack={(to) =>
+            run(to === "front" ? "Bring to front" : "Send to back", stackMap(align.mapId, to))
           }
           onDone={() => finishAlign(align.mapId)}
         />
@@ -976,7 +971,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           campaign={set.campaigns.get(campaign)}
           tool={tool}
           points={tool.points.length}
-          underFog={underFog(here)}
+          underFog={verdicts ? underFog(set, here, verdicts, (i) => pinName(here, i)) : []}
           pinName={(i) => pinName(here, i)}
           run={run}
           onMark={setMark}
@@ -1095,6 +1090,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           run={run}
           onKeys={() => setTool({ kind: "keys", world: world.world.id })}
           onPictures={() => setTool({ kind: "pictures", world: world.world.id })}
+          inUse={worldInUse(set, state.notes, world.world.id)}
+          onDelete={() => {
+            const { id, name } = world.world;
+            if (!run("Delete world", deleteWorld(id, state.notes))) return;
+            setTool(null);
+            sayDeleted(`The world ${name} is deleted. Any files in its folder stay.`);
+          }}
           onClose={() => setTool(null)}
         />
       );
@@ -1155,20 +1157,6 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     const p = map.pins![index];
     return p.label ?? notes.get(p.note)?.title ?? p.note;
   };
-
-  /** What the chosen campaign would see on a map if it weren't under fog. */
-  const underFog = (map: MapV2): string[] => [
-    ...(map.pins ?? []).flatMap((_, i) =>
-      verdicts?.why("pin", map.id, i) === "fogged" ? [pinName(map, i)] : [],
-    ),
-    ...cmd
-      .allMaps(set)
-      .flatMap(({ map: m }) =>
-        m.parent === map.id && verdicts?.why("map", m.id) === "frame-fogged"
-          ? [`${m.name} (map, shown once its whole frame is clear)`]
-          : [],
-      ),
-  ];
 
   const screenProps = {
     save: async () => {
@@ -1399,19 +1387,22 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
               />
             )}
           </AtlasCanvas>
-          {here && (
-            <ViewTools
-              ruler={tool?.kind === "ruler"}
-              view={viewing}
-              onRuler={() => setTool(tool?.kind === "ruler" ? null : { kind: "ruler" })}
-              onView={setViewing}
+          {/* Beside the zoom buttons. The tools go under the key where there is no room beside it. */}
+          <div className="pointer-events-none absolute left-[56px] right-3 top-3 z-map-control flex flex-wrap items-start gap-2">
+            <MapKey
+              campaign={campaigns.find((c) => c.id === campaign)?.name ?? null}
+              onMap={!!here}
+              onShowAll={() => chooseCampaign("")}
             />
-          )}
-          <MapKey
-            campaign={campaigns.find((c) => c.id === campaign)?.name ?? null}
-            onMap={!!here}
-            onShowAll={() => chooseCampaign("")}
-          />
+            {here && (
+              <ViewTools
+                ruler={tool?.kind === "ruler"}
+                view={viewing}
+                onRuler={() => setTool(tool?.kind === "ruler" ? null : { kind: "ruler" })}
+                onView={setViewing}
+              />
+            )}
+          </div>
         </main>
         <aside
           id={DETAILS_ID}

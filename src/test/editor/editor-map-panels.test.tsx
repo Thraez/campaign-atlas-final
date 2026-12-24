@@ -8,6 +8,7 @@ import * as c from "@/editor/model/commands";
 import { insertWaypoint, removeWaypoint, setWaypoint } from "@/editor/model/mapEdits";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { AddMapPanel } from "@/editor/panels/AddMapPanel";
+import { InsideList } from "@/editor/panels/AreaPanels";
 import { FogShapeList } from "@/editor/panels/FogShapeList";
 import { OnMapPanel } from "@/editor/panels/OnMapPanel";
 import { PlacePicture } from "@/editor/panels/PlacePicture";
@@ -107,6 +108,34 @@ it("a route's points: stop at a pin, add one, remove one", () => {
   expect(now()).toHaveLength(4);
   fireEvent.click(button("Remove Point 2"));
   expect(now()).toHaveLength(3);
+});
+
+describe("what an area hides", () => {
+  const list = (id: string, hides: boolean) => {
+    const set = testSet();
+    const m = map(set, O);
+    const area = m.regions!.find((r) => r.id === id)!;
+    render(<InsideList set={set} notes={new Map()} map={m} area={area} hides={hides} />);
+    return screen.queryByRole("list")?.textContent ?? "";
+  };
+
+  it("has the sounds in it, and the one that follows it", () => {
+    expect(list("the-murkwater", true)).toContain("Frog Chorus (sound)");
+    cleanup();
+    expect(list("reedmere", true)).toContain("(sound)");
+  });
+
+  it("says that the picture stays as it is, also for an empty area, but only when it hides", () => {
+    const m = map(testSet(), O);
+    const empty = { points: [[1, 1], [2, 1], [2, 2]] as [number, number][] }; // prettier-ignore
+    const show = (hides: boolean) => (
+      <InsideList set={testSet()} notes={new Map()} map={m} area={empty} hides={hides} />
+    );
+    const { rerender } = render(show(true));
+    screen.getByText(/map picture itself does not change/);
+    rerender(show(false));
+    expect(screen.queryByText(/map picture itself does not change/)).toBeNull();
+  });
 });
 
 it("a fog shape is taken away on its own", () => {

@@ -18,29 +18,27 @@ export function MapKey({
 }) {
   if (campaign === null && !onMap) return null;
   return (
-    <div className="pointer-events-none absolute left-[56px] right-3 top-3 z-map-control flex">
-      <div
-        className={`pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-card/95 px-3 py-1.5 text-xs ${campaign === null ? "text-muted-foreground" : "border-primary/60"}`}
-      >
-        {campaign === null ? (
-          <span className="flex flex-wrap items-center gap-x-1.5">
-            <Dashed /> or <Striped /> hidden from players
-          </span>
-        ) : (
-          <>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Eye className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-              <span>
-                As <strong className="font-semibold">{campaign}</strong> sees it. Faded or striped:
-                hidden from them.
-              </span>
+    <div
+      className={`pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-card/95 px-3 py-1.5 text-xs ${campaign === null ? "text-muted-foreground" : "border-primary/60"}`}
+    >
+      {campaign === null ? (
+        <span className="flex flex-wrap items-center gap-x-1.5">
+          <Dashed /> or <Striped /> hidden from players
+        </span>
+      ) : (
+        <>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Eye className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+            <span>
+              As <strong className="font-semibold">{campaign}</strong> sees it. Faded or striped:
+              hidden from them.
             </span>
-            <Button variant="link" size="sm" className="h-6 min-h-0 px-0" onClick={onShowAll}>
-              Show everything
-            </Button>
-          </>
-        )}
-      </div>
+          </span>
+          <Button variant="link" size="sm" className="h-6 min-h-0 px-0" onClick={onShowAll}>
+            Show everything
+          </Button>
+        </>
+      )}
     </div>
   );
 }

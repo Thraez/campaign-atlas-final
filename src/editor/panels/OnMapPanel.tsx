@@ -30,7 +30,7 @@ import {
   type MapItem,
 } from "../model/onMap";
 import type { Verdicts } from "../model/verdicts";
-import { Group, Hint, Panel, SelectField } from "./fields";
+import { Choice, Group, Hint, Panel, SelectField } from "./fields";
 import { campaignName, typeName } from "./noteUi";
 
 const KINDS: { kind: ItemKind; title: string; icon: LucideIcon }[] = [
@@ -142,19 +142,15 @@ export function OnMapPanel({
 
   return (
     <Panel title={`On ${map.name}`} onClose={onClose}>
-      <div role="group" aria-label="What to list" className="grid grid-cols-2 gap-2">
-        {[false, true].map((v) => (
-          <Button
-            key={String(v)}
-            size="sm"
-            variant={v === noPin ? "default" : "secondary"}
-            aria-pressed={v === noPin}
-            onClick={() => setNoPin(v)}
-          >
-            {v ? "Notes with no pin" : "On this map"}
-          </Button>
-        ))}
-      </div>
+      <Choice
+        label="What to list"
+        value={noPin ? "noPin" : "here"}
+        options={[
+          { value: "here", label: "On this map" },
+          { value: "noPin", label: "Notes with no pin" },
+        ]}
+        onChange={(v) => setNoPin(v === "noPin")}
+      />
       <div className="space-y-3">
         <Input
           className="h-9"

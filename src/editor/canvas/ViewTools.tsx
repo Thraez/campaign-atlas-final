@@ -53,7 +53,7 @@ export function ViewTools({
   // The menu stays open: there may be more to tick.
   const stay = (e: Event) => e.preventDefault();
   return (
-    <div className="absolute right-3 top-3 z-map-control flex gap-2">
+    <div className="pointer-events-auto ml-auto flex gap-2">
       <Button
         size="sm"
         variant={ruler ? "default" : "secondary"}
@@ -74,7 +74,7 @@ export function ViewTools({
           >
             {off.length > 0 ? <EyeOff /> : <Eye />}
             {off.length === 0
-              ? "Show"
+              ? "View"
               : off.length === 1
                 ? `${off[0].hidden} off`
                 : `${off.length} things off`}

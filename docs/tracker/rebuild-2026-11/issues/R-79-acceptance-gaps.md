@@ -146,6 +146,8 @@ Fix: Move src/editor/canvas/stackBySize.ts to player-safe code such as src/atlas
 
 ### world-2: Where two maps overlap, zooming enters the one underneath, and the order can't be changed
 
+State: fixed in R-71: the map drawn on top at the middle of the screen is the one a zoom enters, on the ocean and inside a map, and one under it is not entered in its place. Place map has "Bring to front" and "Send to back".
+
 What is wrong: Confirmed by running nextView. With ocean maps a then b overlapping, zooming in at a shared point entered a, although b is drawn later and so sits on top. Two overlapping child frames c1 and c2 gave c1. No command or panel reorders maps here or in the other team worktrees I searched. The only workaround is to nest a map and move it back to the ocean, which appends it last (src/editor/model/commands.ts:343). Flow (b) in docs/rebuild-2026-11/ux-flows.md asks for a z-order control, and I found no decision dropping it. It only matters where map rectangles overlap at the screen centre.
 
 Fix: In src/atlas/ocean/zoomHandoff.ts:224 and :243, loop over roots and children from last to first, so the map drawn on top wins. Add 'Bring to front' and 'Send to back' beside the overlap hint at src/editor/panels/AlignPanel.tsx:102, backed by a command in src/editor/model/commands.ts that reorders atlas.onOcean, or sibling maps for frames.
@@ -195,6 +197,8 @@ What is wrong: I reran npm audit --omit=dev --audit-level=high: 3 high (dompurif
 Fix: On its own branch run npm audit fix, which changes package-lock.json (npm reports a fix for all four). Then run the sanitizer tests around src/atlas/sanitizeHtml.ts and the full gate, and compare a player build before and after for unchanged bodyHtml.
 
 ### safety-hidden-area-picture: 'Hide area' leaves the map picture as it is, and the editor doesn't say so
+
+State: fixed in R-71: Hide area and the area's settings say so whenever the area hides, also when nothing is in it. A "cover with fog" button is not built.
 
 What is wrong: planMapImages (scripts/atlas/build/campaignStore.ts:122-180) bakes only fog into images; a hidden area never reaches it. Leaving the picture alone fits the design: ADR-0004 rule 9 lists only pins, routes, sound, areas and child maps, and fog is the separate tool for covering a picture. The missing part is telling the DM. DrawAreaPanel and InsideList (src/editor/panels/AreaPanels.tsx:53-57) warn only that notes can still be found, the inspector reuses that list, and InsideList shows nothing at all when the area is empty. Neither safety doc says it, and the uncommitted ux-map changes add no such hint.
 
@@ -274,11 +278,15 @@ Fix: src/editor/EditorPage.tsx:981-990: when selectionFor gives null for a note 
 
 ### fog-list-misses-sounds: 'Hidden together with it' leaves out sound areas
 
+State: fixed in R-71: sounds with a shape of their own, and sounds that follow the area or an area hidden with it.
+
 What is wrong: areaContents returns only pins, maps, routes and regions, and InsideList names only those. The resolver drops sound-only areas by the same rule (resolveCampaign.ts, the sound loop, areaHiddenBy gives in-hidden-region). The file's own comment says the list can't disagree with what players get. No ticket drops it: R-62 built the list and R-66 added sound areas to the editor afterwards. The effect is small, because nothing leaks and the sound is correctly silenced.
 
 Fix: src/editor/model/areas.ts, areaContents: add sounds, meaning map.soundscape areas with their own points and no regionId, tested with the same touches(). Name them in names() in src/editor/panels/AreaPanels.tsx, and extend the list-against-resolver test in src/test/editor/editor-campaigns-areas-fog.test.ts.
 
 ### fog-under-fog-list-incomplete: 'Still under fog' leaves out routes and areas
+
+State: fixed in R-71: routes, areas and sounds are listed, and a route that waits for a pin under fog. What a hidden area takes with it is left out, since clearing the fog would not show it.
 
 What is wrong: underFog in src/editor/EditorPage.tsx (about line 960) collects only pins with reason 'fogged' and child maps with 'frame-fogged'. Routes and areas with any part under fog are dropped whole (ADR-0004 rule 3). There is a partial substitute: with the campaign chosen, a hidden route is drawn faded (MapItems.tsx:118), and its inspector says 'Still hidden: It is under fog.' The panel's list is still incomplete, and Verdicts.why accepts only maps and pins.
 
@@ -352,6 +360,8 @@ Fix: Make sure phase6-review's src/test/editor/editor-random-edits.test.ts is co
 
 ### editor-ocean-stacking: The DM can't choose which of two overlapping ocean maps is on top
 
+State: fixed in R-71, with `world-2`. The ocean now also redraws its maps in the new order.
+
 What is wrong: No command reorders atlas.onOcean: src/editor/model/commands.ts only appends, filters or edits in place, and moveLayer is for a map's pictures. No worktree has one either. AlignPanel tells the DM that list order decides but gives no way to change it. The z-order control is promised in ux-flows.md:82, while ADR-0006 E4 says only 'allowed, with a warning', so the accepted decision asks for less. Overlapping world maps is a rare layout and moving one avoids it.
 
 Fix: Add a command in src/editor/model/commands.ts, near setPlacement (about line 255), that moves a map to the end or start of atlas.onOcean. Add 'Bring to front' and 'Send to back' beside the overlap hint at src/editor/panels/AlignPanel.tsx:102-107. The shared map tree (src/atlas/ocean/mapTree.ts:111) already takes its roots in that order.
@@ -363,6 +373,8 @@ What is wrong: Confirmed by reading: startAlign clears the selection (EditorPage
 Fix: src/editor/EditorPage.tsx:702: `onDone={() => { setTool(null); setPicked({ kind: 'map', mapId: align.mapId }); }}`. The Inspector already accepts that selection (line 938 passes the same shape); check it offers 'open this map' when the map isn't the one on screen.
 
 ### editor-world-cannot-be-removed: A world can be added but never removed
+
+State: fixed in R-71: "Delete world" in the world's settings, only while it has no maps and no notes. Undo brings it back; files in its folder stay.
 
 What is wrong: commands.ts:237-241 adds to atlas.worlds, deleteMap keeps the world, WorldPanel has no delete, and no worktree has a deleteWorld. An empty world stays listed in the ocean panel (Inspector.tsx) and the map tree (MapTreePanel.tsx:123). Partly softened: undoing 'Add map' does remove a world just added by mistake (tested at editor-store.test.ts:316), so only a world abandoned later is stuck. It is clutter for the DM, no ADR or flow promises removal, and hand-editing two files clears it.
 

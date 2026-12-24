@@ -12,8 +12,11 @@ import * as place from "@/editor/model/placeLayer";
 import { dragCorner } from "@/editor/model/rect";
 import { routePoints } from "@/editor/model/routePoints";
 import { shift } from "@/editor/model/shift";
+import { stackingOf, stackMap } from "@/editor/model/stacking";
 import { isSvg, sizedSvg } from "@/editor/model/svgMap";
+import { underFog } from "@/editor/model/underFog";
 import { campaignVerdicts } from "@/editor/model/verdicts";
+import { deleteWorld, worldInUse } from "@/editor/model/world";
 import { runCommand, TEST_NOTES, testSet } from "../helpers/editorSet";
 
 const M = "quessaly-world";
@@ -57,6 +60,108 @@ describe("a route's points", () => {
     expect(road(set).description).toBe("Wolves");
     const empty = runCommand(set, c.updateRoute(M, ROAD, { description: " " }));
     expect("description" in road(empty)).toBe(false);
+  });
+});
+
+describe("maps that overlap", () => {
+  const ocean = (s: SourceSet) => s.atlas.onOcean.map((p) => p.map);
+  const I = "skerrow-isles";
+
+  it("on the ocean: the last one lies on top, and either can", () => {
+    expect(stackingOf(testSet(), I)).toEqual({ over: [], under: [] });
+    const on = { map: I, x: 300, y: 400, scale: 1, rotation: 0 };
+    const set = runCommand(testSet(), c.setPlacement(on));
+    expect(stackingOf(set, I)).toEqual({ over: ["Quessaly"], under: [] });
+    expect(stackingOf(set, M)).toEqual({ over: [], under: [map(set, I).name] });
+    const back = runCommand(set, stackMap(I, "back"));
+    expect(ocean(back)).toEqual([I, M]);
+    expect(stackingOf(back, I)).toEqual({ over: [], under: ["Quessaly"] });
+    expect(runCommand(back, stackMap(I, "front")).atlas).toEqual(set.atlas);
+  });
+
+  it("inside a map: only those beside it change places", () => {
+    const set = testSet();
+    const ids = (s: SourceSet) => s.worlds.get("quessaly")!.maps.map((m) => m.id);
+    const frame = map(set, "brindlecross").frame!;
+    const over = runCommand(set, c.setFrame("tallowford", frame));
+    expect(stackingOf(over, "tallowford").over).toEqual(["Brindlecross"]);
+    const back = runCommand(over, stackMap("tallowford", "back"));
+    expect(stackingOf(back, "tallowford")).toEqual({ over: [], under: ["Brindlecross"] });
+    expect(ids(back).slice(0, 4)).toEqual([M, O, "tallowford", "brindlecross"]);
+    const front = runCommand(back, stackMap("tallowford", "front"));
+    expect(stackingOf(front, "tallowford").over).toEqual(["Brindlecross"]);
+    // Alone inside its map: nothing to change places with.
+    expect(ids(stackMap(O, "back")(set))).toEqual(ids(set));
+  });
+});
+
+describe("a world", () => {
+  it("can be deleted when it is empty, and only then", () => {
+    const image = { src: "images/a.png", width: 10, height: 10 };
+    const scale = { unitsPerPixel: 1, unitLabel: "px" };
+    const where = { kind: "ocean", world: { id: "isles", newName: "The Isles" } } as const;
+    const set = runCommand(testSet(), c.addMap({ id: "a", name: "A", image, scale, where }));
+    expect(() => deleteWorld("isles", [])(set)).toThrow("1 map");
+    const empty = runCommand(set, c.deleteMap("a"));
+    const note = { ...TEST_NOTES[0], world: "isles" };
+    expect(() => deleteWorld("isles", [note])(empty)).toThrow("1 note");
+    expect(worldInUse(empty, TEST_NOTES, "isles")).toBeNull();
+    expect(runCommand(empty, deleteWorld("isles", TEST_NOTES))).toEqual(testSet());
+  });
+});
+
+describe("what is still under fog", () => {
+  const names = (s: SourceSet, campaign = "sandbox", id = O) =>
+    underFog(s, map(s, id), campaignVerdicts(s, TEST_NOTES, campaign), (i) => `pin ${i}`);
+
+  it("has routes, areas and sounds too, by the build's reasons", () => {
+    const cover = c.paintFog("sandbox", O, [[[0, 0], [600, 0], [600, 400], [0, 400]]], "cover"); // prettier-ignore
+    const drawn = [
+      c.addRoute(O, "r1", { name: "Long Walk" }, [[10, 10], [50, 50]]), // prettier-ignore
+      c.setVisibility({ kind: "route", mapId: O, routeId: "r1" }, "sandbox", "player"),
+      c.addRoute(O, "r2", { name: "Secret Walk" }, [[10, 10], [50, 50]]), // prettier-ignore
+      cover,
+    ].reduce(runCommand, testSet());
+    const list = names(drawn).join("\n");
+    expect(list).toContain("Long Walk (route, shown once");
+    expect(list).toContain("Heron Flats (area, shown once");
+    expect(list).toContain("pin 0");
+    // Hidden for another reason: clearing the fog won't show it.
+    expect(list).not.toContain("Secret Walk");
+    expect(list).not.toContain("Murkwater");
+    // In the hidden Murkwater, so clearing the fog doesn't show these either.
+    expect(list).not.toContain("pin 1");
+    expect(list).not.toContain("Eel Path");
+    expect(list).not.toContain("Frog Chorus");
+    expect(list).not.toContain("Mirefold");
+  });
+
+  it("is what clearing all fog would show", () => {
+    const cover = c.paintFog("sandbox", O, [[[0, 0], [600, 0], [600, 400], [0, 400]]], "cover"); // prettier-ignore
+    const dark = runCommand(testSet(), cover);
+    const items = (s: SourceSet) =>
+      itemsOnMap(s, new Map(), map(s, O), (x) => campaignVerdicts(s, TEST_NOTES, x))
+        .filter((x) => !x.hiddenFrom.includes("sandbox"))
+        .map((x) => x.key);
+    const clear = runCommand(dark, c.setMapState("sandbox", O, "open"));
+    const shown = items(clear).filter((k) => !items(dark).includes(k));
+    // A sound that follows an area is not named beside it.
+    const named = shown.filter((k) => k !== "sound reed-whisper");
+    expect(names(dark)).toHaveLength(named.length);
+  });
+
+  it("has a route that stops at a pin under fog, but not one at a pin hidden for good", () => {
+    const stop = { entityId: map(testSet(), O).pins![0].note };
+    const at = { kind: "pin", mapId: O, index: 0 } as const;
+    const set = [
+      c.addRoute(O, "r1", { name: "Pilgrim Way" }, [[310, 10], [590, 10]]), // prettier-ignore
+      c.setVisibility({ kind: "route", mapId: O, routeId: "r1" }, "sandbox", "player"),
+      e.setWaypoint(O, "r1", 0, stop),
+      c.paintFog("sandbox", O, [[[0, 0], [600, 0], [600, 400], [0, 400]]], "cover"), // prettier-ignore
+    ].reduce(runCommand, testSet());
+    expect(names(set).join("\n")).toContain("Pilgrim Way (route");
+    const gone = runCommand(set, c.setVisibility(at, "sandbox", "dm"));
+    expect(names(gone).join("\n")).not.toContain("Pilgrim Way");
   });
 });
 

@@ -147,6 +147,22 @@ it.each(["Draw route", "Hide area", "Fog", "Sound"])(
   },
 );
 
+it("On this map asks which map on the ocean, and lists what is on it", async () => {
+  fireEvent.click(task("On this map"));
+  const asks = await panel("On this map");
+  fireEvent.click(within(asks).getByRole("button", { name: "Tallowford" }));
+  await panel("On Tallowford");
+  expect(task("On this map").getAttribute("aria-pressed")).toBe("true");
+});
+
+it("a world with maps on it can't be deleted, and says why", async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Settings of Quessaly" }));
+  await panel("World: Quessaly");
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Delete world" });
+  expect(button.disabled).toBe(true);
+  screen.getByText(/^It still has \d+ maps/);
+});
+
 it("the question which map goes away with its task, or with Escape", async () => {
   fireEvent.click(task("Fog"));
   await screen.findByText("On which map?");

@@ -6,6 +6,7 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import { areaContents, type AreaContents } from "../model/areas";
 import { allMaps } from "../model/commands";
+import { soundName } from "../model/sound";
 import { Group, Hint, Panel, TextField } from "./fields";
 
 function names(
@@ -23,6 +24,7 @@ function names(
     ...c.maps.map((id) => `${maps.get(id)} (map, with everything on it)`),
     ...c.routes.map((id) => `${map.routes!.find((r) => r.id === id)!.name} (route)`),
     ...c.regions.map((id) => `${map.regions!.find((r) => r.id === id)!.name} (area)`),
+    ...c.sounds.map((id) => `${soundName(map.sound!.find((s) => s.id === id)!)} (sound)`),
   ];
 }
 
@@ -42,20 +44,29 @@ export function InsideList({
 }) {
   const children = allMaps(set).map((m) => m.map);
   const inside = names(set, notes, map, areaContents(map, children, area));
-  if (inside.length === 0) return null;
   return (
-    <Group title={hides ? "Hidden together with it" : "Inside it"}>
-      <ul className="list-disc space-y-1 pl-4" aria-live="polite">
-        {inside.map((n, i) => (
-          <li key={`${i} ${n}`}>{n}</li>
-        ))}
-      </ul>
+    <>
+      {inside.length > 0 && (
+        <Group title={hides ? "Hidden together with it" : "Inside it"}>
+          <ul className="list-disc space-y-1 pl-4" aria-live="polite">
+            {inside.map((n, i) => (
+              <li key={`${i} ${n}`}>{n}</li>
+            ))}
+          </ul>
+          {hides && (
+            <Hint>
+              This hides the pins, not the notes: players can still find a note by search or a link.
+            </Hint>
+          )}
+        </Group>
+      )}
       {hides && (
         <Hint>
-          This hides the pins, not the notes: players can still find a note by search or a link.
+          The map picture itself does not change: what is drawn there can still be seen. Use Fog to
+          cover it.
         </Hint>
       )}
-    </Group>
+    </>
   );
 }
 
