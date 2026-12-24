@@ -5,21 +5,36 @@
  */
 import { toast } from "sonner";
 
-let told: string | number | undefined;
+/**
+ * One place for a message: the next one takes it. Never by the same id: a message
+ * that is fading out would take the new one with it, unread.
+ */
+function place() {
+  let last: string | number | undefined;
+  const clear = () => {
+    if (last !== undefined) toast.dismiss(last);
+    last = undefined;
+  };
+  const show = (put: () => string | number) => {
+    clear();
+    last = put();
+  };
+  return { show, clear };
+}
+const told = place();
+const refused = place();
+const unsaved = place();
 
 /** Tell what was done. */
-export function say(words: string, duration?: number): void {
-  // Not one message with new words: that one would keep the time it had left.
-  if (told !== undefined) toast.dismiss(told);
-  told = toast(words, { duration });
-}
+export const say = (words: string, duration?: number) =>
+  told.show(() => toast(words, { duration }));
 
 /** Why something wasn't done. Gone once something else is (`settled`). */
 export const refuse = (problem: string) =>
-  toast.error(problem, { id: "refused", duration: Infinity });
-export const settled = () => void toast.dismiss("refused");
+  refused.show(() => toast.error(problem, { duration: Infinity }));
+export const settled = refused.clear;
 
 /** Ctrl+S that didn't work. Gone once it is saved. */
 export const sayUnsaved = () =>
-  toast.error("Not saved yet. The top bar says why.", { id: "unsaved", duration: Infinity });
-export const saved = () => void toast.dismiss("unsaved");
+  unsaved.show(() => toast.error("Not saved yet. The top bar says why.", { duration: Infinity }));
+export const saved = unsaved.clear;

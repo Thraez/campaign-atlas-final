@@ -27,12 +27,30 @@ export function takeStep(store: EditorStore, way: "undo" | "redo"): void {
   });
 }
 
+/**
+ * The button of a message about a step. It takes back that step and no other: a
+ * message can still be clicked while it fades out, after a later edit.
+ */
+function wayBack(store: EditorStore, own: object | null, back: "undo" | "redo") {
+  let used = false;
+  return () => {
+    // The second half of a double click.
+    if (used) return;
+    if (own && store.nextStep(back) === own) {
+      used = true;
+      takeStep(store, back);
+    } else if (back === "undo")
+      say("You have done more since. Press Undo at the top until it is back.");
+    else say("You have done more since, so Redo can't hide it again.");
+  };
+}
+
 /** Say what the last step did, with the way back for as long as it is the last. */
 export function sayWithUndo(store: EditorStore, words: string): void {
   const own = store.nextStep("undo");
   const id = toast(words, {
     duration: Infinity,
-    action: { label: "Undo", onClick: () => takeStep(store, "undo") },
+    action: { label: "Undo", onClick: wayBack(store, own, "undo") },
     onDismiss: () => stop(),
   });
   const stop = store.subscribe(() => {
@@ -135,16 +153,7 @@ function tell(store: EditorStore, shown: string[], back: "undo" | "redo", own: o
   const id = toast.warning(`Players now see what was hidden before. ${shown.join(". ")}.`, {
     // Closed by the DM, or by taking the step back: what it says stays true till then.
     duration: Infinity,
-    action: {
-      label,
-      onClick: () => {
-        // Another step would be taken back, and these things would stay shown.
-        if (own && store.nextStep(back) === own) takeStep(store, back);
-        else if (back === "undo")
-          say("You have done more since. Press Undo at the top until it is back.");
-        else say("You have done more since, so Redo can't hide it again.");
-      },
-    },
+    action: { label, onClick: wayBack(store, own, back) },
   });
   if (own) warnings.set(own, id);
 }
