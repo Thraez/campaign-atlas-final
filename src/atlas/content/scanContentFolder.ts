@@ -23,7 +23,7 @@
  * Throws when any note's frontmatter is malformed: the build must not guess
  * what such a note is.
  */
-import { readNote, type Note } from "./readNote";
+import { everyAlias, readNote, type Note } from "./readNote";
 
 export interface ContentFile {
   /** Path relative to the content root, POSIX. Matched against the globs. */
@@ -58,7 +58,8 @@ export function scanContentFolder(
       throw new Error(`${f.relPath}: malformed frontmatter: ${note.parseError}`);
     }
     if (reads(f.contentPath)) notes.push(note);
-    else excluded.push(note);
+    // Secret whatever its own visibility says.
+    else excluded.push({ ...note, aliases: everyAlias(note) });
   }
   return { notes, excluded };
 }

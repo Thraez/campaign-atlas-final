@@ -15,7 +15,8 @@
  *   - title: frontmatter `title` (trimmed); else the filename with dashes
  *     and underscores read as spaces, each word capitalised ("isle-de-marque"
  *     and "Isle de Marque" both give "Isle De Marque"). The build's rule.
- *   - aliases: `atlas.aliases`, else a flat `aliases:`; strings only.
+ *   - aliases: `atlas.aliases`, else a flat `aliases:`; strings only. A secret
+ *     note has both: Obsidian links by the flat ones (`everyAlias`).
  *   - id: a non-empty `atlas.id`, else the slug of the title without its DM
  *     markup: ids ship.
  *   - type: `atlas.type`, else a flat top-level `type:` (trimmed); undefined
@@ -103,7 +104,7 @@ export function readNote(raw: string, relPath: string): Note {
   const type = [atlas.type, data.type]
     .find((t): t is string => typeof t === "string" && t.trim().length > 0)
     ?.trim();
-  const aliases = stringList(atlas.aliases ?? data.aliases);
+  const aliases = isSecret ? everyAlias({ atlas, data }) : stringList(atlas.aliases ?? data.aliases);
 
   return {
     relPath,
@@ -121,6 +122,11 @@ export function readNote(raw: string, relPath: string): Note {
     warnings,
     ...(parseError !== undefined ? { parseError } : {}),
   };
+}
+
+/** Every other name a link may lead to the note by, for one players must not know about. */
+export function everyAlias({ atlas, data }: Pick<Note, "atlas" | "data">): string[] {
+  return [...new Set([...stringList(atlas.aliases), ...stringList(data.aliases)])];
 }
 
 function noteTitle(relPath: string, fmTitle: unknown): string {

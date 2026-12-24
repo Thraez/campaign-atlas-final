@@ -51,6 +51,17 @@ another computer sees what changed, moved or is gone without this one's `sync-ma
 record wins over an older entry in the map. A picture redrawn under the same name counts as a change of
 the note. Players never get any of this: their build drops all frontmatter.
 
+**Names of DM-only vault notes (R-81).** GitHub builds the site without this computer's
+`.local-atlas/vault-names.json`, so Sync itself takes such a name out of what it writes
+(`scripts/atlas/takeOutNames.ts`): in a note for players, a link to a vault note that is DM only and not in
+the atlas becomes "…", its own words included. Links in DM blocks, secrets and notes that are DM only stay,
+and the vault is never changed. `atlas.vault.linksOut` counts them, and the hash of the vault text is of the
+text without them. A copy players see that has no count stops a strict build when it links to a note that
+isn't there, in its text, title or settings: Sync lists such a note again, and still follows it when it was
+renamed. A note for players whose **title** links to a note they don't get is held until the title is changed,
+because its id and file name come from the title. When a link would come back but its note is nowhere in the
+vault, the note is held, since the vault may be half downloaded.
+
 **The vault marker.** Every note Sync writes into `content/`, created or updated, gets
 `atlas.source: vault` in its frontmatter (`src/atlas/import/vaultSourceMarker.ts`). Files dropped
 into the Import wizard (no vault path) don't. Sync's own diffing doesn't see it: whether a note is

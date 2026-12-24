@@ -41,7 +41,31 @@ Also: a map picture of 5 to 25 MB no longer stops a publish. The size warning no
 - A `publish:` with nothing after it hides the note.
 - v1's site still ships its sound files with their tags. It goes away with the switchover (R-67).
 
+## Merge with phase6-all (b6297b70, with R-81)
+
+Conflicts in `scripts/build-atlas.ts` (imports) and `src/atlas/content/readNote.ts` (its comment). What each side did stays:
+
+- **From R-85**: no build report for players, "…" for links to hidden things in every short text and on maps, ids
+  without DM blocks, `publish` only when it is `true`, the sound and SVG checks.
+- **From R-81**: a hidden note answers to both lists of other names, a link to a DM-only vault note stops the
+  publish (exit 8), Sync takes such links out, and the log says how many links it couldn't compare. R-81 kept that
+  line out of the players' report by hand; there is no such report now.
+
+Three gaps opened between the two, each closed with a case in `vault-names-on-github.test.ts`:
+
+- R-85 takes a link to a DM-only vault note out of a map's names and labels, but only where the list of those
+  names is. GitHub would have shipped it. It now stops the publish, as in a note.
+- The teaser of a secret: R-85 reads its links, R-81 didn't. Sync now takes such a name out of a teaser, and the
+  check on notes Sync never looked through reads teasers too. What is behind the lock stays as written.
+- The log's count of links it couldn't compare now has those on maps in it.
+
+`readNote`, `vaultNames`, `explain`, `takeOutNames`, `noteLinks`, the projection and the changed parts of
+`build-atlas` were read again after the merge. The merge was not tried in a browser.
+
 ## Known limits
+
+- On GitHub, a map name with a link to a note that doesn't exist only gives the line in the log. A push by hand
+  past Publish could ship such a name.
 
 - Raw HTML in a note ships in its text as written: `<span hidden>`, `title="…"`, `<template>`, `<script>`.
 - A link broken over two lines (`[[Vex` and `|the king]]` on the next) isn't read as a link. It ships as the
