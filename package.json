@@ -27,6 +27,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:ci": "tsx scripts/dev/run-sharded-tests.ts",
+    "test:safety": "sh scripts/dev/safety-tests.sh",
     "test:shard": "tsx scripts/dev/run-sharded-tests.ts --shard",
     "test:changed": "tsx scripts/dev/run-sharded-tests.ts --changed",
     "atlas:new": "tsx scripts/atlas/new-atlas.ts",
