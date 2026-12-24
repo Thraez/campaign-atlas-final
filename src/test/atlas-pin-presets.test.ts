@@ -180,7 +180,3 @@ describe("pin presets cover every categorised entity type", () => {
     expect(shapes.filter((p) => p.shape === "square")).toHaveLength(1);
   });
 });
-
-// Round-trip of label + pin override through the canonical save flow is
-// covered in src/test/canonical-placement-save.test.ts. The legacy
-// buildPlacementPatch builder was deleted with the offline-export modal.
