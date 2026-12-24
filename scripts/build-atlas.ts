@@ -35,6 +35,7 @@ import {
   looseNameKey,
   projectEntityWithReport,
   redactSecretLinks,
+  type ProjectionContext,
   type ProjectionReport,
 } from "../src/atlas/content/projectEntityForPlayer";
 import { everyAlias, type Note } from "../src/atlas/content/readNote";
@@ -48,7 +49,7 @@ import { archivedOnly, nameKey, spacedName, twinNames } from "./atlas/archivedNa
 import { MAP_SIZE_ERROR_BYTES } from "../src/atlas/assets/assetSize";
 import { projectAssetCredits } from "./atlas/loadWorldConfig";
 import { sanitizeAtlasHtml } from "../src/atlas/sanitizeHtml";
-import { searchBodyText } from "../src/atlas/search/search";
+import { searchBodyText, withoutPictures } from "../src/atlas/search/search";
 import {
   validateAsset,
   formatFinding,
@@ -558,6 +559,8 @@ export interface BuildAtlasResult {
   assets: BuildAssetWrites;
   /** v2 player builds only: written by `writeBuildOutput` as the campaign's store. */
   store?: BuildCampaignStore;
+  /** What a link in a note leads to, hidden names included. DM-only: never written. */
+  links: ProjectionContext;
 }
 
 /**
@@ -2060,7 +2063,14 @@ export async function buildAtlas(
       };
     }
   }
-  return { project, searchIndex, report, assets, ...(store ? { store } : {}) };
+  return {
+    project,
+    searchIndex,
+    report,
+    assets,
+    links: projectionCtx,
+    ...(store ? { store } : {}),
+  };
 }
 
 /**
@@ -2312,7 +2322,10 @@ function buildSearchIndex(pending: Pending[]): SearchIndexEntry[] {
       aliases: entity.aliases,
       tags: entity.tags,
       summary: entity.summary,
-      excerpt: stripSecretMarkers(entity.body).replace(/\s+/g, " ").trim().slice(0, 240),
+      excerpt: withoutPictures(stripSecretMarkers(entity.body))
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 240),
       bodyText: stripped,
       dateLabel: entity.dateLabel,
       dateValue: entity.dateValue,

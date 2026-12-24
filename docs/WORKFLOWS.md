@@ -110,6 +110,27 @@ another disk. It holds your secrets.
 To use one, run `npm run atlas:restore`. It lists your copies and says what to type. It unpacks into a new
 folder, leaves your atlas alone, and tells you what to copy where.
 
+### Back to the old editor
+
+Only if the new editor disappoints. Your edits come along. The two merges are in
+`git log --merges --first-parent`. Have no unsaved changes in git, and do it on a new branch.
+
+1. `npm run atlas:backup`
+2. `git revert --no-edit -m 1 <merge that removed the old editor>`
+3. `npm run atlas:migrate-v2 -- --down --out ../v1-content`
+
+   It checks that players get the same as now. If it stops, it names the note or pin and says what to
+   do: do that in the new editor and run it again. If it passes, read its warnings: they list what the
+   old editor can't hold. Pictures the old editor needs are put in `public/`.
+
+4. `git revert --no-edit -m 1 <merge of the switch>`. It stops on a conflict in `world.yaml`; that is right.
+5. `mv content ../v2-content`, then `cp -r ../v1-content content`
+6. `git add -A content public/atlas/assets`, then `git revert --continue`
+7. `npm run atlas:build:player`, then commit `public/atlas`
+
+Don't publish before step 7: until then `public/atlas` holds what players could see before the switch,
+also what you have hidden since. Keep `../v2-content` until you are sure.
+
 ## You published something you shouldn't have
 
 1. Make it **DM only** in the editor, and publish again. That is the normal way, and it takes some minutes.

@@ -36,12 +36,23 @@ export interface ParsedQuery {
 const SEARCH_BODY_MAX_CHARS = 4000;
 
 /**
+ * Markdown without its `![[pictures]]`: their file names say nothing to a player,
+ * and a v2 build ships others than the DM wrote.
+ */
+export function withoutPictures(markdown: string): string {
+  return markdown.replace(
+    /!\[\[[^[\]\n|]+\.(?:png|jpe?g|gif|webp|svg|avif)\s*(?:\|[^[\]\n]*)?]]/gi,
+    " ",
+  );
+}
+
+/**
  * Markdown body -> the plain text search matches and snippets show (original
  * case). The build stores this as `bodyText` in search-index.json; Browse and
  * Timeline derive it from atlas.json bodies, so all pages search the same text.
  */
 export function searchBodyText(markdown: string): string {
-  return markdown
+  return withoutPictures(markdown)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/!\[[^\]]*]\([^)]*\)/g, " ")
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?]]/g, (_m, t, d) => d || t)

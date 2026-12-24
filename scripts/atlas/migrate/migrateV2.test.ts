@@ -626,17 +626,22 @@ describe("down: refusals", () => {
     expect(refusal(() => down(d)).join("\n")).toMatch(/reads notes "hidden"/);
   });
 
-  it("refuses an image or sound only under the world's _atlas/, not in public/", () => {
+  it("refuses a sound only under the world's _atlas/, and says where to put it", () => {
     const d = v2Project();
     const empty = tmp();
     const reasons = refusal(() => planMigrateDown({ ...opts(d), publicDir: empty })).join("\n");
-    expect(reasons).toMatch(/"images\/vale-base\.png" is only under vale\/_atlas\//);
-    expect(reasons).toMatch(/"audio\/gulls\.ogg" is only under/);
+    expect(reasons).toMatch(
+      /"audio\/gulls\.ogg" is only under .*Copy it to public\/atlas\/assets\/audio\/gulls\.ogg first/,
+    );
+    expect(reasons).not.toMatch(/vale-base\.png/); // a picture is copied (R-100)
   });
 
   it("refuses an image whose v2 copy differs from public/'s", () => {
     const d = v2Project((c) =>
-      fs.appendFileSync(path.join(c, "vale/_atlas/images/vale-base.png"), "x"),
+      fs.copyFileSync(
+        path.join(c, "vale/_atlas/images/depths-base.png"),
+        path.join(c, "vale/_atlas/images/vale-base.png"),
+      ),
     );
     const reasons = refusal(() =>
       planMigrateDown({ ...opts(d), publicDir: path.join(FIXTURE, "public") }),
@@ -647,16 +652,6 @@ describe("down: refusals", () => {
   it("lists the public/ files v1 needs, checked against the v2 copies", () => {
     const plan = planMigrateDown({ ...opts(v2Project()), publicDir: path.join(FIXTURE, "public") });
     expect([...plan.publicAssets.keys()]).toContain("atlas/assets/maps/vale-base.png");
-  });
-
-  it("refuses a notes: block", () => {
-    const d = v2Project((c) =>
-      fs.appendFileSync(
-        path.join(c, "vale/_atlas/world.yaml"),
-        "notes:\n  harbor:\n    visibility: dm\n",
-      ),
-    );
-    expect(refusal(() => down(d)).join("\n")).toMatch(/notes: block/);
   });
 });
 
@@ -874,7 +869,7 @@ describe("pictures, credits and character secrets", () => {
     expect(refusal(() => up(d)).join("\n")).toMatch(/pier\.webp": its EXIF orientation \(6\)/);
   });
 
-  it("down: refuses a picture written the v2 way, which v1 can't find", async () => {
+  it("down: a picture written the v2 way gets the path v1 finds it by", async () => {
     const d = await storyProject();
     const v2 = tmp();
     fs.copyFileSync(path.join(d, "atlas.config.json"), path.join(v2, "atlas.config.json"));
@@ -884,10 +879,9 @@ describe("pictures, credits and character secrets", () => {
       "atlas/assets/portraits/keeper.png",
       "images/portraits/keeper.png",
     );
-    const down = () => planMigrateDown({ ...opts(v2), publicDir: path.join(d, "public") });
-    expect(refusal(down)).toEqual([
-      expect.stringMatching(/pier\.md: picture "images\/portraits\/keeper\.png" is not written/),
-    ]);
+    const plan = planMigrateDown({ ...opts(v2), publicDir: path.join(d, "public") });
+    expect(fileText(plan, "vale/places/pier.md")).toContain("- atlas/assets/portraits/keeper.png");
+    expect(plan.toPublic).toEqual([]);
   });
 });
 

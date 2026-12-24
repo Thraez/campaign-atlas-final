@@ -111,6 +111,26 @@ function writePublicAssets(plan: MigrationPlan, projectDir: string): void {
   }
 }
 
+/** Which notes a refused build is about, and what to do; its own message often only counts them. */
+function whereItFails({ report, project }: BuildAtlasResult): string[] {
+  const { exitCode, message } = report.failure!;
+  if (exitCode === 1) return report.errors;
+  if (exitCode === 8) {
+    const links = report.warnings.filter((w) => w.includes("spoiler leak"));
+    return [...links, "take these links out first, or show players what they lead to"];
+  }
+  if (exitCode !== 12) return [];
+  const names = [...new Set([...message.matchAll(/ "(.+)"$/gm)].map((m) => m[1]))];
+  return project.entities.flatMap((e) => {
+    const text = JSON.stringify(e).toLowerCase();
+    return names
+      .filter((name) => text.includes(name.toLowerCase()))
+      .map(
+        (name) => `note "${e.id}" says "${name}", which players may not read: take it out first`,
+      );
+  });
+}
+
 async function build(
   label: string,
   root: string,
@@ -121,6 +141,7 @@ async function build(
     const r = await buildAtlas(root, flags);
     if (r.report.failure) {
       failures.push(`${label}: ${r.report.failure.message} (exit ${r.report.failure.exitCode})`);
+      failures.push(...whereItFails(r));
       return null;
     }
     return r;
@@ -267,8 +288,36 @@ export async function checkMigration(opts: {
   return result;
 }
 
+/**
+ * The `--down` plan, with the v2 player build it takes links to hidden things
+ * out by. Without that build (it is in `failures`) no link is taken out.
+ */
+export async function planDown(opts: { root: string; configPath: string; verbose?: boolean }) {
+  const root = path.resolve(opts.root);
+  const configPath = path.resolve(root, opts.configPath);
+  const config = readConfig(configPath);
+  const contentRoot = path.resolve(path.dirname(configPath), config.contentRoot);
+  const migrate = { contentRoot, config, root, publicDir: path.join(root, "public") };
+  const failures: string[] = [];
+  // What can't go back is said first, and by itself.
+  let plan = planMigrateDown(migrate);
+  if (plan.alreadyDone) return { plan, failures, config, contentRoot, v2Player: null };
+  const v2Player = await quietly(!!opts.verbose, () =>
+    build(
+      "v2 player build of the original",
+      root,
+      { player: true, strict: true, configPath, campaign: MIGRATED_CAMPAIGN },
+      failures,
+    ),
+  );
+  if (v2Player) plan = planMigrateDown(migrate, v2Player.links);
+  return { plan, failures, config, contentRoot, v2Player };
+}
+
 export interface DownCheckResult {
   ok: boolean;
+  /** What was built and compared: the plan to write. */
+  plan: MigrationPlan;
   /** v2 original (campaign main) vs v1 down-migrated copy, player. Empty when equal. */
   player: string[];
   failures: string[];
@@ -285,36 +334,28 @@ export async function checkMigrationDown(opts: {
   verbose?: boolean;
 }): Promise<DownCheckResult> {
   const root = path.resolve(opts.root);
-  const configPath = path.resolve(root, opts.configPath);
-  const config = readConfig(configPath);
-  const contentRoot = path.resolve(path.dirname(configPath), config.contentRoot);
-  const result: DownCheckResult = { ok: false, player: [], failures: [], warnings: [] };
-  const down = planMigrateDown({ contentRoot, config, root, publicDir: path.join(root, "public") });
+  const { plan: down, failures, config, contentRoot, v2Player } = await planDown(opts);
+  const result: DownCheckResult = { ok: false, plan: down, player: [], failures, warnings: [] };
   if (down.alreadyDone) {
     result.failures.push("the content is already schema v1; --down compares a v2 original");
     return result;
   }
   result.warnings.push(...down.warnings);
   const keyFor = secretKeysOf(contentRoot, config, root);
+  if (!v2Player) return result; // nothing to compare the copy with
   const back = tempProject(config, "v1");
   try {
     writeMigration(down, back.content, contentRoot);
     writePublicAssets(down, back.dir);
     await quietly(!!opts.verbose, async () => {
       const f = result.failures;
-      const v2Player = await build(
-        "v2 player build of the original",
-        root,
-        { player: true, strict: true, configPath, campaign: MIGRATED_CAMPAIGN },
-        f,
-      );
       const v1Player = await build(
         "v1 player build of the down-migrated copy",
         back.dir,
         { player: true, strict: true },
         f,
       );
-      if (v2Player && v1Player) {
+      if (v1Player) {
         result.player = comparePlayerOutputs(
           v2Player,
           v2Assets(v2Player),
