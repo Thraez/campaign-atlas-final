@@ -433,7 +433,6 @@ describe("AtlasViewer, v2 output", () => {
     await seeArchPin();
     expect(archPin().textContent).toContain("Opens Brindlecross");
     const push = vi.spyOn(window.history, "pushState");
-    await seeArchPin();
     fireEvent.click(archPin());
     await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
     expect(push).toHaveBeenCalledTimes(1);

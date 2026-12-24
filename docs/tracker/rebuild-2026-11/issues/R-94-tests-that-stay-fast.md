@@ -24,6 +24,7 @@ Isak, 2026-12-24: proper tests and workflows that don't waste time. The research
 - No fixed waits in editor-page, soundscape-per-map, AtlasViewer.v2 and editor-preview. They wait for: the
   "Undone" message not being marked as leaving; the saved session; the card's timers run out on a faked
   clock; the preview job's first step running. Each new form was seen red with its guard broken.
+  soundscape-per-map: red when the session is not saved, green when saving takes 1,000 ms instead of 300.
 - AtlasViewer.v2: the pin that opens a map is waited for before it is clicked. One run went red without it.
 - `editor-publish-attacks`: the four copies of the players' keys are one test with one sending push.
 - `scan-fast-way`: 1,000 and 600 random texts instead of 4,000 and 2,500, plus three fixed texts. `npm run gate`
@@ -97,6 +98,8 @@ gains are the last two.
 ## Known limits
 
 - Fixed waits remain in view-zoom-ceiling, world-yaml-conflict-recovers and atlas-save-plugin (not listed here).
+  They are 25 to 80 ms each, so changing them saves next to nothing.
+- The gate with ten times the random texts has not run as a whole yet. That comes with the bulk run.
 - editor-publish-attacks is still slow: the other 21 tests are most of it.
 
 ## Left
