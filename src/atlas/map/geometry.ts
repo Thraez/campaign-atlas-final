@@ -7,7 +7,7 @@
  * runtime leaflet/react dependency.
  */
 import type { LatLngExpression } from "leaflet";
-import type { GridOverlay, MapDocument, Point } from "@/atlas/content/schema";
+import type { GridOverlay, MapDocument, MapScale, Point } from "@/atlas/content/schema";
 import { atlasToLatLng } from "@/atlas/map/coords";
 
 /** Human phrasing for a route's travel mode, e.g. "on foot". */
@@ -29,6 +29,20 @@ export function routeDistancePx(points: Point[]): number {
     d += Math.hypot(dx, dy);
   }
   return d;
+}
+
+/** What a map whose scale is left for later gets (ADR-0006, question 5). */
+export const NO_SCALE: MapScale = { unitsPerPixel: 1, unitLabel: "px" };
+
+/** Whether distances on the map mean anything: pixels are not a distance. */
+export const hasScale = (s: MapScale | undefined): s is MapScale =>
+  !!s && s.unitsPerPixel > 0 && s.unitLabel !== NO_SCALE.unitLabel;
+
+/** A length in map pixels in the map's unit: three digits that count, or whole from 100 up. */
+export function formatDistance(px: number, scale: MapScale): string {
+  const n = px * scale.unitsPerPixel;
+  const text = n >= 100 ? String(Math.round(n)) : String(Number(n.toPrecision(3)));
+  return `${text} ${scale.unitLabel}`;
 }
 
 /** Format a duration in hours as "N min" / "N h" / "N days" for route tooltips. */

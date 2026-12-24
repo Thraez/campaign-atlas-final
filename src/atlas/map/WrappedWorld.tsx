@@ -138,7 +138,8 @@ export const WrappedWorld = memo(function WrappedWorld({
               positions={points.map(([x, y]) => [H - y, x + dx] as [number, number])}
               scale={map.scale}
               eventHandlers={{
-                add: (e) => nameShape(e.target as Path, `${name}, ${detail}`, "img"),
+                add: (e) =>
+                  nameShape(e.target as Path, detail ? `${name}, ${detail}` : name, "img"),
               }}
             />
           );

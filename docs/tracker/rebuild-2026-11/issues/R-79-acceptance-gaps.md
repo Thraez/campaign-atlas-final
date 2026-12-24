@@ -102,6 +102,8 @@ Fix: In src/atlas/entity/EntityPanel.tsx, beside the Show on map buttons (about 
 
 ### story-distance-rounding: Short distances on city and dungeon maps read as 0.0
 
+State: fixed: the player's route label and ruler and the editor use one formatter, `formatDistance` in `src/atlas/map/geometry.ts`: three digits that count, whole numbers from 100 up ("0.04 mi", "4.92 mi", "1577 mi"). Provisional: a round distance loses its ".0".
+
 What is wrong: Reproduced. At 0.0001 mi per pixel, a 400 px route reads '0.0 mi' to the player and '0.04 mi' in the editor. At 0.005 mi per pixel, a 10 px ruler line reads '0.1 mi' where the true value is 0.05. The test world's own city and cellar maps use 0.01 and 0.005 mi per pixel, so this is a normal case. A map scaled in feet or metres is not affected.
 
 Fix: Move `tidy` and a distance formatter from src/editor/model/scale.ts:11 into player-safe src/atlas/map/geometry.ts. Use it in src/atlas/map/featureStyle.ts:68, src/atlas/ruler/measureDistance.ts:11 and the editor. Update src/test/ruler/measureDistance.test.ts, which pins the one-decimal text.
@@ -137,6 +139,8 @@ What is wrong: Confirmed by running nextView. With ocean maps a then b overlappi
 Fix: In src/atlas/ocean/zoomHandoff.ts:224 and :243, loop over roots and children from last to first, so the map drawn on top wins. Add 'Bring to front' and 'Send to back' beside the overlap hint at src/editor/panels/AlignPanel.tsx:102, backed by a command in src/editor/model/commands.ts that reorders atlas.onOcean, or sibling maps for frames.
 
 ### world-3: The 'Closest in' zoom setting does nothing
+
+State: fixed: `ViewZoomCeiling` limits each map to its own `zoom.max`; the ocean keeps 4. The limit is raised where needed so the whole map fits the screen and every map inside it can be entered by zooming. Provisional: the editor's canvas has the same limit as the player's, so a new map now stops at 2 in both; a number over 4 works, but a map inside is still entered at 4 at the latest.
 
 What is wrong: Confirmed. In src and scripts, zoom.max is only edited (src/editor/panels/Inspector.tsx:291), checked against min (commands.ts:301), compared in the migration and shipped (scripts/atlas/build/worldSources.ts:227). The canvas uses a fixed maxZoom={4} (src/atlas/canvas/AtlasCanvas.tsx:278), and the handoff reads only zoom.min. GOALS.md and ADR-0003 both say each map keeps its own zoom range. The effect is mild, because players can only zoom closer than the DM meant, but the editor shows a control that has no effect.
 
@@ -289,6 +293,8 @@ What is wrong: src/atlas/entity/EntityPanel.tsx (about 585) maps every placement
 Fix: At src/atlas/entity/EntityPanel.tsx:585, when placements.length > 1, label the button 'Show on <map name>'. The panel needs a map-name lookup from src/pages/AtlasViewer.tsx.
 
 ### story-unscaled-pixels: Players see pixels as distances on a map with no scale
+
+State: fixed: on a map with no scale, players get no route distance or travel time and no scale bar, and the ruler is off with the reason in its tooltip. Provisional: an old (v1) map without a scale is treated the same; before, its ruler counted pixels.
 
 What is wrong: Reproduced: with the NO_SCALE value the player's route label reads '400.0 px · 6 days on foot' and the ruler '10.0 px'. With a speed set it even invents a travel time, which the editor suppresses. ADR-0006 question 5 only covers what the editor says about a px map, not the player site. The DM is warned at Publish ('has no scale'), so it takes a knowing choice.
 

@@ -95,7 +95,7 @@ export function RouteShape({
         <Tooltip sticky direction="top" opacity={0.95}>
           <div className="text-xs">
             <div className="font-medium">{name}</div>
-            <div className="opacity-80">{detail}</div>
+            {detail && <div className="opacity-80">{detail}</div>}
           </div>
         </Tooltip>
       )}

@@ -282,6 +282,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("a map's own closest zoom (R-79, world-3)", () => {
+  const ranged = buildMapTree({
+    ...PROJECT,
+    maps: PROJECT.maps.map((m) => (m.id === "pool" ? { ...m, zoom: { min: 0, max: 1.5 } } : m)),
+  });
+  const el = (view: View, camera: Camera, glide: number) => (
+    <AtlasCanvas tree={ranged} view={view} camera={camera} glide={glide} />
+  );
+
+  it("is the limit on that map only, and a glide stops at it", () => {
+    const r = render(el(POOL, { center: [200, 150], zoom: 1 }, 0));
+    expect(fake.options.maxZoom).toBe(1.5);
+    r.rerender(el(POOL, { center: [100, 100], zoom: 3 }, 1));
+    expect(fake.flyTo).toHaveBeenCalledTimes(1);
+    expect(fake.flyTo.mock.calls[0][1]).toBe(1.5);
+    r.rerender(el(COVE, { center: [200, 150], zoom: 1 }, 1));
+    expect(fake.options.maxZoom).toBe(4);
+  });
+});
+
 describe("settledCentre", () => {
   const size = { x: 800, y: 600 };
   it("leaves a camera that shows no sea where it is", () => {

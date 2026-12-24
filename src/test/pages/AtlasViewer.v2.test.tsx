@@ -212,6 +212,22 @@ describe("AtlasViewer, v2 output", () => {
     expect(document.querySelector(".atlas-canvas.atlas-ruler")).not.toBeNull();
   });
 
+  it("the ruler is off, and says why, on a map with no scale (R-79)", async () => {
+    const map = projects.main.maps.find((m) => m.id === "oskmark")!;
+    const { scale } = map;
+    map.scale = { unitsPerPixel: 1, unitLabel: "px" };
+    try {
+      await open("main", "/?map=oskmark");
+      const ruler = screen.getByRole("button", { name: /distance ruler/i });
+      expect(ruler).toBeDisabled();
+      expect(ruler).toHaveAttribute("title", "This map has no scale to measure by");
+      // The button style's own class would keep the tooltip from ever showing.
+      expect(ruler).not.toHaveClass("disabled:pointer-events-none");
+    } finally {
+      map.scale = scale;
+    }
+  });
+
   describe("history and camera memory", () => {
     const search = () => new URLSearchParams(window.location.search);
     const spies = () => ({
