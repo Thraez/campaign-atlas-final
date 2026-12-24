@@ -13,12 +13,14 @@ import { ApiError, call, post } from "./api";
 export interface VaultFolder {
   name: string;
   noteCount: number;
+  /** How many of them "Never read" leaves. */
+  toRead: number;
 }
 
 export interface ImportApi {
   status(): Promise<ImportStatus>;
-  /** The top folders of a vault. Reads their names, no note. */
-  vaultFolders(vaultRoot: string): Promise<VaultFolder[]>;
+  /** The top folders of a vault, and how much of each `ignore` leaves. Reads names, no note. */
+  vaultFolders(vaultRoot: string, ignore: readonly string[]): Promise<VaultFolder[]>;
   check(req: ImportRequest): Promise<ImportCheck>;
   commit(req: ImportRequest, picks: ImportPick[]): Promise<ImportResult>;
   undo(id: string, undo: boolean): Promise<ImportRunSummary>;
@@ -26,10 +28,12 @@ export interface ImportApi {
 
 export const importApi: ImportApi = {
   status: () => call(PATHS.import),
-  vaultFolders: async (vaultRoot) => {
+  vaultFolders: async (vaultRoot, ignore) => {
     try {
-      const url = `${DEV_API_PATHS.vaultFolders}?vaultRoot=${encodeURIComponent(vaultRoot)}`;
-      return (await call<{ folders: VaultFolder[] }>(url)).folders;
+      const query = new URLSearchParams({ vaultRoot });
+      for (const entry of ignore) query.append("ignore", entry);
+      return (await call<{ folders: VaultFolder[] }>(`${DEV_API_PATHS.vaultFolders}?${query}`))
+        .folders;
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 400) throw e;
       throw new Error("There is no folder at that path. Check the vault folder.");

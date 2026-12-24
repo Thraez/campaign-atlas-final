@@ -66,13 +66,30 @@ Publish at 1024 wide, the update notice, "Get the latest atlas", "Remove the sav
 saving a player's notes to a file, and the whole atlas offline in Sandbox.
 
 Not tried: applying a Sync, the commit button, a real phone, Safari, Firefox, a real print dialog,
-installing as an app (the button shows; headless Chrome shows no prompt), loading a notes file, and a
-screen reader.
+installing as an app (the button shows; headless Chrome shows no prompt), and a screen reader.
+
+## After the review (2026-12-24)
+
+Both points of the reviewer were real. Each has a test that fails without the fix.
+
+1. **Opening a secret took the keyboard from a player who had moved on**, to their notes for example.
+   The focus now goes to the opened text only when it is still in the secret or nowhere.
+2. **Fog said two opposite things about a map without fog that players don't get.** Under "Players
+   don't get this map yet" it also said "The players see the whole map." It now says "Once they get
+   this map, they see all of it."
+
+R-89 was merged in without conflicts. It changes no file that this branch changes.
+
+Checked again on a phone view of the site built from the merged tree, with invented secrets added to
+a copy: the password box says "Password", a wrong and a right password, typing in "My notes" while a
+secret opens, "Save all notes" and "Load notes", and search. The build passed every scan. Not checked
+in the browser after the merge: the editor, so the new fog sentence is held by its test only.
 
 ## Provisional calls
 
 - "Speak the words…" looked like deliberate flavour. It is changed because a DM tells players "the
   password is ...". "Unseal" and "The seal holds firm." stay.
+- The focus also moves to the opened text when nothing has it: a player who only waits is still there.
 - The fog warning says to close Fog and look at the map's settings. It has no button of its own.
 
 ## Checked
