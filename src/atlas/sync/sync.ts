@@ -301,39 +301,50 @@ export async function planSync(
   const moves: [from: string, to: string][] = [];
   // Moves that change nothing else: these are recorded right away.
   const plainMoves: [from: string, to: string][] = [];
-  const inputs: RawImportFile[] = [];
+  const inputs: (RawImportFile & { vaultRelPath: string; vaultHash: string })[] = [];
   for (const [relPath, raw] of Object.entries(files)) {
-    const hash = await hashContent(raw);
-    let vaultState = classifyVaultNote(syncMap, relPath, hash);
-    if (vaultState === "new") {
-      const free = (p: string) => left(p) && !moves.some(([from]) => from === p);
-      const sameName = (p: string) => free(p) && nameOf(p) === nameOf(relPath);
-      const from =
-        findPathByApprovedHash(syncMap, hash, sameName) ??
-        findPathByApprovedHash(syncMap, hash, free);
-      if (from !== undefined) {
-        moves.push([from, relPath]);
-        vaultState = titleFollowsFilename(raw, from, relPath) ? "changed" : "unchanged";
-        if (vaultState === "unchanged") plainMoves.push([from, relPath]);
-      } else if (
-        findPathByApprovedHash(syncMap, hash, (p) => !titleFollowsFilename(raw, p, relPath))
-      ) {
-        vaultState = "unchanged"; // A copy of a note that is still there.
-      } else {
-        const was = pathOfSameId(syncMap, raw, relPath, free);
-        if (was !== undefined) {
-          moves.push([was, relPath]);
-          vaultState = "changed";
-        }
-      }
-    }
-    inputs.push({
-      filename: relPath.split("/").pop() ?? relPath,
-      raw,
-      vaultRelPath: relPath,
-      vaultState,
-      vaultHash: hash,
+    const vaultHash = await hashContent(raw);
+    const vaultState = classifyVaultNote(syncMap, relPath, vaultHash);
+    const filename = relPath.split("/").pop() ?? relPath;
+    inputs.push({ filename, raw, vaultRelPath: relPath, vaultState, vaultHash });
+  }
+  // Which note each new path was. The ones that kept their filename choose first.
+  const free = (p: string) => left(p) && !moves.some(([from]) => from === p);
+  let fresh = inputs.filter((i) => i.vaultState === "new");
+  const follow = (ok: (from: string, to: string) => boolean) => {
+    fresh = fresh.filter((i) => {
+      const to = i.vaultRelPath;
+      const from = findPathByApprovedHash(syncMap, i.vaultHash, (p) => free(p) && ok(p, to));
+      if (from === undefined) return true;
+      moves.push([from, to]);
+      i.vaultState = titleFollowsFilename(i.raw, from, to) ? "changed" : "unchanged";
+      if (i.vaultState === "unchanged") plainMoves.push([from, to]);
+      return false;
     });
+  };
+  follow((from, to) => nameOf(from) === nameOf(to));
+  // Several left with one text: which was which is a guess, so the DM looks.
+  const guessed = new Set(
+    fresh.flatMap(({ vaultHash, vaultRelPath }) => {
+      const was = Object.keys(syncMap).filter(
+        (p) => syncMap[p].approvedHash === vaultHash && free(p),
+      );
+      const now = fresh.filter((i) => i.vaultHash === vaultHash);
+      return was.length > 1 || now.length > 1 ? [vaultRelPath] : [];
+    }),
+  );
+  follow(() => true);
+  for (const i of fresh) {
+    const to = i.vaultRelPath;
+    if (findPathByApprovedHash(syncMap, i.vaultHash, (p) => !titleFollowsFilename(i.raw, p, to))) {
+      i.vaultState = "unchanged"; // A copy of a note that is still there.
+      continue;
+    }
+    const was = pathOfSameId(syncMap, i.raw, to, free);
+    if (was !== undefined) {
+      moves.push([was, to]);
+      i.vaultState = "changed";
+    }
   }
   if (plainMoves.length > 0 && !opts.dryRun) {
     let recorded = syncMap;
@@ -348,7 +359,13 @@ export async function planSync(
   for (const row of staged) {
     const held = await holdWrittenHere(port, world, await holdLocalEdits(port, syncMap, row));
     const renamedFrom = cameFrom.get(row.vaultRelPath ?? "");
-    rows.push(renamedFrom === undefined ? held : { ...held, renamedFrom });
+    if (renamedFrom === undefined) rows.push(held);
+    else if (row.vaultState !== "changed" || !guessed.has(row.vaultRelPath!)) {
+      rows.push({ ...held, renamedFrom });
+    } else {
+      const needsReview = held.needsReview ?? { reason: "rename-link" as const };
+      rows.push({ ...held, renamedFrom, needsReview, included: false });
+    }
   }
 
   const inVault = new Set(rows.map((r) => r.resolvedId));

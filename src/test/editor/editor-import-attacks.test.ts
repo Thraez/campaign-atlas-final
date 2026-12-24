@@ -105,11 +105,27 @@ describe("who sees a vault note", () => {
     ["Obsidian's own publish: false", "publish: false"],
     ["no atlas block but a word", "atlas: dm"],
     ["a list beside publish: true", "atlas:\n  visibility: [dm]\n  publish: true"],
+    ["a capital letter outside the atlas block", "Visibility: dm"],
+    ["a capital letter in atlas", "Atlas:\n  visibility: dm"],
+    ["a capital letter in the atlas block", "atlas:\n  Visibility: dm"],
+    ["a capital letter beside the real one", "atlas:\n  visibility: player\n  Visibility: dm"],
+    ["a capital letter in publish", "atlas:\n  visibility: player\n  Publish: false"],
+    ["one flat key", "atlas.visibility: dm"],
+    ["Obsidian's own publish with a capital letter", "Publish: false"],
   ])("is dm in a player folder when the note's own setting is %s", async (_what, yaml) => {
     inVault("01_Lore/Low Tide.md", `---\ntitle: Low Tide\n${yaml}\n---\nHi\n`);
     expect(await only()).toMatchObject({ what: "new", visibility: "dm" });
     await sync();
     expect(read("quessaly/lore/low-tide.md")).toMatch(/^ {2}visibility: dm$/m);
+  });
+
+  it.each([
+    ["nothing", "aliases: [Ebb]"],
+    ["publish: true with a capital letter", "Publish: true"],
+    ["its own atlas setting", "Visibility: dm\natlas:\n  visibility: player"],
+  ])("is still shown in a player folder when the note says %s", async (_what, yaml) => {
+    inVault("01_Lore/Low Tide.md", `---\ntitle: Low Tide\n${yaml}\n---\nHi\n`);
+    expect(await only()).toMatchObject({ visibility: "player", ticked: true });
   });
 
   it("hides a shown note when the vault's setting stops meaning anything", async () => {
@@ -193,6 +209,35 @@ describe("nothing the DM wrote is lost", () => {
     await sync();
     fs.renameSync(path.join(vault, "03_Entities/Red Barn.md"), path.join(vault, "03_Entities/Tar Barn.md")); // prettier-ignore
     expect(await only()).toMatchObject({ what: "rename", id: "red-barn", title: "Tar Barn" });
+  });
+
+  it("keeps two notes with the same text apart when their folder and one name change together", async () => {
+    inVault("03_Entities/Bar.md", "To write.\n");
+    inVault("03_Entities/Foo.md", "To write.\n");
+    await sync();
+    fs.rmSync(path.join(vault, "03_Entities"), { recursive: true });
+    inVault("03_Entities/people/Aaa.md", "To write.\n");
+    inVault("03_Entities/people/Bar.md", "To write.\n");
+    const { lines } = await check();
+    expect(Object.fromEntries(lines.map((l) => [l.title, [l.id, l.ticked]]))).toEqual({
+      Aaa: ["foo", true],
+      Bar: ["bar", true],
+    });
+  });
+
+  it.each([
+    ["two notes were renamed", ["Aaa", "Bbb"]],
+    ["one was renamed and one deleted", ["Aaa"]],
+  ])("asks which of the notes with one text it was when %s", async (_what, now) => {
+    inVault("03_Entities/Bar.md", "To write.\n");
+    inVault("03_Entities/Foo.md", "To write.\n");
+    await sync();
+    fs.rmSync(path.join(vault, "03_Entities"), { recursive: true });
+    for (const n of now) inVault(`03_Entities/${n}.md`, "To write.\n");
+    const renamed = (await check()).lines.filter((l) => l.what === "rename");
+    expect(renamed.map((l) => [l.title, l.hold, l.ticked, l.canTick])).toEqual(
+      now.map((n) => [n, "rename-link", false, true]),
+    );
   });
 
   it("won't replace an atlas note that isn't UTF-8, since undo couldn't bring it back", async () => {

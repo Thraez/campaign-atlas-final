@@ -16,7 +16,8 @@ function holdText(line: ImportLine, kind: ImportKind): string {
     "vault-more-secret": `The atlas shows this to players, but ${theirs} keeps it from them. Ticking it hides it from players.`,
     "type-conflict":
       "Its type was changed here and in your vault. Ticking it keeps the type from here.",
-    "rename-link": "It may be a note the atlas already has under another name.",
+    "rename-link":
+      "Other notes had the same text, so it may have been another one. If so, don't tick it, and write something in it in your vault first.",
     "local-edits": "You edited it here since the last sync. Ticking it replaces the text here.",
     "written-here":
       "The atlas has its own note with this name. Ticking it replaces that note's text.",

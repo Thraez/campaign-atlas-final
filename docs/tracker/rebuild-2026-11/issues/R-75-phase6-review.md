@@ -77,6 +77,18 @@ players, a commit or a stranger). Each finding below has a test or a run that sh
 - After an undo that shows something, "Use Redo at the top" was wrong once more was done, since Redo is
   empty then. It says so now.
 
+## From the review of this branch (2026-12-24), all three real and fixed
+
+- Publish sent the players' keys, or a file outside the atlas, when they were committed and removed again on a
+  branch that was merged in: git passes over such a branch unasked. It now looks at every commit
+  (`editor-publish-attacks`). What was merged in from `main` itself is still no reason to refuse.
+- A vault note that hides itself with a capital letter (`Visibility: dm`, `Atlas:`, `Publish: false`), or with
+  one flat key (`atlas.visibility: dm`), was still shown in a player folder. It is DM only
+  (`editor-import-attacks`).
+- Sync swapped two notes with the same text when their folder and one name changed together. Notes that kept
+  their file name are matched first. When it is still a guess, the note is held and the DM is asked
+  (`editor-import-attacks`).
+
 ## Tests that stay
 
 - `editor-saves-each-job.test.ts`: each job on the map, one per line, saved through the real routes, read by a
@@ -100,13 +112,18 @@ players, a commit or a stranger). Each finding below has a test or a run that sh
 2. A vault note with `visibility: player` outside the `atlas:` block still follows its folder's rule.
 3. A secret for one character is never listed as a change in Publish: the published side never has it.
 4. The warning about such a secret shows each time, also when the site is not built on GitHub.
-5. A failed commit's words are shown under "details", not explained: they come from the repo's own checks.
+5. A note whose `atlas:` block has a setting with a capital letter is DM only, also beside the right one
+   (`visibility: player` and `Visibility: dm`). Outside the block the right one in the block wins.
+6. When Sync can't tell which of several notes with one text was renamed, all of them are held. The DM can tick
+   the guess, or write something in the note in the vault first, which makes it a new note.
+7. A failed commit's words are shown under "details", not explained: they come from the repo's own checks.
 
 ## Known limits
 
 - A picture whose name only matches elsewhere in the vault is still the first one found.
 - The guards on Publish and hosting were tried on temporary repositories and a pretend Cloudflare, never
   on the real ones.
+- The warning about a secret for one character was seen in tests only, not in the browser.
 - A finished Sync was not done in the browser: it is off while the atlas is public. Its routes are tested.
 
 ## Checked
@@ -115,4 +132,12 @@ By hand in Chrome (2026-12-24, Windows, `content-next/`): a map's name and a rou
 wheel to another map; a hidden area deleted, undone from the warning, done again, and the late Undo; draw an
 area; Sync's list with notes that hide themselves or can't be used; pasted text that starts with a DM-only
 part; text typed while a picture uploads; Undo with Campaigns open; the whole Publish check (the
-commit button was not pressed).
+commit button was not pressed). Keep mine after another program changed the same note, and closing the page while
+typing in a field: it asks, and the text was saved.
+
+The code of the merges before this branch (`git show --remerge-diff`, 2026-12-24): every merge listed; the
+conflicts in `scripts/` and `src/atlas/` read for the merges of the scale, safety, switchover, notes and map
+work, and this branch's own. Nothing was lost there. Conflicts in the editor's screens in older merges were not read again.
+
+The service worker made for sites behind a sign-in: its rules are only used when a campaign's site is built
+(`siteName` in `vite.config.ts`). The public Pages site keeps its old ones, so nothing there changes.

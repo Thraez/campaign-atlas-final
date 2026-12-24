@@ -48,12 +48,19 @@ const KEYS = ":(top,icase,glob)**/_dm/character-keys.yaml*";
 /** What the build reads, so what players would miss if git left it out. */
 const READ_BY_BUILD = /\.(md|ya?ml|png|jpe?g|webp|gif|svg|ogg|mp3|m4a|wav)"?$/i;
 
+/**
+ * Every commit, also on a branch merged in that ends as it began: git passes
+ * over those unasked. `-c` names what a merge itself added, not what it only
+ * took over from main.
+ */
+const EVERY_COMMIT = ["log", "--full-history", "-c"];
+
 /** Refuse when a commit since `base`, or what they come to, holds more than the content. */
 async function onlyContent(root: string, base: string, folder: string): Promise<void> {
   const outside = ["--name-only", "--", ".", `:(exclude)${folder}`];
   // Every commit that isn't on main yet, and what they come to (a merge may add its own).
   const others = [
-    need(await git(root, ["log", "--format=", `${base}..HEAD`, ...outside])),
+    need(await git(root, [...EVERY_COMMIT, "--format=", `${base}..HEAD`, ...outside])),
     need(await git(root, ["diff", base, "HEAD", ...outside])),
   ]
     .join("\n")
@@ -64,7 +71,8 @@ async function onlyContent(root: string, base: string, folder: string): Promise<
       [...new Set(others.split(/\n+/))].slice(0, 20).join("\n"),
     );
   }
-  if (need(await git(root, ["log", "--format=%h", `${base}..HEAD`, "--", KEYS]))) {
+  const keys = ["--format=%h", "--name-only", `${base}..HEAD`, "--", KEYS];
+  if (need(await git(root, [...EVERY_COMMIT, ...keys]))) {
     refuse("The players' keys are in a commit that isn't on main yet. They must stay here.");
   }
 }

@@ -41,11 +41,17 @@ export function computeTargetPath(worldId: string, folder: string, stem: string)
   return `content/${worldId}/${folder}/${DEVICE.test(slug) ? `${slug}-note` : slug}.md`;
 }
 
+/** What the block holds under `key`, however its letters are cased ("Visibility"). */
+function anyCase(block: unknown, key: string): unknown[] {
+  if (typeof block !== "object" || block === null) return [];
+  return Object.entries(block).flatMap(([k, v]) => (k.trim().toLowerCase() === key ? [v] : []));
+}
+
 /**
  * What the vault asks for. The folder rule is only for a note that says
  * nothing: one that says who sees it in a way nothing reads (a list, an empty
  * value, a `visibility:` or Obsidian's `publish: false` outside the `atlas:`
- * block) is dm, never what its folder says.
+ * block, a key with a capital letter) is dm, never what its folder says.
  */
 function vaultVisibilityOf(note: Note, vaultRelPath: string | undefined): EntityVisibility {
   const { data, atlas } = note;
@@ -54,12 +60,19 @@ function vaultVisibilityOf(note: Note, vaultRelPath: string | undefined): Entity
     return isPlayerVisible(note.visibility) ? "dm" : note.visibility;
   }
   if (typeof (atlas.visibility ?? "") !== "string") return "dm";
+  // The atlas block's settings under a key nothing reads: they may say the opposite.
+  const misspelt =
+    anyCase(data, "atlas").length > (data.atlas === undefined ? 0 : 1) ||
+    anyCase(data, "atlas.visibility").length > 0 ||
+    anyCase(data, "atlas.publish").length > 0 ||
+    anyCase(atlas, "visibility").length > (atlas.visibility === undefined ? 0 : 1) ||
+    anyCase(atlas, "publish").length > (atlas.publish === undefined ? 0 : 1);
+  if (misspelt) return "dm";
   if (note.visibilityTagged) return note.visibility;
-  const flat = data.visibility;
   const unread =
     atlas.visibility !== undefined ||
-    keepsBack(data.publish) ||
-    (flat !== undefined && !(isValidVisibility(flat) && isPlayerVisible(flat))) ||
+    anyCase(data, "publish").some(keepsBack) ||
+    anyCase(data, "visibility").some((v) => !(isValidVisibility(v) && isPlayerVisible(v))) ||
     typeof (data.atlas ?? {}) !== "object" ||
     Array.isArray(data.atlas);
   return unread ? "dm" : defaultVisibilityForVaultPath(vaultRelPath);

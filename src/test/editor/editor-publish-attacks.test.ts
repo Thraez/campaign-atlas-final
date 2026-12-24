@@ -148,6 +148,51 @@ describe("only the checked content is sent", () => {
     expect(onRemote("log", "--all", "--name-only")).not.toContain("character-keys");
   });
 
+  // Committed and removed again: only the commits in between still hold it.
+  const comeAndGo = (rel: string) => {
+    put(rel, "Gilda: first-key\n");
+    git("add", "--force", rel);
+    git("commit", "--quiet", "-m", "add");
+    git("rm", "--quiet", "--cached", rel);
+    git("commit", "--quiet", "-m", "remove");
+    fs.rmSync(path.join(root, rel));
+  };
+  const KEYS = "content-next/quessaly/_dm/character-keys.yaml";
+
+  it.each([KEYS, "src/private.ts"])("sees %s in an earlier commit", async (rel) => {
+    comeAndGo(rel);
+    edit("\nMore.\n");
+    expect((await push()).state).toBe("failed");
+    expect(remoteBranches()).toBe("refs/heads/main");
+  });
+
+  it.each([KEYS, "src/private.ts"])("sees %s on a branch that was merged in", async (rel) => {
+    git("switch", "--quiet", "-c", "side");
+    comeAndGo(rel);
+    git("switch", "--quiet", "main");
+    edit("\nMore.\n");
+    git("commit", "--quiet", "-am", "more");
+    git("merge", "--quiet", "--no-edit", "side");
+    expect((await push()).state).toBe("failed");
+    expect(remoteBranches()).toBe("refs/heads/main");
+  });
+
+  it("still sends when main's own other changes were merged in", async () => {
+    git("switch", "--quiet", "-c", "publish/mine");
+    edit("\nMore.\n");
+    git("commit", "--quiet", "-am", "more");
+    git("switch", "--quiet", "main");
+    put("src/code.ts", "// on main");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "code");
+    git("push", "--quiet", "origin", "main");
+    git("switch", "--quiet", "publish/mine");
+    git("merge", "--quiet", "--no-edit", "main");
+    const job = await push();
+    expect(job.findings).toEqual([]);
+    expect(job.push!.sent).toBe(true);
+  });
+
   it("sends no tag along", async () => {
     git("config", "push.followTags", "true");
     edit("\nMore.\n");
