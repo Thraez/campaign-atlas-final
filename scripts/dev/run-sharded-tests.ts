@@ -16,12 +16,22 @@ import {
   type VitestResult,
   type VitestTarget,
 } from "./shardOutcome";
+import { overTime } from "./testWeights";
 
 const VITEST = path.resolve(
   "node_modules",
   ".bin",
   process.platform === "win32" ? "vitest.cmd" : "vitest",
 );
+
+const slow: string[] = [];
+
+/** Named, never failed: the computer may be busy. */
+function sayOverTime(): void {
+  if (slow.length === 0) return;
+  console.warn("\nSlow test files (see scripts/dev/testWeights.ts):");
+  for (const line of slow) console.warn(`  ${line}`);
+}
 
 // Streams the run's output as usual and keeps a copy for classifyRun.
 function runVitest(target: VitestTarget): Promise<VitestResult> {
@@ -40,7 +50,10 @@ function runVitest(target: VitestTarget): Promise<VitestResult> {
       process.stderr.write(chunk);
     });
     child.on("error", (err) => resolve({ status: null, output: output + String(err) }));
-    child.on("close", (status) => resolve({ status, output }));
+    child.on("close", (status) => {
+      slow.push(...overTime(output));
+      resolve({ status, output });
+    });
   });
 }
 
@@ -74,7 +87,9 @@ try {
 }
 
 if (plan.kind === "one") {
-  process.exit((await runTarget(plan.target)) ? 0 : 1);
+  const passed = await runTarget(plan.target);
+  sayOverTime();
+  process.exit(passed ? 0 : 1);
 }
 
 let anyShardFailed = false;
@@ -83,6 +98,8 @@ for (let shard = 1; shard <= SHARD_COUNT; shard++) {
   console.log(`\n--- shard ${shard}/${SHARD_COUNT} ---`);
   if (!(await runTarget({ shard }))) anyShardFailed = true;
 }
+
+sayOverTime();
 
 if (anyShardFailed) {
   console.error("\ntest:ci FAILED — one or more shards reported failures");

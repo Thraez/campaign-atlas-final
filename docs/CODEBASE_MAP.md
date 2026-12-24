@@ -348,6 +348,8 @@ must wrap the tree (it's mounted at `App.tsx` root).
 **Traps (the ones that cost time):**
 
 - **Always shard.** `npm run test:ci` runs `--shard=N/4` for N=1..4 (`scripts/dev/run-sharded-tests.ts`).
+  `scripts/dev/testWeights.ts` deals the files by how long they take, starts the slow ones first and
+  names a file far over its time at the end of a run.
   Bisect to the offending _file_ before blaming memory. A shard can exit 1 on a
   `Timeout calling "onTaskUpdate"` RPC flake with all tests green — re-run it alone.
 - `typecheck` **must** pass `-p tsconfig.app.json`; bare `tsc` resolves the solution root

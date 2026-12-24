@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   auditAssets,
+  main,
   SIZE_WARN_BYTES,
   SIZE_ERROR_BYTES,
   TOTAL_BUDGET_WARN_BYTES,
@@ -27,11 +28,12 @@ import {
   extractWorldYamlLayerSrcs,
   extractEmbedImageRefs,
 } from "../../scripts/atlas/audit-assets";
+import { inProcess } from "./helpers/inProcess";
 import { runScript } from "./helpers/runScript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SCRIPT = path.resolve(ROOT, "scripts/atlas/audit-assets.ts");
-const run = (args: string[]) => runScript(SCRIPT, args);
+const run = (args: string[]) => inProcess(() => main(args));
 
 let tmp: string;
 let publicDir: string;
@@ -457,44 +459,46 @@ describe("extractor helpers", () => {
   });
 });
 
+// The first two are real processes: the arguments get in, and the exit code comes out.
 describe.sequential("audit-assets CLI", () => {
-  it("exits 0 on a clean tree", () => {
+  it("exits 0 on a clean tree", async () => {
     writeAsset("atlas/assets/images/main.jpg", 1024);
     writeContent(
       "world/note.md",
       "---\natlas:\n  images:\n    - atlas/assets/images/main.jpg\n---\n",
     );
-    const r = run(["--assets-dir", assetsDir, "--content-dir", contentDir]);
+    const r = runScript(SCRIPT, ["--assets-dir", assetsDir, "--content-dir", contentDir]);
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(r.stdout).toContain("atlas:audit-assets: clean");
   });
 
-  it("exits 13 when a >4 MB file is present", () => {
-    writeAsset("atlas/assets/images/huge.jpg", SIZE_ERROR_BYTES + 1024);
-    writeContent(
-      "world/note.md",
-      "---\natlas:\n  images:\n    - atlas/assets/images/huge.jpg\n---\n",
-    );
-    const r = run(["--assets-dir", assetsDir, "--content-dir", contentDir]);
-    expect(r.status).toBe(13);
-  });
-
-  it("exits 0 by default but 13 under --strict when only warnings exist", () => {
+  it("exits 0 by default but 13 under --strict when only warnings exist", async () => {
     writeAsset("atlas/assets/images/big.jpg", SIZE_WARN_BYTES + 1024);
     writeContent(
       "world/note.md",
       "---\natlas:\n  images:\n    - atlas/assets/images/big.jpg\n---\n",
     );
-    const lax = run(["--assets-dir", assetsDir, "--content-dir", contentDir]);
+    const lax = await run(["--assets-dir", assetsDir, "--content-dir", contentDir]);
     expect(lax.status, lax.stderr + lax.stdout).toBe(0);
-    const strict = run(["--assets-dir", assetsDir, "--content-dir", contentDir, "--strict"]);
+    const args = ["--assets-dir", assetsDir, "--content-dir", contentDir, "--strict"];
+    const strict = runScript(SCRIPT, args);
     expect(strict.status).toBe(13);
   });
 
-  it("exits 13 when the total payload exceeds --total-error-bytes", () => {
+  it("exits 13 when a >4 MB file is present", async () => {
+    writeAsset("atlas/assets/images/huge.jpg", SIZE_ERROR_BYTES + 1024);
+    writeContent(
+      "world/note.md",
+      "---\natlas:\n  images:\n    - atlas/assets/images/huge.jpg\n---\n",
+    );
+    const r = await run(["--assets-dir", assetsDir, "--content-dir", contentDir]);
+    expect(r.status).toBe(13);
+  });
+
+  it("exits 13 when the total payload exceeds --total-error-bytes", async () => {
     writeAsset("atlas/assets/images/a.jpg", 5000);
     writeContent("world/note.md", "---\natlas:\n  images:\n    - atlas/assets/images/a.jpg\n---\n");
-    const r = run([
+    const r = await run([
       "--assets-dir",
       assetsDir,
       "--content-dir",
@@ -508,7 +512,7 @@ describe.sequential("audit-assets CLI", () => {
     expect(r.stdout + r.stderr).toContain("BUDGET");
   });
 
-  it("exits 0 by default but 13 under --strict when only a total-budget warning exists", () => {
+  it("exits 0 by default but 13 under --strict when only a total-budget warning exists", async () => {
     writeAsset("atlas/assets/images/a.jpg", 1500);
     writeContent("world/note.md", "---\natlas:\n  images:\n    - atlas/assets/images/a.jpg\n---\n");
     const args = [
@@ -521,14 +525,14 @@ describe.sequential("audit-assets CLI", () => {
       "--total-error-bytes",
       "8000",
     ];
-    const lax = run(args);
+    const lax = await run(args);
     expect(lax.status, lax.stderr + lax.stdout).toBe(0);
-    const strict = run([...args, "--strict"]);
+    const strict = await run([...args, "--strict"]);
     expect(strict.status).toBe(13);
   });
 
-  it("bad invocation exits 1", () => {
-    const r = run(["--nonsense"]);
+  it("bad invocation exits 1", async () => {
+    const r = await run(["--nonsense"]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("unknown argument");
   });

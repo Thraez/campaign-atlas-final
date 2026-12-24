@@ -99,8 +99,30 @@ const only = async (req: unknown = target()) => {
   return lines[0];
 };
 
+/** One vault note per case, all brought in at once: each is still read, and written, on its own. */
+function inVaultAll(cases: readonly (readonly [string, string])[], note: (yaml: string) => string) {
+  const at = cases.map(([what, text], i) => {
+    inVault(`01_Lore/Low Tide ${i}.md`, note(text).replaceAll("Low Tide", `Low Tide ${i}`));
+    return { what, title: `Low Tide ${i}`, file: `quessaly/lore/low-tide-${i}.md` };
+  });
+  return {
+    /** Of each case, what `of` says of its line. */
+    async lines<T>(of: (l: ImportLine) => T): Promise<Record<string, T | undefined>> {
+      const { lines } = await check();
+      expect(lines).toHaveLength(cases.length);
+      const line = (title: string) => lines.find((l) => l.title.startsWith(title));
+      return Object.fromEntries(at.map((c) => [c.what, line(c.title) && of(line(c.title)!)]));
+    },
+    /** Of each case, what `of` says of the note it became. */
+    notes: <T>(of: (text: string) => T): Record<string, T> =>
+      Object.fromEntries(at.map((c) => [c.what, of(read(c.file))])),
+    /** The same answer for every case. */
+    all: <T>(value: T): Record<string, T> => Object.fromEntries(at.map((c) => [c.what, value])),
+  };
+}
+
 describe("who sees a vault note", () => {
-  it.each([
+  const SETTINGS = [
     ["a list", "atlas:\n  visibility: [dm]"],
     ["empty", "atlas:\n  visibility:"],
     ["a number", "atlas:\n  visibility: 1"],
@@ -115,20 +137,26 @@ describe("who sees a vault note", () => {
     ["a capital letter in publish", "atlas:\n  visibility: player\n  Publish: false"],
     ["one flat key", "atlas.visibility: dm"],
     ["Obsidian's own publish with a capital letter", "Publish: false"],
-  ])("is dm in a player folder when the note's own setting is %s", async (_what, yaml) => {
-    inVault("01_Lore/Low Tide.md", `---\ntitle: Low Tide\n${yaml}\n---\nHi\n`);
-    expect(await only()).toMatchObject({ what: "new", visibility: "dm" });
+  ] as const;
+  const withSetting = (yaml: string) => `---\ntitle: Low Tide\n${yaml}\n---\nHi\n`;
+
+  it("is dm in a player folder when the note's own setting is odd, whichever way", async () => {
+    const cases = inVaultAll(SETTINGS, withSetting);
+    expect(await cases.lines((l) => `${l.what} ${l.visibility}`)).toEqual(cases.all("new dm"));
     await sync();
-    expect(read("quessaly/lore/low-tide.md")).toMatch(/^ {2}visibility: dm$/m);
+    expect(cases.notes((text) => /^ {2}visibility: (.*)$/m.exec(text)?.[1])).toEqual(
+      cases.all("dm"),
+    );
   });
 
-  it.each([
+  const SHOWN = [
     ["nothing", "aliases: [Ebb]"],
     ["publish: true with a capital letter", "Publish: true"],
     ["its own atlas setting", "Visibility: dm\natlas:\n  visibility: player"],
-  ])("is still shown in a player folder when the note says %s", async (_what, yaml) => {
-    inVault("01_Lore/Low Tide.md", `---\ntitle: Low Tide\n${yaml}\n---\nHi\n`);
-    expect(await only()).toMatchObject({ visibility: "player", ticked: true });
+  ] as const;
+  it("is still shown in a player folder when the note says nothing, or says so", async () => {
+    const cases = inVaultAll(SHOWN, withSetting);
+    expect(await cases.lines((l) => [l.visibility, l.ticked])).toEqual(cases.all(["player", true]));
   });
 
   it("hides a shown note when the vault's setting stops meaning anything", async () => {
@@ -145,16 +173,17 @@ describe("who sees a vault note", () => {
 });
 
 describe("a note the build would refuse", () => {
-  it.each([
+  const REFUSED = [
     ["an open %% block", "---\ntitle: Low Tide\n---\nHi\n%% the baron did it\n"],
     ["an open :::dm block", "---\ntitle: Low Tide\n---\nHi\n:::dm\nthe baron did it\n"],
     ["a file link", "---\ntitle: Low Tide\n---\n[map](secret.pdf)\n"],
     ["a DM part in its title", "---\ntitle: Low Tide %%the baron did it%%\n---\nHi\n"],
-  ])("can't be ticked: %s", async (_what, text) => {
-    inVault("01_Lore/Low Tide.md", text);
-    const l = await only();
-    expect(l).toMatchObject({ canTick: false, ticked: false });
-    expect(l.problem).toBeTruthy();
+  ] as const;
+  it("can't be ticked, and says why", async () => {
+    const cases = inVaultAll(REFUSED, (text) => text);
+    expect(await cases.lines((l) => [l.canTick, l.ticked, !!l.problem])).toEqual(
+      cases.all([false, false, true]),
+    );
   });
 });
 
@@ -325,19 +354,20 @@ describe("names", () => {
     expect((await r.json()).src).toBe("images/aux-map.png");
   });
 
-  it.each(["Con", "Aux", "nul"])(
-    "gives a note called %s a file Windows and git take",
-    async (t) => {
-      const req = paste({ title: t });
-      const l = await only(req);
-      expect(l.path).not.toMatch(/\/(con|aux|nul)\.md$/);
-      expect((await commit([l], req)).status).toBe(200);
-      const { notes } = await (await fetch(origin + P.notes)).json();
+  it("gives notes called Con, Aux and nul files Windows and git take", async () => {
+    const names = ["Con", "Aux", "nul"];
+    const req = paste(...names.map((title) => ({ title, text: `${title}\n` })));
+    const { lines } = await check(req);
+    expect(lines.map((l) => l.title)).toEqual(names);
+    for (const l of lines) expect(l.path).not.toMatch(/\/(con|aux|nul)\.md$/);
+    expect((await commit(lines, req)).status).toBe(200);
+    const { notes } = await (await fetch(origin + P.notes)).json();
+    for (const t of names) {
       const made = notes.find((n: { title: string }) => n.title === t);
       const r = await fetch(`${origin}${P.note}?path=${encodeURIComponent(made.path)}`);
-      expect(r.status).toBe(200);
-    },
-  );
+      expect(r.status, t).toBe(200);
+    }
+  });
 });
 
 describe("other sites and links", () => {

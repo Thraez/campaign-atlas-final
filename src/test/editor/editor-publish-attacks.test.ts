@@ -3,7 +3,7 @@
  * What "Commit and push for publishing" must never do, tried on a real
  * repository with a bare remote on disk (review of phase 6).
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -16,6 +16,7 @@ import {
 } from "../../../scripts/atlas/editor-publish/jobs";
 import { commitAndPush, PUSH_STEPS } from "../../../scripts/atlas/editor-publish/push";
 import { classifyGitFailure } from "../../../scripts/atlas/gitFailure";
+import { bareOf, publishedRepo } from "../helpers/publishedRepo";
 
 const REPO = process.cwd();
 const NOTE = "content-next/quessaly/places/oskmark.md";
@@ -57,22 +58,20 @@ async function push(atStep: (label: string) => void = () => {}) {
 const sentFiles = () => onRemote("diff", "--name-only", "main", BRANCH).split("\n").sort();
 const remoteBranches = () => onRemote("for-each-ref", "--format=%(refname)");
 
+let start: ReturnType<typeof publishedRepo>;
+beforeAll(() => {
+  start = publishedRepo((dir) => {
+    fs.cpSync(path.join(REPO, "content-next"), path.join(dir, "content-next"), { recursive: true });
+    for (const f of ["atlas.next.config.json", ".gitignore"]) {
+      fs.copyFileSync(path.join(REPO, f), path.join(dir, f));
+    }
+  });
+});
+afterAll(() => start.remove());
 beforeEach(() => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "publish attack ")));
-  bare = fs.mkdtempSync(path.join(os.tmpdir(), "publish-attack-bare-"));
-  fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
-  for (const f of ["atlas.next.config.json", ".gitignore"]) {
-    fs.copyFileSync(path.join(REPO, f), path.join(root, f));
-  }
-  execFileSync("git", ["init", "--quiet", "--bare", bare], { stdio: "pipe" });
-  git("init", "--quiet", "-b", "main");
-  git("config", "user.email", "test@example.com");
-  git("config", "user.name", "Test");
-  git("config", "core.autocrlf", "false");
-  git("add", ".");
-  git("commit", "--quiet", "-m", "start");
-  git("remote", "add", "origin", bare);
-  git("push", "--quiet", "origin", "main");
+  bare = bareOf(root);
+  start.copyTo(root);
 });
 afterEach(async () => {
   await __resetJobsForTests();
@@ -162,7 +161,9 @@ describe("only the checked content is sent", () => {
   it.each([KEYS, "src/private.ts"])("sees %s in an earlier commit", async (rel) => {
     comeAndGo(rel);
     edit("\nMore.\n");
-    expect((await push()).state).toBe("failed");
+    const job = await push();
+    expect(job.state).toBe("failed");
+    if (rel !== KEYS) expect(job.findings[0]).toMatchObject({ detail: rel });
     expect(remoteBranches()).toBe("refs/heads/main");
   });
 
@@ -272,6 +273,8 @@ describe("what the DM is told", () => {
     hook("pre-commit", "echo 'FAIL world-yaml-conflict-recovers.test.tsx' >&2; exit 1");
     edit("\nMore.\n");
     const job = await push();
+    expect(job.state).toBe("failed");
+    expect(remoteBranches()).toBe("refs/heads/main");
     expect(job.findings[0].message).not.toMatch(/conflict/);
     expect(job.findings[0].detail).toMatch(/FAIL/);
     // Back where the DM was, so the next try starts clean.

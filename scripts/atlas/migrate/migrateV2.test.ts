@@ -661,22 +661,6 @@ describe("down: refusals", () => {
 });
 
 describe("--check: the migration changes nothing a player sees", () => {
-  it("fixture: v1 vs v2 differ only by the dropped region's warning; DM keeps everything; round trip the same", async () => {
-    const r = await checkMigration({
-      root: FIXTURE,
-      configPath: "atlas.config.json",
-      roundTrip: true,
-    });
-    expect(r.failures).toEqual([]);
-    // Harbor's pin label and style carry over and are compared; the dropped
-    // thin-strip region takes its hidden-warning count with it, a difference
-    // the check reports. The secret matches.
-    const declared = ["atlas.json buildReport.warnings: length 1 -> 0"];
-    expect(r.player).toEqual(declared);
-    expect(r.dmMissing).toEqual([]);
-    expect(r.roundTrip).toEqual(declared);
-  }, 180_000);
-
   it("old links to the site show the same map, note and spot after the switch", async () => {
     const d = tmp();
     fs.copyFileSync(path.join(FIXTURE, "atlas.config.json"), path.join(d, "atlas.config.json"));
@@ -826,7 +810,9 @@ describe("pictures, credits and character secrets", () => {
     expect(w).not.toMatch(/not carried over/);
   });
 
-  it("players see the same pictures, credits and secrets, both ways", async () => {
+  // `--check` as a whole, on all the fixture has and these. The dropped thin-strip region takes its
+  // hidden-warning count with it, a difference the check reports.
+  it("players see the same everything, the DM build keeps every item, and so does the way back", async () => {
     const d = await storyProject();
     const r = await checkMigration({ root: d, configPath: "atlas.config.json", roundTrip: true });
     const declared = ["atlas.json buildReport.warnings: length 1 -> 0"];
