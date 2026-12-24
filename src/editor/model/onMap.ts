@@ -79,7 +79,10 @@ export function itemsOnMap(
     ...(map.sound ?? []).map((s): MapItem => ({
       key: `sound ${s.id}`,
       kind: "sound",
-      name: soundName(map, s),
+      // One that goes by its area's name stands beside that area here.
+      name: (map.regions ?? []).some((r) => r.name === soundName(map, s))
+        ? `Sound of ${soundName(map, s)}`
+        : soundName(map, s),
       points: soundPoints(map, s),
       selection: { kind: "sound", mapId, soundId: s.id },
       hiddenFrom: hidden((v) => v.sound(mapId, s.id)),
