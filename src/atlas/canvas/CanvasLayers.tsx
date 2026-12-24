@@ -20,6 +20,11 @@
  * picture sits on a drawn chart paper until it has loaded, then fades in
  * (`pictureReveal.ts`, which also holds the rule with P-05's handoff fade).
  *
+ * Small copies (R-91): a player build gives a big world picture a small copy
+ * (`layer.small`). The ocean shows that one, and fetches the whole picture only
+ * when the map is on screen larger than the copy. In the map view the copy
+ * stands in until the whole picture is there.
+ *
  * PLAYER-SAFE: the player viewer will mount this (R-33). Import nothing
  * editor- or viewer-only.
  */
@@ -32,9 +37,17 @@ import type { MapTreeNode } from "../ocean/mapTree";
 import { MapImageLayers } from "../map/MapImageLayers";
 import { isPressKey, nameShape } from "../map/shapeKeys";
 import { normalizeAtlasAssetUrl } from "../url";
-import type { Point } from "../content/schema";
-import { boxBounds, childFrame, oceanMapSvg, placementCorners, toLatLng } from "./canvasGeometry";
-import { PICTURE_START_CLASS, showLoadedPicture } from "./pictureReveal";
+import type { MapLayer, Point } from "../content/schema";
+import { SMALL_MAP_SIDE } from "../assets/imageEncoding";
+import {
+  boxBounds,
+  childFrame,
+  oceanMapSvg,
+  placementCorners,
+  toLatLng,
+  type OceanMapSvg,
+} from "./canvasGeometry";
+import { PICTURE_FADE_MS, PICTURE_START_CLASS, showLoadedPicture } from "./pictureReveal";
 
 /** Leaflet pane for the canvas's own images: below every vector and marker a caller adds. */
 export const CANVAS_IMAGE_PANE = "tilePane";
@@ -217,13 +230,18 @@ function Outline({
   );
 }
 
+type PictureElement = Element | null | undefined;
+
 /**
  * Pictures that show once loaded (P-07): `onLoad` takes each loaded picture's
- * element, `onError` each one that failed. The paper is `done` once every
- * picture has settled and at least one has loaded: a failed layer among loaded
- * ones lets the paper go (no tan box around transparent art), a map whose
- * pictures all failed keeps it. A new `resetKey` (a new set of picture
- * elements) starts the count again, and settles from the old set are ignored.
+ * element, `onError` each one that failed, both with the picture's id. `shown` is
+ * called when the loaded picture shows, which is after it has decoded. The paper
+ * is `done` once every picture has settled and at least one has loaded: a failed
+ * layer among loaded ones lets the paper go (no tan box around transparent art),
+ * a map whose pictures all failed keeps it. A picture and its small copy have one
+ * id: the first to load counts, and a copy that fails is not told. A new
+ * `resetKey` (a new set of picture elements) starts over, and settles from the
+ * old set are ignored.
  */
 function usePictureReveal(total: number, resetKey: string) {
   const motion = !useReduceMotion();
@@ -235,39 +253,56 @@ function usePictureReveal(total: number, resetKey: string) {
     keyRef.current = resetKey;
   }, [motion, resetKey]);
   const seen = useRef(new WeakSet<Element>());
-  const [count, setCount] = useState({ key: resetKey, loaded: 0, failed: 0 });
-  const settle = useCallback((key: string, loaded: number, failed: number) => {
+  const [settled, setSettled] = useState({ key: resetKey, loaded: NONE, failed: NONE });
+  const settle = useCallback((key: string, id: string, how: "loaded" | "failed") => {
     if (key !== keyRef.current) return;
-    setCount((c) =>
-      c.key === key
-        ? { key, loaded: c.loaded + loaded, failed: c.failed + failed }
-        : { key, loaded, failed },
-    );
+    setSettled((s) => {
+      const now = s.key === key ? s : { key, loaded: NONE, failed: NONE };
+      return now[how].has(id) ? now : { ...now, [how]: new Set([...now[how], id]) };
+    });
   }, []);
   const onLoad = useCallback(
-    (el: Element | null | undefined) => {
+    (el: PictureElement, id: string, shown?: () => void) => {
       if (!el || seen.current.has(el)) return;
       seen.current.add(el);
       const key = keyRef.current;
       showLoadedPicture(
         el,
         () => motionRef.current,
-        () => settle(key, 1, 0),
+        () => {
+          settle(key, id, "loaded");
+          shown?.();
+        },
       );
     },
     [settle],
   );
   const onError = useCallback(
-    (el: Element | null | undefined) => {
+    (el: PictureElement, id: string) => {
       if (!el || seen.current.has(el)) return;
       seen.current.add(el);
-      settle(keyRef.current, 0, 1);
+      settle(keyRef.current, id, "failed");
     },
     [settle],
   );
-  const { loaded, failed } = count.key === resetKey ? count : { loaded: 0, failed: 0 };
-  const done = total === 0 || (loaded + failed >= total && loaded > 0);
+  const { loaded, failed } = settled.key === resetKey ? settled : { loaded: NONE, failed: NONE };
+  const all = new Set([...loaded, ...failed]).size >= total;
+  const done = total === 0 || (all && loaded.size > 0);
   return { motion, done, onLoad, onError };
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** Turns true a little after the whole picture shows, when it has faded in over its small copy. */
+function useWholeIn(): [whole: boolean, shown: () => void] {
+  const [whole, setWhole] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const shown = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setWhole(true), PICTURE_FADE_MS + 50);
+  }, []);
+  return [whole, shown];
 }
 
 /**
@@ -328,6 +363,83 @@ const orderOf = (nodes: MapTreeNode[]) => nodes.map((n) => n.map.id).join(" ");
 /** The level Leaflet's own styles give every overlay of this kind. */
 const LOWEST = 200;
 
+/**
+ * True once the map is in view and larger on screen than its small copies have
+ * pixels for. It stays true: what is loaded is kept.
+ */
+function useNeedsWhole(svg: OceanMapSvg | null, oceanHeight: number): boolean {
+  const map = useMap();
+  const [needs, setNeeds] = useState(false);
+  const longest = Math.max(
+    0,
+    ...(svg?.layers ?? []).flatMap((l) => (l.small ? [Math.max(l.w, l.h)] : [])),
+  );
+  const box = svg?.box;
+  useEffect(() => {
+    if (needs || longest === 0 || !box) return;
+    const look = () => {
+      const pixels = longest * 2 ** map.getZoom() * (window.devicePixelRatio || 1);
+      if (pixels > SMALL_MAP_SIDE && map.getBounds().intersects(boxBounds(oceanHeight, box))) {
+        setNeeds(true);
+      }
+    };
+    look();
+    map.on("moveend", look);
+    return () => {
+      map.off("moveend", look);
+    };
+  }, [map, needs, longest, box, oceanHeight]);
+  return needs;
+}
+
+/** One layer of a map on the ocean: its small copy, the whole picture, or while that comes in both. */
+function OceanPicture({
+  layer: l,
+  whole,
+  onLoad,
+  onError,
+}: {
+  layer: OceanMapSvg["layers"][number];
+  /** The map is shown too large for the small copy. */
+  whole: boolean;
+  onLoad: (el: PictureElement, id: string, shown?: () => void) => void;
+  onError: (el: PictureElement, id: string) => void;
+}) {
+  const [noCopy, setNoCopy] = useState(false);
+  const [wholeIn, wholeShown] = useWholeIn();
+  const small = noCopy ? undefined : l.small;
+  const shared = {
+    // Set once; pictureReveal changes the classes on the element.
+    className: PICTURE_START_CLASS,
+    x: l.x,
+    y: l.y,
+    width: l.w,
+    height: l.h,
+    opacity: l.opacity,
+    preserveAspectRatio: "none",
+  };
+  return (
+    <>
+      {small && !wholeIn && (
+        <image
+          {...shared}
+          onLoad={(e) => onLoad(e.currentTarget, l.id)}
+          onError={() => setNoCopy(true)}
+          href={normalizeAtlasAssetUrl(small)}
+        />
+      )}
+      {(whole || !small) && (
+        <image
+          {...shared}
+          onLoad={(e) => onLoad(e.currentTarget, l.id, small ? wholeShown : undefined)}
+          onError={(e) => onError(e.currentTarget, l.id)}
+          href={normalizeAtlasAssetUrl(l.src)}
+        />
+      )}
+    </>
+  );
+}
+
 /** One top-level map on the ocean: its paper, pictures and outline. */
 function OceanMap({
   node,
@@ -347,7 +459,8 @@ function OceanMap({
   setHovered: (id: string | null, ev?: MouseEvent) => void;
   onEnterMap?: (mapId: string) => void;
 }) {
-  const svg = oceanMapSvg(node);
+  const svg = useMemo(() => oceanMapSvg(node), [node]);
+  const whole = useNeedsWhole(svg, oceanHeight);
   const box = svg?.box;
   // The overlay remounts on a new box (below), with new picture elements.
   const boxKey = box ? `${box.minX},${box.minY},${box.maxX},${box.maxY}` : "";
@@ -388,20 +501,7 @@ function OceanMap({
             motion={motion}
           />
           {svg.layers.map((l) => (
-            <image
-              key={l.id}
-              // Set once; pictureReveal changes the classes on the element.
-              className={PICTURE_START_CLASS}
-              onLoad={(e) => onLoad(e.currentTarget)}
-              onError={(e) => onError(e.currentTarget)}
-              href={normalizeAtlasAssetUrl(l.src)}
-              x={l.x}
-              y={l.y}
-              width={l.w}
-              height={l.h}
-              opacity={l.opacity}
-              preserveAspectRatio="none"
-            />
+            <OceanPicture key={l.id} layer={l} whole={whole} onLoad={onLoad} onError={onError} />
           ))}
         </g>
       </SVGOverlay>
@@ -460,13 +560,7 @@ export function MapPictures({ node }: { node: MapTreeNode }) {
     map.layers.length * offsets.length,
     pictureKey,
   );
-  const handlers = useMemo<L.LeafletEventHandlerFnMap>(
-    () => ({
-      load: (e) => onLoad((e.target as L.ImageOverlay).getElement()),
-      error: (e) => onError((e.target as L.ImageOverlay).getElement()),
-    }),
-    [onLoad, onError],
-  );
+  const layers = useMemo(() => [...map.layers].sort((a, b) => a.zIndex - b.zIndex), [map.layers]);
   const paperHandlers = useMemo<L.LeafletEventHandlerFnMap>(
     // Under the pictures, whatever order Leaflet added them in.
     () => ({ add: (e) => (e.target as L.SVGOverlay).bringToBack() }),
@@ -495,16 +589,60 @@ export function MapPictures({ node }: { node: MapTreeNode }) {
           <PaperSheet x={0} y={0} w={map.width} h={map.height} done={done} motion={motion} />
         </SVGOverlay>
       ))}
-      {offsets.map((dx) => (
-        <MapImageLayers
-          key={`wrap-${dx}`}
-          map={map}
-          dx={dx}
-          pane={CANVAS_IMAGE_PANE}
-          className={PICTURE_START_CLASS}
-          eventHandlers={handlers}
-        />
-      ))}
+      {offsets.map((dx) =>
+        layers.map((l) => (
+          <MapPicture
+            key={`${l.id} ${dx}`}
+            layer={l}
+            height={map.height}
+            dx={dx}
+            onLoad={onLoad}
+            onError={onError}
+          />
+        )),
+      )}
+    </>
+  );
+}
+
+/** One layer in the map view: the whole picture, and until it has come in its small copy, if it has one. */
+function MapPicture({
+  layer,
+  height,
+  dx,
+  onLoad,
+  onError,
+}: {
+  layer: MapLayer;
+  height: number;
+  dx: number;
+  onLoad: (el: PictureElement, id: string, shown?: () => void) => void;
+  onError: (el: PictureElement, id: string) => void;
+}) {
+  const id = `${layer.id} ${dx}`;
+  const [wholeIn, wholeShown] = useWholeIn();
+  const { copy, picture } = useMemo(
+    () => ({
+      copy: layer.small ? { height, layers: [{ ...layer, src: layer.small }] } : null,
+      picture: { height, layers: [layer] },
+    }),
+    [height, layer],
+  );
+  const handlers = useMemo(() => {
+    const el = (e: L.LeafletEvent) => (e.target as L.ImageOverlay).getElement();
+    return {
+      copy: { load: (e) => onLoad(el(e), id) } as L.LeafletEventHandlerFnMap,
+      picture: {
+        load: (e) => onLoad(el(e), id, copy ? wholeShown : undefined),
+        error: (e) => onError(el(e), id),
+      } as L.LeafletEventHandlerFnMap,
+    };
+  }, [onLoad, onError, id, copy, wholeShown]);
+  const shared = { dx, pane: CANVAS_IMAGE_PANE, className: PICTURE_START_CLASS };
+  return (
+    <>
+      {copy && !wholeIn && <MapImageLayers {...shared} map={copy} eventHandlers={handlers.copy} />}
+      <MapImageLayers {...shared} map={picture} eventHandlers={handlers.picture} />
     </>
   );
 }

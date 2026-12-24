@@ -187,8 +187,46 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const filesRead = new WeakMap<Content, Map<string, string[]>>();
+
+/** The lines of a file, read once for all that is looked up in it. */
+export function linesOf(c: Content, rel: string): string[] {
+  const read = filesRead.get(c) ?? new Map<string, string[]>();
+  filesRead.set(c, read);
+  const lines = read.get(rel) ?? readText(c.root, rel).split("\n");
+  read.set(rel, lines);
+  return lines;
+}
+
+const idTables = new WeakMap<string[], Map<string, number[]>>();
+
+/** Where each plain id stands in these lines, in order. Made once: a world's file names thousands (R-91). */
+function idTable(lines: string[]): Map<string, number[]> {
+  const known = idTables.get(lines);
+  if (known) return known;
+  const table = new Map<string, number[]>();
+  lines.forEach((l, i) => {
+    for (const [, id] of l.matchAll(PLAIN_ID)) {
+      const at = table.get(id);
+      if (at) at.push(i);
+      else table.set(id, [i]);
+    }
+  });
+  idTables.set(lines, table);
+  return table;
+}
+
+/** What `lineOfId` looks for, for every id of these letters: none of them can end one early. */
+const PLAIN_ID = /\b(?:id|note|map):\s*["']?([\w-]+)["']?\s*(?:[,}#]|$)/g;
+
 /** The line (from 1) where a YAML list item says its id. */
 export function lineOfId(lines: string[], id: string, from = 0): number | undefined {
+  if (/^[\w-]+$/.test(id)) {
+    const at = idTable(lines)
+      .get(id)
+      ?.find((i) => i >= from);
+    return at === undefined ? undefined : at + 1;
+  }
   const re = new RegExp(`\\b(?:id|note|map):\\s*["']?${escape(id)}["']?\\s*(?:[,}#]|$)`);
   const at = lines.findIndex((l, i) => i >= from && re.test(l));
   return at < 0 ? undefined : at + 1;
@@ -226,10 +264,7 @@ export function lineOfPath(text: string, at: string, message = ""): number | und
 
 /** Where `k` is written. */
 function whereIs(c: Content, k: Known): Pick<Finding, "file" | "line" | "target"> {
-  const line =
-    k.target.kind === "note"
-      ? undefined
-      : lineOfId(readText(c.root, k.file).split("\n"), k.names[0]);
+  const line = k.target.kind === "note" ? undefined : lineOfId(linesOf(c, k.file), k.names[0]);
   return { file: k.file, line, target: k.target };
 }
 

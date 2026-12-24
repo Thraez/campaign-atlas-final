@@ -116,6 +116,20 @@
     background-color 120ms ease-out,
     opacity 120ms ease-out;
 }
+/* A mouse is precise: a smaller area, so that on a crowded map each mark can be
+   pointed at. For a finger the nearest pin gets the press (PlacementMarkers.tsx). */
+@media (hover: hover) and (pointer: fine) {
+  .leaflet-marker-icon.leaflet-interactive.atlas-viewer-pin {
+    pointer-events: none;
+  }
+  .atlas-viewer-pin::before {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    border-radius: 50%;
+    pointer-events: auto;
+  }
+}
 .atlas-viewer-pin > svg {
   pointer-events: none;
   transform-origin: 50% 100%;

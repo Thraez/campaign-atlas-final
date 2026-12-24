@@ -105,6 +105,8 @@ export interface OceanMapSvg {
   layers: {
     id: string;
     src: string;
+    /** The small copy of `src`, for a map shown small. */
+    small?: string;
     x: number;
     y: number;
     w: number;
@@ -128,6 +130,7 @@ export function oceanMapSvg(node: MapTreeNode): OceanMapSvg | null {
       .map((l) => ({
         id: l.id,
         src: l.src,
+        ...(l.small ? { small: l.small } : {}),
         x: p.x + l.x * s,
         y: p.y + l.y * s,
         w: l.width * s,

@@ -251,6 +251,8 @@ export interface FogOverlay {
 export interface MapLayer {
   id: string;
   src: string;
+  /** Player builds: a small copy of `src` for the ocean view, when it has one (R-91). */
+  small?: string;
   x: number;
   y: number;
   width: number;

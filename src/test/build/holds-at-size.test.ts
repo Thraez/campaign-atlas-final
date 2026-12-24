@@ -57,10 +57,6 @@ type Work = Map<string, { n: number; file: string; code: string }>;
 const KNOWN: [file: string, code: RegExp | null][] = [
   // How many shapes meet is chance, so a small world says little about these.
   ["src/atlas/geometry/polygon.ts", null],
-  // The campaign scan looks for each hidden pin among the published ones.
-  ["scripts/check-campaign-isolation.ts", /p\.mapId === l\.map/],
-  // The publish check reads down a file to find the line of each thing it names.
-  ["scripts/atlas/editor-publish/content.ts", /i >= from && re\.test/],
 ];
 const STEPS = ["build", "scan", "publish check", "editor"] as const;
 type Step = (typeof STEPS)[number];
