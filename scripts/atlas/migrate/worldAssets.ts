@@ -16,6 +16,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { parseFrontmatter } from "../../../src/atlas/content/frontmatter";
 import { extractImageEmbedFilenames } from "../../../src/atlas/content/renderEntityMarkdown";
 import { readMapImagePath } from "../../../src/atlas/content/v2SourceSet";
@@ -84,6 +85,8 @@ export function readPublicFile(publicDir: string | undefined, rel: string): Buff
 export interface NotePictures {
   /** Local pictures, as written: `atlas.images`, then every `![[embed]]` in the file. */
   images: string[];
+  /** Those of `images` players see when the note is theirs: none in a DM-only part. */
+  shown: ReadonlySet<string>;
   /** Markdown or HTML images of a local file: v2 has no copy of those (R-17). */
   unsupported: string[];
 }
@@ -93,13 +96,20 @@ export function notePictures(raw: string): NotePictures {
   const { data, content } = parseFrontmatter(raw);
   const atlas = data.atlas as { images?: unknown } | null | undefined;
   const listed = [atlas?.images].flat().filter((x): x is string => typeof x === "string");
-  const embeds = extractImageEmbedFilenames(raw).map((f) => `${V1_ASSETS}/images/${f}`);
+  const embedded = (text: string) =>
+    extractImageEmbedFilenames(text).map((f) => `${V1_ASSETS}/images/${f}`);
+  const embeds = embedded(raw);
+  const shown = new Set([...listed, ...embedded(stripDmBlocks(content).text)]);
   const unsupported = [
     ...content.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)/g),
     ...content.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi),
   ].map((m) => m[1]);
   const local = (s: string) => s.trim() !== "" && !isExternalUrl(s);
-  return { images: [...listed, ...embeds].filter(local), unsupported: unsupported.filter(local) };
+  return {
+    images: [...listed, ...embeds].filter(local),
+    shown,
+    unsupported: unsupported.filter(local),
+  };
 }
 
 /** Collects one world's files; the plan takes `files` once every reference is in. */

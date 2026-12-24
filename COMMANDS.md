@@ -275,8 +275,10 @@ content root. `content/` was migrated in R-67; what is left to use here is `--do
   against the v2 player output of the copy (campaign `main`), the DM builds (the copy must hold
   every item), and a v1 -> v2 -> v1 round trip. It prints any difference and fails on one.
 - `-- --down --out <dir>`: v2 back to v1, refusing what v1 can't say (several campaigns, a child
-  map, a `notes:` block, a campaign other than `main`, an image or sound missing from `public/`).
-  It checks first that the v1 copy shows players what the v2 original shows campaign `main`.
+  map, a campaign other than `main`, a sound missing from `public/`). It checks first that the v1
+  copy shows players what the v2 original shows campaign `main`. What it can't carry over it hides and
+  lists. It also puts pictures that only the world's folder has into `public/`, when players see them.
+  Steps: [docs/WORKFLOWS.md](docs/WORKFLOWS.md), "Back to the old editor".
 
 ### `npm run build:dev`
 

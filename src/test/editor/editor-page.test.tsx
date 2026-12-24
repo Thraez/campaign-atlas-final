@@ -168,7 +168,9 @@ it("a pin deleted without a question says so, with a way back", async () => {
   // that is leaving is marked at once, and only taken off the page a moment later.
   const said = screen.getByText("Undone: Delete pin").closest("[data-sonner-toast]");
   expect(said).toHaveAttribute("data-removed", "false");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Undo" }).disabled).toBe(true);
+  // Then only the one at the top is left, with nothing to undo.
+  const undo = () => screen.getByRole<HTMLButtonElement>("button", { name: "Undo" });
+  await waitFor(() => expect(undo().disabled).toBe(true));
 });
 
 const task = (name: string) =>
