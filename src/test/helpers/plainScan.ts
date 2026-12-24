@@ -7,7 +7,7 @@
  * A copy on purpose. When what a scan must find changes, change it here by
  * hand too; never import the scan's own code to make the two agree.
  */
-import type { SecretEntry } from "../../../scripts/check-derived-secrets";
+import type { SecretEntry } from "../../../scripts/atlas/secretSearch";
 
 const NAMED: Record<string, string> = {
   amp: "&",

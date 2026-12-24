@@ -595,8 +595,15 @@ describe("saving the whole atlas", () => {
     "/atlas/assets/images/inn.png",
     "/atlas/assets/maps/world-1.webp",
   ];
+  /** The same atlas with the names a v2 build gives: a hash of the content. */
+  const hashed = (text: string) =>
+    text
+      .replaceAll("rain.ogg", "0123abcd.ogg")
+      .replaceAll("inn.png", `${"ab12".repeat(16)}.png`)
+      .replaceAll("world-1.webp", "0123456789abcdef.fog.png");
+  const HASHED = ALL.map(hashed);
   /** Answers like the real Cache API: atlas.json has a text, stored files have full URLs. */
-  function installAtlas(failing: string[] = []) {
+  function installAtlas(failing: string[] = [], atlas = ATLAS) {
     const fake = installFakeCaches(failing);
     fake.precacheShell();
     const plain = globalThis.fetch;
@@ -604,7 +611,7 @@ describe("saving the whole atlas", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         const res = (await plain(url, init)) as unknown as Record<string, unknown>;
-        if (url === "/atlas/atlas.json") res.body = { text: async () => ATLAS };
+        if (url === "/atlas/atlas.json") res.body = { text: async () => atlas };
         return { ...res, headers: new Headers({ "content-length": "1000" }) };
       }),
     );
@@ -666,20 +673,48 @@ describe("saving the whole atlas", () => {
   });
 
   it("keeps what came in when a file fails, and the next try fetches only the rest", async () => {
-    const failing = ["/atlas/assets/maps/world-1.webp"];
-    const fake = installAtlas(failing);
+    const failing = [HASHED[2]];
+    const fake = installAtlas(failing, hashed(ATLAS));
     const { saveWholeAtlas } = await loadPwa();
     expect(await saveWholeAtlas()).toEqual({ ok: false, reason: "failed" });
     const failing0 = [...failing];
     failing.length = 0;
     // The others came in all the same.
     const before = fake.stored("atlas-assets");
-    expect(before).toEqual(ALL.filter((u) => !failing0.includes(u)));
+    expect(before).toEqual(HASHED.filter((u) => !failing0.includes(u)));
     fake.fetches.length = 0;
     expect(await saveWholeAtlas()).toEqual({ ok: true });
     const again = fake.fetches.map((f) => f.url).filter((u) => u.includes("/assets/"));
     expect(again.filter((u) => before.includes(u))).toEqual([]);
-    expect(fake.stored("atlas-assets")).toEqual(ALL);
+    expect(fake.stored("atlas-assets")).toEqual(HASHED);
+  });
+
+  it("doesn't call a newer atlas saved, which the service worker stored since (R-88)", async () => {
+    const fake = installAtlas();
+    const { saveWholeAtlas, getOfflineCoverage } = await loadPwa();
+    await saveWholeAtlas();
+    const world = ["atlas/assets/maps/world-1.webp"];
+    expect(await getOfflineCoverage(world)).toBe("everything");
+    // On screen already, while the older atlas.json is still the stored one.
+    expect(await getOfflineCoverage(["atlas/assets/maps/new.webp"])).toBe("notes");
+    const atlas = JSON.parse(ATLAS);
+    atlas.maps.push({ layers: [{ src: "atlas/assets/maps/new.webp" }] });
+    const newer = JSON.stringify(atlas);
+    fake.store.get("atlas-data")!.set("/atlas/atlas.json", { text: async () => newer });
+    expect(await getOfflineCoverage(world)).toBe("notes-and-map");
+    expect(await getOfflineCoverage(["atlas/assets/maps/new.webp"])).toBe("notes");
+  });
+
+  it("asks again for a stored file whose name doesn't change with its content (R-88)", async () => {
+    const fake = installAtlas();
+    const { saveWholeAtlas } = await loadPwa();
+    const map = "/atlas/assets/maps/world-1.webp";
+    await saveWholeAtlas();
+    const old = fake.store.get("atlas-assets")!.get(map);
+    expect(await saveWholeAtlas()).toEqual({ ok: true });
+    expect(fake.store.get("atlas-assets")!.get(map)).not.toBe(old);
+    const asked = fake.fetches.filter((f) => f.url === map).map((f) => f.init);
+    expect(asked).toEqual([{ cache: "no-cache" }, { cache: "no-cache" }]);
   });
 });
 

@@ -13,14 +13,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  EXIT,
-  decodeForSearch,
-  isolationSecrets,
-  run,
-} from "../../scripts/check-campaign-isolation";
+import { EXIT, isolationSecrets, run } from "../../scripts/check-campaign-isolation";
 import type { MustNotShipFile } from "../../scripts/atlas/build/campaignStore";
-import { findSecretsInText } from "../../scripts/check-derived-secrets";
+import { decodeForSearch, findSecretsInText } from "../../scripts/atlas/secretSearch";
 import { brandIndexHtml, brandManifest } from "../../scripts/atlas/campaignSiteBranding";
 import { listTextFiles } from "../../scripts/atlas/playerArtifact";
 import { tinyOgg } from "@/test/helpers/tinyOgg";

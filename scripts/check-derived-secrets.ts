@@ -59,11 +59,12 @@ import { shippingNamesOf, type ShippingNames } from "./atlas/shippingNames";
 import { unknownVaultNames, VAULT_NAMES_FILE } from "./atlas/vaultNames";
 import { looseNameKey } from "../src/atlas/content/looseNameKey";
 import type { Note } from "../src/atlas/content/readNote";
-import { archivedOnly, comparable, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
+import { archivedOnly, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
 import { vaultNameOf } from "../src/atlas/content/vaultFileName";
 import { scanContentFolder } from "../src/atlas/content/scanContentFolder";
 import { normalizePath, resolveCampaign } from "../src/atlas/content/resolveCampaign";
 import { readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
+import { kindOf, textSearch, type SecretEntry } from "./atlas/secretSearch";
 
 interface Config {
   contentRoot: string;
@@ -118,20 +119,6 @@ const GENERIC_NAMES = new Set([
   "note",
   "notes",
 ]);
-
-export interface SecretEntry {
-  /** The literal string that must not appear. */
-  name: string;
-  /** Source file that produced this entry. Used for the offender report. */
-  source: string;
-  /** Field that produced this entry (title/alias/id; path from a must-not-ship file). */
-  field: "title" | "alias" | "id" | "path";
-  /**
-   * Search only what the atlas says, not the site's own code or JSON keys: a
-   * vault's DM notes have names like "Timeline", which are words of the app.
-   */
-  textOnly?: true;
-}
 
 export interface DerivedScanHit {
   file: string;
@@ -317,66 +304,6 @@ export function mustNotShipSecrets(m: MustNotShipFile, source: string): SecretEn
   });
 }
 
-/**
- * The entries of `secrets` found in `text`. Any letter case, but whole words
- * only: "isle de marque" is a hit for "Isle De Marque", while a name inside a
- * longer word ("Mira" in "miracle") is not. Paths match on the text read as a
- * path (`pathPattern`): `\` (JSON-escaped or not) as `/`, `//` collapsed,
- * lower case, as `normalizePath` reads one.
- */
-export function findSecretsInText(text: string, secrets: SecretEntry[]): SecretEntry[] {
-  return findWith(text, secretPatterns(secrets));
-}
-
-/** `words`: the name's runs of letters and digits, folded (`wordsOf`); none for a path. */
-type SecretPattern = { s: SecretEntry; name: string; words: string[] };
-
-/**
- * The runs of letters and digits in `text`, folded so that two runs a
- * case-blind pattern reads as equal are equal. `wholeWordPattern` matches a
- * name only where each of its runs is a whole run of the text, so a name with
- * a run the text lacks can't be in it. That spares a search of the whole text
- * for nearly every name; a name that passes still gets its pattern.
- */
-function wordsOf(text: string): Set<string> {
-  // The runs as written first: a big atlas has a million, and few different ones.
-  const runs = new Set(text.match(/[\p{L}\p{N}]+/giu));
-  // Lower case first, then upper: `ẞ`, `ß`, `ſ`, `ς` and the Kelvin sign fold with their kin.
-  return new Set([...runs].map((run) => run.toLowerCase().toUpperCase()));
-}
-
-/**
- * One pattern per entry, and for a name holding `"` or `\` a second one for
- * its JSON-escaped form, as it reads inside a JSON string.
- */
-function secretPatterns(secrets: SecretEntry[]): SecretPattern[] {
-  return secrets.flatMap((s) => {
-    const name = comparable(s.name);
-    if (s.field === "path") return [{ s, name, words: [] }];
-    const escaped = JSON.stringify(name).slice(1, -1);
-    return (escaped === name ? [name] : [name, escaped]).map((n) => ({
-      s,
-      name: n,
-      words: [...wordsOf(n)],
-    }));
-  });
-}
-
-function findWith(raw: string, patterns: SecretPattern[]): SecretEntry[] {
-  const text = comparable(raw);
-  const asPath = text
-    .replace(/\\\\/g, "/")
-    .replace(/\\/g, "/")
-    .replace(/\/{2,}/g, "/")
-    .toLowerCase();
-  const words = wordsOf(text);
-  const found = ({ s, name, words: own }: SecretPattern) =>
-    s.field === "path"
-      ? asPath.includes(name) && pathPattern(name).test(asPath)
-      : own.every((w) => words.has(w)) && wholeWordPattern(name).test(text);
-  return [...new Set(patterns.filter(found).map((p) => p.s))];
-}
-
 const CAMPAIGN_FIELD = /^campaign(s|_?ids?)?$/i;
 const PER_CAMPAIGN_MAP = /visib|campaign/i;
 
@@ -434,8 +361,7 @@ export function foreignCampaignRefs(
 
 export function scanArtifactForSecrets(dir: string, secrets: SecretEntry[]): DerivedScanResult {
   const hits: DerivedScanHit[] = [];
-  const patterns = secretPatterns(secrets.filter((s) => !s.textOnly));
-  const textPatterns = secretPatterns(secrets.filter((s) => s.textOnly));
+  const search = textSearch(secrets);
   const files = listTextFiles(dir, "check-derived-secrets").files;
   for (const full of files) {
     let text: string;
@@ -450,44 +376,9 @@ export function scanArtifactForSecrets(dir: string, secrets: SecretEntry[]): Der
       );
       continue;
     }
-    for (const match of findWith(text, patterns)) hits.push({ file: full, match });
-    if (textPatterns.length === 0 || CODE_FILE.test(full)) continue;
-    const said = full.endsWith(".json") ? jsonStrings(text) : text;
-    for (const match of findWith(said, textPatterns)) hits.push({ file: full, match });
+    for (const match of search(text, kindOf(full))) hits.push({ file: full, match });
   }
   return { derivedCount: secrets.length, filesScanned: files.length, hits };
-}
-
-const CODE_FILE = /\.(?:[mc]?js|css|map)$/i;
-
-/** Every string value in a JSON file, one per line, without the keys; the raw text when it doesn't parse. */
-function jsonStrings(text: string): string {
-  const out: string[] = [];
-  try {
-    JSON.parse(text, (_key, v: unknown) => {
-      if (typeof v === "string") out.push(v);
-      return v;
-    });
-  } catch {
-    return text;
-  }
-  return out.join("\n");
-}
-
-function wholeWordPattern(name: string): RegExp {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
-}
-
-/**
- * A normalised path, whole: not inside a longer name (no letter, digit, `.`,
- * `_` or `-` on either side), but after anything else (a quote, space, `/`,
- * `(`, `=`, `<`, `>`, `;` of an HTML entity, `:`, `,`, `[`), so a longer
- * path ending in it is a hit too.
- */
-function pathPattern(normalized: string): RegExp {
-  const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}._-])${escaped}(?![\\p{L}\\p{N}._-])`, "u");
 }
 
 /** `foreignCampaignRefs` on every JSON file of a store; its atlas.json must name its own campaign. */
