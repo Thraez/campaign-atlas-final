@@ -54,6 +54,9 @@ What a player meets, gone through on a phone first. Closes `story-search-stays-o
 - `world-yaml-conflict-recovers.test.tsx` ("closing the dialog mid-recovery") failed at times on a busy
   computer: it waited 50 ms for a file to be read again. It now presses Save until the review opens. This
   refused one commit here, and may be what refused the earlier one.
+- "Save the whole atlas" could never finish when a story showed a picture with a bracket, an apostrophe, an "&" or a
+  space in its file name. The names are now read from the page itself.
+- The handout lost the credit of a picture that the story also shows. Such credits now stand under the story.
 
 ## Safety
 

@@ -47,7 +47,7 @@ const HANDOUT_CSS = `
   .summary { font-size: 14px; font-style: italic; color: #444; border-left: 3px solid #b08d3a; padding-left: 10px; margin: 14px 0; }
   .rumor { font-size: 12px; font-style: italic; color: #8a6a1f; margin: 6px 0 0; }
   .hero { max-width: 100%; max-height: 340px; border-radius: 4px; margin: 0 auto; display: block; }
-  .hero-credit { font-size: 9px; color: #6c6c6c; font-style: italic; text-align: center; margin: 4px 0 16px; font-family: "Helvetica Neue", Arial, sans-serif; }
+  .hero-credit, .story-credit { font-size: 9px; color: #6c6c6c; font-style: italic; text-align: center; margin: 4px 0 16px; font-family: "Helvetica Neue", Arial, sans-serif; }
   .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; margin: 16px 0 18px; }
   .gallery figure { margin: 0; break-inside: avoid; }
   .gallery img { max-width: 100%; max-height: 180px; border-radius: 3px; display: block; margin: 0 auto; }
@@ -112,10 +112,13 @@ function renderEntitySection(
 ): string {
   const creditFor = (src: string): string | null =>
     showCredits ? resolveImageCredit(src, assetCredits, entity.credit) : null;
-  // A picture the story itself shows is printed there, not twice.
-  const pictures = entity.images.filter(
-    (src) => !entity.bodyHtml?.includes(src) && !entity.bodyHtml?.includes(escapeHtml(src)),
-  );
+  // A picture the story itself shows is printed there, not twice; its credit goes under the story.
+  const inStory = (src: string) =>
+    !!entity.bodyHtml?.includes(src) || !!entity.bodyHtml?.includes(escapeHtml(src));
+  const pictures = entity.images.filter((src) => !inStory(src));
+  const storyCredits = [
+    ...new Set(entity.images.filter(inStory).flatMap((src) => creditFor(src) ?? [])),
+  ];
   const heroImg = pictures[0] ? normalizeAtlasAssetUrl(pictures[0]) : null;
   const heroCredit = pictures[0] ? creditFor(pictures[0]) : null;
   const galleryImgs = pictures.slice(1).map((src) => ({
@@ -166,6 +169,7 @@ function renderEntitySection(
     ${heroImg && heroCredit ? `<div class="hero-credit">${escapeHtml(heroCredit)}</div>` : ""}
     ${summary}
     <div class="body">${body}</div>
+    ${storyCredits.length ? `<div class="story-credit">${escapeHtml(storyCredits.join(" · "))}</div>` : ""}
     ${
       galleryImgs.length
         ? `<div class="gallery">${galleryImgs

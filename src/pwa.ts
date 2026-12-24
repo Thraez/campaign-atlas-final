@@ -211,20 +211,34 @@ let atlasAssets: Promise<string[] | null> | null = null;
 
 /**
  * Every map, picture and sound `atlas.json` names, also one inside a story. A
- * value that is a file name counts whole, spaces and all. Written as the cache
- * lists them (`storedPaths`). Only what this site ships: the file is the
- * player's own atlas.
+ * value that is a file name counts whole, spaces and all; HTML is parsed, so a
+ * name in it does too. A note's raw `body` is left out: the page shows
+ * `bodyHtml`. Written as the cache lists them (`storedPaths`). Only what this
+ * site ships: the file is the player's own atlas.
  */
 export function assetUrlsIn(atlasJson: string): string[] {
   const found = new Set<string>();
+  const add = (src: string) => found.add(src);
   const read = (v: unknown): void => {
     if (typeof v === "string") {
-      if (/^\/?atlas\/assets\/[^"<>\n]+$/.test(v)) found.add(v);
-      else for (const src of v.match(/atlas\/assets\/[^"'\\\s)?#<>&]+/g) ?? []) found.add(src);
-    } else if (v && typeof v === "object") Object.values(v).forEach(read);
+      if (/^\/?atlas\/assets\/[^"<>\n]+$/.test(v)) add(v);
+      else if (v.includes("atlas/assets/") && v.includes("<")) assetsInHtml(v).forEach(add);
+    } else if (v && typeof v === "object") {
+      for (const [key, value] of Object.entries(v)) if (key !== "body") read(value);
+    }
   };
   read(JSON.parse(atlasJson));
   return [...new Set([...found].map((src) => pathOf(normalizeAtlasAssetUrl(src))))];
+}
+
+/** This site's own files that a piece of HTML shows or links to. */
+function assetsInHtml(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return [...doc.querySelectorAll("[src], [href]")].flatMap((el) => {
+    const url = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
+    if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) return [];
+    return /atlas\/assets\/[^?#]+/.exec(url)?.[0] ?? [];
+  });
 }
 
 /** A URL's path as the browser writes it; the origin doesn't matter. */

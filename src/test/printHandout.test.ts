@@ -237,6 +237,24 @@ describe("N127: image credit/attribution in the printed handout", () => {
     expect(html).toContain("Art by Jane Doe");
   });
 
+  it("keeps the credits of pictures the story shows, each once, under the story", () => {
+    const pics = ["atlas/assets/arch.png", "atlas/assets/door.png", "atlas/assets/lamp.png"];
+    const e = entity({
+      id: "a",
+      title: "A",
+      images: pics,
+      credit: "Art by Jo Painter",
+      bodyHtml: pics.map((src) => `<img src="/${src}">`).join(""),
+    });
+    const registry = { [pics[2]]: { credit: "Lamp by <Ed>", enabled: true } };
+    const html = buildHandoutHtml([e], undefined, registry);
+    expect(html).toContain(
+      '<div class="story-credit">Art by Jo Painter · Lamp by &lt;Ed&gt;</div>',
+    );
+    const hidden = buildHandoutHtml([e], undefined, registry, { badges: false });
+    expect(hidden).not.toContain("Jo Painter");
+  });
+
   it("omits the credit line when the entity has no credit", () => {
     const html = buildHandoutHtml([
       entity({ id: "a", title: "A", images: ["atlas/assets/img.jpg"] }),

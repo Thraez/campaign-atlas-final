@@ -8,6 +8,8 @@
  * rather than left implicit.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { renderEntityMarkdown } from "@/atlas/content/renderEntityMarkdown";
+import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
 
 /**
  * `registerServiceWorker()` wires event-driven cache-state notifications
@@ -621,13 +623,35 @@ describe("saving the whole atlas", () => {
     const { assetUrlsIn } = await loadPwa();
     const atlas = JSON.stringify({
       images: ["atlas/assets/maps/old town (north).webp", "/atlas/assets/a.webp"],
-      body: "![x](atlas/assets/b.webp) and atlas/assets/ in words",
+      bodyHtml: '<img src="/atlas/assets/b.webp"> and atlas/assets/ in words',
     });
     expect(assetUrlsIn(atlas)).toEqual([
       "/atlas/assets/maps/old%20town%20(north).webp",
       "/atlas/assets/a.webp",
       "/atlas/assets/b.webp",
     ]);
+  });
+
+  it("reads a picture inside a story by its full name, as the build wrote it", async () => {
+    const { assetUrlsIn } = await loadPwa();
+    const names = ["map(1).png", "Mira's.png", "a&b.png", "Old Map.png|300"];
+    const body = names.map((n) => `![[${n}]]`).join("\n\n");
+    const bodyHtml = sanitizeAtlasHtml(renderEntityMarkdown(body, { showDmNotes: false }));
+    expect(assetUrlsIn(JSON.stringify({ entities: [{ body, bodyHtml }] }))).toEqual([
+      "/atlas/assets/images/map(1).png",
+      "/atlas/assets/images/Mira's.png",
+      "/atlas/assets/images/a&b.png",
+      "/atlas/assets/images/Old%20Map.png",
+    ]);
+  });
+
+  it("asks for nothing the page doesn't show: raw text, or a picture on another site", async () => {
+    const { assetUrlsIn } = await loadPwa();
+    const entity = {
+      body: "`![x](atlas/assets/images/example.png)`",
+      bodyHtml: '<img src="https://x.test/atlas/assets/images/theirs.png">',
+    };
+    expect(assetUrlsIn(JSON.stringify({ entities: [entity] }))).toEqual([]);
   });
 
   it("stores them all, tells how far it is, and then says so", async () => {
