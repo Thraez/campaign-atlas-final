@@ -638,7 +638,8 @@ describe("which notes are hidden", () => {
 });
 
 describe("a pin for players whose note is hidden", () => {
-  // The pin says player and lies in the open: only its note holds it back.
+  // The pin says player and lies in the open: only its note holds it back. Two checks do so, the
+  // resolver and the build itself: this turns red when both are gone, the editor tests for the first.
   it("doesn't ship, and neither does a route that stops at it", async () => {
     const world = worldWith(
       "pins",
@@ -647,7 +648,7 @@ describe("a pin for players whose note is hidden", () => {
     ).replace(
       "    routes:\n",
       "    routes:\n      - { id: rift-road, name: Rift Road, visibility: player, " +
-        "waypoints: [[10, 40], { entityId: brae-holm-rift }] }\n" +
+        "waypoints: [[10, 40], [20, 45], { entityId: brae-holm-rift }] }\n" +
         "      - { id: toll-road, name: Toll Road, visibility: player, " +
         "waypoints: [[10, 40], { entityId: tollhouse }] }\n",
     );
