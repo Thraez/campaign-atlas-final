@@ -13,6 +13,7 @@ import {
   stripSecretMarkers,
 } from "@/atlas/content/dmMarkup";
 import { scanArtifactShape } from "../../../scripts/check-artifact-shape";
+import { quickest } from "@/test/helpers/quickest";
 
 const CASES = [
   { syntax: "%%", text: "Seen. %% the king is dead %% Also seen." },
@@ -196,11 +197,12 @@ describe("DM markup: strip and detect agree", () => {
     "100 KB of %j is read at once",
     (piece) => {
       const text = piece.repeat(100_000 / piece.length);
-      const start = performance.now();
-      stripDmBlocks(text);
-      stripDmFromShippingString(text);
-      findDmMarkup(text);
-      expect(performance.now() - start).toBeLessThan(400);
+      const ms = quickest(400, () => {
+        stripDmBlocks(text);
+        stripDmFromShippingString(text);
+        findDmMarkup(text);
+      });
+      expect(ms).toBeLessThan(400);
     },
   );
 

@@ -55,6 +55,8 @@ Order: review first, then the gate. Review findings change the code, and the gat
 
 ## Tests and seams
 
+What runs when, what to do with a red test and when one may go: `testing.md`.
+
 - `/tdd` and `/diagnosing-bugs` test at the module interfaces: the build (`scripts/build-atlas.ts`), the safety scans, the importer (`src/atlas/import/`) and the save endpoint (`scripts/vite-plugin-atlas-save.ts`).
 - Anything that decides what players see is tested first: a fixture note in, the player build out, the secret absent.
 - Editor UI is checked in the preview pane (`.claude/launch.json` → `atlas-editor`), not unit-tested first.

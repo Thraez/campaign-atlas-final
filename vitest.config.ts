@@ -36,7 +36,7 @@ export default defineConfig({
         extends: true,
         // The sanitizer as browsers get it, working in the test's own page. Its entry for
         // Node starts a second jsdom, a second or so for each file. The sanitizer's own
-        // tests run in Node, as the build does.
+        // tests run in Node, with the same entry as the build.
         resolve: {
           alias: {
             "isomorphic-dompurify": path.resolve(
@@ -49,6 +49,12 @@ export default defineConfig({
       },
       {
         extends: true,
+        // Loaded when first used: its own page takes over a second to start.
+        resolve: {
+          alias: {
+            "isomorphic-dompurify": path.resolve(__dirname, "src/test/helpers/lazySanitizer.ts"),
+          },
+        },
         test: {
           name: "node",
           environment: "node",

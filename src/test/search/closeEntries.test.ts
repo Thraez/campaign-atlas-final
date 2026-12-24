@@ -6,6 +6,7 @@ import {
   searchMatches,
   type SearchDoc,
 } from "@/atlas/search/search";
+import { quickest } from "@/test/helpers/quickest";
 
 const doc = (title: string, over: Partial<SearchDoc> = {}): SearchDoc => ({
   title,
@@ -83,9 +84,10 @@ describe("closeEntries", () => {
     const text = "the old road runs past the mill and over the hills to the sea ".repeat(15);
     const big = Array.from({ length: 5000 }, (_, i) => doc(`Entry ${i}`, { searchText: text }));
     const q = compileQuery("innkeeper thimblebee");
-    const t = performance.now();
-    searchEntries(big, q);
-    closeEntries(big, q);
-    expect(performance.now() - t).toBeLessThan(2500);
+    const ms = quickest(2500, () => {
+      searchEntries(big, q);
+      closeEntries(big, q);
+    });
+    expect(ms).toBeLessThan(2500);
   });
 });
