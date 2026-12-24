@@ -180,9 +180,11 @@ atomic writes, backups, and optional in-process rebuild.
 **Access control (defense in depth):** `rejectNonLoopback` 403s any request whose
 `Host` isn't loopback or whose peer isn't loopback; writes additionally require a
 present loopback `Origin`. The router runs it for every `/__atlas/*` request. The
-DM overlays of `/atlas/atlas.json` and `/atlas/search-index.json` deliberately do
-_not_ 403 — a refused request falls through to the player file, so a LAN player
-can _read_ the player atlas but never DM canon.
+DM overlays of `/atlas/atlas.json` and `/atlas/search-index.json` build the DM atlas
+again when the content is newer (`scripts/atlas/dmAtlas.ts`). On v2 content another
+computer gets 403 for every address, `--host` or not: players on the network get
+`npm run preview -- --host`. On v1 content a refused overlay falls through to the
+player file in `public/atlas/`.
 
 **Conflict model:** `baseHash` = `sha256:` of content-at-load. `null` = create-only,
 `sha256:…` = update-only-if-match. It prevents silent overwrites but is not a lock

@@ -21,6 +21,7 @@ site from campaign `main`. Nothing is live until this reaches `main`.
   it is v1: the old editor, and the new one on the test world. Once v2: the new editor on `content/`,
   and every write of the old one is refused with 403. `atlas:sync` then follows the new editor's rules (R-73).
 - `scripts/atlas/dmMapFiles.ts`: map images and sounds in the DM's `/atlas` in the dev server.
+- `scripts/atlas/dmAtlas.ts`: the DM's `/atlas` in the dev server is built again when the content changed.
 - `src/lib/playerScope.ts`: campaign `main` keeps the storage names of the v1 site.
 
 ## The switch as done (2026-12-24)
@@ -88,10 +89,19 @@ What was done, for doing it again:
 
 Tests: `safety-ci-and-docs.test.ts` holds that the config names a Pages campaign (without it a publish would
 quietly send the old atlas in `public/atlas/`) and that nothing builds `dist/` again after the scans.
-`live-content-v2.test.ts` has the sounds, `frames-and-pictures.test.tsx` the pictures. The tests that describe
+`live-content-v2.test.ts` has the sounds, the refusal of other computers and the DM's `/atlas` after a change, `frames-and-pictures.test.tsx` the pictures. The tests that describe
 today's `content/` as v1 skip themselves (`liveContentIsV2`); those that read it either way (`schemaV2`,
 `resolver-site-unchanged`, `check-vault-content`, `atlas-build`) should follow. That is from reading them; I
-found none that doesn't.
+found none that doesn't. The tests that came with R-88 and R-89 use invented content only.
+
+Found by the review, and fixed:
+
+- `npm run dev -- --host` was the way to show the atlas to players on the same network. On v2 content they would
+  have kept getting the old `public/atlas/`, with notes hidden since. Vite also hands out the files in `content/`
+  themselves, and did so before the switch. The dev server now refuses every other computer, for every address.
+  Players on the network get the published site: `npm run atlas:publish`, then `npm run preview -- --host`.
+- The new editor saves without a build, so the DM's `/atlas` stayed old until a restart. Opening or reloading it
+  now builds first when a file changed or went away (0.3 seconds on the real content).
 
 ## Left for the owner
 
@@ -171,13 +181,17 @@ until then the old editor is the only one that can edit `content/`. The plan kee
 3. `main` keeps the plain storage names for good, so players lose nothing.
 4. After the switch `/atlas/edit` opens the live content and the test world can only be published and
    served (`atlas:publish:next`), not edited.
-5. Pictures behind a DM note that are missing give a warning; for a note that ships they stop the
+5. The dev server is for the DM's computer only, also with `--host`. An address at home for players comes from
+   `npm run preview -- --host`.
+6. Pictures behind a DM note that are missing give a warning; for a note that ships they stop the
    migration.
 
 ## Known gaps
 
 - A picture inside a note is looked for in `public/atlas/assets/images/` in the DM's `/atlas` in the dev
   server. The two there today show; one added in the new editor won't. The player preview shows it.
+- When the DM's `/atlas` can't be built, or a publish check is running, it shows the last good atlas. Only the
+  terminal says so.
 - `atlas:publish:next` and `atlas:publish` share `.atlas-campaigns/`, `dist-campaigns/` and `dist/`:
   the last one run wins. Each builds everything again, so nothing is mixed.
 - `npm run build` alone fills `dist/` with the old atlas from `public/atlas/`. Only `atlas:publish` makes the
@@ -201,4 +215,5 @@ site, at the Pages address with a 404 page:
   saved, and `content/` was unchanged after it.
 - `--down` on the new content: its check passed.
 
-Not checked: the changed workflows never ran on GitHub, a real phone, sound by ear, and the full test suite.
+Not checked: the dev server and the preview from a second computer (the refusal is tested with a network address,
+not a real one), the changed workflows (never ran on GitHub), a real phone, sound by ear, and the full test suite.

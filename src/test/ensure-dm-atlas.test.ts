@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isAtlasStale } from "../../scripts/ensure-dm-atlas";
+import { isAtlasStale } from "../../scripts/atlas/dmAtlas";
 
 describe("isAtlasStale", () => {
   it("returns true when atlas is missing (null mtime)", () => {

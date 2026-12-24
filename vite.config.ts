@@ -64,10 +64,10 @@ export default defineConfig(({ mode }) => {
       // socket-level check in scripts/vite-plugin-atlas-save.ts closes that hole;
       // this closes the port it was reachable on.
       //
-      // To show the atlas to players on the same network, opt in explicitly:
-      //   npm run dev -- --host
-      // The CLI flag overrides this, and the socket check still keeps DM-only
-      // endpoints loopback-only while players get the player build.
+      // Not for showing the atlas to players: with --host this server refuses
+      // every other computer once content/ is schema v2 (R-67). Show them the
+      // published site instead:
+      //   npm run atlas:publish, then npm run preview -- --host
       host: "127.0.0.1",
       port: 8080,
       // Build output. On Windows a watched folder can't be renamed, so watching it

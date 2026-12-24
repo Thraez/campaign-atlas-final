@@ -154,4 +154,76 @@ describe("after the switch (v2 content)", () => {
       await new Promise((r) => server.close(r));
     }
   }, 60_000);
+
+  /** The dev server's routes, asked as if from `remote`. What they hand on to Vite answers "next". */
+  async function ask(paths: string[], remote = "127.0.0.1", headers: Record<string, string> = {}) {
+    const router = createDevRouter([...DEV_ROUTES, ...EDITOR_V2_ROUTES], root);
+    const server = http.createServer((q, s) => {
+      Object.defineProperty(q.socket, "remoteAddress", { value: remote, configurable: true });
+      router(q, s, () => s.end("next"));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    try {
+      return await Promise.all(
+        paths.map(
+          (p) =>
+            new Promise<{ status?: number; text: string }>((resolve, reject) => {
+              http
+                .get({ host: "127.0.0.1", port, path: p, headers }, (res) => {
+                  let text = "";
+                  res.on("data", (d) => (text += d));
+                  res.on("end", () => resolve({ status: res.statusCode, text }));
+                })
+                .on("error", reject);
+            }),
+        ),
+      );
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  }
+  const DATA = ["/atlas/atlas.json", "/atlas/search-index.json"];
+
+  it("another computer on the network gets nothing from the dev server, not the old atlas either", async () => {
+    const paths = [
+      ...DATA,
+      "/",
+      "/atlas",
+      "/atlas/assets/maps/a.png",
+      "/content/_atlas/atlas.yaml",
+    ];
+    for (const { status, text } of await ask(paths, "192.168.1.20")) {
+      expect(status).toBe(403);
+      expect(text).toContain("npm run preview -- --host");
+    }
+    // A page that reaches this computer under another name doesn't get the old atlas.
+    for (const { status } of await ask(DATA, "127.0.0.1", { Host: "atlas.example" })) {
+      expect(status).toBe(403);
+    }
+    // This computer still gets the app from Vite.
+    expect(await ask(["/atlas"])).toEqual([{ status: 200, text: "next" }]);
+  });
+
+  it("the DM's /atlas follows a saved, a deleted and a broken note", async () => {
+    const dir = path.join(root, "content", "late");
+    const note = path.join(dir, "late-note.md");
+    const world = parseAtlasProject(JSON.parse((await ask(DATA))[0].text)).maps[0].worldId;
+    const text = (title: string) =>
+      `---\nid: late-note\ntitle: ${title}\ntype: lore\nworld: ${world}\natlas:\n  visibility: dm\n---\nText.\n`;
+    fs.mkdirSync(dir);
+    fs.writeFileSync(note, text("Late Eel"));
+    for (const r of await ask(DATA)) expect(r.text).toContain("Late Eel");
+    // A build that fails leaves the last good atlas.
+    const config = path.join(root, "content", "_atlas", "atlas.yaml");
+    const good = fs.readFileSync(config);
+    fs.writeFileSync(config, "worlds: [");
+    expect((await ask(DATA))[0]).toMatchObject({ status: 200 });
+    fs.writeFileSync(config, good);
+    fs.rmSync(note);
+    for (const r of await ask(DATA)) {
+      expect(r.status).toBe(200);
+      expect(r.text).not.toContain("Late Eel");
+    }
+  }, 60_000);
 });

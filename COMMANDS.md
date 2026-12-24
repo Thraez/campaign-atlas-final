@@ -15,7 +15,9 @@ command without opening a terminal. [`bin/README.md`](bin/README.md) explains ho
 
 Starts the Vite dev server with the full editor and the local `/__atlas/save` endpoint. Open
 `http://localhost:8080/atlas` for the player view or `/atlas/edit` for the editor. Leave it
-running; it rebuilds as you go. Before it starts, `predev` makes sure a DM atlas exists.
+running. When you open or reload `/atlas` after a change, it builds the DM atlas again first; if that
+fails, you see the last good one and the terminal says why. It answers only on this computer, also with
+`--host`: see `npm run preview` to show players.
 
 ### Open the editor · Windows: `bin/open-editor.cmd`, `bin/launch-editor.cmd`
 
@@ -32,8 +34,8 @@ is empty. A folder with files in it is left alone; with `--replace` it is moved 
 ### `npm run atlas:build` · Windows: `bin/atlas-build.cmd`
 
 Re-reads `content/` and writes the atlas **with DM content** to `.local-atlas/` (gitignored; the
-editor reads it from there). The dev server does this after every Save; run it yourself after editing markdown
-outside the editor.
+editor reads it from there). The dev server does this by itself when you open or
+reload `/atlas` after a change, also one made outside the editor. Run it yourself to see the build report.
 
 ---
 
@@ -141,6 +143,9 @@ The same build in Vite's `production` mode, by name.
 ### `npm run preview` · Windows: `bin/preview.cmd`
 
 Serves `dist/` locally, to see what GitHub Pages will serve. Run it after `atlas:publish`.
+
+To show the atlas to players on the same network, run `npm run preview -- --host` and give them the
+"Network" address it prints. They get the published site and nothing else.
 
 ---
 
