@@ -50,6 +50,9 @@ const ALLOWED_TAGS = [
   "sub",
   "sup",
   "mark",
+  "q",
+  "cite",
+  "abbr",
   // Links
   "a",
   // Code
@@ -61,6 +64,9 @@ const ALLOWED_TAGS = [
   "ul",
   "ol",
   "li",
+  "dl",
+  "dt",
+  "dd",
   // Tables
   "table",
   "thead",
@@ -109,6 +115,11 @@ const ALLOWED_ATTR = [
   "target",
   "rel",
   "lang",
+  "dir",
+  "role",
+  "start",
+  "reversed",
+  "value",
 ];
 
 const PURIFY_CONFIG: Config = {
@@ -134,8 +145,7 @@ const PURIFY_CONFIG: Config = {
   // Return string, not DOM node.
   RETURN_DOM: false,
   RETURN_DOM_FRAGMENT: false,
-  // We don't use SVG/MathML for body content.
-  USE_PROFILES: { html: true },
+  // No USE_PROFILES: it would put the library's own, much wider lists in place of the two above.
 };
 
 /**

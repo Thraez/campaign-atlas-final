@@ -4,8 +4,30 @@
  * Goal: prove sanitizer kills injection vectors but preserves the markdown
  * subset the atlas viewer actually needs. These run in jsdom (vitest default).
  */
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { describe, it, expect } from "vitest";
 import { sanitizeAtlasHtml } from "../atlas/sanitizeHtml";
+
+describe("sanitizeAtlasHtml — as the build loads it", () => {
+  // The other tests get the library through src/test/helpers/lazySanitizer.ts, which loads other files of it.
+  it("cleans in a plain Node process", () => {
+    const module = pathToFileURL("src/atlas/sanitizeHtml.ts").href;
+    const out = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `import { sanitizeAtlasHtml } from ${JSON.stringify(module)};
+         process.stdout.write(sanitizeAtlasHtml('<p onclick="x()">Hello<script>x()</script></p>'));`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(out).toBe("<p>Hello</p>");
+  }, 30_000);
+});
 
 describe("sanitizeAtlasHtml — keeps useful markdown output", () => {
   it("preserves headings, paragraphs, emphasis, strong", () => {
@@ -50,6 +72,14 @@ describe("sanitizeAtlasHtml — keeps useful markdown output", () => {
 });
 
 describe("sanitizeAtlasHtml — removes unsafe content", () => {
+  it("keeps to the list of tags, not the library's wider one", () => {
+    const out = sanitizeAtlasHtml(
+      '<ol start="3"><li>a</li></ol><textarea>b</textarea><select><option>c</option></select>' +
+        '<video src="/v.mp4" autoplay></video><svg><path d="M0 0"></path></svg><p contenteditable="true">d</p>',
+    );
+    expect(out).toBe('<ol start="3"><li>a</li></ol>bc<p>d</p>');
+  });
+
   it("strips <script> tags entirely", () => {
     const out = sanitizeAtlasHtml("<p>ok</p><script>alert(1)</script>");
     expect(out).not.toMatch(/<script/i);

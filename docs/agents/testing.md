@@ -15,6 +15,8 @@ Why, with sources: `docs/research/2026-12-lasting-tests.md`. Numbers of our own 
 | Pull request to `main`                              | `npm run gate`                                                        | no limit; nothing is skipped |
 
 - No tests at every commit or every merge (Isak, 2026-12-24).
+- Git's hooks are shared by all worktrees. `npm install` on a branch without the merge hook in its
+  `package.json` takes the hook away for all: run `npx simple-git-hooks` on a newer branch after it.
 - One full run at a time, with nothing else testing: 6 minutes against 9 on a busy computer.
 - Tests of what players may see run whole, never picked by what changed: a leak can come from a content or
   config file that no import leads to.
