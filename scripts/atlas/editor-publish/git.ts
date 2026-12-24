@@ -35,6 +35,44 @@ export function git(
   });
 }
 
+/** The files git keeps under these names, as text. Throws when one can't be read. */
+export function readBlobs(root: string, shas: string[]): Promise<Map<string, string>> {
+  if (shas.length === 0) return Promise.resolve(new Map());
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      "git",
+      ["cat-file", "--batch"],
+      {
+        cwd: root,
+        env: childEnv(),
+        windowsHide: true,
+        timeout: TIMEOUT_MS,
+        maxBuffer: Infinity,
+        encoding: "buffer",
+      },
+      (e, out) => {
+        if (e) return reject(e);
+        const blobs = new Map<string, string>();
+        // For each: "<sha> blob <size>", a line break, the bytes, a line break.
+        let at = 0;
+        for (const sha of shas) {
+          const end = out.indexOf(10, at);
+          const m = /^[0-9a-f]+ blob (\d+)$/.exec(out.toString("latin1", at, end));
+          if (!m) return reject(new Error(`git can't read ${sha}`));
+          const start = end + 1;
+          at = start + Number(m[1]);
+          blobs.set(sha, out.toString("utf8", start, at));
+          at += 1;
+        }
+        resolve(blobs);
+      },
+    );
+    // A git that ends early is told about above.
+    child.stdin!.on("error", () => {});
+    child.stdin!.end(shas.join("\n") + "\n");
+  });
+}
+
 /** Players get what is on this branch: merging into it publishes. */
 export const PUBLISHED = "refs/remotes/origin/main";
 

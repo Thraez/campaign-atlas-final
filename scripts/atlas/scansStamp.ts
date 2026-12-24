@@ -12,6 +12,10 @@
  * taken right before the scans run and checked again before stamping
  * (`stampSites`), so a site changed while the scans ran gets no stamp; the
  * server rechecks the stamp on every request (`stampGuard`).
+ *
+ * The publish's stamp also holds the sha256 of the content folder and the
+ * config from before the build (R-88). Serve and deploy compare it with what is
+ * on disk (`contentProblem`): an older note copied back keeps its old date.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -30,6 +34,8 @@ export interface ScansStamp {
   atlasJson: string;
   /** sha256 over every file in the site: sorted posix paths and their bytes. */
   site: string;
+  /** `contentDigest` from before the build. The editor's preview, which never leaves this computer, has none. */
+  content?: string;
   at: string;
 }
 
@@ -65,6 +71,10 @@ export function siteDigest(siteDir: string): string {
   return h.digest("hex");
 }
 
+/** One hash for the content folder and the config: what a site is built from. */
+export const contentDigest = (contentDir: string, configPath: string): string =>
+  sha256(`${siteDigest(contentDir)}\0${sha256(fs.readFileSync(configPath))}`);
+
 export interface SiteDigests {
   atlasJson: string;
   site: string;
@@ -85,7 +95,7 @@ export interface StampEntry {
   scans: string[];
 }
 
-function stampFor(e: StampEntry, d: SiteDigests, now: Date): string {
+function stampFor(e: StampEntry, d: SiteDigests & { content?: string }, now: Date): string {
   if (e.scans.length === 0) throw new Error(`no scans ran on ${e.siteDir}, so it gets no stamp`);
   const stamp: ScansStamp = {
     version: STAMP_VERSION,
@@ -106,9 +116,10 @@ export function writeScansStamp({
   campaign,
   siteDir,
   scans,
+  content,
   now = new Date(),
-}: StampEntry & { now?: Date }): string {
-  const text = stampFor({ campaign, siteDir, scans }, digestSite(siteDir), now);
+}: StampEntry & { content?: string; now?: Date }): string {
+  const text = stampFor({ campaign, siteDir, scans }, { ...digestSite(siteDir), content }, now);
   const file = stampPathFor(siteDir);
   fs.writeFileSync(file, text);
   return file;
@@ -130,11 +141,14 @@ export function stampSites({
   entries,
   before,
   scansNow,
+  content,
   now = new Date(),
 }: {
   entries: StampEntry[];
   before: ReadonlyMap<string, SiteDigests>;
   scansNow: (campaign: string) => string[];
+  /** `contentDigest` from before the build. */
+  content?: string;
   now?: Date;
 }): string[] {
   for (const e of entries) fs.rmSync(stampPathFor(e.siteDir), { force: true });
@@ -148,7 +162,7 @@ export function stampSites({
     if (!sameList(scansNow(e.campaign), e.scans)) {
       throw new Error(`${e.campaign}: the scans that ran are not the ones planned`);
     }
-    return { file: stampPathFor(e.siteDir), text: stampFor(e, is, now) };
+    return { file: stampPathFor(e.siteDir), text: stampFor(e, { ...is, content }, now) };
   });
   const written: string[] = [];
   try {
@@ -196,6 +210,20 @@ export function stampProblem(campaign: string, siteDir: string): string | null {
   if (s.atlasJson !== atlasJson) return `${name} covers another atlas.json`;
   if (s.site !== site) return `the site changed after the scans passed (${name})`;
   return null;
+}
+
+/** Why the site isn't built from the content that hashes to `content` now, or null. */
+export function contentProblem(siteDir: string, content: string): string | null {
+  const name = path.basename(stampPathFor(siteDir));
+  let was: unknown;
+  try {
+    was = (JSON.parse(fs.readFileSync(stampPathFor(siteDir), "utf8")) as ScansStamp | null)
+      ?.content;
+  } catch {
+    return `${name} can't be read`;
+  }
+  if (typeof was !== "string") return `${name} doesn't say which content the site was built from`;
+  return was === content ? null : "the content or the config changed since the site was built";
 }
 
 /**

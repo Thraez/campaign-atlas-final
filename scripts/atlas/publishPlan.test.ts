@@ -17,7 +17,7 @@ import {
   type PublishStep,
 } from "./publishPlan";
 import { CAMPAIGN_PUBLIC_DIR_ENV, sitePublicDir } from "./campaignSitePublicDir";
-import { stampPathFor, stampProblem } from "./scansStamp";
+import { contentDigest, contentProblem, stampPathFor, stampProblem } from "./scansStamp";
 import { linkDir } from "../../src/test/helpers/links";
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -217,6 +217,17 @@ describe("publishPlan: v2 content", () => {
       for (const id of ["a", "b"]) {
         expect(stampProblem(id, path.join(sites, id))).toBeNull();
       }
+    });
+
+    it("stamps with the content from before the build, not what it became meanwhile (R-88)", async () => {
+      const digest = (root: string) =>
+        contentDigest(path.join(root, "content"), path.join(root, "atlas.next.config.json"));
+      const same = await publish(0);
+      expect(contentProblem(path.join(same.sites, "a"), digest(same.root))).toBeNull();
+      const changed = await publish(0, (root) => write(path.join(root, "content", "new.md")));
+      expect(contentProblem(path.join(changed.sites, "a"), digest(changed.root))).toMatch(
+        /changed/,
+      );
     });
 
     it("writes none, and leaves no old one, when the scans exit 1", async () => {
