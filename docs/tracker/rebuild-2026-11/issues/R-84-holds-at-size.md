@@ -1,7 +1,7 @@
 # R-84: the atlas holds at size
 
-Status: in progress. The build and the scans (part 1) are done and wait for review; the phone, the editor and
-the limits (part 2) are open.
+Status: built, waits for review. Part 1 is the build and the scans; part 2 the phone, the editor, the limits and
+the small test.
 Branch: `phase6-size`
 
 An invented world of some 2,000 notes, 50 maps and 5 campaigns (`scripts/dev/generate-scale-world.ts`,
@@ -17,6 +17,10 @@ An invented world of some 2,000 notes, 50 maps and 5 campaigns (`scripts/dev/gen
   kept).
 - **Editor:** links into a note are worked out once per change, not at every letter. Typing compares fewer notes.
 - **A big picture:** the advice in its warning is in plain words.
+- **Publish check, part 2:** four more places looked up in a table instead of searched: a note for its secrets, a
+  map's file, a note's title, and who each map, area and route ships to. On the big world all 237 warnings and every
+  "who gets it" are the same, byte for byte, before and after. It saves little today (1.5 to 1.3 s).
+- **A small version as a normal test:** `src/test/build/holds-at-size.test.ts`, about 15 s (see below).
 
 ## Measured
 
@@ -33,6 +37,74 @@ The computer was busy in the first two runs and nearly free in the last. **Don't
 the code**: the site builds didn't change and are twice as fast there too. The fair figures are the scan of one
 store with the old and the new code, one right after the other: from 16 to 12 s, 8 to 5 s, 10 to 9 s, and once a
 little slower (9.2 and 9.8 s). With 420 planted names: 16 to 9 s and 10 to 8 s.
+
+## The players' site on a phone
+
+Headless Chrome, 390 x 844, processor slowed four times, the site of one campaign from this computer with the text
+files packed (gzip) as the host sends them. "Slow line" is 9 Mbit with 170 ms delay. Each run was made twice. Two
+other agents used the computer: **read the figures as rough.**
+
+| What                                           | Measured                  | Limit          |
+| ---------------------------------------------- | ------------------------- | -------------- |
+| First screen with the world names, full speed  | 2.4 to 2.5 s              | 4 s            |
+| The same on the slow line                      | 2.6 s                     | 4 s            |
+| First load without the map pictures            | 1.25 MB (atlas.json 0.9)  | 1.5 MB         |
+| First load with the two world maps             | 33 MB, there after 34 s   | 5 MB (not met) |
+| Longest block while loading                    | 0.4 to 0.5 s              | 1 s            |
+| Search opens                                   | 0.07 to 0.14 s            | 0.5 s          |
+| Search, one letter                             | 0.07 to 0.2 s             | 0.3 s          |
+| Picking a result (opens another map)           | 0.8 to 1.2 s              | 2 s            |
+| The crowded map (200 pins) until the pins show | 3.1 s, one block of 1.6 s | 4.5 s          |
+| Drag the map / zoom / tap a pin there          | 0.9 / 0.2 to 0.7 / 0.9 s  | 1.5 s each     |
+| Browse (1,515 entries)                         | 2.1 s, one block of 0.6 s | 3.5 s          |
+
+The drag figure includes the drag itself (about a quarter of a second).
+
+## The editor with the big world
+
+Desktop size, not slowed, the dev server on this computer. Run twice.
+
+| What                                     | Measured                         | Limit                     |
+| ---------------------------------------- | -------------------------------- | ------------------------- |
+| Open, first time after the server starts | 8 s                              | 15 s                      |
+| Open later                               | 1.0 to 1.7 s                     | 4 s                       |
+| Find: open, and each letter              | 0.07 s, under 0.02 s             | 0.1 s each                |
+| Open the crowded map                     | 0.15 to 0.18 s                   | 0.5 s                     |
+| Type in a note of 14,000 letters         | 0.03 s a letter, at worst 0.1 s  | 0.05 s usual, 0.2 s worst |
+| Pick a pin / drop it after moving        | 0.1 s / 0.26 to 0.31 s           | 0.5 s                     |
+| Undo (the pin, the typing)               | 0.06 to 0.12 s                   | 0.3 s                     |
+| "Saved" shows, after a move or typing    | 0.2 to 1.6 s (waits for a pause) | 3 s                       |
+| Publish all 5 campaigns with the scans   | 5 to 11 min (part 1)             | 10 min                    |
+
+Undo of the moved pin and of the typing left every file as it was, byte for byte. Nothing in the editor is slow.
+
+## The small version as a test
+
+The same invented world is written twice, the second four times the first (60 and 240 notes, 8 and 32 maps). Build,
+campaign scan, publish check and editor (open, type, move a pin, undo, save) run on both while V8 counts how often
+each function and loop of `src/` and `scripts/` runs. The clock is not asked.
+
+It fails when a step counts more than 5.6 times as much for 4 times the atlas, or when one place that runs more than
+2,000 times counts more than 8 times as much. Checked by putting three old searches back: the test failed for each.
+
+It does not see what runs inside one call (`includes`, a regular expression, a library), and it leaves out the loop
+that paints fog pixel by pixel.
+
+## Found, not fixed
+
+1. **The ocean loads every world map at full size.** `OceanMap` (`src/atlas/canvas/CanvasLayers.tsx`) draws each
+   world's own pictures. Here that is 32 MB for two small boxes; names and taps work while they load. The invented
+   pictures are made heavy on purpose, and the pictures in `content/` today are under 0.5 MB, so no player has this now.
+   Proposed: the build also writes a small copy of each world map (longest side about 2,048) for the ocean view, after
+   the fog is painted out, listed and scanned like the other pictures; the full one loads on zooming in. It changes
+   what is published, so it wants its own ticket.
+2. **200 pins block a slowed phone for 1.6 s,** and their names lie on top of each other when zoomed out. Leaflet
+   places each pin and name one at a time and measures the page in between. Proposed: show names only from a zoom
+   level up on crowded maps, or add the pins in small groups.
+3. **Searches that grow faster than the atlas,** all cheap at this size, named in the test's `KNOWN` list:
+   the areas and routes of each map in `scripts/build-atlas.ts`; the hidden pins in the campaign scan
+   (`structuralFindings`; the scans were not to be touched); the line of each publish warning (`lineOfId` in
+   `editor-publish/content.ts`). Each needs one table made before the loop. Take it out of the list when done.
 
 ## The scans that failed in the "before" run
 
@@ -88,6 +160,11 @@ from that for each campaign.
 
 ## Provisional calls
 
+- The limits are set with room above what was measured, for a slower computer or phone. They are for people to
+  compare with, not for a test.
+- The test lists the known growing searches instead of fixing the ones in the build and the scan.
+- The shape maths (`polygon.ts`) is left out of the one-place rule: how many shapes meet is chance in a small world.
+
 - The slow copy in the test repeats the scan's rules on purpose. Who changes what a scan must find changes both.
 - The test of the big picture's file name in the build report is gone: there is no such report for players since R-85,
   whose own tests check that.
@@ -96,11 +173,10 @@ from that for each campaign.
 
 - The browser wasn't used for part 1: nothing in it can be seen but the words of one warning in the log.
 - The measurements are of one computer that did other work too.
+- No real phone, and no real network. The slowed browser does not show the memory that big pictures take on a phone.
+- The limits are not checked by any test. Only the counting test runs by itself.
+- "Preview as players" and the Publish screen's check were not timed on their own.
 
-## Still to do (part 2)
+## Still to do
 
-1. First load and search on a phone slowed four times; the size of the first load.
-2. The editor: opening, typing in Notes, moving a pin, undo, save. The first screens looked good.
-3. Limits for each, in this ticket.
-4. The small version as a normal test that checks work grows in step with size.
-5. Review, of both parts.
+Review, of both parts.

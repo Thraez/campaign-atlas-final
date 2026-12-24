@@ -69,6 +69,25 @@ const readJson = (file: string) =>
   JSON.parse(fs.readFileSync(file, "utf8")) as LoadAtlasModelConfig;
 
 /** Load it all. Fails the job, with file and line, when a file doesn't read. */
+/** For each thing, the campaigns it ships to. In each campaign the first with its key counts. */
+function shipsBy<R extends { campaign: string }, V extends { ships: boolean }>(
+  resolved: readonly R[],
+  list: (r: R) => readonly V[],
+  key: (v: V) => string,
+): Map<string, Set<string>> {
+  const by = new Map<string, Set<string>>();
+  for (const r of resolved) {
+    const seen = new Set<string>();
+    for (const v of list(r)) {
+      const k = key(v);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (v.ships) by.set(k, (by.get(k) ?? new Set()).add(r.campaign));
+    }
+  }
+  return by;
+}
+
 export function readContent(root: string, configPath = configPathOf(root)): Content {
   const cfg = readEditorConfig(root, path.relative(root, configPath));
   let loaded: LoadedContent;
@@ -89,42 +108,50 @@ export function readContent(root: string, configPath = configPathOf(root)): Cont
   }
   const { model, notes } = loaded;
   const resolved = model.campaigns.map((c) => resolveCampaign(model, notes, c.id));
-  const shipsTo = (ships: (r: (typeof resolved)[number]) => boolean | undefined) =>
-    new Set(resolved.filter(ships).map((r) => r.campaign));
-  // The campaigns each note ships to, by its world and id: the first note with them counts.
-  const readers = new Map<string, Set<string>>();
-  for (const r of resolved) {
-    const seen = new Set<string>();
-    for (const v of r.notes) {
-      const key = `${v.world}\0${v.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (v.ships) readers.set(key, (readers.get(key) ?? new Set()).add(r.campaign));
-    }
-  }
+  // The campaigns each thing ships to, looked up and not searched (R-84).
+  const noteReaders = shipsBy(
+    resolved,
+    (r) => r.notes,
+    (v) => `${v.world}\0${v.id}`,
+  );
+  const mapReaders = shipsBy(
+    resolved,
+    (r) => r.maps,
+    (v) => v.id,
+  );
+  const regionReaders = shipsBy(
+    resolved,
+    (r) => r.regions,
+    (v) => `${v.map}\0${v.id}`,
+  );
+  const routeReaders = shipsBy(
+    resolved,
+    (r) => r.routes,
+    (v) => `${v.map}\0${v.id}`,
+  );
+  const to = (by: Map<string, Set<string>>, key: string) => by.get(key) ?? new Set<string>();
   const known: Known[] = notes.map((n) => ({
     target: { kind: "note", note: n.note.id },
     names: [n.note.id, n.note.title, ...n.note.aliases].filter(Boolean),
     file: posix(n.file),
-    shipsTo: readers.get(`${n.world}\0${n.note.id}`) ?? new Set(),
+    shipsTo: to(noteReaders, `${n.world}\0${n.note.id}`),
   }));
   const folder = contentFolder(root, cfg);
   for (const w of model.worlds) {
     const file = `${folder}/${worldFile(w.world.id)}`;
     for (const m of w.maps) {
-      const on = (id: string) => (v: { map: string; id: string }) => v.map === m.id && v.id === id;
       known.push({
         target: { kind: "map", mapId: m.id },
         names: [m.id, m.name],
         file,
-        shipsTo: shipsTo((r) => r.maps.find((v) => v.id === m.id)?.ships),
+        shipsTo: to(mapReaders, m.id),
       });
       for (const a of m.regions ?? []) {
         known.push({
           target: { kind: "region", mapId: m.id, regionId: a.id },
           names: [a.id, a.name ?? ""].filter(Boolean),
           file,
-          shipsTo: shipsTo((r) => r.regions.find(on(a.id))?.ships),
+          shipsTo: to(regionReaders, `${m.id}\0${a.id}`),
         });
       }
       for (const a of m.routes ?? []) {
@@ -132,7 +159,7 @@ export function readContent(root: string, configPath = configPathOf(root)): Cont
           target: { kind: "route", mapId: m.id, routeId: a.id },
           names: [a.id, a.name ?? ""].filter(Boolean),
           file,
-          shipsTo: shipsTo((r) => r.routes.find(on(a.id))?.ships),
+          shipsTo: to(routeReaders, `${m.id}\0${a.id}`),
         });
       }
     }
