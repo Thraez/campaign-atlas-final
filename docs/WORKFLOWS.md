@@ -1,6 +1,7 @@
 # Using the atlas
 
-What you do as a DM, week by week. Setting it up is in [QUICK_START.md](QUICK_START.md).
+What you do as a DM, week by week. Setting it up is in [QUICK_START.md](QUICK_START.md), and each task step
+by step in [DM_GUIDE.md](DM_GUIDE.md).
 
 Start with `npm run dev` and open <http://127.0.0.1:8080/atlas/edit>.
 
@@ -60,11 +61,13 @@ panel says how to turn it on.
 
 ## A secret for one player
 
-1. In the settings of the world, open **Player keys**. Add the character, press **Save keys** and give the
-   player their key. Not in a public chat.
-2. In a note, under **Secrets for players**, choose **For one character**, or **Behind a
-   password**, which opens for anyone who knows it.
+1. In a note, under **Secrets for players**, choose **Behind a password**.
+2. Type the password and the hidden text, and tell the password to that player alone. Anyone who knows it
+   can open the text.
 3. Publish. The site holds only the locked text.
+
+**For one character**, with a key from **Player keys** in the world's settings, does not work yet on a site
+GitHub builds: the keys stay on your computer, so the text is left out. **Publish** says so.
 
 ## Another campaign
 

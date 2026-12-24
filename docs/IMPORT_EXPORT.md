@@ -20,8 +20,8 @@ Cloudflare Access, repo private). `atlas.config.json` carries `"hosting": "publi
 
 - a real Sync from Obsidian is refused, in the editor and in `npm run atlas:sync -- --write`. The
   save endpoint refuses writes marked `origin: "sync"` and the vault image copy with 403
-  `HostingPublic`; in the editor, pressing Commit in Staging shows that reason in a toast. A dry run
-  (`--dry-run`, or opening Staging) still works;
+  `HostingPublic`; in the editor the Sync button stays off and says why. A dry run (`--dry-run`, or
+  **Check** in the Sync panel) still works;
 - the save endpoint also refuses, whatever `origin` says, any note whose content carries Sync's
   marker (below) or whose entity id `.local-atlas/sync-map.json` names. The server doesn't trust the
   client to say where a write came from;
@@ -64,14 +64,13 @@ vault, the note is held, since the vault may be half downloaded.
 
 **The vault marker.** Every note Sync writes into `content/`, created or updated, gets
 `atlas.source: vault` in its frontmatter (`src/atlas/import/vaultSourceMarker.ts`). Files dropped
-into the Import wizard (no vault path) don't. Sync's own diffing doesn't see it: whether a note is
+into **Paste notes** (no vault path) don't. Sync's own diffing doesn't see it: whether a note is
 unchanged is judged on the vault note's hash, and the sync map's `syncedFileHash` is taken from the
 bytes written, marker included, so an unchanged note stays unchanged. The build ignores the key and
 the player projection drops all frontmatter, so it never reaches players.
 
-**One world per sync (R-14).** A sync writes into one world: the editor's Sync panel uses the
-world of the open map and says which; `npm run atlas:sync` needs `--world <id>` when the DM build has
-more than one world. It only matches notes against that world's entities and only writes under
+**One world per sync (R-14).** A sync writes into one world: the editor's Sync panel
+says which. `npm run atlas:sync` always needs `--world <id>`. It only matches notes against that world's entities and only writes under
 `content/<world>/`. Note ids are global across worlds (the build refuses a duplicate), so a
 vault note whose id another world already holds is held for review and never written as a second
 copy. `.local-atlas/sync-map.json` keeps one map per world (`{"version": 2, "worlds": {...}}`),
@@ -82,21 +81,20 @@ once on a one-world build. Its entries can't be split between worlds. The save g
 can't read (an unknown version, a malformed `worlds`, an entry without a string `id`) refuses every
 note save.
 
-**In the new editor (R-65).** `/atlas/edit-next` has its own Sync and Paste notes, on the v2 content
-root, with the same engine and the same guard: both `atlas.config.json` and `atlas.next.config.json`
+**In the editor (R-65).** `/atlas/edit` has **Sync** and **Paste notes**, with this engine and the same guard: both `atlas.config.json` and `atlas.next.config.json`
 must say `private`. A dry run ("Check") always works. Each run can be undone; its record, with the
 notes' text, is in `.local-atlas/editor-imports/`.
 
 **A stale sync map.** A machine whose old `.local-atlas/sync-map.json` lists sample notes fails the
 scan (and can't save those notes while public). The scan's message says to delete the map.
 
-Copying vault notes by hand or dropping them into the Import wizard isn't Sync: only the vault
+Copying vault notes by hand or through **Paste notes** isn't Sync: only the vault
 comparison above can catch it, and only on a machine that knows the vault's path. H-04 flips the value
 to `"private"`; `publish-atlas.yml` then refuses to publish unless the GitHub repo is private.
 
 ### Frontmatter the build actually reads
 
-The parser supports two forms for the same data: a **flat top-level form** (what most Obsidian vaults already use) and a **namespaced `atlas.*` form** (what the visual editor writes). Use whichever you prefer in any given file — the build accepts both. The namespaced form wins when both are present.
+The parser supports two forms for the same data: a **flat top-level form** (what most Obsidian vaults already use) and a **namespaced `atlas.*` form** (what the editor writes). Use whichever you prefer in any given file — the build accepts both. The namespaced form wins when both are present.
 
 | Flat key (Obsidian-natural)   | Namespaced equivalent | What the build does with it                    |
 | ----------------------------- | --------------------- | ---------------------------------------------- |
@@ -106,7 +104,7 @@ The parser supports two forms for the same data: a **flat top-level form** (what
 | `summary: "..."`              | `atlas.summary`       | Shown in entity card and search results        |
 | `race: "high elf"`            | `atlas.race`          | Rendered next to type on NPC cards             |
 
-Fields **only** read under `atlas.*` (no flat-form fallback): `visibility`, `publish`, `id`, `canon`, `date`, `dateValue`, `world`, `images`, `placements`, `profile`, `relationships`. These are atlas-mode concepts; the visual editor manages them and they're rare to hand-author.
+Fields **only** read under `atlas.*` (no flat-form fallback): `visibility`, `publish`, `id`, `canon`, `date`, `dateValue`, `world`, `images`, `profile`, `relationships`. These are atlas-mode concepts; the editor manages them and they're rare to hand-author.
 
 **Everything else in your frontmatter is ignored by the build** — including common Obsidian fields like `role`, `status`, `campaign`, `occupation`, `faction`, `voice`, `appearance`, `mannerism`, `catchphrase`, `connections`. They stay in your file as DM-only documentation; the build never reads, ships, or strips them. If you want richer structured DM data the app understands, write `atlas.profile.dm` and `atlas.relationships[]` in the note's frontmatter in the vault.
 
@@ -120,24 +118,11 @@ Two sanitizations run on the player build so frontmatter that's useful for DM or
 
 If you want a category-name tag to ship to players (say you really do want a `#faction` tag in the player atlas), it can be reintroduced under a non-meta synonym in the source — or the `META_TAGS` set can be edited.
 
-### When to use the import wizard
+### Which notes get a pin
 
-The wizard at `/atlas/edit` → **Import** tab is for:
-
-- Auditing a folder before committing: what classifies as "placeable" vs "wiki-only"?
-- Detecting conflicts (duplicate titles, frontmatter shape errors) before they hit the build.
-- Producing a single import-batch record you can later roll back.
-
-### How files classify
-
-The wizard categorizes each `.md` file:
-
-| Class                | Rule                                            | Build behavior                                                  |
-| -------------------- | ----------------------------------------------- | --------------------------------------------------------------- |
-| **Ignored**          | Under an excluded folder, or `publish: false`   | Skipped entirely. Identity walked for cross-ref leak detection. |
-| **Wiki-only**        | No `atlas.placements` or legacy `atlas.x/y`     | Ships as a wiki entry but no map pin.                           |
-| **Placeable**        | Has placements or legacy coords                 | Ships with one or more pins.                                    |
-| **Player-published** | `visibility: player` or `rumor`, plus the above | Visible to players in the final build.                          |
+A note is a page in the atlas; its pins are in `world.yaml`, and you place them in the editor (**Place pin**).
+Files in an excluded folder (`atlas.config.json`) or with `publish: false` are skipped. A note without
+a visibility is DM only.
 
 ### Vault folder names
 
@@ -152,52 +137,13 @@ settings and `sync-map.json` also key on vault folder names and note paths.
 
 The same file holds the visibility rule for new notes (`PLAYER_VAULT_FOLDERS`): an untagged note from
 `01_Lore` or `02_Regions` arrives as `player`, from anywhere else as `dm`. A note's own tag wins. An
-update keeps the atlas's visibility unless the DM approves a secrecy increase in Staging. Staging
-shows exactly the visibility the commit writes.
+update keeps the atlas's visibility unless the DM approves showing it to more people in the Sync panel,
+which shows exactly the visibility it will write.
 
-### Duplicate-title detection
+### Two notes with the same title
 
-The build already fails on duplicate slugs (same `atlas.id` or same slugified title). The wizard surfaces these **before** commit:
-
-- If two files would produce the same id, the wizard offers **merge** (one canonical file, append body), **rename** (suffix one), or **skip** (drop one).
-- The build's own duplicate-slug check is the final guard — the wizard helps you avoid hitting it.
-
-### Import-batch tracking and undo (planned)
-
-The import wizard today produces YAML patches for manual paste; it does **not** write to disk on its own. Once the wizard gains a write-direct affordance (via the existing `/__atlas/save` dev plugin), every commit will also write a JSON record to `atlas/import-batches/<ISO-timestamp>.json`:
-
-```json
-{
-  "timestamp": "2026-05-14T15:00:00Z",
-  "files": [
-    { "path": "content/world/settlements/Foo.md", "action": "created", "hash": "..." },
-    {
-      "path": "content/world/_atlas/world.yaml",
-      "action": "modified",
-      "hashBefore": "...",
-      "hashAfter": "..."
-    }
-  ],
-  "summary": "Imported 12 entities, 4 placements, 0 new maps."
-}
-```
-
-The batch list will offer **remove this batch**:
-
-- For `created` files: delete them (only if their current hash matches the recorded `hash` — otherwise warn).
-- For `modified` files: restore the original (only if the current hash matches `hashAfter` — otherwise warn).
-
-A conflict warning means a file has been edited since the import. The wizard will refuse to silently overwrite. Resolve manually, then retry.
-
-For the current patch-paste workflow, the audit trail lives in git: every paste produces a commit, and `git log` is the batch history. Status: **planned**, not yet shipped — track it in `superpowers:writing-plans` style follow-up work.
-
-## YAML previews
-
-The editor has no patch export: **Save** writes entity frontmatter and `world.yaml` directly
-through the local save endpoint (`npm run dev`). The Regions, Routes and Fog tabs each have a
-read-only **advanced YAML preview** of the `world.yaml` block they would write. If you copy a block
-by hand, paste only the YAML into `world.yaml`, never markdown code fences; the build rejects a
-fenced `world.yaml`.
+The build refuses two notes with the same id, and names both. **Sync** and **Paste notes** say so before
+anything is written.
 
 ## Export: handouts
 
@@ -213,7 +159,7 @@ For session prep ("hand out these 5 NPCs"), repeat the single-entity print flow 
 ## Export: full backup
 
 `npm run atlas:backup`, or **Earlier versions**, **Make a full copy (zip)** in the editor. The zip in
-`backups/` holds the content folder, `public/atlas/assets/`, the config files and `examples/seed-world/`. It
+`backups/` holds the content folder with its pictures and sounds, `public/atlas/assets/`, the config files and `examples/seed-world/`. It
 leaves out what a build makes again, and `.git/`. It holds DM secrets, so keep it private.
 
 `npm run atlas:restore` lists the backups and says what to type. It unpacks one into a new folder and says
@@ -242,11 +188,11 @@ markdown + world.yaml ──► atlas.json
 
 If you've lost the source and only have a deployed `atlas.json`, the practical recovery is:
 
-1. Pull `public/atlas/atlas.json` from the GitHub Pages deploy or repo.
+1. Take `atlas/atlas.json` from the site your players open.
 2. Use it as a reference for what entities and placements existed.
 3. Rebuild canon by hand. There is no shortcut.
 
-This is intentional — `atlas.json` is a derived artifact, and we don't want a workflow where it's treated as canon. The roundtrip test in `src/test/` confirms `markdown → atlas.json → markdown → atlas.json` produces a stable output, but the round trip is build-side only; the second stage is a snapshot comparison, not a regenerated source.
+This is intentional — `atlas.json` is a derived artifact, and we don't want a workflow where it's treated as canon.
 
 ## Asset audit
 
@@ -257,7 +203,7 @@ npm run atlas:audit-assets
 Reports:
 
 - Images over 1 MB; over 4 MB stops the publish. A map's own picture gets a warning over 4 MB and stops the publish over 25 MB, which is what the private host takes per file.
-- Unreferenced assets in `public/atlas/assets/` (potential orphans).
+- Unreferenced assets (potential orphans).
 - Per-map asset size totals.
 
 Chained into `atlas:publish` via `atlas:scan` (`publish-orchestrator.ts` runs it as its `audit-assets` step), so every publish reports these numbers. Run `npm run atlas:audit-assets` directly for a quick standalone check between publishes.

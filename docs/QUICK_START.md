@@ -1,7 +1,7 @@
 # Quick start
 
 From nothing to a site your players can open. No code, a few commands. Words like world, map, campaign
-and fog are explained in [GLOSSARY.md](../GLOSSARY.md).
+and fog are explained in [GLOSSARY.md](../GLOSSARY.md). Every task in full is in [DM_GUIDE.md](DM_GUIDE.md).
 
 > These pages describe the atlas after the switch to the new editor (ticket R-67). Until then
 > `/atlas/edit` opens the old editor, and the new one is at `/atlas/edit-next`, on a test world.
@@ -72,7 +72,8 @@ Then, each time:
 1. Press **Publish** in the editor. It lists what changes for your players and runs every safety check.
 2. When it says **Every check passed**, press **Commit and push for publishing**.
 3. Follow the link to GitHub, make the pull request and merge it. The site is live some minutes later,
-   at `https://<you>.github.io/<repository>/`.
+   at `https://<you>.github.io/<repository>/`. That site is your first campaign's; every other campaign
+   needs [a site of its own](PRIVATE-HOSTING.md).
 
 **Is your repository public? Then anyone can read its files on GitHub, your DM notes too.** The site
 hides them; the repository doesn't. For real secrets, make the repository private and use
@@ -80,6 +81,7 @@ hides them; the repository doesn't. For real secrets, make the repository privat
 
 ## Next
 
+- [DM_GUIDE.md](DM_GUIDE.md): maps inside maps, areas, fog, routes, sound, secrets, campaigns and more.
 - [WORKFLOWS.md](WORKFLOWS.md): your week with the atlas, and what to do when something goes wrong.
 - [VISIBILITY_AND_PLAYER_SAFETY.md](VISIBILITY_AND_PLAYER_SAFETY.md): how secrets stay secret.
 - [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md): what it can't do.

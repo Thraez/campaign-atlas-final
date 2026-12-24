@@ -1,0 +1,334 @@
+# DM guide
+
+From an empty atlas to a site your players open, and through your first session. No programming. The words
+in **bold** are the words on the screen.
+
+> This guide is for the new editor. If `/atlas/edit` still shows the old one, the switch hasn't happened
+> yet (ticket R-67): open <http://127.0.0.1:8080/atlas/edit-next>, which works on an invented test world, and
+> leave [Start a new atlas](#start-a-new-atlas) until after the switch.
+
+## Before you start
+
+Read this once. It matters more than anything else here.
+
+- The editor runs on your computer only. Players never see it. They get a separate site.
+- Everything new is hidden from players. Nothing reaches them until you publish.
+- **If the atlas's repository on GitHub is public, anyone can read its files there, your DM notes too.**
+  The players' site leaves secrets out, but the files don't. For real secrets, make the repository private
+  and give players a [site with a sign-in](PRIVATE-HOSTING.md).
+
+Someone has to set the computer up once: [QUICK_START.md](QUICK_START.md), step 1.
+
+## Start the editor
+
+1. Open the project folder. On Windows, double-click `bin/dev.cmd`. Otherwise type `npm run dev` in a
+   terminal.
+2. Leave that window open.
+3. Open <http://127.0.0.1:8080/atlas/edit> in your browser.
+
+To stop, close the window. Your work is already saved.
+
+## Know the screen
+
+- The buttons on the left are the things you can do. What you pick opens on the right.
+- At the top: **Saved**, undo and redo, **Find**, the list that says whose eyes you look through,
+  **Preview as players**, **Publish**, and **Keys and help**.
+- **Find** (Ctrl+K) goes to any map, note or task by name.
+- Lost? Press **Ocean** at the top left.
+- There is no save button. **Ctrl+Z** takes back a step.
+
+## Start a new atlas
+
+When there is no atlas yet, the page says **Start your atlas**.
+
+1. Under **Name of your campaign**, type the name of your group of players, such as "Friday Table".
+2. Press **Start**. You get an empty ocean and a list of first steps.
+
+Use the group's name, not the name of a place. A campaign's name must not turn up in another campaign's
+site.
+
+To begin again when there is an atlas already, stop the editor and run
+`npm run atlas:new -- --name "Friday Table" --replace`. The old atlas moves to `backups/`.
+
+## Add a map
+
+A world is a setting. Its maps lie on one ocean.
+
+1. Press **Add map**.
+2. Press **Drop map images here, or click to choose**. Use a PNG, JPEG, WebP or SVG.
+3. Write a **Name**.
+4. Leave **Where does it go?** at **On the ocean**. For your first map, type the **Name of the new world**.
+5. Under **How wide is the whole map?**, type a number and pick the unit. You need this for distances. You
+   can fill it in later.
+6. Press **Add map**.
+7. Drag the map to its place. A corner resizes it and the round handle turns it.
+8. Press **Done**.
+
+## Add a map inside a map
+
+A city inside a continent, or a cellar inside a city.
+
+1. Press **Add map** and choose the picture.
+2. Under **Where does it go?**, choose **Inside** and the bigger map.
+3. Press **Add map**, drag it to where it lies, and press **Done**. Zooming in there opens it.
+
+For a place you can't see from above, such as a cellar or a portal, you can also let a pin open it: pick the
+pin and choose the map under **Opens a map**.
+
+## Put a pin on a map
+
+1. Click the map to open it.
+2. Press **Place pin**.
+3. Pick a note, or press **New note**. Type a **Title**, choose **What is it about?** and press **Write it,
+   then place it**.
+4. Click the spot on the map.
+
+Press **Settings of this pin** to change its name, who sees it or how it looks. Drag a pin to move it.
+
+## Write a note
+
+1. Press **Write note**, or open one from its pin with **Open the note**.
+2. Type in the big box. The buttons above it make text bold, make a heading or a list, link to another note
+   and add a picture.
+3. Fill in a **Summary** if you like.
+
+To keep a line to yourself inside a note that players read, select it and press **DM only**. It gets `%%`
+marks around it, and players never get it.
+
+A link to another note is written `[[Note name]]`. A link to a note that players don't get doesn't show
+them its name.
+
+## Show things to your players
+
+Nothing is shown until you say so, and there are up to three places to say it.
+
+**The map.** Pick it (click an empty part of it). Under **Who sees it**, choose your campaign's row:
+
+1. Set the first box to **Players**, or **Players, as a rumour** (they are told it isn't certain).
+2. Set the second box to **Found**, or **Found, with fog**.
+
+**The pin.** Pick it, press **Settings of this pin**, and set **Who sees the pin** to **Players**.
+
+**The note.** Open it and go to **Who sees the note**:
+
+1. Set **The note itself** to **Players**.
+2. Set your campaign's box below it to **Players** too.
+
+A thing stays hidden while its map is hidden, while its note is hidden, while it is under fog, or while it is
+inside a hidden area. The panel says which. A campaign can hide a note, but never show more than **The note
+itself** allows.
+
+## See what your players see
+
+At the top, change **Everything (DM)** to **Seen by** and your campaign. Faded or striped things are hidden
+from them. **Show everything** goes back.
+
+## Cover a map with fog
+
+Fog hides parts of the map picture. Each campaign has its own.
+
+1. Open the map and press **Fog**. Check **Campaign** at the top.
+2. Press **Put fog on it**.
+3. Choose **Reveal**, then paint with the **Brush**, or draw a **Shape**.
+4. **Reveal at once** opens the ground around a pin, along a route, or a whole area: choose it under
+   **What** and press **Reveal it**.
+5. **Cover again** takes back what you painted.
+
+Fog hides pins, not notes. A note set to **Players** can still be found by search or a link. The panel names
+such notes under **Still under fog**. Set them to **DM only** if players shouldn't read them yet.
+
+## Hide an area
+
+An area is a shape on a map. Use it to hide the pins and routes in part of a map players already know.
+
+1. Open the map and press **Hide area**.
+2. Type a **Name**. Under **Hidden from**, leave the campaigns ticked that shouldn't see inside it.
+3. Click around the area. Click the first point again, or press **Finish area**.
+
+An area doesn't paint over the picture. What is drawn there can still be seen. Use fog for that.
+
+A campaign that isn't hidden from the area sees it on the map, with its name. An area can have a note, which
+players open by clicking it.
+
+## Draw a route
+
+1. Open the map and press **Draw route**.
+2. Click along the way. Click a pin to stop there. With a scale on the map, it shows the distance and time.
+3. Type a **Name** and choose how they **Travel**.
+4. Press **Finish route**.
+5. To show it, set **Who sees it** to **Players**.
+
+## Add a sound
+
+A sound plays while players look at a part of a map.
+
+1. Put the file in the world's folder, in `_atlas/audio/`. The **Sound** panel says which folder.
+2. Open the map, press **Sound** and choose the **Sound file**.
+3. Under **Where it plays**, choose a shape you draw, or an area that is there already.
+4. Press **Add sound**.
+
+A new sound is hidden. A sound in an area goes with its area. Players hear nothing until they click
+somewhere, and can turn it off. With an `.ogg` file, add an `.m4a` or `.mp3` under **Second file**, for
+browsers that can't play it.
+
+## Keep a secret behind a password
+
+The players' site holds the text locked. Anyone who knows the password can open it.
+
+1. Open the note and go to **Secrets for players**.
+2. Press **Behind a password**.
+3. Type the **Password**, a hint if you want one, and the **Hidden text**.
+
+Capitals and spaces count. A few words are safer than one. Your own files keep the text and password as you
+type them.
+
+## Keep a secret for one character
+
+**This does not work yet on a site that GitHub builds.** The players' keys stay on your computer, so GitHub
+can't lock the text, and leaves it out of the site. **Publish** tells you this under **Worth a look**. You
+see it in **Preview as players**. Until that changes, use a password and tell it to that one player.
+
+To set one up all the same:
+
+1. Open a map of the world. In its panel press **Settings of the world**, then **Player keys**.
+2. Press **Add character**, type the name, and press **Save keys**.
+3. In the note, press **For one character** and choose the name.
+
+Keys are saved on this computer only, and in your full copies. Send a key to its player alone.
+
+## Add another campaign
+
+1. Press **Campaigns**.
+2. Under **New campaign**, type the **Name**.
+3. Under **Its players start with**, choose **Everything hidden** or what another campaign sees.
+4. Press **Add campaign**.
+
+Each campaign has its own visibility and fog. **Notes start** decides what a note does that you haven't set
+for them: hidden until you show it, or shown when the note says players.
+
+A public GitHub site holds one campaign, your first. Every other campaign needs a site of its own:
+[PRIVATE-HOSTING.md](PRIVATE-HOSTING.md). Deleting a campaign doesn't take its site offline.
+
+## Bring in notes from Obsidian
+
+**Sync is off while the atlas's files are public on GitHub**, because your vault's notes would be public
+too. **Check** still works. The panel says how to turn Sync on: make the repository private, then set
+`"hosting"` to `"private"` in `atlas.config.json` and `atlas.next.config.json`. After that, players need a
+[site with a sign-in](PRIVATE-HOSTING.md).
+
+1. Press **Sync**.
+2. Type the **Vault folder on this computer** and choose **Goes to the world**.
+3. Tick the folders under **Folders to read**. Press **Check**.
+4. Read the list. For each note you can **Read the text**, or change the type, who sees it or the folder.
+5. Press **Sync** with the number of notes. **Undo this sync** takes it back.
+6. Press **Place them** to put the new notes on a map.
+
+A note from your vault is changed in Obsidian and synced again. Sync never changes your vault. Its place and
+which campaigns see it stay yours to choose here.
+
+## Paste notes in
+
+For text that isn't in a vault.
+
+1. Press **Paste notes**.
+2. Paste the text and press **Add this text**, or drop `.md` files.
+3. Check each **Title**, **Type**, **Who sees it** and **Folder**.
+4. Press **Import** with the number of notes.
+
+In a public repository these files are public too. Paste only what anyone may read.
+
+## Preview as players
+
+1. Press **Preview as players**, and pick the campaign if it asks.
+2. Wait. It builds their real site and checks it. This takes a minute or more.
+3. Click around as a player would. Try **Secrets**.
+4. Press **Back to editing**.
+
+Do this before every first publish of something you are unsure about.
+
+## Publish
+
+Once, on GitHub: open **Settings**, then **Pages**, and set **Source** to **GitHub Actions**.
+
+Then each time:
+
+1. Press **Publish**. It builds every campaign's site and runs the safety checks. This takes a few minutes.
+2. Read **What changes for players**. Open each campaign. If something is there that you didn't mean, press
+   **Back to editing**.
+3. Read **Worth a look**. None of it stops you.
+4. When it says **Every check passed**, press **Commit and push for publishing**. It sends your atlas, and
+   nothing else, to GitHub. It isn't live yet.
+5. Press **Open the pull request on GitHub**, make the pull request and merge it.
+6. Wait some minutes. **Actions** on GitHub shows when it is done.
+
+For a site with a sign-in, also run **Send a private site** on GitHub
+([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md), part 10).
+
+## Send your players the link
+
+A public site is at `https://<your GitHub name>.github.io/<repository name>/`. Open it yourself first, on a
+phone too. Then send the link. With a sign-in, send the address of that campaign's site.
+
+Players need no account for a public site. It works on a phone, and offline after the first visit. After
+you publish again, a player with the site open sees **Atlas update available** and presses **Refresh**.
+
+## Your first session
+
+**The day before**
+
+1. Show the starting map, its pins and their notes to your campaign.
+2. Run **Preview as players** and click through it.
+3. **Publish**, and merge.
+4. Open the live link. Send it to your players.
+
+**At the table**
+
+- Players open the link on their own screen. They pick a pin or search.
+- You need nothing running. If you want to reveal something at once, do it, publish and merge; it takes some
+  minutes, so it is better done after the session.
+
+**After the session**
+
+1. Choose **Seen by** and your campaign.
+2. Show what they found: pins, notes, areas. Paint the fog back.
+3. If a change shows more than you may expect, a message names it, with **Undo**.
+4. **Preview as players**, then **Publish**.
+
+## Back up your atlas
+
+1. Press **Earlier versions**.
+2. Press **Make a full copy (zip)**. The zip is in the `backups` folder, with pictures and sounds.
+3. Keep a copy on another disk. It holds your secrets, so don't share it.
+
+To use a copy, run `npm run atlas:restore`. It lists your copies, unpacks one into a new folder and tells you
+what to copy where. Your atlas is left alone.
+
+## Go back
+
+- **Just now:** **Undo** (Ctrl+Z).
+- **Earlier:** **Earlier versions**. Pick a time, open **See what differs**, tick what you want back, and press
+  **Bring back what is ticked**. You can undo that too. Earlier versions are on this computer only and hold no
+  pictures.
+- **A deleted note** is also in the `archive` folder of its world.
+- **Something is already online:** set it to **DM only** and publish again. In a hurry, on GitHub go to
+  **Settings**, **Pages**, **Unpublish site**. To return the whole atlas to how it was, open the merged pull
+  request and press **Revert**.
+
+A player may still have what they already saw, and it stays in the history of a public repository.
+
+## When something is refused
+
+| What you see                                   | What to do                                                                                                  |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Not saved**                                  | Is the window with `npm run dev` still open? Then press **Retry**.                                          |
+| **Changed on disk by something else**          | Another program changed the same file. **Reload** takes that version. **Keep mine** takes yours.            |
+| **The editor can't open the atlas**            | It names the file. Undo your last change to it, or take the file from a full copy.                          |
+| **This can't be published yet**                | Read the first problem. **Show in editor** takes you there. Fix it and press **Check again**.               |
+| A note synced from the vault blocks publishing | The repository is public. Make it private, or undo the sync and delete those notes.                         |
+| **Sync is off for now**                        | See [Bring in notes from Obsidian](#bring-in-notes-from-obsidian).                                          |
+| Sending to GitHub fails                        | The message says why: no network, not signed in to git, or other changes on this computer. Nothing is lost. |
+| A button is greyed out                         | Something is missing above it, such as a name.                                                              |
+| The site is still the old one                  | Look at **Actions** on GitHub. A red run published nothing, and the old site stays. Then reload the site.   |
+
+If a message stays unclear, copy it, or use **Copy report** on the Publish page, and give it to whoever helps
+you. The report can name hidden things, so don't send it to players.
