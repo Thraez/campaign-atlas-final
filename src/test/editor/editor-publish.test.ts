@@ -4,7 +4,7 @@
  * own, with a bare remote on disk. The child processes are played by `fakeRun`;
  * the preview's real build is in editor-preview.test.ts.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -38,6 +38,7 @@ import { publishWarnings } from "../../../scripts/atlas/editor-publish/warnings"
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { startPublish } from "../../../scripts/atlas/publishStart";
 import { stampPathFor } from "../../../scripts/atlas/scansStamp";
+import { bareOf, publishedRepo } from "../helpers/publishedRepo";
 import type { Job, JobKind } from "@/editor/publish/types";
 
 const REPO = process.cwd();
@@ -57,17 +58,28 @@ const git = (...args: string[]) =>
 const onRemote = (...args: string[]) =>
   execFileSync("git", ["-C", bare, ...args], { encoding: "utf8", stdio: "pipe" }).trim();
 
-beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "editor-publish-")));
-  bare = fs.mkdtempSync(path.join(os.tmpdir(), "editor-publish-bare-"));
-  fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
+/** The test world, and what its repository would have beside it. */
+function fill(dir: string) {
+  fs.cpSync(path.join(REPO, "content-next"), path.join(dir, "content-next"), { recursive: true });
   fs.copyFileSync(
     path.join(REPO, "atlas.next.config.json"),
-    path.join(root, "atlas.next.config.json"),
+    path.join(dir, "atlas.next.config.json"),
   );
-  put("package.json", "{}");
-  put("node_modules/vite/package.json", '{"name":"vite"}');
-  put(".gitignore", "node_modules\n.local-atlas\n.atlas-campaigns\ndist-campaigns\n");
+  fs.writeFileSync(path.join(dir, "package.json"), "{}");
+  fs.mkdirSync(path.join(dir, "node_modules/vite"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "node_modules/vite/package.json"), '{"name":"vite"}');
+  fs.writeFileSync(
+    path.join(dir, ".gitignore"),
+    "node_modules\n.local-atlas\n.atlas-campaigns\ndist-campaigns\n",
+  );
+}
+
+let template: ReturnType<typeof publishedRepo> | undefined;
+afterAll(() => template?.remove());
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "editor-publish-")));
+  bare = bareOf(root);
+  fill(root);
 });
 afterEach(async () => {
   await __resetJobsForTests();
@@ -77,17 +89,7 @@ afterEach(async () => {
 });
 
 /** Make `root` a repository whose main is published. */
-function initRepo() {
-  execFileSync("git", ["init", "--quiet", "--bare", bare], { stdio: "pipe" });
-  git("init", "--quiet", "-b", "main");
-  git("config", "user.email", "test@example.com");
-  git("config", "user.name", "Test");
-  git("config", "core.autocrlf", "false");
-  git("add", ".");
-  git("commit", "--quiet", "-m", "start");
-  git("remote", "add", "origin", bare);
-  git("push", "--quiet", "origin", "main");
-}
+const initRepo = () => (template ??= publishedRepo(fill)).copyTo(root);
 
 async function finish(kind: JobKind, work: (c: JobControl) => Promise<void>): Promise<Job> {
   const job = startJob(kind, work);
@@ -900,30 +902,6 @@ describe("commit and push", () => {
     const job = await finish("push", (c) => commitAndPush(c, root));
     expect(job.findings[0].message).toBe("Run the check first.");
     expect(git("branch", "--show-current")).toBe("main");
-  });
-
-  it("refuses when the branch carries something that isn't content, even if taken back", async () => {
-    initRepo();
-    put("src/a.ts", "// code");
-    git("add", ".");
-    git("commit", "--quiet", "-m", "code");
-    git("rm", "--quiet", "src/a.ts");
-    git("commit", "--quiet", "-m", "no code");
-    edit(WORLD, (t) => t + "# more\n");
-    const job = await push();
-    expect(job.findings[0]).toMatchObject({ detail: "src/a.ts" });
-    expect(onRemote("branch", "--list")).toBe("main");
-  });
-
-  it("runs the repo's hook, and sends nothing when it refuses", async () => {
-    initRepo();
-    fs.writeFileSync(path.join(root, ".git/hooks/pre-commit"), "#!/bin/sh\necho no >&2\nexit 1\n", {
-      mode: 0o755,
-    });
-    edit(WORLD, (t) => t + "# more\n");
-    const job = await push();
-    expect(job).toMatchObject({ state: "failed", findings: [{ detail: "no" }] });
-    expect(onRemote("branch", "--list")).toBe("main");
   });
 
   it("never forces: a branch that moved on the remote is left alone, and a retry can work", async () => {

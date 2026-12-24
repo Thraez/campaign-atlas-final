@@ -641,8 +641,9 @@ export function run(opts: RunOpts): number {
   return 0;
 }
 
-function main(): number {
-  const flags = parseFlags(process.argv.slice(2));
+/** The script as a function: its arguments in, its exit code out. */
+export function main(argv: string[]): number {
+  const flags = parseFlags(argv);
   if (flags.parseError) {
     console.error(`atlas:audit-assets: ${flags.parseError}`);
     console.error(
@@ -698,5 +699,5 @@ const invokedAsScript = (() => {
   return arg1.endsWith("audit-assets.ts") || arg1.endsWith("audit-assets.js");
 })();
 if (invokedAsScript) {
-  process.exit(main());
+  process.exit(main(process.argv.slice(2)));
 }

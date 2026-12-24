@@ -182,6 +182,17 @@ interface BuiltEntity {
   unbalancedError?: string;
 }
 
+/** The items under the map each is on, in their order. Looked up, not searched for each map (R-84). */
+function byMapId<T extends { mapId: string }>(items: readonly T[]): Map<string, T[]> {
+  const by = new Map<string, T[]>();
+  for (const item of items) {
+    const there = by.get(item.mapId);
+    if (there) there.push(item);
+    else by.set(item.mapId, [item]);
+  }
+  return by;
+}
+
 function loadConfig(configPath: string): Config {
   const raw = fs.readFileSync(configPath, "utf8");
   const parsed: unknown = JSON.parse(raw);
@@ -1566,11 +1577,12 @@ export async function buildAtlas(
   }
 
   // Attach regions + fog + routes to their owning maps.
+  const [regionsOn, fogsOn, routesOn] = [byMapId(regions), byMapId(fogs), byMapId(routes)];
   maps = maps.map((m) => ({
     ...m,
-    regions: regions.filter((r) => r.mapId === m.id),
-    fog: fogs.find((f) => f.mapId === m.id),
-    routes: routes.filter((r) => r.mapId === m.id),
+    regions: regionsOn.get(m.id) ?? [],
+    fog: fogsOn.get(m.id)?.[0],
+    routes: routesOn.get(m.id) ?? [],
   }));
 
   // -------- Player-mode fog redaction --------

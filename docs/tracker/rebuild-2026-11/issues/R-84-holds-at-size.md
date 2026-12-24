@@ -20,6 +20,7 @@ An invented world of some 2,000 notes, 50 maps and 5 campaigns (`scripts/dev/gen
 - **Publish check, part 2:** four more places looked up in a table instead of searched: a note for its secrets, a
   map's file, a note's title, and who each map, area and route ships to. On the big world all 237 warnings and every
   "who gets it" are the same, byte for byte, before and after. It saves little today (1.5 to 1.3 s).
+- **Build, part 2:** the areas, fog and routes are sorted by map once, not searched for each map.
 - **A small version as a normal test:** `src/test/build/holds-at-size.test.ts`, about 15 s (see below).
 
 ## Measured
@@ -85,7 +86,10 @@ campaign scan, publish check and editor (open, type, move a pin, undo, save) run
 each function and loop of `src/` and `scripts/` runs. The clock is not asked.
 
 It fails when a step counts more than 5.6 times as much for 4 times the atlas, or when one place that runs more than
-2,000 times counts more than 8 times as much. Checked by putting three old searches back: the test failed for each.
+2,000 times counts more than 8 times as much. Checked by putting four old searches back: the test failed for each.
+
+The same test compares who gets each note, map, area and route with a plain search. That each note keeps its own
+secrets, though all are sealed at the same time, is in `src/test/secrets/build-character-keys.test.ts`.
 
 It does not see what runs inside one call (`includes`, a regular expression, a library), and it leaves out the loop
 that paints fog pixel by pixel.
@@ -102,9 +106,10 @@ that paints fog pixel by pixel.
    places each pin and name one at a time and measures the page in between. Proposed: show names only from a zoom
    level up on crowded maps, or add the pins in small groups.
 3. **Searches that grow faster than the atlas,** all cheap at this size, named in the test's `KNOWN` list:
-   the areas and routes of each map in `scripts/build-atlas.ts`; the hidden pins in the campaign scan
+   the hidden pins in the campaign scan
    (`structuralFindings`; the scans were not to be touched); the line of each publish warning (`lineOfId` in
-   `editor-publish/content.ts`). Each needs one table made before the loop. Take it out of the list when done.
+   `editor-publish/content.ts`). Each needs one table made before the loop.
+   The areas and routes of each map in the build were a third; fixed. Take it out of the list when done.
 
 ## The scans that failed in the "before" run
 
@@ -162,7 +167,7 @@ from that for each campaign.
 
 - The limits are set with room above what was measured, for a slower computer or phone. They are for people to
   compare with, not for a test.
-- The test lists the known growing searches instead of fixing the ones in the build and the scan.
+- The test lists the known growing searches instead of fixing the one in the scan and the line lookup.
 - The shape maths (`polygon.ts`) is left out of the one-place rule: how many shapes meet is chance in a small world.
 
 - The slow copy in the test repeats the scan's rules on purpose. Who changes what a scan must find changes both.
@@ -177,6 +182,15 @@ from that for each campaign.
 - The limits are not checked by any test. Only the counting test runs by itself.
 - "Preview as players" and the Publish screen's check were not timed on their own.
 
+## Merge with phase6-all (9b52fccf, 2026-12-24)
+
+No conflict. It brought the faster tests (R-86). Kept with them: this branch's two slow test files are in the list in
+`scripts/dev/testWeights.ts`, so the shards stay even.
+
 ## Still to do
 
-Review, of both parts.
+- Read once more at that merge by another agent than the builder: one comment stood above the wrong function, nothing
+  else was wrong. The independent review for the PR is still to come.
+- All tests together, once every branch of the round is merged. The publish tests of the editor were not run on their
+  own after the merge.
+- Tickets for the three things under "Found, not fixed".

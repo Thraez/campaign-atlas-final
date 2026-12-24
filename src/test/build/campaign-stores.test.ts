@@ -36,6 +36,7 @@ import {
 } from "../../../scripts/atlas/build/campaignStore";
 import { stripAudioMetadata } from "../../../scripts/atlas/audioMetadata";
 import { scanTasks } from "../../../scripts/atlas/scanRegistry";
+import { siteDigest } from "../../../scripts/atlas/scansStamp";
 import { readPlayerImageRefs } from "../../../scripts/atlas/playerImageRefs";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 import { linkDir } from "@/test/helpers/links";
@@ -154,7 +155,14 @@ const EXPECT: Record<Campaign, { ships: string[]; hidden: string[] }> = {
 describe("R-17: one player store per campaign", () => {
   let root: string;
   const mns = {} as Record<Campaign, MustNotShipFile>;
+  let built: string;
 
+  // One build for all tests here, which only read it: one that changes it fails.
+  afterEach(() => {
+    expect(siteDigest(path.join(root, ".atlas-campaigns")), "this test changed the build").toBe(
+      built,
+    );
+  });
   beforeAll(async () => {
     root = testWorld();
     silence();
@@ -164,6 +172,7 @@ describe("R-17: one player store per campaign", () => {
     for (const c of Object.keys(CAMPAIGNS) as Campaign[]) {
       mns[c] = readMustNotShip(path.join(root, ".atlas-campaigns", c, "must-not-ship.json"));
     }
+    built = siteDigest(path.join(root, ".atlas-campaigns"));
   });
 
   it("writes each store with its JSON and assets, and the must-not-ship file beside it", () => {

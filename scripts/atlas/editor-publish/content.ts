@@ -68,7 +68,6 @@ export const contentFolder = (root: string, cfg: EditorConfig) =>
 const readJson = (file: string) =>
   JSON.parse(fs.readFileSync(file, "utf8")) as LoadAtlasModelConfig;
 
-/** Load it all. Fails the job, with file and line, when a file doesn't read. */
 /** For each thing, the campaigns it ships to. In each campaign the first with its key counts. */
 function shipsBy<R extends { campaign: string }, V extends { ships: boolean }>(
   resolved: readonly R[],
@@ -88,6 +87,7 @@ function shipsBy<R extends { campaign: string }, V extends { ships: boolean }>(
   return by;
 }
 
+/** Load it all. Fails the job, with file and line, when a file doesn't read. */
 export function readContent(root: string, configPath = configPathOf(root)): Content {
   const cfg = readEditorConfig(root, path.relative(root, configPath));
   let loaded: LoadedContent;

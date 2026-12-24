@@ -13,16 +13,19 @@ import os from "node:os";
 import path from "node:path";
 import { runBuildCli } from "./helpers/buildInProcess";
 import {
+  run,
   scanDir,
   scanFile,
   DM_CONTENT_SENTINELS,
   EDITOR_CODE_FINGERPRINTS,
 } from "../../scripts/check-no-secrets";
+import { inProcess } from "./helpers/inProcess";
 import { runScript } from "./helpers/runScript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SCRIPT = path.resolve(ROOT, "scripts/check-no-secrets.ts");
-// The build runs in-process; the check scripts still run as CLIs.
+// The scan as a function, but for one leak and one clean folder as a real process.
+const scan = (dir: string) => inProcess(() => run({ dir }));
 const buildCli = (args: string[]) => runBuildCli(args, ROOT);
 const FIXTURE = path.resolve(__dirname, "fixtures/sentinel-vault");
 
@@ -50,13 +53,13 @@ describe.sequential("sentinel scanner", () => {
     expect(cli.status).toBe(8);
   });
 
-  it("flags planted editor fingerprint and CLI exits 9", async () => {
+  it("flags planted editor fingerprint and exits 9", async () => {
     const dir = path.join(tmpRoot, "editor-only");
     plant(dir, "bundle.js", `console.log("${EDITOR_CODE_FINGERPRINTS[0]}");`);
     const r = scanDir(dir);
     expect(r.editorHits.length).toBeGreaterThan(0);
     expect(r.dmHits).toHaveLength(0);
-    const cli = runScript(SCRIPT, [dir]);
+    const cli = await scan(dir);
     expect(cli.status).toBe(9);
   });
 
@@ -69,15 +72,15 @@ describe.sequential("sentinel scanner", () => {
     );
   });
 
-  it("CLI exits 10 when both kinds leak", async () => {
+  it("exits 10 when both kinds leak", async () => {
     const dir = path.join(tmpRoot, "both");
     plant(dir, "a.html", DM_CONTENT_SENTINELS[1]);
     plant(dir, "b.js", EDITOR_CODE_FINGERPRINTS[2]);
-    const cli = runScript(SCRIPT, [dir]);
+    const cli = await scan(dir);
     expect(cli.status).toBe(10);
   });
 
-  it("clean dir exits 0", async () => {
+  it("clean dir: the CLI exits 0", async () => {
     const dir = path.join(tmpRoot, "clean");
     plant(dir, "ok.html", "<html>hello world</html>");
     const cli = runScript(SCRIPT, [dir]);
@@ -85,7 +88,7 @@ describe.sequential("sentinel scanner", () => {
   });
 
   it("missing target exits 0 with skipping message", async () => {
-    const cli = runScript(SCRIPT, [path.join(tmpRoot, "does-not-exist")]);
+    const cli = await scan(path.join(tmpRoot, "does-not-exist"));
     expect(cli.status).toBe(0);
     expect(cli.stdout).toMatch(/skipping/i);
   });

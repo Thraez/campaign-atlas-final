@@ -90,6 +90,25 @@ function writeVault(root: string, keysText: string) {
   );
 }
 
+/** Beside Corven's five: sealed at the same time, and ready first. */
+function writeSecondNote(root: string) {
+  writeFile(
+    path.join(root, "content", "test-world", "marla.md"),
+    [
+      "---",
+      "atlas:",
+      "  publish: true",
+      "  visibility: player",
+      "  secrets:",
+      "    - id: marla-for-ada",
+      "      for: Ada",
+      "      reveal: marla owes ada",
+      "---",
+      "Keeps the inn. {{secret:marla-for-ada}}",
+    ].join("\n"),
+  );
+}
+
 function filesText(dir: string): Array<[string, string]> {
   return filesUnder(dir).map((p) => [p, fs.readFileSync(p, "utf8")]);
 }
@@ -101,6 +120,7 @@ beforeAll(() => {
     serializeCharacterKeys([{ name: "Ada", key: "ada-editor-key" }]) +
       "Bob: 12345\nCara:\n  nested: cara-hidden-value\nDan:\n",
   );
+  writeSecondNote(root);
   // The old content-root path: ignored, and its key must not be used.
   writeFile(path.join(root, "content", "_dm", "character-keys.yaml"), "Eve: eve-legacy-key\n");
 });
@@ -113,6 +133,7 @@ describe("player build reads the character keys where the editor saves them", ()
   let result: InProcessRun;
   let output: string;
   let secrets: Array<SecretBlob & { id: string }>;
+  let marla: Array<SecretBlob & { id: string }>;
   const out = () => path.join(root, "out");
 
   beforeAll(async () => {
@@ -125,6 +146,7 @@ describe("player build reads the character keys where the editor saves them", ()
       entities: Array<{ id: string; secrets?: Array<SecretBlob & { id: string }> }>;
     };
     secrets = atlas.entities.find((e) => e.id === "corven")?.secrets ?? [];
+    marla = atlas.entities.find((e) => e.id === "marla")?.secrets ?? [];
   }, 120_000);
 
   it("encrypts a secret with the key saved in the editor, and the player decrypts it", async () => {
@@ -132,6 +154,12 @@ describe("player build reads the character keys where the editor saves them", ()
     const ada = secrets.find((s) => s.id === "for-ada");
     expect(ada, `${JSON.stringify(secrets.map((s) => s.id))}\n${output}`).toBeDefined();
     expect(await decryptSecret(ada!, "ada-editor-key")).toBe("ada learns the truth");
+  });
+
+  it("gives each note its own secrets, though all are sealed at the same time", async () => {
+    expect(secrets.map((s) => s.id)).toEqual(["for-ada", "for-bob"]);
+    expect(marla.map((s) => s.id)).toEqual(["marla-for-ada"]);
+    expect(await decryptSecret(marla[0], "ada-editor-key")).toBe("marla owes ada");
   });
 
   it("uses a hand-edited numeric key as the text typed", async () => {

@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import v8 from "node:v8";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Content } from "../../../scripts/atlas/editor-publish/content";
 import { writeScaleWorld, type ScaleOptions } from "../../../scripts/dev/scaleWorld";
 
 const REPO = path.resolve(__dirname, "../../..").replace(/\\/g, "/").toLowerCase();
@@ -56,8 +57,6 @@ type Work = Map<string, { n: number; file: string; code: string }>;
 const KNOWN: [file: string, code: RegExp | null][] = [
   // How many shapes meet is chance, so a small world says little about these.
   ["src/atlas/geometry/polygon.ts", null],
-  // The areas and routes of each map are picked out of the whole list.
-  ["scripts/build-atlas.ts", /\.mapId === m\.id/],
   // The campaign scan looks for each hidden pin among the published ones.
   ["scripts/check-campaign-isolation.ts", /p\.mapId === l\.map/],
   // The publish check reads down a file to find the line of each thing it names.
@@ -134,7 +133,30 @@ async function measure(size: ScaleOptions, into: Record<Step, Work>): Promise<vo
     publishWarnings(content);
     publishTips(content);
   });
+  expectPlainReaders(readContent(root));
   into.editor = await editorWork(root);
+}
+
+/** Who gets each note, map, area and route is looked up. A plain search must say the same. */
+function expectPlainReaders(c: Content): void {
+  const plain = c.known.map(({ target: t, file }) =>
+    c.resolved
+      .filter((r) => {
+        if (t.kind === "note") {
+          const world = c.loaded.notes.find((n) => n.file.replace(/\\/g, "/") === file)?.world;
+          return r.notes.find((v) => v.id === t.note && v.world === world)?.ships;
+        }
+        if (t.kind === "map") return r.maps.find((v) => v.id === t.mapId)?.ships;
+        if (t.kind === "region") {
+          return r.regions.find((v) => v.map === t.mapId && v.id === t.regionId)?.ships;
+        }
+        return r.routes.find((v) => v.map === t.mapId && v.id === t.routeId)?.ships;
+      })
+      .map((r) => r.campaign),
+  );
+  expect(c.known.map((k) => [...k.shipsTo])).toEqual(plain);
+  // Some for all, some for a few, some for nobody: else this proves nothing.
+  expect(new Set(plain.map((p) => p.length)).size).toBeGreaterThan(2);
 }
 
 /** Open the editor on the world, type in a note, move a pin, undo and save. */
