@@ -42,7 +42,7 @@ Fix: Ask Isak first, since this relaxes a safety gate (R-64 call 6). If yes: in 
 
 ### notes-hidden-file-name-leak: Sync forgets a note's Obsidian file name, so a hidden note's name can reach players
 
-State: fixed: Sync writes the Obsidian file name to `atlas.vaultName` when the title and id don't say it. A link by that name is redacted when the note is hidden and opens the note when it is not, and a hidden one is in must-not-ship and the derived-names search. Links to notes Sync never wrote are covered by `safety-vault-dm-link-name`, on the computer that syncs. Provisional: when two notes have one file name and one is hidden, the link is redacted; a title, id or alias wins over a file name. Left: a note only renamed in Obsidian, its text unchanged, keeps the old file name in the atlas until its next update (if it is hidden, the local list has the new one); pasted or dropped notes record no file name.
+State: fixed: Sync writes the Obsidian file name to `atlas.vaultName` when the title doesn't say it (an id equal to it no longer counts, see "Review of the merged work"). A link by that name is redacted when the note is hidden and opens the note when it is not, and a hidden one is in must-not-ship and the derived-names search. Links to notes Sync never wrote are covered by `safety-vault-dm-link-name`, on the computer that syncs. Provisional: when two notes have one file name and one is hidden, the link is redacted; a title or alias wins over a file name. Left: a note only renamed in Obsidian, its text unchanged, keeps the old file name in the atlas until its next update (if it is hidden, the local list has the new one); pasted or dropped notes record no file name.
 
 What is wrong: Reproduced with an invented vault through planImport/planWrites/applyImport. A 03_Entities note whose file name differs from its title was written to lore/master-orlo.md as dm, both notes ticked, no warning. The strict player build for campaign main then exited 0, and atlas.json and search-index.json both held the old file name. After the sync that name existed in content only inside the linking note, and it was absent from must-not-ship.json. check-no-secrets, check-derived-secrets and check-player-secrets came back clean on the player folder. bf8aaba3 only uses the atlas file's base name (build-atlas.ts hiddenFileLinkTargets), so it can't help. Control: with file name equal to title the build stops with exit 8. If the target is visible, the link ships as unlinked text. The one mitigation: the Publish check warns that the note links to a name with no such note (editor-publish/warnings.ts:45), which reads as harmless and doesn't stop anything. The same reasoning, not run, applies to links to notes Sync never writes: unticked ones and the DM-only vault folders. Not checked: whether real vault notes have titles that differ from their file names.
 
@@ -397,3 +397,63 @@ Fix: scripts/atlas/editor-publish/warnings.ts: per campaign, take resolveCampaig
 What is wrong: Exercised: campaignChanges on two atlases that differ in calendar, campaign name, world name and ocean width returned an empty list, and PublishScreen then prints 'Nothing changes.' A map's own place on the ocean is compared, so only the settings around it are missed. The change still ships; only the list is incomplete.
 
 Fix: src/atlas/publish/campaignChanges.ts:15-73: add worlds, campaign, calendar and ocean (without onOcean) as entries, with new ChangedKind values in src/editor/publish/types.ts and in ORDER. Extend src/test/editor/campaign-changes.test.ts.
+
+## Review of the merged work
+
+A review of the merged `phase6-all` (2026-12-24) found five faults. Each was reproduced with an invented
+case first; all are fixed, with tests in `src/test/build/hidden-link-names.test.ts`, `vault-names.test.ts`
+and `editor-page.test.tsx`.
+
+1. **Leak: a hidden note's id was taken for a name links know.** After a retitle, `[[Old Bram]]` shipped the
+   old name of the hidden note `old-bram`, and every scan passed. Now Sync records the file name whenever the
+   title differs, and a hidden note answers to its id too, in the build and in the editor's preview, so also
+   without a record. A folder link to a name that a player note and a hidden note share is redacted as well.
+2. **Leak: a hidden pin's label switched off a DM-only vault name.** A vault name is now left out only when a
+   note of the atlas has it, or players of that campaign get it (map, area, route, pin label, world, calendar,
+   campaign). An id alone no longer counts; an id that ships is only left out of the search.
+3. **Bug: a folder link to a hidden note's Obsidian file name stopped the publish.** The name was registered
+   twice. It now belongs to the note alone, short names included, and the note's names left beside a removed
+   link are searched for whichever of its names the link used.
+4. **Bug: a new note still could not reuse an archived note's name** when the ids differ or the name was an
+   alias. The build and the scan now share one rule (`scripts/atlas/archivedNames.ts`), per campaign, and the
+   links lead to the new note. The archived note's other names stay secret.
+5. **Bug: Find started Place pin for a note that has a place.** It now goes to the note's first pin or area,
+   or opens the map whose story it is, and starts Place pin only for a note with no place.
+
+A second review, of these fixes, found four more. Each was reproduced first and has a test in
+`hidden-link-names.test.ts`:
+
+1. **Leak: a new note's id opened an archived note's title to links.** With the archived "Skarnhold" and a
+   player note with the id `skarnhold` but another title, `[[Skarnhold|the traitor]]` shipped. No link leads to
+   a note by its id. A link to an archived name is now let through only when a note that ships has it as its
+   title, alias or recorded file name. The text search still skips an id that ships.
+2. **Leak: an archived note with the same id as the new note was not known to links at all.** This is the usual
+   case: delete a note, then write it again. `[[Vex]]`, an alias only the old note had, shipped. The names the
+   new note lacks are now redacted, for `_dm/` and `_drafts/` too, and both names count when two notes that are
+   never read share an id.
+3. **False stop: a hidden note whose id or file name is also the name of a public area.** Publishing stopped,
+   though players get that name from the area. Names from maps, areas, routes, pins and the like now count as
+   shown, per campaign, in the build and in the scan.
+4. **False stop: a link to a hidden area that is also a player note's Obsidian file name.** It is redacted
+   again: the hidden area wins.
+
+Provisional calls:
+
+- A link to a hidden pin's label is redacted, unless something players get has that name. The label is not in
+  must-not-ship: labels are often plain words ("Camp"), and the search would stop publishes for them.
+- An id with spaces for its dashes ("old manor") is searched for only when a link to that note was taken out.
+  Searched for always, common words would stop publishes.
+- A hidden pin's label does not win over a player note's Obsidian file name: labels are often plain words, and
+  the link means the note.
+- A link by the bare file name of an archived note (`[[mira]]`) is redacted, also when the new note's file has
+  that name. It led nowhere before.
+- Publish no longer says "there is no such note" about a name the build takes out for all of its players.
+
+Known limits:
+
+- The name rule of the scan is unchanged: when the new note has the archived name only as an alias, under
+  another title and id, publishing still stops. So does an archived note named "Mira" beside a new "Mira Vale".
+- Plain text that names a retitled hidden note by its old name, with no link, is found only once Sync has
+  recorded the file name (at the note's next update) or put it in the local list.
+- The vault names are still only on the computer that syncs (another ticket part).
+- The editor's own reading view of a note does not know hidden pin labels or the vault's names. Preview does.

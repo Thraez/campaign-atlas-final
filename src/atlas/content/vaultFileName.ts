@@ -1,6 +1,6 @@
 /**
  * `atlas.vaultName`: the Obsidian file name of a synced note (R-79). Obsidian
- * links by file name, so when a note's title and id don't say it, Sync writes
+ * links by file name, so when a note's title doesn't say it, Sync writes
  * it here; else a link to a hidden note would ship as the plain text of its
  * file name. DM-only: the player projection drops all frontmatter.
  *
@@ -19,15 +19,14 @@ export function vaultNameOf(atlas: Record<string, unknown>): string | undefined 
   return typeof name === "string" && name.trim() ? name.trim() : undefined;
 }
 
-/** The file name to record for a note, or undefined when its title or id says it already. */
-export function vaultNameToRecord(
-  vaultRelPath: string,
-  title: string,
-  id: string,
-): string | undefined {
+/**
+ * The file name to record for a note, or undefined when its title says it
+ * already. Its id doesn't count: no link leads to a note by its id.
+ */
+export function vaultNameToRecord(vaultRelPath: string, title: string): string | undefined {
   const name = fileStem(vaultRelPath).trim();
   const key = looseNameKey(name);
-  return key && key !== looseNameKey(title) && key !== looseNameKey(id) ? name : undefined;
+  return key && key !== looseNameKey(title) ? name : undefined;
 }
 
 interface Named {
@@ -40,14 +39,12 @@ interface Named {
 
 /**
  * Note id to the file name it answers to as a link target. A name some note has
- * as its id, title or alias stays that note's. Obsidian allows one file name in
+ * as its title or alias stays that note's. Obsidian allows one file name in
  * two folders: when any of those notes is secret, only the secret ones get it,
  * so the link is redacted (fail closed).
  */
 export function vaultNameTargets(notes: readonly Named[]): Map<string, string> {
-  const taken = new Set(
-    notes.flatMap((n) => [n.id, n.title, ...(n.aliases ?? [])]).map(looseNameKey),
-  );
+  const taken = new Set(notes.flatMap((n) => [n.title, ...(n.aliases ?? [])]).map(looseNameKey));
   const byKey = new Map<string, Named[]>();
   for (const n of notes) {
     const key = n.vaultName && looseNameKey(n.vaultName);

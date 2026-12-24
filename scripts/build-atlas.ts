@@ -31,6 +31,7 @@ import {
 import { tokenizeWikilinks, renderLinkTokens } from "./atlas/parseWikilinks";
 import {
   createProjectionContext,
+  excludedTwinId,
   looseNameKey,
   projectEntityWithReport,
   type ProjectionReport,
@@ -38,6 +39,8 @@ import {
 import type { Note } from "../src/atlas/content/readNote";
 import { vaultNameOf, vaultNameTargets } from "../src/atlas/content/vaultFileName";
 import { unknownVaultNames } from "./atlas/vaultNames";
+import { hiddenPinLabels, shippingNames } from "./atlas/shippingNames";
+import { archivedOnly, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
 import { projectAssetCredits } from "./atlas/loadWorldConfig";
 import { sanitizeAtlasHtml } from "../src/atlas/sanitizeHtml";
 import { searchBodyText } from "../src/atlas/search/search";
@@ -233,14 +236,23 @@ const HIDDEN_ITEM_ID = "(hidden item) ";
  * as a secret link target, so a wikilink to one is redacted like a link to a
  * hidden note. Names a note owns are left to the note's own entry: it is
  * secret too (a shipped note can't share a hidden name: rule 8 fails the build).
+ * So is a hidden note's file name (`vaultNames`); one of a player note is not:
+ * a hidden item wins over it. `pinLabels`: the campaign's hidden ones. They are
+ * often plain words ("Camp"), so only links to them are redacted, and a player
+ * note's file name wins over them.
  */
 function hiddenItemLinkTargets(
   mustNotShip: MustNotShip,
+  pinLabels: readonly string[],
   notes: readonly AllParsed[],
+  vaultNames: ReadonlyMap<string, string>,
   excluded: readonly ExcludedNoteName[],
 ): ExcludedNoteName[] {
   const owned = new Set<string>();
+  const playerFiles = new Set<string>();
   for (const n of notes) {
+    const file = vaultNames.get(n.id)?.toLowerCase();
+    if (file !== undefined) (n.isSecret ? owned : playerFiles).add(file);
     for (const name of [n.id, n.title, ...(n.parsed.atlas.aliases ?? [])])
       owned.add(name.toLowerCase());
   }
@@ -248,7 +260,8 @@ function hiddenItemLinkTargets(
     for (const name of [n.id, n.title, ...(n.aliases ?? [])]) owned.add(name.toLowerCase());
   }
   const out: ExcludedNoteName[] = [];
-  for (const value of new Set([...mustNotShip.ids, ...mustNotShip.names])) {
+  const labels = pinLabels.filter((l) => !playerFiles.has(l.toLowerCase()));
+  for (const value of new Set([...mustNotShip.ids, ...mustNotShip.names, ...labels])) {
     if (!value.trim() || owned.has(value.toLowerCase())) continue;
     owned.add(value.toLowerCase());
     out.push({ id: `${HIDDEN_ITEM_ID}${value}`, title: value, aliases: [] });
@@ -256,35 +269,43 @@ function hiddenItemLinkTargets(
   return out;
 }
 
+const stemOf = (rel: string) => path.basename(rel.replace(/\\/g, "/"), ".md");
+
+/** The names a link can lead to these notes by: title, alias and recorded file name, not id. */
+const linkNames = (notes: readonly AllParsed[]) =>
+  new Set(
+    notes
+      .flatMap((n) => [n.title, ...(n.parsed.atlas.aliases ?? []), n.vaultName ?? ""])
+      .map(looseNameKey),
+  );
+
+/**
+ * What an archived note shares with notes that ship, by `nameKey`, and so is
+ * not searched for in the output: its names (`twinNames`), and its file names,
+ * which a note that ships may have as its own file's name too. A link by such
+ * a name is still redacted when it leads to no note that ships (`linkNames`).
+ */
+type OpenNames = ReadonlyMap<Note, { names: ReadonlySet<string>; files: ReadonlySet<string> }>;
+
 /**
  * The file names of the notes a player build hides, as link targets:
  * Obsidian links by file name, so `[[old-manor]]` can name a hidden note whose
  * title is something else. A name some note already answers to is left out: it
- * resolves to that note.
+ * resolves to that note. No link leads to a player note by its id, so an id
+ * doesn't count.
  */
 function hiddenFileLinkTargets(
   notes: readonly AllParsed[],
   excluded: readonly Note[],
 ): ExcludedNoteName[] {
-  const taken = new Set(
-    [
-      ...notes.flatMap((n) => [
-        n.id,
-        n.title,
-        ...(n.parsed.atlas.aliases ?? []),
-        n.vaultName ?? "",
-      ]),
-      ...excluded.flatMap((n) => [n.id, n.title, ...n.aliases]),
-    ].map(looseNameKey),
-  );
-  const files = [
-    ...notes.filter((n) => n.isSecret).map((n) => n.rel),
-    ...excluded.map((n) => n.relPath),
+  const taken = linkNames(notes);
+  for (const n of excluded) for (const x of [n.title, ...n.aliases]) taken.add(looseNameKey(x));
+  const names = [
+    ...notes.filter((n) => n.isSecret).map((n) => stemOf(n.rel)),
     // A synced note that was archived is still named by its Obsidian file name.
-    ...excluded.flatMap((n) => vaultNameOf(n.atlas) ?? []),
+    ...excluded.flatMap((n) => [stemOf(n.relPath), vaultNameOf(n.atlas) ?? ""]),
   ];
-  return files
-    .map((f) => path.basename(f.replace(/\\/g, "/"), ".md"))
+  return [...new Set(names)]
     .filter((name) => !taken.has(looseNameKey(name)))
     .map((name) => ({ id: `${HIDDEN_ITEM_ID}file:${name}`, title: name, aliases: [] }));
 }
@@ -293,38 +314,49 @@ function hiddenFileLinkTargets(
  * Every name of the hidden notes behind the links a player build took out: a
  * link to one no longer stops a v2 build (R-79), so what is left must not say
  * the name either. The resolver lists the titles of the notes it knows, but no
- * file name, and nothing of a folder-excluded note. A file name counts with
- * spaces for its dashes too, as prose writes it.
+ * file name, and nothing of a folder-excluded note. A file name or an id counts
+ * with spaces for its dashes too, as prose writes it. `redacted`: the ids the
+ * links led to, and the names behind the ids that are no note's. `shipped`:
+ * the names players get from maps, areas, routes and the like.
  */
 function redactedNoteNames(
-  redactedIds: ReadonlySet<string>,
+  redacted: { ids: ReadonlySet<string>; names: readonly string[] },
   notes: readonly AllParsed[],
   excluded: readonly Note[],
+  open: OpenNames,
+  shipped: readonly string[],
 ): string[] {
-  const fileTargets = new Map(hiddenFileLinkTargets(notes, excluded).map((f) => [f.title, f.id]));
+  const linked = new Set(redacted.names.map(looseNameKey));
+  // Obsidian allows one file name in two folders: a player note's is no secret.
+  // Nor is its id, which is in the atlas as written, nor what a map or area says.
+  const shipping = notes.filter((n) => !n.isSecret);
+  const shown = new Set([...linkNames(shipping), ...shipped.map(looseNameKey)]);
+  const shownIds = new Set(shipping.map((n) => n.id.toLowerCase()));
+  const isShown = (name: string) =>
+    shown.has(looseNameKey(name)) || shownIds.has(name.toLowerCase());
+
   const hidden = [
     ...notes
       .filter((n) => n.isSecret)
-      .map((n) => ({ ...n, file: n.rel, aliases: n.parsed.atlas.aliases ?? [] })),
-    ...excluded.map((n) => ({ ...n, file: n.relPath, vaultName: vaultNameOf(n.atlas) })),
+      .map((n) => ({ ...n, file: n.rel, aliases: n.parsed.atlas.aliases ?? [], twin: undefined })),
+    ...excluded.map((n) => ({
+      ...n,
+      file: n.relPath,
+      vaultName: vaultNameOf(n.atlas),
+      twin: open.get(n),
+    })),
   ];
-  // Obsidian allows one file name in two folders: a player note's is no secret.
-  const open = new Set(
-    notes
-      .filter((n) => !n.isSecret)
-      .flatMap((n) => [n.id, n.title, ...(n.parsed.atlas.aliases ?? []), n.vaultName ?? ""])
-      .map(looseNameKey),
-  );
-  return hidden.flatMap(({ id, title, aliases, file, vaultName }) => {
-    const name = path.basename(file.replace(/\\/g, "/"), ".md");
-    const target = fileTargets.get(name);
-    const vaultTarget = vaultName && fileTargets.get(vaultName);
-    if (![id, target, vaultTarget].some((t) => t && redactedIds.has(t))) return [];
+  return hidden.flatMap(({ id, title, aliases, file, vaultName, twin }) => {
+    const titles = [title, ...aliases];
+    const files = [stemOf(file), ...(vaultName ? [vaultName] : [])];
+    const all = [...titles, id, ...files].map(looseNameKey);
+    const isLinked = redacted.ids.has(id) || redacted.ids.has(excludedTwinId(id));
+    if (!isLinked && !all.some((n) => linked.has(n))) return [];
     return [
-      title,
-      ...aliases,
-      ...(target ? [name, name.replace(/[-_]+/g, " ")] : []),
-      ...(vaultName && !open.has(looseNameKey(vaultName)) ? [vaultName] : []),
+      ...titles.filter((n) => !twin?.names.has(nameKey(n))),
+      ...[id, ...files.filter((n) => !twin?.files.has(nameKey(n)))]
+        .flatMap((n) => [n, spacedName(n)])
+        .filter((n) => !isShown(n) && !twin?.names.has(nameKey(n))),
     ];
   });
 }
@@ -982,11 +1014,32 @@ export async function buildAtlas(
   // Folder-excluded notes (`_dm/`, `_drafts/`, ...) are never read into
   // entities and never ship, but a public-entry wikilink to their title would
   // still leak the display text, so the cross-ref index treats them as secret
-  // targets. A note that also parsed (same id) is already covered.
+  // targets. One with the id of a parsed note (deleted, then written again)
+  // keeps the names no parsed note has. An archived note gives up the names
+  // links know a note that ships to this v2 campaign by, so they lead there.
+  const openNames = new Map<Note, { names: Set<string>; files: Set<string> }>();
+  if (res && v2) {
+    const shipping = files.filter((n) => res.noteShips(n.id));
+    const stems = shipping.map((n) => nameKey(stemOf(n.relPath)));
+    const rules = { include: cfg.include ?? [], exclude: cfg.exclude ?? [] };
+    for (const n of scan.excluded.filter(archivedOnly(contentDir, ROOT, rules))) {
+      const names = twinNames(n, shipping);
+      openNames.set(n, { names, files: new Set([...names, ...stems]) });
+    }
+  }
+  const parsedNames = linkNames(allParsed);
+  const shippingLinkNames = linkNames(allParsed.filter((p) => !p.isSecret));
   const excludedNotes: ExcludedNoteName[] = scan.excluded
-    .filter((n) => n.title && !slugSeen.has(n.id))
-    .filter((n, i, all) => all.findIndex((o) => o.id === n.id) === i)
-    .map((n) => ({ id: n.id, title: n.title, aliases: [...n.aliases] }));
+    .filter((n) => n.title)
+    .map((n) => {
+      const open = openNames.get(n)?.names;
+      const givesUp = (x: string) =>
+        slugSeen.has(n.id)
+          ? parsedNames.has(looseNameKey(x))
+          : open?.has(nameKey(x)) && shippingLinkNames.has(looseNameKey(x));
+      const names = [n.title, ...n.aliases].filter((x) => !givesUp(x));
+      return { id: n.id, title: names[0] ?? "", aliases: names.slice(1) };
+    });
 
   // Cross-reference index: title + aliases → id over EVERY parsed note
   // (shipped or secret) plus the folder-excluded ones. The same function
@@ -1001,9 +1054,28 @@ export async function buildAtlas(
   const vaultNames = vaultNameTargets(
     allParsed.map((p) => ({ ...p, aliases: p.parsed.atlas.aliases })),
   );
+  const shippedNames = res ? shippingNames(model, res.resolution).names : [];
   const dmVaultNames = res
-    ? unknownVaultNames(path.dirname(configPath), contentDir, [...scan.notes, ...scan.excluded])
+    ? unknownVaultNames(
+        path.dirname(configPath),
+        [...scan.notes, ...scan.excluded],
+        () => shippedNames,
+      )
     : [];
+  const hiddenTargets: ExcludedNoteName[] = [
+    // v2 only: v1 names no hidden map, region or route here.
+    ...(res && v2
+      ? hiddenItemLinkTargets(
+          res.resolution.mustNotShip,
+          hiddenPinLabels(model, res.resolution),
+          allParsed,
+          vaultNames,
+          excludedNotes,
+        )
+      : []),
+    ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded) : []),
+    ...dmVaultNames.map((name) => ({ id: `${HIDDEN_ITEM_ID}vault:${name}`, title: name })),
+  ];
   const projectionCtx = createProjectionContext(
     allParsed.map((p) => ({
       id: p.id,
@@ -1015,15 +1087,7 @@ export async function buildAtlas(
       visibility: p.visibility,
       isSecret: p.isSecret,
     })),
-    [
-      ...excludedNotes,
-      // v2 only: v1 names no hidden map, region or route here.
-      ...(res && v2
-        ? hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes)
-        : []),
-      ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded) : []),
-      ...dmVaultNames.map((name) => ({ id: `${HIDDEN_ITEM_ID}vault:${name}`, title: name })),
-    ],
+    [...excludedNotes, ...hiddenTargets],
   );
   projectionCtx.sanitized = sanitized;
 
@@ -1050,9 +1114,13 @@ export async function buildAtlas(
   const excludedById = new Map(scan.excluded.map((n) => [n.id, n]));
   for (const { id, title, aliases = [] } of excludedNotes) {
     const note = excludedById.get(id)!;
-    allEntityVisibility.set(id, typeof note.atlas.visibility === "string" ? note.visibility : "dm");
+    const isTwin = slugSeen.has(id);
+    allEntityVisibility.set(
+      isTwin ? excludedTwinId(id) : id,
+      typeof note.atlas.visibility === "string" ? note.visibility : "dm",
+    );
     secretNames.add(title);
-    secretNames.add(id);
+    if (!isTwin) secretNames.add(id);
     for (const a of aliases) secretNames.add(a);
   }
 
@@ -1946,7 +2014,16 @@ export async function buildAtlas(
   // (check-campaign-isolation).
   if (store && !report.failure) {
     const { names } = store.mustNotShip;
-    const behindLinks = redactedNoteNames(redactedIds, allParsed, scan.excluded);
+    const behindLinks = redactedNoteNames(
+      {
+        ids: redactedIds,
+        names: hiddenTargets.filter((t) => redactedIds.has(t.id)).map((t) => t.title),
+      },
+      allParsed,
+      scan.excluded,
+      openNames,
+      shippedNames,
+    );
     const secrets = mustNotShipSecrets(
       { ...store.mustNotShip, names: [...names, ...behindLinks] },
       "must-not-ship",

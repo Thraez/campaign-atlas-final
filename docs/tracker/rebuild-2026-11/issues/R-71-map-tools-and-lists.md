@@ -78,7 +78,8 @@ entries of R-79: `world-2`, `editor-ocean-stacking`, `safety-hidden-area-picture
 - The notes box no longer says "Only you read this". The names of pictures and sounds now say "not on
   the players' site", which is true in a public repository as well.
 - An SVG that takes shapes from another file is refused, like one with outside pictures.
-- `phase6-all` was up to date in this branch, with nothing to merge.
+- Took in `phase6-all` at 6141abe4. One conflict, the imports of `EditorPage.tsx`: both sides kept, so Find
+  goes to a note's place and routes can still be dropped on pins.
 
 ## Checked
 

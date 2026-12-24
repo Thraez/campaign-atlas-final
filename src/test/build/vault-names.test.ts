@@ -112,6 +112,26 @@ describe("a hidden note's Obsidian file name", () => {
     ]);
   });
 
+  it("is recorded when the note got another title but kept its id", async () => {
+    const BRAM = "03_Entities/People/Old Bram.md";
+    const BRAM_FILE = "content-next/quessaly/npcs/old-bram.md";
+    inVault(BRAM, "---\ntags: [npc]\n---\nHe sold the harbour.\n");
+    inVault(FERRY, "Rowed by [[Old Bram]].\n");
+    await sync();
+    expect(read(BRAM_FILE)).not.toContain("vaultName");
+    inVault(BRAM, "---\ntitle: Orlo of Reeds\ntags: [npc]\n---\nHe sold the harbour.\n");
+    await sync();
+    expect(read(BRAM_FILE)).toMatch(/title: Orlo of Reeds[^]*vaultName: Old Bram/);
+    // The note alone is enough; an earlier Sync wrote it without the file name.
+    fs.rmSync(path.join(root, ".local-atlas"), { recursive: true });
+    for (const text of [read(BRAM_FILE), read(BRAM_FILE).replace(/ *vaultName: .*\n/, "")]) {
+      fs.writeFileSync(path.join(root, BRAM_FILE), text);
+      expect((await build()).ok).toBe(true);
+      expect(shipped()).toContain("Rowed by");
+      expect(shipped()).not.toMatch(/bram/i);
+    }
+  });
+
   it("links to the note when players may see it", async () => {
     inVault(ORLO, "---\ntitle: Master Orlo\natlas: { visibility: player }\n---\nA ferryman.\n");
     await sync();
