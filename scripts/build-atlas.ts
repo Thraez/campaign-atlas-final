@@ -36,9 +36,11 @@ import {
   projectEntityWithReport,
   type ProjectionReport,
 } from "../src/atlas/content/projectEntityForPlayer";
-import type { Note } from "../src/atlas/content/readNote";
+import { everyAlias, type Note } from "../src/atlas/content/readNote";
 import { vaultNameOf, vaultNameTargets } from "../src/atlas/content/vaultFileName";
-import { unknownVaultNames } from "./atlas/vaultNames";
+import { unknownVaultNames, worldsWithoutVaultNames } from "./atlas/vaultNames";
+import { isUnchecked } from "../src/atlas/import/vaultRecord";
+import { isAttachment, linksLeftIn } from "./atlas/noteLinks";
 import { hiddenPinLabels, shippingNames } from "./atlas/shippingNames";
 import { archivedOnly, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
 import { projectAssetCredits } from "./atlas/loadWorldConfig";
@@ -234,6 +236,8 @@ function scrubSecretNames(warnings: string[], secretNames: Set<string>): string[
 
 /** The id prefix of a hidden item registered as a link target; no note id has a space. */
 const HIDDEN_ITEM_ID = "(hidden item) ";
+/** A name only the vault's DM-only notes have. */
+const VAULT_ITEM_ID = `${HIDDEN_ITEM_ID}vault:`;
 
 /**
  * The ids and names the campaign's resolution says must not ship that no note
@@ -494,6 +498,11 @@ export interface BuildAtlasReport {
   routeLeaks: number;
   routeWaypointMisses: number;
   crossRefLeaks: number;
+  /**
+   * v2 player builds: links that a build without this computer's list of the
+   * vault's DM-only names, as on GitHub, would ship, one line each (R-81). DM-only.
+   */
+  vaultLinkProblems: string[];
   /** Player builds: the resolver's rule-8 name collisions, one line each naming both items. DM-only. */
   nameCollisions: string[];
   /** Player builds: the resolver's orphan `notes:` entries, one line each naming world and key. DM-only. */
@@ -1017,7 +1026,14 @@ export async function buildAtlas(
   // In player builds a note is secret when the resolver doesn't ship it (an
   // unknown id included), so link redaction and warning scrubbing below
   // follow the resolver, not frontmatter alone.
-  if (res) for (const p of allParsed) p.isSecret = !res.noteShips(p.id);
+  if (res) {
+    for (const p of allParsed) {
+      p.isSecret = !res.noteShips(p.id);
+      if (!p.isSecret) continue;
+      const aliases = everyAlias(p.parsed.note);
+      p.parsed = { ...p.parsed, atlas: { ...p.parsed.atlas, aliases } };
+    }
+  }
 
   // Folder-excluded notes (`_dm/`, `_drafts/`, ...) are never read into
   // entities and never ship, but a public-entry wikilink to their title would
@@ -1082,7 +1098,7 @@ export async function buildAtlas(
         )
       : []),
     ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded) : []),
-    ...dmVaultNames.map((name) => ({ id: `${HIDDEN_ITEM_ID}vault:${name}`, title: name })),
+    ...dmVaultNames.map((name) => ({ id: `${VAULT_ITEM_ID}${name}`, title: name })),
   ];
   const projectionCtx = createProjectionContext(
     allParsed.map((p) => ({
@@ -1225,6 +1241,11 @@ export async function buildAtlas(
   // Player builds: every entity goes through the one player projection
   // (src/atlas/content/projectEntityForPlayer.ts). Its report feeds the counters below.
   const projectionReports = new Map<string, ProjectionReport>();
+  const vaultLinkProblems = new Set<string>();
+  const uncheckedNotes = new Set(
+    allParsed.filter((p) => isUnchecked(p.parsed.note.atlas)).map((p) => p.id),
+  );
+  let unknownNoteLinks = 0;
 
   const backlinkMap = new Map<string, Map<string, string>>();
   for (const item of pending) {
@@ -1245,17 +1266,34 @@ export async function buildAtlas(
       const projected = projectEntityWithReport(item.entity, projectionCtx);
       item.entity = projected.entity;
       projectionReports.set(item.entity.id, projected.report);
+      const namesVaultNote = (target: string) =>
+        vaultLinkProblems.add(
+          `entity "${item.entity.id}": The link to "${target}" names a note that is DM only in your vault. Take the link out here, or tick this note in Sync if it is listed there.`,
+        );
       // Cross-reference spoiler leaks: a link from a shipped entry to a
       // secret note. The projection already redacted it; count and warn.
       for (const l of projected.report.redactedLinks) {
         crossRefLeaks += 1;
         redactedIds.add(l.resolvedId);
+        if (v2 && l.resolvedId.startsWith(VAULT_ITEM_ID)) namesVaultNote(l.target);
         const targetVis = allEntityVisibility.get(l.resolvedId) ?? "dm";
         const w = `entity "${item.entity.id}": wikilink "${l.target}" resolves to ${targetVis} entity "${l.resolvedId}" — spoiler leak, redacted from player output`;
         warnings.push(w);
         // The link text can carry a #heading or folder path that name
         // scrubbing misses: the player report drops the warning (count kept).
         hiddenFromPlayer.add(w);
+      }
+      // The projection redacts links in the body only: a title or setting ships as written.
+      const left = v2 ? linksLeftIn(item.entity, projectionCtx) : [];
+      for (const l of left) {
+        if (l.resolvedId?.startsWith(VAULT_ITEM_ID)) namesVaultNote(l.target);
+      }
+      const unknown = left.filter((l) => l.broken && !isAttachment(l.target)).length;
+      unknownNoteLinks += unknown;
+      if (unknown > 0 && uncheckedNotes.has(item.entity.id)) {
+        vaultLinkProblems.add(
+          `entity "${item.entity.id}": This note came from your vault, and Sync hasn't checked its links for DM-only names. Tick it in Sync, or take out its links to notes that don't exist.`,
+        );
       }
     } else {
       const { entity } = item;
@@ -1287,6 +1325,20 @@ export async function buildAtlas(
       entity.backlinks = Array.from(m.entries())
         .filter(([id]) => id !== entity.id)
         .map(([id, title]) => ({ id, title }));
+  }
+
+  // Said, never passed over: nothing here can look for a DM-only name the DM wrote
+  // into a note after its sync. No names: GitHub's build log may be public.
+  const noList =
+    flags.player && v2 && unknownNoteLinks > 0
+      ? worldsWithoutVaultNames(path.dirname(configPath), bm.notes)
+      : [];
+  if (noList.length > 0) {
+    const w =
+      `${unknownNoteLinks} link(s) to notes that don't exist ship as plain text, and this computer has no list of the vault's DM-only names ` +
+      "to compare them with. Sync took those names out of the notes it wrote; the publish check on the computer that syncs looks at the rest";
+    warnings.push(w);
+    hiddenFromPlayer.add(w);
   }
 
   // Stage: assemble maps and items per world.
@@ -1979,6 +2031,7 @@ export async function buildAtlas(
     routeLeaks,
     routeWaypointMisses,
     crossRefLeaks,
+    vaultLinkProblems: [...vaultLinkProblems],
     nameCollisions: res?.collisionMessages ?? [],
     orphanEntries: res?.orphanMessages ?? [],
     badHidingRegions: [...(res?.badHidingRegionMessages ?? []), ...droppedRegions],
@@ -2319,7 +2372,7 @@ function buildSearchIndex(pending: Pending[]): SearchIndexEntry[] {
  * (exit 1); strict / strict-player builds additionally fail on invalid
  * visibility (3), missing assets (4), bad extensions (9), duplicate slugs (2),
  * relationship leaks (5), region leaks (6), route leaks (7), cross-ref
- * leaks (8, v1 only), and sound areas with a missing or shared id (22); every player
+ * leaks (8; v2: only names of DM-only vault notes), and sound areas with a missing or shared id (22); every player
  * build, strict or not, fails on the resolver's gates: name collisions (10),
  * orphan `notes:` entries (11) and malformed hidden regions (12). Returns the
  * first failure, or undefined when every gate passes.
@@ -2392,6 +2445,14 @@ function checkBuildGates(
     return {
       exitCode: 8,
       message: `Strict player mode: ${d.crossRefLeaks} cross-reference leak(s): wikilinks from player-visible entries to DM/hidden entities. Failing build.`,
+    };
+  }
+  // Such a name has to be out of the note itself: this build takes the link out,
+  // but only because this computer has the list. The site is built on GitHub.
+  if (strictPlayer && d.vaultLinkProblems.length > 0) {
+    return {
+      exitCode: 8,
+      message: `Strict player mode: ${d.vaultLinkProblems.length} link(s) could ship a DM-only name of your vault. Failing build.\n  ${d.vaultLinkProblems.join("\n  ")}`,
     };
   }
   // A sound area's id must name it alone on its map: the player build looks

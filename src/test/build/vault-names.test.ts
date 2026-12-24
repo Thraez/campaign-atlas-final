@@ -220,6 +220,7 @@ describe("the list of vault names", () => {
         "Tagged",
         "The Drowned Bargain",
       ],
+      open: ["Corven"],
       complete: true,
     });
   });

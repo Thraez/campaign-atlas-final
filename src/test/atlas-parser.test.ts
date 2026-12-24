@@ -35,9 +35,11 @@ describe("parseFrontmatter flat-field fallbacks (Obsidian vault compat)", () => 
   });
 
   it("prefers atlas.aliases over flat aliases when both present", () => {
-    const raw = `---\naliases: ["flat"]\natlas:\n  aliases: ["namespaced"]\n---\n`;
-    const p = parseFrontmatter(raw, "x.md");
-    expect(p.atlas.aliases).toEqual(["namespaced"]);
+    const raw = (visibility: string) =>
+      `---\naliases: ["flat"]\natlas:\n  visibility: ${visibility}\n  aliases: ["namespaced"]\n---\n`;
+    expect(parseFrontmatter(raw("player"), "x.md").atlas.aliases).toEqual(["namespaced"]);
+    // Obsidian links by the flat ones: of a hidden note they must be known too (R-81).
+    expect(parseFrontmatter(raw("dm"), "x.md").atlas.aliases).toEqual(["namespaced", "flat"]);
   });
 
   it("does NOT surface flat fields outside the allowlist", () => {
