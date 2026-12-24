@@ -137,28 +137,7 @@ export function paint(
     ]),
   );
   const type = how === "reveal" ? ctUnion : ctDifference;
-  const { reveals, conceals } = toShapes(combine(type, pathsOf(litTree(fog, size)), painted));
-  const over = (shapes: Point[][]) => shapes.map((s) => overEdge(s, size));
-  return { reveals: over(reveals), conceals: over(conceals) };
-}
-
-/**
- * A shape along the map's right or bottom edge, taken one pixel past it. A
- * point on a shape's own right or bottom side isn't lit (`isLit`), so an area
- * drawn to the map's edge would otherwise stay under fog whatever is revealed.
- */
-function overEdge(shape: readonly Point[], { width, height }: Size): Point[] {
-  const right = (p: Point) => p[0] === width;
-  const bottom = (p: Point) => p[1] === height;
-  return shape.flatMap((p, i) => {
-    if (!right(p) && !bottom(p)) return [p];
-    const along = (q: Point) => (right(p) && right(q)) || (bottom(p) && bottom(q));
-    const past: Point = [p[0] + (right(p) ? 1 : 0), p[1] + (bottom(p) ? 1 : 0)];
-    // The point itself stays where the outline leaves the edge, so inside the map nothing moves.
-    const before = along(shape.at(i - 1)!) ? [] : [p];
-    const after = along(shape[(i + 1) % shape.length]) ? [] : [p];
-    return [...before, past, ...after];
-  });
+  return toShapes(combine(type, pathsOf(litTree(fog, size)), painted));
 }
 
 /** What a round brush covers along a stroke; one point is one circle. */

@@ -46,19 +46,14 @@ const type = (el: HTMLElement, value: string) => {
   act(() => el.focus());
   fireEvent.change(el, { target: { value } });
 };
-const openMap = (name: string) => {
-  click("Open the map tree");
-  click(name);
-  click("Close");
-};
 /** Scrolling the wheel over the canvas goes to another map, and moves no focus. */
-const wheelTo = (mapId: string) =>
+const openMap = (mapId: string) =>
   act(() => current.canvas!.onViewChange!({ kind: "map", mapId }, "fit"));
 
 it("a name typed for one map stays with it when the wheel goes to another", async () => {
-  openMap("Oskmark");
+  openMap("oskmark");
   type(screen.getByLabelText("Name"), "Osk");
-  wheelTo("tallowford");
+  openMap("tallowford");
   expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Tallowford");
   await saved();
   const world = server.read("quessaly/_atlas/world.yaml");
@@ -67,7 +62,7 @@ it("a name typed for one map stays with it when the wheel goes to another", asyn
 });
 
 it("closing the page asks first when a field was typed in and not left", async () => {
-  openMap("Oskmark");
+  openMap("oskmark");
   type(screen.getByLabelText("Name"), "Osk");
   const leave = new Event("beforeunload", { cancelable: true });
   act(() => void window.dispatchEvent(leave));
@@ -75,7 +70,10 @@ it("closing the page asks first when a field was typed in and not left", async (
   await waitFor(() => expect(server.read("quessaly/_atlas/world.yaml")).toContain("name: Osk\n"));
 });
 
-it("keeps what is typed in a note while its picture uploads", async () => {
+it.each([
+  ["its picture", "Choose a picture", "Typed meanwhile."],
+  ["a picture for its text", "Picture", "Typed meanwhile.![[the-lantern-arch.png]]"],
+])("keeps what is typed in a note while %s uploads", async (_, button, text) => {
   let arrive = (_: UploadedImage) => {};
   current.api = {
     ...server.api,
@@ -85,6 +83,7 @@ it("keeps what is typed in a note while its picture uploads", async () => {
   fireEvent.change(screen.getByLabelText("Find a note"), { target: { value: "Saltmeadow" } });
   click(/^Saltmeadow/);
   await screen.findByRole("region", { name: "Saltmeadow" });
+  click(button);
   fireEvent.change(screen.getByLabelText("Picture file"), {
     target: { files: [new File(["x"], "salt.png", { type: "image/png" })] },
   });
@@ -94,11 +93,11 @@ it("keeps what is typed in a note while its picture uploads", async () => {
     async () =>
     arrive({ path: "quessaly/_atlas/images/the-lantern-arch.png", src: "images/the-lantern-arch.png", hash: "h", width: 1, height: 1 }), // prettier-ignore
   );
-  expect(box.value).toBe("Typed meanwhile.");
+  expect(box.value).toBe(text);
   await saved();
-  const text = server.read("quessaly/places/saltmeadow.md");
-  expect(text).toContain("Typed meanwhile.");
-  expect(text).toContain("images/the-lantern-arch.png");
+  const file = server.read("quessaly/places/saltmeadow.md");
+  expect(file).toContain(text);
+  expect(file.includes("images/the-lantern-arch.png")).toBe(button !== "Picture");
 });
 
 it("undo with the Campaigns panel open doesn't break the page", async () => {
@@ -106,7 +105,7 @@ it("undo with the Campaigns panel open doesn't break the page", async () => {
   const isles = () => within(screen.getByRole("region", { name: "Sandbox" })).getByText(/^Sees/);
   expect(isles().textContent).toMatch(/^Sees 2 of/);
   click("Close");
-  openMap("Skerrow Isles");
+  openMap("skerrow-isles");
   fireEvent.change(screen.getByLabelText("Sandbox: found?"), { target: { value: "open" } });
   click("Campaigns");
   await waitFor(() => expect(isles().textContent).not.toMatch(/^Sees 2 of/));
@@ -121,7 +120,7 @@ it("an area being drawn stays hidden from a campaign that comes back meanwhile",
   click("Add campaign");
   click("Undo: Add Third");
   click("Close");
-  openMap("Oskmark");
+  openMap("oskmark");
   click("Hide area");
   fireEvent.click(screen.getByLabelText("Sandbox"));
   click("Redo: Add Third");

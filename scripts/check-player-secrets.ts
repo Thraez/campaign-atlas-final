@@ -5,7 +5,11 @@
  *     the player atlas.json, which may hold only the locked (ciphertext) form;
  *   - an unstripped `{{secret:id}}` marker in any text file under the dir,
  *     the player JSON included.
- * It does not search for a secret's plaintext itself.
+ *   - with `config`: a line of a secret's hidden text, or a player key, as
+ *     written in the content folder, anywhere in a text file. Lines under
+ *     24 letters and passwords aren't searched for: a password is often the
+ *     answer to a riddle, and so a word the players' text holds. What is found
+ *     is named by note and secret, never quoted.
  *
  * The dir is the built site (`dist`, JSON in `dist/atlas/`) or the source store
  * (`public/atlas`); see `atlas/playerArtifact.ts`. The scan registry passes
@@ -20,12 +24,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { hasSecretMarker } from "../src/atlas/content/dmMarkup";
+import { characterKeysPath, parseCharacterKeys } from "../src/atlas/secrets/characterKeysFile";
+import { readNote } from "../src/atlas/content/readNote";
+import { parseSecrets } from "./atlas/parseFrontmatter";
+import { readContentFiles } from "./atlas/readContentFiles";
+import { findSecretsInText, type SecretEntry } from "./check-derived-secrets";
 import { listTextFiles, locatePlayerAtlas, type ArtifactLayout } from "./atlas/playerArtifact";
 
 export interface RunOpts {
   dir: string;
   /** Where atlas.json must be; inferred when absent (a run by hand). */
   layout?: ArtifactLayout;
+  /** `atlas.config.json`: its content folder says which texts must not be there. */
+  config?: string;
 }
 
 /** Fields that must not appear on a PlayerSecret object in any player artifact. */
@@ -38,6 +49,37 @@ interface PlayerSecret {
   password?: unknown;
   for?: unknown;
   [k: string]: unknown;
+}
+
+const MIN_LINE = 24;
+const MIN_KEY = 8;
+
+/** Every hidden line and player key of the content folder, by where it is written. */
+export function hiddenTexts(config: string): SecretEntry[] {
+  const { contentRoot } = JSON.parse(fs.readFileSync(config, "utf8")) as { contentRoot: string };
+  const contentDir = path.resolve(path.dirname(config), contentRoot);
+  const out: SecretEntry[] = [];
+  for (const f of readContentFiles(contentDir, path.dirname(config))) {
+    for (const s of parseSecrets(readNote(f.raw, f.relPath).atlas.secrets, f.relPath, []) ?? []) {
+      for (const line of s.reveal.split(/\r?\n/)) {
+        // Without its Markdown at the ends, as a rendered page would have it.
+        const name = line.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+        if (name.length < MIN_LINE) continue;
+        out.push({ name, source: `${f.relPath}, secret "${s.id}"`, field: "title" });
+      }
+    }
+  }
+  const worlds = fs.readdirSync(contentDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  for (const { name: world } of worlds) {
+    const file = characterKeysPath(contentDir, world);
+    if (!fs.existsSync(file)) continue;
+    const keys = parseCharacterKeys(fs.readFileSync(file, "utf8"));
+    for (const { key } of keys.ok ? keys.entries : []) {
+      const source = `the player keys of ${world}`;
+      if (key.length >= MIN_KEY) out.push({ name: key, source, field: "title" });
+    }
+  }
+  return out;
 }
 
 function scanEntity(entity: Record<string, unknown>): string[] {
@@ -87,6 +129,7 @@ export function run(opts: RunOpts): number {
 
   // Every text file, the player JSON included, for unstripped markers. What
   // cannot be read cannot be certified.
+  const hidden = opts.config ? hiddenTexts(opts.config) : [];
   const { files, unreadable } = listTextFiles(dir, "check-player-secrets");
   for (const d of unreadable) allHits.push(`${d}: dir could not be read`);
   for (const file of files) {
@@ -98,6 +141,9 @@ export function run(opts: RunOpts): number {
       continue;
     }
     if (hasSecretMarker(text)) allHits.push(`${file}: contains unstripped {{secret:}} marker`);
+    for (const source of new Set(findSecretsInText(text, hidden).map((h) => h.source))) {
+      allHits.push(`${file}: holds hidden text in the clear, from ${source}`);
+    }
   }
 
   if (allHits.length > 0) {

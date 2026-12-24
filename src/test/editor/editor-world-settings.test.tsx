@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import * as w from "@/editor/model/world";
 import type { Command } from "@/editor/model/commands";
@@ -54,8 +54,6 @@ describe("world commands", () => {
 });
 
 describe("the world panel", () => {
-  afterEach(() => vi.unstubAllGlobals());
-
   function Harness({
     onRun,
     start = testSet,
@@ -71,7 +69,15 @@ describe("the world panel", () => {
     };
     return (
       <>
-        <WorldPanel world={world(set)} run={run} onKeys={() => {}} onClose={() => {}} />
+        <WorldPanel
+          world={world(set)}
+          run={run}
+          onKeys={() => {}}
+          onPictures={() => {}}
+          inUse={null}
+          onDelete={() => {}}
+          onClose={() => {}}
+        />
         <pre data-testid="world">{JSON.stringify(world(set))}</pre>
       </>
     );
@@ -107,16 +113,5 @@ describe("the world panel", () => {
     fireEvent.change(slider, { target: { value: "0.8" } });
     expect(labels).toHaveLength(1);
     expect(now().water.intensity).toBe(0.8);
-  });
-
-  it("credits a picture found in the world's folder", async () => {
-    vi.stubGlobal("fetch", async () =>
-      Response.json({ images: ["images/raven.webp"], audio: [], unusableAudio: [] }),
-    );
-    render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "Credit each picture" }));
-    await waitFor(() => screen.getByLabelText("raven.webp"));
-    type("raven.webp", "Art by Nib");
-    expect(now().assetCredits["images/raven.webp"].credit).toBe("Art by Nib");
   });
 });

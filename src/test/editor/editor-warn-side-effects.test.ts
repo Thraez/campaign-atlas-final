@@ -87,6 +87,16 @@ it("Undo on the warning says so when it can't: something else changed since", as
   expect(toast.error).toHaveBeenCalledOnce();
 });
 
+it("Undo on the warning still works after a note was opened and the change was saved", async () => {
+  showMirefold();
+  vi.runAllTimers();
+  await store.openNote(HASKEL);
+  await store.flush();
+  button().onClick();
+  expect(mirefold()).toEqual(frame(220, 350));
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
 it("undo and redo say what they show, with the way back", () => {
   run(c.setFrame("mirefold", frame(400, 20)));
   run(c.setFrame("mirefold", frame(220, 350)));

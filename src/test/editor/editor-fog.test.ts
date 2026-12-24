@@ -118,8 +118,7 @@ describe("painting fog", () => {
     );
     for (const [x, y] of f.reveals.flat()) {
       expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
-      // One pixel past the right and bottom edge: see the next test.
-      expect(x >= 0 && y >= 0 && x <= 401 && y <= 301).toBe(true);
+      expect(x >= 0 && y >= 0 && x <= 400 && y <= 300).toBe(true);
     }
   });
 
@@ -134,7 +133,7 @@ describe("painting fog", () => {
       whole,
     ];
     const hidden = (f: FogShapes, a: Point[]) =>
-      areaUnderFog(a, { mapId: "m", enabled: true, ...f });
+      areaUnderFog(a, { mapId: "m", enabled: true, ...f }, SIZE);
     for (const a of areas) {
       let f = paint(NONE, growShape(a, 2), "reveal", SIZE);
       expect(hidden(f, a)).toBe(false);

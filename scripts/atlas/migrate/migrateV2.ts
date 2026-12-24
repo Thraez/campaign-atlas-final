@@ -869,7 +869,11 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
           name: m.name,
           width: m.width,
           height: m.height,
-          layers: m.layers.map((l) => ({ ...l, src: publicPath(l.src, where) })),
+          // A layer's name is the editor's own: v1 has none, and would ship it.
+          layers: m.layers.map(({ name: _name, ...l }) => ({
+            ...l,
+            src: publicPath(l.src, where),
+          })),
           scale: m.scale,
           grid: m.grid,
           oceanColor: m.oceanColor,

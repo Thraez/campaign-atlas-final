@@ -94,6 +94,8 @@ export interface RunOpts {
   /** A dir of player JSON. When set, the filename check skips images under its
    *  `assets/` that the JSON does not name: the player build prunes those. */
   referencedBy?: string;
+  /** The v2 campaign the images are for (`deriveSecretsFromVault`). */
+  campaign?: string;
 }
 
 export async function run(opts: RunOpts): Promise<number> {
@@ -111,7 +113,7 @@ export async function run(opts: RunOpts): Promise<number> {
     return 0;
   }
 
-  const secrets = deriveSecretsFromVault(configAbs);
+  const secrets = deriveSecretsFromVault(configAbs, opts.campaign);
   const player =
     opts.referencedBy !== undefined
       ? { dir: opts.referencedBy, refs: readPlayerImageRefs(opts.referencedBy) }

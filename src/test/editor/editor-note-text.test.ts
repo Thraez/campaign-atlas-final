@@ -50,6 +50,11 @@ describe("changing one property", () => {
     expect(patchNote(NOTE, {})).toBe(NOTE);
   });
 
+  it("leaves the blank lines at the end of a text that counts them", () => {
+    const raw = "---\n# mine\natlas:\n  summary: |+\n    One.\n\n\ntitle: X\n---\nText\n";
+    expect(patchNote(raw, { id: "x" })).toBe(raw.replace("title: X", "  id: x\ntitle: X"));
+  });
+
   it("keeps Windows line breaks and a byte order mark", () => {
     const crlf = "\uFEFF" + NOTE.replace(/\n/g, "\r\n");
     const next = patchNote(crlf, { type: "city", id: "mill" });

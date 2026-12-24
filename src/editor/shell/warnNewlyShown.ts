@@ -37,6 +37,7 @@ export function warnNewlyShown(
   if (before.set === now.set && before.notes === now.notes) return;
   if (before.set.campaigns !== now.set.campaigns) return;
   const [was, ready]: Ready[] = [before, now];
+  const own = store.nextStep(back);
   const steps = compare(was, ready);
   let timer = setTimeout(next);
   const stop = () => {
@@ -46,7 +47,7 @@ export function warnNewlyShown(
   const say = (shown: string[], ...states: EditorState[]) => {
     // Undone meanwhile: nothing is shown any more.
     const undone = states.some((s) => s.status !== "ready" || isBack(was, ready, s));
-    if (!undone) tell(store, ready, shown, back);
+    if (!undone) tell(store, shown, back, own);
   };
   function next() {
     const step = steps.next();
@@ -92,7 +93,7 @@ function* compare(before: Ready, now: Ready): Generator<undefined, string[]> {
   return shown;
 }
 
-function tell(store: EditorStore, now: Ready, shown: string[], back: "undo" | "redo") {
+function tell(store: EditorStore, shown: string[], back: "undo" | "redo", own: object | null) {
   if (shown.length === 0) return;
   const label = back === "undo" ? "Undo" : "Redo";
   toast.warning(`Players now see what was hidden before. ${shown.join(". ")}.`, {
@@ -100,14 +101,8 @@ function tell(store: EditorStore, now: Ready, shown: string[], back: "undo" | "r
     action: {
       label,
       onClick: () => {
-        const s = store.getState();
-        const latest =
-          s.status === "ready" &&
-          s.set === now.set &&
-          s.texts === now.texts &&
-          s[back] === now[back];
         // Another step would be taken back, and these things would stay shown.
-        if (latest) void store[back]();
+        if (own && store.nextStep(back) === own) void store[back]();
         else toast.error(`You changed something since, so nothing was taken back. Use ${label} at the top.`); // prettier-ignore
       },
     },

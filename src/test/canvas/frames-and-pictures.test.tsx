@@ -64,16 +64,25 @@ vi.mock("react-leaflet", async () => {
     SVGOverlay: ({
       children,
       eventHandlers,
+      attributes,
+      zIndex,
     }: {
       children?: React.ReactNode;
       eventHandlers?: Handlers;
+      attributes?: Record<string, string>;
+      zIndex?: number;
     }) => {
       useEffect(() => {
         eventHandlers?.add?.({ target: { bringToBack() {} } });
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
       return (
-        <div data-leaflet="SVGOverlay">
+        <div
+          data-leaflet="SVGOverlay"
+          data-map={attributes?.["data-canvas-map"]}
+          data-style={attributes?.style}
+          data-z={zIndex}
+        >
           <svg>{children}</svg>
         </div>
       );
@@ -331,6 +340,28 @@ describe("P-07 ocean pictures", () => {
     fireEvent.load(image);
     expect(image.getAttribute("class")).toBe("atlas-canvas-picture is-revealing");
     expect(paper.getAttribute("class")).toContain("is-done");
+  });
+
+  it("a map later in the list lies on top, also when the order changes (R-71)", () => {
+    const other: MapTreeNode = {
+      ...parent,
+      map: { ...parent.map, id: "other", name: "Other" },
+      children: [],
+    };
+    const r = render(<OceanMaps roots={[parent, other]} oceanHeight={2000} />);
+    const level = (id: string) => {
+      const el = r.container.querySelector(`[data-map="${id}"]`)!;
+      // What it starts with and what it changes to are the same.
+      expect(el.getAttribute("data-style")).toBe(`z-index: ${el.getAttribute("data-z")}`);
+      return Number(el.getAttribute("data-z"));
+    };
+    const outlines = () => [...r.container.querySelectorAll('[data-leaflet="Polygon"]')];
+    expect(level("other")).toBeGreaterThan(level(parent.map.id));
+    const before = outlines();
+    r.rerender(<OceanMaps roots={[other, parent]} oceanHeight={2000} />);
+    expect(level(parent.map.id)).toBeGreaterThan(level("other"));
+    // Leaflet stacks outlines as they are added: every one is added again.
+    expect(outlines().some((o) => before.includes(o))).toBe(false);
   });
 
   it("a new box remounts the pictures and the paper comes back until they load", () => {

@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Landing from "./pages/Landing.tsx";
@@ -47,6 +47,13 @@ const RouteErrorBoundary = ({ children }: { children: ReactNode }) => {
 // so the first load goes from one to the other without a flash.
 const RouteFallback = () => <AtlasLoader />;
 
+// A campaign's own link opens its ocean (R-79). A replace, so Back leaves the
+// site instead of landing here again; the query and hash go along.
+const OpenOcean = () => {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: "/atlas", search, hash }} replace />;
+};
+
 const App = () => (
   <TooltipProvider>
     <Sonner />
@@ -54,7 +61,7 @@ const App = () => (
       <RouteErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
-            <Route path="/" element={<Landing />} />
+            <Route path="/" element={__CAMPAIGN_SITE__ ? <OpenOcean /> : <Landing />} />
             <Route path="/atlas" element={<AtlasViewer />} />
             {AtlasPlacementEditor && (
               <Route

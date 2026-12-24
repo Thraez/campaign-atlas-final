@@ -37,6 +37,7 @@ import { readNote } from "@/atlas/content/readNote";
 import { ApiError, type EditorApi, type EditorNote, type SourceReply } from "./api";
 import { importApi, type ImportApi } from "./importApi";
 import { allMaps, CommandError, spelledOutFor, type Command } from "./model/commands";
+import { pictureUses } from "./model/pictures";
 import { layerPath } from "./model/tree";
 
 export type SaveState =
@@ -57,6 +58,8 @@ export type EditorState =
       texts: NoteTexts;
       hosting: SourceReply["hosting"];
       folders: string[];
+      /** Goes up when a picture is deleted or brought back: its folder is to be read again. */
+      pictures: number;
       save: SaveState;
       /** What undo and redo would do, or null. */
       undo: string | null;
@@ -80,7 +83,9 @@ type Step =
   /** What was there on the other side of this step. */
   | ({ label: string } & Doc)
   /** `importId` is the server's record of the import. */
-  | { label: string; importId: string };
+  | { label: string; importId: string }
+  /** A picture moved to the trash. */
+  | { label: string; picture: { path: string; hash: string } };
 /** A step's text of a note. Undefined when it says nothing about it. */
 const textIn = (s: Step, path: string) => ("texts" in s ? s.texts.get(path) : undefined);
 interface SavedNote {
@@ -135,7 +140,7 @@ export class EditorStore {
   /** How many saves have reached the disk: `refresh` drops an answer older than one. */
   private writes = 0;
   private refreshing = false;
-  /** An import is being undone or redone: undo and redo wait for it. */
+  /** An import or a picture is being undone or redone: undo and redo wait for it. */
   private movingImport = false;
   private readonly undoneImports = new Set<string>();
 
@@ -193,6 +198,7 @@ export class EditorStore {
         texts: new Map(),
         hosting: source.hosting,
         folders: source.folders,
+        pictures: 0,
         save: { kind: "saved" },
         undo: null,
         redo: null,
@@ -249,6 +255,12 @@ export class EditorStore {
   private addStep(label: string, before: Doc) {
     this.undoSteps = [...this.undoSteps, { label, ...before }].slice(-UNDO_LIMIT);
     this.redoSteps = [];
+  }
+
+  /** What Undo or Redo would take next, to see whether it is still the same step; null: nothing. */
+  nextStep(way: "undo" | "redo"): object | null {
+    if (this.typing) return way === "undo" ? this.typing : null;
+    return (way === "undo" ? this.undoSteps : this.redoSteps).at(-1) ?? null;
   }
 
   /** Resolves to why it couldn't, or null. A change to the maps is undone at once. */
@@ -343,6 +355,7 @@ export class EditorStore {
     const last = this[from].at(-1);
     if (!last || this.state.status !== "ready" || this.movingImport) return null;
     if ("importId" in last) return this.moveImport(last.importId, from === "undoSteps");
+    if ("picture" in last) return this.movePicture(last, from === "undoSteps");
     this[from] = this[from].slice(0, -1);
     this[to] = [...this[to], { label: last.label, set: this.state.set, texts: this.state.texts }];
     // A note opened since that step is as it was then.
@@ -397,6 +410,74 @@ export class EditorStore {
       return e instanceof Error ? e.message : String(e);
     } finally {
       this.movingImport = false;
+    }
+  }
+
+  /** Move a picture that nothing uses to the trash. One undo step. Resolves to why it couldn't, or null. */
+  async deletePicture(path: string): Promise<string | null> {
+    if (this.movingImport) return "Something else is being undone. Try again in a moment.";
+    try {
+      const picture = { path, hash: await this.hashImage(path) };
+      return await this.movePicture({ label: "Delete picture", picture }, false);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  private async movePicture(
+    step: Extract<Step, { picture: object }>,
+    restore: boolean,
+  ): Promise<string | null> {
+    const { path, hash } = step.picture;
+    const [from, to] = restore
+      ? (["undoSteps", "redoSteps"] as const)
+      : (["redoSteps", "undoSteps"] as const);
+    const isNew = !this[from].includes(step);
+    this.movingImport = true;
+    try {
+      if (!restore) {
+        await this.saveFirst();
+        this.refuseUsed(path);
+      }
+      await this.api.trash(step.picture, restore, !restore);
+      this.images.set(path, { hash, trashed: !restore });
+      if (!restore) {
+        try {
+          this.refuseUsed(path);
+        } catch (e) {
+          // Put in a note or a map while it was on its way out.
+          await this.api.trash(step.picture, true);
+          this.images.set(path, { hash, trashed: false });
+          throw e;
+        }
+      }
+      if (isNew) this.redoSteps = [];
+      else this[from] = this[from].filter((s) => s !== step);
+      this[to] = [...this[to], step].slice(-UNDO_LIMIT);
+      const s = this.getState();
+      if (s.status === "ready") this.patch({ pictures: s.pictures + 1 });
+      return null;
+    } catch (e) {
+      // Gone from where it was, so it never can be: let the DM undo what came before it.
+      if (e instanceof ApiError && e.status === 409) {
+        this[from] = this[from].filter((s) => s !== step);
+        this.patch({});
+      }
+      return e instanceof Error ? e.message : String(e);
+    } finally {
+      this.movingImport = false;
+    }
+  }
+
+  private refuseUsed(path: string): void {
+    const [world, , ...rest] = path.split("/");
+    if (this.state.status !== "ready") throw new Error("The atlas isn't loaded.");
+    const { set, notes } = this.state;
+    const uses = pictureUses(set.worlds.get(world), notes)(rest.join("/"));
+    if (uses.length > 0) {
+      throw new Error(
+        `It is still used by ${uses.map((u) => u.name).join(", ")}. Take it out first.`,
+      );
     }
   }
 
@@ -597,11 +678,13 @@ export class EditorStore {
     }
   }
 
-  /** The pictures notes show: deleting a map leaves one of those alone. */
+  /** The pictures notes show or name in a secret: deleting a map leaves one of those alone. */
   private notePictures(set: SourceSet): string[] {
     const notes = this.state.status === "ready" ? this.state.notes : [];
     return [
-      ...[...this.diskNotes, ...notes].flatMap((n) => n.pictures.map((p) => layerPath(n.world, p))),
+      ...[...this.diskNotes, ...notes].flatMap((n) =>
+        [...n.pictures, ...(n.secretPictures ?? [])].map((p) => layerPath(n.world, p)),
+      ),
       ...[...set.worlds].flatMap(([world, w]) =>
         Object.values(w.notes ?? {}).flatMap((n) =>
           n.picture ? [layerPath(world, n.picture)] : [],

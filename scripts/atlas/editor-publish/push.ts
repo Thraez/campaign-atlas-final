@@ -155,19 +155,19 @@ export async function commitAndPush(
     branch = `publish/${now.toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "")}`;
     need(await git(root, ["switch", "--quiet", "-c", branch]));
   }
-  if (dirty) {
-    // The path again: whatever else is staged stays out of it.
-    const commit = ["commit", "--quiet", "-m", "Update the atlas content", "--", folder];
-    const made = await git(root, commit);
-    if (made.ok === false) {
-      // Not `classifyGitFailure`: these are mostly the words of the repo's own checks.
-      refuse(
-        "The atlas couldn't be saved as a commit, so nothing was sent. The repo's own checks may have refused it.",
-        made.error.slice(-1500),
-      );
-    }
-  }
   try {
+    if (dirty) {
+      // The path again: whatever else is staged stays out of it.
+      const commit = ["commit", "--quiet", "-m", "Update the atlas content", "--", folder];
+      const made = await git(root, commit);
+      if (made.ok === false) {
+        // Not `classifyGitFailure`: these are mostly the words of the repo's own checks.
+        refuse(
+          "The atlas couldn't be saved as a commit, so nothing was sent. The repo's own checks may have refused it.",
+          made.error.slice(-1500),
+        );
+      }
+    }
     // A hook may have put more into the commit.
     await onlyContent(root, base, folder);
     await asChecked(root, folder);
@@ -177,8 +177,8 @@ export async function commitAndPush(
   } catch (e) {
     // Undo the commit, or the next push would send it along. The files stay as they are.
     await git(root, ["reset", "--quiet", "--soft", start]);
-    if (isNew && current.ok) {
-      await git(root, ["switch", "--quiet", current.out]);
+    if (isNew) {
+      await git(root, ["switch", "--quiet", ...(current.ok ? [current.out] : ["--detach"])]);
       await git(root, ["branch", "--quiet", "-D", branch]);
     }
     throw e;

@@ -11,6 +11,7 @@ import { resolveCampaign, type CampaignResolution } from "@/atlas/content/resolv
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "@/editor/api";
 import * as c from "@/editor/model/commands";
+import { copyRegion, copyRoute, insertWaypoint, keepingHidden, removeWaypoint, setWaypoint } from "@/editor/model/mapEdits"; // prettier-ignore
 import { shapeAround } from "@/editor/model/fogAround";
 import { newlyShown } from "@/editor/model/newlyShown";
 import * as n from "@/editor/model/noteCommands";
@@ -186,13 +187,21 @@ async function edit({ int, pick }: ReturnType<typeof dice>) {
       make(c.updateRegion(map.id, region.id, { entityId: undefined })),
       make(c.setVisibility({ kind: "region", mapId: map.id, regionId: region.id }, campaign, visibility)), // prettier-ignore
       make(c.deleteRegion(map.id, region.id)),
+      make(copyRegion(map.id, region.id, c.newRegionId(set)), true),
     );
   }
   if (route) {
     kinds.push(
       make(c.setVisibility({ kind: "route", mapId: map.id, routeId: route.id }, campaign, visibility)), // prettier-ignore
-      make(c.moveWaypoint(map.id, route.id, 0, at())),
+      make(copyRoute(map.id, route.id, c.newRouteId(set)), true),
     );
+    const where = int(route.waypoints.length);
+    for (const change of [
+      setWaypoint(map.id, route.id, where, int(2) ? at() : { entityId: note.id }),
+      insertWaypoint(map.id, route.id, where, { entityId: note.id }),
+      removeWaypoint(map.id, route.id, where),
+    ])
+      kinds.push(make(keepingHidden(notes, map.id, route.id, change)));
   }
   if (sound) {
     kinds.push(

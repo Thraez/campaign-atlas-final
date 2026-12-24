@@ -62,7 +62,9 @@ export const addLayer =
 export const newLayerId = (map: MapV2) =>
   numberedId("picture", new Set(map.layers.map((l) => l.id)));
 
-export type LayerPatch = Partial<Pick<LayerV2, "x" | "y" | "width" | "height" | "opacity">>;
+export type LayerPatch = Partial<
+  Pick<LayerV2, "x" | "y" | "width" | "height" | "opacity" | "name">
+>;
 
 export const updateLayer =
   (mapId: string, layerId: string, patch: LayerPatch): Command =>
@@ -78,7 +80,11 @@ export const updateLayer =
     if (next.opacity !== undefined) next.opacity = Math.min(1, Math.max(0, next.opacity));
     return withMap(set, mapId, (m) => ({
       ...m,
-      layers: m.layers.map((l) => (l.id === layerId ? { ...l, ...next } : l)),
+      layers: m.layers.map((l) => {
+        if (l.id !== layerId) return l;
+        const { name, ...rest } = { ...l, ...next };
+        return name?.trim() ? { ...rest, name: name.trim() } : rest;
+      }),
     }));
   };
 

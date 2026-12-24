@@ -224,6 +224,9 @@ describe("what the DM is told", () => {
     const job = await push();
     expect(job.findings[0].message).not.toMatch(/conflict/);
     expect(job.findings[0].detail).toMatch(/FAIL/);
+    // Back where the DM was, so the next try starts clean.
+    expect(git("branch", "--format=%(refname:short)")).toBe("main");
+    expect(git("branch", "--show-current")).toBe("main");
   });
 
   it("never shows a password from the remote's address", async () => {

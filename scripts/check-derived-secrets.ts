@@ -24,6 +24,17 @@
  * positives manageable — a DM who names a secret "Door" or "The North"
  * is on their own.
  *
+ * Also searched for (R-79): the Obsidian file name Sync recorded in a secret
+ * note (`atlas.vaultName`), unless something that ships has that name, and the names of the vault's DM-only notes, which
+ * are in no content folder: `.local-atlas/vault-names.json` beside the config,
+ * written by Sync, less the ones something that ships has. Without that file
+ * (another computer, CI) the latter are not searched for.
+ * One exception, per v2 campaign: a name of a note in a world's `archive/`
+ * (deleted in the editor) is let through where a note that ships to that
+ * campaign has the same title or id (`twinNames`). `_dm/`, `_drafts/` and
+ * everything else stay secret, and so does an archived name in a run that
+ * names no v2 campaign.
+ *
  * A v2 campaign store (R-17) also has a must-not-ship file beside it, the
  * resolver's list of what that campaign hides: `--must-not-ship <file>` adds
  * its ids and names (same whole-word rule) and its image paths. A path is a
@@ -43,8 +54,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { listTextFiles } from "./atlas/playerArtifact";
 import { readContentFiles } from "./atlas/readContentFiles";
+import { loadAtlasModel } from "./atlas/loadAtlasModel";
+import { shippingNamesOf, type ShippingNames } from "./atlas/shippingNames";
+import { unknownVaultNames, VAULT_NAMES_FILE } from "./atlas/vaultNames";
+import { looseNameKey } from "../src/atlas/content/looseNameKey";
+import type { Note } from "../src/atlas/content/readNote";
+import { archivedOnly, comparable, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
+import { vaultNameOf } from "../src/atlas/content/vaultFileName";
 import { scanContentFolder } from "../src/atlas/content/scanContentFolder";
-import { normalizePath } from "../src/atlas/content/resolveCampaign";
+import { normalizePath, resolveCampaign } from "../src/atlas/content/resolveCampaign";
 import { readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
 
 interface Config {
@@ -108,6 +126,11 @@ export interface SecretEntry {
   source: string;
   /** Field that produced this entry (title/alias/id; path from a must-not-ship file). */
   field: "title" | "alias" | "id" | "path";
+  /**
+   * Search only what the atlas says, not the site's own code or JSON keys: a
+   * vault's DM notes have names like "Timeline", which are words of the app.
+   */
+  textOnly?: true;
 }
 
 export interface DerivedScanHit {
@@ -138,7 +161,23 @@ export function isReportableName(name: string): boolean {
   return true;
 }
 
-export function deriveSecretsFromVault(configPath: string): SecretEntry[] {
+/** The notes that ship to a v2 campaign; none for v1 content or a campaign it doesn't list. */
+function shippingNotes(cfg: Config, configPath: string, campaign: string): Note[] {
+  const root = path.dirname(configPath);
+  const { model, notes } = loadAtlasModel(path.resolve(root, cfg.contentRoot), cfg, { root });
+  if (model.schemaVersion !== 2 || !model.campaigns.some((c) => c.id === campaign)) return [];
+  // As the build decides: an id ships only when every note with that id does.
+  const hidden = new Set(
+    resolveCampaign(model, notes, campaign).notes.flatMap((v) => (v.ships ? [] : [v.id])),
+  );
+  return notes.map((n) => n.note).filter((n) => !hidden.has(n.id));
+}
+
+/**
+ * Every name the vault keeps from players. `campaign`: the v2 campaign whose
+ * output is scanned; without one, no archived name is let through.
+ */
+export function deriveSecretsFromVault(configPath: string, campaign?: string): SecretEntry[] {
   const cfg = loadConfig(configPath);
   const contentDir = path.resolve(path.dirname(configPath), cfg.contentRoot);
   // The build's own content-folder scan: every note it reads that is secret,
@@ -161,26 +200,73 @@ export function deriveSecretsFromVault(configPath: string): SecretEntry[] {
       (n) => n.relPath.toLowerCase() !== rootReadme || Object.keys(n.data).length > 0,
     ),
   ];
+  // Obsidian allows one file name in two folders: a player note's is no secret.
+  // Nor is its id, which is in the atlas as written.
+  const open = scan.notes.filter((n) => !n.isSecret);
+  const openNames = new Set(
+    open.flatMap((n) => [n.title, ...n.aliases, vaultNameOf(n.atlas) ?? ""]).map(looseNameKey),
+  );
+  const openIds = new Set(open.map((n) => nameKey(n.id)));
+  const root = path.dirname(configPath);
+  // Nor is what players get from a map, an area, a route and the like. Loading
+  // the whole model is only worth it when a name is left to ask about.
+  let shown: ShippingNames | undefined;
+  const shownElsewhere = () =>
+    (shown ??= shippingNamesOf(loadAtlasModel(contentDir, cfg, { root }), campaign));
+  const isShownElsewhere = (name: string) =>
+    shownElsewhere().names.some((n) => looseNameKey(n) === looseNameKey(name));
+  const rules = { include: cfg.include ?? [], exclude: cfg.exclude ?? [] };
+  const isArchived = archivedOnly(contentDir, root, rules);
+  const archived = new Set(campaign === undefined ? [] : scan.excluded.filter(isArchived));
+  // Loading the whole model is only worth it when there is an archived note.
+  const shipping =
+    campaign !== undefined && archived.size > 0 ? shippingNotes(cfg, configPath, campaign) : [];
+
   const secrets: SecretEntry[] = [];
   for (const note of secretNotes) {
     const rel = note.relPath;
     const { title, id } = note;
-    if (isReportableName(title)) {
+    const twin = archived.has(note) ? twinNames(note, shipping) : new Set<string>();
+    const isReportable = (name: string) => isReportableName(name) && !twin.has(nameKey(name));
+    if (isReportable(title)) {
       secrets.push({ name: title, source: rel, field: "title" });
     }
     // Also a frontmatter title with dashes and underscores read as spaces,
     // as prose often writes such a name ("Khal-Azum Rift" / "Khal Azum Rift").
-    const spaced = title.replace(/[-_]+/g, " ").trim();
-    if (spaced !== title && isReportableName(spaced)) {
+    const spaced = spacedName(title);
+    if (spaced !== title && isReportable(spaced)) {
       secrets.push({ name: spaced, source: rel, field: "title" });
     }
-    if (isReportableName(id)) {
+    if (isReportable(id)) {
       secrets.push({ name: id, source: rel, field: "id" });
     }
     for (const alias of note.aliases) {
-      if (isReportableName(alias)) {
+      if (isReportable(alias)) {
         secrets.push({ name: alias, source: rel, field: "alias" });
       }
+    }
+    const vaultName = vaultNameOf(note.atlas);
+    if (
+      vaultName &&
+      isReportableName(vaultName) &&
+      !openNames.has(looseNameKey(vaultName)) &&
+      !openIds.has(nameKey(vaultName)) &&
+      !isShownElsewhere(vaultName)
+    ) {
+      secrets.push({ name: vaultName, source: rel, field: "alias" });
+    }
+  }
+  const all = [...scan.notes, ...scan.excluded];
+  // The ids of what ships are in the atlas as written, so they can't be searched for.
+  const shippedIds = new Set<string>();
+  const vaultOnly = unknownVaultNames(root, all, () => {
+    const { names, ids } = shownElsewhere();
+    for (const id of ids) shippedIds.add(nameKey(id));
+    return names;
+  });
+  for (const name of vaultOnly) {
+    if (isReportableName(name) && !shippedIds.has(nameKey(name))) {
+      secrets.push({ name, source: VAULT_NAMES_FILE, field: "title", textOnly: true });
     }
   }
   // De-duplicate ignoring case (the scan does); keep the first source for the report.
@@ -241,18 +327,6 @@ export function mustNotShipSecrets(m: MustNotShipFile, source: string): SecretEn
 export function findSecretsInText(text: string, secrets: SecretEntry[]): SecretEntry[] {
   return findWith(text, secretPatterns(secrets));
 }
-
-/**
- * Text and names are compared in one form: NFC, so a decomposed `é` matches,
- * and plain quotes and hyphens, since a phone or Word types `’` and `–` where
- * the hidden note's title has `'` and `-`.
- */
-const comparable = (s: string) =>
-  s
-    .normalize("NFC")
-    .replace(/[\u2018\u2019\u201B\u02BC]/g, "'")
-    .replace(/[\u201C\u201D\u201F]/g, '"')
-    .replace(/[\u2010-\u2015]/g, "-");
 
 /** `words`: the name's runs of letters and digits, folded (`wordsOf`); none for a path. */
 type SecretPattern = { s: SecretEntry; name: string; words: string[] };
@@ -360,7 +434,8 @@ export function foreignCampaignRefs(
 
 export function scanArtifactForSecrets(dir: string, secrets: SecretEntry[]): DerivedScanResult {
   const hits: DerivedScanHit[] = [];
-  const patterns = secretPatterns(secrets);
+  const patterns = secretPatterns(secrets.filter((s) => !s.textOnly));
+  const textPatterns = secretPatterns(secrets.filter((s) => s.textOnly));
   const files = listTextFiles(dir, "check-derived-secrets").files;
   for (const full of files) {
     let text: string;
@@ -376,8 +451,27 @@ export function scanArtifactForSecrets(dir: string, secrets: SecretEntry[]): Der
       continue;
     }
     for (const match of findWith(text, patterns)) hits.push({ file: full, match });
+    if (textPatterns.length === 0 || CODE_FILE.test(full)) continue;
+    const said = full.endsWith(".json") ? jsonStrings(text) : text;
+    for (const match of findWith(said, textPatterns)) hits.push({ file: full, match });
   }
   return { derivedCount: secrets.length, filesScanned: files.length, hits };
+}
+
+const CODE_FILE = /\.(?:[mc]?js|css|map)$/i;
+
+/** Every string value in a JSON file, one per line, without the keys; the raw text when it doesn't parse. */
+function jsonStrings(text: string): string {
+  const out: string[] = [];
+  try {
+    JSON.parse(text, (_key, v: unknown) => {
+      if (typeof v === "string") out.push(v);
+      return v;
+    });
+  } catch {
+    return text;
+  }
+  return out.join("\n");
 }
 
 function wholeWordPattern(name: string): RegExp {
@@ -468,12 +562,15 @@ export function run(opts: RunOpts): number {
     console.error(`atlas:check-derived-secrets: config "${configAbs}" does not exist`);
     return 1;
   }
-  const secrets = deriveSecretsFromVault(configAbs);
+  const secrets: SecretEntry[] = [];
   const structural: string[] = [];
-  if (opts.mustNotShip) {
+  if (!opts.mustNotShip) {
+    secrets.push(...deriveSecretsFromVault(configAbs));
+  } else {
     // Fail closed: a store whose must-not-ship file can't be read isn't checked.
     try {
       const m = readMustNotShip(path.resolve(process.cwd(), opts.mustNotShip));
+      secrets.push(...deriveSecretsFromVault(configAbs, m.campaign));
       secrets.push(...mustNotShipSecrets(m, path.basename(opts.mustNotShip)));
       structural.push(...campaignStructureHits(targetAbs, m));
     } catch (err) {

@@ -1,9 +1,11 @@
 /** The note panels' actions, on the editor's store (R-63). */
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { editorApi } from "./api";
+import { editorApi, type EditorNote } from "./api";
+import { noteProblem } from "@/atlas/content/noteSource";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { forgetNote, newNote, type NotePlace } from "./model/noteCommands";
+import { patchNote } from "./model/noteText";
 import type { Verdicts } from "./model/verdicts";
 import { nothing, type NoteActions, type NoteView } from "./panels/noteUi";
 import { warnNewlyShown } from "./shell/warnNewlyShown";
@@ -29,8 +31,10 @@ export function useNoteActions(
   show: {
     edit: (path: string) => void;
     place: (id: string) => void;
+    keys: (world: string, back: string) => void;
     go: (place: NotePlace) => void;
     close: () => void;
+    deleted: (note: EditorNote) => void;
   },
 ): NoteActions {
   return useMemo(() => {
@@ -61,8 +65,22 @@ export function useNoteActions(
       remove: (note) => {
         void store.openNote(note.path).then((problem) => {
           if (problem) return toast.error(problem);
-          if (run("Delete note", forgetNote(note), new Map([[note.path, null]]))) show.close();
+          if (!run("Delete note", forgetNote(note), new Map([[note.path, null]]))) return;
+          show.close();
+          show.deleted(note);
         });
+      },
+      patch: async ({ path }, label, patch) => {
+        const failed = await store.openNote(path);
+        const now = store.getState();
+        const text = now.status === "ready" ? now.texts.get(path) : null;
+        const problem =
+          failed ?? (typeof text === "string" ? noteProblem(text, path) : "That note is gone.");
+        if (problem || typeof text !== "string") {
+          toast.error(problem);
+          return false;
+        }
+        return run(label, nothing, new Map([[path, patchNote(text, patch)]]));
       },
       pictures: (world) => editorApi.images(world),
       upload: (world, file) => store.upload(world, file),
