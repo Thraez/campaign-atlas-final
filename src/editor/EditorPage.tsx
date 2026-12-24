@@ -1439,7 +1439,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
         <main
           ref={stage}
-          className={`${tool?.kind === "ruler" ? "atlas-ruler " : ""}relative isolate min-w-0 flex-1`}
+          className={`${tool?.kind === "ruler" ? "atlas-ruler " : ""}relative isolate min-w-0 flex-1 overflow-hidden`}
         >
           <AtlasCanvas
             tree={tree}

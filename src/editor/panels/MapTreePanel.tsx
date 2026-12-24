@@ -33,7 +33,7 @@ export function MapTreePanel({
   here: string | null;
   verdicts: Verdicts | null;
   unplaced: readonly EditorNote[];
-  /** Open at the notes with no place. */
+  /** Open at the notes on no map. */
   toUnplaced?: boolean;
   /** null opens the ocean. */
   onOpen: (mapId: string | null) => void;
@@ -136,9 +136,7 @@ export function MapTreePanel({
         <Hint>Drag a map onto another to put it inside.</Hint>
       </div>
       <Group
-        title={
-          unplaced.length === 1 ? "1 note with no place" : `${unplaced.length} notes with no place`
-        }
+        title={unplaced.length === 1 ? "1 note on no map" : `${unplaced.length} notes on no map`}
       >
         <Button size="sm" variant="secondary" className="w-full" onClick={onNewNote}>
           <FilePlus2 /> New note

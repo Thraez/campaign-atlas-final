@@ -42,7 +42,7 @@ export function SyncPanel({
   /** The world on screen, or "" for none. */
   world: string;
   unplaced: readonly EditorNote[];
-  /** Open the notes with no place. */
+  /** Open the notes on no map. */
   onPlace: () => void;
   onClose: () => void;
   api?: ImportApi;

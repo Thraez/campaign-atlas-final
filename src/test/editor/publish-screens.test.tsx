@@ -115,7 +115,22 @@ describe("Preview as players", () => {
 
   it("asks which campaign when none is chosen", async () => {
     const { api, calls } = fakeApi({});
-    render(<PreviewScreen campaigns={TWO} campaign="" api={api} {...props()} />);
+    // As the editor's: there is no verdict for nobody. It crashed the whole editor (R-96).
+    const getsMap = (c: string) => {
+      if (!c) throw new Error("no campaign");
+      return true;
+    };
+    const map = { id: "oskmark", name: "Oskmark" };
+    render(
+      <PreviewScreen
+        campaigns={TWO}
+        campaign=""
+        map={map}
+        getsMap={getsMap}
+        api={api}
+        {...props()}
+      />,
+    );
     expect(calls).toEqual([]);
     fireEvent.click(button("Sandbox"));
     await waitFor(() => expect(calls).toContain("start preview sandbox"));

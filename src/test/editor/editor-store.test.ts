@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { oceanFitBox } from "@/atlas/canvas/canvasGeometry";
 import { checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
 import { ApiError, type EditorApi, type FileWrite } from "@/editor/api";
 import * as c from "@/editor/model/commands";
@@ -363,6 +364,8 @@ describe("maps", () => {
     const without = buildEditorTree(ready().set, url, { omit: "skerrow-isles" });
     expect(without.byId.has("skerrow-isles")).toBe(false);
     expect(without.byId.has("hookhaven")).toBe(false);
+    // R-96: a map being placed is not drawn, yet the ocean still zooms out as far as it.
+    expect(oceanFitBox(without)).toEqual(oceanFitBox(tree));
   });
 });
 
