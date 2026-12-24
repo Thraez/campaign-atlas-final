@@ -63,7 +63,7 @@ the switch (R-67). They are in a commit of their own. The old README is `docs/ar
 6. Earlier versions names the picture credits of a world that go back, also when players don't get that picture.
    One name too many is better than one too few.
 
-7. **To decide: two ways back.** R-73 built "Older saved copies" (behind "Saved": per file, ten minutes apart, six
+7. **Two ways back** (R-82 did what is advised here). R-73 built "Older saved copies" (behind "Saved": per file, ten minutes apart, six
    kept) while this ticket built "Earlier versions" (the whole atlas, for months, one step, with what
    players would see). Both work and both are kept. One is enough for a DM. My advice: let "Saved" open
    Earlier versions, keep versions ten minutes apart for the last hours, and drop the saved copies.

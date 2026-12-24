@@ -39,6 +39,8 @@ export interface UploadedImage {
   hash: string;
   width: number;
   height: number;
+  /** As it is kept: a PNG is written anew, and can get bigger. */
+  bytes: number;
 }
 
 /** A refused or failed call. `status` 0: the server wasn't reached. */

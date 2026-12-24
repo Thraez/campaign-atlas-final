@@ -82,6 +82,12 @@ Three gaps opened between the two, each closed with a case in `vault-names-on-gi
 ## Merge with phase6-all (794d971d, with R-78)
 
 No conflicts, and no file was changed on both sides. Nothing in R-78 reads the build report that players no longer get.
+Then 81e9d87f, with R-82. Git joined the two files both sides changed, and both were read again:
+
+- `editor-publish/explain.ts`: R-85's words for a hidden link in a name on a map, and R-82's for a map picture that is
+  too big with its fog on.
+- `editor-publish.test.ts`: the cases of both.
+
 Types, lint and this branch's own tests pass on the merged code. The full test run comes when the round is merged.
 
 ## Known limits

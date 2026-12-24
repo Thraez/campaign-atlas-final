@@ -170,7 +170,9 @@ describe("publishScan dedup + fallback behavior", () => {
   });
 
   it("audit-assets: message describes the real oversize trigger, not a missing/unused image", () => {
-    expect(MSG["audit-assets"]).toMatch(/map's picture may be 25 MB, any other image 4 MB/);
+    expect(MSG["audit-assets"]).toMatch(
+      /map's picture or a sound may be 25 MB, any other picture 4 MB/,
+    );
     expect(MSG["audit-assets"]).not.toMatch(/missing/i);
     expect(MSG["audit-assets"]).not.toMatch(/unused/i);
   });

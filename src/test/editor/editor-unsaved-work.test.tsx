@@ -91,7 +91,7 @@ it.each([
   fireEvent.change(box, { target: { value: "Typed meanwhile." } });
   await act(
     async () =>
-    arrive({ path: "quessaly/_atlas/images/the-lantern-arch.png", src: "images/the-lantern-arch.png", hash: "h", width: 1, height: 1 }), // prettier-ignore
+    arrive({ path: "quessaly/_atlas/images/the-lantern-arch.png", src: "images/the-lantern-arch.png", hash: "h", width: 1, height: 1, bytes: 1 }), // prettier-ignore
   );
   expect(box.value).toBe(text);
   await saved();

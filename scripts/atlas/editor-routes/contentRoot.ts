@@ -45,11 +45,13 @@ export interface EditorConfig {
 }
 
 /** The config the editor works on and its content folder, whether or not that holds an atlas. */
-export function readContentFolder(root: string): {
+export function readContentFolder(
+  root: string,
+  name = editorConfigFile(root),
+): {
   raw: Record<string, unknown>;
   contentRoot: string;
 } {
-  const name = editorConfigFile(root);
   const file = path.join(root, name);
   let raw: Record<string, unknown>;
   try {
@@ -72,8 +74,9 @@ export function listNames(names: readonly string[]): string {
   return first.length > 0 ? `${first.join(", ")} and ${last}` : last;
 }
 
-export function readEditorConfig(root: string): EditorConfig {
-  const { raw, contentRoot } = readContentFolder(root);
+/** `file`: another config than the one the editor works with. */
+export function readEditorConfig(root: string, file?: string): EditorConfig {
+  const { raw, contentRoot } = readContentFolder(root, file);
   if (!fs.existsSync(path.join(contentRoot, ATLAS_FILE))) {
     const found = realEntries(contentRoot);
     if (found.length === 0) {

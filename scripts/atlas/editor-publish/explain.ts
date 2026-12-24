@@ -136,6 +136,16 @@ export function hiddenLinkWarnings(c: Content, lines: string[]): Finding[] {
   });
 }
 
+/** A map picture that is only too big with its fog on, which the build bakes in as PNG. */
+function foggedTooBig(c: Content, line: string): string | null {
+  const [, size, limit, id] =
+    /\.fog\.png :: ([\d.]+ MB) > ([\d.]+ MB) :: map "([^"]+)"/.exec(line) ?? [];
+  if (!id) return null;
+  const maps = c.loaded.model.worlds.flatMap((w) => w.maps);
+  const name = maps.find((m) => m.id === id)?.name ?? id;
+  return `The picture of ${name} is too big to publish with its fog on it: ${Number.parseFloat(size)} MB, and it may be ${Number.parseFloat(limit)} MB. Fog makes the file bigger. Use a picture with fewer pixels, or show the map without fog.`;
+}
+
 /** Findings of one failed scan. */
 export function explainScan(c: Content, r: ScanReport): Finding[] {
   const campaign = c.campaigns.find((x) => x.id === r.campaign)?.name;
@@ -155,7 +165,8 @@ export function explainScan(c: Content, r: ScanReport): Finding[] {
           : /EDITOR LEAK/.test(l)
             ? "check-no-secrets-editor"
             : "check-no-secrets-dm";
-      return { message: MSG[scan], detail: l.trim(), campaign, ...locate(c, l, r.campaign) };
+      const message = foggedTooBig(c, l) ?? MSG[scan];
+      return { message, detail: l.trim(), campaign, ...locate(c, l, r.campaign) };
     }),
   );
 }

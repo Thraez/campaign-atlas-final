@@ -1,4 +1,4 @@
-/** R-73 on the editor's page: the keys, links to a panel, older copies, and what Publish and Fog show. */
+/** R-73 on the editor's page: the keys, links to a panel, and what Publish and Fog show. */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -35,15 +35,12 @@ const LOOSE = {
 };
 const noteText = (visibility: string) =>
   `---\ntitle: Loose Page\natlas:\n  id: loose\n  visibility: ${visibility}\n---\nWords.\n`;
-const COPY = "2026-12-23T08-00-00-000Z";
 
 let writes: { path: string; text: string }[][];
-let copies: { path: string; text: string }[];
 let synced: boolean;
 
 beforeEach(() => {
   writes = [];
-  copies = [];
   synced = false;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://localhost");
@@ -70,18 +67,7 @@ beforeEach(() => {
         })),
       });
     }
-    if (u.pathname.endsWith("/copies")) {
-      return Response.json({
-        files: copies.map((c) => ({
-          path: c.path,
-          copies: [{ id: COPY, at: "2026-12-23T08:00:00.000Z" }],
-        })),
-      });
-    }
-    if (u.pathname.endsWith("/copy")) {
-      const c = copies.find((x) => x.path === u.searchParams.get("path"))!;
-      return Response.json({ text: c.text });
-    }
+    if (u.pathname.endsWith("/history")) return Response.json({ versions: [] });
     return Response.json({ images: [], audio: [], unusableAudio: [], sizes: {} });
   });
 });
@@ -175,50 +161,11 @@ describe("a link to a panel", () => {
   });
 });
 
-describe("older saved copies", () => {
-  it("brings a world back as one undo step", async () => {
-    copies = [{ path: WORLD, text: disk(WORLD).replace("name: Quessaly", "name: Old Quessaly") }];
-    await open();
-    fireEvent.click(await screen.findByRole("button", { name: "Saved" }));
-    const list = await panel("Older saved copies");
-    within(list).getByText("World: Quessaly");
-    fireEvent.click(await within(list).findByRole("button", { name: /2026/ }));
-    const one = await panel("World: Quessaly");
-    expect(await within(one).findByLabelText("Only in this copy")).toHaveTextContent(
-      "Old Quessaly",
-    );
-    // Nothing new to see for players, so no word of it; its pictures aren't in the fake folder.
-    expect(within(one).queryByText(/would see these again/)).toBeNull();
-    within(one).getByText(/uses pictures that are gone/);
-    fireEvent.click(within(one).getByRole("button", { name: "Bring this copy back" }));
-    await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0].map((f) => f.path)).toEqual([WORLD]);
-    expect(writes[0][0].text).toContain("Old Quessaly");
-    await panel("Older saved copies");
-    fireEvent.click(screen.getByRole("button", { name: /^Undo: Bring back/ }));
-    await waitFor(() => expect(writes).toHaveLength(2));
-    expect(writes[1][0].text).not.toContain("Old Quessaly");
-  });
-
-  it("warns before a note comes back that players would see", async () => {
-    copies = [{ path: NOTE, text: noteText("player") }];
-    await open("?panel=copies");
-    fireEvent.click(await screen.findByRole("button", { name: /2026/ }));
-    const warning = await screen.findByText(/Players would see these again/);
-    expect(warning).toHaveTextContent("Lantern Road: Loose Page.");
-    expect(warning).not.toHaveTextContent("Sandbox");
-    expect(writes).toEqual([]);
-  });
-
-  it("only shows the copy of a note that comes from Obsidian", async () => {
-    copies = [{ path: NOTE, text: noteText("dm").replace("Words.", "Older words.") }];
-    synced = true;
-    await open("?panel=copies");
-    fireEvent.click(await screen.findByRole("button", { name: /2026/ }));
-    expect(await screen.findByLabelText("Only in this copy")).toHaveTextContent("Older words.");
-    screen.getByText(/This note comes from Obsidian/);
-    expect(screen.queryByRole("button", { name: "Bring this copy back" })).toBeNull();
-  });
+it("Saved, and an old link to the saved copies, open Earlier versions", async () => {
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "Saved" }));
+  await panel("Earlier versions");
+  expect(panelFromLink("?panel=copies", testSet())).toEqual({ kind: "task", task: "history" });
 });
 
 it("Publish opens a note that has no pin", async () => {

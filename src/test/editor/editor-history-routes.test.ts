@@ -2,6 +2,7 @@
 /** Earlier versions on the real routes, over a temporary atlas. */
 import fs from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import JSZip from "jszip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
@@ -37,7 +38,7 @@ afterEach(async () => {
 });
 
 describe("keeping versions", () => {
-  it("one is kept before a save, and the next only after 30 minutes", async () => {
+  it("one is kept before a save, and the next only after 10 minutes", async () => {
     expect(await api.list()).toEqual([]);
     await save(MILLER, noteText("The Miller", "One."));
     await save(MILLER, noteText("The Miller", "Two."));
@@ -48,7 +49,7 @@ describe("keeping versions", () => {
     expect(files).toEqual([
       { path: MILLER, text: String(ATLAS_FILES[MILLER]), there: true, synced: false },
     ]);
-    await keepVersionBefore(server.root, cfg(), new Date(Date.now() + 31 * 60_000));
+    await keepVersionBefore(server.root, cfg(), [], new Date(Date.now() + 11 * 60_000));
     expect((await api.list()).map((v) => v.differs)).toEqual([0, 1]);
   });
 
@@ -80,17 +81,27 @@ describe("keeping versions", () => {
 
   it("thins the old ones, and drops texts no version has", async () => {
     const day = 24 * 60;
-    for (const [i, minutes] of [40 * day, 10 * day + 60, 10 * day].entries()) {
+    // The newest texts of a note always stay, so there are enough of them after these.
+    const times = [40 * day, 10 * day, 10 * day, ...Array.from({ length: 7 }, () => 5 * day)];
+    for (const [i, minutes] of times.entries()) {
       server.put(MILLER, noteText("The Miller", `Text ${i}`));
       const t = new Date(ago(minutes));
       t.setHours(12 + i, 0, 0, 0);
       await keepVersion(server.root, cfg(), t);
     }
     await keepVersion(server.root, cfg());
-    const texts = (await api.list()).map((v) => openVersion(server.root, cfg(), v.id).files);
-    // Now, the last one of 10 days ago, and the first ever.
-    expect(texts.map((f) => f[0]?.text?.match(/Text \d/)?.[0])).toEqual([undefined, undefined, "Text 0"]); // prettier-ignore
-    expect(fs.readdirSync(path.join(dir(), "content-next", "texts"))).toHaveLength(7);
+    const texts = (await api.list()).flatMap((v) =>
+      v.part ? [] : [openVersion(server.root, cfg(), v.id).files],
+    );
+    // Now, the last one of 5 and of 10 days ago, and the first ever.
+    expect(texts.map((f) => f[0]?.text?.match(/Text \d/)?.[0])).toEqual([undefined, undefined, "Text 2", "Text 0"]); // prettier-ignore
+    const kept = fs
+      .readdirSync(path.join(dir(), "content-next", "texts"))
+      .map((f) =>
+        gunzipSync(fs.readFileSync(path.join(dir(), "content-next", "texts", f))).toString(),
+      );
+    expect(kept.some((t) => t.includes("Text 1"))).toBe(false);
+    expect(kept).toHaveLength(5 + 9);
   });
 });
 

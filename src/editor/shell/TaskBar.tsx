@@ -51,7 +51,7 @@ export const TASKS = [
     label: "Earlier versions",
     icon: History,
     /** What else Find knows it by. */
-    words: ["history", "restore", "backup", "bring back", "mistake", "full copy"],
+    words: ["history", "restore", "backup", "bring back", "mistake", "full copy", "saved copies"],
   },
 ] as const;
 

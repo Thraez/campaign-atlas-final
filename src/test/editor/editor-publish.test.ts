@@ -33,8 +33,10 @@ import { publishedStores, type Published } from "../../../scripts/atlas/editor-p
 import { commitAndPush, compareUrl } from "../../../scripts/atlas/editor-publish/push";
 import { readReport, saveReport } from "../../../scripts/atlas/editor-publish/report";
 import { publishTips } from "../../../scripts/atlas/editor-publish/tips";
+import { tooBigFindings } from "../../../scripts/atlas/editor-publish/tooBig";
 import { publishWarnings } from "../../../scripts/atlas/editor-publish/warnings";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
+import { startPublish } from "../../../scripts/atlas/publishStart";
 import { stampPathFor } from "../../../scripts/atlas/scansStamp";
 import type { Job, JobKind } from "@/editor/publish/types";
 
@@ -46,7 +48,7 @@ let bare: string;
 const disk = (rel: string) => path.join(root, "content-next", rel);
 const edit = (rel: string, change: (t: string) => string) =>
   fs.writeFileSync(disk(rel), change(fs.readFileSync(disk(rel), "utf8")));
-const put = (rel: string, text: string) => {
+const put = (rel: string, text: string | Buffer) => {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
   fs.writeFileSync(path.join(root, rel), text);
 };
@@ -444,7 +446,7 @@ describe("recently revealed", () => {
     expect(notChecked(root, path.join(root, "content-next"))).toBeNull();
   });
 
-  it("names no hidden note, and nothing on a first publish or without the old one", async () => {
+  it("names no hidden note, nothing on a first publish, and leaves the list when the old one can't be read", async () => {
     add("dm");
     await check(fakeRun().run, publishedWithout("plain-stone"));
     expect(record()).toBeNull();
@@ -456,7 +458,7 @@ describe("recently revealed", () => {
     await finish("check", (c) =>
       runCheck(c, root, { run: fakeRun().run, stage: () => {}, published: lost }),
     );
-    expect(record()).toBeNull();
+    expect(record()).toEqual({ campaigns: { main: ["plain-stone"] } });
   });
 
   it("keeps the published list until something new is shown, without what is hidden since", async () => {
@@ -482,6 +484,81 @@ describe("recently revealed", () => {
     const { run } = fakeRun({ build: async () => ({ code: 8, lines: ["x"] }) });
     await check(run, publishedWithout("plain-stone"));
     expect(fs.readFileSync(disk(RECORD), "utf8")).toBe(old);
+  });
+});
+
+describe("what atlas:publish does before it builds", () => {
+  const RECORD = "_atlas/revealed.json";
+  const NOTE = "quessaly/places/plain-stone.md";
+  const config = () => path.join(root, "atlas.next.config.json");
+  /** Main gave its players nothing but one note; the list it has is `listed`. */
+  const run: RunChild = async (argv) => {
+    const out = argv[argv.indexOf("--out") + 1];
+    fs.mkdirSync(path.join(out, "main", "atlas"), { recursive: true });
+    const entities = readContent(root).known.flatMap((k) =>
+      k.target.kind === "note" && k.target.note !== "plain-stone" ? [{ id: k.target.note }] : [],
+    );
+    fs.writeFileSync(path.join(out, "main", "atlas", "atlas.json"), JSON.stringify({ entities }));
+    return { code: 0, lines: [] };
+  };
+  const start = async (over: RunChild = run) => {
+    const said: string[] = [];
+    const s = await startPublish(root, config(), { run: over, log: (l) => said.push(l) });
+    return { ...s, said: said.join("\n") };
+  };
+  const add = () =>
+    fs.writeFileSync(
+      disk(NOTE),
+      "---\ntitle: Plain Stone\natlas:\n  id: plain-stone\n  visibility: player\n---\nGrey.\n",
+    );
+
+  it("writes the same list as the editor's check, and can put it back", async () => {
+    initRepo();
+    add();
+    const s = await start();
+    expect(s.said).toContain(`Commit content-next/${RECORD}`);
+    const mine = fs.readFileSync(disk(RECORD), "utf8");
+    expect(JSON.parse(mine)).toEqual({ campaigns: { main: ["plain-stone"] } });
+    s.putBack();
+    expect(fs.existsSync(disk(RECORD))).toBe(false);
+    await finish("check", (c) =>
+      runCheck(c, root, {
+        run: fakeRun().run,
+        stage: () => {},
+        published: (content, d, signal) => publishedStores(content, d, signal, run),
+      }),
+    );
+    expect(fs.readFileSync(disk(RECORD), "utf8")).toBe(mine);
+  });
+
+  it("leaves the list alone without git, with nothing new, behind main, or when the old one doesn't build", async () => {
+    const old = '{"campaigns":{"main":["oskmark"]}}';
+    put(`content-next/${RECORD}`, old);
+    const none = async (): Promise<never> => {
+      throw new Error("nothing should be built");
+    };
+    expect((await start(none)).said).toContain("isn't a git repository");
+    initRepo();
+    expect((await start(none)).said).toContain("is what is published");
+    add();
+    expect((await start(async () => ({ code: 1, lines: [] }))).said).toContain("doesn't build");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "elsewhere");
+    git("push", "--quiet", "origin", "main");
+    git("reset", "--hard", "--quiet", "HEAD~1");
+    expect((await start(run)).said).toContain("lacks changes");
+    expect(fs.readFileSync(disk(RECORD), "utf8")).toBe(old);
+  });
+
+  it("stops at a file too big to send", async () => {
+    put("content-next/quessaly/_atlas/images/huge.png", Buffer.alloc(4 * 1024 * 1024 + 1));
+    fs.writeFileSync(
+      disk(NOTE),
+      "---\ntitle: Plain Stone\natlas:\n  id: plain-stone\n  visibility: player\n  images: [images/huge.png]\n---\nGrey.\n",
+    );
+    expect((await start()).stop).toEqual([
+      "A picture of the note Plain Stone is too big to publish: 4.1 MB, and it may be 4 MB. Save it smaller and use that one in the note. (images/huge.png)",
+    ]);
   });
 });
 
@@ -678,8 +755,87 @@ describe("what a failure is about", () => {
       ],
     });
     expect(found).toHaveLength(1);
-    expect(found[0].message).toMatch(/too big to publish/);
+    expect(found[0].message).toBe(
+      "The picture of Oskmark is too big to publish with its fog on it: 26 MB, and it may be 25 MB. Fog makes the file bigger. Use a picture with fewer pixels, or show the map without fog.",
+    );
     expect(found[0].target).toEqual({ kind: "map", mapId: "oskmark" });
+  });
+
+  describe("files too big to send", () => {
+    const LIMIT = 25 * 1024 * 1024;
+    const layer = () =>
+      readContent(root)
+        .loaded.model.worlds.flatMap((w) => w.maps)
+        .find((m) => m.id === "oskmark")!.layers[0].src;
+    const grow = (rel: string, size: number) => fs.writeFileSync(disk(rel), Buffer.alloc(size));
+    const names = (campaign?: string) =>
+      tooBigFindings(readContent(root), campaign).map((f) => [f.message.split(":")[0], f.target]);
+
+    it("names a map's picture before anything is built, for whoever gets it without fog", async () => {
+      expect(names()).toEqual([]);
+      // What comes after the picture's end isn't published, so it doesn't count.
+      fs.truncateSync(disk(`quessaly/_atlas/${layer()}`), LIMIT + 1);
+      expect(names()).toEqual([]);
+      grow(`quessaly/_atlas/${layer()}`, LIMIT);
+      expect(names()).toEqual([]);
+      grow(`quessaly/_atlas/${layer()}`, LIMIT + 1);
+      const { run, ran } = fakeRun();
+      const job = await check(run);
+      expect(job.state).toBe("failed");
+      expect(ran).toEqual([]);
+      expect(job.findings[0].message).toContain("The picture of Oskmark is too big to publish: 25.1 MB"); // prettier-ignore
+      expect(job.findings[0].target).toEqual({ kind: "map", mapId: "oskmark" });
+      // Under fog in one campaign, open in the other.
+      const states = readContent(root).loaded.model.campaigns.map((x) => [
+        x.id,
+        x.maps.oskmark?.state,
+        names(x.id).length,
+      ]);
+      expect(states).toEqual(states.map(([id, state]) => [id, state, state === "open" ? 1 : 0]));
+      expect(states.some(([, , n]) => n === 1)).toBe(true);
+      expect(states.some(([, , n]) => n === 0)).toBe(true);
+    });
+
+    it("says nothing of a hidden map", () => {
+      grow(`quessaly/_atlas/${layer()}`, LIMIT + 1);
+      edit("quessaly/_atlas/world.yaml", (t) =>
+        t.replace(/(- id: oskmark\n[\s\S]*?visibility: )[^\n]+/, "$1dm"),
+      );
+      expect(names()).toEqual([]);
+    });
+
+    it("names a note's picture over 4 MB, and none of a DM note", () => {
+      put("content-next/quessaly/_atlas/images/huge.png", Buffer.alloc(4 * 1024 * 1024 + 1));
+      const note = (visibility: string) =>
+        fs.writeFileSync(
+          disk("quessaly/places/plain-stone.md"),
+          `---\ntitle: Plain Stone\natlas:\n  id: plain-stone\n  visibility: ${visibility}\n  images: [images/huge.png]\n---\nGrey.\n`,
+        );
+      note("player");
+      expect(names()).toEqual([
+        [
+          "A picture of the note Plain Stone is too big to publish",
+          { kind: "note", note: "plain-stone" },
+        ],
+      ]);
+      note("dm");
+      expect(names()).toEqual([]);
+    });
+
+    it("says nothing of a big picture that stands in a DM-only part of a note", () => {
+      put("content-next/quessaly/_atlas/images/huge.png", Buffer.alloc(4 * 1024 * 1024 + 1));
+      const note = (body: string) =>
+        fs.writeFileSync(
+          disk("quessaly/places/plain-stone.md"),
+          `---\ntitle: Plain Stone\natlas:\n  id: plain-stone\n  visibility: player\n---\n${body}\n`,
+        );
+      note("Grey.\n\n![[huge.png]]");
+      expect(names()).toHaveLength(1);
+      note("Grey.\n\n:::dm\n![[huge.png]]\n:::");
+      expect(names()).toEqual([]);
+      note("Grey. %% ![[huge.png]] %%");
+      expect(names()).toEqual([]);
+    });
   });
 
   it("reads the line of a path into a YAML file", () => {
