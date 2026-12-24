@@ -4,6 +4,7 @@ import {
   ClipboardPaste,
   CloudFog,
   EyeOff,
+  History,
   ImagePlus,
   List,
   ListTree,
@@ -28,7 +29,8 @@ export type Task =
   | "tree"
   | "campaigns"
   | "sync"
-  | "pasteNotes";
+  | "pasteNotes"
+  | "history";
 
 /** A task added here is also in Find. */
 export const TASKS = [
@@ -44,6 +46,13 @@ export const TASKS = [
   { id: "campaigns", label: "Campaigns", icon: Users },
   { id: "sync", label: "Sync", icon: RefreshCw },
   { id: "pasteNotes", label: "Paste notes", icon: ClipboardPaste },
+  {
+    id: "history",
+    label: "Earlier versions",
+    icon: History,
+    /** What else Find knows it by. */
+    words: ["history", "restore", "backup", "bring back", "mistake", "full copy"],
+  },
 ] as const;
 
 /** Tasks that work on the map on screen. On the ocean they ask which map first. */
@@ -93,7 +102,7 @@ export function TaskBar({
               data-task={id}
               aria-pressed={active === id}
               onClick={() => onPick(id)}
-              className={`flex w-full flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === id ? PICKED : "hover:bg-secondary"}`}
+              className={`flex w-full flex-col items-center gap-0.5 rounded-md px-1 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === id ? PICKED : "hover:bg-secondary"}`}
             >
               <Icon className="h-5 w-5" aria-hidden />
               {label}

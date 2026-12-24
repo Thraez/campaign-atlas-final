@@ -36,6 +36,7 @@ beforeEach(() => {
     path.join(root, "atlas.next.config.json"),
   );
   fs.mkdirSync(path.join(root, "content", "vale", "_atlas"), { recursive: true });
+  fs.writeFileSync(path.join(root, "content", "vale", "_atlas", "world.yaml"), "world: {}\n");
   const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
   fs.writeFileSync(
     path.join(root, "atlas.config.json"),

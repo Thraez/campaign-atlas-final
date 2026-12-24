@@ -32,6 +32,7 @@ import { stripImageMetadata } from "../pngMetadata";
 import { redactLayer } from "../redactFogMap";
 import { REVEALED_FILE } from "../revealed";
 import type { MustNotShip } from "../../../src/atlas/content/resolveCampaign";
+import { renameHeld } from "./renameHeld";
 
 /** The store's dir name under a campaign's dir. */
 export const STORE_DIR = "atlas";
@@ -402,8 +403,8 @@ export function writeCampaignStores(
     const final = path.join(root, campaign);
     const old = path.join(root, `.old-${campaign}-${tag}`);
     const had = fs.existsSync(final);
-    if (had) fs.renameSync(final, old);
-    fs.renameSync(tmp, final);
+    if (had) renameHeld(final, old);
+    renameHeld(tmp, final);
     if (had) fs.rmSync(old, { recursive: true, force: true });
   }
   if (prune) {

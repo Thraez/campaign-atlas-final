@@ -1224,6 +1224,21 @@ describe("layer ids are per map; only shared images collide", () => {
     expect(a.mustNotShip.paths).toEqual(["maps/drow.webp", "maps/drow2.webp"]);
   });
 
+  it("`base` alone isn't secret when no map ships; the map, its image and other layers are", () => {
+    const hidden = map("drow-city", { name: "Undercity", visibility: "dm", layers: [layer("base", "maps/drow.webp"), layer("drow-only", "maps/drow2.webp")] });
+    const a = resolveCampaign(model([world("w", [hidden])], [campaign("a", {})]), [], "a").mustNotShip;
+    expect(a.ids).not.toContain("base");
+    expect(a.ids).toEqual(expect.arrayContaining(["drow-city", "drow-only"]));
+    expect(a.names).toContain("Undercity");
+    expect(a.paths).toEqual(["maps/drow.webp", "maps/drow2.webp"]);
+  });
+
+  it("a hidden map called base is still secret", () => {
+    const hidden = map("base", { visibility: "dm", layers: [layer("base", "maps/drow.webp")] });
+    const a = resolveCampaign(model([world("w", [hidden])], [campaign("a", {})]), [], "a");
+    expect(a.mustNotShip.ids).toContain("base");
+  });
+
   it("paths are normalised (leading ./, doubled slashes, case) for must-not-ship and the collision", () => {
     const hidden = map("drow-city", { visibility: "dm", layers: [layer("x", "./Maps//Common.WEBP")] });
     const shown = map("m", { layers: [layer("y", "maps/common.webp")] });

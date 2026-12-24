@@ -219,9 +219,9 @@ describe("deleting, in the store", () => {
     );
     await store.load();
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
-    server.close();
+    await server.close();
   });
 
   it("is one step, with undo and redo, and keeps the credit", async () => {

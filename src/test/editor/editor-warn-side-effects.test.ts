@@ -26,10 +26,10 @@ beforeEach(async () => {
   vi.spyOn(toast, "error").mockReturnValue(1);
   vi.spyOn(toast, "dismiss").mockReturnValue(1);
 });
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  server.close();
+  await server.close();
 });
 
 const run = (command: c.Command) => {

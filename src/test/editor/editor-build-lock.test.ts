@@ -95,8 +95,9 @@ const alive = (pid: number) => {
 const writes = EDITOR_V2_ROUTES.filter((r) => r.method !== "GET");
 
 it("every route that writes takes the lock; the others are known", () => {
-  // A check of an import reads only; the rest starts or stops a job, which takes the lock itself.
-  const free = [P.importCheck, P.preview, P.publishCheck, P.publishPush, P.jobStop];
+  // A check of an import reads only, and a full copy writes only its zip in backups/. The rest
+  // starts or stops a job, which takes the lock itself.
+  const free = [P.importCheck, P.fullCopy, P.preview, P.publishCheck, P.publishPush, P.jobStop];
   const paths = (locked: boolean) =>
     writes.filter((r) => r.takesBuildLock === locked).map((r) => r.path);
   expect(paths(false).sort()).toEqual(free.sort());

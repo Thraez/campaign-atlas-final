@@ -10,6 +10,8 @@ export interface SourceFile {
 
 export interface SourceReply {
   hosting: "public" | "private";
+  /** The campaign whose site is the one online, when the config names one. */
+  pagesCampaign?: string;
   /** The invented test world is open, not the real one. */
   testWorld?: true;
   /** Folders in the content root, whose names a new world can't take. */
@@ -45,6 +47,8 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly paths: string[] = [],
+    /** The server's name for the refusal, when it gave one. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -70,7 +74,8 @@ export async function call<T>(url: string, init?: RequestInit): Promise<T> {
     const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (res.ok && body) return body as T;
     const detail = typeof body?.detail === "string" ? body.detail : `Error ${res.status}`;
-    throw new ApiError(res.status, detail, Array.isArray(body?.paths) ? body.paths : []);
+    const code = typeof body?.error === "string" ? body.error : undefined;
+    throw new ApiError(res.status, detail, Array.isArray(body?.paths) ? body.paths : [], code);
   }
 }
 

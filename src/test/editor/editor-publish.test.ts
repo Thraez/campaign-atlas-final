@@ -311,6 +311,34 @@ describe("the publish check", () => {
     expect(job.findings[0]).toMatchObject({ file: `content-next/${WORLD}`, line });
   });
 
+  it("says a deleted campaign's site stays online", async () => {
+    const stores = path.join(root, "was");
+    for (const id of ["main", "sandbox", "old-table"]) {
+      put(`was/${id}/atlas/atlas.json`, atlasOf(id === "old-table" ? "The Old Table" : id));
+    }
+    const { run } = fakeRun();
+    const job = await check(run, async () => ({ ok: true, stores }));
+    expect(job.state).toBe("done");
+    const gone = job.check!.warnings.filter((w) => /is deleted/.test(w.message));
+    expect(gone.map((w) => w.message)).toEqual([
+      expect.stringMatching(/^The campaign The Old Table is deleted\. .* stays online/),
+    ]);
+  });
+
+  it("stops in plain words when the campaign whose site is online is gone", async () => {
+    const cfg = path.join(root, "atlas.next.config.json");
+    const raw = JSON.parse(fs.readFileSync(cfg, "utf8"));
+    fs.writeFileSync(cfg, JSON.stringify({ ...raw, pagesCampaign: "gone" }));
+    const { ran, run } = fakeRun();
+    const job = await check(run);
+    expect(job.state).toBe("failed");
+    expect(ran).toEqual([]);
+    expect(job.findings[0]).toMatchObject({
+      message: expect.stringMatching(/^The campaign "gone", whose site is the one online/),
+      file: "atlas.next.config.json",
+    });
+  });
+
   it("stopped, starts no further step", async () => {
     const { ran, run } = fakeRun({
       site: async (_, o) => {

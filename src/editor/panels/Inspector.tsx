@@ -136,7 +136,7 @@ function OceanInspector({ set, actions }: Props) {
     w !== undefined && h !== undefined && actions.run("Resize the ocean", resizeOcean(w, h));
   return (
     <Panel title="The ocean">
-      <FirstSteps />
+      <FirstSteps empty={top.length === 0} />
       <Group title="Maps on the ocean">
         {top.length > 0 ? (
           <MapList maps={top} actions={actions} />

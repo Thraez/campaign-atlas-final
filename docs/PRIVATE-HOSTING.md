@@ -198,7 +198,8 @@ repository public again.** Old versions stay in its history, also after you dele
   and revoke the tokens. Then fix it and **send** again. Cloudflare keeps earlier uploads at addresses of
   their own; only you can open those (step 5, point 4). To remove one, use the project's
   **Deployments** list.
-- **Test project no longer needed:** delete the `sandbox` project, its two applications and its line in
+- **A campaign you deleted, or a test site you no longer need:** deleting it in the editor doesn't take
+  its site offline. Delete its project in Cloudflare, its two applications and its line in
   `atlas.sites.json`.
 - **You lost the key or somebody saw it:** delete it in Cloudflare, make a new one, replace the secret.
 

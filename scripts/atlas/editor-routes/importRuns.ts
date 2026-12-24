@@ -16,6 +16,7 @@ import { checkSourceTexts } from "../../../src/atlas/content/v2SourceSet";
 import { worldSyncMap, type SyncMap } from "../../../src/atlas/import/syncMap";
 import { HOSTING_PUBLIC_ERROR } from "../../../src/atlas/sync/hosting";
 import type { ImportRunSummary } from "../../../src/atlas/sync/importLine";
+import { keepVersionBefore } from "../editor-history/versions";
 import { readContentFiles } from "../readContentFiles";
 import { readRepoSyncMapFile, saveWorldSyncMap } from "../syncMapFile";
 import { v2SyncAllowed } from "../v2VaultPort";
@@ -146,7 +147,9 @@ async function apply(
   way: "undo" | "redo",
   fresh?: ReadonlyMap<string, Buffer>,
 ): Promise<void> {
-  const { contentRoot } = readEditorConfig(root);
+  const cfg = readEditorConfig(root);
+  await keepVersionBefore(root, cfg);
+  const { contentRoot } = cfg;
   const undo = way === "undo";
   const changed = (what: string) =>
     new EditorRouteError(

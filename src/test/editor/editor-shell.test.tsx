@@ -70,6 +70,13 @@ it("the first steps are open until the DM folds them", () => {
   expect(part().open).toBe(false);
 });
 
+it("the first step is to add a map while there is none", () => {
+  const { rerender } = render(<FirstSteps empty />);
+  expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(/^Add your first map/);
+  rerender(<FirstSteps />);
+  expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(/^Open a map/);
+});
+
 it("a choice says which one is on", () => {
   const pick = vi.fn();
   const options = [

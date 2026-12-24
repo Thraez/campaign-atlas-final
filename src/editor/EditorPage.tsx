@@ -25,7 +25,9 @@ import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
 import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
+import { NO_ATLAS_YET } from "../../scripts/atlas/devRoutes";
 import { editorApi, imageUrl, type EditorNote } from "./api";
+import { StartScreen } from "./start/StartScreen";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
@@ -36,6 +38,7 @@ import { MarkedShape, type Mark } from "./canvas/MarkedShape";
 import { SHOW_ALL, SmallMap, ViewTools } from "./canvas/ViewTools";
 import { ClickLayer, DrawPointsLayer, EmptyClickLayer } from "./canvas/ToolLayers";
 import "./editor.css";
+import { HistoryPanel } from "./history/HistoryPanel";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
@@ -107,7 +110,7 @@ type Tool =
   | ({ kind: "fog"; points: Point[] } & FogTool)
   | ({ kind: "sound"; points: Point[] } & SoundTool)
   | { kind: "onMap" | "ruler" }
-  | { kind: "campaigns" }
+  | { kind: "campaigns" | "history" }
   | { kind: "world"; world: string; at?: "calendar" }
   | { kind: "pictures"; world: string }
   | { kind: "copies" | "help" }
@@ -124,6 +127,7 @@ const STAYS: readonly Tool["kind"][] = [
   "placePin",
   "fog",
   "campaigns",
+  "history",
   "sync",
   "pasteNotes",
   "notes",
@@ -171,6 +175,7 @@ export default function EditorPage() {
 
   if (state.status === "loading") return <AtlasLoader label="Opening the editor…" />;
   if (state.status === "error") {
+    if (state.code === NO_ATLAS_YET) return <StartScreen onStarted={() => store.load()} />;
     return (
       <main className="flex h-screen flex-col items-center justify-center gap-4 p-6 text-center">
         <h1 className="font-display text-xl">The editor can't open the atlas</h1>
@@ -791,6 +796,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       id: `task ${t.id}`,
       label: t.label,
       kind: "Task",
+      ...("words" in t && { words: [...t.words] }),
       run: () => {
         if (task !== t.id) pickTask(t.id);
       },
@@ -1111,6 +1117,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       return (
         <CampaignsPanel
           set={set}
+          notes={state.notes}
+          online={state.pagesCampaign}
           verdictsFor={verdictsFor}
           run={run}
           onShow={setCampaign}
@@ -1118,6 +1126,9 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           onClose={() => setTool(null)}
         />
       );
+    }
+    if (tool?.kind === "history") {
+      return <HistoryPanel store={store} state={state} onClose={() => setTool(null)} />;
     }
     if (tool?.kind === "sync" || tool?.kind === "pasteNotes") {
       const shared = {
@@ -1518,7 +1529,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       {askedCampaign && (
         <ConfirmDelete
           name={askedCampaign.name}
-          what="Its fog and what you chose to show its players go too. Your maps and notes stay."
+          what="Its fog and what you chose to show its players go too. Your maps and notes stay. If its players have a site of their own, that stays online as it is until you take it down: docs/PRIVATE-HOSTING.md, part 10, says how."
           submit="Delete campaign"
           onDelete={() => {
             if (run("Delete campaign", cmd.deleteCampaign(askedCampaign.id)))

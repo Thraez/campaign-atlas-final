@@ -1,70 +1,83 @@
-#!/usr/bin/env tsx
 /**
- * `npm run atlas:backup` — produce a portable zip snapshot of canon + assets.
+ * `npm run atlas:backup`: one zip with the whole atlas, pictures and sounds
+ * included. "Make a full copy" in the editor calls `makeBackup` too.
  *
- * Includes:
- *   - content/           the full canon vault (markdown + world.yaml)
- *   - public/atlas/assets/  every image and map asset referenced by the build
- *   - atlas.config.json  the build config so a restore is reproducible
- *   - examples/seed-world/  the seed world so a restore stays self-sufficient
+ * Includes (what is there of it):
+ *   - content/, the content folder `atlas.config.json` names, and the one the
+ *     editor works on while that is another (`liveContent.ts`)
+ *   - public/atlas/assets/    every image and map asset the v1 build uses
+ *   - the atlas config files  so a restore is reproducible
+ *   - examples/seed-world/    so a restore stays self-sufficient
  *
- * Excludes:
- *   - node_modules, dist, dist-ssr, .local-atlas
- *   - public/atlas/atlas.json, public/atlas/search-index.json,
- *     public/atlas/.last-published.json  (regenerable from canon)
- *   - .git  (use `git bundle` for git history)
+ * Excludes what a build makes again (node_modules, dist, .local-atlas,
+ * public/atlas/*.json) and .git (use `git bundle` for git history).
  *
- * Output: backups/<ISO timestamp>.zip
+ * Output: backups/<ISO timestamp>.zip, gitignored: it holds DM secrets.
  *
  * Retention: pass `--keep N` to delete the oldest .zip files in backups/
- * beyond the newest N after writing. Omit the flag to keep every backup
- * (current default behavior, unchanged).
+ * beyond the newest N after writing. Omit the flag to keep every backup.
  *
- * Restore: `npm run atlas:restore -- --restore <zip> --out <dir>` extracts a
- * backup into a fresh directory. Refuses (writes nothing) if <dir> exists
- * and is non-empty. Reports the extracted file count verified against the
- * backup's own MANIFEST.md "Files:" line.
+ * Restore: `npm run atlas:restore -- --restore <zip> --out <dir>` unpacks a
+ * backup into a new folder, and says how to use what is in it. It writes
+ * nothing if <dir> has files in it, and never touches the atlas itself. It
+ * checks the number of files against the backup's MANIFEST.md.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import JSZip from "jszip";
+import { editorConfigFile, LIVE_CONFIG } from "./liveContent";
 
-const ROOT = process.cwd();
-const TS = new Date().toISOString().replace(/[:.]/g, "-");
-const OUT_DIR = path.resolve(ROOT, "backups");
-const OUT_FILE = path.join(OUT_DIR, `${TS}.zip`);
-
-const INCLUDE_PATHS = [
-  "content",
-  "public/atlas/assets",
-  "atlas.config.json",
-  "examples/seed-world",
-];
+const BACKUP_DIR = "backups";
 
 const SKIP_BASENAMES = new Set([".DS_Store", "Thumbs.db"]);
+/** Compressed already: packing them again only takes time. */
+const PACKED = /\.(png|jpe?g|webp|gif|ogg|mp3|aac|m4a|zip)$/i;
+
+/** The folder in the repo a config names as its content, or null. */
+function contentRootOf(root: string, config: string): string | null {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, config), "utf8")) as {
+      contentRoot?: unknown;
+    };
+    if (typeof cfg.contentRoot !== "string") return null;
+    const rel = path.relative(root, path.resolve(root, cfg.contentRoot));
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+    return rel.replace(/\\/g, "/");
+  } catch {
+    return null;
+  }
+}
+
+/** What goes in a backup, as paths in the repo. */
+export function backupPaths(root: string): string[] {
+  const configs = [LIVE_CONFIG, editorConfigFile(root)];
+  const roots = configs.flatMap((c) => contentRootOf(root, c) ?? []);
+  const all = new Set([
+    "content",
+    ...roots,
+    "public/atlas/assets",
+    ...configs,
+    "examples/seed-world",
+  ]);
+  // Not a folder inside another one on the list twice.
+  return [...all].filter((p) => ![...all].some((other) => p.startsWith(`${other}/`)));
+}
 
 /** Recursively add a path (file or directory) to the zip under the same relative path. */
-function addToZip(zip: JSZip, rel: string): void {
-  const abs = path.resolve(ROOT, rel);
-  if (!fs.existsSync(abs)) {
-    console.warn(`  ! skipping ${rel} (not found)`);
-    return;
-  }
+function addToZip(zip: JSZip, root: string, rel: string): void {
+  const abs = path.resolve(root, rel);
+  if (!fs.existsSync(abs)) return;
   const stat = fs.statSync(abs);
-  if (stat.isFile()) {
-    addFile(zip, abs, rel);
-    return;
-  }
-  if (stat.isDirectory()) {
-    walkDir(zip, abs, rel);
-    return;
-  }
+  if (stat.isFile()) addFile(zip, abs, rel);
+  else if (stat.isDirectory()) walkDir(zip, abs, rel);
 }
 
 function addFile(zip: JSZip, abs: string, rel: string): void {
   if (SKIP_BASENAMES.has(path.basename(rel))) return;
-  zip.file(rel.replace(/\\/g, "/"), fs.readFileSync(abs));
+  zip.file(rel.replace(/\\/g, "/"), fs.readFileSync(abs), {
+    ...(PACKED.test(rel) && { compression: "STORE" }),
+  });
 }
 
 function walkDir(zip: JSZip, abs: string, rel: string): void {
@@ -77,6 +90,51 @@ function walkDir(zip: JSZip, abs: string, rel: string): void {
       addFile(zip, subAbs, subRel);
     }
   }
+}
+
+/**
+ * Write a backup of the repo at `root`. Every file is read before the first
+ * `await`, so no save of the dev server can come in between.
+ */
+export async function makeBackup(
+  root: string,
+): Promise<{ file: string; bytes: number; files: number; included: string[] }> {
+  const zip = new JSZip();
+  const included = backupPaths(root).filter((p) => fs.existsSync(path.resolve(root, p)));
+  for (const p of included) addToZip(zip, root, p);
+  const fileNames = Object.keys(zip.files)
+    .filter((n) => !zip.files[n].dir)
+    .sort();
+  const at = new Date().toISOString();
+  const stamp = at.replace(/[:.]/g, "-");
+  // A readable record of what's in this zip, and the count a restore checks.
+  const manifest = [
+    `# Atlas backup ${stamp}`,
+    ``,
+    `Files: ${fileNames.length}`,
+    `Created: ${at}`,
+    ``,
+    `## Contents`,
+    ...fileNames.map((f) => `- ${f}`),
+  ].join("\n");
+  zip.file("MANIFEST.md", manifest);
+
+  const blob = await zip.generateAsync({
+    type: "nodebuffer",
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 },
+  });
+  const dir = path.resolve(root, BACKUP_DIR);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${stamp}.zip`);
+  const tmp = `${file}.tmp`;
+  try {
+    fs.writeFileSync(tmp, blob);
+    fs.renameSync(tmp, file);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+  return { file, bytes: blob.length, files: fileNames.length, included };
 }
 
 /** Parse `--keep N` out of CLI args. Returns undefined when the flag is absent
@@ -104,7 +162,7 @@ function pruneOldBackups(dir: string, keep: number): void {
   const toPrune = zipsToPrune(fs.readdirSync(dir), keep);
   for (const name of toPrune) {
     fs.unlinkSync(path.join(dir, name));
-    console.log(`  ✗ pruned ${name} (retention: keep ${keep})`);
+    console.log(`  Deleted the older backup ${name} (--keep ${keep})`);
   }
 }
 
@@ -140,10 +198,12 @@ export async function restoreBackup(
   outAbsDir: string,
 ): Promise<{ extracted: number; expected: number | undefined }> {
   if (!fs.existsSync(zipAbsPath)) {
-    throw new Error(`backup not found: ${zipAbsPath}`);
+    throw new Error(`There is no backup at ${zipAbsPath} (not found). Check the name.`);
   }
   if (fs.existsSync(outAbsDir) && fs.readdirSync(outAbsDir).length > 0) {
-    throw new Error(`output directory is not empty: ${outAbsDir} — refusing to overwrite`);
+    throw new Error(
+      `${outAbsDir} is not empty. Nothing was unpacked. Give the name of a new folder after --out.`,
+    );
   }
   const data = fs.readFileSync(zipAbsPath);
   const zip = await JSZip.loadAsync(data);
@@ -165,77 +225,109 @@ export async function restoreBackup(
   return { extracted, expected };
 }
 
-async function runRestoreCli(zipArg: string, outArg: string): Promise<void> {
-  const zipAbs = path.resolve(ROOT, zipArg);
-  const outAbs = path.resolve(ROOT, outArg);
-  console.log(
-    `atlas:restore — extracting ${path.relative(ROOT, zipAbs)} → ${path.relative(ROOT, outAbs)}…`,
-  );
-  const { extracted, expected } = await restoreBackup(zipAbs, outAbs);
-  console.log(`\n✓ Restored ${extracted} file(s) into ${path.relative(ROOT, outAbs)}`);
-  if (expected === undefined) {
-    console.warn(`  ! could not verify file count (no "Files:" line found in MANIFEST.md)`);
-  } else if (expected === extracted) {
-    console.log(`  ✓ verified: file count matches manifest (${expected})`);
-  } else {
-    console.warn(`  ! mismatch: manifest reports ${expected} file(s), extracted ${extracted}`);
+/** What to do after unpacking, in words for the DM. */
+export function restoreSteps(root: string, outAbs: string): string[] {
+  const rel = (p: string) => path.relative(root, p) || ".";
+  const folder =
+    contentRootOf(outAbs, LIVE_CONFIG) ??
+    (fs.existsSync(path.join(outAbs, "content")) ? "content" : null);
+  if (folder === null || !fs.existsSync(path.join(outAbs, folder))) {
+    return [`The files are in ${outAbs}. Your atlas itself has not changed.`];
   }
+  const old = path.join(outAbs, folder);
+  return [
+    `Your atlas as it was is in ${old}`,
+    `Your atlas itself has not changed.`,
+    ``,
+    `To get one note or picture back:`,
+    `  Copy it from there to the same place in your own "${folder}" folder.`,
+    ``,
+    `To go back to all of it:`,
+    `  1. Stop the editor.`,
+    `  2. Move your "${folder}" folder into "${BACKUP_DIR}", so you still have it.`,
+    `  3. Copy "${rel(old)}" to where your "${folder}" folder was.`,
+    `  4. Start the editor again and look around.`,
+    ``,
+    `These files hold your DM secrets. Don't publish them or put them in git.`,
+  ];
+}
+
+/** `npm run atlas:restore` with something missing: what to type, with the newest backup filled in. */
+export function restoreHelp(root: string): string[] {
+  const dir = path.resolve(root, BACKUP_DIR);
+  const zips = fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith(".zip"))
+        .sort()
+        .reverse()
+    : [];
+  if (zips.length === 0) {
+    return [`There are no backups yet. Make one with: npm run atlas:backup`];
+  }
+  return [
+    `This unpacks a backup into a new folder. It doesn't change your atlas.`,
+    ``,
+    `Your backups, newest first:`,
+    ...zips.map((z) => `  ${BACKUP_DIR}/${z}`),
+    ``,
+    `To unpack the newest one, type:`,
+    `  npm run atlas:restore -- --restore ${BACKUP_DIR}/${zips[0]} --out ${BACKUP_DIR}/unpacked`,
+  ];
+}
+
+async function runRestoreCli(root: string, zipArg: string, outArg: string): Promise<void> {
+  const outAbs = path.resolve(root, outArg);
+  console.log(`Unpacking ${zipArg} ...`);
+  const { extracted, expected } = await restoreBackup(path.resolve(root, zipArg), outAbs);
+  if (expected === undefined) {
+    console.warn(`Unpacked ${extracted} files. This zip doesn't say how many there should be.`);
+  } else if (expected === extracted) {
+    console.log(`Unpacked all ${extracted} files.`);
+  } else {
+    console.warn(
+      `Unpacked ${extracted} files, but the backup should have ${expected}. ` +
+        `Something is missing: try an older backup too.`,
+    );
+  }
+  console.log(["", ...restoreSteps(root, outAbs)].join("\n"));
 }
 
 async function main(): Promise<void> {
-  const restoreArgs = parseRestoreFlag(process.argv.slice(2));
+  const root = process.cwd();
+  const argv = process.argv.slice(2);
+  const restoreArgs = parseRestoreFlag(argv);
   if (restoreArgs) {
-    await runRestoreCli(restoreArgs.zip, restoreArgs.out);
+    await runRestoreCli(root, restoreArgs.zip, restoreArgs.out);
+    return;
+  }
+  // Both commands run this file: a restore with something missing must not make a backup instead.
+  const asked = process.env.npm_lifecycle_event === "atlas:restore";
+  if (asked || argv.includes("--restore") || argv.includes("--out")) {
+    console.log(restoreHelp(root).join("\n"));
+    process.exitCode = 1;
     return;
   }
 
-  console.log(`atlas:backup — bundling ${INCLUDE_PATHS.length} path(s)…`);
-  const zip = new JSZip();
-  for (const p of INCLUDE_PATHS) {
-    console.log(`  • ${p}`);
-    addToZip(zip, p);
-  }
+  console.log("Making a full copy of your atlas ...");
+  const { file, bytes, files, included } = await makeBackup(root);
+  for (const p of included) console.log(`  ${p}`);
+  const sizeMb = (bytes / 1024 / 1024).toFixed(2);
+  console.log(`\nDone: ${path.relative(root, file)} (${sizeMb} MB, ${files} files)`);
+  console.log(`To unpack it later: npm run atlas:restore`);
 
-  // Manifest: human-readable record of what's in this zip. Helpful when
-  // browsing a backup directory.
-  const fileNames = Object.keys(zip.files)
-    .filter((n) => !zip.files[n].dir)
-    .sort();
-  const manifest = [
-    `# Atlas backup ${TS}`,
-    ``,
-    `Files: ${fileNames.length}`,
-    `Created: ${new Date().toISOString()}`,
-    ``,
-    `## Contents`,
-    ...fileNames.map((f) => `- ${f}`),
-  ].join("\n");
-  zip.file("MANIFEST.md", manifest);
-
-  fs.mkdirSync(OUT_DIR, { recursive: true });
-  const blob = await zip.generateAsync({
-    type: "nodebuffer",
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 },
-  });
-  fs.writeFileSync(OUT_FILE, blob);
-  const sizeMb = (blob.length / 1024 / 1024).toFixed(2);
-  console.log(
-    `\n✓ Wrote ${path.relative(ROOT, OUT_FILE)} (${sizeMb} MB, ${fileNames.length} files)`,
-  );
-
-  const keep = parseKeepFlag(process.argv.slice(2));
+  const keep = parseKeepFlag(argv);
   if (keep !== undefined) {
-    pruneOldBackups(OUT_DIR, keep);
+    pruneOldBackups(path.dirname(file), keep);
   }
 }
 
 // CLI shim: only runs when invoked directly, never on import (so tests can
-// import zipsToPrune/parseKeepFlag without triggering a real backup).
+// and the dev server can import from here without triggering a real backup).
 const isMainModule = process.argv[1] === fileURLToPath(import.meta.url);
 if (isMainModule) {
   main().catch((e) => {
-    console.error(`atlas:backup/restore failed: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`That didn't work. ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
   });
 }

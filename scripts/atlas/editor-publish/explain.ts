@@ -1,4 +1,5 @@
 /** A failed build or scan in words the DM can act on, each with where to look. */
+import { says } from "../../../src/editor/model/campaignNames";
 import type { Finding } from "../../../src/editor/publish/types";
 import { MISSING_ARTIFACT_MSG, MSG } from "../publishScan";
 import { MISSING_ARTIFACT_EXIT } from "../scanRegistry";
@@ -45,6 +46,23 @@ function unique(findings: Finding[]): Finding[] {
     .slice(0, MAX_FINDINGS);
 }
 
+/**
+ * A name the build may not ship that is a campaign's: another one's, or part of
+ * this one's own. The thing `locate` would find has the same name by chance.
+ */
+function campaignName(c: Content, detail: string, failed?: string): Finding | null {
+  const name = /: (?:title|id) "(.+)"$/.exec(detail)?.[1];
+  if (!name) return null;
+  const own = c.campaigns.find((x) => x.id === failed);
+  const other = c.campaigns.find((x) => x !== own && x.name.toLowerCase() === name.toLowerCase());
+  const message = other
+    ? `The campaign "${other.name}" has the name of something else in the atlas too, so other players would read it. Give the campaign another name under Campaigns.`
+    : own && says(own.name, name)
+      ? `The name of the campaign "${own.name}" gives away "${name}", which its players don't know yet. Give the campaign another name under Campaigns.`
+      : null;
+  return message === null ? null : { message, detail, campaign: own?.name };
+}
+
 /** Findings of a player build that ended with `code`. `campaign` when it built only that one. */
 export function explainBuild(
   c: Content,
@@ -69,6 +87,8 @@ export function explainBuild(
   return unique(
     about.map((l) => {
       const detail = l.trim().replace(/^[✗!]\s*/, "");
+      const named = code === 12 ? campaignName(c, detail, failed) : null;
+      if (named) return named;
       const own = code === 8 ? VAULT_LINK.exec(detail)?.[1] : undefined;
       return {
         message: own ?? message,

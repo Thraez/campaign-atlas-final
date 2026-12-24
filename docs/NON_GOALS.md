@@ -34,4 +34,4 @@ These are not hard nos — they're explicitly parked until evidence justifies th
 
 ## If you find yourself drawn to one of these
 
-Re-read [docs/PRODUCT_SPEC.md](PRODUCT_SPEC.md) (or the README's "Core design model" section if PRODUCT_SPEC hasn't been extracted yet). The spine is: one DM, one or several worlds on one ocean, Obsidian as canon, GitHub Pages as the player site. Everything else is a tax.
+Re-read [docs/PRODUCT_SPEC.md](PRODUCT_SPEC.md). The spine is: one DM, one or several worlds on one ocean, Obsidian as canon, GitHub Pages as the player site. Everything else is a tax.

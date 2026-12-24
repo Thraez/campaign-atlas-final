@@ -84,6 +84,11 @@ Four findings, all real, each with a test that fails without its fix:
 
 Found on the way: `type:` at the top level of a vault note is cleaned as well.
 
+## Merge with phase6-all (17afec03)
+
+One conflict, in `scripts/atlas/editor-publish/explain.ts`: both sides added a line of their own for one exit code.
+Both stay: a campaign name that gives something away (exit 12, R-77), and the link to a vault note (exit 8, R-81).
+
 ## Checked
 
 `src/test/build/vault-names-on-github.test.ts`: syncs an invented vault, lets git itself copy what it would
