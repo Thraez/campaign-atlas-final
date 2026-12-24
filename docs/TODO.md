@@ -16,7 +16,9 @@ close clears `entity=` (#177), R-49 Sync follow-ups (#178), R-51 import reload t
 open:
 
 - Phase 4, the editor core: built in R-60 (`/atlas/edit-next`); its provisional calls wait for
-  Isak's look. Next: phase 5, then phase 6's editor jobs.
+  Isak's look.
+- Phase 5, the story pages: built in R-61; its provisional calls wait too. Next: phase 6's editor
+  jobs.
 - R-46, R-47, R-50 and R-52 were remade on 2026-12-23 (branch `fix-r46-r52-remade`); the checkout
   that held the first versions is gone. The old R-45 ticket went with it: `sessionHasWork` counts a
   world-settings override for any world id. It stays as it is, since the old editor retires.
@@ -28,15 +30,15 @@ open:
 
 Safety and pipeline work: Opus builds and reviews (AGENTS.md, "Models").
 
-| ID              | What                                                                                                                                 | Size    |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| R-41            | DONE (#168): dotted routes get the index on `atlas:serve:next`                                                                       | S       |
-| R-42            | DONE (#171): publish writes a scans-passed stamp that `atlas:serve:next` requires                                                    | S       |
-| R-43            | DONE (#169): `audit-assets` resolves v2 `world.yaml` layer paths                                                                     | S       |
-| arch-2026-11/06 | DONE (#170): `prunePlayerAudioPlugin` deleted                                                                                        | S       |
-| arch-2026-11/05 | DONE (#174): ids-only `revealed.json`; `.last-published.json` never ships                                                            | M       |
-| arch-2026-11/03 | PARKED: the plan is obsolete, because the fog rule lives in `resolveCampaign` (ADR-0004). Two options await Isak, see section 4      | M       |
-| ADR drafts      | DONE (#173): ADR-0005 (command store, save routes) and ADR-0006 (E0-E5 screens), both Proposed, for Isak to accept                   | M, docs |
+| ID              | What                                                                                                                            | Size    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| R-41            | DONE (#168): dotted routes get the index on `atlas:serve:next`                                                                  | S       |
+| R-42            | DONE (#171): publish writes a scans-passed stamp that `atlas:serve:next` requires                                               | S       |
+| R-43            | DONE (#169): `audit-assets` resolves v2 `world.yaml` layer paths                                                                | S       |
+| arch-2026-11/06 | DONE (#170): `prunePlayerAudioPlugin` deleted                                                                                   | S       |
+| arch-2026-11/05 | DONE (#174): ids-only `revealed.json`; `.last-published.json` never ships                                                       | M       |
+| arch-2026-11/03 | PARKED: the plan is obsolete, because the fog rule lives in `resolveCampaign` (ADR-0004). Two options await Isak, see section 4 | M       |
+| ADR drafts      | DONE (#173): ADR-0005 (command store, save routes) and ADR-0006 (E0-E5 screens), both Proposed, for Isak to accept              | M, docs |
 
 Done 2026-12-03: R-41 (#168), R-42 (#171), R-43 (#169), arch-06 (#170), arch-05 (#174). Maps are now
 WebP (#166, lossless, 18.9 -> 13.4 MB). Pin `label` and style are resolved by the proposed ADR-0003

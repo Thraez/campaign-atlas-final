@@ -20,6 +20,7 @@ import type {
   MapPlacement,
   Point,
   GridOverlay,
+  Region,
 } from "@/atlas/content/schema";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -58,6 +59,9 @@ import { SearchPalette } from "@/atlas/search/SearchPalette";
 import { EntityPanel } from "@/atlas/entity/EntityPanel";
 import { ReadingPanelWelcome } from "@/atlas/entity/ReadingPanelWelcome";
 import { pickStarters } from "@/atlas/entity/pickStarters";
+import { insideOf, insideOfRegion, mapsOfNote, noteOfMap, spotsOf } from "@/atlas/story/inside";
+import { InsideBrief, insideBriefHeight } from "@/atlas/story/InsideLists";
+import { atlasName } from "@/atlas/content/atlasName";
 import { MapCreditOverlay, activeMapCredits } from "@/atlas/map/MapCreditOverlay";
 import { useHasDesktopAside } from "@/hooks/use-has-desktop-aside";
 import { usePhoneBar } from "@/hooks/use-phone-bar";
@@ -366,12 +370,16 @@ export default function AtlasViewer() {
         replaceViewerSearch(serializeDeepLink({ campaign: project.campaign?.id ?? null, ...link }));
       }
       shownSearchRef.current = window.location.search;
-      const r = resolveDeepLink(link, project, {
-        currentMapId,
-        defaultMapId: project.worlds[0]?.defaultMapId ?? project.maps[0]?.id ?? null,
-        hasDesktopAside: hasDesktopAsideRef.current,
-        ocean: oceanOption(tree),
-      });
+      const r = resolveDeepLink(
+        link,
+        { maps: project.maps, placements: spotsOf(project) },
+        {
+          currentMapId,
+          defaultMapId: project.worlds[0]?.defaultMapId ?? project.maps[0]?.id ?? null,
+          hasDesktopAside: hasDesktopAsideRef.current,
+          ocean: oceanOption(tree),
+        },
+      );
       setActiveMapId(r.mapId);
       setOpenId(r.openId);
       setMobilePanelOpen(r.openSheet);
@@ -474,7 +482,7 @@ export default function AtlasViewer() {
   );
   const worldName = data?.project.worlds[0]?.name ?? "Atlas";
   /** The loaded atlas's own name: its campaign in a v2 build, else its world. */
-  const siteName = data?.project.campaign?.name ?? worldName;
+  const siteName = data ? atlasName(data.project) : worldName;
   /** What the toolbar and panel call the atlas: the campaign in v2, as `siteName`. */
   const titleName = isV2 ? siteName : worldName;
 
@@ -482,10 +490,20 @@ export default function AtlasViewer() {
   const starterEntries = useMemo(() => {
     if (!data) return [];
     const placed = new Set(data.project.placements.map((p) => p.entityId));
-    return pickStarters(data.project.entities, (id) => placed.has(id));
-  }, [data]);
+    const starters = pickStarters(data.project.entities, (id) => placed.has(id));
+    // The story of the map in view comes first.
+    const about = activeMap && noteOfMap(data.project, activeMap);
+    return about ? [about, ...starters.filter((e) => e.id !== about.id)] : starters;
+  }, [data, activeMap]);
+  const insideOpen = useMemo(() => {
+    const e = openId ? entityById.get(openId) : undefined;
+    return data && e ? insideOf(data.project, e) : undefined;
+  }, [data, entityById, openId]);
   const showCredits =
-    worldCredits?.page !== false && (data?.project.entities.some((e) => e.credit) ?? false);
+    worldCredits?.page !== false &&
+    ((data?.project.entities.some((e) => e.credit) ||
+      (isV2 && Object.keys(worldAssetCredits ?? {}).length > 0)) ??
+      false);
   /** Layer credits in the corner above the minimap; the notice dock clears them. */
   const mapCreditCount = activeMapCredits(activeMap, worldAssetCredits, worldCredits).length;
 
@@ -493,7 +511,14 @@ export default function AtlasViewer() {
 
   const pointerFine =
     typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches;
-  const peekCtl = usePeekController({ pointerFine });
+  const peekExtraHeight = useCallback(
+    (id: string) => {
+      const e = entityById.get(id);
+      return data && e ? insideBriefHeight(insideOf(data.project, e)) : 0;
+    },
+    [data, entityById],
+  );
+  const peekCtl = usePeekController({ pointerFine, extraHeight: peekExtraHeight });
 
   // Read through a ref so the callback stays the same object while the peek
   // opens and closes; a new one would re-render every pin on the map.
@@ -600,7 +625,7 @@ export default function AtlasViewer() {
         data && (activeId || ocean)
           ? resolveDeepLink(
               { mapId: activeId, entityId: id, center: null, zoom: null },
-              data.project,
+              { maps: data.project.maps, placements: spotsOf(data.project) },
               {
                 currentMapId: activeId,
                 defaultMapId: activeId,
@@ -640,6 +665,25 @@ export default function AtlasViewer() {
       }
     },
     [data, hasDesktopAside, goView],
+  );
+
+  const enterMap = useCallback(
+    (id: string) => {
+      if (isV2) goView({ kind: "map", mapId: id }, "fit", true);
+      else setActiveMapId(id);
+      setMobilePanelOpen(false);
+    },
+    [isV2, goView, setActiveMapId],
+  );
+  const regionStory = useCallback(
+    (region: Region) =>
+      data && activeMap ? (
+        <InsideBrief
+          inside={insideOfRegion(data.project, activeMap, region)}
+          onOpenEntity={openEntity}
+        />
+      ) : null,
+    [data, activeMap, openEntity],
   );
 
   // "Discovered" = an entity panel opened by ANY means (click, search, wander,
@@ -838,7 +882,7 @@ export default function AtlasViewer() {
     !!activeMap && (data.tree.byId.get(activeMap.id)?.children.length ?? 0) > 0;
   const showLegend = isV2 && (!activeMap || hasChildFrames);
   const openPlacements = openEntity_
-    ? data.project.placements.filter((p) => p.entityId === openEntity_.id)
+    ? spotsOf(data.project).filter((p) => p.entityId === openEntity_.id)
     : [];
 
   // Everything a map view draws over its images; the same for both outputs. v2's canvas
@@ -871,6 +915,7 @@ export default function AtlasViewer() {
           peekEnabled={pointerFine}
           rulerActive={rulerActive}
           showImageLayers={!isV2}
+          regionStory={regionStory}
         />
       ))}
 
@@ -1281,6 +1326,9 @@ export default function AtlasViewer() {
                 credits={worldCredits}
                 assetCredits={worldAssetCredits}
                 siteName={siteName}
+                inside={insideOpen}
+                ownMaps={openEntity_ ? mapsOfNote(data.project, openEntity_) : undefined}
+                onEnterMap={enterMap}
               />
             </aside>
           ) : (
@@ -1306,7 +1354,7 @@ export default function AtlasViewer() {
             open={mobilePanelOpen && !!openEntity_}
             onOpenChange={(open) => (open ? setMobilePanelOpen(true) : closeSheet())}
           >
-            <SheetContent side="bottom" className="h-[80vh] p-0">
+            <SheetContent side="bottom" className="h-[80vh] p-0 [&>button]:hidden">
               <SheetTitle className="sr-only">{openEntity_?.title ?? ""}</SheetTitle>
               <SheetDescription className="sr-only">Entity details</SheetDescription>
               <EntityPanel
@@ -1325,6 +1373,9 @@ export default function AtlasViewer() {
                 credits={worldCredits}
                 assetCredits={worldAssetCredits}
                 siteName={siteName}
+                inside={insideOpen}
+                ownMaps={openEntity_ ? mapsOfNote(data.project, openEntity_) : undefined}
+                onEnterMap={enterMap}
               />
             </SheetContent>
           </Sheet>
@@ -1373,7 +1424,7 @@ export default function AtlasViewer() {
             >
               <HoverPeekCard
                 entity={entityById.get(peekCtl.peek.entityId)!}
-                hasPlacement={data.project.placements.some(
+                hasPlacement={spotsOf(data.project).some(
                   (p) => p.entityId === peekCtl.peek!.entityId,
                 )}
                 onOpen={() => {
@@ -1384,7 +1435,7 @@ export default function AtlasViewer() {
                 onFlyToMap={() => {
                   const id = peekCtl.peek!.entityId;
                   peekCtl.dismiss();
-                  const pl = data.project.placements.find((p) => p.entityId === id);
+                  const pl = spotsOf(data.project).find((p) => p.entityId === id);
                   if (pl && isV2) {
                     showPlacement(pl, false);
                     openEntity(id, false);
@@ -1394,6 +1445,11 @@ export default function AtlasViewer() {
                     openEntity(id, false);
                     if (m) setFlyTarget({ x: pl.x, y: pl.y, height: m.height });
                   }
+                }}
+                inside={insideOf(data.project, entityById.get(peekCtl.peek.entityId)!)}
+                onOpenEntity={(id) => {
+                  peekCtl.dismiss();
+                  openEntity(id);
                 }}
                 onMouseEnter={peekCtl.onCardEnter}
                 onMouseLeave={peekCtl.onCardLeave}

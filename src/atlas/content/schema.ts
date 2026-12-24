@@ -87,6 +87,8 @@ export interface World {
    *  layer images). Only ENABLED, non-empty entries are emitted to the player
    *  build. Authored via the editor's Asset Manager. */
   assetCredits?: Record<string, AssetCredit>;
+  /** Schema v2 with several worlds only: the world's own calendar (`AtlasProject.calendar` is the first world's). */
+  calendar?: WorldCalendar;
 }
 
 export interface MapDocument {
@@ -310,6 +312,10 @@ export interface Entity {
   dateYear?: number;
   /** DM/player profile fields. In player builds, only `profile.player` survives. */
   profile?: import("@/atlas/profiles/profileTypes").EntityProfile;
+  /** Schema v2: the maps the DM said this entry belongs to (`belongsTo` in world.yaml).
+   *  A player build names only maps that ship to its campaign, and none where the
+   *  entry's own pin or region is hidden. */
+  inMapIds?: string[];
   /** Entity-to-entity relationships. Filtered by visibility in player builds. */
   relationships?: import("@/atlas/profiles/profileTypes").EntityRelationship[];
   /** Optional attribution string for the entity's images (e.g. "Portrait by Evelyn K, CC BY 4.0"). */

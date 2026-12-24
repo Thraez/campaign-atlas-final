@@ -28,13 +28,21 @@ import { normalizeAtlasAssetUrl } from "@/atlas/url";
 import { printEntityHandout } from "@/atlas/printHandout";
 import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
 import { copyToClipboard } from "@/lib/clipboard";
-import type { AssetCredit, CreditsConfig, Entity, MapPlacement } from "@/atlas/content/schema";
+import type {
+  AssetCredit,
+  CreditsConfig,
+  Entity,
+  MapDocument,
+  MapPlacement,
+} from "@/atlas/content/schema";
 import type { PlayerProfile } from "@/atlas/profiles/profileTypes";
 import { CreditBadge } from "./CreditBadge";
 import { resolveImageCredit } from "@/atlas/content/imageCredit";
 import { mountSecretBlock } from "@/atlas/secrets/secretBlockView";
 import { buildToc } from "@/atlas/entity/paneScrollSync";
 import { AtlasImage } from "@/atlas/content/AtlasImage";
+import { InsideLists } from "@/atlas/story/InsideLists";
+import type { Inside } from "@/atlas/story/inside";
 
 export interface EntityPanelProps {
   entity: Entity | null;
@@ -63,6 +71,12 @@ export interface EntityPanelProps {
    * welcome. Falls back to the plain prompt when omitted.
    */
   emptyState?: ReactNode;
+  /** What is inside this place (R-61); the player site passes it. */
+  inside?: Inside;
+  /** The maps this entry is the story of. */
+  ownMaps?: MapDocument[];
+  /** Open one of `ownMaps`, or a map listed under "Inside". */
+  onEnterMap?: (mapId: string) => void;
 }
 
 function CopyLinkButton() {
@@ -314,6 +328,9 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
     assetCredits,
     siteName,
     emptyState,
+    inside,
+    ownMaps,
+    onEnterMap,
   },
   ref,
 ) {
@@ -563,7 +580,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
 
           {/* Actions sit after the prose so the summary flows straight into the
               body — this button used to split the read in two. */}
-          {placements.length > 0 && (
+          {placements.length + (onEnterMap ? (ownMaps?.length ?? 0) : 0) > 0 && (
             <div className="flex flex-wrap gap-2">
               {placements.map((p) => (
                 <Button
@@ -576,7 +593,23 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                   <MapPin className="h-3.5 w-3.5" /> Show on map
                 </Button>
               ))}
+              {onEnterMap &&
+                ownMaps?.map((m) => (
+                  <Button
+                    key={m.id}
+                    size="sm"
+                    variant="secondary"
+                    className="gap-1"
+                    onClick={() => onEnterMap(m.id)}
+                  >
+                    <MapPin className="h-3.5 w-3.5" /> Open the map
+                  </Button>
+                ))}
             </div>
+          )}
+
+          {inside && (
+            <InsideLists inside={inside} onOpenEntity={onOpenEntity} onEnterMap={onEnterMap} />
           )}
 
           {readerAffordances && <NotesPanel entityId={entity.id} entityTitle={entity.title} />}

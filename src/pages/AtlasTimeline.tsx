@@ -18,6 +18,8 @@ import {
   serializeBrowseFilterParams,
 } from "@/atlas/browse/browseFilterParams";
 import { entityHref } from "@/atlas/deepLink";
+import { atlasName } from "@/atlas/content/atlasName";
+import { WorldChips } from "@/atlas/browse/WorldChips";
 
 interface YearGroup {
   key: string;
@@ -29,22 +31,47 @@ export default function AtlasTimeline() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { project, error } = useAtlasContent();
 
-  const { q: query, type: activeType } = parseBrowseFilterParams(searchParams);
+  const { q: query, type: activeType, world: worldParam } = parseBrowseFilterParams(searchParams);
 
   const setQuery = (v: string) =>
     setSearchParams(
-      (prev) => serializeBrowseFilterParams({ q: v, type: prev.get("type") || null }),
+      (prev) => serializeBrowseFilterParams({ ...parseBrowseFilterParams(prev), q: v }),
       { replace: true },
     );
 
   const setActiveType = (t: string | null) =>
-    setSearchParams((prev) => serializeBrowseFilterParams({ q: prev.get("q") ?? "", type: t }), {
-      replace: true,
-    });
+    setSearchParams(
+      (prev) => serializeBrowseFilterParams({ ...parseBrowseFilterParams(prev), type: t }),
+      { replace: true },
+    );
 
-  const dated = useMemo(
+  const setWorld = (id: string | null) =>
+    setSearchParams(
+      (prev) => serializeBrowseFilterParams({ ...parseBrowseFilterParams(prev), world: id }),
+      { replace: true },
+    );
+
+  const allDated = useMemo(
     () => (project?.entities ?? []).filter((e) => typeof e.dateValue === "number"),
     [project],
+  );
+  // Each world counts its own years, so an atlas with several dated worlds
+  // shows one at a time.
+  const datedWorlds = useMemo(
+    () => (project?.worlds ?? []).filter((w) => allDated.some((e) => e.world === w.id)),
+    [project, allDated],
+  );
+  const world =
+    datedWorlds.length > 1
+      ? (datedWorlds.find((w) => w.id === worldParam) ?? datedWorlds[0])
+      : datedWorlds[0];
+  const worldId = datedWorlds.length > 1 ? world?.id : undefined;
+  // With several worlds each has its own or none: `project.calendar` is the first one's.
+  const ownOnly = !!project?.ocean && project.worlds.length > 1;
+  const calendar = world?.calendar ?? (ownOnly ? undefined : project?.calendar);
+  const dated = useMemo(
+    () => (worldId ? allDated.filter((e) => e.world === worldId) : allDated),
+    [allDated, worldId],
   );
 
   const allTypes = useMemo(() => {
@@ -74,12 +101,12 @@ export default function AtlasTimeline() {
       if (!byYear.has(e.dateYear)) byYear.set(e.dateYear, []);
       byYear.get(e.dateYear)!.push(e);
     });
-    const epoch = project?.calendar?.epochName ? ` ${project.calendar.epochName}` : "";
+    const epoch = calendar?.epochName ? ` ${calendar.epochName}` : "";
     const years: YearGroup[] = Array.from(byYear.entries())
       .sort(([a], [b]) => a - b)
       .map(([year, entries]) => ({ key: String(year), label: `${year}${epoch}`, entries }));
     return undated.entries.length > 0 ? [...years, undated] : years;
-  }, [dated, query, activeType, project]);
+  }, [dated, query, activeType, calendar]);
 
   if (error || !project) {
     return (
@@ -92,7 +119,7 @@ export default function AtlasTimeline() {
     );
   }
 
-  const worldName = project.worlds[0]?.name ?? "Atlas";
+  const worldName = atlasName(project);
   // Dated entries exist but no month names to render them with. Only the DM can
   // act on this, and only the editor build can reach the calendar panel.
   // __INCLUDE_EDITOR__ must come first: it is a build-time define, so a player
@@ -103,7 +130,7 @@ export default function AtlasTimeline() {
     __INCLUDE_EDITOR__ &&
     isDmToolsEnabled() &&
     dated.length > 0 &&
-    !(project.calendar?.months?.length ?? 0);
+    !(calendar?.months?.length ?? 0);
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
@@ -152,6 +179,13 @@ export default function AtlasTimeline() {
         </Button>
       </header>
 
+      <WorldChips
+        worlds={datedWorlds}
+        active={worldId ?? null}
+        onPick={setWorld}
+        allowAll={false}
+      />
+
       {allTypes.length > 1 && (
         <div className="flex flex-wrap gap-1 px-3 md:px-4 py-2 border-b border-border/50 bg-muted/20 items-center">
           <Filter className="h-3.5 w-3.5 text-muted-foreground mr-1" />
@@ -177,10 +211,10 @@ export default function AtlasTimeline() {
       <main id="timeline-main" className="flex-1 min-h-0" aria-label="Timeline events">
         <ScrollArea className="h-full">
           <div className="max-w-3xl mx-auto px-4 md:px-6 py-6">
-            {project.calendar?.name && (
+            {calendar?.name && (
               <p className="text-xs text-muted-foreground mb-4">
-                Calendar: <span className="text-foreground">{project.calendar.name}</span>
-                {project.calendar.epochName ? ` · epoch ${project.calendar.epochName}` : ""}
+                Calendar: <span className="text-foreground">{calendar.name}</span>
+                {calendar.epochName ? ` · epoch ${calendar.epochName}` : ""}
               </p>
             )}
 
@@ -208,9 +242,12 @@ export default function AtlasTimeline() {
                   variant="secondary"
                   size="sm"
                   onClick={() =>
-                    setSearchParams(serializeBrowseFilterParams({ q: "", type: null }), {
-                      replace: true,
-                    })
+                    setSearchParams(
+                      serializeBrowseFilterParams({ q: "", type: null, world: worldParam }),
+                      {
+                        replace: true,
+                      },
+                    )
                   }
                 >
                   Clear filter

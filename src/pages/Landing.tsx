@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Compass, Map, MapPin, BookOpen, CalendarClock, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { isDmToolsEnabled } from "@/atlas/dmTools";
+import { atlasName } from "@/atlas/content/atlasName";
 import { loadAtlasContent } from "@/atlas/content/loader";
 
 /**
@@ -18,6 +19,8 @@ interface WorldSummary {
   name: string;
   entities: number;
   places: number;
+  /** Something has a date, so the timeline has something to show. */
+  dated: boolean;
   publishedAt: string | null;
 }
 
@@ -26,7 +29,9 @@ const allTiles = [
     to: "/atlas",
     title: "Open the map",
     icon: Map,
-    desc: "What your players see — the map, the places, and the lore you've published.",
+    desc: __INCLUDE_EDITOR__
+      ? "What your players see: the map, the places, and the lore you've published."
+      : "The lands, cities and roads, and the stories behind them.",
   },
   // Editor tile is build-gated. In player production builds __INCLUDE_EDITOR__
   // is replaced with `false`, so this entry (and the literal "/atlas/edit"
@@ -53,7 +58,7 @@ const allTiles = [
     to: "/atlas/timeline",
     title: "Timeline",
     icon: CalendarClock,
-    desc: "Your world's history, in the order it happened.",
+    desc: "History, in the order it happened.",
   },
 ];
 
@@ -66,8 +71,10 @@ function formatPublished(iso: string | null): string | null {
 
 export default function Landing() {
   const dmOn = isDmToolsEnabled();
-  const tiles = allTiles.filter((t) => !t.dmOnly || dmOn);
   const [world, setWorld] = useState<WorldSummary | null>(null);
+  const tiles = allTiles.filter(
+    (t) => (!t.dmOnly || dmOn) && (t.to !== "/atlas/timeline" || (world?.dated ?? true)),
+  );
   const [howOpen, setHowOpen] = useState(false);
 
   // The world's own name, rather than a hardcoded one that drifts. Failure is
@@ -82,9 +89,10 @@ export default function Landing() {
         const project = await loadAtlasContent();
         if (!alive) return;
         setWorld({
-          name: project.worlds[0]?.name ?? "Atlas",
+          name: atlasName(project),
           entities: project.entities.length,
           places: project.placements.length,
+          dated: project.entities.some((e) => typeof e.dateValue === "number"),
           publishedAt: project.publishedAt ?? null,
         });
       } catch {
@@ -114,7 +122,9 @@ export default function Landing() {
 
       <main className="max-w-5xl mx-auto px-6 py-10 space-y-8">
         <section className="space-y-2">
-          <h2 className="font-display text-3xl">An atlas for your table.</h2>
+          <h2 className="font-display text-3xl">
+            {__INCLUDE_EDITOR__ ? "An atlas for your table." : "Where to?"}
+          </h2>
           {world && (
             <p className="text-sm text-muted-foreground">
               <span className="tabular-nums">{world.entities}</span>{" "}
@@ -154,40 +164,41 @@ export default function Landing() {
           ))}
         </section>
 
-        <section className="border-t border-border pt-6">
-          <button
-            type="button"
-            onClick={() => setHowOpen((v) => !v)}
-            aria-expanded={howOpen}
-            className="text-sm text-primary hover:underline flex items-center gap-1.5"
-          >
-            <ChevronRight
-              className={`h-3.5 w-3.5 transition-transform ${howOpen ? "rotate-90" : ""}`}
-              aria-hidden
-            />
-            How this works under the hood
-          </button>
-          {howOpen && (
-            <div className="mt-3 text-sm text-muted-foreground space-y-2 max-w-2xl">
-              <p>
-                Your world is plain markdown in <code>content/</code> — a valid Obsidian vault on
-                its own. A build step turns it into the player-safe atlas this site reads from,
-                stripping every DM-only entry before it ships.
-              </p>
-              {__INCLUDE_EDITOR__ && (
+        {/* How it is built is the DM's business: a player's site leaves it out. */}
+        {__INCLUDE_EDITOR__ && (
+          <section className="border-t border-border pt-6">
+            <button
+              type="button"
+              onClick={() => setHowOpen((v) => !v)}
+              aria-expanded={howOpen}
+              className="text-sm text-primary hover:underline flex items-center gap-1.5"
+            >
+              <ChevronRight
+                className={`h-3.5 w-3.5 transition-transform ${howOpen ? "rotate-90" : ""}`}
+                aria-hidden
+              />
+              How this works under the hood
+            </button>
+            {howOpen && (
+              <div className="mt-3 text-sm text-muted-foreground space-y-2 max-w-2xl">
+                <p>
+                  Your world is plain markdown in <code>content/</code> — a valid Obsidian vault on
+                  its own. A build step turns it into the player-safe atlas this site reads from,
+                  stripping every DM-only entry before it ships.
+                </p>
                 <p>
                   Changes you make in the editor stay in your browser until you save. Saving writes
                   them back into those markdown files and rebuilds the atlas, so the player view
                   updates without leaving the page. Commit with git when you're happy.
                 </p>
-              )}
-              <p>
-                Publishing runs the strict player build plus every safety scan, then deploys the
-                static site. The GitHub Action does it for you on each push to <code>main</code>.
-              </p>
-            </div>
-          )}
-        </section>
+                <p>
+                  Publishing runs the strict player build plus every safety scan, then deploys the
+                  static site. The GitHub Action does it for you on each push to <code>main</code>.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
       </main>
     </div>
   );

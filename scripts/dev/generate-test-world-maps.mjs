@@ -92,7 +92,22 @@ const MAPS = [
   ],
 ];
 
-for (const [world, id, width, height, land, shapes] of MAPS) {
+/** Pictures for notes, drawn the same way: [world, name, width, height, sky colour, shapes]. */
+const PICTURES = [
+  [
+    "quessaly",
+    "the-lantern-arch",
+    320,
+    240,
+    "#3b4a66",
+    `<circle cx="160" cy="70" r="46" fill="#ffd98a" fill-opacity="0.25"/>
+     <path d="M0 190 Q160 150 320 190 L320 240 L0 240 Z" fill="#4f6a4f"/>
+     <path d="M90 190 L90 110 Q160 40 230 110 L230 190 L200 190 L200 120 Q160 82 120 120 L120 190 Z" fill="#b9ad98"/>
+     <circle cx="160" cy="70" r="9" fill="#ffd98a"/>`,
+  ],
+];
+
+for (const [world, id, width, height, land, shapes] of [...MAPS, ...PICTURES]) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
     <rect width="100%" height="100%" fill="${land}"/>${shapes}</svg>`;
   const out = path.join(ROOT, "content-next", world, "_atlas", "images", `${id}.png`);

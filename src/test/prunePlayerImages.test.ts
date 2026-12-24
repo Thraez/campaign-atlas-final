@@ -57,6 +57,13 @@ describe("collectImageRefs", () => {
     );
   });
 
+  it("reads a body whose last line is a picture as that picture only", () => {
+    const refs = collectImageRefs([
+      JSON.stringify({ h: '<p>x</p>\n<p><img src="/atlas/assets/images/a.png" alt="A b"></p>' }),
+    ]);
+    expect([...refs]).toEqual(["assets/images/a.png"]);
+  });
+
   it("ignores external URLs and paths outside the atlas dir", () => {
     const refs = collectImageRefs([
       '{"a":"https://example.com/atlas/assets/maps/x.png","b":"assets/maps/y.png","c":"/atlas/../secret.png"}',

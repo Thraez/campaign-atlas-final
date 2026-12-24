@@ -18,6 +18,8 @@ import {
   serializeBrowseFilterParams,
 } from "@/atlas/browse/browseFilterParams";
 import { entityHref } from "@/atlas/deepLink";
+import { atlasName } from "@/atlas/content/atlasName";
+import { WorldChips } from "@/atlas/browse/WorldChips";
 
 type Mode = "browse" | "tag" | "type";
 
@@ -40,28 +42,39 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   const [showAllTags, setShowAllTags] = useState(false);
   const reduceMotion = useReduceMotion();
 
-  const { q: query, type: activeType } = parseBrowseFilterParams(searchParams);
+  const { q: query, type: activeType, world: worldParam } = parseBrowseFilterParams(searchParams);
 
   const setQuery = (v: string) =>
     setSearchParams(
-      (prev) => serializeBrowseFilterParams({ q: v, type: prev.get("type") || null }),
+      (prev) => serializeBrowseFilterParams({ ...parseBrowseFilterParams(prev), q: v }),
       { replace: true },
     );
 
   const setActiveType = (t: string | null) =>
-    setSearchParams((prev) => serializeBrowseFilterParams({ q: prev.get("q") ?? "", type: t }), {
-      replace: true,
-    });
+    setSearchParams(
+      (prev) => serializeBrowseFilterParams({ ...parseBrowseFilterParams(prev), type: t }),
+      { replace: true },
+    );
+
+  const setWorld = (id: string | null) =>
+    setSearchParams(
+      (prev) => serializeBrowseFilterParams({ ...parseBrowseFilterParams(prev), world: id }),
+      { replace: true },
+    );
+
+  // A world the atlas doesn't have (an old link) filters nothing.
+  const activeWorld = project?.worlds.some((w) => w.id === worldParam) ? worldParam! : null;
 
   const facetFilteredEntries = useMemo(() => {
     const all = project?.entities ?? [];
     const q = compileQuery(query);
     return all.filter((e) => {
+      if (activeWorld && e.world !== activeWorld) return false;
       if (mode === "tag" && !e.tags.includes(facetDecoded)) return false;
       if (mode === "type" && e.type !== facetDecoded) return false;
       return searchMatches(entitySearchDoc(e), q);
     });
-  }, [project, mode, facetDecoded, query]);
+  }, [project, mode, facetDecoded, query, activeWorld]);
 
   const entries = useMemo(
     () => facetFilteredEntries.filter((e) => !activeType || e.type === activeType),
@@ -138,7 +151,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
     return <AtlasLoadState error={error} loading={!project} />;
   }
 
-  const worldName = project.worlds[0]?.name ?? "Atlas";
+  const worldName = atlasName(project);
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
@@ -177,6 +190,8 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
           </Link>
         </Button>
       </header>
+
+      <WorldChips worlds={project.worlds} active={activeWorld} onPick={setWorld} />
 
       {mode !== "type" && allTypes.length > 1 && (
         <div className="flex flex-wrap gap-1 px-3 md:px-4 py-2 border-b border-border/50 bg-muted/20">
@@ -244,7 +259,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
                 ) : (
                   <div className="space-y-3">
                     <p>No entries match your filters.</p>
-                    {(query || activeType) && (
+                    {(query || activeType || activeWorld) && (
                       <Button
                         variant="outline"
                         size="sm"

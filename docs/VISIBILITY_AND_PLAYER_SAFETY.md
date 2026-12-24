@@ -261,9 +261,15 @@ structural checks cover them. The scan has eight planted-fault variants in
 
 A note body that links a hidden item (a hidden map or world, or any must-not-ship id or name, as
 in `[[Hookhaven]]`) has that link redacted to `…`, as a link to a hidden note is, and the link
-counts as a cross-reference leak: a `--strict` build fails with exit 8. Entity images and embedded
-assets in v2 notes aren't published per campaign yet, and a v2 note may link only to the web or to
-atlas notes: the player build fails closed (exit 1) on any URL the body yields (each `src`,
+counts as a cross-reference leak: a `--strict` build fails with exit 8.
+
+A v2 note's pictures (`images:` and `![[name.png]]`) come from its world's `_atlas/images/` folder
+and are copied into the campaign's store as `assets/images/<hash>.<ext>` (R-61,
+`scripts/atlas/build/noteImages.ts`), only for notes that ship to that campaign. The build fails
+closed (exit 1) on a picture that is missing, outside that folder (a link out counts), not really a
+PNG, JPEG or WebP, or the image of a map the campaign hides or fogs, by its bytes or its pixels.
+
+A v2 note may link only to the web or to atlas notes: the player build fails closed (exit 1) on any URL the body yields (each `src`,
 `srcset` candidate, `href`, `poster` and the like of the rendered body, `url(...)`, and every
 reference definition) that isn't `http(s):`, `data:`, `blob:`, `mailto:` or a `#fragment`.
 Wikilinks and `![[embeds]]` are resolved by the build, not read as URLs. Tests:

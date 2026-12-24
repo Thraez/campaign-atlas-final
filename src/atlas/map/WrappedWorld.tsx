@@ -10,9 +10,9 @@
  *
  * PLAYER-SAFE: the player bundle imports this file. Import nothing editor-only.
  */
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { Popup, Polyline } from "react-leaflet";
-import type { Entity, MapDocument, MapPlacement } from "@/atlas/content/schema";
+import type { Entity, MapDocument, MapPlacement, Region } from "@/atlas/content/schema";
 import { gridLines } from "./geometry";
 import { RegionShape, RouteShape } from "./featureShapes";
 import { PlacementMarkers } from "./PlacementMarkers";
@@ -37,6 +37,8 @@ export interface WrappedWorldProps {
    * caller passing this as the canvas's children sets it to false (R-31).
    */
   showImageLayers?: boolean;
+  /** Extra popup content for a region with no note of its own: who and what is in it. */
+  regionStory?: (region: Region) => ReactNode;
 }
 
 export const WrappedWorld = memo(function WrappedWorld({
@@ -53,6 +55,7 @@ export const WrappedWorld = memo(function WrappedWorld({
   peekEnabled,
   rulerActive,
   showImageLayers = true,
+  regionStory,
 }: WrappedWorldProps) {
   const H = map.height;
   const shapes = useMemo(
@@ -91,6 +94,7 @@ export const WrappedWorld = memo(function WrappedWorld({
               <Popup>
                 <div className="text-sm font-medium">{region.name}</div>
                 {ent?.summary && <div className="text-xs opacity-70">{ent.summary}</div>}
+                {!ent && regionStory?.(region)}
               </Popup>
             </RegionShape>
           );
@@ -141,6 +145,7 @@ export const WrappedWorld = memo(function WrappedWorld({
       onPinPeekLeave,
       peekEnabled,
       showImageLayers,
+      regionStory,
     ],
   );
 

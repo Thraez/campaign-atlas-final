@@ -47,6 +47,7 @@ export type PinPresetId =
   | "player_base"
   | "event"
   | "item"
+  | "monument"
   | "custom";
 
 export const PIN_PRESETS: Record<PinPresetId, PinPreset> = {
@@ -235,6 +236,17 @@ export const PIN_PRESETS: Record<PinPresetId, PinPreset> = {
     priority: 2,
     labelMinZoom: 1,
   },
+  /** A place worth the trip (R-61): shown in its region's story, so it stands out on the map. */
+  monument: {
+    id: "monument",
+    label: "Monument",
+    icon: "landmark",
+    color: "#ffd98a",
+    shape: "star",
+    labelMode: "auto",
+    priority: 7,
+    labelMinZoom: -2,
+  },
   custom: {
     id: "custom",
     label: "Custom",
@@ -279,6 +291,10 @@ const TYPE_TO_PRESET: Record<string, PinPresetId> = {
   item: "item",
   resonance_site: "resonance_site",
   player_base: "player_base",
+  monument: "monument",
+  landmark: "monument",
+  location: "settlement",
+  place: "settlement",
 };
 
 export function defaultPresetForType(type: string | undefined): PinPresetId {
