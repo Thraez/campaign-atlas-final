@@ -15,7 +15,10 @@ import sharp from "sharp";
 import type { ResolvedConfig } from "vite";
 import type { ArtifactLayout } from "../../../scripts/atlas/playerArtifact";
 import { run as checkShape } from "../../../scripts/check-artifact-shape";
-import { run as checkDerivedSecrets } from "../../../scripts/check-derived-secrets";
+import {
+  deriveSecretsFromVault,
+  run as checkDerivedSecrets,
+} from "../../../scripts/check-derived-secrets";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 import { run as checkPlayerFiles } from "../../../scripts/check-player-files";
 import { run as checkPlayerSecrets } from "../../../scripts/check-player-secrets";
@@ -122,6 +125,29 @@ describe.each(LAYOUTS)("check-fog-safety on a v2 %s", (layout) => {
     expect(await scanFog(c)).toBe(17);
   });
 
+  it.each([0.5, 2])("a redacted picture %s times the map's size is read at its own", async (n) => {
+    const c = copyOf(p, layout);
+    const file = layerFile(c);
+    const sized = await sharp(file)
+      .resize(200 * n, 200 * n, { kernel: "nearest" })
+      .png()
+      .toBuffer();
+    fs.writeFileSync(file, sized);
+    expect(await scanFog(c)).toBe(0);
+    // The fog shape at x 20-30, y 100-110, which reaches no corner, left unpainted.
+    const input = await sharp(await png({ r: 9, g: 9, b: 9, alpha: 1 }))
+      .resize(10 * n, 10 * n)
+      .toBuffer();
+    fs.writeFileSync(
+      file,
+      await sharp(sized)
+        .composite([{ input, left: 20 * n, top: 100 * n }])
+        .png()
+        .toBuffer(),
+    );
+    expect(await scanFog(c)).toBe(16);
+  });
+
   it("source that can't be read exits 17, also when no map ships as fogged", async () => {
     const src = await scanProject({ build: false });
     try {
@@ -217,6 +243,33 @@ describe("check-fog-safety on a built v2 site", () => {
     expect(await scanFog(open, "other")).toBe(0);
   });
 
+  // The border of a lit part belongs to it; what is wholly off the map never ships.
+  it.each<[string, number, number, number]>([
+    ["up to the lit left edge", 0, 20, 0],
+    ["past the lit left edge", -4, 20, 0],
+    ["up to the lit right edge", 180, 200, 0],
+    ["wholly off the map", 210, 230, 15],
+  ])("an area and a route %s", async (_what, x0, x1, code) => {
+    const c = copyOf(p, "built-site");
+    plant(c, (a) => {
+      a.maps[0].regions[0].points = box(x0, 30, x1, 60);
+      a.maps[0].routes[0].resolvedPoints = [
+        [x0, 40],
+        [x1, 40],
+      ];
+    });
+    expect(await scanFog(c)).toBe(code);
+  });
+
+  it.each([
+    ["on the lit edge", 0, 0],
+    ["just off it", -4, 15],
+  ])("a pin %s", async (_what, x, code) => {
+    const c = copyOf(p, "built-site");
+    plant(c, (a) => Object.assign(a.placements[0], { x, y: 60 }));
+    expect(await scanFog(c)).toBe(code);
+  });
+
   it("any picture beside the redacted one exits 13", async () => {
     const c = copyOf(p, "built-site");
     const { src } = readAtlas(c).maps[0].layers[0];
@@ -254,6 +307,85 @@ describe("check-derived-secrets reads the hidden names of a v2 vault", () => {
     const c = copyOf(p, "built-site");
     plant(c, (a) => (a.entities[0].body += ` They whisper of ${name}.`));
     expect(scan(c)).toBe(12);
+  });
+});
+
+describe("check-derived-secrets and the notes of a v2 vault", () => {
+  const vault = async (files: Record<string, string>) => scanProject({ build: false, files });
+
+  // Read by its file name instead, its title would go unguarded.
+  it("stops on a note whose head can't be read", async () => {
+    const v = await vault({ "content/vale/_dm/bad.md": "---x\ntitle: Gloam Cellar\n---\ny\n" });
+    try {
+      expect(() => deriveSecretsFromVault(v.config)).toThrow(/bad\.md/);
+      // The scan ends without passing: its command exits with a failure.
+      const dir = copyOf(p, "built-site").dir;
+      expect(() => checkDerivedSecrets({ dir, config: v.config })).toThrow(/bad\.md/);
+    } finally {
+      v.remove();
+    }
+  });
+
+  it("guards a hidden note titled Readme, not the folder's own README", async () => {
+    const names = async (files: Record<string, string>) => {
+      const v = await vault(files);
+      try {
+        return deriveSecretsFromVault(v.config).map((s) => s.name.toLowerCase());
+      } finally {
+        v.remove();
+      }
+    };
+    expect(await names({})).not.toContain("readme");
+    const own = "---\ntitle: Readme\natlas:\n  visibility: dm\n---\nx\n";
+    expect(await names({ "content/vale/notes.md": own })).toContain("readme");
+  });
+});
+
+describe("check-derived-secrets with the must-not-ship file of a v2 store", () => {
+  const mustNotShip = () => path.join(p.store("main"), "..", "must-not-ship.json");
+  const scan = (c: Copy, file = mustNotShip()) =>
+    checkDerivedSecrets({ dir: c.dir, config: p.config, mustNotShip: file });
+
+  it.each(LAYOUTS)("passes main's %s as built, and stops on another campaign's", (layout) => {
+    expect(scan(copyOf(p, layout))).toBe(0);
+    expect(scan(copyOf(p, layout, "other"))).toBe(12);
+  });
+
+  it.each<[string, (a: Atlas) => void]>([
+    ["in a campaign field", (a) => (a.entities[0].campaignId = "other")],
+    ["as a key of a per-campaign map", (a) => (a.maps[0].visibility = { other: "open" })],
+  ])("exits 12 on another campaign's id %s, not on the word in a note", (_what, change) => {
+    const c = copyOf(p, "store");
+    plant(c, (a) => (a.entities[0].body += " The other road."));
+    expect(scan(c)).toBe(0);
+    plant(c, change);
+    expect(scan(c)).toBe(12);
+  });
+
+  it.each([
+    ["a markdown picture", (src: string) => `![x](${src})`],
+    ["an unquoted HTML attribute", (src: string) => `<img src=${src}>`],
+    ["a longer path", (src: string) => `/atlas/assets/${src}`],
+  ])("exits 12 on a hidden picture's path in %s", (_what, wrap) => {
+    const file = path.join(p.root, "with-path.json");
+    const own = JSON.parse(fs.readFileSync(mustNotShip(), "utf8"));
+    const src = "images/kiln-stair.png";
+    fs.writeFileSync(file, JSON.stringify({ ...own, paths: [...own.paths, src] }));
+    const c = copyOf(p, "store");
+    expect(scan(c, file)).toBe(0);
+    plant(c, (a) => (a.entities[0].body += ` ${wrap(src)}`));
+    expect(scan(c, file)).toBe(12);
+  });
+
+  it.each([
+    ["is missing", undefined],
+    ["is not JSON", "{"],
+    ["lacks its lists", '{"campaign":"main"}'],
+  ])("exits 1 when that file %s", (_what, text) => {
+    const file = path.join(p.root, "broken-must-not-ship.json");
+    fs.rmSync(file, { force: true });
+    if (text !== undefined) fs.writeFileSync(file, text);
+    expect(scan(copyOf(p, "store"), file)).toBe(1);
   });
 });
 

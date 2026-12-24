@@ -16,6 +16,7 @@ import { contentFolder } from "./content";
 import { readEditorConfig } from "../editor-routes/contentRoot";
 import { notChecked } from "./check";
 import { fetchPublished, git, isRepo, PUBLISHED, type GitResult } from "./git";
+import { EVERY_COMMIT, nothingPrivate } from "./history";
 import { JobFailure, type JobControl } from "./jobs";
 
 export const PUBLISH_BRANCH = /^publish\/[A-Za-z0-9-]+$/;
@@ -43,17 +44,10 @@ function need(r: GitResult): string {
   return r.out;
 }
 
-/** The players' keys: git ignores them, but keeps following a file it knew before. */
-const KEYS = ":(top,icase,glob)**/_dm/character-keys.yaml*";
+/** The players' keys, and any copy of that file: git ignores them, but keeps following a file it knew before. */
+const KEYS = ":(top,icase,glob)**/_dm/**/*character-keys*";
 /** What the build reads, so what players would miss if git left it out. */
 const READ_BY_BUILD = /\.(md|ya?ml|png|jpe?g|webp|gif|svg|ogg|mp3|m4a|wav)"?$/i;
-
-/**
- * Every commit, also on a branch merged in that ends as it began: git passes
- * over those unasked. `-c` names what a merge itself added, not what it only
- * took over from main.
- */
-const EVERY_COMMIT = ["log", "--full-history", "-c"];
 
 /** Refuse when a commit since `base`, or what they come to, holds more than the content. */
 async function onlyContent(root: string, base: string, folder: string): Promise<void> {
@@ -144,6 +138,7 @@ export async function commitAndPush(
 
   const base = need(await git(root, ["merge-base", "HEAD", PUBLISHED]));
   await onlyContent(root, base, folder);
+  await nothingPrivate(root, base, folder, cfg.contentRoot);
   const status = ["status", "--porcelain", "--untracked-files=all", "--", folder];
   const dirty = need(await git(root, status));
   // Folders the build passes over, such as `_dm/` with the players' keys, may be left out.
@@ -192,6 +187,7 @@ export async function commitAndPush(
     }
     // A hook may have put more into the commit.
     await onlyContent(root, base, folder);
+    await nothingPrivate(root, start, folder, cfg.contentRoot);
     await asChecked(root, folder);
     if (need(await git(root, status)) || siteDigest(cfg.contentRoot) !== checked) {
       refuse("The atlas changed while it was being saved, so nothing was sent. Check it again.");

@@ -57,13 +57,19 @@ export function PhoneBarTools({
       </Button>
       <Button
         variant={calm ? "secondary" : "ghost"}
-        className={ROW}
+        // Two lines, so it is as tall as it needs.
+        className={`${ROW} h-auto whitespace-normal`}
         onClick={() => setCalmMode(!calm)}
         title="Calm mode: no map flights, waves, transitions or sound"
         aria-pressed={calm}
       >
         <Wind className="h-4 w-4" aria-hidden="true" />
-        <span className="flex-1 text-left">Calm mode</span>
+        <span className="flex-1 text-left">
+          Calm mode
+          <span className="block text-xs text-muted-foreground">
+            No map flights, waves or sound
+          </span>
+        </span>
         <span className="text-xs text-muted-foreground">{calm ? "On" : "Off"}</span>
       </Button>
       <OfflineMenu row />

@@ -17,8 +17,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import sharp from "sharp";
 import { buildAtlas, type BuildAtlasResult } from "../../../scripts/build-atlas";
 import { deriveSecretsFromVault } from "../../../scripts/check-derived-secrets";
+import { validateCampaignFileV2 } from "@/atlas/content/schemaV2";
 import { buildStagingRows } from "@/atlas/import/stagingState";
 import { runBuildCli } from "../helpers/buildInProcess";
+import { tinyOgg } from "../helpers/tinyOgg";
 import { scanProject, WORLD, type ScanProject } from "./scanProject";
 
 type Files = Record<string, string>;
@@ -286,6 +288,12 @@ describe("a build that fails writes nothing and leaves the last one alone", () =
       /main\.yaml/,
     ],
     [
+      "a fog edge softer than the build can blur",
+      MAIN_FILE,
+      `${MAIN}maps:\n  vale-map: { state: fogged, reveals: [[[0, 0], [99, 0], [99, 99]]], featherPx: 5000 }\n`,
+      /featherPx 5000/,
+    ],
+    [
       "a map's fog given twice",
       MAIN_FILE,
       `${MAIN}maps:\n  vale-map: { state: fogged, reveals: [] }\n  vale-map: { state: open }\n`,
@@ -336,6 +344,68 @@ describe("a build that fails writes nothing and leaves the last one alone", () =
     );
     expect(stores()).toEqual(before);
     fs.rmSync(path.join(p.root, ".local-atlas"), { recursive: true });
+  });
+});
+
+describe("two sound areas with one id", () => {
+  // A DM area beside a players' one with its id: neither can be told from the other.
+  const area = (visibility: string, points: string, file: string) =>
+    `{ id: twin, name: Twin, visibility: ${visibility}, points: ${points}, bed: { src: audio/${file}.ogg } }`;
+
+  it("stop a strict build (exit 22), and otherwise neither ships", async () => {
+    const { root } = await project({
+      [WORLD_FILE]: worldWith(
+        "sound",
+        area("player", "[[41, 121], [59, 121], [59, 139]]", "bees"),
+        area("dm", "[[43, 123], [57, 123], [57, 137]]", "dm-only"),
+      ),
+    });
+    const bytes = tinyOgg("dm-only");
+    fs.writeFileSync(path.join(root, "content/vale/_atlas/audio/dm-only.ogg"), bytes);
+    expect((await build(root)).report.failure?.exitCode).toBe(22);
+    const loose = await build(root, { strict: false });
+    expect(loose.report.failure).toBeUndefined();
+    expect(loose.project.maps[0].soundscape?.areas).toHaveLength(2);
+    for (const n of ["[41,121]", "[43,123]", "twin", "Twin"]) {
+      expect(shipped(loose), n).not.toContain(n);
+    }
+    expect([...loose.store!.files.values()].some((f) => Buffer.from(f).equals(bytes))).toBe(false);
+  });
+});
+
+describe("a fog shape the campaign file gives wrongly", () => {
+  const triangle = (third: unknown) => [[[0, 0], [100, 0], third]];
+  const BAD: [what: string, fog: Record<string, unknown>][] = [
+    ["no list", { reveals: "nope" }],
+    ["a shape that is no list", { reveals: ["nope"] }],
+    ["a coordinate in quotes", { reveals: triangle([100, "100"]) }],
+    ["a coordinate that is no number", { reveals: triangle([100, Number.NaN]) }],
+    ["an endless coordinate", { reveals: triangle([100, Number.POSITIVE_INFINITY]) }],
+    ["a point with three coordinates", { reveals: triangle([100, 100, 1]) }],
+    [
+      "two points",
+      {
+        reveals: [
+          [
+            [0, 0],
+            [100, 100],
+          ],
+        ],
+      },
+    ],
+    ["only two different points", { reveals: triangle([0, 0]) }],
+    ["all points on one line", { reveals: triangle([50, 0]) }],
+    ["a soft edge below nothing", { featherPx: -1 }],
+    ["a soft edge in words", { featherPx: "wide" }],
+  ];
+
+  // Any such error fails the build: see "a fog corner that isn't a number".
+  it.each(BAD)("%s is an error, as a reveal or a conceal", (_what, fog) => {
+    const { reveals, ...rest } = fog;
+    for (const map of reveals === undefined ? [rest] : [{ reveals }, { conceals: reveals }]) {
+      const file = { id: "main", name: "Main", maps: { m: { state: "fogged", ...map } } };
+      expect(validateCampaignFileV2(file).ok, JSON.stringify(map)).toBe(false);
+    }
   });
 });
 
@@ -597,6 +667,35 @@ describe("a fog shape drawn inside a lit area", () => {
       routes: ["cart-track", "fog-ford"],
       sounds: 3,
     });
+  });
+
+  it("fog between two lit strips hides what spans it, though every corner is lit", async () => {
+    // The project's: lit x 0-60 and x 140-200 below y 20, so the middle is fog.
+    const span = "[[40, 130], [160, 130], [160, 150]]";
+    const world = worldWith("pins", "{ note: miller-osk, x: 100, y: 130, visibility: player }")
+      .replace(
+        "    regions:\n",
+        `    regions:\n      - { id: gap-wood, name: Gap Wood, visibility: player, points: ${span} }\n`,
+      )
+      .replace(
+        "    routes:\n",
+        "    routes:\n      - { id: gap-road, name: Gap Road, visibility: player, waypoints: [[40, 130], [160, 130]] }\n",
+      )
+      .replace(
+        "    sound:\n",
+        `    sound:\n      - { id: wind, name: Wind, visibility: player, points: ${span}, bed: { src: audio/bees.ogg } }\n      - { id: owls, regionId: gap-wood, bed: { src: audio/bees.ogg } }\n`,
+      );
+    const { root } = await project({ ...files, [WORLD_FILE]: world });
+    const main = await build(root);
+    expect(main.report.failure).toBeUndefined();
+    for (const n of ["miller-osk", "gap-wood", "gap-road", "[40,130]"]) {
+      expect(JSON.stringify([main.project.maps, main.project.placements]), n).not.toContain(n);
+    }
+    // Orchard's and the sound of its own: not Wind, nor the one that rides on Gap Wood.
+    expect(main.project.maps[0].soundscape?.areas).toHaveLength(2);
+    const other = await build(root, { campaign: "other" });
+    expect(other.project.maps[0].soundscape?.areas).toHaveLength(4);
+    for (const n of ["miller-osk", "gap-wood", "gap-road"]) expect(shipped(other)).toContain(n);
   });
 
   it("is painted into the picture that ships", async () => {

@@ -100,11 +100,7 @@ import {
   rekeyAssetCredits,
   type ShippedImages,
 } from "./atlas/build/noteImages";
-import {
-  findSecretsInText,
-  foreignCampaignRefs,
-  mustNotShipSecrets,
-} from "./check-derived-secrets";
+import { foreignCampaignRefs, mustNotShipSecrets } from "./check-derived-secrets";
 import { loadAtlasModel } from "./atlas/loadAtlasModel";
 import {
   applyAudioPlan,
@@ -132,6 +128,7 @@ import type {
 } from "../src/atlas/content/schema";
 import { collectAssets } from "../src/atlas/assets/collectAssets";
 import { HOSTING_VALUES, type Hosting } from "../src/atlas/sync/hosting";
+import { textFindings } from "./atlas/secretSearch";
 
 interface Config {
   contentRoot: string;
@@ -2047,10 +2044,10 @@ export async function buildAtlas(
     const hits = [
       ...foreignCampaignRefs(project, otherIds, store.campaign).map((h) => `atlas.json: ${h}`),
       ...foreignCampaignRefs(searchIndex, otherIds).map((h) => `search-index.json: ${h}`),
-      ...findSecretsInText(JSON.stringify(project), secrets).map(
+      ...textFindings(JSON.stringify(project), secrets, true).map(
         (s) => `atlas.json: ${s.field} "${s.name}"`,
       ),
-      ...findSecretsInText(JSON.stringify(searchIndex), secrets).map(
+      ...textFindings(JSON.stringify(searchIndex), secrets, true).map(
         (s) => `search-index.json: ${s.field} "${s.name}"`,
       ),
     ];

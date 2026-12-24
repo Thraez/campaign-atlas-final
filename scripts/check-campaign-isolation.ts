@@ -92,13 +92,14 @@ import { stripAudioMetadata } from "./atlas/audioMetadata";
 import { stripImageMetadata } from "./atlas/pngMetadata";
 import { REVEALED_FILE, revealedFindings } from "./atlas/revealed";
 import { siteIdentityFindings } from "./atlas/campaignSiteBranding";
+import { foreignCampaignRefs, isReportableName, mustNotShipSecrets } from "./check-derived-secrets";
 import {
+  decodeForSearch,
   findSecretsInText,
-  foreignCampaignRefs,
-  isReportableName,
-  mustNotShipSecrets,
+  kindOf,
+  textSearch,
   type SecretEntry,
-} from "./check-derived-secrets";
+} from "./atlas/secretSearch";
 import {
   normalizePath,
   resolveCampaign,
@@ -389,134 +390,6 @@ function referenceFindings(json: unknown): string[] {
 // ---------------------------------------------------------------------------
 // Text
 // ---------------------------------------------------------------------------
-
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-  shy: "",
-  zwsp: "",
-  zwj: "",
-  zwnj: "",
-  ZeroWidthSpace: "",
-};
-
-/** Phrasing tags: removed with no gap (`Hook<em>haven</em>` reads `Hookhaven`). Any other tag is a word break. */
-const INLINE_TAGS = new Set(
-  "a abbr b bdi bdo cite code data del dfn em i ins kbd mark q s samp small span strong sub sup time u var wbr font".split(
-    " ",
-  ),
-);
-
-const fromCode = (n: number) => {
-  try {
-    return String.fromCodePoint(n);
-  } catch {
-    return "";
-  }
-};
-
-/**
- * What `decodeOnce` may change: anything but plain ASCII, `\`, `&`, `%`, `<`,
- * and two spaces in a row. Most strings of an atlas have none of it, and a big
- * one has a hundred thousand strings.
- */
-const TO_DECODE = /[^\x20-\x7e]|[\\&%<]| {2}/;
-
-function decodeOnce(text: string, stripTags: boolean): string {
-  const decoded = text
-    // JSON and JS escapes.
-    .replace(/\\u\{([0-9a-f]{1,6})\}/gi, (_, h: string) => fromCode(parseInt(h, 16)))
-    .replace(/\\u([0-9a-f]{4})/gi, (_, h: string) => fromCode(parseInt(h, 16)))
-    .replace(/\\x([0-9a-f]{2})/gi, (_, h: string) => fromCode(parseInt(h, 16)))
-    .replace(/\\[nrt]/g, " ")
-    .replace(/\\\//g, "/")
-    // HTML entities.
-    .replace(/&#x([0-9a-f]+);?/gi, (_, h: string) => fromCode(parseInt(h, 16)))
-    .replace(/&#(\d+);?/g, (_, d: string) => fromCode(parseInt(d, 10)))
-    .replace(
-      /&([a-z]+);/gi,
-      (m, n: string) => NAMED_ENTITIES[n] ?? NAMED_ENTITIES[n.toLowerCase()] ?? m,
-    )
-    // Percent-encoding, a run at a time (one bad run leaves only itself).
-    .replace(/(?:%[0-9a-f]{2})+/gi, (m) => {
-      try {
-        return decodeURIComponent(m);
-      } catch {
-        return m;
-      }
-    })
-    // Invisible characters; a non-breaking space and any whitespace run as one space.
-    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
-    .replace(/[\s\u00A0]+/g, " ")
-    // One Unicode form (NFC): a decomposed accented letter reads as the composed one.
-    .normalize("NFC");
-  if (!stripTags) return decoded;
-  // Markup: an inline tag goes with no gap, any other is a word break.
-  return decoded.replace(/<\\?\/?([a-z][a-z0-9]*)\b[^<>]*>/gi, (_, tag: string) =>
-    INLINE_TAGS.has(tag.toLowerCase()) ? "" : " ",
-  );
-}
-
-/**
- * `text` as a reader sees it, for the name search: escapes, entities and
- * percent-encoding decoded (repeatedly, for double encoding), invisible
- * characters removed, whitespace runs as one space, and (unless
- * `stripTags` is false, which keeps attribute values such as a link's
- * `href`) markup removed.
- */
-export function decodeForSearch(text: string, stripTags = true): string {
-  if (!TO_DECODE.test(text)) return text;
-  let cur = text;
-  for (let i = 0; i < 4; i++) {
-    const next = decodeOnce(cur, stripTags);
-    if (next === cur) break;
-    cur = next;
-  }
-  return cur;
-}
-
-/**
- * The string values (and keys) of a JSON text, each decoded, kept apart. One
- * that is there twice is listed once: no name runs over from one to the next.
- */
-function jsonStrings(text: string): string | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const values = new Set<string>();
-  const keys = new Set<string>();
-  const walk = (v: unknown) => {
-    if (typeof v === "string") values.add(v);
-    else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") {
-      for (const [k, child] of Object.entries(v)) {
-        keys.add(k);
-        walk(child);
-      }
-    }
-  };
-  walk(parsed);
-  const out = new Set([...keys].map((k) => decodeForSearch(k)));
-  for (const v of values) out.add(decodeForSearch(v, false)).add(decodeForSearch(v));
-  return [...out].join("\n\u0001\n");
-}
-
-/** The text entries found in one file's text, as written and decoded. */
-export function textFindings(text: string, secrets: SecretEntry[], isJson: boolean): SecretEntry[] {
-  const variants = [text, decodeForSearch(text, false), decodeForSearch(text)];
-  if (isJson) {
-    const s = jsonStrings(text);
-    if (s !== null) variants.push(s);
-  }
-  return [...new Set(variants.flatMap((v) => findSecretsInText(v, secrets)))];
-}
 
 // ---------------------------------------------------------------------------
 // Assets
@@ -811,9 +684,10 @@ export function run(opts: RunOpts): number {
   const { text: secrets, structuralOnly } = isolationSecrets(m);
   const listing = listTextFiles(dir, SCAN);
   const textHits: string[] = listing.unreadable.map((d) => `${d}: can't be read, so not searched`);
+  const search = textSearch(secrets);
   for (const file of listing.files) {
     const body = fs.readFileSync(file, "utf8");
-    for (const s of textFindings(body, secrets, file.endsWith(".json"))) {
+    for (const s of search(body, kindOf(file))) {
       textHits.push(`${path.relative(dir, file)}: "${s.name}" (${s.field})`);
     }
   }

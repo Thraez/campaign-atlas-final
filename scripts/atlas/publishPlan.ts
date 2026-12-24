@@ -37,7 +37,13 @@ import {
   type ScanContext,
   type ScanTask,
 } from "./scanRegistry.js";
-import { digestSite, stampSites, type SiteDigests, type StampEntry } from "./scansStamp.js";
+import {
+  contentDigest,
+  digestSite,
+  stampSites,
+  type SiteDigests,
+  type StampEntry,
+} from "./scansStamp.js";
 import { CAMPAIGN_PUBLIC_DIR_ENV } from "./campaignSitePublicDir.js";
 import { STORE_DIR } from "./build/campaignStore.js";
 import { writePagesSite, type PagesStep } from "./pagesSite.js";
@@ -215,7 +221,8 @@ export function publishPlan({
  * Run `plan` in order; 0 when every step passed, else the failed step's exit
  * code. `spawn` runs a step's `run` (with its `env`) and returns its exit
  * status. A step with `digest` hashes those sites first; the stamp step
- * writes stamps only for sites whose hashes still match (`stampSites`), and
+ * writes stamps only for sites whose hashes still match (`stampSites`), with
+ * the hash the content had before the first step (`contentDigest`), and
  * only when the scans the registry lists now are the planned ones. Rejects
  * when staging or stamping fails, or when `onStep` throws (the editor's
  * Publish screen stops a run that way).
@@ -236,6 +243,8 @@ export async function runPlan(
   },
 ): Promise<number> {
   const before = new Map<string, SiteDigests>();
+  const from = plan.find((s) => s.stamp)?.scanContext;
+  const content = from && contentDigest(from.contentDir, from.configPath);
   for (const step of plan) {
     onStep?.(step);
     log.log(`\npublish: ${step.label}`);
@@ -256,6 +265,7 @@ export async function runPlan(
         entries: step.stamp,
         before,
         scansNow: (campaign) => scanLabelsFor(tasks, campaign),
+        content,
       });
       for (const f of files) log.log(`publish: stamped ${f}`);
     }

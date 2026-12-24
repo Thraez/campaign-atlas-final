@@ -96,22 +96,28 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
   // The file as last read or saved: the base a conflict merges against.
   const diskRef = useRef<CharacterKeyEntry[]>([]);
 
-  // What to put back, once the file is read.
-  const leftRef = useRef(unsaved);
-  const putBack = (now: CharacterKeyEntry[]) => {
-    const left = leftRef.current;
-    leftRef.current = undefined;
-    return left ? rebaseCharacterKeys(left.from, left.rows, now).rows : now;
-  };
+  // The rows a read of the file must not lose, with the file they were changed
+  // from: those left from before, then those on screen (Retry).
+  const mineRef = useRef(unsaved);
+  const fileRef = useRef(file);
 
   const load = useCallback(async () => {
+    const show = (now: CharacterKeyEntry[]) => {
+      const mine = mineRef.current;
+      const rows = mine ? rebaseCharacterKeys(mine.from, mine.rows, now).rows : now;
+      diskRef.current = now;
+      mineRef.current = { rows, from: now };
+      setRows(rows);
+    };
+    // Another world's rows are not for this file.
+    if (fileRef.current !== file) mineRef.current = undefined;
+    fileRef.current = file;
     setStatus({ kind: "loading" });
     try {
       const text = await file.read();
       if (text === null) {
-        setRows(putBack([]));
+        show([]);
         setBaseHash(null);
-        diskRef.current = [];
         setStatus({ kind: "ready" });
         return;
       }
@@ -120,9 +126,9 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
         setStatus({ kind: "load-failed", reason: parsed.error });
         return;
       }
-      setRows(putBack(parsed.entries));
-      setBaseHash(await hashContent(text));
-      diskRef.current = parsed.entries;
+      const hash = await hashContent(text);
+      show(parsed.entries);
+      setBaseHash(hash);
       setStatus(
         parsed.unsupported.length > 0
           ? { kind: "unsupported", names: parsed.unsupported, conflict: null }
@@ -141,6 +147,7 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
   useEffect(() => {
     if (!read || saving) return;
     const from = diskRef.current;
+    mineRef.current = { rows, from };
     const same = serializeCharacterKeys(rows) === serializeCharacterKeys(from);
     onUnsaved?.(same ? null : { rows, from });
   }, [read, saving, rows, onUnsaved]);

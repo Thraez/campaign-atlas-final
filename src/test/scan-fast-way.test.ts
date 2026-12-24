@@ -10,8 +10,12 @@
  * that tries nothing fails. FAST_WAY_TIMES=10 tries ten times as many texts.
  */
 import { describe, expect, it } from "vitest";
-import { decodeForSearch, textFindings } from "../../scripts/check-campaign-isolation";
-import { findSecretsInText, type SecretEntry } from "../../scripts/check-derived-secrets";
+import {
+  decodeForSearch,
+  findSecretsInText,
+  textFindings,
+  type SecretEntry,
+} from "../../scripts/atlas/secretSearch";
 import { plainDecode, plainFindings, plainHas } from "./helpers/plainScan";
 
 const TIMES = Number(process.env.FAST_WAY_TIMES ?? 1);

@@ -59,6 +59,7 @@ import { setOfflineMap, type OfflineMap } from "@/pwa";
 import { isDmToolsEnabled } from "@/atlas/dmTools";
 import { SearchPalette } from "@/atlas/search/SearchPalette";
 import { mapEntries } from "@/atlas/search/mapEntries";
+import { currentEntries } from "@/atlas/search/currentEntries";
 import { EntityPanel } from "@/atlas/entity/EntityPanel";
 import { StorySheet } from "@/atlas/entity/StorySheet";
 import { liftBy, sheetHeightPx, type SheetSize } from "@/atlas/entity/storySheetSizes";
@@ -923,6 +924,11 @@ export default function AtlasViewer() {
     [data, activeMap],
   );
 
+  const searchList = useMemo(
+    () => searchIndex && currentEntries(searchIndex, entityById),
+    [searchIndex, entityById],
+  );
+
   // Fetch the search index on first search-open, not at mount. The ref guards
   // against re-fetching on every reopen (searchOpen flips false/true a lot).
   useEffect(() => {
@@ -1600,12 +1606,12 @@ export default function AtlasViewer() {
 
         {/* Search palette */}
         {searchOpen &&
-          (searchIndex ? (
+          (searchList ? (
             <SearchPalette
               showTimeline={hasDatedEntries(data.project)}
               query={query}
               setQuery={setQuery}
-              index={searchIndex}
+              index={searchList}
               placements={isV2 && !activeMap ? data.project.placements : placementsOnMap}
               onMap={!!activeMap}
               whereOf={whereOf}

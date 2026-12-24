@@ -88,7 +88,8 @@ export function TaskBar({
     <nav
       ref={nav}
       aria-label="Tasks"
-      className="editor-scroll flex w-24 shrink-0 flex-col gap-2 border-r bg-card p-2"
+      // Low screens (a laptop of 1366 by 768) get tighter rows, so every task shows.
+      className="editor-scroll flex w-24 shrink-0 flex-col gap-2 border-r bg-card p-2 [@media(max-height:820px)]:gap-1 [@media(max-height:820px)]:py-1"
     >
       {PARTS.map(({ title, has }) => (
         <div key={title} role="group" aria-label={title} className="space-y-0.5">
@@ -102,7 +103,7 @@ export function TaskBar({
               data-task={id}
               aria-pressed={active === id}
               onClick={() => onPick(id)}
-              className={`flex w-full flex-col items-center gap-0.5 rounded-md px-1 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === id ? PICKED : "hover:bg-secondary"}`}
+              className={`flex w-full flex-col items-center gap-0.5 rounded-md px-1 py-1 text-xs [@media(max-height:820px)]:gap-0 [@media(max-height:820px)]:py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active === id ? PICKED : "hover:bg-secondary"}`}
             >
               <Icon className="h-5 w-5" aria-hidden />
               {label}

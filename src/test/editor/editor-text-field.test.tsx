@@ -41,6 +41,14 @@ it.each([
   expect(said.mock.calls).toEqual([["Osk"]]);
 });
 
+it("Enter that finishes something isn't also a press on what gets the keyboard next", () => {
+  const onEnter = vi.fn();
+  render(<TextField label="Name" value="" onCommit={() => true} onEnter={onEnter} />);
+  // False: the browser's own part of the key press was called off.
+  expect(fireEvent.keyDown(type("Coin Walk"), { key: "Enter" })).toBe(false);
+  expect(onEnter).toHaveBeenCalledWith("Coin Walk");
+});
+
 it("Escape, then the panel going away, reports nothing", () => {
   const said = vi.fn();
   render(<Page said={said} stays />);

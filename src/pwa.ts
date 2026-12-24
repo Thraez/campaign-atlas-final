@@ -160,7 +160,6 @@ export async function reloadLatestAtlas(): Promise<ReloadResult> {
 }
 
 async function deleteContentCaches(): Promise<void> {
-  atlasAssets = null;
   if (!("caches" in window)) return;
   await Promise.all(
     CONTENT_CACHES.map((name) =>
@@ -206,8 +205,8 @@ function atlasDataUrls(): string[] {
   ];
 }
 
-/** The files this atlas names, from the stored `atlas.json`; null until read, or after it changes. */
-let atlasAssets: Promise<string[] | null> | null = null;
+/** The files the atlas.json read last names. The service worker can store a newer one at any time. */
+let atlasAssets: { text: string; urls: string[] } | null = null;
 
 /**
  * Every map, picture and sound `atlas.json` names, also one inside a story. A
@@ -244,14 +243,16 @@ function assetsInHtml(html: string): string[] {
 /** A URL's path as the browser writes it; the origin doesn't matter. */
 const pathOf = (url: string) => new URL(url, "https://atlas.invalid/").pathname;
 
-function storedAtlasAssets(): Promise<string[] | null> {
-  atlasAssets ??= caches
-    .open(ATLAS_DATA_CACHE)
-    .then((c) => c.match(atlasDataUrls()[0]))
-    .then((res) => res!.text())
-    .then(assetUrlsIn)
-    .catch(() => null);
-  return atlasAssets;
+/** The files the stored atlas.json names, read again each time; null when it can't be read. */
+async function storedAtlasAssets(): Promise<string[] | null> {
+  try {
+    const res = await (await caches.open(ATLAS_DATA_CACHE)).match(atlasDataUrls()[0]);
+    const text = await res!.text();
+    if (atlasAssets?.text !== text) atlasAssets = { text, urls: assetUrlsIn(text) };
+    return atlasAssets.urls;
+  } catch {
+    return null;
+  }
 }
 
 /** Everything the atlas names is stored. One read of the cache's list, however many files. */
@@ -321,10 +322,13 @@ export async function getOfflineCoverage(layerSrcs: readonly string[]): Promise<
   try {
     if ((await shellSignature()) === null) return "none";
     if (!(await allStored(ATLAS_DATA_CACHE, atlasDataUrls()))) return "none";
-    if (!layerSrcs.some(isExternal) && (await wholeAtlasStored())) return "everything";
+    if (layerSrcs.some(isExternal)) return "notes-map-online";
     const local = localLayerUrls(layerSrcs);
-    if (local.length === 0 || layerSrcs.some(isExternal)) return "notes-map-online";
-    return (await allStored(ATLAS_ASSETS_CACHE, local)) ? "notes-and-map" : "notes";
+    // The page can show a newer atlas than the stored one, so its own map is asked for too.
+    const mapStored = await allStored(ATLAS_ASSETS_CACHE, local);
+    if (mapStored && (await wholeAtlasStored())) return "everything";
+    if (local.length === 0) return "notes-map-online";
+    return mapStored ? "notes-and-map" : "notes";
   } catch (err) {
     logger.warn("[pwa] could not read the offline caches", err);
     return "none";
@@ -372,7 +376,6 @@ async function storeFresh(
 /** Store the notes; `revealed.json` too, which not every site has. */
 async function storeNotes(): Promise<void> {
   await storeFresh(ATLAS_DATA_CACHE, atlasDataUrls());
-  atlasAssets = null;
   await storeFresh(ATLAS_DATA_CACHE, [normalizeAtlasAssetUrl("atlas/revealed.json")]).catch(
     () => undefined,
   );
@@ -437,8 +440,9 @@ export interface SaveProgress {
 /**
  * "Save the whole atlas": the notes, then every map, picture and sound the
  * atlas names, so moving between maps works with no network. A file already
- * stored is left alone: its name changes when its content does. Stopping half
- * way keeps what came in, and the next try goes on from there.
+ * stored is left alone when its name changes with its content; any other is
+ * asked for again, which costs little when it is the same. Stopping half way
+ * keeps what came in, and the next try goes on from there.
  */
 export function saveWholeAtlas(
   onProgress?: (p: SaveProgress) => void,
@@ -450,6 +454,12 @@ export function saveWholeAtlas(
 
 let savingAll: Promise<SaveForOfflineResult> | null = null;
 
+/**
+ * A file the build named by its hash (8 to 64 of 0-9a-f). A v1 atlas keeps a
+ * map's own file name, so a new picture can come under the old name (R-88).
+ */
+const NAMED_BY_CONTENT = /\/[0-9a-f]{8,64}(\.fog)?\.[a-z0-9]+$/;
+
 async function saveAll(onProgress?: (p: SaveProgress) => void): Promise<SaveForOfflineResult> {
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return { ok: false, reason: "offline" };
@@ -460,7 +470,7 @@ async function saveAll(onProgress?: (p: SaveProgress) => void): Promise<SaveForO
     const all = await storedAtlasAssets();
     if (!all) return { ok: false, reason: "failed" };
     const have = await storedPaths();
-    const missing = all.filter((u) => !have.has(u));
+    const missing = all.filter((u) => !have.has(u) || !NAMED_BY_CONTENT.test(u));
     const p: SaveProgress = { done: 0, total: missing.length, bytes: 0 };
     onProgress?.({ ...p });
     await storeFresh(ATLAS_ASSETS_CACHE, missing, (bytes) => {
