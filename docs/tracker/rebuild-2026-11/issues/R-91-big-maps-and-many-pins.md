@@ -21,7 +21,9 @@ R-84 made the invented big world and found three things it left alone: the ocean
   The campaign scan and the picture privacy scan go over every file and reference, so they read it too.
 - `src/atlas/canvas/CanvasLayers.tsx`: the ocean shows the copy. The whole picture comes over it when the map is in
   view and larger on screen than the copy has pixels; then the copy goes. On the map itself the copy stands in until
-  the whole picture is there. A copy that can't be loaded gives way to the whole picture.
+  the whole picture shows. A copy that can't be loaded gives way to the whole picture.
+- Found in review and fixed: the copy went 300 ms after the whole picture had loaded, also when the browser was still
+  decoding it. The map was blank until that was done. The copy now goes after the whole picture shows.
 - Saving for offline asks for the copy on the ocean, and for both on a map (`AtlasViewer.tsx`).
 - The whole picture is as it was, without loss. Publish doesn't list a map as changed because it got a copy.
 
@@ -90,6 +92,12 @@ What is left on the desktop is marks that cover each other, see "Known limits".
   has only its own; a copy planted without fog, with colour under its fog, or missing is found by the scans.
 - `src/test/build/lookups-find-the-same.test.ts`: both look-ups against the plain search, on random lists with broken
   entries. On the big world all 237 publish warnings and tips are the same as before.
+- `src/test/canvas/frames-and-pictures.test.tsx`: the copy stays while the whole picture is being decoded.
+- Chrome, phone, on the build with the newest `phase6-all`: entering a map and zooming in on the ocean never left a map
+  blank. With the decoding made 2 seconds slower on purpose, the build before the fix was blank for 1.8 s, this one
+  not at all.
+- The new editor's "Preview as players", for a campaign of the invented world with one map under fog: all 16 safety
+  checks passed, and the ocean showed both maps, the fogged one with its fog cut out.
 
 ## Provisional calls (for Isak's look)
 
@@ -108,4 +116,3 @@ What is left on the desktop is marks that cover each other, see "Known limits".
 - No scan compares an open map's copy with its whole picture. The build makes one from the other.
 - The copies are not on the map's own minimap; it uses the whole picture, which is loaded there anyway.
 - No real phone, and memory use on a phone was not measured.
-- The new editor's "Preview as players" was not opened for this ticket. It shows the same player build.
