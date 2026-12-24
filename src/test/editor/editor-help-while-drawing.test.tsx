@@ -1,4 +1,4 @@
-/** Help and the older copies open over a half-drawn line, and never throw it away (R-73). */
+/** Help and Earlier versions open over a half-drawn line, and never throw it away (R-73). */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -62,7 +62,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function find(name: string) {
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-  const box = await screen.findByRole("combobox", { name: "Find a map, a note or a task" });
+  const box = await screen.findByRole("combobox", {
+    name: "Find a map, an area, a note or a task",
+  });
   fireEvent.change(box, { target: { value: name } });
   await act(async () => {
     fireEvent.keyDown(box, { key: "Enter" });
@@ -85,13 +87,27 @@ it("the question mark shows the keys while the line stays, and Esc goes back to 
   expect(drawing()).toBeUndefined();
 });
 
-it("the older copies and their close button keep it too", async () => {
+it("Earlier versions keeps it too, from the help, its own button and Saved", async () => {
   press("?");
   fireEvent.click(
-    within(await panel("Keys and help")).getByRole("button", { name: /older saved copies/i }),
+    within(await panel("Keys and help")).getByRole("button", { name: /earlier versions/i }),
   );
-  const copies = await panel("Older saved copies");
-  fireEvent.click(within(copies).getByRole("button", { name: /close/i }));
+  const close = async () => {
+    const versions = await panel("Earlier versions");
+    fireEvent.click(within(versions).getByRole("button", { name: /close/i }));
+    await panel("Draw route");
+    expect(drawing()!.points).toHaveLength(3);
+  };
+  await close();
+  fireEvent.click(screen.getByRole("button", { name: "Saved" }));
+  await close();
+  const task = (name: string) =>
+    within(screen.getByRole("navigation", { name: "Tasks" })).getByRole("button", { name });
+  fireEvent.click(task("Earlier versions"));
+  await close();
+  fireEvent.click(task("Earlier versions"));
+  await panel("Earlier versions");
+  fireEvent.click(task("Draw route"));
   await panel("Draw route");
   expect(drawing()!.points).toHaveLength(3);
 });

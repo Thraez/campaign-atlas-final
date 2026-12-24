@@ -8,7 +8,7 @@ import { Group, Hint, Panel } from "./fields";
 type Key = { keys: string[]; or?: string[]; does: string };
 
 const EVERYWHERE: Key[] = [
-  { keys: ["Ctrl", "K"], does: "Find a map, a note or a task" },
+  { keys: ["Ctrl", "K"], does: "Find a map, an area, a note or a task" },
   { keys: ["Ctrl", "Z"], does: "Undo" },
   { keys: ["Ctrl", "Y"], or: ["Ctrl", "Shift", "Z"], does: "Do it again" },
   { keys: ["Ctrl", "S"], does: "Save now. It also saves by itself" },
@@ -77,11 +77,11 @@ const Page = ({ to, children }: { to: string; children: ReactNode }) => (
 
 export function HelpPanel({
   testWorld,
-  onCopies,
+  onHistory,
   onClose,
 }: {
   testWorld: boolean;
-  onCopies: () => void;
+  onHistory: () => void;
   onClose: () => void;
 }) {
   return (
@@ -92,8 +92,8 @@ export function HelpPanel({
       <Keys title="In a note's text" list={WRITING} />
       <Hint>On a Mac, use Cmd for Ctrl.</Hint>
       <Group title="Something went wrong">
-        <Button variant="secondary" size="sm" className="w-full" onClick={onCopies}>
-          <History /> Older saved copies
+        <Button variant="secondary" size="sm" className="w-full" onClick={onHistory}>
+          <History /> Earlier versions
         </Button>
       </Group>
       <Group title="The atlas to read">

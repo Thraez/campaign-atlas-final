@@ -37,6 +37,7 @@ export interface Known {
 
 export interface Content {
   root: string;
+  configPath: string;
   cfg: EditorConfig;
   loaded: LoadedContent;
   known: Known[];
@@ -58,11 +59,11 @@ const readJson = (file: string) =>
   JSON.parse(fs.readFileSync(file, "utf8")) as LoadAtlasModelConfig;
 
 /** Load it all. Fails the job, with file and line, when a file doesn't read. */
-export function readContent(root: string): Content {
-  const cfg = readEditorConfig(root);
+export function readContent(root: string, configPath = configPathOf(root)): Content {
+  const cfg = readEditorConfig(root, path.relative(root, configPath));
   let loaded: LoadedContent;
   try {
-    loaded = loadAtlasModel(cfg.contentRoot, readJson(configPathOf(root)), {
+    loaded = loadAtlasModel(cfg.contentRoot, readJson(configPath), {
       root: fs.realpathSync(root),
     });
   } catch (e) {
@@ -117,6 +118,7 @@ export function readContent(root: string): Content {
   }
   return {
     root,
+    configPath,
     cfg,
     loaded,
     known,

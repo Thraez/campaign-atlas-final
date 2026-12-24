@@ -56,6 +56,8 @@ export interface Line {
   how: "changed" | "deleted" | "added";
   /** Why it can't be brought back. */
   blocked: string | null;
+  /** Maps whose picture is gone for good, by name: they come back without one. */
+  bare: string[];
 }
 
 /** An earlier version beside the atlas as it is now. */
@@ -101,17 +103,23 @@ export function readVersion(detail: VersionDetail, now: Now): Version {
   const here = new Set(detail.here);
   const inTrash = new Set(detail.inTrash.map((p) => p.path));
   const gone = (p: string) => !here.has(p) && !inTrash.has(p);
+  // One saved file of that moment. Who was there then still counts: what it
+  // shows "players" isn't for a campaign made since.
+  const { campaigns: known } = detail;
+  if (known) {
+    atlas = { ...atlas, campaigns: known };
+    for (const id of [...campaigns.keys()]) if (!known.includes(id)) campaigns.delete(id);
+  }
 
   const lines = detail.files.map((f): Line => {
     const at = readSourcePath(f.path);
     const how = f.text === null ? "added" : f.there ? "changed" : "deleted";
-    const line = (kind: Line["kind"], label: string, blocked: string | null): Line => ({
-      path: f.path,
-      kind,
-      label,
-      how,
-      blocked,
-    });
+    const line = (
+      kind: Line["kind"],
+      label: string,
+      blocked: string | null,
+      bare: string[] = [],
+    ): Line => ({ path: f.path, kind, label, how, blocked, bare });
     if (!at) {
       const old = f.text === null ? null : readOldNote(f.path, f.text, f.synced);
       const current = nowNotes.get(f.path);
@@ -150,15 +158,15 @@ export function readVersion(detail: VersionDetail, now: Now): Version {
     if (old) worlds.set(at.id, old);
     else worlds.delete(at.id);
     const used = new Set(current && picturesOf(at.id, current));
-    const lost =
-      old &&
-      old.maps.filter((m) =>
-        picturesOf(at.id, { ...old, maps: [m] }).some((p) => gone(p) && !used.has(p)),
-      );
-    const blocked = lost?.length
-      ? `The picture of ${listWords(lost.map((m) => m.name))} is gone for good, so this can't come back`
-      : unreadable;
-    return line("world", `${name}: maps, pins, areas and routes`, blocked);
+    const bare = (old?.maps ?? []).filter((m) =>
+      picturesOf(at.id, { ...old!, maps: [m] }).some((p) => gone(p) && !used.has(p)),
+    );
+    return line(
+      "world",
+      `${name}: maps, pins, areas and routes`,
+      unreadable,
+      bare.map((m) => m.name),
+    );
   });
   const twice = new Set(lines.map((l) => l.label).filter((l, i, all) => all.indexOf(l) !== i));
   return {
@@ -231,6 +239,13 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     if (line && !line.blocked && !ticked.has(path)) needs.add(path);
     else problem ??= otherwise;
   };
+
+  const bare = lines.filter((l) => ticked.has(l.path)).flatMap((l) => l.bare);
+  if (bare.length > 0) {
+    tell.push(
+      `The picture of ${listWords(bare)} is gone for good. Give the map a new one under Pictures before you publish.`,
+    );
+  }
 
   // The files themselves.
   const worlds = new Map(now.set.worlds);

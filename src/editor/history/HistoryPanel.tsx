@@ -4,6 +4,7 @@
  * (`scripts/atlas/editor-history/`); what a restore does is `restore.ts`.
  */
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Group, Hint, Panel, Problem } from "../panels/fields";
 import type { EditorState, EditorStore } from "../store";
@@ -11,7 +12,8 @@ import { historyApi, type HistoryApi, type VersionDetail, type VersionSummary } 
 import { bringBack } from "./bringBack";
 import { outcomeOf, readVersion, type Line } from "./restore";
 import { shownBy, type Shown } from "./shown";
-import { differsWords, listWords, whenWords } from "./words";
+import { WhatDiffers } from "./WhatDiffers";
+import { byDay, differsWords, listWords, whenWords } from "./words";
 
 type Ready = Extract<EditorState, { status: "ready" }>;
 
@@ -99,7 +101,8 @@ export function HistoryPanel({
       <Panel title="Earlier versions" onClose={onClose}>
         <Hint>
           While you work, the editor keeps your maps, pins, fog and notes as they were, about every
-          half hour. Pick a time to see what is different now and to bring things back.
+          ten minutes. Pick a time to see what is different now and to bring things back. To go back
+          a few steps, Undo is quicker.
         </Hint>
         {problem && <Problem>{problem}</Problem>}
         {versions === null && !problem && <Hint>Looking for earlier versions...</Hint>}
@@ -107,22 +110,11 @@ export function HistoryPanel({
           <Hint>There are none yet. The first one is kept when you next change something.</Hint>
         )}
         {versions && versions.length > 0 && (
-          <ul className="space-y-1" aria-label="Versions">
-            {versions.map((v) => (
-              <li key={v.id}>
-                <button
-                  type="button"
-                  className="w-full rounded border px-3 py-2 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => choose(v.id)}
-                >
-                  <span className="block">{whenWords(new Date(v.at), new Date())}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {differsWords(v.differs)}
-                  </span>
-                </button>
-              </li>
+          <div role="group" aria-label="Versions" className="space-y-1">
+            {byDay(versions, new Date()).map((d, i) => (
+              <Day key={d.day} day={d.day} versions={d.versions} open={i === 0} onPick={choose} />
             ))}
-          </ul>
+          </div>
         )}
         <Group title="Everything in one file">
           <Hint>
@@ -167,6 +159,7 @@ export function HistoryPanel({
       {!detail && !problem && <Hint>Looking at what is different now...</Hint>}
       {detail && (
         <Differences
+          store={store}
           detail={detail}
           state={state}
           ticked={ticked}
@@ -195,7 +188,60 @@ export function HistoryPanel({
   );
 }
 
+/** The versions of one day. Only the newest day starts open. */
+function Day({
+  day,
+  versions,
+  open,
+  onPick,
+}: {
+  day: string;
+  versions: VersionSummary[];
+  open: boolean;
+  onPick: (id: string) => void;
+}) {
+  const [shown, setShown] = useState(open);
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={shown}
+        className="flex w-full items-center gap-1 rounded py-1.5 text-left font-semibold hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => setShown(!shown)}
+      >
+        <ChevronRight
+          className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${shown ? "rotate-90" : ""}`}
+          aria-hidden
+        />
+        <span className="flex-1">{day}</span>
+        <span className="pr-2 text-xs font-normal text-muted-foreground">
+          {versions.length === 1 ? "1 version" : `${versions.length} versions`}
+        </span>
+      </button>
+      {shown && (
+        <ul className="space-y-1 pb-2">
+          {versions.map((v) => (
+            <li key={v.id}>
+              <button
+                type="button"
+                className="w-full rounded border px-3 py-2 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => onPick(v.id)}
+              >
+                <span className="block">{whenWords(new Date(v.at), new Date())}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {differsWords(v.differs, v.part)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function Differences({
+  store,
   detail,
   state,
   ticked,
@@ -204,6 +250,7 @@ function Differences({
   ready,
   onBring,
 }: {
+  store: EditorStore;
   detail: VersionDetail;
   state: Ready;
   ticked: ReadonlySet<string>;
@@ -214,6 +261,7 @@ function Differences({
   onBring: (now: Pick<Ready, "set" | "notes">, out: ReturnType<typeof outcomeOf>) => void;
 }) {
   const { set, notes } = state;
+  const [looking, setLooking] = useState<string | null>(null);
   // Kept together, so a list made for one state is never used on another.
   const seen = useMemo(() => {
     const now = { set, notes };
@@ -246,7 +294,7 @@ function Differences({
     onTicked(next);
   };
   const row = (l: Line) => (
-    <li key={l.path}>
+    <li key={l.path} className="space-y-1">
       <label className="flex items-start gap-2">
         <input
           type="checkbox"
@@ -263,6 +311,24 @@ function Differences({
           </span>
         </span>
       </label>
+      <div className="space-y-2 pl-6">
+        <button
+          type="button"
+          aria-expanded={looking === l.path}
+          aria-label={`What differs in ${l.label}`}
+          className="rounded text-xs text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setLooking(looking === l.path ? null : l.path)}
+        >
+          {looking === l.path ? "Hide what differs" : "See what differs"}
+        </button>
+        {looking === l.path && (
+          <WhatDiffers
+            store={store}
+            state={state}
+            file={detail.files.find((f) => f.path === l.path)!}
+          />
+        )}
+      </div>
     </li>
   );
   const group = (title: string, of: Line[]) =>
@@ -276,6 +342,12 @@ function Differences({
 
   return (
     <>
+      {detail.campaigns && (
+        <Hint>
+          Of this moment only the files below are kept. What isn't in the list may have been
+          different then too.
+        </Hint>
+      )}
       <Hint>
         Tick what you want back. Each thing you tick becomes the way it was then, so what you
         changed in it since is replaced. Everything else stays as it is now.

@@ -126,6 +126,8 @@ Fix: Move `tidy` and a distance formatter from src/editor/model/scale.ts:11 into
 
 ### story-two-scale-test: The promised test of distance and time on two scales does not exist
 
+State: fixed in R-76: `src/test/build/two-scales.test.ts`.
+
 What is wrong: GOALS names this test as what 'working' means for Travel. I found none: measureDistance.test.ts checks the ruler only, map-geometry.test.ts checks the time format, and sharedDrawing.test.tsx draws one map with one scale. The last does give a player route a speed, so 'never checked' is a little too strong, but not on a built atlas. No route in content-next has a speed. The code itself reads each map's own scale, so this is a missing check, not a known fault.
 
 Fix: Give gull-road (quessaly-world, 5 mi per pixel) and a route on oskmark (1 mi per pixel) a speed in content-next/quessaly/_atlas/world.yaml. Add a test beside src/test/build/ that builds the campaign and checks routeTooltipLines, measureDistance and the editor's distanceText and travelText on both. Do it with story-distance-rounding.
@@ -143,6 +145,8 @@ What is wrong: src/pages/AtlasViewer.tsx:955 and about 1254 render AtlasMinimap 
 Fix: In src/pages/AtlasViewer.tsx:955 skip AtlasMinimap when phoneBar, and pass null as minimapHeight to MapNoticeDock and no clearance to MapCreditOverlay. Render PinLegend through the AtlasNavMenu phone tools instead. Then remove the phone spacing for the minimap near src/index.css:1013.
 
 ### world-1: On the player site, an area drawn over a city's frame blocks clicking into the city
+
+State: fixed in 2b1f9e80, with `story-region-covers-frame`.
 
 What is wrong: Confirmed. I rendered the real AtlasCanvas and WrappedWorld with real Leaflet in jsdom. All shapes share one overlay pane, in this paint order: the city frame, then the small area, then the country area. The area on top has a clickable fill, so it takes the click and hover. No pane, bringToFront, CSS rule or other branch corrects this. stackBySize is used only by the editor's Area.tsx. It is not a release blocker: nothing leaks or crashes, zooming in and pressing Enter on a focused frame still enter the city, and the content prepared for the switchover has only one map, so it has no frames yet. It will show as soon as a city is nested inside a drawn province, which is a normal setup. I did not click it in a real browser.
 
@@ -188,11 +192,15 @@ Fix: src/App.tsx:57: when **INCLUDE_EDITOR** is false and the content is v2, ren
 
 ### editor-ocean-jobs-disabled: Hide area, Fog and Draw route are dead buttons on the first screen
 
+State: fixed in R-74: each job asks "On which map?" on the ocean.
+
 What is wrong: Confirmed by rendering EditorPage in a throwaway test: on the ocean, Draw route, Hide area, Fog and Sound are disabled. pickTask also returns early with no map. Place pin is enabled, but its panel only says 'Open a map first'. ADR-0006 hides unfinished buttons so nothing in the shell is a dead end; it does not drop the one-click goal in docs/GOALS.md:103, and I found no ADR or ticket that does. No test clicks each job. Partly softened: hiding a whole map needs no task button (click the map, then 'Who sees it'), and every job is reachable in two clicks. The phase6-ux-look branch reworks this bar but keeps the buttons disabled and writes 'Open a map first' above them, so the look team is not closing it.
 
 Fix: src/editor/shell/TaskBar.tsx:45,63-69: stop disabling the buttons on the ocean. src/editor/EditorPage.tsx:511-539 (pickTask): when `here` is null, open a small 'On which map?' panel (map list, or click a map), then open that map with the tool on. Do the same in src/editor/panels/PlacePinPanel.tsx. Add a test to src/test/editor/editor-page.test.tsx that clicks every task from the ocean. Build it on top of the ux-look TaskBar to avoid a conflict. The cheaper route is for Isak to accept two clicks and have GOALS.md:103 say so.
 
 ### editor-undo-after-dropdown: Ctrl+Z does nothing right after changing a dropdown or a colour
+
+State: fixed in R-74.
 
 What is wrong: Reproduced for a dropdown in a throwaway page test. I changed 'who sees it' from player to dm with the select focused. Ctrl+Z on the select left it at dm; the same key sent to the window put it back to player. type=color falls under the same selector (read in the code, not exercised). The edit fails silently in the control that decides what players see. The Undo button works and nothing ships until publish. The selector is unchanged in the review, product, player, safetytests, ux-look, ux-map, ux-notes and ux-sync worktrees.
 
@@ -270,6 +278,8 @@ Fix: Merge the notes list from phase6-ux-notes, and make sure src/editor/EditorP
 
 ### publish-host-25mb-late: A map too big for the private host is found only when the site is sent
 
+State: fixed in R-82: named when the picture is added, and by the publish check before it builds. Not in the upload route, as the fix below says: by then the picture is kept.
+
 What is wrong: MAX_FILE_BYTES is used only in private-hosting/upload.ts:18,126 and its test; nothing in the editor, the publish check or the scan list looks at 25 MB. ADR-0007 only says such files are refused before the upload, which is after the merge. Today the 4 MB rule hides it, so it starts to matter once that rule is relaxed. It fails safely: nothing wrong is sent. The proposed WebP fix does not work as written: encodeMapWebp refused all six fogged real maps I tried, because the result was not pixel-identical.
 
 Fix: Do it together with publish-map-4mb-cap: use one shared 25 MB constant from scripts/atlas/private-hosting/upload.ts:18 as the hard limit in scripts/atlas/audit-assets.ts, and name the map. Warn on upload in scripts/atlas/editor-routes/image.ts (handleUpload). Smaller fog files are a separate step: scripts/atlas/build/campaignStore.ts:174 could write WebP only if the pixel check allows for fully transparent pixels, and scripts/check-fog-safety.ts:400,417 now demands the .fog.png name.
@@ -326,6 +336,8 @@ Fix: Once the Publish / revealed.json team records publishes, show the date or '
 
 ### fog-no-hidden-badge: No 'hidden from players' badge on the map being worked on (team)
 
+State: fixed in R-74: "Hidden from ..." beside the map's name in the top bar.
+
 What is wrong: Flow (d) edge cases ask for it (ux-flows.md:121-122). EditorPage.tsx:270 leaves the open map unmarked on purpose so it stays clear to work on, but that explains only the missing fading, not the missing badge. The breadcrumb in TopBar.tsx gets no hidden state. Substitutes: with nothing picked and no tool on, the map's inspector shows who sees it, and the map tree shows an eye-off icon when a campaign is chosen. Neither is visible while a pin or a tool is open. The look-and-feel worktree has uncommitted TopBar changes, but none adds this.
 
 Fix: src/editor/EditorPage.tsx: pass TopBar the open map's hidden reason (verdicts.map(viewId), or the names of campaigns that don't get it when none is chosen). src/editor/shell/TopBar.tsx: show an eye-off 'Hidden from <campaign>' chip after the last breadcrumb, with the reason as its title. Give it to the look-and-feel team, which is already editing that file.
@@ -358,6 +370,8 @@ Fix: Add an optional map link to PinV2 in src/atlas/content/schemaV2.ts and an '
 
 ### world-6: A world can't be deleted in the editor
 
+State: fixed in R-71: a world without maps has a delete button in its settings, with undo.
+
 What is wrong: Confirmed. deleteMap (src/editor/model/commands.ts:347) leaves the world in place, and no delete or remove world command exists here or in the team worktrees I searched. MapTreePanel.tsx:128 shows the empty world with 'No maps yet.' Players are not affected, because ADR-0003 leaves out a world with no shipped map. It is only clutter for the DM after creating a world by mistake.
 
 Fix: Add a deleteWorld command in src/editor/model/commands.ts that refuses while the world has maps or notes. Add a button for it in src/editor/panels/WorldPanel.tsx. The save route must also move the removed world.yaml to the trash and support undo.
@@ -369,6 +383,8 @@ What is wrong: The check does scan only scripts, src/atlas/sync and src/atlas/im
 Fix: Add one line to R-70 step 4: once those hits are gone, set SCANNED in src/test/build/default-world-allowlist.test.ts:21 to all of src. Allow only the form defaults in src/editor/EditorPage.tsx:770, AddMapPanel.tsx:53, PasteNotesPanel.tsx:50 and SyncPanel.tsx:52.
 
 ### world-8: No test checks pins, clicks and fog on every map in the tree
+
+State: fixed in R-76: `atlas-canvas.test.tsx` and `campaign-fog.test.ts`.
 
 What is wrong: Partly covered, but the claim holds. src/test/canvas/atlas-canvas.test.tsx checks frames on several maps in the tree, including rotated ones. src/test/ocean/mapTree.test.ts checks point maths through a map in a rotated frame in a rotated ocean placement. campaign-fog.test.ts covers fog on oskmark and a child city hidden by its frame. I found no test that goes through every map checking drawn pins and regions, or that bakes fog on a deeper map. GOALS.md asks for coordinate tests per map. The code uses the same formula for every map, so the risk is low.
 
@@ -399,6 +415,8 @@ What is wrong: No command reorders atlas.onOcean: src/editor/model/commands.ts o
 Fix: Add a command in src/editor/model/commands.ts, near setPlacement (about line 255), that moves a map to the end or start of atlas.onOcean. Add 'Bring to front' and 'Send to back' beside the overlap hint at src/editor/panels/AlignPanel.tsx:102-107. The shared map tree (src/atlas/ocean/mapTree.ts:111) already takes its roots in that order.
 
 ### editor-align-done-selects-nothing: After placing a map, Done drops it instead of selecting it
+
+State: fixed in R-74.
 
 What is wrong: Confirmed by reading: startAlign clears the selection (EditorPage.tsx:338) and Done only does setTool(null) (702), so the inspector falls back to the map on screen or the ocean. ux-flows.md (b) step 4 says the map ends up selected; ADR-0006 E4 does not mention or drop it. finishRoute does select what it made, so this is also inconsistent. The cost is small: the inspector shown then lists the ocean's (or the parent's) maps, so the new one is a click away.
 

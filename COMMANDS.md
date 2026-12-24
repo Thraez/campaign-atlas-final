@@ -68,6 +68,10 @@ The same command with `-- --config atlas.next.config.json`: publishes every camp
 4. `atlas:scan -- --config atlas.next.config.json`: every scan on every campaign's store and
    site, the campaign-isolation scan included, plus `dist/` and `public/atlas/`.
 
+Before step 1 it stops at a file too big to send, and names it. It also brings "Recently revealed" up to
+date, as the editor's check does: it then says to commit `_atlas/revealed.json` with the rest. When the
+publish fails, that file is put back.
+
 Any campaign whose build or scan fails fails the whole publish.
 
 ### `npm run atlas:serve:next` (the test world's sites, local only)
@@ -149,14 +153,14 @@ Serves `dist/` locally, to see what GitHub Pages will serve. Run it after `build
 `atlas:scan` runs all of these. Run one alone when you want a fast answer. Each takes a folder
 (`dist` or `public/atlas`); the Windows launchers pass `dist`.
 
-| Command | Windows launcher | What it catches |
-| --- | --- | --- |
-| `npm run atlas:check-secrets <dir>` | `bin/atlas-check-secrets.cmd` | DM sentinels and editor fingerprints. The most important guard. |
-| `npm run atlas:check-derived <dir>` | `bin/atlas-check-derived.cmd` | DM content leaking through derived fields. |
-| `npm run atlas:check-shape <atlas.json>` | `bin/atlas-check-shape.cmd` | A player atlas with the wrong structure or DM-only blocks. |
-| `npm run atlas:audit-assets` | `bin/atlas-audit-assets.cmd` | Referenced images and maps that don't exist; orphan files. |
-| `npm run atlas:check-image-privacy <dir>` | `bin/atlas-check-image-privacy.cmd` | Image metadata that shouldn't ship (GPS, author). |
-| `npm run atlas:check-fog <dir>` | `bin/atlas-check-fog.cmd` | Anything under fog that reached the player build. |
+| Command                                    | Windows launcher                     | What it catches                                                 |
+| ------------------------------------------ | ------------------------------------ | --------------------------------------------------------------- |
+| `npm run atlas:check-secrets <dir>`        | `bin/atlas-check-secrets.cmd`        | DM sentinels and editor fingerprints. The most important guard. |
+| `npm run atlas:check-derived <dir>`        | `bin/atlas-check-derived.cmd`        | DM content leaking through derived fields.                      |
+| `npm run atlas:check-shape <atlas.json>`   | `bin/atlas-check-shape.cmd`          | A player atlas with the wrong structure or DM-only blocks.      |
+| `npm run atlas:audit-assets`               | `bin/atlas-audit-assets.cmd`         | Referenced images and maps that don't exist; orphan files.      |
+| `npm run atlas:check-image-privacy <dir>`  | `bin/atlas-check-image-privacy.cmd`  | Image metadata that shouldn't ship (GPS, author).               |
+| `npm run atlas:check-fog <dir>`            | `bin/atlas-check-fog.cmd`            | Anything under fog that reached the player build.               |
 | `npm run atlas:check-player-secrets <dir>` | `bin/atlas-check-player-secrets.cmd` | Unstripped `{{secret:}}` markers or character-secret plaintext. |
 
 ### `npm run atlas:publish:integrity-smoke`
@@ -277,17 +281,17 @@ A Vite build in development mode, for debugging the build.
 
 ## Cheat sheet
 
-| I want to… | Run | Windows launcher |
-| --- | --- | --- |
-| Edit pins, regions, routes | `npm run dev`, open `/atlas/edit` | `bin/launch-editor.cmd` |
-| Rebuild after editing markdown in Obsidian | `npm run atlas:build` | `bin/atlas-build.cmd` |
-| Ship to GitHub Pages | `npm run atlas:publish`, then commit and push | `bin/atlas-publish.cmd` |
-| Check a player build for DM leaks | `npm run atlas:check-secrets dist` | `bin/atlas-check-secrets.cmd` |
-| Check every map and image exists | `npm run atlas:audit-assets` | `bin/atlas-audit-assets.cmd` |
-| Start an atlas from nothing | `npm run atlas:new -- --name "Friday Table"` | |
-| Back up before a risky edit | `npm run atlas:backup` | `bin/atlas-backup.cmd` |
-| Check a change is done | `npm run verify` | |
-| Set up a fresh clone | `npm install` | `bin/install.cmd` |
+| I want to…                                 | Run                                           | Windows launcher              |
+| ------------------------------------------ | --------------------------------------------- | ----------------------------- |
+| Edit pins, regions, routes                 | `npm run dev`, open `/atlas/edit`             | `bin/launch-editor.cmd`       |
+| Rebuild after editing markdown in Obsidian | `npm run atlas:build`                         | `bin/atlas-build.cmd`         |
+| Ship to GitHub Pages                       | `npm run atlas:publish`, then commit and push | `bin/atlas-publish.cmd`       |
+| Check a player build for DM leaks          | `npm run atlas:check-secrets dist`            | `bin/atlas-check-secrets.cmd` |
+| Check every map and image exists           | `npm run atlas:audit-assets`                  | `bin/atlas-audit-assets.cmd`  |
+| Start an atlas from nothing                | `npm run atlas:new -- --name "Friday Table"`  |                               |
+| Back up before a risky edit                | `npm run atlas:backup`                        | `bin/atlas-backup.cmd`        |
+| Check a change is done                     | `npm run verify`                              |                               |
+| Set up a fresh clone                       | `npm install`                                 | `bin/install.cmd`             |
 
 ---
 

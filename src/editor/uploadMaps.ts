@@ -2,6 +2,7 @@
 import type { MapScale, Point } from "@/atlas/content/schema";
 import type { UploadedImage } from "./api";
 import { addMaps, newMapIds } from "./model/addMaps";
+import { grewTooBig } from "./model/bigPicture";
 import { findMap, newWorldId, type NewMap } from "./model/commands";
 import type { EditorStore } from "./store";
 
@@ -16,12 +17,12 @@ export interface AddMapsRequest {
 
 const GONE = "The atlas isn't loaded.";
 
-/** All of them or none. `at`: where on the ocean, or on the map they go in. */
+/** All of them or none. `grown`: what to say of files that got too big. `at`: where on the ocean, or on the map they go in. */
 export async function uploadMaps(
   store: EditorStore,
   { maps, scaleFor, where }: AddMapsRequest,
   at: Point | undefined,
-): Promise<{ problem: string } | { ids: string[] }> {
+): Promise<{ problem: string } | { ids: string[]; grown: string[] }> {
   const before = store.getState();
   if (before.status !== "ready") return { problem: GONE };
   const world =
@@ -71,5 +72,6 @@ export async function uploadMaps(
       there,
     ),
   );
-  return problem ? fail(problem) : { ids };
+  if (problem) return fail(problem);
+  return { ids, grown: maps.flatMap(({ file }, i) => grewTooBig(file, images[i].bytes) ?? []) };
 }

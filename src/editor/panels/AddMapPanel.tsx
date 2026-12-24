@@ -8,11 +8,13 @@ import { ImagePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { bigMapWords, pictureSize } from "../model/bigPicture";
 import { allMaps } from "../model/commands";
 import { readNumber } from "../model/number";
 import { NO_SCALE, UNITS } from "../model/scale";
 import { DEFAULT_SVG_SIDE, isSvg, MAX_SVG_SIDE, svgToPng } from "../model/svgMap";
 import type { AddMapsRequest } from "../uploadMaps";
+import { BigPicture } from "./BigPicture";
 import {
   Field,
   Group,
@@ -35,6 +37,11 @@ const nameOf = (file: File) => {
     .replace(/[-_]+/g, " ")
     .trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+const bigOnes = async (files: readonly File[]): Promise<string[][]> => {
+  const all = await Promise.all(files.map(async (f) => bigMapWords(f.name, await pictureSize(f))));
+  return all.filter((words) => words.length > 0);
 };
 
 interface Chosen {
@@ -68,6 +75,8 @@ export function AddMapPanel({
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** What the DM has been told about very big files, one entry each. */
+  const [big, setBig] = useState<string[][]>([]);
   const picker = useRef<HTMLInputElement>(null);
 
   const [first] = chosen;
@@ -81,6 +90,18 @@ export function AddMapPanel({
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  // Told as soon as they are chosen. An SVG has no size of its own: `submit` looks at what is drawn.
+  useEffect(() => {
+    let live = true;
+    void bigOnes(chosen.filter((c) => !isSvg(c.file)).map((c) => c.file)).then(
+      (b) => live && setBig(b),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- typing a name keeps the files
+  }, [chosen.length, file, svgSide]);
 
   const take = (list: FileList | null) => {
     const files = [...(list ?? [])];
@@ -120,6 +141,13 @@ export function AddMapPanel({
         setProblem(`${c.file.name}: ${e instanceof Error ? e.message : String(e)}`);
         return;
       }
+    }
+    const told = new Set(big.map((words) => words[0]));
+    const now = await bigOnes(maps.map((m) => m.file));
+    if (now.some((words) => !told.has(words[0]))) {
+      setBusy(false);
+      setBig(now);
+      return;
     }
     const failed = await onAdd({
       maps,
@@ -305,6 +333,9 @@ export function AddMapPanel({
             <Hint>Used for distances and travel times.</Hint>
           </Group>
         )}
+        {big.map((words) => (
+          <BigPicture key={words[0]} words={words} />
+        ))}
         {problem && <Problem>{problem}</Problem>}
         <Button type="submit" className="w-full" disabled={busy}>
           {many
@@ -314,6 +345,7 @@ export function AddMapPanel({
             : busy
               ? "Adding the map"
               : "Add map"}
+          {!busy && big.length > 0 && " anyway"}
         </Button>
         <Hint>
           {many

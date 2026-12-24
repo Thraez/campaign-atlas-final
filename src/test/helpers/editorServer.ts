@@ -53,6 +53,7 @@ export function editorServer(files?: Record<string, string | Buffer>) {
       hash: "img",
       width: 8,
       height: 4,
+      bytes: file.size,
     }),
     trash: async (image, restore, ifUnused) => {
       await call("POST", P.imageTrash, {}, { ...image, restore, ifUnused });

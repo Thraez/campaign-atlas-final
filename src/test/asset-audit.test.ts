@@ -125,6 +125,20 @@ describe("auditAssets — a map's own picture", () => {
     expect(r.totals.totalBytes).toBe(4000);
   });
 
+  it("fails a sound the private host refuses, in a v2 store only", () => {
+    writeAsset("atlas/assets/audio/0123.ogg", MAP_SIZE_ERROR_BYTES + 1);
+    writeAsset("atlas/assets/audio/fine.ogg", MAP_SIZE_ERROR_BYTES);
+    expect(audit().oversize).toEqual([]);
+    expect(audit({ storeDir: path.dirname(assetsDir) }).oversize).toEqual([
+      {
+        severity: "error",
+        refPath: "atlas/assets/audio/0123.ogg",
+        size: MAP_SIZE_ERROR_BYTES + 1,
+        limit: MAP_SIZE_ERROR_BYTES,
+      },
+    ]);
+  });
+
   it("names the map of a v2 store's hash-named picture", () => {
     writeAsset("atlas/assets/maps/0123.fog.png", SIZE_ERROR_BYTES + 1);
     const storeDir = path.dirname(assetsDir);

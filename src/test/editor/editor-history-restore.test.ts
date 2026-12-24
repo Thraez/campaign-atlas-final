@@ -135,12 +135,18 @@ describe("a note, a pin and a deleted map", () => {
     expect(files).toMatchObject([{ path: MILLER, text: noteText("The Miller", "Changed.") }]);
   });
 
-  it("a map whose picture is gone for good is refused, with its name", async () => {
+  it("a map whose picture is gone for good comes back without one, and says so", async () => {
     await edit();
+    // The trash keeps it for 30 days.
     fs.rmSync(path.join(server.root, ".local-atlas"), { recursive: true });
-    expect((await look()).line(WORLD)!.blocked).toBe(
-      "The picture of Harbour is gone for good, so this can't come back",
-    );
+    store = await opened();
+    const { line, what } = await look();
+    expect(line(WORLD)).toMatchObject({ blocked: null, bare: ["Harbour"] });
+    expect(what(MILLER).tell).toEqual([]);
+    const out = await bring(WORLD, RED);
+    expect(out.tell.join()).toContain("The picture of Harbour is gone for good.");
+    expect(pins("harbour")).toHaveLength(1);
+    expect(server.has(HARBOUR)).toBe(false);
   });
 
   it("nothing happens when the atlas changed after the DM looked", async () => {
