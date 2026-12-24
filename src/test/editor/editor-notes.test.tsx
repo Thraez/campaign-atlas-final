@@ -175,6 +175,18 @@ describe("writing", () => {
     expect(preview()).toContain("Seen.");
     expect(preview()).not.toContain("Secret");
   });
+
+  it("the players' preview leaves out the name of a note they don't get", async () => {
+    await openPage();
+    await openNote("Haskel Thimbleby");
+    fireEvent.change(box(), { target: { value: "Under [[The Ninth Lantern]] he waits." } });
+    await click("Preview");
+    const preview = () => screen.getByTestId("note-preview").textContent;
+    expect(preview()).toContain("The Ninth Lantern");
+    await user.choose(screen.getByLabelText("Read it as"), "main");
+    expect(preview()).toContain("he waits");
+    expect(preview()).not.toContain("Lantern");
+  });
 });
 
 describe("who sees it", () => {

@@ -335,6 +335,18 @@ describe("a build that fails writes nothing and leaves the last one alone", () =
     expect(stores()).toEqual(before);
   });
 
+  // The build itself must stop, not only the function that finds them (R-70).
+  it("a world's notes: entry that matches no note: exit 11, and it is named", async () => {
+    const before = stores();
+    const r = await buildWith(
+      WORLD_FILE,
+      `${WORLD}notes:\n  ghost-ford: { visibility: player, basedOn: player }\n`,
+    );
+    expect(r.status, r.said).toBe(11);
+    expect(r.said).toContain('"ghost-ford" matches no note');
+    expect(stores()).toEqual(before);
+  });
+
   it("the DM's build goes to its own folder, never into the players' stores", async () => {
     const before = stores();
     const r = await buildWith(ALLY, open("Hello."), []);
@@ -623,6 +635,30 @@ describe("which notes are hidden", () => {
       }
     },
   );
+});
+
+describe("a pin for players whose note is hidden", () => {
+  // The pin says player and lies in the open: only its note holds it back.
+  it("doesn't ship, and neither does a route that stops at it", async () => {
+    const world = worldWith(
+      "pins",
+      "{ note: oath-of-nine, x: 31, y: 91, visibility: player }",
+      "{ note: brae-holm-rift, x: 32, y: 92, visibility: player }",
+    ).replace(
+      "    routes:\n",
+      "    routes:\n      - { id: rift-road, name: Rift Road, visibility: player, " +
+        "waypoints: [[10, 40], { entityId: brae-holm-rift }] }\n" +
+        "      - { id: toll-road, name: Toll Road, visibility: player, " +
+        "waypoints: [[10, 40], { entityId: tollhouse }] }\n",
+    );
+    const { root } = await project({ [WORLD_FILE]: world });
+    const r = await build(root, { campaign: "other", strict: false });
+    expect(r.project.placements.map((x) => x.entityId)).toEqual(["tollhouse"]);
+    expect(r.project.maps[0].routes?.map((x) => x.id).sort()).toEqual(["cart-track", "toll-road"]);
+    const text = shipped(r);
+    for (const gone of ["oath-of-nine", "brae-holm-rift", "Rift Road"])
+      expect(text).not.toContain(gone);
+  });
 });
 
 describe("a fog shape drawn inside a lit area", () => {
