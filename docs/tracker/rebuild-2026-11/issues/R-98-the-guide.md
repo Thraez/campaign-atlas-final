@@ -49,9 +49,27 @@ was not pressed.
 - `docs/GOALS.md`: the goals themselves are unchanged, only a pointer to where it stands and one screen name.
 - `State.md`, `docs/TODO.md` and the tracker README were rewritten rather than added to.
 
+## After the review
+
+- The guide and WORKFLOWS said a note stays hidden while its map, fog or a hidden area hides it. That is only
+  true for pins, routes, areas and sounds. A note set to **Players** can be found by search. Checked against
+  `resolveCampaign`; now said in "Show things to your players", "Hide an area" and WORKFLOWS.
+- The password advice (guide, WORKFLOWS, KNOWN_LIMITATIONS) now says that a public repository shows the
+  password and the hidden text to anyone, and to make it private first.
+- `atlas:restore` first lists the copies and shows the command that unpacks one. The guide now says so.
+- No test for these: only words changed, and `docs/agents/testing.md` wants no tests on text. That a note
+  stays on the site when an area hides its pin is tested in `resolveCampaign.test.ts`.
+- Tried since: the message with **Undo** when a deleted area shows what it hid, **Bring back what is ticked**
+  and undoing it, **Make a full copy (zip)**, `atlas:restore` on that zip, and `atlas:new` with and without
+  `--replace` on a scratch folder.
+
 ## Known limits
 
-- Not tried: the pull request and the live site, "Send a private site", "Bring back what is ticked", "Make a
-  full copy", `atlas:restore`, `atlas:new --replace`, a real phone.
-- `COMMANDS.md`, `docs/VISIBILITY_AND_PLAYER_SAFETY.md` and `docs/PRIVATE-HOSTING.md` were not checked; the
-  switch branch changes them.
+- Not tried: "Commit and push for publishing", the pull request and the live site, "Send a private site", a
+  real phone. Some steps come from the code, not from seeing them: "Open the pull request on GitHub",
+  **Retry**, "The editor can't open the atlas".
+- In **Earlier versions**, bringing back only "The ocean, and where maps lie on it" says "Done", but changes
+  nothing when the maps it placed then are gone. Seen after the whole test world was swapped; not fixed here.
+- `COMMANDS.md`, `docs/VISIBILITY_AND_PLAYER_SAFETY.md`, `docs/PRIVATE-HOSTING.md` and `docs/GLOSSARY.md`
+  were not checked; the switch branch changes them. `CODEBASE_MAP`, `KNOWN_LIMITATIONS` and `PRODUCT_SPEC`
+  were checked in part.

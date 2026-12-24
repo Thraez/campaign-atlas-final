@@ -21,7 +21,8 @@ Start with `npm run dev` and open <http://127.0.0.1:8080/atlas/edit>.
    no pin.
 4. **A line only you may read:** put it between `%%` marks in the text. Players never get it.
 5. **A hidden place on a map they know:** **Hide area**, and click around it. That hides the pins in it,
-   not what is drawn on the map picture. For that, use **Fog**.
+   not their notes, and not what is drawn on the map picture. Leave a note on **DM only** until they may read
+   it. For the picture, use **Fog**.
 6. **A road:** **Draw route**, and click along it. With a scale on the map it shows the travel time.
 
 ## After a session
@@ -35,8 +36,10 @@ Start with `npm run dev` and open <http://127.0.0.1:8080/atlas/edit>.
 5. **Preview as players** shows their real site, checked like the one you publish.
 6. Publish.
 
-A thing stays hidden while the map it is on is hidden, while its note is, or while it is under fog. The
-panel says which.
+A pin stays hidden while its map is hidden, while its note is, while it is under fog, or while it is in a
+hidden area. The panel says which. A note is separate: once it is set to **Players** for a campaign that sees
+any map of its world, players can find it by search, even when its pin or its map is hidden. Leave it on
+**DM only** until they may read it.
 
 ## Publish
 
@@ -65,6 +68,9 @@ panel says how to turn it on.
 2. Type the password and the hidden text, and tell the password to that player alone. Anyone who knows it
    can open the text.
 3. Publish. The site holds only the locked text.
+
+**While the repository is public, anyone can read the hidden text and the password in its files on GitHub.**
+Make the repository private before you use this for a real secret ([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md)).
 
 **For one character**, with a key from **Player keys** in the world's settings, does not work yet on a site
 GitHub builds: the keys stay on your computer, so the text is left out. **Publish** says so.

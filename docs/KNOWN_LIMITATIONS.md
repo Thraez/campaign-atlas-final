@@ -72,11 +72,11 @@ Ambient audio is added with **Sound** in the editor and plays when its area fill
 
 ## What doesn't reach the public site yet
 
-| Limitation                                  | What to do                                                                                        |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| A secret for one character                  | The keys stay on the DM's computer, so a site GitHub builds leaves it out. Use a password.        |
-| A second campaign                           | GitHub Pages serves one (`pagesCampaign`). Others need [a site of their own](PRIVATE-HOSTING.md). |
-| Sync from Obsidian while the repo is public | Off, because vault notes would be public. Make the repo private first.                            |
+| Limitation                                  | What to do                                                                                                                                                                                                                                                             |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A secret for one character                  | The keys stay on the DM's computer, so a site GitHub builds leaves it out. Use a password. While the repository is public, anyone can read the hidden text and the password in its files on GitHub. Make the repository private before you use this for a real secret. |
+| A second campaign                           | GitHub Pages serves one (`pagesCampaign`). Others need [a site of their own](PRIVATE-HOSTING.md).                                                                                                                                                                      |
+| Sync from Obsidian while the repo is public | Off, because vault notes would be public. Make the repo private first.                                                                                                                                                                                                 |
 
 ## Search limitations
 

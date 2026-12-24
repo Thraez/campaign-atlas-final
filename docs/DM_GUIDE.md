@@ -114,9 +114,12 @@ Nothing is shown until you say so, and there are up to three places to say it.
 1. Set **The note itself** to **Players**.
 2. Set your campaign's box below it to **Players** too.
 
-A thing stays hidden while its map is hidden, while its note is hidden, while it is under fog, or while it is
-inside a hidden area. The panel says which. A campaign can hide a note, but never show more than **The note
-itself** allows.
+A pin, route, area or sound stays hidden while its map is hidden, while it is under fog, or while it is inside
+a hidden area. A pin or area also stays hidden while its note is. The panel says which.
+
+**A note is separate.** Once it is set to **Players** for a campaign that sees any map of its world, players can
+find it by search, even when its pin or its map is hidden. Leave the note on **DM only** until they may read it.
+A campaign can hide a note, but never show more than **The note itself** allows.
 
 ## See what your players see
 
@@ -147,6 +150,9 @@ An area is a shape on a map. Use it to hide the pins and routes in part of a map
 
 An area doesn't paint over the picture. What is drawn there can still be seen. Use fog for that.
 
+An area hides pins, not their notes. A note set to **Players** can still be found by search or a link. Set it to
+**DM only** if players shouldn't read it yet.
+
 A campaign that isn't hidden from the area sees it on the map, with its name. An area can have a note, which
 players open by clicking it.
 
@@ -175,6 +181,10 @@ browsers that can't play it.
 
 The players' site holds the text locked. Anyone who knows the password can open it.
 
+**While the repository is public, anyone can read the hidden text and the password in its files on GitHub.**
+Make the repository private before you use this for a real secret
+([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md)).
+
 1. Open the note and go to **Secrets for players**.
 2. Press **Behind a password**.
 3. Type the **Password**, a hint if you want one, and the **Hidden text**.
@@ -186,7 +196,8 @@ type them.
 
 **This does not work yet on a site that GitHub builds.** The players' keys stay on your computer, so GitHub
 can't lock the text, and leaves it out of the site. **Publish** tells you this under **Worth a look**. You
-see it in **Preview as players**. Until that changes, use a password and tell it to that one player.
+see it in **Preview as players**. Until that changes, use a password and tell it to that one player. The text
+is in your files either way, so in a public repository anyone can read it there.
 
 To set one up all the same:
 
@@ -300,8 +311,8 @@ you publish again, a player with the site open sees **Atlas update available** a
 2. Press **Make a full copy (zip)**. The zip is in the `backups` folder, with pictures and sounds.
 3. Keep a copy on another disk. It holds your secrets, so don't share it.
 
-To use a copy, run `npm run atlas:restore`. It lists your copies, unpacks one into a new folder and tells you
-what to copy where. Your atlas is left alone.
+To use a copy, run `npm run atlas:restore`. It lists your copies and shows the command that unpacks the newest
+one into a new folder. Run that, and it tells you what to copy where. Your atlas is left alone.
 
 ## Go back
 
