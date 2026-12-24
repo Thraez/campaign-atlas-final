@@ -35,8 +35,11 @@ coverage
 .local-atlas/
 
 # Player keys (character name -> key). Whoever has one can read that
-# character's secrets, and this repository is public.
-**/_dm/character-keys.yaml*
+# character's secrets, and this repository is public. Copies of the file too.
+**/_dm/**/*character-keys*
+
+# A file that was still being written
+*.tmp
 
 # Atlas backups (zip snapshots from `npm run atlas:backup`)
 backups/

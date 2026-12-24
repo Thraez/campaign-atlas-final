@@ -95,6 +95,13 @@ describe("a hidden note named by its id", () => {
     expect(await build()).toMatchObject({ ok: false, exitCode: 12 });
   });
 
+  it("stops the publish when its name begins a new line of a summary (R-88)", async () => {
+    note("npcs/old-manor.md", "Vorn", "dm", "Plans.", "  id: old-manor\n");
+    const summary = "  summary: |\n    Beware of\n    Vorn\n";
+    note("lore/night-ferry.md", "The Night Ferry", "player", "A ferry.", summary);
+    expect(await build()).toMatchObject({ ok: false, exitCode: 12 });
+  });
+
   it("leaves a player note's own name to that note", async () => {
     note("npcs/old-manor.md", "Vorn", "dm", "Plans.", "  id: old-manor\n");
     note("places/the-house.md", "Old Manor", "player", "A house.", "  id: the-house\n");

@@ -28,7 +28,7 @@ import { characterKeysPath, parseCharacterKeys } from "../src/atlas/secrets/char
 import { readNote } from "../src/atlas/content/readNote";
 import { parseSecrets } from "./atlas/parseFrontmatter";
 import { readContentFiles } from "./atlas/readContentFiles";
-import { findSecretsInText, type SecretEntry } from "./check-derived-secrets";
+import { decodeForSearch, kindOf, textSearch, type SecretEntry } from "./atlas/secretSearch";
 import { listTextFiles, locatePlayerAtlas, type ArtifactLayout } from "./atlas/playerArtifact";
 
 export interface RunOpts {
@@ -65,10 +65,20 @@ export function hiddenTexts(config: string): SecretEntry[] {
         // Without its Markdown at the ends, as a rendered page would have it.
         const name = line.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
         if (name.length < MIN_LINE) continue;
-        out.push({ name, source: `${f.relPath}, secret "${s.id}"`, field: "title" });
+        const source = `${f.relPath}, secret "${s.id}"`;
+        // Also as a reader sees it: the search reads the players' text that way too.
+        for (const n of new Set([name, decodeForSearch(name, false), decodeForSearch(name)])) {
+          if (n.length >= MIN_LINE) out.push({ name: n, source, field: "title" });
+        }
       }
     }
   }
+  return [...out, ...playerKeys(contentDir)];
+}
+
+/** Every player key of the content folder, as a text to look for. */
+export function playerKeys(contentDir: string): SecretEntry[] {
+  const out: SecretEntry[] = [];
   const worlds = fs.readdirSync(contentDir, { withFileTypes: true }).filter((d) => d.isDirectory());
   for (const { name: world } of worlds) {
     const file = characterKeysPath(contentDir, world);
@@ -130,6 +140,7 @@ export function run(opts: RunOpts): number {
   // Every text file, the player JSON included, for unstripped markers. What
   // cannot be read cannot be certified.
   const hidden = opts.config ? hiddenTexts(opts.config) : [];
+  const search = textSearch(hidden);
   const { files, unreadable } = listTextFiles(dir, "check-player-secrets");
   for (const d of unreadable) allHits.push(`${d}: dir could not be read`);
   for (const file of files) {
@@ -141,7 +152,7 @@ export function run(opts: RunOpts): number {
       continue;
     }
     if (hasSecretMarker(text)) allHits.push(`${file}: contains unstripped {{secret:}} marker`);
-    for (const source of new Set(findSecretsInText(text, hidden).map((h) => h.source))) {
+    for (const source of new Set(search(text, kindOf(file)).map((h) => h.source))) {
       allHits.push(`${file}: holds hidden text in the clear, from ${source}`);
     }
   }

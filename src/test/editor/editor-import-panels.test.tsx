@@ -14,6 +14,7 @@ import type {
 } from "@/atlas/sync/importLine";
 import { ApiError, type EditorApi, type EditorNote } from "@/editor/api";
 import type { ImportApi } from "@/editor/importApi";
+import { makeIgnore } from "@/atlas/import/ignoreRules";
 import * as c from "@/editor/model/commands";
 import { MapTreePanel } from "@/editor/panels/MapTreePanel";
 import { PasteNotesPanel } from "@/editor/panels/PasteNotesPanel";
@@ -62,6 +63,14 @@ const WORLDS = [
   { id: "skerrow", name: "Skerrow" },
 ];
 
+/** The invented vault's top folders and the notes in them. */
+const VAULT = {
+  "03_Entities": ["Pip.md", "Mara.md", "minor/Tam.md", "minor/Oda.md"],
+  "01_Lore": ["Tides.md"],
+  "10_DMNotesAndSecrets": ["Plan.md"],
+  Sketches: ["Loose.md", "old/Kept.md"],
+};
+
 let status: ImportStatus;
 let check: ImportCheck;
 let notes: EditorNote[];
@@ -96,12 +105,14 @@ beforeEach(async () => {
   writes = 0;
   api = {
     status: vi.fn(async () => status),
-    vaultFolders: vi.fn(async () => [
-      { name: "03_Entities", noteCount: 4 },
-      { name: "01_Lore", noteCount: 1 },
-      { name: "10_DMNotesAndSecrets", noteCount: 9 },
-      { name: "Sketches", noteCount: 2 },
-    ]),
+    vaultFolders: vi.fn(async (_vault: string, ignore: readonly string[]) => {
+      const ignored = makeIgnore([...ignore]);
+      return Object.entries(VAULT).map(([name, files]) => ({
+        name,
+        noteCount: files.length,
+        toRead: files.filter((f) => !ignored(`${name}/${f}`)).length,
+      }));
+    }),
     check: vi.fn(async (_req: ImportRequest) => check),
     commit: vi.fn(async (_req: ImportRequest, _picks: ImportPick[]) => result),
     undo: vi.fn(async (_id: string, undo: boolean) => ({ ...run, undone: undo })),
@@ -173,7 +184,7 @@ describe("Sync", () => {
   it("checks the usual folders, syncs what is ticked, and places the new notes", async () => {
     const { onPlace } = open();
     await typeVault();
-    expect(api.vaultFolders).toHaveBeenCalledWith("C:\\Invented vault");
+    expect(api.vaultFolders).toHaveBeenCalledWith("C:\\Invented vault", []);
     expect(screen.getByLabelText(/01_Lore/)).toBeChecked();
     expect(screen.getByLabelText(/01_Lore/).closest("label")).toHaveTextContent("Players");
     expect(screen.getByLabelText(/Sketches/)).not.toBeChecked();
@@ -373,6 +384,22 @@ describe("Sync", () => {
     // Off the list, it is ticked again as it was.
     await press("Read sketches again");
     await waitFor(() => expect(box).toBeChecked());
+  });
+
+  it("still reads a folder when only its loose notes are skipped (R-89)", async () => {
+    saved.settings = {
+      vaultPath: "/vault",
+      candidateFolders: ["Sketches"],
+      ignoreGlobs: ["Sketches/*.md"],
+    };
+    open();
+    const box = await screen.findByRole("checkbox", { name: /^Sketches/ });
+    await waitFor(() => expect(box).toBeEnabled());
+    expect(box).toBeChecked();
+    expect(box).toHaveAccessibleName(/1 note\. New ones/);
+    await press("Check");
+    await waitFor(() => expect(api.check).toHaveBeenCalled());
+    expect(api.check.mock.calls[0][0].vault.folders).toEqual(["Sketches"]);
   });
 
   it("only checks while the atlas is public, and says what has to happen", async () => {

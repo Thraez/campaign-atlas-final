@@ -3,9 +3,8 @@
  * tick, Sync, and Undo. The rules are the server's (`editor-routes/import*`).
  * The vault path is kept in `.local-atlas/`, on this computer only.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { makeIgnore } from "@/atlas/import/ignoreRules";
 import { defaultVisibilityForVaultPath, isIgnoredPath } from "@/atlas/import/inferType";
 import type {
   ImportCheck,
@@ -73,11 +72,22 @@ export function SyncPanel({
     }
   };
 
-  const openVault = async (path: string, saved: readonly string[] | undefined) => {
+  const listFolders = async (path: string, ignore: readonly string[] = []) => {
+    const found = (await api.vaultFolders(path, ignore)).filter((f) => !isIgnoredPath(f.name));
+    setFolders(found);
+    return found;
+  };
+
+  const openVault = async (
+    path: string,
+    {
+      candidateFolders: saved,
+      ignoreGlobs,
+    }: Pick<SyncSettings, "candidateFolders" | "ignoreGlobs">,
+  ) => {
     setVault(path);
     setFolders([]);
-    const found = (await api.vaultFolders(path)).filter((f) => !isIgnoredPath(f.name));
-    setFolders(found);
+    const found = await listFolders(path, ignoreGlobs);
     setChosen(
       new Set(
         found
@@ -92,17 +102,16 @@ export function SyncPanel({
       const [now, saved] = await Promise.all([api.status(), loadSettings()]);
       setStatus(now);
       setSettings(saved);
-      if (saved.vaultPath) await openVault(saved.vaultPath, saved.candidateFolders);
+      if (saved.vaultPath) await openVault(saved.vaultPath, saved);
     });
     // Once, when the panel opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Folders "Never read" skips whole. The odd name is one that only a pattern for every file matches. */
-  const skipped = useMemo(() => {
-    const ignored = makeIgnore(settings.ignoreGlobs ?? []);
-    return new Set(folders.map((f) => f.name).filter((n) => ignored(`${n}/\uffff.md`)));
-  }, [folders, settings.ignoreGlobs]);
+  /** Folders where "Never read" leaves no note at all. */
+  const skipped = new Set(
+    folders.filter((f) => f.noteCount > 0 && f.toRead === 0).map((f) => f.name),
+  );
   const toRead = [...chosen].filter((n) => !skipped.has(n));
 
   const forget = () => {
@@ -115,7 +124,9 @@ export function SyncPanel({
     forget();
     const next = { ...settings, ignoreGlobs };
     setSettings(next);
-    void during("Saving", () => saveSettings(next));
+    void during("Saving", async () => {
+      await Promise.all([saveSettings(next), listFolders(vault, ignoreGlobs)]);
+    });
   };
 
   /**
@@ -201,7 +212,10 @@ export function SyncPanel({
           onCommit={(v) => {
             const path = v.trim().replace(/^"(.*)"$/, "$1");
             forget();
-            if (path) void during("Opening your vault", () => openVault(path, undefined));
+            if (path)
+              void during("Opening your vault", () =>
+                openVault(path, { ignoreGlobs: settings.ignoreGlobs }),
+              );
             return true;
           }}
         />
@@ -241,7 +255,7 @@ export function SyncPanel({
                       <span className="block text-xs text-muted-foreground">
                         {skipped.has(f.name)
                           ? "Skipped: it is under Never read."
-                          : `${notesCount(f.noteCount)}. New ones: ${whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}`}
+                          : `${notesCount(f.toRead)}. New ones: ${whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}`}
                       </span>
                     </span>
                   </label>

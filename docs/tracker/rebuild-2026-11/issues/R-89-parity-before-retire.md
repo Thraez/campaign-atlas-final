@@ -64,7 +64,9 @@ uploads and vault pictures: `editor-upload-metadata`, `editor-vault-picture-copy
 - **A skipped folder looked as if Sync would read it.** It stood under "Folders to read" with its number of
   notes and could be ticked. With only that one ticked, Check could say that the vault and the atlas
   say the same. Now it says "Skipped: it is under Never read", can't be ticked, and is not asked for. Off
-  the list again, it is ticked as it was.
+  the list again, it is ticked as it was. A folder counts as skipped only when none of its notes is left: the
+  server counts them with the rules Sync itself uses. So `Sketches/*.md` skips the loose notes of Sketches,
+  and its subfolders are still read (found in review). The number beside a folder is what Sync will read.
 - **The words about a sound's shape** left out its middle handle, which moves it all.
 
 ## Decisions
@@ -74,6 +76,8 @@ uploads and vault pictures: `editor-upload-metadata`, `editor-vault-picture-copy
 2. Nothing of section 1 is dropped. What only gave a second button for the same thing is in R-70,
    section 2, and stays dropped: the import wizard, nudge buttons for pins, "place next", moving an area to
    another map.
+3. Provisional: a folder stands as "Skipped" also when its last notes are in a folder that Sync always
+   skips, such as an archive. The hint under "Never read" names those.
 
 ## Known limits
 
@@ -88,12 +92,19 @@ uploads and vault pictures: `editor-upload-metadata`, `editor-vault-picture-copy
 
 ## Checked
 
-In headless Chrome on the test world (2026-12-24, 1400x850): every line above not marked "tests".
-Seen but not pressed: a route's notes and the + in its list, the entries of More besides the template, and
-copying or downloading the report. Preview
+In headless Chrome on the test world (2026-12-24, 1400x850): every line above not marked "tests". Preview
 of both campaigns. Lantern Road's `atlas.json` held neither the hidden texts, the password, the key nor the
 character's name. Moving a hidden area away named what players would now see, with Undo. Publish's check
 passed 44 of 44; "Commit and push" was not pressed.
 
-Test changed: `src/test/editor/editor-import-panels.test.tsx` (one new test, which passes). No other tests
-were run.
+A second round at 1024x768: nothing ran off the side in Sync, a note, the notes list, the map tree or Publish.
+With an invented vault, `Sketches/*.md` under "Never read" left Sketches tickable with 1 note, and Check
+brought in the note of its subfolder; `Sketches` skipped it whole. A new note's type, folder and who sees it
+could be changed. Used from More: highlight, footnote, code, task and table. The callout kinds were only
+opened. The publish report was copied and downloaded.
+
+Not used in a browser: writing a Sync, "Tick all overwrites", typing a sound file's name, bringing back an
+earlier version, "Recently revealed" on the site, a route's notes and the + in its list.
+
+Tests changed: `src/test/editor/editor-import-panels.test.tsx` and `src/test/import/vault-folders.test.ts`.
+Only the new tests were run, by name, and they pass. The rest runs in bulk.
