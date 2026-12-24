@@ -144,7 +144,7 @@ describe("sound after a reload with sound saved on", () => {
     renderPage(deps);
     await settle();
 
-    expect(screen.getByRole("button", { name: /resume sound/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /turn the sound back on/i })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("");
     expect(screen.queryByText(/ambience playing/i)).toBeNull();
     expect(createContext).not.toHaveBeenCalled();
@@ -162,7 +162,7 @@ describe("sound after a reload with sound saved on", () => {
     expect(createContext).toHaveBeenCalledTimes(1);
     expect(started).toHaveLength(1);
     expect(screen.getByRole("status").textContent).toBe("Ambience playing");
-    expect(screen.queryByRole("button", { name: /resume sound/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /turn the sound back on/i })).toBeNull();
     expect(screen.getByRole("button", { name: "Mute sound" })).toBeTruthy();
   });
 
@@ -217,7 +217,7 @@ describe("sound after a reload with sound saved on", () => {
     await settle();
 
     expect(createContext).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /resume sound/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /turn the sound back on/i })).toBeTruthy();
   });
 
   it("Dismiss on the resume invite leaves sound silent, even after later taps", async () => {
@@ -230,7 +230,7 @@ describe("sound after a reload with sound saved on", () => {
     fireEvent.click(dismiss);
     await settle();
 
-    expect(screen.queryByRole("button", { name: /resume sound/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /turn the sound back on/i })).toBeNull();
     fireEvent.pointerUp(screen.getByText("Map body"));
     await settle();
 
@@ -250,7 +250,7 @@ describe("sound after a reload with sound saved on", () => {
 
     expect(started).toHaveLength(0);
     expect(screen.getByRole("status").textContent).toBe("");
-    expect(screen.getByRole("button", { name: /resume sound/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /turn the sound back on/i })).toBeTruthy();
   });
 
   it("a failed resume on an automatic gesture keeps the saved sound-on and the invite", async () => {
@@ -262,7 +262,7 @@ describe("sound after a reload with sound saved on", () => {
     await settle();
 
     expect(loadSoundPrefs().soundEnabled).toBe(true);
-    expect(screen.getByRole("button", { name: /resume sound/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /turn the sound back on/i })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("");
   });
 

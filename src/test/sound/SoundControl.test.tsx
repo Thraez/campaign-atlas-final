@@ -38,7 +38,7 @@ const stubDeps = {
 /** Click the invite; enabling waits for the AudioContext to reach running. */
 async function enable() {
   await act(async () => {
-    screen.getByRole("button", { name: /bring the world to life/i }).click();
+    screen.getByRole("button", { name: /hear the sounds of this place/i }).click();
   });
 }
 
@@ -71,7 +71,7 @@ describe("SoundControl", () => {
 
   it("shows the invite first, then the speaker after enabling", async () => {
     renderControl();
-    const invite = screen.getByRole("button", { name: /bring the world to life/i });
+    const invite = screen.getByRole("button", { name: /hear the sounds of this place/i });
     expect(invite).toBeTruthy();
     await act(async () => invite.click());
     expect(screen.getByRole("button", { name: /mute|sound/i })).toBeTruthy();
@@ -79,9 +79,9 @@ describe("SoundControl", () => {
 
   it("dismiss button hides the invite without enabling sound", () => {
     renderControl();
-    expect(screen.getByRole("button", { name: /bring the world to life/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /hear the sounds of this place/i })).toBeTruthy();
     act(() => screen.getByRole("button", { name: /dismiss/i }).click());
-    expect(screen.queryByRole("button", { name: /bring the world to life/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /hear the sounds of this place/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /mute sound|unmute sound/i })).toBeNull();
   });
 
@@ -102,9 +102,9 @@ describe("SoundControl", () => {
 
   it("the invite's buttons are 40px tap targets (P-01)", () => {
     renderControl();
-    expect(screen.getByRole("button", { name: /bring the world to life/i }).className).toMatch(
-      /\bh-10\b/,
-    );
+    expect(
+      screen.getByRole("button", { name: /hear the sounds of this place/i }).className,
+    ).toMatch(/\bh-10\b/);
     expect(screen.getByRole("button", { name: /dismiss/i }).className).toMatch(/\bh-10\b/);
   });
 
@@ -116,7 +116,7 @@ describe("SoundControl", () => {
   it("invite is hidden when sound is enabled, even if dismiss was not clicked", async () => {
     renderControl();
     await enable();
-    expect(screen.queryByRole("button", { name: /bring the world to life/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /hear the sounds of this place/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /dismiss/i })).toBeNull();
   });
 
@@ -190,7 +190,7 @@ describe("Q37 — graceful fallback when Web Audio is unavailable", () => {
 
   it("invite is hidden when audioAvailable is false", () => {
     renderWithAudioAvailable(false);
-    expect(screen.queryByRole("button", { name: /bring the world to life/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /hear the sounds of this place/i })).toBeNull();
   });
 
   it("mute and volume controls are hidden when audioAvailable is false", () => {
@@ -206,14 +206,14 @@ describe("Q36 — hide sound controls when map has no soundscape", () => {
 
   it("invite and mute controls are hidden when hasSoundscape is false", () => {
     renderControl({ hasSoundscape: false });
-    expect(screen.queryByRole("button", { name: /bring the world to life/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /hear the sounds of this place/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /mute sound|unmute sound/i })).toBeNull();
     expect(screen.queryByRole("slider", { name: /volume/i })).toBeNull();
   });
 
   it("all controls render when hasSoundscape is true", () => {
     renderControl({ hasSoundscape: true });
-    expect(screen.getByRole("button", { name: /bring the world to life/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /hear the sounds of this place/i })).toBeTruthy();
   });
 });
 
@@ -229,7 +229,7 @@ describe("Q-04 — the welcome invite folds to its speaker button", () => {
     _resetCalmModeForTests();
   });
 
-  const invite = () => screen.queryByRole("button", { name: /bring the world to life/i });
+  const invite = () => screen.queryByRole("button", { name: /hear the sounds of this place/i });
   const speaker = () => screen.queryByRole("button", { name: "Turn on sound" });
   const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
   // Two steps: the fade timer starts once the first one has rendered.
@@ -242,11 +242,11 @@ describe("Q-04 — the welcome invite folds to its speaker button", () => {
     renderControl();
     advance(INVITE_VISIBLE_MS - 1);
     expect(invite()).not.toBeNull();
-    expect(screen.getByText(/bring the world to life/i).className).not.toMatch(/opacity-0/);
+    expect(screen.getByText(/hear the sounds of this place/i).className).not.toMatch(/opacity-0/);
     advance(1);
     // Fading: still there, text going transparent.
     expect(invite()).not.toBeNull();
-    expect(screen.getByText(/bring the world to life/i).className).toMatch(/opacity-0/);
+    expect(screen.getByText(/hear the sounds of this place/i).className).toMatch(/opacity-0/);
     advance(INVITE_FADE_MS);
     expect(invite()).toBeNull();
     expect(screen.queryByRole("button", { name: /dismiss/i })).toBeNull();
@@ -262,12 +262,12 @@ describe("Q-04 — the welcome invite folds to its speaker button", () => {
     expect(screen.getByRole("button", { name: "Mute sound" })).toBeTruthy();
   });
 
-  it("calm mode folds it at once, with no fade", () => {
+  it("calm mode keeps the atlas silent, so it offers no sound", () => {
     setCalmMode(true);
     renderControl();
-    advance(INVITE_VISIBLE_MS);
     expect(invite()).toBeNull();
-    expect(speaker()).not.toBeNull();
+    fold();
+    expect(speaker()).toBeNull();
   });
 
   it("a pointer over it or focus inside holds it open", () => {
@@ -293,14 +293,14 @@ describe("Q-04 — the welcome invite folds to its speaker button", () => {
     fireEvent.pointerLeave(pill);
     fold();
     expect(invite()).not.toBeNull();
-    expect(screen.getByText(/bring the world to life/i).className).not.toMatch(/opacity-0/);
+    expect(screen.getByText(/hear the sounds of this place/i).className).not.toMatch(/opacity-0/);
     expect(document.activeElement).toBe(invite());
     // And the other way round: focus leaving while the pointer is still over it.
     fireEvent.pointerEnter(pill);
     act(() => invite()!.blur());
     fold();
     expect(invite()).not.toBeNull();
-    expect(screen.getByText(/bring the world to life/i).className).not.toMatch(/opacity-0/);
+    expect(screen.getByText(/hear the sounds of this place/i).className).not.toMatch(/opacity-0/);
     fireEvent.pointerLeave(pill);
     fold();
     expect(speaker()).not.toBeNull();

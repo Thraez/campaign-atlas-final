@@ -68,7 +68,12 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (submit.disabled) return;
+    // A try takes a second or more on a phone: say so, and take one at a time.
+    submit.disabled = true;
+    msg.textContent = "Trying the words…";
     void revealToHtml(secret, input.value).then((html) => {
+      submit.disabled = false;
       if (html) {
         markUnlocked(secret.id);
         showReveal(html);

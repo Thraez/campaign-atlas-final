@@ -22,6 +22,13 @@ import { pinIcon } from "./pinIcon";
 
 export type PinLabelDecision = "always" | "hover" | "none";
 
+/** Pins that open another map (`opensMapId`, R-83). Without it they are plain pins. */
+export interface PinWays {
+  /** The map's name; undefined when this atlas doesn't have it, and the pin stays plain. */
+  nameOf: (mapId: string) => string | undefined;
+  enter: (mapId: string, entityId: string) => void;
+}
+
 interface EnrichedPin {
   p: MapPlacement;
   ent: Entity;
@@ -108,6 +115,7 @@ interface PlacementMarkersProps {
   openId: string | null;
   onPinPeek?: (id: string, ev: MouseEvent) => void;
   onPinPeekLeave?: () => void;
+  ways?: PinWays;
 }
 
 export function PlacementMarkers({
@@ -120,6 +128,7 @@ export function PlacementMarkers({
   openId,
   onPinPeek,
   onPinPeekLeave,
+  ways,
 }: PlacementMarkersProps) {
   const map = useMap();
   const [zoom, setZoom] = useState(map.getZoom());
@@ -150,6 +159,8 @@ export function PlacementMarkers({
           onOpenEntity={onOpenEntity}
           onPinPeek={onPinPeek}
           onPinPeekLeave={onPinPeekLeave}
+          opens={p.opensMapId ? ways?.nameOf(p.opensMapId) : undefined}
+          onEnter={ways?.enter}
         />
       ))}
     </>
@@ -168,6 +179,9 @@ interface PinMarkerProps {
   onOpenEntity: (id: string, fly?: boolean) => void;
   onPinPeek?: (id: string, ev: MouseEvent) => void;
   onPinPeekLeave?: () => void;
+  /** The name of the map the pin opens, if it opens one. */
+  opens: string | undefined;
+  onEnter?: PinWays["enter"];
 }
 
 const PinMarker = memo(function PinMarker({
@@ -182,33 +196,41 @@ const PinMarker = memo(function PinMarker({
   onOpenEntity,
   onPinPeek,
   onPinPeekLeave,
+  opens,
+  onEnter,
 }: PinMarkerProps) {
+  const map = useMap();
   const dim = ent.visibility === "rumor";
   const typeLabel = playerTypeLabel(ent.type);
-  const a11yLabel = typeLabel ? `${ent.title}, ${typeLabel}` : ent.title;
+  const what = typeLabel ? `${ent.title}, ${typeLabel}` : ent.title;
+  const a11yLabel = opens ? `${what}, opens the map ${opens}` : what;
   const icon = pinIcon(style, {
     dim,
     extraClass: active ? `${discoveryClass} atlas-viewer-pin--active` : discoveryClass,
+    opensMap: !!opens,
     ariaLabel: a11yLabel,
   });
   const position = useMemo<[number, number]>(() => [H - p.y, p.x + dx], [H, p.y, p.x, dx]);
   const entityId = p.entityId;
-  const eventHandlers = useMemo<L.LeafletEventHandlerFnMap>(
-    () => ({
-      click: () => onOpenEntity(entityId, false),
+  const target = opens && onEnter ? p.opensMapId : undefined;
+  const eventHandlers = useMemo<L.LeafletEventHandlerFnMap>(() => {
+    const press = () => (target ? onEnter!(target, entityId) : onOpenEntity(entityId, false));
+    return {
+      click: press,
       // Leaflet forwards keydown on the focused icon to its marker, but only
       // a mouse click opens it; Enter and Space should too.
       keydown: (e) => {
         const ev = (e as L.LeafletKeyboardEvent).originalEvent;
         if (ev.repeat || (ev.key !== "Enter" && ev.key !== " ")) return;
         ev.preventDefault();
-        onOpenEntity(entityId, false);
+        // The pin goes with this view: keep the focus on the map.
+        if (target) map.getContainer().focus({ preventScroll: true });
+        press();
       },
       mouseover: (e) => onPinPeek?.(entityId, e.originalEvent as MouseEvent),
       mouseout: () => onPinPeekLeave?.(),
-    }),
-    [entityId, onOpenEntity, onPinPeek, onPinPeekLeave],
-  );
+    };
+  }, [map, entityId, target, onEnter, onOpenEntity, onPinPeek, onPinPeekLeave]);
   return (
     <Marker
       position={position}
@@ -231,6 +253,7 @@ const PinMarker = memo(function PinMarker({
           className={`atlas-pin-label atlas-pin-label--${ent.visibility}`}
         >
           {p.label ?? ent.title}
+          {opens && <span className="atlas-pin-label__opens">Opens {opens}</span>}
         </Tooltip>
       )}
     </Marker>

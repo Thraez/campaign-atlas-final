@@ -123,7 +123,10 @@ describe("readNote aliases", () => {
   it("atlas.aliases, else a flat aliases:, strings only", () => {
     expect(readNote(fm("atlas:\n  aliases: [Kell, 3]"), "a.md").aliases).toEqual(["Kell"]);
     expect(readNote(fm("aliases: Kell"), "a.md").aliases).toEqual(["Kell"]);
-    expect(readNote(fm("aliases: [a]\natlas:\n  aliases: [b]"), "a.md").aliases).toEqual(["b"]);
+    const both = (v: string) => fm(`aliases: [a]\natlas:\n  visibility: ${v}\n  aliases: [b]`);
+    expect(readNote(both("player"), "a.md").aliases).toEqual(["b"]);
+    // A secret note answers to both, so that a link by either is redacted (R-81).
+    expect(readNote(both("dm"), "a.md").aliases).toEqual(["b", "a"]);
     expect(readNote(fm("title: X"), "a.md").aliases).toEqual([]);
   });
 });

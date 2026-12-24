@@ -77,9 +77,10 @@ import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
-import { CopiesPanel } from "./panels/CopiesPanel";
 import { HelpPanel } from "./panels/HelpPanel";
+import { grewTooBig } from "./model/bigPicture";
 import { stillFound } from "./model/stillFound";
+import { useGoTo } from "./useGoTo";
 import { panelFromLink } from "./shell/panelLink";
 import { ConfirmDelete } from "./shell/ConfirmDelete";
 import { DETAILS_ID, focusDetailsIfLost } from "./shell/focusBack";
@@ -113,7 +114,7 @@ type Tool =
   | { kind: "campaigns" | "history" }
   | { kind: "world"; world: string; at?: "calendar" }
   | { kind: "pictures"; world: string }
-  | { kind: "copies" | "help" }
+  | { kind: "help" }
   /** `back`: the note to go back to. */
   | { kind: "keys"; world: string; back?: string }
   | { kind: "layers"; layerId: string | null }
@@ -134,7 +135,6 @@ const STAYS: readonly Tool["kind"][] = [
   "newNote",
   "note",
   "pictures",
-  "copies",
   "help",
 ];
 
@@ -221,8 +221,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const [camera, setCamera] = useState<CanvasCamera>("fit");
   const [glide, setGlide] = useState(0);
   const [tool, setTool] = useState<Tool | null>(null);
-  /** Help or Copies over a drawing tool, which keeps its points beneath it. */
-  const [aside, setAside] = useState<"help" | "copies" | null>(null);
+  /** Help or Earlier versions over a drawing tool, which keeps its points beneath it. */
+  const [aside, setAside] = useState<"help" | "history" | null>(null);
   const [picked, setPicked] = useState<Selection | null>(null);
   const [chosen, setCampaign] = useState("");
   const [opacity, setOpacity] = useState(0.6);
@@ -394,6 +394,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     },
     [store, step],
   );
+  const goTo = useGoTo(stage, open, (to, at) => {
+    setTool(null);
+    setPicked(to);
+    setCamera(at);
+  });
+
   const noteView = useNoteView(state, set, verdictsFor);
   const showNote = useMemo(
     () => ({
@@ -458,6 +464,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     const at = camera !== "fit" && viewId === parent ? camera.center : undefined;
     const done = await uploadMaps(store, r, at);
     if ("problem" in done) return done.problem;
+    for (const words of done.grown) toast.warning(words, { duration: Infinity, closeButton: true });
     if (done.ids.length === 1) startAlign(done.ids[0]);
     else {
       open(parent);
@@ -486,7 +493,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       ? store.run("Replace a picture", replaceLayerImage(map.id, layerId, image))
       : store.run("Add a picture", addLayer(map.id, id, image));
     if (problem) await store.discard(image);
-    else setTool((t) => (t?.kind === "layers" ? { ...t, layerId: id } : t));
+    else {
+      setTool((t) => (t?.kind === "layers" ? { ...t, layerId: id } : t));
+      const grown = grewTooBig(file, image.bytes);
+      if (grown) toast.warning(grown, { duration: Infinity, closeButton: true });
+    }
     return problem;
   };
 
@@ -581,10 +592,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   };
 
   /** The task that is open, if it has a button on the task bar. */
-  const task = tool?.kind === "whichMap" ? tool.task : tool?.kind;
+  const under = tool?.kind === "whichMap" ? tool.task : tool?.kind;
+  const task = aside === "history" ? aside : under;
 
   const pickTask = (t: Task) => {
-    if (task === t) return aside ? setAside(null) : setTool(null);
+    if (aside && (t === aside || t === under)) return setAside(null);
+    if (t === under) return setTool(null);
+    if (t === "history") return openAside(t);
     setPicked(null);
     startTask(t);
   };
@@ -671,28 +685,24 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         return setFinding({ from: el });
       }
       const key = e.key.toLowerCase();
+      // Under Earlier versions a drawing waits: its panel says Undo takes back what it did.
+      const drawing = aside !== "history" && tool && "points" in tool ? tool : null;
       if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y") && !writing) {
         e.preventDefault();
         const redo = key === "y" || e.shiftKey;
         // The points being drawn aren't in the store yet.
-        if (tool && "points" in tool && tool.points.length > 0) {
-          if (!redo) setTool({ ...tool, points: tool.points.slice(0, -1) });
+        if (drawing && drawing.points.length > 0) {
+          if (!redo) setTool({ ...drawing, points: drawing.points.slice(0, -1) });
         } else step(redo ? "redo" : "undo");
       } else if (e.key === "?" && !typing) {
-        openHelp("help");
+        openAside("help");
       } else if (e.key === "Escape") {
         if (aside) setAside(null);
         else if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
         else if (align && align.mode === "drag") finishAlign(align.mapId);
         else if (tool) setTool(align ? { ...align, mode: "drag" } : null);
         else setPicked(null);
-      } else if (
-        e.key === "Enter" &&
-        tool &&
-        "points" in tool &&
-        !typing &&
-        !el?.closest("button")
-      ) {
+      } else if (e.key === "Enter" && drawing && !typing && !el?.closest("button")) {
         finish();
       } else if (e.key === "Delete" && !typing && !tool && picked) {
         remove(picked);
@@ -770,13 +780,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     setTool({ kind: "world", world });
   };
 
-  const openHelp = (kind: "help" | "copies") => {
+  const openAside = (kind: "help" | "history") => {
     setPicked(null);
     // The points being drawn are nowhere else yet.
     if (tool && "points" in tool) setAside(kind);
     else setTool({ kind });
   };
-  const closeHelp = () => (aside ? setAside(null) : setTool(null));
+  const closeAside = () => (aside ? setAside(null) : setTool(null));
 
   const openNote = (note: EditorNote) => {
     const at = placesOf(set, note.id)[0];
@@ -811,6 +821,18 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       kind: "Map",
       run: () => open(map.id),
     })),
+    ...cmd.allMaps(set).flatMap(({ map }) =>
+      (map.regions ?? []).map((r) => {
+        const note = r.entityId === undefined ? undefined : notes.get(r.entityId);
+        return {
+          id: `area ${map.id} ${r.id}`,
+          label: r.name || "Area without a name",
+          kind: `Area on ${map.name}`,
+          words: note ? [note.title, ...note.aliases] : [],
+          run: () => goTo({ kind: "region", mapId: map.id, regionId: r.id }, map, r.points),
+        };
+      }),
+    ),
     ...[...set.worlds.values()].flatMap(({ world: w }) => [
       {
         id: `world ${w.id}`,
@@ -837,8 +859,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         },
       },
     ]),
-    { id: "help", label: "Keys and help", kind: "Help", run: () => openHelp("help") },
-    { id: "copies", label: "Older saved copies", kind: "Help", run: () => openHelp("copies") },
+    { id: "help", label: "Keys and help", kind: "Help", run: () => openAside("help") },
     ...state.notes.map((n) => ({
       id: `note ${n.world}/${n.id}`,
       label: n.title,
@@ -850,15 +871,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
 
   const panel = () => {
     const over = aside ?? tool?.kind;
-    if (over === "copies") {
-      return <CopiesPanel store={store} set={set} notes={state.notes} onClose={closeHelp} />;
+    if (over === "history") {
+      return <HistoryPanel store={store} state={state} onClose={closeAside} />;
     }
     if (over === "help") {
       return (
         <HelpPanel
           testWorld={state.testWorld}
-          onCopies={() => openHelp("copies")}
-          onClose={closeHelp}
+          onHistory={() => openAside("history")}
+          onClose={closeAside}
         />
       );
     }
@@ -1127,9 +1148,6 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         />
       );
     }
-    if (tool?.kind === "history") {
-      return <HistoryPanel store={store} state={state} onClose={() => setTool(null)} />;
-    }
     if (tool?.kind === "sync" || tool?.kind === "pasteNotes") {
       const shared = {
         store,
@@ -1294,8 +1312,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             if (problem) toast.error(problem);
           })
         }
-        onCopies={() => openHelp("copies")}
-        onHelp={() => openHelp("help")}
+        onHistory={() => openAside("history")}
+        onHelp={() => openAside("help")}
         onPreview={() => setScreen("preview")}
         onPublish={() => setScreen("publish")}
       />

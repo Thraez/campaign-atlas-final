@@ -1,0 +1,79 @@
+/** The lines of one file that differ from now, and its old text to copy. */
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { readSourcePath } from "@/atlas/content/v2SourceSet";
+import { Hint, Problem } from "../panels/fields";
+import type { EditorState, EditorStore } from "../store";
+import type { VersionFile } from "./api";
+import { changesIn } from "./lines";
+
+const MOST_LINES = 40;
+
+export function WhatDiffers({
+  store,
+  state,
+  file,
+}: {
+  store: EditorStore;
+  state: Extract<EditorState, { status: "ready" }>;
+  file: VersionFile;
+}) {
+  const isNote = !readSourcePath(file.path);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isNote || !file.there) return;
+    let live = true;
+    void store.openNote(file.path).then((p) => live && setProblem(p));
+    return () => {
+      live = false;
+    };
+  }, [store, isNote, file]);
+
+  const now = isNote && file.there ? state.texts.get(file.path) : "";
+  const { set } = state;
+  const lines = useMemo(
+    () => (typeof now === "string" ? changesIn(file, set, now) : null),
+    [file, set, now],
+  );
+  if (problem) return <Problem>{problem}</Problem>;
+  if (!lines) return <Hint>Reading it.</Hint>;
+  const { text } = file;
+  return (
+    <div className="space-y-2">
+      <Lines title="Only then" lines={lines.then} />
+      <Lines title="Only now" lines={lines.now} />
+      {text !== null && (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() =>
+            void navigator.clipboard.writeText(text).then(
+              () => toast("The old text is copied."),
+              () => toast.error("The text couldn't be copied. Select it here instead."),
+            )
+          }
+        >
+          Copy the whole old text
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Lines({ title, lines }: { title: string; lines: string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <div>
+      <p className="text-xs font-semibold">{title}</p>
+      <pre
+        tabIndex={0}
+        aria-label={title}
+        className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border p-2 text-xs"
+      >
+        {lines.slice(0, MOST_LINES).join("\n")}
+      </pre>
+      {lines.length > MOST_LINES && <Hint>And {lines.length - MOST_LINES} more lines.</Hint>}
+    </div>
+  );
+}

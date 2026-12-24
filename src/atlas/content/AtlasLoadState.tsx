@@ -31,7 +31,7 @@ export function AtlasLoadState({
   backLabel = "Back to atlas",
   loadingLabel = "Loading atlas…",
   errorTitle = __INCLUDE_EDITOR__ ? "Atlas not built yet" : "The atlas did not load",
-  offlineTitle = "Atlas not available offline yet",
+  offlineTitle = "You are offline",
   extraHint,
   onRetry,
 }: AtlasLoadStateProps) {
@@ -45,7 +45,7 @@ export function AtlasLoadState({
           </h1>
           <p className="text-sm text-muted-foreground">
             {offline
-              ? "Open the atlas once while online to cache it for offline use."
+              ? "This device has no saved copy of the atlas yet. Open it once with a connection and it stays here."
               : __INCLUDE_EDITOR__
                 ? error
                 : "Something went wrong on the way. Check your connection and try again in a moment."}

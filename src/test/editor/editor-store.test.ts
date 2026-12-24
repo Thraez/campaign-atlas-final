@@ -68,6 +68,7 @@ function fakeServer() {
       hash: "img",
       width: 800,
       height: 400,
+      bytes: 1000,
     }),
     trash: async (i, restore) => {
       calls.push(`${restore ? "restore" : "trash"} ${i.path}`);

@@ -7,8 +7,10 @@ import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
+import { bigMapWords, pictureSize } from "../model/bigPicture";
 import type { Command } from "../model/commands";
 import { layersInOrder, moveLayer, removeLayer, updateLayer } from "../model/layers";
+import { BigPicture } from "./BigPicture";
 import {
   Group,
   Hint,
@@ -28,6 +30,8 @@ interface Pending {
   file: File;
   /** null: a new picture. */
   layerId: string | null;
+  /** What to say of it when it is very big. */
+  big: string[];
 }
 
 export function LayersPanel({
@@ -70,15 +74,16 @@ export function LayersPanel({
     target.current = layerId;
     picker.current?.click();
   };
-  const take = (file: File | undefined) => {
+  const take = async (file: File | undefined) => {
     if (!file) return;
     if (!ACCEPT.split(",").includes(file.type)) {
       setProblem("A picture has to be a PNG, JPEG or WebP image.");
       return;
     }
     setProblem(null);
-    const next = { file, layerId: target.current };
-    if (seenBy.length > 0) setAsking(next);
+    const layerId = target.current;
+    const next = { file, layerId, big: bigMapWords(file.name, await pictureSize(file)) };
+    if (seenBy.length > 0 || next.big.length > 0) setAsking(next);
     else void send(next);
   };
 
@@ -104,7 +109,7 @@ export function LayersPanel({
         className="hidden"
         aria-label="Picture file"
         onChange={(e) => {
-          take(e.target.files?.[0]);
+          void take(e.target.files?.[0]);
           // The same file can be chosen again.
           e.target.value = "";
         }}
@@ -112,10 +117,13 @@ export function LayersPanel({
       {isPublic && <PublicWarning />}
       {asking && (
         <div role="alert" className="space-y-2 rounded border border-primary/60 bg-primary/10 p-2">
-          <p>
-            Players of {seenBy.join(" and ")} see this map, so they get {asking.file.name} the next
-            time you publish. Is there nothing secret on it?
-          </p>
+          <BigPicture words={asking.big} />
+          {seenBy.length > 0 && (
+            <p>
+              Players of {seenBy.join(" and ")} see this map, so they get {asking.file.name} the
+              next time you publish. Is there nothing secret on it?
+            </p>
+          )}
           <div className="flex gap-2">
             <Button size="sm" onClick={() => void send(asking)}>
               Use it

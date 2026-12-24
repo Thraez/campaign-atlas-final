@@ -4,7 +4,7 @@ import { useSoundSettings } from "@/atlas/sound/SoundSettingsProvider";
 import { useCalmMode, useReduceMotion } from "@/hooks/use-reduce-motion";
 
 /**
- * How long the welcome invite ("Tap to bring the world to life") shows in
+ * How long the welcome invite (`INVITE_LABEL`) shows in
  * full before it folds down to its speaker button (Q-04), and how long its
  * text takes to fade first (no fade when motion is reduced). Pointer or
  * keyboard focus on the invite holds it open. Only the invite's look
@@ -12,6 +12,9 @@ import { useCalmMode, useReduceMotion } from "@/hooks/use-reduce-motion";
  */
 export const INVITE_VISIBLE_MS = 12_000;
 export const INVITE_FADE_MS = 600;
+
+/** Says what it does, for a finger and a mouse alike. */
+const INVITE_LABEL = "Hear the sounds of this place";
 
 type InvitePhase = "full" | "fading" | "folded";
 
@@ -113,7 +116,9 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
   const [inviteHeld, setInviteHeld] = useState(false);
   const inviteRoot = useRef<HTMLDivElement>(null);
   const focusSpeaker = useRef(false);
-  const welcomeShown = hasSoundscape && audioAvailable && !soundEnabled && !dismissed;
+  // Calm mode keeps the atlas silent, so it offers no sound and no controls for it.
+  const canSound = hasSoundscape && audioAvailable && !calmMode;
+  const welcomeShown = canSound && !soundEnabled && !dismissed;
 
   // The welcome invite folds to its speaker button after a while (Q-04). A
   // timer on the invite's look only; nothing here touches sound.
@@ -157,13 +162,17 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
       <span role="status" aria-live="polite" className="sr-only">
         {ambienceActive ? "Ambience playing" : ""}
       </span>
-      {hasSoundscape && audioAvailable && awaitingGesture && !resumeDismissed && (
-        <SoundInvite label="Tap to resume sound" onEnable={enableSound} onDismiss={dismissResume} />
+      {canSound && awaitingGesture && !resumeDismissed && (
+        <SoundInvite
+          label="Turn the sound back on"
+          onEnable={enableSound}
+          onDismiss={dismissResume}
+        />
       )}
 
       {welcomeShown && invitePhase !== "folded" && (
         <SoundInvite
-          label="Tap to bring the world to life"
+          label={INVITE_LABEL}
           onEnable={enableSound}
           onDismiss={() => setDismissed(true)}
           fading={invitePhase === "fading"}
@@ -178,7 +187,7 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
             ref={speakerRef}
             type="button"
             aria-label="Turn on sound"
-            title="Tap to bring the world to life"
+            title={INVITE_LABEL}
             onClick={enableSound}
             className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card/95 shadow-md"
           >
@@ -187,10 +196,10 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
         </div>
       )}
 
-      {hasSoundscape && audioAvailable && soundEnabled && audioUnlocked && (
+      {canSound && soundEnabled && audioUnlocked && (
         <>
           {ambienceActive && (
-            <span className="atlas-notice rounded-full border border-border bg-card px-3 py-2 text-xs shadow-sm text-muted-foreground">
+            <span className="atlas-notice max-sm:hidden rounded-full border border-border bg-card px-3 py-2 text-xs shadow-sm text-muted-foreground">
               <span aria-hidden="true">♪</span> Ambience playing
             </span>
           )}
@@ -206,18 +215,20 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
               <Volume2 className="h-4 w-4 text-primary" aria-hidden="true" />
             )}
           </button>
-          <div className="flex items-center gap-1 rounded-full border border-border bg-card px-3 py-2 shadow-sm">
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={volume}
-              onChange={(e) => setVolume(Number(e.target.value))}
-              aria-label="Volume"
-              className="w-20 accent-primary max-md:h-6"
-            />
-          </div>
+          {!muted && (
+            <div className="flex items-center gap-1 rounded-full border border-border bg-card px-3 py-2 shadow-sm">
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={volume}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                aria-label="Volume"
+                className="w-20 accent-primary max-md:h-6"
+              />
+            </div>
+          )}
         </>
       )}
     </div>

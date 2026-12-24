@@ -14,6 +14,8 @@ Start with `npm run dev` and open <http://127.0.0.1:8080/atlas/edit>.
 1. **A new place:** **Add map**. Choose **On the ocean**, or the map it lies inside. Drag it to its place
    and press **Done**. Zooming in on it opens it.
 2. **People and places:** **Place pin**, **New note**. The note opens from its pin.
+   For a cellar, a cave or a portal, pick the pin and choose a map under **Opens a map**: one click on it
+   takes players there. Players who don't get that map see a plain pin.
 3. **A note without a place:** **Write note**. **On this map** can list the notes with
    no pin.
 4. **A line only you may read:** put it between `%%` marks in the text. Players never get it.
@@ -91,8 +93,9 @@ With an `.ogg`, give a second file (`.m4a` or `.mp3`) for browsers that can't pl
 
 - **Just now:** **Undo** (Ctrl+Z).
 - **Earlier today, or last week:** **Earlier versions**. The editor keeps your maps, pins, fog and notes
-  as they were, about every half hour while you work: every one for two days, then one a day for two
-  months, then one a month. Pick a time, tick what you want back and press **Bring back what is ticked**.
+  as they were, about every ten minutes while you work: every one for two days, then one a day for two
+  months, then one a month. The last seven texts of each file stay longer. **Saved** in the top bar opens
+  the list too. Pick a time, see what differs, tick what you want back and press **Bring back what is ticked**.
   It says what your players would see because of it. You can undo that too.
 - **A deleted note** is also in the `archive` folder of its world.
 

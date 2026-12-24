@@ -37,6 +37,7 @@ import {
 } from "./fields";
 import { FirstSteps } from "./FirstSteps";
 import { PinLook } from "./PinLook";
+import { PinOpensMap } from "./PinOpensMap";
 import { MapSettings } from "./MapSettings";
 import { typeName, type NoteActions, type NoteView } from "./noteUi";
 import { PlaceNote } from "./PlaceNote";
@@ -391,6 +392,17 @@ function PinInspector({
         value={pin.label ?? ""}
         placeholder={note?.title ?? pin.note}
         onCommit={(v) => actions.run("Name pin", cmd.setPinLabel(map.id, index, v))}
+      />
+      <PinOpensMap
+        set={set}
+        map={map}
+        index={index}
+        pin={pin}
+        verdictsFor={verdictsFor}
+        onChange={(id) =>
+          actions.run("Change the map a pin opens", cmd.setPinOpens(map.id, index, id))
+        }
+        onOpen={actions.open}
       />
       <WhoSees
         title="Who sees the pin"

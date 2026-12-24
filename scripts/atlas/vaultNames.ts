@@ -6,7 +6,9 @@
  * Only names are kept (file name, title, aliases), in `.local-atlas/`, which
  * git ignores: the repository is public. Every sync that writes replaces its
  * world's list. The build redacts links to these names, and the derived-names
- * scan searches for them. No file (another computer, CI): neither happens.
+ * scan searches for them. No file (another computer, CI): neither happens, so
+ * Sync takes such links out of the atlas's copies (`takeOutNames.ts`, R-81) and
+ * a build that has the list stops on one that is left.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -24,6 +26,8 @@ const NOT_NOTES = /^(\..*|node_modules|(\d+_)?templates)$/i;
 
 export interface VaultNames {
   names: string[];
+  /** The names of the notes players may know about. */
+  open: string[];
   /** False when some folder or note couldn't be read: the old names are kept too. */
   complete: boolean;
 }
@@ -41,7 +45,7 @@ export function collectVaultNames(
 ): VaultNames {
   const root = fs.realpathSync(vaultRoot);
   const secret = new Map<string, string>();
-  const open = new Set<string>();
+  const open = new Map<string, string>();
   let complete = true;
 
   const add = (rel: string, raw: string) => {
@@ -55,7 +59,7 @@ export function collectVaultNames(
     for (const name of [fileStem(rel), note.title, ...note.aliases]) {
       const key = looseNameKey(name);
       if (!key) continue;
-      if (forPlayers) open.add(key);
+      if (forPlayers) open.set(key, name.trim());
       // Kept as written: the scan looks for the literal name.
       else secret.set(name.trim(), key);
     }
@@ -89,7 +93,7 @@ export function collectVaultNames(
   };
   walk(root);
   const names = [...secret].filter(([, key]) => !open.has(key)).map(([name]) => name);
-  return { names: names.sort(), complete };
+  return { names: names.sort(), open: [...open.values()].sort(), complete };
 }
 
 interface NamesFile {
@@ -113,6 +117,36 @@ function readFile(root: string): NamesFile | null {
   );
 }
 
+type FoundNames = Pick<VaultNames, "names" | "complete"> & Partial<VaultNames>;
+
+/** What each world has; nothing from a damaged file, which the next sync replaces. */
+function savedWorlds(root: string): NamesFile["worlds"] {
+  try {
+    return readFile(root)?.worlds ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** One world's names: the old ones stay when the vault may not be all there, but for one players may know. */
+function worldNames(old: readonly string[] = [], found: FoundNames, seenBefore: boolean): string[] {
+  if (found.complete && seenBefore) return found.names;
+  const open = new Set(found.open?.map(looseNameKey));
+  const kept = old.filter((n) => !open.has(looseNameKey(n)));
+  return [...new Set([...kept, ...found.names])].sort();
+}
+
+/** Every world's names as the list will have them once `saveVaultNames` ran with these. */
+export function vaultNamesWith(
+  root: string,
+  world: string,
+  found: VaultNames,
+  seenBefore: boolean,
+): string[] {
+  const { [world]: old, ...others } = savedWorlds(root);
+  return [...worldNames(old, found, seenBefore), ...Object.values(others).flat()];
+}
+
 /**
  * Replaces one world's names. `seenBefore` false: the folder holds none of the
  * notes synced before, so it may be the wrong one, or not downloaded yet. Then
@@ -121,21 +155,12 @@ function readFile(root: string): NamesFile | null {
 export function saveVaultNames(
   root: string,
   world: string,
-  found: VaultNames,
+  found: FoundNames,
   { seenBefore = true }: { seenBefore?: boolean } = {},
 ): void {
-  let old: NamesFile | null = null;
-  try {
-    old = readFile(root);
-  } catch {
-    // Damaged: this writes a good one.
-  }
-  const had = new Map(Object.entries(old?.worlds ?? {}));
+  const had = new Map(Object.entries(savedWorlds(root)));
   if (!seenBefore && !had.has(world)) return;
-  const names =
-    found.complete && seenBefore
-      ? found.names
-      : [...new Set([...(had.get(world) ?? []), ...found.names])].sort();
+  const names = worldNames(had.get(world), found, seenBefore);
   const next: NamesFile = { version: 1, worlds: Object.fromEntries(had.set(world, names)) };
   const file = path.join(root, VAULT_NAMES_FILE);
   fs.mkdirSync(path.dirname(file), { recursive: true });

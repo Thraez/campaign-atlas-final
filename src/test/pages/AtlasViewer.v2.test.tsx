@@ -21,6 +21,17 @@ vi.mock("react-leaflet", async () => {
         {children}
       </span>
     ),
+    Marker: ({
+      children,
+      eventHandlers,
+    }: {
+      children?: React.ReactNode;
+      eventHandlers?: { click?: () => void };
+    }) => (
+      <div data-leaflet="Marker" onClick={() => eventHandlers?.click?.()}>
+        {children}
+      </div>
+    ),
     Polygon: ({
       children,
       positions,
@@ -54,14 +65,19 @@ vi.mock("@/atlas/canvas/AtlasCanvas", async (importOriginal) => {
   };
 });
 
+// The real one needs a laid-out map. This one shows whether the viewer asks for it.
+vi.mock("@/atlas/AtlasMinimap", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/atlas/AtlasMinimap")>()),
+  AtlasMinimap: () => <div className="atlas-minimap" role="img" aria-label="Minimap" />,
+}));
+
 const { runBuild } = await import("../../../scripts/build-atlas");
 const { parseAtlasProject } = await import("@/atlas/content/atlasGuard");
 const { default: AtlasViewer } = await import("@/pages/AtlasViewer");
-const { makeSearchIndex } = await import("../helpers/makeProject");
-
 const ROOT = path.resolve(__dirname, "../../..");
 let root: string;
 const projects = {} as Record<"main" | "sandbox", AtlasProject>;
+const indexes = {} as Record<"main" | "sandbox", unknown>;
 
 beforeAll(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-r33-"));
@@ -76,6 +92,9 @@ beforeAll(async () => {
   for (const c of ["main", "sandbox"] as const) {
     const file = path.join(root, ".atlas-campaigns", c, "atlas", "atlas.json");
     projects[c] = parseAtlasProject(JSON.parse(fs.readFileSync(file, "utf8")), file);
+    indexes[c] = JSON.parse(
+      fs.readFileSync(path.join(path.dirname(file), "search-index.json"), "utf8"),
+    );
   }
 }, 120_000);
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -97,7 +116,7 @@ async function open(
       Promise.resolve({
         ok: true,
         json: () =>
-          Promise.resolve(String(u).includes("search-index") ? makeSearchIndex() : project),
+          Promise.resolve(String(u).includes("search-index") ? indexes[campaign] : project),
       } as unknown as Response),
     ),
   );
@@ -118,6 +137,204 @@ const canvasView = () =>
   document.querySelector("[data-canvas-view]")?.getAttribute("data-canvas-view");
 const frameLabels = () =>
   [...document.querySelectorAll(".atlas-canvas-label")].map((t) => t.textContent);
+
+const archPin = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-leaflet="Marker"]')].find((m) =>
+    m.textContent!.includes("Lantern Arch"),
+  )!;
+const urlParam = (name: string) => new URLSearchParams(window.location.search).get(name);
+const searchFor = async (text: string) => {
+  fireEvent.click(screen.getByRole("button", { name: /search atlas/i }));
+  const box = await screen.findByRole("textbox", { name: "Search" });
+  fireEvent.change(box, { target: { value: text } });
+  return screen.queryAllByRole("option");
+};
+
+describe("search opens any map (R-78)", () => {
+  it("finds a map by its name and opens it from another one", async () => {
+    await open("main", "/?map=skerrow-isles");
+    const row = (await searchFor("tallowford")).find((r) => r.id === "sp-result-map:tallowford")!;
+    expect(row).toHaveTextContent("Oskmark, Quessaly");
+    fireEvent.click(row);
+    await waitFor(() => expect(canvasView()).toBe("map:tallowford"));
+    expect(urlParam("entity")).toBeNull();
+  });
+
+  it("sandbox: a map only main has is not found", async () => {
+    await open("sandbox", "/?map=oskmark");
+    for (const name of ["tallowford", "brindlecross", "skerrow", "hookhaven"]) {
+      await searchFor(name);
+      const ids = screen.queryAllByRole("option").map((r) => r.id);
+      expect(ids.filter((id) => id.startsWith("sp-result-map:"))).toEqual([]);
+      fireEvent.keyDown(window, { key: "Escape" });
+    }
+    await searchFor("quessaly");
+    expect(document.getElementById("sp-result-map:quessaly-world")).not.toBeNull();
+  });
+
+  it("a story picked while another map is open goes to the story's own map, as one Back step", async () => {
+    await open("main", "/?map=tallowford");
+    const len = window.history.length;
+    fireEvent.click((await searchFor("gilda"))[0]);
+    await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
+    expect(urlParam("entity")).toBe("gilda-moth");
+    expect(canvasProps.camera).toMatchObject({ center: [200, 150] });
+    expect(window.history.length).toBe(len + 1);
+  });
+
+  it("a story on the map in view stays on it, and one with no spot leaves the map alone", async () => {
+    await open("main", "/?map=tallowford");
+    fireEvent.click((await searchFor("pellam"))[0]);
+    await waitFor(() => expect(urlParam("entity")).toBe("pellam-ferry"));
+    expect(canvasView()).toBe("map:tallowford");
+    fireEvent.click((await searchFor("mossbeck"))[0]);
+    await waitFor(() => expect(urlParam("entity")).toBe("mossbeck-well"));
+    expect(canvasView()).toBe("map:tallowford");
+  });
+});
+
+describe("the story sheet on a phone (R-78)", () => {
+  const originalWidth = window.innerWidth;
+  beforeEach(() => Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 }));
+  afterEach(() =>
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth }),
+  );
+  const sheet = () => screen.getByRole("dialog", { name: "Gilda Moth" });
+
+  it("a linked story opens at half; its handle makes it taller and shorter", async () => {
+    await open("main", "/?entity=gilda-moth");
+    expect(await screen.findByRole("dialog", { name: "Gilda Moth" })).toHaveAttribute(
+      "data-size",
+      "half",
+    );
+    // The spot shows above the sheet, not behind it.
+    const { center } = canvasProps.camera as { center: [number, number] };
+    expect(center[0]).toBe(200);
+    expect(center[1]).toBeGreaterThan(150);
+    fireEvent.click(within(sheet()).getByRole("button", { name: /taller/ }));
+    expect(sheet()).toHaveAttribute("data-size", "full");
+    fireEvent.click(within(sheet()).getByRole("button", { name: /shorter/ }));
+    expect(sheet()).toHaveAttribute("data-size", "half");
+  });
+
+  it("a link with a centre keeps it: a reload does not move the map", async () => {
+    await open("main", "/?map=brindlecross&entity=gilda-moth&cx=200&cy=260&cz=0");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    expect(canvasProps.camera).toMatchObject({ center: [200, 260] });
+  });
+
+  it("Show on map folds the story to a strip, which opens it again", async () => {
+    await open("main", "/?entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Show on map" }));
+    expect(sheet()).toHaveAttribute("data-size", "peek");
+    expect(sheet()).toHaveTextContent("Brindlecross, Oskmark");
+    expect(urlParam("entity")).toBe("gilda-moth");
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Read about Gilda Moth" }));
+    expect(sheet()).toHaveAttribute("data-size", "half");
+  });
+
+  it("a pin that opens a map brings its story as the strip, and Back takes it away (R-83)", async () => {
+    await open("main", "/?map=quessaly-world");
+    const len = window.history.length;
+    fireEvent.click(archPin());
+    await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
+    const arch = () => screen.queryByRole("dialog", { name: "The Lantern Arch" });
+    expect(arch()).toHaveAttribute("data-size", "peek");
+    expect(urlParam("entity")).toBe("the-lantern-arch");
+    expect(window.history.length).toBe(len + 1);
+    // Read on, then tap the pin again after Back: the strip, not the height it had.
+    fireEvent.click(within(arch()!).getByRole("button", { name: /^Read about/ }));
+    expect(arch()).toHaveAttribute("data-size", "half");
+    act(() => window.history.back());
+    await waitFor(() => expect(canvasView()).toBe("map:quessaly-world"));
+    await waitFor(() => expect(arch()).toBeNull());
+    fireEvent.click(archPin());
+    await waitFor(() => expect(arch()).toHaveAttribute("data-size", "peek"));
+  });
+
+  it("sandbox: the same pin brings its strip and stays on its map (R-83)", async () => {
+    await open("sandbox", "/?map=quessaly-world");
+    fireEvent.click(archPin());
+    const strip = await screen.findByRole("dialog", { name: "The Lantern Arch" });
+    expect(strip).toHaveAttribute("data-size", "peek");
+    expect(canvasView()).toBe("map:quessaly-world");
+    expect(document.body.innerHTML).not.toMatch(/brindlecross/i);
+  });
+
+  it("the strip closes with its X, and leaves nothing open", async () => {
+    await open("main", "/?entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Show on map" }));
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Close panel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(urlParam("entity")).toBeNull();
+  });
+
+  it("keeps the focus in the sheet when its height changes: on the handle for the keyboard", async () => {
+    await open("main", "/?entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    const onMap = () => within(sheet()).getByRole("button", { name: "Show on map" });
+    onMap().focus();
+    fireEvent.keyDown(onMap(), { key: "Enter" });
+    fireEvent.click(onMap());
+    const strip = within(sheet()).getByRole("button", { name: "Read about Gilda Moth" });
+    expect(strip).toHaveFocus();
+    fireEvent.pointerDown(strip);
+    fireEvent.click(strip);
+    expect(sheet()).toHaveFocus();
+  });
+
+  it("the keyboard opens the strip after a drag that ended without a click", async () => {
+    await open("main", "/?entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    const handle = within(sheet()).getByRole("button", { name: /taller/ });
+    // jsdom has no pointer events of its own: a mouse event with their name and `isPrimary`.
+    const finger = (type: string, clientY: number) =>
+      fireEvent(
+        handle,
+        Object.assign(new MouseEvent(type, { bubbles: true, clientY }), { isPrimary: true }),
+      );
+    finger("pointerdown", 100);
+    finger("pointermove", 700);
+    finger("pointerup", 700);
+    expect(sheet()).toHaveAttribute("data-size", "peek");
+    const strip = within(sheet()).getByRole("button", { name: "Read about Gilda Moth" });
+    fireEvent.keyDown(strip, { key: "Enter" });
+    fireEvent.click(strip);
+    expect(sheet()).toHaveAttribute("data-size", "half");
+  });
+
+  it("takes the minimap and Wander off the map while it lies over them", async () => {
+    // A tablet: wide enough for both, too narrow for the side panel.
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 820 });
+    await open("main", "/?map=brindlecross&entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    expect(document.querySelector(".atlas-minimap")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Wander/ })).not.toBeInTheDocument();
+    fireEvent.click(within(sheet()).getByRole("button", { name: "Close panel" }));
+    await waitFor(() => expect(document.querySelector(".atlas-minimap")).not.toBeNull());
+    expect(screen.getByRole("button", { name: /^Wander/ })).toBeInTheDocument();
+  });
+
+  it("a phone on its side has no minimap", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 812 });
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-height: 500px"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      await open("main", "/?map=brindlecross");
+      expect(screen.getByRole("button", { name: /^Wander/ })).toBeInTheDocument();
+      expect(document.querySelector(".atlas-minimap")).toBeNull();
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+});
 
 describe("a region with no note (R-79)", () => {
   it("lists the places and maps inside it, and a map there can be entered", async () => {
@@ -203,6 +420,85 @@ describe("AtlasViewer, v2 output", () => {
     expect(new URLSearchParams(window.location.search).get("map")).toBe("quessaly-world");
     act(() => window.history.back());
     await waitFor(() => expect(canvasView()).toBe("ocean"));
+  });
+
+  it("main: a pin that opens a map takes one click and one Back step, with its story (R-83)", async () => {
+    await open("main", "/?map=quessaly-world");
+    expect(archPin().textContent).toContain("Opens Brindlecross");
+    const push = vi.spyOn(window.history, "pushState");
+    fireEvent.click(archPin());
+    await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
+    expect(push).toHaveBeenCalledTimes(1);
+    push.mockRestore();
+    const url = new URLSearchParams(window.location.search);
+    expect([url.get("map"), url.get("entity")]).toEqual(["brindlecross", "the-lantern-arch"]);
+    act(() => window.history.back());
+    await waitFor(() => expect(canvasView()).toBe("map:quessaly-world"));
+    expect(new URLSearchParams(window.location.search).has("entity")).toBe(false);
+  });
+
+  describe("pointing at a map (ux-flows p1)", () => {
+    const point = (id: string | null) =>
+      act(() => canvasProps.onFrameHover!(id, id ? new MouseEvent("mouseover") : undefined));
+    const mouse = (fine: boolean) =>
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: fine ? query.includes("pointer: fine") : false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    /** `quessaly-world` gets a story: the test world's Oskmark note, renamed. */
+    const withStory = (summary: string) => {
+      const project = structuredClone(projects.main);
+      const note = project.entities.find((e) => e.id === "oskmark")!;
+      Object.assign(note, { id: "quessaly-world", title: "The Land of Quessaly", summary });
+      return project;
+    };
+    const card = () => screen.queryByRole("dialog", { name: "The Land of Quessaly preview" });
+    const wait = () => act(() => new Promise((r) => setTimeout(r, 300)));
+
+    it("shows its story's card on the ocean, and takes it away", async () => {
+      mouse(true);
+      await open("main", "/", withStory("Low hills and long roads."));
+      point("quessaly-world");
+      await waitFor(() => expect(card()).toHaveTextContent("Low hills and long roads."));
+      // One line: who and what is inside would cover the map.
+      expect(card()).not.toHaveTextContent("People");
+      point(null);
+      await waitFor(() => expect(card()).toBeNull());
+    });
+
+    it("shows none for a map without a story, one without a summary, or a touch screen", async () => {
+      mouse(true);
+      await open("main", "/", withStory(""));
+      point("quessaly-world");
+      point("skerrow-isles");
+      await wait();
+      expect(document.querySelector(".atlas-peek-card")).toBeNull();
+      cleanup();
+      mouse(false);
+      await open("main", "/", withStory("Low hills and long roads."));
+      point("quessaly-world");
+      await wait();
+      expect(document.querySelector(".atlas-peek-card")).toBeNull();
+    });
+  });
+
+  it("the story of the pin leads to the map from elsewhere, and not once you are there (R-83)", async () => {
+    await open("main", "/?map=quessaly-world&entity=the-lantern-arch");
+    const button = () => screen.queryByRole("button", { name: "Open the map Brindlecross" });
+    await waitFor(() => expect(button()).not.toBeNull());
+    fireEvent.click(button()!);
+    await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
+    expect(button()).toBeNull();
+  });
+
+  it("sandbox: the same pin is plain, on the map and in its story (R-83)", async () => {
+    await open("sandbox", "/?map=quessaly-world");
+    fireEvent.click(archPin());
+    await waitFor(() => expect(window.location.search).toContain("entity=the-lantern-arch"));
+    expect(canvasView()).toBe("map:quessaly-world");
+    expect(document.body.innerHTML).not.toMatch(/brindlecross|opens the map|open the map/i);
   });
 
   it("a map in the URL opens it with its crumbs, and the Ocean crumb goes back, pushing history", async () => {
@@ -498,10 +794,12 @@ describe("AtlasViewer, v2 output", () => {
       expect(notices()).toHaveLength(1);
       fireEvent.click(document.querySelector('[aria-label="Search atlas (Ctrl+K)"]')!);
       const dialog = await screen.findByRole("dialog");
-      fireEvent.change(within(dialog).getByLabelText("Search"), { target: { value: "iron" } });
-      await waitFor(() => expect(dialog.querySelector("#sp-result-iron-tower")).not.toBeNull());
-      fireEvent.click(dialog.querySelector("#sp-result-iron-tower")!);
-      await waitFor(() => expect(search().get("entity")).toBe("iron-tower"));
+      fireEvent.change(within(dialog).getByLabelText("Search"), { target: { value: "haskel" } });
+      await waitFor(() =>
+        expect(dialog.querySelector("#sp-result-haskel-thimbleby")).not.toBeNull(),
+      );
+      fireEvent.click(dialog.querySelector("#sp-result-haskel-thimbleby")!);
+      await waitFor(() => expect(search().get("entity")).toBe("haskel-thimbleby"));
       expect(notices()).toHaveLength(0);
     });
 
@@ -564,10 +862,19 @@ describe("AtlasViewer, v2 phone bar", () => {
     const bar = header();
     expect(bar.getByRole("navigation", { name: "Breadcrumb" })).toBeInTheDocument();
     expect(bar.getByRole("button", { name: /search atlas/i })).toBeInTheDocument();
-    for (const name of [/distance/i, /calm mode/i, /offline options/i, /grid/i]) {
+    for (const name of [/distance/i, /calm mode/i, /offline/i, /grid/i]) {
       expect(bar.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(document.querySelector("header [data-campaign-chip]")).toBeNull();
+  });
+
+  it("keeps the pin legend and the minimap off the map; the menu has the legend (R-78)", async () => {
+    await open("main", "/?map=oskmark");
+    expect(screen.queryByRole("button", { name: /pin legend/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /minimap/i })).not.toBeInTheDocument();
+    openMenu();
+    const legend = await screen.findByRole("region", { name: "Legend" });
+    expect(legend).toHaveTextContent("Person");
   });
 
   it("offers the ruler and calm mode in the menu, under the campaign's name; the ruler closes it", async () => {

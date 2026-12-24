@@ -31,6 +31,7 @@ import { configPathOf, readContent } from "./content";
 import { explainBuild } from "./explain";
 import { JobFailure, type JobControl } from "./jobs";
 import { runScans } from "./scans";
+import { tooBigFindings } from "./tooBig";
 
 export const previewDirOf = (root: string) => path.join(root, ".local-atlas", "player-preview");
 
@@ -119,6 +120,8 @@ export async function buildPreview(
   const content = readContent(root);
   const it = content.campaigns.find((x) => x.id === campaign);
   if (!it) throw new JobFailure([{ message: "That campaign isn't in the atlas any more." }]);
+  const tooBig = tooBigFindings(content, campaign);
+  if (tooBig.length > 0) throw new JobFailure(tooBig);
 
   const own = path.join(dir, "campaigns", campaign);
   const stores = path.join(own, "stores");

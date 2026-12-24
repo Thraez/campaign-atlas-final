@@ -38,3 +38,9 @@ describe("revealToHtml teaser field is not included", () => {
     expect(html).not.toContain("a public hint");
   });
 });
+
+it("a wiki link in a reveal reads as its words, without brackets", async () => {
+  const blob = await encryptSecret("Ask [[Old Bell|the bell]] about [[The Arch]].", "k");
+  const html = await revealToHtml({ id: "s", lockType: "password", ...blob }, "k");
+  expect(html).toContain("Ask the bell about The Arch.");
+});

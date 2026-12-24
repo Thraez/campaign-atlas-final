@@ -88,7 +88,7 @@ describe("MapNoticeDock", () => {
     );
     const dock = screen.getByTestId("map-notice-dock");
     expect(dock).toHaveClass("atlas-notice-dock");
-    expect(dock.style.getPropertyValue("--atlas-dock-clear")).toBe("140px");
+    expect(dock.style.getPropertyValue("--atlas-dock-clear")).toBe("8.75rem");
     expect(dock.style.getPropertyValue("--atlas-dock-right")).toBe("");
     expect(dock.textContent).toBe("firstsecond");
   });
@@ -101,7 +101,7 @@ describe("MapNoticeDock", () => {
     );
     const dock = screen.getByTestId("map-notice-dock");
     const creditTop = creditOverlayBottomPx(120) + creditStackHeightPx(2);
-    expect(parseInt(dock.style.getPropertyValue("--atlas-dock-clear"), 10)).toBeGreaterThan(
+    expect(parseFloat(dock.style.getPropertyValue("--atlas-dock-clear")) * 16).toBeGreaterThan(
       creditTop,
     );
     // The credit stack is right-2 and up to 240px wide: the dock ends left of it.
@@ -113,7 +113,7 @@ describe("MapNoticeDock", () => {
 describe("phone corner controls (Q-03, src/index.css)", () => {
   it("rests the phone scale bar where the dock's numbers expect it", () => {
     expect(cssBlock("@media (max-width: 639px)")).toMatch(
-      new RegExp(`\\.atlas-scale-bar\\s*\\{[^}]*bottom:\\s*${PHONE_SCALE_BAR_BOTTOM_PX}px`),
+      new RegExp(`\\.atlas-scale-bar\\s*\\{[^}]*bottom:\\s*${PHONE_SCALE_BAR_BOTTOM_PX / 16}rem`),
     );
   });
 
@@ -124,7 +124,7 @@ describe("phone corner controls (Q-03, src/index.css)", () => {
       </MapNoticeDock>,
     );
     expect(screen.getByTestId("map-notice-dock").style.getPropertyValue("--atlas-dock-clear")).toBe(
-      `${noticeDockClearancePx(60, 0, true)}px`,
+      `${noticeDockClearancePx(60, 0, true) / 16}rem`,
     );
   });
 });

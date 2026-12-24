@@ -93,7 +93,12 @@ export interface SyncWorld {
    * written in the atlas is never replaced without asking. `folders` are the
    * world's own note folders, which may be written beside the import ones.
    */
-  v2?: { hasPicture: (file: string) => boolean; folders: readonly string[] };
+  v2?: {
+    hasPicture: (file: string) => boolean;
+    folders: readonly string[];
+    /** Takes the names of DM-only vault notes out of a text that is written (R-81). */
+    takeOut?: (text: string) => string;
+  };
 }
 
 /** A synced note that isn't in the vault any more. */
@@ -286,7 +291,8 @@ export async function planSync(
   port: VaultPort,
   world: SyncWorld,
   source: SyncSource,
-  opts: { dryRun?: boolean } = {},
+  /** `recheck`: ids of notes that count as changed though their text is as it was (R-81). */
+  opts: { dryRun?: boolean; recheck?: ReadonlySet<string> } = {},
 ): Promise<SyncPlan> {
   if ((world.dmBuildSize ?? world.existingById.size) === 0) throw new DmBuildRequiredError();
   const files = await port.scanVault(source);
@@ -356,6 +362,7 @@ export async function planSync(
       redrawn.add(to);
       i.vaultState = "changed";
     }
+    if (opts.recheck?.has(entry.id)) i.vaultState = "changed";
   }
   // Moves that change nothing else: these are recorded right away.
   const stayed = new Set(
@@ -588,7 +595,7 @@ export async function commitSync(
       readFile,
       finish: (text) => {
         if (!v2) return text;
-        const clean = cleanV2Note(text, v2.hasPicture);
+        const clean = cleanV2Note(v2.takeOut?.(text) ?? text, v2.hasPicture);
         droppedPictures += clean.dropped;
         return clean.text;
       },
@@ -690,6 +697,7 @@ export async function commitSync(
           type: vaultType(r),
           ...(Object.keys(seen).length > 0 ? { pictures: seen } : {}),
           ...(r.vaultAsks ? { asks: r.vaultAsks } : {}),
+          ...(r.linksOut === undefined ? {} : { linksOut: r.linksOut }),
         });
         return { ...c, content };
       }),

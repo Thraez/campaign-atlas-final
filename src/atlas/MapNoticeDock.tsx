@@ -23,7 +23,8 @@ export function MapNoticeDock({
 }) {
   const right = noticeDockRightPx(creditCount);
   const style = {
-    "--atlas-dock-clear": `${noticeDockClearancePx(minimapHeight, creditCount, scaleBar)}px`,
+    // In rem: Wander and the scale bar grow with the reader's text size.
+    "--atlas-dock-clear": `${noticeDockClearancePx(minimapHeight, creditCount, scaleBar) / 16}rem`,
     ...(right != null ? { "--atlas-dock-right": `${right}px` } : {}),
   } as CSSProperties;
   return (

@@ -13,7 +13,7 @@ import type { PlayerAtlas } from "../../../src/atlas/publish/campaignChanges";
 import { campaignStoreDir } from "../build/campaignStore";
 import { toolArgv } from "../publishPlan";
 import { runChild, type RunChild } from "./child";
-import { configPathOf, contentFolder, type Content } from "./content";
+import { contentFolder, type Content } from "./content";
 import { fetchPublished, git, isRepo, PUBLISHED } from "./git";
 
 export type Published =
@@ -55,7 +55,7 @@ export async function publishedStores(
   const read = await git(root, ["read-tree", tree.out], index);
   const wrote = await git(root, ["checkout-index", "-a", `--prefix=${files}/`], index);
   if (!read.ok || !wrote.ok) return { ok: false, why: "The published version can't be read." };
-  const config = JSON.parse(fs.readFileSync(configPathOf(root), "utf8")) as object;
+  const config = JSON.parse(fs.readFileSync(content.configPath, "utf8")) as object;
   const file = path.join(at, "config.json");
   fs.writeFileSync(
     file,

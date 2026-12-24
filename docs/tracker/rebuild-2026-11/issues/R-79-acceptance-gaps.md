@@ -84,11 +84,15 @@ Fix: scripts/atlas/editor-publish/warnings.ts, publishWarnings: add one finding 
 
 ### story-search-stays-on-map: Picking a search result on another map does not go to that map (team)
 
+State: fixed (R-78): a story picked in search opens on its own map when it has no spot on the map in view, as one Back step. With a spot here, the map stays.
+
 What is wrong: Reproduced: resolveDeepLink with active map city and a note pinned only on land returns mapId city and fly null. openEntity in src/pages/AtlasViewer.tsx always passes the active map, and SearchPalette passes fly=false when the pin is not on the current map. ux-flows p5 says a pick opens the note's own map. From the ocean it works, and Show on map is one more press, so the note is still reachable. The player team's uncommitted work changes SearchPalette but not yet AtlasViewer's pick handling.
 
 Fix: In the SearchPalette onPick at about src/pages/AtlasViewer.tsx:1435, when spotsOf has no spot for the id on the active map but has one elsewhere, open the entity with that map (link mapId null or the spot's map). Leave wikilink and pin clicks as they are. Add a viewer test.
 
 ### story-search-no-maps: Search cannot find a map by name, and results do not say which map they are on (team)
+
+State: fixed (R-78): every map a player can open is a result of its own, with the maps around it, and every result says where it is. Better than the fix below: maps with a note stay in the list too, since the note's row opens the story and the map's row opens the map.
 
 What is wrong: SearchIndexEntry (scripts/build-atlas.ts:349) has only note fields, and SearchPalette lists only index entries, so a map without its own note cannot be found. GOALS says search opens any map, and plan.md and ux-flows p5 say results are grouped by map. The second half is being built: the player worktree has an uncommitted src/atlas/story/whereIs.ts and shows a place line in each result. I saw no map entries as results there.
 
@@ -112,6 +116,8 @@ Fix: In regionStory (src/pages/AtlasViewer.tsx:694) render places and maps too, 
 
 ### story-person-no-place: A person filed under a map does not show where they belong
 
+State: fixed (R-78): "Found in" in the story, and the same place in search, Browse, the phone sheet and the handout. A map that did not ship is never named.
+
 What is wrong: In the app inMapIds is read only at src/atlas/story/inside.ts:93, to fill the map's list. EntityPanel never reads it, so a person with no pin and no belonging relationship shows no place. A person linked by a relationship does show it under connections. The player team's unfinished whereIs.ts covers pins and relationships for search and Browse, but not inMapIds and not the story panel. GOALS says people show where they are.
 
 Fix: In src/atlas/entity/EntityPanel.tsx, beside the Show on map buttons (about 583), add a 'Found in' row of the shipped maps in entity.inMapIds, each calling onEnterMap. Pass the map names from src/pages/AtlasViewer.tsx. Ask the player team to add inMapIds to whereIs as well.
@@ -126,11 +132,15 @@ Fix: Move `tidy` and a distance formatter from src/editor/model/scale.ts:11 into
 
 ### story-two-scale-test: The promised test of distance and time on two scales does not exist
 
+State: fixed (R-76): `src/test/build/two-scales.test.ts` builds the test world with a speed on both routes and checks the player's hover text, the ruler and the editor's texts on both maps.
+
 What is wrong: GOALS names this test as what 'working' means for Travel. I found none: measureDistance.test.ts checks the ruler only, map-geometry.test.ts checks the time format, and sharedDrawing.test.tsx draws one map with one scale. The last does give a player route a speed, so 'never checked' is a little too strong, but not on a built atlas. No route in content-next has a speed. The code itself reads each map's own scale, so this is a missing check, not a known fault.
 
 Fix: Give gull-road (quessaly-world, 5 mi per pixel) and a route on oskmark (1 mi per pixel) a speed in content-next/quessaly/_atlas/world.yaml. Add a test beside src/test/build/ that builds the campaign and checks routeTooltipLines, measureDistance and the editor's distanceText and travelText on both. Do it with story-distance-rounding.
 
 ### story-phone-sheet: On a phone a tap covers the map at once: no preview strip, no peek or half height (team)
+
+State: fixed (R-78): a sheet that leaves the map usable, as a strip, at half and at full height.
 
 What is wrong: src/pages/AtlasViewer.tsx (about 1396) opens one modal Sheet at h-[80vh], and openEntity opens it directly below 1024 px. There is no preview strip or stepped height anywhere in src. ux-flows p7 promises both. R-48 and R-69 polished the simple sheet, but neither records dropping the peek and half heights. Reading works and the sheet closes with one tap, so it is a comfort gap, not a dead end.
 
@@ -138,11 +148,15 @@ Fix: Player team: at src/pages/AtlasViewer.tsx:1390 add a non-modal peek state (
 
 ### story-phone-minimap: The minimap and legend still sit on the phone map (team)
 
+State: fixed (R-78): no minimap on phones, and the legend is in the menu. An old (v1) site keeps both, since it has no phone menu for them.
+
 What is wrong: src/pages/AtlasViewer.tsx:955 and about 1254 render AtlasMinimap and PinLegend with no width check, although phoneBar is available there. AtlasMinimap has a fixed 180 px width and no hiding class. ux-flows p7 says no minimap and the legend in the menu. R-39 and later fixes moved other controls around the minimap on phones, but no ticket decided to keep it.
 
 Fix: In src/pages/AtlasViewer.tsx:955 skip AtlasMinimap when phoneBar, and pass null as minimapHeight to MapNoticeDock and no clearance to MapCreditOverlay. Render PinLegend through the AtlasNavMenu phone tools instead. Then remove the phone spacing for the minimap near src/index.css:1013.
 
 ### world-1: On the player site, an area drawn over a city's frame blocks clicking into the city
+
+State: fixed in 2b1f9e80, with `story-region-covers-frame`.
 
 What is wrong: Confirmed. I rendered the real AtlasCanvas and WrappedWorld with real Leaflet in jsdom. All shapes share one overlay pane, in this paint order: the city frame, then the small area, then the country area. The area on top has a clickable fill, so it takes the click and hover. No pane, bringToFront, CSS rule or other branch corrects this. stackBySize is used only by the editor's Area.tsx. It is not a release blocker: nothing leaks or crashes, zooming in and pressing Enter on a focused frame still enter the city, and the content prepared for the switchover has only one map, so it has no frames yet. It will show as soon as a city is nested inside a drawn province, which is a normal setup. I did not click it in a real browser.
 
@@ -166,6 +180,8 @@ Fix: Set the Leaflet max zoom per view from resolved.node.map.zoom.max in src/at
 
 ### world-4: Player search can't find a map that has no note (team)
 
+State: fixed (R-78), see `story-search-no-maps`.
+
 What is wrong: Confirmed. The search palette searches index entries for notes only and picks by entity id. The player team's uncommitted search changes add where a note is, but no map results. GOALS.md says 'Search and deep links open any map, at any depth, directly'. Deep links do this and search does not. A map whose note has the same id or title is reachable in two steps through 'Open the map'.
 
 Fix: In src/atlas/search/SearchPalette.tsx, add rows for the loaded project.maps, labelled 'Map' with their parent trail. In src/pages/AtlasViewer.tsx, have picking one call the existing enter-map handler. The loaded maps are already limited to what ships to that campaign.
@@ -188,11 +204,15 @@ Fix: src/App.tsx:57: when **INCLUDE_EDITOR** is false and the content is v2, ren
 
 ### editor-ocean-jobs-disabled: Hide area, Fog and Draw route are dead buttons on the first screen
 
+State: fixed in R-74: each job asks "On which map?" on the ocean.
+
 What is wrong: Confirmed by rendering EditorPage in a throwaway test: on the ocean, Draw route, Hide area, Fog and Sound are disabled. pickTask also returns early with no map. Place pin is enabled, but its panel only says 'Open a map first'. ADR-0006 hides unfinished buttons so nothing in the shell is a dead end; it does not drop the one-click goal in docs/GOALS.md:103, and I found no ADR or ticket that does. No test clicks each job. Partly softened: hiding a whole map needs no task button (click the map, then 'Who sees it'), and every job is reachable in two clicks. The phase6-ux-look branch reworks this bar but keeps the buttons disabled and writes 'Open a map first' above them, so the look team is not closing it.
 
 Fix: src/editor/shell/TaskBar.tsx:45,63-69: stop disabling the buttons on the ocean. src/editor/EditorPage.tsx:511-539 (pickTask): when `here` is null, open a small 'On which map?' panel (map list, or click a map), then open that map with the tool on. Do the same in src/editor/panels/PlacePinPanel.tsx. Add a test to src/test/editor/editor-page.test.tsx that clicks every task from the ocean. Build it on top of the ux-look TaskBar to avoid a conflict. The cheaper route is for Isak to accept two clicks and have GOALS.md:103 say so.
 
 ### editor-undo-after-dropdown: Ctrl+Z does nothing right after changing a dropdown or a colour
+
+State: fixed in R-74.
 
 What is wrong: Reproduced for a dropdown in a throwaway page test. I changed 'who sees it' from player to dm with the select focused. Ctrl+Z on the select left it at dm; the same key sent to the window put it back to player. type=color falls under the same selector (read in the code, not exercised). The edit fails silently in the control that decides what players see. The Undo button works and nothing ships until publish. The selector is unchanged in the review, product, player, safetytests, ux-look, ux-map, ux-notes and ux-sync worktrees.
 
@@ -270,6 +290,8 @@ Fix: Merge the notes list from phase6-ux-notes, and make sure src/editor/EditorP
 
 ### publish-host-25mb-late: A map too big for the private host is found only when the site is sent
 
+State: fixed in R-82: named when the picture is added, and by the publish check before it builds. Not in the upload route, as the fix below says: by then the picture is kept.
+
 What is wrong: MAX_FILE_BYTES is used only in private-hosting/upload.ts:18,126 and its test; nothing in the editor, the publish check or the scan list looks at 25 MB. ADR-0007 only says such files are refused before the upload, which is after the merge. Today the 4 MB rule hides it, so it starts to matter once that rule is relaxed. It fails safely: nothing wrong is sent. The proposed WebP fix does not work as written: encodeMapWebp refused all six fogged real maps I tried, because the result was not pixel-identical.
 
 Fix: Do it together with publish-map-4mb-cap: use one shared 25 MB constant from scripts/atlas/private-hosting/upload.ts:18 as the hard limit in scripts/atlas/audit-assets.ts, and name the map. Warn on upload in scripts/atlas/editor-routes/image.ts (handleUpload). Smaller fog files are a separate step: scripts/atlas/build/campaignStore.ts:174 could write WebP only if the pixel check allows for fully transparent pixels, and scripts/check-fog-safety.ts:400,417 now demands the .fog.png name.
@@ -326,17 +348,23 @@ Fix: Once the Publish / revealed.json team records publishes, show the date or '
 
 ### fog-no-hidden-badge: No 'hidden from players' badge on the map being worked on (team)
 
+State: fixed in R-74: "Hidden from ..." beside the map's name in the top bar.
+
 What is wrong: Flow (d) edge cases ask for it (ux-flows.md:121-122). EditorPage.tsx:270 leaves the open map unmarked on purpose so it stays clear to work on, but that explains only the missing fading, not the missing badge. The breadcrumb in TopBar.tsx gets no hidden state. Substitutes: with nothing picked and no tool on, the map's inspector shows who sees it, and the map tree shows an eye-off icon when a campaign is chosen. Neither is visible while a pin or a tool is open. The look-and-feel worktree has uncommitted TopBar changes, but none adds this.
 
 Fix: src/editor/EditorPage.tsx: pass TopBar the open map's hidden reason (verdicts.map(viewId), or the names of campaigns that don't get it when none is chosen). src/editor/shell/TopBar.tsx: show an eye-off 'Hidden from <campaign>' chip after the last breadcrumb, with the reason as its title. Give it to the look-and-feel team, which is already editing that file.
 
 ### story-ocean-hover-card: Hovering a map on the ocean shows no card
 
+State: fixed (R-83): pointing at a map with a story shows its name and one line, on the ocean and on a map that holds other maps.
+
 What is wrong: The viewer's AtlasCanvas call (src/pages/AtlasViewer.tsx, about 1174) passes no onFrameHover; only the canvas harness does. ux-flows p1 step 2 promises a one-line card, and no ADR or ticket dropped it. The impact is small: map names float over the maps, hover outlines them, and one click enters. GOALS does not ask for this card.
 
 Fix: Pass onFrameHover at src/pages/AtlasViewer.tsx:1174. When noteOfMap (src/atlas/story/inside.ts) finds a shipped note with a summary, show it in the existing peek card, for a fine pointer only.
 
 ### story-show-on-map-unnamed: Several identical Show on map buttons
+
+State: fixed (R-78): with several spots each button names its map, and "(1 of 2)" when two are on one map.
 
 What is wrong: src/atlas/entity/EntityPanel.tsx (about 585) maps every placement to a button with the same text and no title or aria-label that tells them apart. openPlacements holds all of the note's spots across maps. It happens only for notes with more than one pin, and each button does work.
 
@@ -352,11 +380,15 @@ Fix: Share hasScale from src/editor/model/scale.ts through a player-safe module.
 
 ### world-5: A pin can't be linked to a map
 
+State: fixed (R-83): **Opens a map** in the pin's settings (`opensMap`, ADR-0003 addendum). A campaign that doesn't get the map gets a plain pin.
+
 What is wrong: Confirmed as missing: there is no linksTo or similar field in schemaV2, the build or the editor, here or in the other branches and worktrees I searched. The nearest thing is mapsOfNote (src/atlas/story/inside.ts:228), which offers 'Open the map' when a note has the map's id or name. ADR-0003 says such a pin 'can later be' added, so it was knowingly deferred, but GOALS.md still lists 'a pin that links to a map' as a way in. Frames, zoom, breadcrumbs and deep links already enter every map.
 
 Fix: Add an optional map link to PinV2 in src/atlas/content/schemaV2.ts and an 'Opens a map' field in the pin part of src/editor/panels/Inspector.tsx (about line 340). Ship it only when the target map ships to that campaign, and cover it in the isolation scan. Until then, mark it as later in docs/GOALS.md.
 
 ### world-6: A world can't be deleted in the editor
+
+State: fixed in R-71: a world without maps has a delete button in its settings, with undo.
 
 What is wrong: Confirmed. deleteMap (src/editor/model/commands.ts:347) leaves the world in place, and no delete or remove world command exists here or in the team worktrees I searched. MapTreePanel.tsx:128 shows the empty world with 'No maps yet.' Players are not affected, because ADR-0003 leaves out a world with no shipped map. It is only clutter for the DM after creating a world by mistake.
 
@@ -369,6 +401,8 @@ What is wrong: The check does scan only scripts, src/atlas/sync and src/atlas/im
 Fix: Add one line to R-70 step 4: once those hits are gone, set SCANNED in src/test/build/default-world-allowlist.test.ts:21 to all of src. Allow only the form defaults in src/editor/EditorPage.tsx:770, AddMapPanel.tsx:53, PasteNotesPanel.tsx:50 and SyncPanel.tsx:52.
 
 ### world-8: No test checks pins, clicks and fog on every map in the tree
+
+State: fixed (R-76, R-83): `atlas-canvas.test.tsx` checks the pins, areas, routes, frames and clicks of every map of the tree, for both campaigns; `campaign-fog.test.ts` bakes fog on every map of the tree.
 
 What is wrong: Partly covered, but the claim holds. src/test/canvas/atlas-canvas.test.tsx checks frames on several maps in the tree, including rotated ones. src/test/ocean/mapTree.test.ts checks point maths through a map in a rotated frame in a rotated ocean placement. campaign-fog.test.ts covers fog on oskmark and a child city hidden by its frame. I found no test that goes through every map checking drawn pins and regions, or that bakes fog on a deeper map. GOALS.md asks for coordinate tests per map. The code uses the same formula for every map, so the risk is low.
 
@@ -399,6 +433,8 @@ What is wrong: No command reorders atlas.onOcean: src/editor/model/commands.ts o
 Fix: Add a command in src/editor/model/commands.ts, near setPlacement (about line 255), that moves a map to the end or start of atlas.onOcean. Add 'Bring to front' and 'Send to back' beside the overlap hint at src/editor/panels/AlignPanel.tsx:102-107. The shared map tree (src/atlas/ocean/mapTree.ts:111) already takes its roots in that order.
 
 ### editor-align-done-selects-nothing: After placing a map, Done drops it instead of selecting it
+
+State: fixed in R-74.
 
 What is wrong: Confirmed by reading: startAlign clears the selection (EditorPage.tsx:338) and Done only does setTool(null) (702), so the inspector falls back to the map on screen or the ocean. ux-flows.md (b) step 4 says the map ends up selected; ADR-0006 E4 does not mention or drop it. finishRoute does select what it made, so this is also inconsistent. The cost is small: the inspector shown then lists the ocean's (or the parent's) maps, so the new one is a click away.
 
@@ -534,5 +570,4 @@ undo gives the old limit back.
 
 **Known limits**
 
-- `story-two-scale-test` is still open: no test reads distance and time from a built atlas on two scales.
 - The browser checks used the dev server, not a built campaign site.

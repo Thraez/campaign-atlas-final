@@ -18,8 +18,7 @@ import {
 } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
-import { keepVersionBefore } from "../editor-history/versions";
-import { keepCopies } from "./copies";
+import { keepVersionBefore, noteSaved } from "../editor-history/versions";
 import { trashNote } from "./image";
 import { checkNoteWrites, isNotePath, moveToArchive, readNoteFile } from "./notes";
 import {
@@ -67,7 +66,11 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
   const cfg = readEditorConfig(root);
   const { contentRoot } = cfg;
   const writes = readWrites(body, cfg);
-  await keepVersionBefore(root, cfg);
+  await keepVersionBefore(
+    root,
+    cfg,
+    writes.map((w) => w.path),
+  );
   const notes = writes.filter((w) => !readSourcePath(w.path));
   const now = readSourceFiles(contentRoot);
   for (const n of notes) {
@@ -143,13 +146,7 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
     for (const tmp of temps) fs.rmSync(tmp, { force: true });
   }
   for (const w of targets) if (w.text === null) removeEmptyFolders(contentRoot, w.path);
-  // A deleted note is in the archive or the trash already.
-  const kept = writes.filter((w) => w.text !== null || readSourcePath(w.path));
-  keepCopies(
-    root,
-    cfg,
-    kept.map((w) => ({ path: w.path, text: w.text, old: now.get(w.path) })),
-  );
+  noteSaved(cfg, targets);
   return {
     status: 200,
     json: {

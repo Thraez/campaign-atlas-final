@@ -8,7 +8,7 @@ import { TASKS, type Task } from "./TaskBar";
 
 export type PanelLink =
   | { kind: "task"; task: Task }
-  | { kind: "copies" | "help" }
+  | { kind: "help" }
   | { kind: "world"; world: string; at?: "calendar" }
   | { kind: "pictures" | "keys"; world: string };
 
@@ -17,7 +17,9 @@ export function panelFromLink(search: string, set: SourceSet): PanelLink | null 
   const panel = query.get("panel");
   const task = TASKS.find((t) => t.id === panel);
   if (task) return { kind: "task", task: task.id };
-  if (panel === "copies" || panel === "help") return { kind: panel };
+  if (panel === "help") return { kind: panel };
+  // The saved copies are earlier versions now.
+  if (panel === "copies") return { kind: "task", task: "history" };
   if (panel !== "world" && panel !== "calendar" && panel !== "pictures" && panel !== "keys") {
     return null;
   }

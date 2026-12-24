@@ -10,6 +10,8 @@
  * Fail closed: "player" written once means every campaign. In an old file it
  * was written without the campaigns made since, and in today's files without a
  * campaign that comes back, so it is written out for the campaigns there were.
+ * A version of some files only doesn't say what the others were, so a campaign
+ * that comes back from one gets nothing of those.
  */
 import type {
   AtlasFileV2,
@@ -34,6 +36,7 @@ import { isPlayerVisible, isValidVisibility } from "@/atlas/content/visibility";
 import type { EditorNote } from "../api";
 import {
   allMaps,
+  closeDeadWays,
   defaultPlacement,
   mapNoteVisibility,
   mapVisibility,
@@ -56,6 +59,8 @@ export interface Line {
   how: "changed" | "deleted" | "added";
   /** Why it can't be brought back. */
   blocked: string | null;
+  /** Maps whose picture is gone for good, by name: they come back without one. */
+  bare: string[];
 }
 
 /** An earlier version beside the atlas as it is now. */
@@ -101,17 +106,23 @@ export function readVersion(detail: VersionDetail, now: Now): Version {
   const here = new Set(detail.here);
   const inTrash = new Set(detail.inTrash.map((p) => p.path));
   const gone = (p: string) => !here.has(p) && !inTrash.has(p);
+  // One saved file of that moment. Who was there then still counts: what it
+  // shows "players" isn't for a campaign made since.
+  const { campaigns: known } = detail;
+  if (known) {
+    atlas = { ...atlas, campaigns: known };
+    for (const id of [...campaigns.keys()]) if (!known.includes(id)) campaigns.delete(id);
+  }
 
   const lines = detail.files.map((f): Line => {
     const at = readSourcePath(f.path);
     const how = f.text === null ? "added" : f.there ? "changed" : "deleted";
-    const line = (kind: Line["kind"], label: string, blocked: string | null): Line => ({
-      path: f.path,
-      kind,
-      label,
-      how,
-      blocked,
-    });
+    const line = (
+      kind: Line["kind"],
+      label: string,
+      blocked: string | null,
+      bare: string[] = [],
+    ): Line => ({ path: f.path, kind, label, how, blocked, bare });
     if (!at) {
       const old = f.text === null ? null : readOldNote(f.path, f.text, f.synced);
       const current = nowNotes.get(f.path);
@@ -150,15 +161,15 @@ export function readVersion(detail: VersionDetail, now: Now): Version {
     if (old) worlds.set(at.id, old);
     else worlds.delete(at.id);
     const used = new Set(current && picturesOf(at.id, current));
-    const lost =
-      old &&
-      old.maps.filter((m) =>
-        picturesOf(at.id, { ...old, maps: [m] }).some((p) => gone(p) && !used.has(p)),
-      );
-    const blocked = lost?.length
-      ? `The picture of ${listWords(lost.map((m) => m.name))} is gone for good, so this can't come back`
-      : unreadable;
-    return line("world", `${name}: maps, pins, areas and routes`, blocked);
+    const bare = (old?.maps ?? []).filter((m) =>
+      picturesOf(at.id, { ...old!, maps: [m] }).some((p) => gone(p) && !used.has(p)),
+    );
+    return line(
+      "world",
+      `${name}: maps, pins, areas and routes`,
+      unreadable,
+      bare.map((m) => m.name),
+    );
   });
   const twice = new Set(lines.map((l) => l.label).filter((l, i, all) => all.indexOf(l) !== i));
   return {
@@ -223,6 +234,13 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
   const { detail, lines, set: then } = version;
   const chosen = detail.files.filter((f) => ticked.has(f.path));
   const differs = new Set(lines.map((l) => l.path));
+  /** Whether a world that stays as it is now may have been another one then. */
+  const mayDiffer = (id: string) => !!detail.campaigns || differs.has(worldFile(id));
+  /** Whether the version says what campaigns got of a note then. */
+  const saysOf = (n: EditorNote) =>
+    detail.campaigns
+      ? differs.has(n.path) && differs.has(worldFile(n.world))
+      : !detail.unreadable?.includes(n.path);
   const needs = new Set<string>();
   const tell: string[] = [];
   let problem: string | null = null;
@@ -231,6 +249,13 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     if (line && !line.blocked && !ticked.has(path)) needs.add(path);
     else problem ??= otherwise;
   };
+
+  const bare = lines.filter((l) => ticked.has(l.path)).flatMap((l) => l.bare);
+  if (bare.length > 0) {
+    tell.push(
+      `The picture of ${listWords(bare)} is gone for good. Give the map a new one under Pictures before you publish.`,
+    );
+  }
 
   // The files themselves.
   const worlds = new Map(now.set.worlds);
@@ -243,14 +268,16 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     if (at?.kind === "campaign") replace(campaigns, at.id, then.campaigns.get(at.id));
   }
   if (campaigns.size === 0) problem = "Keep at least one campaign.";
-  let set: SourceSet = { atlas: now.set.atlas, worlds, campaigns };
+  // With the worlds there will be: `allMaps` goes by this list, also for a world that comes back.
+  const listed = inOrder(worlds, now.set.atlas.worlds, then.atlas.worlds);
+  let set: SourceSet = { atlas: { ...now.set.atlas, worlds: listed }, worlds, campaigns };
 
   // Who sees it.
   for (const id of worlds.keys()) {
     const isThen = ticked.has(worldFile(id));
     const known = isThen ? then.atlas.campaigns : now.set.atlas.campaigns;
     // A world that is as it was then was written for both.
-    set = closeWorld(set, id, known, { items: isThen || differs.has(worldFile(id)) });
+    set = closeWorld(set, id, known, { items: isThen || mayDiffer(id) });
   }
 
   // What a campaign says of maps that aren't there.
@@ -266,6 +293,13 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     tell.push(
       `Some maps ${listWords(cut)} had found then aren't in the atlas now. Tick their world too to bring those back.`,
     );
+  }
+
+  // Pins that open a map that isn't there.
+  const linked = closeDeadWays(set);
+  if (linked !== set) {
+    set = linked;
+    tell.push("Some pins open a map that won't be there. They become plain pins.");
   }
 
   // The lists in atlas.yaml, and a place on the ocean for each top map.
@@ -344,6 +378,7 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
   }
 
   // Notes: a campaign made since keeps what it gets now, one that comes back what it got then.
+  const unsure = new Set<string>();
   const before = { now, then: { set: then, notes: version.notes } };
   for (const c of set.campaigns.keys()) {
     const inNow = now.set.campaigns.has(c);
@@ -353,7 +388,10 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     for (const n of notes) {
       if (!set.worlds.has(n.world) || !isPlayerVisible(noteChoice(set, n, c))) continue;
       const was = known.get(n.path);
-      if (was && isPlayerVisible(noteChoice(ref.set, was, c))) continue;
+      if (was && isPlayerVisible(noteChoice(ref.set, was, c))) {
+        if (inNow || saysOf(was)) continue;
+        unsure.add(n.id);
+      }
       set = setNoteSeen(n, c, false)(set);
     }
   }
@@ -369,12 +407,21 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     );
   }
   const returned = closedTo([...set.campaigns.keys()], now.set.atlas.campaigns);
-  const stay = [...set.worlds.keys()].filter(
-    (id) => differs.has(worldFile(id)) && !ticked.has(worldFile(id)),
-  );
+  const stay = [...set.worlds.keys()].filter((id) => differs.has(worldFile(id)) && !ticked.has(worldFile(id))); // prettier-ignore
+  const unknown = [...set.worlds.keys()].filter((id) => mayDiffer(id) && !differs.has(worldFile(id))); // prettier-ignore
   if (returned.length > 0 && stay.length > 0) {
     tell.push(
       `The players of ${listWords(returned)} see nothing on the maps of ${worldNames(stay)} as those are now. Tick the maps too to bring back what they saw there.`,
+    );
+  }
+  if (returned.length > 0 && unknown.length > 0) {
+    tell.push(
+      `The players of ${listWords(returned)} see nothing on the maps of ${worldNames(unknown)}: this version doesn't say what they saw there. Show them what they may see again.`,
+    );
+  }
+  if (unsure.size > 0) {
+    tell.push(
+      `${unsure.size === 1 ? "1 note is" : `${unsure.size} notes are`} hidden from the players of ${listWords(returned)}: this version doesn't say whether they saw ${unsure.size === 1 ? "it" : "them"}. Show them what they may see again.`,
     );
   }
 

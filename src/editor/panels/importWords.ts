@@ -7,12 +7,14 @@ export type ImportKind = "sync" | "paste";
 export const isOverwrite = (l: ImportLine) =>
   l.canTick &&
   (l.hold === "local-edits" || l.hold === "written-here") &&
+  !l.lostNames &&
   (l.was === undefined || isShown(l.was) === isShown(l.visibility));
 
 const isShown = (v: string) => v === "player" || v === "rumor";
 export const whoSeesIt = (v: string): string =>
   v === "player" ? "Players" : v === "rumor" ? "Players, as a rumour" : "DM only";
 
+const quoted = (names: readonly string[]) => names.map((n) => `"${n}"`).join(", ");
 export const notesCount = (n: number) => (n === 1 ? "1 note" : `${n} notes`);
 
 function holdText(line: ImportLine, kind: ImportKind): string {
@@ -29,6 +31,7 @@ function holdText(line: ImportLine, kind: ImportKind): string {
       "The atlas has its own note with this name. Ticking it replaces that note's text.",
     "same-id": "Two notes in this list have the same name. Tick only one of them.",
     "id-in-other-world": `The world "${line.otherWorld}" already has a note with this name. Give this one another name first.`,
+    "names-missing": "", // `lostNames` says it, whatever else holds the line.
     unreadable: "The settings at the top of the note, between the --- lines, can't be read.",
     "no-name": "It has no name.",
     "bad-folder": "Notes can't go in that folder.",
@@ -52,15 +55,20 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
       );
     }
   }
-  if (line.hold) out.push(holdText(line, kind));
+  if (line.hold && line.hold !== "names-missing") out.push(holdText(line, kind));
+  if (line.lostNames) {
+    const one = line.lostNames.length === 1;
+    out.push(
+      `Players would read ${quoted(line.lostNames)} in it, and ${one ? "that note isn't" : "those notes aren't"} in your vault here. The name of a DM-only note was once taken out of this note, so ${one ? "this may be it" : "one of these may be it"}. Is your whole vault on this computer? Tick it only if players may know ${one ? "the name" : "the names"}.`,
+    );
+  }
   if (line.typeGuessed && kind === "sync") {
     out.push(`Nothing says what kind of note it is, so it comes in as ${line.type}.`);
   }
   if (line.pictureChanged) out.push("A picture in it is new or changed.");
   if (line.hiddenLinks) {
-    const names = line.hiddenLinks.map((n) => `"${n}"`).join(", ");
     out.push(
-      `It links to ${names}, which players don't get. They will see "…" in place of ${line.hiddenLinks.length === 1 ? "that link" : "those links"}.`,
+      `It links to ${quoted(line.hiddenLinks)}, which players don't get. They will see "…" in place of ${line.hiddenLinks.length === 1 ? "that link" : "those links"}.`,
     );
   }
   if (line.localEdits && line.hold !== "local-edits" && line.hold !== "written-here") {

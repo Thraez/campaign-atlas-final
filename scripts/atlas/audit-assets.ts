@@ -47,6 +47,7 @@ import {
   MAP_SIZE_ERROR_BYTES,
   MAP_BUDGET_WARN_BYTES,
   MAP_BUDGET_ERROR_BYTES,
+  HOST_FILE_LIMIT_BYTES,
   isMapAsset,
   formatBytes,
 } from "../../src/atlas/assets/assetSize";
@@ -390,6 +391,11 @@ export interface AuditOptions {
   mapErrorBytes?: number;
 }
 
+const filesUnder = (dir: string): string[] =>
+  fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .flatMap((e) => (e.isFile() ? [path.join(e.parentPath, e.name)] : []));
+
 /** Which map shows each picture of a v2 store, by its path in the store's `atlas.json`. */
 function mapsByImage(storeDir: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -451,6 +457,16 @@ export function auditAssets(opts: AuditOptions): AuditReport {
       limit: over ? hard : soft,
       ...(map ? { map } : {}),
     });
+  }
+
+  // Not a picture (a sound): only what the private host refuses.
+  for (const abs of opts.storeDir ? filesUnder(opts.storeDir) : []) {
+    const { size } = fs.statSync(abs);
+    if (ASSET_EXTENSIONS.has(path.extname(abs).toLowerCase()) || size <= HOST_FILE_LIMIT_BYTES) {
+      continue;
+    }
+    const refPath = path.relative(opts.publicDir, abs).split(path.sep).join("/");
+    oversize.push({ severity: "error", refPath, size, limit: HOST_FILE_LIMIT_BYTES });
   }
 
   const orphans: OrphanFinding[] = [];

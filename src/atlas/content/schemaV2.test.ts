@@ -257,6 +257,17 @@ describe("validateWorldFileV2", () => {
     if (result.ok) expect(result.value.maps[1].pins?.[0]).toMatchObject({ label: "Old pier", pin });
   });
 
+  it("keeps the map a pin opens, and rejects one that is not an id (R-83)", () => {
+    const sample = worldSample();
+    firstOf(sample, "pins").opensMap = "harbour";
+    const result = validateWorldFileV2(sample);
+    expect(result.ok && result.value.maps[1].pins?.[0].opensMap).toBe("harbour");
+    for (const bad of ["", 3, ["harbour"]]) {
+      firstOf(sample, "pins").opensMap = bad;
+      expect(errorsOf(validateWorldFileV2(sample)).map((e) => e.path)).toEqual(["maps[1].pins[0].opensMap"]);
+    }
+  });
+
   it("rejects a pin style with an unknown key, shape or label mode, or a priority past 10", () => {
     const sample = worldSample();
     firstOf(sample, "pins").pin = { shape: "hexagon", labelMode: "sometimes", priority: 11, size: 3 };

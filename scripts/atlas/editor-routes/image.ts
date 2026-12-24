@@ -155,6 +155,7 @@ export async function handleUpload(
         hash: hashOf(image.bytes),
         width: image.width,
         height: image.height,
+        bytes: image.bytes.length,
       },
     };
   }

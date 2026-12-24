@@ -229,6 +229,17 @@ export function mapsOfNote(project: Project, entity: Entity): MapDocument[] {
   return indexOf(project).mapsOf(entity);
 }
 
+/** The maps a story leads to: the ones it is the story of, and the ones its pins open (R-83). */
+export function mapsToEnter(project: Project, entity: Entity): MapDocument[] {
+  const opened = new Set(
+    project.placements.flatMap((p) =>
+      p.entityId === entity.id && p.opensMapId ? [p.opensMapId] : [],
+    ),
+  );
+  const own = mapsOfNote(project, entity);
+  return [...own, ...project.maps.filter((m) => opened.has(m.id) && !own.includes(m))];
+}
+
 /** What is inside the place `entity` tells about. */
 export function insideOf(project: Project, entity: Entity): Inside {
   const { mapsOf } = indexOf(project);
