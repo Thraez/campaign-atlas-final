@@ -89,6 +89,30 @@ describe("Preview as players", () => {
     expect(calls.at(-1)).toBe("stop preview");
   });
 
+  it("opens on the map being worked on, when those players get it (R-93)", async () => {
+    const open = async (gets: boolean) => {
+      const { api } = fakeApi({ preview: DONE });
+      const map = { id: "oskmark", name: "Oskmark" };
+      render(
+        <PreviewScreen
+          campaigns={TWO}
+          campaign="main"
+          map={map}
+          getsMap={() => gets}
+          api={api}
+          {...props()}
+        />,
+      );
+      return (await screen.findByTitle(/^The atlas as/)).getAttribute("src");
+    };
+    expect(await open(true)).toBe(`${DONE.preview!.url}?map=oskmark`);
+    expect(screen.queryByText(/don't get Oskmark/)).toBeNull();
+    cleanup();
+    // The address must not name it to them either.
+    expect(await open(false)).toBe(DONE.preview!.url);
+    screen.getByText(/These players don't get Oskmark, so it opens at the start/);
+  });
+
   it("asks which campaign when none is chosen", async () => {
     const { api, calls } = fakeApi({});
     render(<PreviewScreen campaigns={TWO} campaign="" api={api} {...props()} />);

@@ -1,5 +1,5 @@
 /**
- * Find (R-66): maps, areas, notes and tasks by name, from the top bar's button or
+ * Find (R-66): maps, areas, notes, secrets and tasks by name, from the top bar's button or
  * Ctrl+K. A shortcut, never the only way to something. To offer more, add an
  * entry to the list `EditorPage` hands it.
  */
@@ -80,8 +80,8 @@ export function Finder({
           aria-expanded
           aria-controls="finder-list"
           aria-activedescendant={found[active] && `finder-${active}`}
-          aria-label="Find a map, an area, a note or a task"
-          placeholder="A map, an area, a note or a task"
+          aria-label="Find a map, an area, a note, a secret or a task"
+          placeholder="A map, an area, a note, a secret or a task"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);

@@ -496,6 +496,24 @@ describe("Paste notes", () => {
     expect(screen.queryByLabelText("Title")).toBeNull();
   });
 
+  it("goes to the notes that were just added (R-93)", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      open();
+      for (const text of ["First words", "Second words"]) {
+        fireEvent.change(screen.getByLabelText("Paste a note's text"), { target: { value: text } });
+        fireEvent.click(screen.getByRole("button", { name: "Add this text" }));
+        const list = await screen.findByRole("heading", { name: text });
+        expect(scroll.mock.contexts.at(-1)).toBe(document.activeElement);
+        expect(document.activeElement).toContainElement(list);
+      }
+      expect(scroll).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("takes dropped .md files, leaves others out, and waits for a tick on a held note", async () => {
     api.check.mockImplementation(async (req: ImportRequest) => ({
       unchanged: 0,

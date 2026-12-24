@@ -53,12 +53,14 @@ import { WhoSeesNote } from "./WhoSeesNote";
 
 interface Props {
   path: string;
+  /** The secret to come in at; a new object each time one is looked up. */
+  secret?: { index: number };
   view: NoteView;
   actions: NoteActions;
   onClose: () => void;
 }
 
-export function NotePanel({ path, view, actions, onClose }: Props) {
+export function NotePanel({ path, secret, view, actions, onClose }: Props) {
   const { load } = actions;
   const raw = view.texts.get(path);
   const note = view.notes.find((n) => n.path === path);
@@ -110,6 +112,7 @@ export function NotePanel({ path, view, actions, onClose }: Props) {
       note={note}
       raw={raw}
       path={path}
+      secret={secret}
       view={view}
       actions={actions}
       onClose={onClose}
@@ -132,6 +135,7 @@ function NoteEditor({
   note,
   raw,
   path,
+  secret,
   view,
   actions,
   onClose,
@@ -313,6 +317,7 @@ function NoteEditor({
         seen={seenBy.length > 0}
         characters={characters}
         added={newSecret}
+        lookedUp={secret}
         actions={secretActions}
       />
       <WhoSeesNote note={note} view={view} run={actions.run}>

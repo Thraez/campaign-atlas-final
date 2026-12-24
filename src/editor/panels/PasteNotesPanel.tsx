@@ -3,7 +3,7 @@
  * are DM only until the DM says otherwise. The server's Check says what each
  * would become, by the same rules as Sync.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { stripDmBlocks } from "@/atlas/content/dmMarkup";
@@ -101,9 +101,19 @@ export function PasteNotesPanel({
   }, [api, world, drafts, round]);
   const isFresh = checked?.req.world === world && checked.req.drafts === drafts;
 
+  /** The first of the notes added last: the list is far below the text box. */
+  const [cameIn, setCameIn] = useState<string | null>(null);
+  const intoView = useCallback((el: HTMLElement | null) => {
+    el?.scrollIntoView?.({ block: "start" });
+    // The button that added it can't be pressed now, and would lose the keyboard.
+    el?.focus({ preventScroll: true });
+  }, []);
   const add = (more: { filename: string; text: string; title?: string }[]) => {
     setDone(null);
-    setDrafts((d) => [...d, ...more.map((m) => ({ ...m, key: `note-${nextKey.current++}` }))]);
+    if (more.length === 0) return;
+    const added = more.map((m) => ({ ...m, key: `note-${nextKey.current++}` }));
+    setDrafts((d) => [...d, ...added]);
+    setCameIn(added[0].key);
   };
   const addText = () => {
     add([{ filename: `${firstLine(text) || "Note"}.md`, text }]);
@@ -240,50 +250,57 @@ export function PasteNotesPanel({
             const title = d.title ?? line?.title ?? d.filename.replace(/\.(md|markdown)$/i, "");
             const isNew = line?.what !== "update";
             return (
-              <Group key={d.key} title={title || d.filename}>
-                <TextField
-                  label="Title"
-                  value={title}
-                  onCommit={(v) => {
-                    if (!v.trim()) return false;
-                    change(d.key, { title: v.trim() });
-                    return true;
-                  }}
-                />
-                <NoteChoices
-                  line={line}
-                  choice={d}
-                  folders={folders}
-                  isNew={isNew}
-                  onChange={(patch) => change(d.key, patch)}
-                />
-                {!isNew && line && (
-                  <Hint>The atlas has this note. Who sees it: {whoText(line)}.</Hint>
-                )}
-                {line && lineReasons(line, "paste").map((r) => <Hint key={r}>{r}</Hint>)}
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-primary"
-                      aria-label={`Import ${title}`}
-                      checked={isTicked(d.key)}
-                      disabled={!line?.canTick}
-                      onChange={(e) => line && tick(line, e.target.checked)}
-                    />
-                    Import it
-                  </label>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Remove ${title} from the list`}
-                    onClick={() => setDrafts((all) => all.filter((x) => x.key !== d.key))}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              </Group>
+              <div
+                key={d.key}
+                ref={d.key === cameIn ? intoView : undefined}
+                tabIndex={-1}
+                className="focus:outline-none"
+              >
+                <Group title={title || d.filename}>
+                  <TextField
+                    label="Title"
+                    value={title}
+                    onCommit={(v) => {
+                      if (!v.trim()) return false;
+                      change(d.key, { title: v.trim() });
+                      return true;
+                    }}
+                  />
+                  <NoteChoices
+                    line={line}
+                    choice={d}
+                    folders={folders}
+                    isNew={isNew}
+                    onChange={(patch) => change(d.key, patch)}
+                  />
+                  {!isNew && line && (
+                    <Hint>The atlas has this note. Who sees it: {whoText(line)}.</Hint>
+                  )}
+                  {line && lineReasons(line, "paste").map((r) => <Hint key={r}>{r}</Hint>)}
+                  <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        aria-label={`Import ${title}`}
+                        checked={isTicked(d.key)}
+                        disabled={!line?.canTick}
+                        onChange={(e) => line && tick(line, e.target.checked)}
+                      />
+                      Import it
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Remove ${title} from the list`}
+                      onClick={() => setDrafts((all) => all.filter((x) => x.key !== d.key))}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </Group>
+              </div>
             );
           })}
           <Button

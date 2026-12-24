@@ -1,0 +1,155 @@
+/** R-93, on the editor's page: showing several, a remembered campaign, secrets in Find, pins in a row. */
+import { Children, isValidElement, type ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import EditorPage from "@/editor/EditorPage";
+import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
+import { editorServer } from "../helpers/editorServer";
+
+/** What the canvas was last given to draw. */
+const drawn = vi.hoisted((): { children?: ReactNode } => ({}));
+vi.mock("@/atlas/canvas/AtlasCanvas", () => ({
+  AtlasCanvas: ({ children }: { children: ReactNode }) => {
+    drawn.children = children;
+    return null;
+  },
+}));
+
+let server: ReturnType<typeof editorServer>;
+const note = (id: string, title: string, atlas = "", body = "Text.") =>
+  server.put(
+    `quessaly/npcs/${id}.md`,
+    `---\ntitle: ${title}\natlas:\n  type: npc\n  visibility: dm\n${atlas}---\n\n${body}\n`,
+  );
+const open = async () => {
+  render(<EditorPage />);
+  await screen.findByRole("navigation", { name: "Tasks" });
+};
+beforeEach(() => {
+  server = editorServer();
+  const { api } = server;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const at = new URL(url, "http://localhost");
+    if (at.pathname === P.source) return Response.json(await api.source());
+    if (at.pathname === P.notes) return Response.json({ notes: await api.notes() });
+    if (at.pathname === P.note) return Response.json(await api.note(at.searchParams.get("path")!));
+    if (at.pathname === P.write)
+      return Response.json({ files: await api.write(JSON.parse(String(init!.body)).files) });
+    return Response.json({ images: [], audio: [], unusableAudio: [], text: "" });
+  });
+});
+afterEach(async () => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  await server.close();
+});
+
+const find = async (name: string) => {
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  const box = await screen.findByRole("combobox", { name: /^Find a map/ });
+  fireEvent.change(box, { target: { value: name } });
+  await act(async () => {
+    fireEvent.keyDown(box, { key: "Enter" });
+  });
+};
+const panel = (name: string | RegExp) => screen.findByRole("region", { name });
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+/** Click the map, where a tool waits for that. */
+const clickMap = async (x: number, y: number) => {
+  const layer = Children.toArray(drawn.children).find(
+    (el) => isValidElement<{ onPick?: unknown }>(el) && el.props.onPick,
+  ) as { props: { onPick: (p: [number, number]) => void } };
+  await act(async () => layer.props.onPick([x, y]));
+};
+
+it("shows ticked people to one campaign, after saying what that shows, as one undo step", async () => {
+  note("ada", "Ada Quill", "", "Seen. %%The thief.%%");
+  note("bo", "Bo Tansy");
+  await open();
+  await find("Oskmark");
+  for (const name of ["Ada Quill", "Bo Tansy"]) {
+    press("Place pin");
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+    await clickMap(30, 100);
+    press("Place pin");
+  }
+  press("On this map");
+  await panel("On Oskmark");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Ada Quill/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Bo Tansy/ }));
+  press("Show to Lantern Road…");
+  const dialog = await screen.findByRole("alertdialog", { name: "Show to Lantern Road?" });
+  await within(dialog).findByText("Players will see (2)");
+  within(dialog).getByText(/players of Lantern Road get this the next time you publish/);
+  within(dialog).getByText(/Nothing changes for Sandbox/);
+  within(dialog).getByText(/The DM only parts of the text stay hidden/);
+  // Reading it changes nothing.
+  screen.getByRole("button", { name: "Undo: Place pin", hidden: true });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Show 2 to Lantern Road" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  // Seen now by one of the two campaigns, so they can still be ticked for the other.
+  press("Undo: Show 2 to Lantern Road");
+  await waitFor(() => screen.getByRole("button", { name: "Undo: Place pin" }));
+  press("Redo: Show 2 to Lantern Road");
+  await waitFor(() => screen.getByRole("button", { name: "Undo: Show 2 to Lantern Road" }));
+});
+
+it("remembers the chosen campaign, and forgets one that is gone", async () => {
+  await open();
+  const box = () => screen.getByLabelText<HTMLSelectElement>("Show what a campaign can see");
+  expect(box().value).toBe("");
+  fireEvent.change(box(), { target: { value: "sandbox" } });
+  cleanup();
+  await open();
+  expect(box().value).toBe("sandbox");
+  cleanup();
+  localStorage.setItem("atlas-editor-campaign", "not-here");
+  await open();
+  expect(box().value).toBe("");
+});
+
+it("Find opens a note at the secret that was looked up", async () => {
+  note(
+    "ada",
+    "Ada Quill",
+    "  secrets:\n    - { id: s-1, password: oak, teaser: A sealed letter, reveal: She is the queen }\n    - { id: s-2, for: Nib, reveal: She knows you }\n",
+    "Hello.\n\n{{secret:s-1}}\n\n{{secret:s-2}}",
+  );
+  await open();
+  await find("sealed letter");
+  await panel("Ada Quill");
+  const first = await screen.findByRole("region", { name: "Secret behind a password" });
+  await waitFor(() => expect(document.activeElement).toBe(first));
+  await find("secret nib");
+  const second = await screen.findByRole("region", { name: "Secret for Nib" });
+  await waitFor(() => expect(document.activeElement).toBe(second));
+});
+
+it("Place pin is ready for the next one, and a new note has the kind of the last", async () => {
+  await open();
+  await find("Oskmark");
+  press("Place pin");
+  const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Find a note" });
+  expect(document.activeElement).toBe(box());
+  for (const [title, first] of [
+    ["Ada Quill", "place"],
+    ["Bo Tansy", "npc"],
+  ]) {
+    fireEvent.change(box(), { target: { value: title } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await panel("New note");
+    const kind = screen.getByLabelText<HTMLSelectElement>("What is it about?");
+    expect(kind.value).toBe(first);
+    fireEvent.change(kind, { target: { value: "npc" } });
+    press("Write it, then place it");
+    await screen.findByText(`Click Oskmark where ${title} is.`);
+    await clickMap(30, 100);
+    await screen.findByText(`${title} is on Oskmark. Pick the next note, or close this.`);
+    expect(document.activeElement).toBe(box());
+    expect(box().value).toBe("");
+  }
+  press("Settings of this pin");
+  await panel("Bo Tansy");
+  screen.getByRole("button", { name: "Delete pin" });
+});

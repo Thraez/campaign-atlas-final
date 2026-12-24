@@ -37,8 +37,9 @@ export const secretEntries = (raw: string): unknown[] => listOf(readNote(raw, ""
 export const hiddenTexts = (atlas: Record<string, unknown>): string[] =>
   listOf(atlas).flatMap((v) => (isSecretEntry(v) && str(v.reveal) ? [str(v.reveal)] : []));
 
-export const noteSecrets = (raw: string): NoteSecret[] =>
-  secretEntries(raw).flatMap((v, index) => {
+/** The secrets of a note, from its `atlas` properties. */
+export const secretsIn = (atlas: Record<string, unknown>): NoteSecret[] =>
+  listOf(atlas).flatMap((v, index) => {
     if (!isSecretEntry(v)) return [];
     const password = str(v.password);
     const who = str(v.for).trim();
@@ -55,6 +56,8 @@ export const noteSecrets = (raw: string): NoteSecret[] =>
       },
     ];
   });
+
+export const noteSecrets = (raw: string): NoteSecret[] => secretsIn(readNote(raw, "").atlas);
 
 /** Whether a secret's place is in the part of the text that players get. */
 export const isInText = (raw: string, id: string): boolean =>

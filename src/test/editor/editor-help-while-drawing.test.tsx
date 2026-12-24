@@ -73,7 +73,7 @@ afterEach(() => {
 async function find(name: string) {
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });
   const box = await screen.findByRole("combobox", {
-    name: "Find a map, an area, a note or a task",
+    name: "Find a map, an area, a note, a secret or a task",
   });
   fireEvent.change(box, { target: { value: name } });
   await act(async () => {

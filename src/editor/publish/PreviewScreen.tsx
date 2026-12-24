@@ -12,6 +12,8 @@ import { useJob } from "./useJob";
 export function PreviewScreen({
   campaigns,
   campaign,
+  map,
+  getsMap,
   save,
   onBack,
   api = jobApi,
@@ -20,6 +22,9 @@ export function PreviewScreen({
   campaigns: { id: string; name: string }[];
   /** "" asks which. */
   campaign: string;
+  /** The map the DM was on, and whether a campaign's players get it: the preview opens there. */
+  map?: { id: string; name: string } | null;
+  getsMap?: (campaign: string) => boolean;
   /** Save what isn't saved; why it couldn't, or null. */
   save: () => Promise<string | null>;
   onBack: () => void;
@@ -51,6 +56,7 @@ export function PreviewScreen({
     then();
   };
   const shown = job?.state === "done" ? job.preview : undefined;
+  const onMap = map && getsMap?.(chosen) ? map : null;
   const at = shown && new Date(shown.builtAt);
 
   return (
@@ -62,6 +68,7 @@ export function PreviewScreen({
           <span role="status">
             Built {at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} from the saved
             atlas. All {shown.scans} safety checks passed.
+            {map && !onMap && ` These players don't get ${map.name}, so it opens at the start.`}
           </span>
         )
       }
@@ -82,7 +89,7 @@ export function PreviewScreen({
       {shown ? (
         <iframe
           key={shown.url}
-          src={shown.url}
+          src={onMap ? `${shown.url}?map=${encodeURIComponent(onMap.id)}` : shown.url}
           title={`The atlas as ${shown.name} sees it`}
           className="min-h-0 w-full flex-1 border-0"
           // Its own origin, and it can't take the editor's tab elsewhere.

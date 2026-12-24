@@ -83,7 +83,10 @@ export function TopBar({
 }) {
   return (
     <header className="z-chrome flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b bg-card px-3 py-1">
-      <nav aria-label="Where you are" className="flex min-w-0 max-w-full flex-auto items-center">
+      <nav
+        aria-label="Where you are"
+        className="flex min-w-0 max-w-full flex-1 basis-72 items-center"
+      >
         <ol className="flex min-w-0 items-center">
           {crumbs.map((c, i) => {
             const last = i === crumbs.length - 1;

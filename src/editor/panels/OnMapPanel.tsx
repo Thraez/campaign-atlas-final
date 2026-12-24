@@ -4,6 +4,7 @@
  */
 import { useMemo, useState } from "react";
 import {
+  Eye,
   EyeOff,
   Image,
   MapPin,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { MapV2 } from "@/atlas/content/schemaV2";
+import type { MapV2, PinV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import type { Selection } from "../canvas/MapItems";
@@ -54,7 +55,9 @@ export function OnMapPanel({
   world,
   unplaced,
   verdictsFor,
+  campaign,
   picked,
+  onShow,
   onGo,
   onEdit,
   onPlace,
@@ -68,7 +71,11 @@ export function OnMapPanel({
   /** Notes without a pin on any map. */
   unplaced: readonly EditorNote[];
   verdictsFor: (campaign: string) => Verdicts;
+  /** The campaign chosen at the top, or "". */
+  campaign: string;
   picked: Selection | null;
+  /** Ask to show these pins and their notes to a campaign's players. */
+  onShow: (pins: PinV2[], campaign: string) => void;
   /** Pick it and bring it into view. */
   onGo: (item: MapItem) => void;
   /** Open its settings. */
@@ -79,6 +86,9 @@ export function OnMapPanel({
 }) {
   const [filter, setFilter] = useState<ItemFilter>(NO_FILTER);
   const [noPin, setNoPin] = useState(false);
+  // The pins themselves: a pin has no id, and its place in the list changes. One
+  // that was changed since is another pin, and isn't ticked any more.
+  const [ticks, setTicks] = useState<ReadonlySet<PinV2>>(new Set());
   const change = (patch: Partial<ItemFilter>) => setFilter((f) => ({ ...f, ...patch }));
 
   const items = useMemo(
@@ -118,6 +128,13 @@ export function OnMapPanel({
   const filtered = Object.values(used).some((v) => v !== "");
   const count = noPin ? foundLoose.length : found.length;
   const all = noPin ? loose.length : items.length;
+
+  /** The campaigns a tick can be for. */
+  const showTo = campaign ? [campaign] : campaigns;
+  const ticked = (map.pins ?? []).filter((p) => ticks.has(p));
+  const tick = (pin: PinV2, on: boolean) =>
+    setTicks(new Set(on ? [...ticked, pin] : ticked.filter((p) => p !== pin)));
+  const canTick = (x: MapItem) => showTo.some((c) => x.hiddenFrom.includes(c));
 
   const hiddenWords = (from: readonly string[]) =>
     from.length === 0
@@ -234,9 +251,14 @@ export function OnMapPanel({
           if (rows.length === 0) return null;
           return (
             <Group key={kind} title={`${title} (${rows.length})`}>
+              {kind === "pin" && ticked.length === 0 && rows.some(canTick) && (
+                <Hint>Tick the hidden ones you want to show to players together.</Hint>
+              )}
               <ul>
                 {rows.slice(0, SHOWN).map((x) => {
                   const on = same(x.selection, picked);
+                  const pin =
+                    x.selection.kind === "pin" ? map.pins?.[x.selection.index] : undefined;
                   const mark = () => onMark({ points: x.points, open: x.kind === "route" });
                   return (
                     <li
@@ -245,6 +267,17 @@ export function OnMapPanel({
                       onMouseEnter={mark}
                       onMouseLeave={() => onMark(null)}
                     >
+                      {pin && (canTick(x) || ticks.has(pin)) && (
+                        <label className="flex h-8 w-7 shrink-0 cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-primary"
+                            aria-label={`Tick ${x.name}, to show it to players`}
+                            checked={ticks.has(pin)}
+                            onChange={(e) => tick(pin, e.target.checked)}
+                          />
+                        </label>
+                      )}
                       <button
                         type="button"
                         aria-pressed={on}
@@ -280,6 +313,31 @@ export function OnMapPanel({
             </Group>
           );
         })}
+      {!noPin && ticked.length > 0 && (
+        <div
+          role="group"
+          aria-label="Show the ticked pins"
+          className="sticky -bottom-4 -mx-4 space-y-2 border-t bg-card px-4 py-3"
+        >
+          <div className="flex items-center justify-between">
+            <p role="status">{ticked.length} ticked</p>
+            <Button size="sm" variant="ghost" onClick={() => setTicks(new Set())}>
+              <X /> Untick all
+            </Button>
+          </div>
+          {showTo.map((c) => (
+            <Button
+              key={c}
+              size="sm"
+              className="w-full"
+              title="You see first what players will get"
+              onClick={() => onShow(ticked, c)}
+            >
+              <Eye /> <span className="truncate">Show to {campaignName(set, c)}…</span>
+            </Button>
+          ))}
+        </div>
+      )}
       {count === 0 && (
         <Hint>
           {filtered
