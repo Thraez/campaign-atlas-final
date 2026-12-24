@@ -23,7 +23,8 @@ The seven things R-90 left ("Left, most annoying first"), built in that order.
    preview opens at the start and says why.
 5. **Place pin stays open after a pin**, with the keyboard in the search box. Enter takes the only
    match, or starts a new note when there is none. New notes keep the kind of the last one made.
-   Closing the tool, or "Settings of this pin", shows the pin that was placed last.
+   Closing the tool, or "Settings of this pin", shows the pin that was placed last. Ctrl+Z takes back
+   the pin just placed; once something is typed in the search box, it is for that text.
 6. **Pasted notes come into view** when they are added, and get the keyboard.
 7. **The top bar stays one row** from 1280 wide. Below 1536 the trail of a deep map is "Ocean > … >
    map", with the maps in between under "…". The long name and the "Hidden from" chip shorten.
@@ -45,6 +46,9 @@ each campaign gets before and after.
 - **Not from here:** a note that is DM only in the vault, one whose choices are out of date, one with
   a DM only part that isn't closed or another mistake that stops the build.
 - A pin that was moved or changed since it was ticked is not ticked any more.
+- **Ticks are for one round.** They are gone once the pins are shown, and when another campaign is
+  chosen at the top. So nobody from the last round comes along to the next campaign.
+- When the atlas changed under the window, nothing is shown, and the ticks stay.
 - A name that something hidden also has is said, because publishing stops on it.
 
 ## Clicks
@@ -72,12 +76,14 @@ each campaign gets before and after.
    in them.
 6. The kind of the last new note is kept until the page is closed, not on the computer.
 7. After a pin is placed the tool stays open, also when it was opened from one note.
+8. Choosing a campaign at the top clears the ticks, also when none was chosen before.
+9. Delete does nothing right after placing a pin, as the keyboard is in the search box. Ctrl+Z does.
 
 ## Known limits
 
 - At 1024 wide the top bar still has two rows.
-- The window works out every campaign a few times. In a very big atlas it can take a moment; that was
-  not measured.
+- The window works out every campaign a few times. Measured on an invented atlas with 5,000 pins on 50
+  maps, 100 of them on the map in view, and two campaigns: 0.2 seconds for 20 ticked pins.
 - Nothing reaches players before the next publish, which takes about three minutes.
 
 ## Checked
@@ -95,5 +101,9 @@ the DM only text or the secrets' hidden text; Find to a secret; the campaign aft
 preview on a map players get and on one they don't; pasted text; the top bar at 1920, 1440, 1366,
 1280 and 1024 wide. The commit button in Publish was not pressed.
 
-Not checked: a screen reader, Firefox and Safari, dropping several files on Paste notes in the
-browser, and a large atlas.
+After the review (2026-12-24): the ticks that stayed, Ctrl+Z after a pin, and the refusal when the
+atlas changed under the window each have a test that fails without the code. These were not tried
+again in the browser.
+
+Not checked: a screen reader, Firefox and Safari, and dropping several files on Paste notes in the
+browser. The whole page in a large atlas was not tried, only the sums behind the window.

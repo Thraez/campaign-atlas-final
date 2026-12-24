@@ -74,8 +74,8 @@ export function OnMapPanel({
   /** The campaign chosen at the top, or "". */
   campaign: string;
   picked: Selection | null;
-  /** Ask to show these pins and their notes to a campaign's players. */
-  onShow: (pins: PinV2[], campaign: string) => void;
+  /** Ask to show these pins and their notes to a campaign's players. `done`: they are shown. */
+  onShow: (pins: PinV2[], campaign: string, done: () => void) => void;
   /** Pick it and bring it into view. */
   onGo: (item: MapItem) => void;
   /** Open its settings. */
@@ -89,6 +89,12 @@ export function OnMapPanel({
   // The pins themselves: a pin has no id, and its place in the list changes. One
   // that was changed since is another pin, and isn't ticked any more.
   const [ticks, setTicks] = useState<ReadonlySet<PinV2>>(new Set());
+  // They were picked for the campaign chosen then: never carry them over to another.
+  const [tickedFor, setTickedFor] = useState(campaign);
+  if (tickedFor !== campaign) {
+    setTickedFor(campaign);
+    setTicks(new Set());
+  }
   const change = (patch: Partial<ItemFilter>) => setFilter((f) => ({ ...f, ...patch }));
 
   const items = useMemo(
@@ -333,7 +339,7 @@ export function OnMapPanel({
               variant={showTo.length > 1 ? "secondary" : "default"}
               className="w-full"
               title="You see first what players will get"
-              onClick={() => onShow(ticked, c)}
+              onClick={() => onShow(ticked, c, () => setTicks(new Set()))}
             >
               <Eye /> <span className="truncate">Show to {campaignName(set, c)}…</span>
             </Button>

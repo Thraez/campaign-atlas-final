@@ -28,6 +28,7 @@ export function NoteFinder({
   onNew: (title: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [typed, setTyped] = useState(false);
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
     return notes
@@ -47,8 +48,13 @@ export function NoteFinder({
         aria-label="Find a note"
         placeholder="Find a note"
         autoFocus={autoFocus}
+        // Until then there is no text to undo here, and Ctrl+Z is for the atlas.
+        data-nothing-typed={typed ? undefined : ""}
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setTyped(true);
+        }}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || !query.trim()) return;
           e.preventDefault();

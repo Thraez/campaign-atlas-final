@@ -28,8 +28,8 @@ describe("On this map", () => {
   const edit = vi.fn();
   const placeNote = vi.fn();
   const show = vi.fn();
-  const open = () =>
-    render(
+  const open = (campaign = "") => {
+    const panel = (chosen: string) => (
       <OnMapPanel
         set={set}
         notes={new Map(TEST_NOTES.map((n) => [n.id, n]))}
@@ -37,7 +37,7 @@ describe("On this map", () => {
         world="quessaly"
         unplaced={TEST_NOTES.filter((n) => n.id === "saltmeadow")}
         verdictsFor={(x) => campaignVerdicts(set, TEST_NOTES, x)}
-        campaign=""
+        campaign={chosen}
         picked={null}
         onShow={show}
         onGo={go}
@@ -45,8 +45,11 @@ describe("On this map", () => {
         onPlace={placeNote}
         onMark={() => {}}
         onClose={() => {}}
-      />,
+      />
     );
+    const { rerender } = render(panel(campaign));
+    return { choose: (chosen: string) => rerender(panel(chosen)) };
+  };
 
   it("finds, jumps and opens settings", () => {
     open();
@@ -86,9 +89,19 @@ describe("On this map", () => {
     screen.getByText("2 ticked");
     fireEvent.click(button("Show to Lantern Road…"));
     const pins = map(set, O).pins!;
-    expect(show).toHaveBeenCalledWith([pins[1], pins[2]], "main");
+    expect(show).toHaveBeenCalledWith([pins[1], pins[2]], "main", expect.any(Function));
     fireEvent.click(button("Untick all"));
     expect(screen.queryByRole("button", { name: /^Show to/ })).toBeNull();
+  });
+
+  it("drops the ticks when another campaign is chosen (R-93)", () => {
+    const { choose } = open("main");
+    fireEvent.click(screen.getByRole("checkbox", { name: /marra-quillon/ }));
+    button("Show to Lantern Road…");
+    choose("sandbox");
+    expect(screen.queryByText(/ticked$/)).toBeNull();
+    choose("main");
+    expect(screen.queryByText(/ticked$/)).toBeNull();
   });
 
   it("lists the notes with no pin, ready to place", () => {

@@ -1,6 +1,7 @@
 /** R-93, on the editor's page: showing several, a remembered campaign, secrets in Find, pins in a row. */
 import { Children, isValidElement, type ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import EditorPage from "@/editor/EditorPage";
 import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
@@ -93,6 +94,81 @@ it("shows ticked people to one campaign, after saying what that shows, as one un
   await waitFor(() => screen.getByRole("button", { name: "Undo: Place pin" }));
   press("Redo: Show 2 to Lantern Road");
   await waitFor(() => screen.getByRole("button", { name: "Undo: Show 2 to Lantern Road" }));
+});
+
+const showDialog = async (campaign: string) => {
+  press(`Show to ${campaign}…`);
+  const dialog = await screen.findByRole("alertdialog", { name: `Show to ${campaign}?` });
+  await within(dialog).findByText(/^Players will see/);
+  return dialog;
+};
+
+it("unticks what was shown, also a pin that only its note held back", async () => {
+  // Its pin is for players already, so showing it changes the note and not the pin.
+  note("marra-quillon", "Marra Quillon");
+  await open();
+  await find("Oskmark");
+  press("On this map");
+  await panel("On Oskmark");
+  const marra = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /Marra Quillon/ });
+  fireEvent.click(marra());
+  const dialog = await showDialog("Lantern Road");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Show 1 to Lantern Road" }));
+  await screen.findByRole("button", { name: "Undo: Show 1 to Lantern Road" });
+  // She can still be ticked for Sandbox, but isn't.
+  await waitFor(() => expect(marra().checked).toBe(false));
+  expect(screen.queryByText("1 ticked")).toBeNull();
+});
+
+it("shows nothing when the atlas changed under the window, and keeps the ticks", async () => {
+  note("ada", "Ada Quill");
+  await open();
+  await find("Oskmark");
+  press("Place pin");
+  fireEvent.click(await screen.findByRole("button", { name: /^Ada Quill/ }));
+  await clickMap(30, 100);
+  press("On this map");
+  await panel("On Oskmark");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Marra Quillon/ }));
+  const dialog = await showDialog("Lantern Road");
+  const go = within(dialog).getByRole("button", { name: "Show 1 to Lantern Road" });
+  const undo = screen.getByRole("button", { name: "Undo: Place pin", hidden: true });
+  const refused = vi.spyOn(toast, "error");
+  // Both before the page is drawn again: the plan is of the atlas before the undo.
+  act(() => {
+    undo.click();
+    go.click();
+  });
+  expect(refused).toHaveBeenCalledWith(
+    "The atlas changed just now, so nothing is shown. Try again.",
+    expect.anything(),
+  );
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: /^Undo: Show/ })).toBeNull();
+  screen.getByText("1 ticked");
+});
+
+it("Ctrl+Z takes back the pin just placed, until something is typed in the search box", async () => {
+  note("ada", "Ada Quill");
+  await open();
+  await find("Oskmark");
+  press("Place pin");
+  fireEvent.click(await screen.findByRole("button", { name: /^Ada Quill/ }));
+  await clickMap(30, 100);
+  const box = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Find a note" });
+  await screen.findByRole("button", { name: "Undo: Place pin" });
+  expect(document.activeElement).toBe(box());
+  fireEvent.keyDown(box(), { key: "z", ctrlKey: true });
+  await screen.findByRole("button", { name: "Redo: Place pin" });
+  expect(document.activeElement).toBe(box());
+  fireEvent.keyDown(box(), { key: "y", ctrlKey: true });
+  await screen.findByRole("button", { name: "Undo: Place pin" });
+  // Typed text has an undo of its own, also when it was cleared again.
+  for (const value of ["bo", ""]) {
+    fireEvent.change(box(), { target: { value } });
+    fireEvent.keyDown(box(), { key: "z", ctrlKey: true });
+    screen.getByRole("button", { name: "Undo: Place pin" });
+  }
 });
 
 it("remembers the chosen campaign, and forgets one that is gone", async () => {

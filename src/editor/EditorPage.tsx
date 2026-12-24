@@ -250,6 +250,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     mapId: string;
     pins: PinV2[];
     campaign: string;
+    /** Untick them, once they are shown. */
+    done: () => void;
   } | null>(null);
   /** The kind of the last new note: the next is often one more of them. */
   const [lastType, setLastType] = useState<string | undefined>();
@@ -423,7 +425,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     [store, step],
   );
   /** The plan is of the atlas as it was drawn: never carry it out on another. */
-  const showMany = (plan: ShowPlan, to: string) => {
+  const showMany = (plan: ShowPlan, to: string, done: () => void) => {
     const now = store.getState();
     const same =
       now.status === "ready" &&
@@ -436,8 +438,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     }
     const names = [...plan.shows, ...plan.along.filter((x) => x.comes)].map((x) => x.name);
     const problem = store.run(`Show ${names.length} to ${to}`, plan.command, plan.texts);
-    if (problem) toast.error(problem, REFUSED);
-    else sayDeleted(`${to} gets ${names.join(", ")} the next time you publish.`);
+    if (problem) {
+      toast.error(problem, REFUSED);
+      return;
+    }
+    done();
+    sayDeleted(`${to} gets ${names.join(", ")} the next time you publish.`);
   };
   const goTo = useGoTo(stage, open, (to, at) => {
     setTool(null);
@@ -731,9 +737,12 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const typing = !!el?.closest(
         "input:not([type=range]):not([type=checkbox]), textarea, select",
       );
-      // Text has an undo of its own. A list or a colour has none.
+      // Text has an undo of its own. A list, a colour or a box nobody typed in has none.
       const writing =
-        typing && !el?.closest("select, input[type=color], input[type=file], input[type=radio]");
+        typing &&
+        !el?.closest(
+          "select, input[type=color], input[type=file], input[type=radio], [data-nothing-typed]",
+        );
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
         // Never the browser's own window to save the page.
         e.preventDefault();
@@ -1205,7 +1214,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
           verdictsFor={verdictsFor}
           campaign={campaign}
           picked={picked}
-          onShow={(pins, to) => setShowing({ mapId: here.id, pins, campaign: to })}
+          onShow={(pins, to, done) => setShowing({ mapId: here.id, pins, campaign: to, done })}
           onGo={(x) => {
             setPicked(x.kind === "map" ? null : x.selection);
             look(x.points);
@@ -1632,9 +1641,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       {showing && set.campaigns.has(showing.campaign) && (
         <ShowManyDialog
           atlas={{ set, notes: state.notes, texts: state.texts }}
-          {...showing}
+          campaign={showing.campaign}
+          mapId={showing.mapId}
+          pins={showing.pins}
           load={noteActions.load}
-          onShow={(plan) => showMany(plan, set.campaigns.get(showing.campaign)!.name)}
+          onShow={(plan) => showMany(plan, set.campaigns.get(showing.campaign)!.name, showing.done)}
           onClose={() => setShowing(null)}
         />
       )}
