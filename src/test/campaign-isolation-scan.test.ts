@@ -349,6 +349,7 @@ describe("check-campaign-isolation: structural (exit 23)", () => {
       "a sound area",
       (o: Out) => ((maps(o)[0].soundscape as { areas: Json[] }).areas[0].regionId = "base-cellar"),
     ],
+    ["the map a pin opens", (o: Out) => ((o.atlas.placements as Json[])[0].opensMapId = "c1")],
     ["a note", (o: Out) => entities(o).push({ id: "c1", title: "Moss", world: "vale" })],
     ["a link", (o: Out) => (entities(o)[0].links = [{ target: "x", resolvedId: "c1" }])],
   ])("a hidden id in %s", (_what, plant) => {
@@ -386,6 +387,16 @@ describe("check-campaign-isolation: structural (exit 23)", () => {
   it("a pin on a map that isn't shipped", () => {
     const o = output();
     (o.atlas.placements as Json[])[0].mapId = "elsewhere";
+    write(o);
+    expect(scan(o)).toBe(EXIT.structural);
+  });
+
+  it("a pin that opens a map that isn't shipped", () => {
+    const o = output();
+    (o.atlas.placements as Json[])[0].opensMapId = "vale-overview";
+    write(o);
+    expect(scan(o)).toBe(0);
+    (o.atlas.placements as Json[])[0].opensMapId = "elsewhere";
     write(o);
     expect(scan(o)).toBe(EXIT.structural);
   });

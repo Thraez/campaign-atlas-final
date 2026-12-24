@@ -159,7 +159,8 @@ maps:
       - { id: ${M("crossrouteid")}, name: ${M("crossroutename")}, waypoints: [[5,50],[200,50]], visibility: player }
       - { id: ${M("alpharoute", B)}, name: ${M("alpharoutename", B)}, waypoints: [[300,120],[350,170]], visibility: { alpha: player } }
     pins:
-      - { note: open-inn, x: 310, y: 210, visibility: player, label: "Inn %%${M("pinlabelpct")}%%" }
+      - { note: open-inn, x: 310, y: 210, visibility: player, label: "Inn %%${M("pinlabelpct")}%%", opensMap: ${M("hiddenmapid")} }
+      - { note: open-inn, x: 312, y: 214, visibility: player, opensMap: ${M("alphaonlymapid", B)} }
       - { note: open-inn, x: 311.313, y: 212.717, visibility: dm, label: ${M("dmpinlabel")}, pin: { preset: monument, color: "#a7b3c9", icon: ${M("dmpinicon")}, shape: shield, labelMode: always, labelMinZoom: 2, priority: 3 } }
       - { note: open-inn, x: 44.125, y: 45.375, visibility: player, label: ${M("inregpinlabel")} }
       - { note: ${M("alphanoteid", B)}, x: 320.625, y: 222.875, visibility: player, label: ${M("alphapinlabel", B)} }

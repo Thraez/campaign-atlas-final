@@ -923,6 +923,11 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
           );
           continue;
         }
+        if (p.opensMap !== undefined) {
+          plan.warnings.push(
+            `${pinWhere} opens the map "${p.opensMap}"; dropped (a v1 pin can't open a map)`,
+          );
+        }
         const list = pinsByNote.get(n.file) ?? [];
         list.push(compact({ mapId: m.id, x: p.x, y: p.y, label: p.label, pin: p.pin }));
         pinsByNote.set(n.file, list);

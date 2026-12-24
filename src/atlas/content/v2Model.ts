@@ -212,6 +212,23 @@ export function assembleV2Model(src: V2Sources): V2ModelResult {
     }
   }
 
+  // --- pins that open a map ---------------------------------------------------
+  for (const w of src.worlds) {
+    w.value.maps.forEach((m, i) =>
+      m.pins?.forEach(({ note, opensMap }, j) => {
+        if (opensMap === undefined || (opensMap !== m.id && maps.has(opensMap))) return;
+        issues.push({
+          file: w.file,
+          path: `maps[${i}].pins[${j}].opensMap`,
+          message:
+            opensMap === m.id
+              ? `pin of note "${note}" opens "${opensMap}", the map it is on`
+              : `pin of note "${note}": unknown map "${opensMap}"`,
+        });
+      }),
+    );
+  }
+
   // --- zoom handoff (R-32) ----------------------------------------------------
   for (const w of src.worlds) {
     w.value.maps.forEach((m, i) => {

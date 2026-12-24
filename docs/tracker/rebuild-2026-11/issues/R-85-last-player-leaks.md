@@ -110,6 +110,9 @@ Then 81e9d87f, with R-82. Git joined the two files both sides changed, and both 
   too big with its fog on.
 - `editor-publish.test.ts`: the cases of both.
 
+Then 1bff7853, with R-83 (pins that open maps). Its `opensMap` has its markers now: one pin opens a map nobody gets,
+one a map only alpha gets, and no word of either ships where it may not.
+
 Types, lint and this branch's own tests pass on the merged code. The full test run comes when the round is merged.
 
 ## Known limits

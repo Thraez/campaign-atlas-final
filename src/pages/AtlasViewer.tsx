@@ -64,7 +64,7 @@ import { StorySheet } from "@/atlas/entity/StorySheet";
 import { liftBy, sheetHeightPx, type SheetSize } from "@/atlas/entity/storySheetSizes";
 import { ReadingPanelWelcome } from "@/atlas/entity/ReadingPanelWelcome";
 import { pickStarters } from "@/atlas/entity/pickStarters";
-import { insideOf, insideOfRegion, mapsOfNote, noteOfMap, spotsOf } from "@/atlas/story/inside";
+import { insideOf, insideOfRegion, mapsToEnter, noteOfMap, spotsOf } from "@/atlas/story/inside";
 import { InsideLists, insideBriefHeight } from "@/atlas/story/InsideLists";
 import { whereIs } from "@/atlas/story/whereIs";
 import { atlasName } from "@/atlas/content/atlasName";
@@ -83,6 +83,7 @@ import { serializeDeepLink, parseDeepLink } from "@/atlas/deepLink";
 import { resolveDeepLink } from "@/atlas/resolveDeepLink";
 import { pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
 import { WrappedWorld } from "@/atlas/map/WrappedWorld";
+import type { PinWays } from "@/atlas/map/PlacementMarkers";
 import { atlasToLatLng } from "@/atlas/map/coords";
 import { hasScale } from "@/atlas/map/geometry";
 import { whenMapHasSize } from "@/atlas/map/whenMapHasSize";
@@ -91,7 +92,7 @@ import { selectWanderTarget } from "@/atlas/wander/selectWanderTarget";
 import { discoveryMeter } from "@/atlas/wander/discoveryMeter";
 import { WanderControl } from "@/atlas/wander/WanderControl";
 import { createPortal } from "react-dom";
-import { HoverPeekCard } from "@/atlas/peek/HoverPeekCard";
+import { HoverPeekCard, PEEK_OPENS_HEIGHT } from "@/atlas/peek/HoverPeekCard";
 import { usePeekController } from "@/atlas/peek/usePeekController";
 import { resolvePeekEntityId } from "@/atlas/peek/resolvePeekEntityId";
 import { FlatCRS } from "@/atlas/map/flatCRS";
@@ -560,12 +561,17 @@ export default function AtlasViewer() {
 
   const pointerFine =
     typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches;
+  /** The note whose card is up for a map: one line, not what is inside, so the map stays in view. */
+  const [mapCard, setMapCard] = useState<string | null>(null);
   const peekExtraHeight = useCallback(
     (id: string) => {
+      if (id === mapCard) return 0;
       const e = entityById.get(id);
-      return data && e ? insideBriefHeight(insideOf(data.project, e)) : 0;
+      const opens = placementsOnMap.some((p) => p.entityId === id && p.opensMapId);
+      const line = opens ? PEEK_OPENS_HEIGHT : 0;
+      return data && e ? insideBriefHeight(insideOf(data.project, e)) + line : 0;
     },
-    [data, entityById],
+    [data, entityById, mapCard, placementsOnMap],
   );
   const peekCtl = usePeekController({ pointerFine, extraHeight: peekExtraHeight });
 
@@ -584,8 +590,23 @@ export default function AtlasViewer() {
       width: 1,
       height: 1,
     } as DOMRect;
+    setMapCard(null);
     peekEnterRef.current(id, r);
   }, []);
+  /** The story card of a map on the ocean or in this one (ux-flows p1). Without a story: only its name. */
+  const { onTriggerLeave: onPeekLeave } = peekCtl;
+  const onFrameHover = useCallback(
+    (mapId: string | null, ev?: MouseEvent) => {
+      if (!mapId || !ev) return onPeekLeave();
+      if (!data || rulerActive) return;
+      const map = data.tree.byId.get(mapId)?.map;
+      const about = map && noteOfMap(data.project, map);
+      if (!about?.summary) return;
+      onPinPeek(about.id, ev);
+      setMapCard(about.id);
+    },
+    [data, rulerActive, onPinPeek, onPeekLeave],
+  );
   // Turning the ruler on unbinds region handlers mid-hover, so no mouseout comes.
   const { dismiss: dismissPeek } = peekCtl;
   useEffect(() => {
@@ -598,7 +619,7 @@ export default function AtlasViewer() {
    * panning and zooming inside a view only replace it (the sync effect above).
    */
   const goView = useCallback(
-    (next: TreeView, cam: CanvasCamera | "memory", push: boolean) => {
+    (next: TreeView, cam: CanvasCamera | "memory", push: boolean, entityId = openId) => {
       const mapId = next.kind === "map" ? next.mapId : null;
       const c = cam === "memory" ? (viewMemory.current.get(viewKeyOf(mapId)) ?? "fit") : cam;
       const vc = c === "fit" ? null : { x: c.center[0], y: c.center[1], zoom: c.zoom };
@@ -607,7 +628,7 @@ export default function AtlasViewer() {
           serializeDeepLink({
             campaign: data ? campaignOf(data) : null,
             mapId,
-            entityId: openId,
+            entityId,
             center: vc ? { x: vc.x, y: vc.y } : null,
             zoom: vc?.zoom ?? null,
           }),
@@ -752,6 +773,29 @@ export default function AtlasViewer() {
     },
     [isV2, goView, setActiveMapId],
   );
+  /** A pin that opens a map: one step into it, with the pin's story beside it (on a phone, its strip). */
+  const pinWays = useMemo<PinWays | undefined>(
+    () =>
+      // Pins, like frames, take no one away while measuring.
+      data && !rulerActive
+        ? {
+            nameOf: (mapId) => data.tree.byId.get(mapId)?.map.name,
+            enter: (mapId, entityId) => {
+              goView({ kind: "map", mapId }, "fit", true, entityId);
+              setOpenId(entityId);
+              dismissPeek();
+              if (!hasDesktopAside) {
+                setSheetSize("peek");
+                setMobilePanelOpen(true);
+              }
+            },
+          }
+        : undefined,
+    [data, rulerActive, goView, dismissPeek, hasDesktopAside],
+  );
+  /** The maps the open story leads to, besides the one in view. */
+  const mapsOf = (e: Entity | null) =>
+    data && e ? mapsToEnter(data.project, e).filter((m) => m.id !== activeMapId) : undefined;
   const regionStory = useCallback(
     (region: Region) =>
       data && activeMap ? (
@@ -1051,6 +1095,7 @@ export default function AtlasViewer() {
           rulerActive={rulerActive}
           showImageLayers={!isV2}
           regionStory={regionStory}
+          ways={pinWays}
         />
       ))}
 
@@ -1293,6 +1338,7 @@ export default function AtlasViewer() {
                 onCameraChange={onCanvasCamera}
                 // A click on a frame while measuring is a measuring point.
                 onEnterMap={rulerActive ? undefined : onCanvasEnterMap}
+                onFrameHover={onFrameHover}
                 onViewChange={onCanvasViewChange}
               >
                 {mapLayers}
@@ -1479,7 +1525,7 @@ export default function AtlasViewer() {
                 assetCredits={worldAssetCredits}
                 siteName={siteName}
                 inside={insideOpen}
-                ownMaps={openEntity_ ? mapsOfNote(data.project, openEntity_) : undefined}
+                ownMaps={mapsOf(openEntity_)}
                 where={openEntity_ && whereIs(data.project, openEntity_)}
                 maps={data.project.maps}
                 onEnterMap={enterMap}
@@ -1533,7 +1579,7 @@ export default function AtlasViewer() {
               assetCredits={worldAssetCredits}
               siteName={siteName}
               inside={insideOpen}
-              ownMaps={openEntity_ ? mapsOfNote(data.project, openEntity_) : undefined}
+              ownMaps={mapsOf(openEntity_)}
               where={openEntity_ && whereIs(data.project, openEntity_)}
               maps={data.project.maps}
               onEnterMap={enterMap}
@@ -1616,11 +1662,20 @@ export default function AtlasViewer() {
                     if (m) setFlyTarget({ x: pl.x, y: pl.y, height: m.height });
                   }
                 }}
-                inside={insideOf(data.project, entityById.get(peekCtl.peek.entityId)!)}
+                inside={
+                  peekCtl.peek.entityId === mapCard
+                    ? undefined
+                    : insideOf(data.project, entityById.get(peekCtl.peek.entityId)!)
+                }
                 onOpenEntity={(id) => {
                   peekCtl.dismiss();
                   openEntity(id);
                 }}
+                opens={placementsOnMap.flatMap((p) =>
+                  p.entityId === peekCtl.peek!.entityId && p.opensMapId
+                    ? (data.tree.byId.get(p.opensMapId)?.map.name ?? [])
+                    : [],
+                )}
                 onMouseEnter={peekCtl.onCardEnter}
                 onMouseLeave={peekCtl.onCardLeave}
               />
