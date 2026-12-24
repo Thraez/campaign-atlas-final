@@ -4,6 +4,7 @@ Docs for the campaign atlas. The root [README.md](../README.md) says what it is 
 
 ## Start here
 
+- [DM_GUIDE.md](DM_GUIDE.md) — every DM task step by step, from an empty atlas through the first session.
 - [QUICK_START.md](QUICK_START.md) — install, start an atlas, add a map, show it to players, publish.
 
 ## Concept
