@@ -12,7 +12,7 @@
 >
 > **This is a map, not the source of truth.** Code wins on conflict. If a path or
 > export here is wrong, fix the code first, then fix this line. Design rationale
-> lives in [`README.md`](../README.md); build contracts live in the `scripts/`
+> lives in [`docs/adr/`](adr/); build contracts live in the `scripts/`
 > scan scripts.
 >
 > _Last verified: 2026-07-09 against branch `fix/audit-cleanup` (tip `020261b8`)._
