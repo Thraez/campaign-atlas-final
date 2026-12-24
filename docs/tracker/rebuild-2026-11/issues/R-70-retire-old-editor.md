@@ -80,13 +80,18 @@ the new page. `player-preview-leak-regression` got one case more, for ties.
   Timeline's link lands on the calendar; Publish opened and was stopped.
 - A player build of the site's code: `check-no-secrets` is clean, and a search for words of both editors finds
   nothing. The editor build of the same code is refused by the same scan, so the scan still works.
+- In headless Chrome on the real content, looking only: `/atlas/edit` opens, and Preview as players builds, passes
+  its 16 checks and shows the players' site. After Back to editing its address is closed. No file changed.
+- Read side by side, not broken on purpose: `editor-upload-metadata` holds what `map-import-zip` held about
+  metadata, and `sync-module` ("drops a refused embed") what `useMdImportFlow-vault-images` held.
 
 **Known limits**
 
 - The whole suite and `npm run gate` were not run. They run when the branches are joined.
-- The old route `clean-asset` has no test of its own any more: only the wizard's test used it. The route has no
-  caller and goes in step 2.
+- The old route `clean-asset` has no caller and goes in step 2. Its handler has its own tests again, in
+  `atlas-save-plugin`: metadata goes, a path outside the picture folders and a turned map are refused.
 - `State.md` and `docs/TODO.md` still name old files.
+- Not tried: a full publish, an edit on the real content, and the way back (revert, then `--down`).
 - `phase6-all` and `phase6-switchover` were both fully in this branch when it was made.
 
 ## 1. Missing: what the owner loses if nothing is done

@@ -8,6 +8,7 @@ import { MAX_IMAGE_WIDTH } from "@/atlas/assets/imageEncoding";
 import {
   handleSaveRequest,
   handleAssetsImagesRequest,
+  handleCleanAssetRequest,
   handleDeleteImageRequest,
   type FilePayload,
 } from "../../scripts/vite-plugin-atlas-save";
@@ -1333,6 +1334,35 @@ describe("handleSaveRequest — EXIF / metadata stripping", () => {
 // Mirrors the cap in vite-plugin-atlas-save.ts so the test can build a payload
 // that intentionally exceeds it without importing internal constants.
 const MAX_ASSET_BINARY_BYTES = 6 * 1024 * 1024;
+
+// The old import wizard's route. Nothing calls it now; it goes with R-70 step 2.
+describe("handleCleanAssetRequest", () => {
+  const jpeg = async () => toDataUrl("image/jpeg", await jpegWithExif());
+
+  it("gives back the picture without its metadata", async () => {
+    const target = "public/atlas/assets/images/clean.jpg";
+    const r = await handleCleanAssetRequest({ path: target, content: await jpeg() });
+    if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
+    expect(r.payload.path).toBe(target);
+    const meta = await sharp(Buffer.from(r.payload.base64, "base64")).metadata();
+    expect(meta.format).toBe("jpeg");
+    expect(meta.exif).toBeUndefined();
+  });
+
+  it.each(["content/world/clean.jpg", "public/atlas/assets/images/../../../../out.jpg"])(
+    "refuses the path %s",
+    async (target) => {
+      const r = await handleCleanAssetRequest({ path: target, content: await jpeg() });
+      expect(r).toMatchObject({ status: 400, payload: { error: "DisallowedPath" } });
+    },
+  );
+
+  it("refuses a map whose turn would be lost", async () => {
+    const target = "public/atlas/assets/maps/turned.jpg";
+    const r = await handleCleanAssetRequest({ path: target, content: await jpeg() });
+    expect(r).toMatchObject({ status: 400, payload: { reason: "map-format-refused" } });
+  });
+});
 
 // The editor's image picker is the second way a picture enters the atlas (the
 // first is the vault-import embed copier). Both must publish the same format,
