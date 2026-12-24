@@ -326,7 +326,8 @@ const GRID_KINDS: readonly GridKind[] = ["square", "hex"];
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
 // The fields each object may have. Anything else is an "unknown field" error.
-const KEYS = {
+// A new one needs a marker in src/test/helpers/markerWorld.ts.
+export const KEYS = {
   atlas: ["schemaVersion", "ocean", "worlds", "campaigns", "onOcean"],
   ocean: ["width", "height", "sea"],
   onOcean: ["map", "x", "y", "scale", "rotation"],

@@ -11,12 +11,13 @@
  *   - visibility (ADR-0001): a valid `atlas.visibility`; an invalid one is
  *     `dm` with a warning; with none, the legacy `atlas.publish: true` means
  *     `player`; anything else is `dm`. A top-level `visibility:` isn't read.
- *   - secret: not player-visible, or `atlas.publish: false`.
+ *   - secret: not player-visible, or an `atlas.publish` that isn't `true`.
  *   - title: frontmatter `title` (trimmed); else the filename with dashes
  *     and underscores read as spaces, each word capitalised ("isle-de-marque"
  *     and "Isle de Marque" both give "Isle De Marque"). The build's rule.
  *   - aliases: `atlas.aliases`, else a flat `aliases:`; strings only.
- *   - id: a non-empty `atlas.id`, else the slug of the title.
+ *   - id: a non-empty `atlas.id`, else the slug of the title without its DM
+ *     markup: ids ship.
  *   - type: `atlas.type`, else a flat top-level `type:` (trimmed); undefined
  *     if the note names none. Callers apply their own fallback.
  *   - malformed YAML never throws: the note comes back with `parseError`,
@@ -24,6 +25,7 @@
  */
 import { parseFrontmatter } from "./frontmatter";
 import type { EntityVisibility } from "./schema";
+import { stripDmFromShippingString } from "./dmMarkup";
 import { isValidVisibility, noteIsSecret } from "./visibility";
 import { slugify } from "./slugify";
 
@@ -89,10 +91,15 @@ export function readNote(raw: string, relPath: string): Note {
     visibilityTagged = true;
   }
   const isSecret = noteIsSecret(visibility, atlas);
+  if (atlas.publish !== undefined && typeof atlas.publish !== "boolean") {
+    warnings.push(
+      `${relPath}: atlas.publish is neither true nor false, so the note is kept from players`,
+    );
+  }
 
   const title = noteTitle(relPath, data.title);
   const idFromFrontmatter = typeof atlas.id === "string" && atlas.id.length > 0;
-  const id = idFromFrontmatter ? (atlas.id as string) : slugify(title);
+  const id = idFromFrontmatter ? (atlas.id as string) : slugify(stripDmFromShippingString(title) ?? "");
   const type = [atlas.type, data.type]
     .find((t): t is string => typeof t === "string" && t.trim().length > 0)
     ?.trim();

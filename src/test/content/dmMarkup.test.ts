@@ -20,6 +20,12 @@ const CASES = [
   { syntax: ":::dm", text: "Seen.\n\n:::dm\nthe king is dead\n:::\n\nAlso seen." },
   { syntax: ":::dm", text: "Seen.\n\n:::DM\nthe king is dead\n:::\n\nAlso seen." },
   { syntax: "<!--", text: "Seen. <!-- the king\nis dead --> Also seen." },
+  { syntax: ":::dm", text: "Seen.\n\n::: dm The king\nis dead\n:::\n\nAlso seen." },
+  { syntax: ":::dm", text: "Seen.\n\n:::dm\n:::note\nx\n:::\nthe king is dead\n:::\n\nAlso seen." },
+  { syntax: "<?", text: "Seen. <?note the king is dead ?> Also seen." },
+  { syntax: "<?", text: "Seen. <!NOTE the king is dead> Also seen." },
+  { syntax: "[//]: #", text: "Seen.\n\n[//]: # (the king\nis dead)\n\nAlso seen." },
+  { syntax: "[//]: #", text: "Seen.\n\n[comment]: <> (the king is dead)\n\nAlso seen." },
   { syntax: "{{secret:", text: "Seen. {{secret:signet}} Also seen." },
 ] as const;
 
@@ -38,7 +44,13 @@ describe("DM markup: strip and detect agree", () => {
     expect(out).not.toMatch(/king|signet|multi/);
   });
 
-  it.each(CASES)("a shipping string loses $syntax too", ({ text }) => {
+  it("a link definition that leads somewhere, a footnote and other callouts stay", () => {
+    const text = "See [the site][s].[^1]\n\n:::note\nx\n:::\n\n[s]: https://example.test\n[^1]: A note.";
+    expect(stripDmBlocks(text)).toEqual({ text, count: 0, unbalanced: false });
+  });
+
+  // A Markdown comment is one only in a body: in one line of plain text players see it.
+  it.each(CASES.filter((c) => c.syntax !== "[//]: #"))("a shipping string loses $syntax too", ({ text }) => {
     const out = stripSecretMarkers(stripDmFromShippingString(text) ?? "");
     expect(findDmMarkup(out)).toBeNull();
   });

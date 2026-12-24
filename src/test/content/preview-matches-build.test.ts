@@ -63,11 +63,11 @@ afterAll(() => {
 });
 
 describe("player preview matches the player build", () => {
-  it("the DM report lists the folder-excluded notes; the player report does not", () => {
+  it("the DM report lists the folder-excluded notes; players get no report", () => {
     expect(dm.buildReport?.excludedNotes).toEqual([
       { id: expect.any(String), title: "Hidden Plot", aliases: [] },
     ]);
-    expect(player.buildReport?.excludedNotes).toBeUndefined();
+    expect(player).not.toHaveProperty("buildReport");
     expect(JSON.stringify(player)).not.toContain("Hidden Plot");
   });
 

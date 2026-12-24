@@ -50,9 +50,9 @@ The lord-mayor seems honorable.
 
 In player builds: the `%% ... %%` is stripped from the body and from every shipping string (summary, aliases, tags, labels, credits, type, region/route names, profile.player freeform fields). In schema v2 a world, campaign or calendar name and a scale unit may not hold one at all: the file is refused.
 
-An HTML comment (`<!-- ... -->`) is stripped the same way: no reader shows it, so a DM may take it for hidden.
+An HTML comment (`<!-- ... -->`) is stripped the same way: no reader shows it, so a DM may take it for hidden. So are `<? ... ?>`, `<!NAME ... >` and Markdown's own comments, `[//]: # (...)` and `[comment]: <> (...)`.
 
-If a `%%` or `<!--` is opened but never closed, the build fails with an error — an unclosed comment block can silently leak everything after it.
+If a `%%`, `<!--` or `<?` is opened but never closed, or a `%%` in code pairs with one outside it, the build fails with an error — an unclosed comment block can silently leak everything after it.
 
 ### 3. Field-level DM callouts (`:::dm ... :::`)
 
@@ -67,6 +67,12 @@ The cult of the Drowned Eye controls the dive co-op. Most divers don't know.
 ```
 
 The editor has a one-click button to wrap a selection in `:::dm ... :::`. In player builds the entire block is stripped — same guarantee as `%% ... %%`, just with a more legible authoring syntax for users who don't know Obsidian's comment notation.
+
+`::: dm`, `:::dm A title`, `> :::dm` and `::::dm` work too, and a callout inside the block doesn't end it.
+
+### Files and the build's own words
+
+A sound file ships without its tags (title, artist, comment, cover), a picture without its metadata. An SVG map, or a sound file that can't be read, stops the build. A player `atlas.json` has no build report: warnings and counts are for the DM's build and the log.
 
 ### Cross-references
 

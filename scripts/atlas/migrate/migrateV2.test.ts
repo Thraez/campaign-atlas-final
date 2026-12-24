@@ -661,20 +661,17 @@ describe("down: refusals", () => {
 });
 
 describe("--check: the migration changes nothing a player sees", () => {
-  it("fixture: v1 vs v2 differ only by the dropped region's warning; DM keeps everything; round trip the same", async () => {
+  it("fixture: v1 vs v2 show players the same; DM keeps everything; round trip the same", async () => {
     const r = await checkMigration({
       root: FIXTURE,
       configPath: "atlas.config.json",
       roundTrip: true,
     });
     expect(r.failures).toEqual([]);
-    // Harbor's pin label and style carry over and are compared; the dropped
-    // thin-strip region takes its hidden-warning count with it, a difference
-    // the check reports. The secret matches.
-    const declared = ["atlas.json buildReport.warnings: length 1 -> 0"];
-    expect(r.player).toEqual(declared);
+    // Harbor's pin label and style carry over and are compared; the secret matches.
+    expect(r.player).toEqual([]);
     expect(r.dmMissing).toEqual([]);
-    expect(r.roundTrip).toEqual(declared);
+    expect(r.roundTrip).toEqual([]);
   }, 180_000);
 
   it("old links to the site show the same map, note and spot after the switch", async () => {
@@ -829,8 +826,7 @@ describe("pictures, credits and character secrets", () => {
   it("players see the same pictures, credits and secrets, both ways", async () => {
     const d = await storyProject();
     const r = await checkMigration({ root: d, configPath: "atlas.config.json", roundTrip: true });
-    const declared = ["atlas.json buildReport.warnings: length 1 -> 0"];
-    expect(r).toMatchObject({ failures: [], player: declared, dmMissing: [], roundTrip: declared });
+    expect(r).toMatchObject({ failures: [], player: [], dmMissing: [], roundTrip: [] });
   }, 180_000);
 
   it("refuses a missing picture on a note players get, and only warns on a DM note", async () => {
@@ -924,6 +920,7 @@ describe("the CLI", () => {
 
   it("--out: writes nothing when the check fails", () => {
     const d = copyProject(FIXTURE);
+    fs.writeFileSync(path.join(d, "public/atlas/assets/audio/gulls.ogg"), "not a sound");
     const out = path.join(tmp(), "migrated");
     const r = run(d, "--out", out);
     expect(r.status).toBe(2);

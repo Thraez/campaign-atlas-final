@@ -34,6 +34,7 @@ import {
   STORES_ROOT_MARKER,
   type MustNotShipFile,
 } from "../../../scripts/atlas/build/campaignStore";
+import { stripAudioMetadata } from "../../../scripts/atlas/audioMetadata";
 import { scanTasks } from "../../../scripts/atlas/scanRegistry";
 import { readPlayerImageRefs } from "../../../scripts/atlas/playerImageRefs";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
@@ -88,8 +89,11 @@ function wordsIn(dir: string, words: string[]): string[] {
 function bytesIn(dir: string, files: string[]): string[] {
   const outs = walk(dir).map((f) => fs.readFileSync(f));
   return files.filter((f) => {
-    const needle = fs.readFileSync(f);
-    return outs.some((o) => o.indexOf(needle) !== -1);
+    const bytes = fs.readFileSync(f);
+    // A sound ships without its tags.
+    const sound = f.endsWith(".ogg") ? stripAudioMetadata(bytes) : null;
+    const needles = sound?.ok ? [bytes, sound.bytes] : [bytes];
+    return needles.some((needle) => outs.some((o) => o.indexOf(needle) !== -1));
   });
 }
 
@@ -440,7 +444,7 @@ describe("R-17: a note body linking an item hidden in the campaign", () => {
     ] as const) {
       expect(wordsIn(s, ["crossRef", "redacted", "spoiler"])).toEqual([]);
       const atlas = JSON.parse(fs.readFileSync(path.join(s, "atlas.json"), "utf8"));
-      expect(atlas.buildReport.unresolvedLinks).toBe(plain.length);
+      expect(atlas).not.toHaveProperty("buildReport");
       const haskel = atlas.entities.find((e: { id: string }) => e.id === "haskel-thimbleby");
       const broken = haskel.links.filter((l: { broken: boolean }) => l.broken);
       expect(broken.map((l: { target: string }) => l.target)).toEqual(plain);

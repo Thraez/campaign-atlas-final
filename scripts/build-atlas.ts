@@ -34,13 +34,16 @@ import {
   excludedTwinId,
   looseNameKey,
   projectEntityWithReport,
+  redactSecretLinks,
   type ProjectionReport,
 } from "../src/atlas/content/projectEntityForPlayer";
 import type { Note } from "../src/atlas/content/readNote";
 import { vaultNameOf, vaultNameTargets } from "../src/atlas/content/vaultFileName";
 import { unknownVaultNames } from "./atlas/vaultNames";
+import { stripAudioMetadata } from "./atlas/audioMetadata";
 import { hiddenPinLabels, shippingNames } from "./atlas/shippingNames";
 import { archivedOnly, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
+import { MAP_SIZE_ERROR_BYTES } from "../src/atlas/assets/assetSize";
 import { projectAssetCredits } from "./atlas/loadWorldConfig";
 import { sanitizeAtlasHtml } from "../src/atlas/sanitizeHtml";
 import { searchBodyText } from "../src/atlas/search/search";
@@ -208,28 +211,12 @@ function relImage(p: string): string {
   return p.replace(/^\/+/, "");
 }
 
-/**
- * Redact every occurrence of every secret name in a list of warning strings.
- * Names shorter than 3 characters are skipped to avoid pathological replaces
- * (e.g. an alias of "AI" would map every "ai" inside other words to "…").
- * Long names are tried first so a longer alias takes precedence over an id
- * that happens to be a substring of it.
- */
-function scrubSecretNames(warnings: string[], secretNames: Set<string>): string[] {
-  if (secretNames.size === 0) return warnings.slice();
-  const names = Array.from(secretNames)
-    .filter((n) => typeof n === "string" && n.length >= 3)
-    .sort((a, b) => b.length - a.length);
-  if (names.length === 0) return warnings.slice();
-  // Any letter case, and dashes, underscores and spaces interchangeable, as
-  // the cross-reference index matches them (code-retro 06): a warning quoting
-  // `[[Khal_Azum]]` must lose it when the secret is titled "Khal Azum".
-  const patterns = names.map((n) => looseNamePattern(n));
-  return warnings.map((w) => {
-    let out = w;
-    for (const re of patterns) out = out.replace(re, "…");
-    return out;
-  });
+/** `value` with every string in it through `change`; keys stay. */
+function mapStrings<T>(value: T, change: (s: string) => string): T {
+  if (typeof value === "string") return change(value) as T;
+  if (Array.isArray(value)) return value.map((v) => mapStrings(v, change)) as T;
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapStrings(v, change)])) as T;
 }
 
 /** The id prefix of a hidden item registered as a link target; no note id has a space. */
@@ -366,15 +353,6 @@ function redactedNoteNames(
   });
 }
 
-/** Matches `name` in any case, with dashes, underscores and spaces interchangeable. */
-function looseNamePattern(name: string): RegExp {
-  const parts = name
-    .trim()
-    .split(/[-_\s]+/)
-    .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return new RegExp(parts.join("[-_\\s]+"), "gi");
-}
-
 export interface BuildFlags {
   player: boolean;
   strict: boolean;
@@ -458,8 +436,8 @@ export interface BuildFailure {
 
 /**
  * Everything the build counted, for the console report and the gates. The
- * `warnings` here are the unscrubbed ones (they name DM entities); the
- * player-safe copy is `project.buildReport.warnings`. Never ship this object.
+ * `warnings` name DM entities, and the counts say how much is hidden: a player
+ * atlas has no `buildReport`. Never ship this object.
  */
 export interface BuildAtlasReport {
   player: boolean;
@@ -856,10 +834,6 @@ export async function buildAtlas(
   const noteWorld = new Map(bm.notes.map((n) => [n.file, n.world]));
 
   const warnings: string[] = [];
-  // Warnings the console log keeps but the player atlas.json must not ship,
-  // because they name DM-only world.yaml items or routes the player build
-  // drops (R-06). Only consulted in player builds.
-  const hiddenFromPlayer = new Set<string>();
   const errors: string[] = [];
 
   // Character keys (DM-only; used at encrypt time, never in any output) live
@@ -869,9 +843,6 @@ export async function buildAtlas(
   // missing-key warning in the encrypt pass. Warnings name files, never keys.
   // Keys are per world (R-13): a note's secrets use its own world's file only.
   const charKeysByWorld = new Map<string, Map<string, string>>();
-  // Key-file warnings name a world's path: a player build hides those of a
-  // world that doesn't ship (checked once the campaign is resolved).
-  const keyFileWarnings: { line: string; worlds: string[] }[] = [];
   const configRel = (p: string) => path.relative(path.dirname(configPath), p).replace(/\\/g, "/");
   const keysPaths = sources.map((w) => characterKeysPath(contentDir, w.id));
   sources.forEach((w, i) => {
@@ -883,7 +854,6 @@ export async function buildAtlas(
     } catch {
       const line = `${configRel(keysPath)}: couldn't be read — character secrets skipped`;
       warnings.push(line);
-      keyFileWarnings.push({ line, worlds: [w.id] });
     }
     if (text !== null) {
       const parsed = parseCharacterKeys(text);
@@ -893,10 +863,9 @@ export async function buildAtlas(
         charKeysByWorld.set(w.id, keys);
       } else {
         // `brief`, not `error`: the parser's reason can quote a key, and
-        // warnings ship in the player build report.
+        // the build log may be public.
         const line = `${configRel(keysPath)}: ${parsed.brief} — character secrets skipped`;
         warnings.push(line);
-        keyFileWarnings.push({ line, worlds: [w.id] });
       }
     }
   });
@@ -910,7 +879,6 @@ export async function buildAtlas(
     if (worlds.length < 2) continue;
     const line = `character key "${name}" is set in worlds ${worlds.map((x) => `"${x}"`).join(", ")} — each world's secrets use its own key`;
     warnings.push(line);
-    hiddenFromPlayer.add(line);
   }
   // The build once read `<contentRoot>/_dm/character-keys.yaml`, which the
   // editor never wrote. A file left there is not read: say so, so the DM
@@ -919,7 +887,6 @@ export async function buildAtlas(
   if (fs.existsSync(legacyKeysPath)) {
     const line = `${configRel(legacyKeysPath)} is ignored: character keys belong in ${keysPaths.map(configRel).join(" or ")} (where the editor's Character Keys panel saves them)`;
     warnings.push(line);
-    keyFileWarnings.push({ line, worlds: sources.map((w) => w.id) });
   }
   let strippedDmBlocks = 0;
   let detectedDmBlocks = 0;
@@ -962,7 +929,7 @@ export async function buildAtlas(
     warnings.push(...parsed.warnings);
 
     const { title, id, visibility, isSecret } = note;
-    if (!title) {
+    if (!title || !id) {
       errors.push(`${rel}: missing title`);
       continue;
     }
@@ -995,7 +962,6 @@ export async function buildAtlas(
       ...resolverWarnings,
     ]) {
       warnings.push(w);
-      hiddenFromPlayer.add(w);
     }
   }
   // v1: regions the world loader dropped before the resolver saw them fail
@@ -1003,7 +969,6 @@ export async function buildAtlas(
   const droppedRegions = flags.player ? droppedRegionMessages(bm.v1Source?.droppedRegions) : [];
   for (const w of droppedRegions) {
     warnings.push(w);
-    hiddenFromPlayer.add(w);
   }
   // v2: a note whose frontmatter ships but that no campaign ships says why.
   for (const w of notesShippingNowhere(
@@ -1012,10 +977,9 @@ export async function buildAtlas(
     res ? new Map([[res.resolution.campaign, res.resolution]]) : undefined,
   )) {
     warnings.push(w);
-    if (flags.player) hiddenFromPlayer.add(w);
   }
   // In player builds a note is secret when the resolver doesn't ship it (an
-  // unknown id included), so link redaction and warning scrubbing below
+  // unknown id included), so link redaction below
   // follow the resolver, not frontmatter alone.
   if (res) for (const p of allParsed) p.isSecret = !res.noteShips(p.id);
 
@@ -1100,36 +1064,17 @@ export async function buildAtlas(
   projectionCtx.sanitized = sanitized;
 
   // Warnings only: each note's visibility label (folder-excluded notes show
-  // their own tag, or dm), and every literal name of a secret note so player
-  // warnings can be scrubbed of it.
-  const allEntityVisibility = new Map<string, EntityVisibility>();
-  const secretNames = new Set<string>(dmVaultNames);
-  for (const p of allParsed) {
-    allEntityVisibility.set(p.id, p.visibility);
-    if (p.isSecret) {
-      secretNames.add(p.title);
-      secretNames.add(p.id);
-      for (const a of p.parsed.atlas.aliases ?? []) secretNames.add(a);
-      if (vaultNames.has(p.id)) secretNames.add(vaultNames.get(p.id)!);
-    }
-  }
-  // Everything the campaign's resolution says must not ship (a hidden world's
-  // id and name among them) is scrubbed from player warnings too.
-  if (res) {
-    for (const n of res.resolution.mustNotShip.ids) secretNames.add(n);
-    for (const n of res.resolution.mustNotShip.names) secretNames.add(n);
-  }
+  // their own tag, or dm).
+  const allEntityVisibility = new Map<string, EntityVisibility>(
+    allParsed.map((p) => [p.id, p.visibility]),
+  );
   const excludedById = new Map(scan.excluded.map((n) => [n.id, n]));
-  for (const { id, title, aliases = [] } of excludedNotes) {
+  for (const { id } of excludedNotes) {
     const note = excludedById.get(id)!;
-    const isTwin = slugSeen.has(id);
     allEntityVisibility.set(
-      isTwin ? excludedTwinId(id) : id,
+      slugSeen.has(id) ? excludedTwinId(id) : id,
       typeof note.atlas.visibility === "string" ? note.visibility : "dm",
     );
-    secretNames.add(title);
-    if (!isTwin) secretNames.add(id);
-    for (const a of aliases) secretNames.add(a);
   }
 
   // PASS 2: build the DM-side entity for every note that ships (secrets
@@ -1147,7 +1092,6 @@ export async function buildAtlas(
     if (written !== undefined && written !== world) {
       const w = `${item.rel}: atlas.world "${written}" disagrees with its folder's world "${world}" — the folder wins`;
       warnings.push(w);
-      hiddenFromPlayer.add(w);
     }
     const built = buildEntity(item, {
       player: flags.player,
@@ -1170,7 +1114,6 @@ export async function buildAtlas(
         if (!markerIds.has(s.id)) {
           const w = `${item.rel} (entity "${item.id}"): secret "${s.id}" has no inline marker in the body — it will only appear in the secrets tab`;
           warnings.push(w);
-          hiddenFromPlayer.add(w);
         }
         secretLockType.set(`${item.id}::${s.id}`, s.for ? "character" : "password");
       }
@@ -1218,7 +1161,6 @@ export async function buildAtlas(
     for (const w of secWarn) {
       warnings.push(w);
       // It can name the character a secret was for.
-      hiddenFromPlayer.add(w);
     }
   }
 
@@ -1253,9 +1195,6 @@ export async function buildAtlas(
         const targetVis = allEntityVisibility.get(l.resolvedId) ?? "dm";
         const w = `entity "${item.entity.id}": wikilink "${l.target}" resolves to ${targetVis} entity "${l.resolvedId}" — spoiler leak, redacted from player output`;
         warnings.push(w);
-        // The link text can carry a #heading or folder path that name
-        // scrubbing misses: the player report drops the warning (count kept).
-        hiddenFromPlayer.add(w);
       }
     } else {
       const { entity } = item;
@@ -1292,31 +1231,13 @@ export async function buildAtlas(
   // Stage: assemble maps and items per world.
   /** Maps this campaign doesn't get, a hidden world's too: no note may show their image. */
   const hiddenMaps = res ? sources.flatMap((w) => w.maps).filter((m) => !res.mapShips(m.id)) : [];
-  // World files and model warnings name map, region and route ids, which are
-  // slugs of their names, DM-only ones included (R-06), for every world. The
-  // player build ships only a count; the DM build keeps the full text.
   warnings.push(...bm.worldWarnings);
-  {
-    const n = bm.worldWarnings.length;
-    if (flags.player && n > 0) {
-      for (const w of bm.worldWarnings) hiddenFromPlayer.add(w);
-      warnings.push(
-        `${n} world.yaml warning${n === 1 ? "" : "s"} hidden in the player build; ` +
-          "run `npm run atlas:build` (DM build) to see them",
-      );
-    }
-  }
 
   // A world ships when the resolver says so (rule 5: a world with no map that
   // ships ships nothing, not even its name). DM builds keep every world.
   const worldShips = (id: string) =>
     !res || res.resolution.worlds.some((v) => v.id === id && v.ships);
   const shippedWorlds = sources.filter((w) => worldShips(w.id));
-  if (flags.player) {
-    for (const k of keyFileWarnings) {
-      if (!k.worlds.every(worldShips)) hiddenFromPlayer.add(k.line);
-    }
-  }
   const campaignFile = bm.campaign ? model.campaigns.find((c) => c.id === bm.campaign) : undefined;
 
   let maps: MapDocument[] = [];
@@ -1486,7 +1407,6 @@ export async function buildAtlas(
       if (!item || !validMapIds.has(pin.mapId)) {
         const note = `map "${pin.mapId}": pin of note "${pin.note}", which isn't an entity of this build — skipped`;
         warnings.push(note);
-        hiddenFromPlayer.add(note);
         continue;
       }
       // Label and style as v1 ships them (ADR-0003 addendum): a DM block in
@@ -1545,13 +1465,6 @@ export async function buildAtlas(
       routesExcluded += 1;
       continue;
     }
-    // A route's warnings name its id and waypoint entity ids. If the player
-    // build then drops the route (waypoint miss, fog), they stay in the
-    // console log but not in the shipped report (R-06).
-    const warningsBefore = warnings.length;
-    const hideRouteWarnings = () => {
-      if (flags.player) for (const w of warnings.slice(warningsBefore)) hiddenFromPlayer.add(w);
-    };
     // Spoiler-leak: player-visible route mentions a DM/hidden/unknown entity.
     if (PLAYER_VISIBLE_VISIBILITY.has(r.visibility)) {
       for (const w of r.waypoints) {
@@ -1584,12 +1497,10 @@ export async function buildAtlas(
       }
     }
     if (dropped || resolved.length < 2) {
-      hideRouteWarnings();
       continue;
     }
     if (res && !routeVerdict?.ships) {
       routesExcluded += 1;
-      hideRouteWarnings();
       continue;
     }
     // Route names ship to players; strip any %% blocks the DM left behind.
@@ -1655,10 +1566,10 @@ export async function buildAtlas(
         m.soundscape,
         (a) => soundAreaIdTrusted(a, problems) && !!res?.soundShips(m.id, a.id),
       );
-      return {
-        ...m,
-        soundscape: v2PlayerAudio(m, sc, sourceById, warnings, hiddenFromPlayer, storeFiles),
-      };
+      const heard = v2PlayerAudio(m, sc, sourceById, warnings, errors, storeFiles);
+      // With no area to hear, players' data doesn't say there are hidden ones.
+      const { soundscape: _none, ...silent } = m;
+      return heard?.areas?.length ? { ...m, soundscape: heard } : silent;
     });
   } else if (flags.player) {
     maps = maps.map((m) => {
@@ -1711,9 +1622,6 @@ export async function buildAtlas(
       regionLeaks += 1;
       const w = `region "${r.id}": player-visible region links to ${linkTargetLabel(targetVis)} "${r.entityId}" — spoiler leak`;
       warnings.push(w);
-      // A region the resolver dropped stays unnamed in the shipped report,
-      // like a dropped route's warnings.
-      if (res && !(r.mapId && res.regionVerdict(r.mapId, r.id)?.ships)) hiddenFromPlayer.add(w);
     }
   }
 
@@ -1768,11 +1676,16 @@ export async function buildAtlas(
   // Fog masks are written by writeBuildOutput, after this check.
   const planned = new Map((fogWrites?.files ?? []).map((f) => [f.path, f.bytes.length]));
 
-  const runAssetCheck = (raw: string, owner: string, publicDir: string = PUBLIC_DIR) => {
+  const runAssetCheck = (
+    raw: string,
+    owner: string,
+    publicDir: string = PUBLIC_DIR,
+    sizeBudgetBytes?: number,
+  ) => {
     if (!raw) return;
     if (/^(https?:|data:|blob:)/i.test(raw)) externalAssets += 1;
     else localAssets += 1;
-    const found = validateAsset(raw, owner, { publicDir, svgPolicy, planned });
+    const found = validateAsset(raw, owner, { publicDir, svgPolicy, planned, sizeBudgetBytes });
     for (const f of found) {
       assetFindings.push(f);
       if (f.category === "missing") missingAssets += 1;
@@ -1795,7 +1708,7 @@ export async function buildAtlas(
   for (const m of maps) {
     const dir = sourceById.get(m.worldId)?.assetDir ?? PUBLIC_DIR;
     for (const layer of m.layers ?? []) {
-      runAssetCheck(layer.src, `map ${m.id} layer ${layer.id}`, dir);
+      runAssetCheck(layer.src, `map ${m.id} layer ${layer.id}`, dir, MAP_SIZE_ERROR_BYTES);
     }
   }
   // Inline Obsidian embeds (`![[image.png]]` in a note body) render to real
@@ -1853,7 +1766,7 @@ export async function buildAtlas(
     );
   };
 
-  const project: AtlasProject = {
+  const assembled: AtlasProject = {
     version: new Date().toISOString().replace(/[:.]/g, "-"),
     schemaVersion: bm.v1Source?.schemaVersion ?? model.schemaVersion,
     publishedAt: new Date().toISOString(),
@@ -1899,44 +1812,59 @@ export async function buildAtlas(
     placements,
     assets: assetList,
     calendar: shippedWorlds.find((w) => w.calendar !== undefined)?.calendar,
-    buildReport: {
-      scanned: files.length + scanInfo.excludedFiles,
-      included: pending.length,
-      excluded: scanInfo.excludedFiles + visibilityExcluded,
-      // Split the bare `excluded` count so the DM can see *what* was left out
-      // and *why*. Folder-excluded note paths never ship to players — a
-      // filename in `_dm/` can itself be a spoiler — so this whole breakdown
-      // is DM-build-only. The player build keeps just the total, as before.
-      ...(flags.player
-        ? {}
-        : {
+    // DM builds only: what is hidden, how much of it, and why a build complained
+    // are no player's business, and warnings name notes, files and secrets.
+    ...(flags.player
+      ? {}
+      : {
+          buildReport: {
+            scanned: files.length + scanInfo.excludedFiles,
+            included: pending.length,
+            excluded: scanInfo.excludedFiles + visibilityExcluded,
+            // Split the bare `excluded` count so the DM can see *what* was left
+            // out and *why*.
             excludedByFolder: scanInfo.excludedFiles,
             excludedByVisibility: visibilityExcluded,
             excludedPaths: [...scanInfo.excludedPaths]
               .map((f) => path.relative(contentDir, f).replace(/\\/g, "/"))
               .sort(),
             excludedNotes,
-          }),
-      // Warning text routinely names DM entities (cross-ref leak messages,
-      // relationship leak messages, unresolved-target messages, etc.). Player
-      // builds get the same diagnostic warnings, but every secret entity's
-      // title/id/alias is scrubbed to "…" so a leak message about a hidden
-      // entity doesn't itself leak the secret's name.
-      warnings: flags.player
-        ? scrubSecretNames(
-            warnings.filter((w) => !hiddenFromPlayer.has(w)),
-            secretNames,
-          )
-        : warnings,
-      brokenLinks: unresolvedLinks, // back-compat alias
-      unresolvedLinks,
-      duplicateSlugs,
-      strippedDmBlocks,
-      localAssets,
-      externalAssets,
-      missingAssets,
-    },
+            warnings,
+            brokenLinks: unresolvedLinks, // back-compat alias
+            unresolvedLinks,
+            duplicateSlugs,
+            strippedDmBlocks,
+            localAssets,
+            externalAssets,
+            missingAssets,
+          },
+        }),
   };
+
+  // The notes' links to hidden things went in the projection. What the maps,
+  // pins and worlds say in plain text goes here, whatever field it is in.
+  const redactLinks = (text: string) => {
+    const { text: out, links } = redactSecretLinks(text, projectionCtx);
+    for (const l of links) {
+      crossRefLeaks += 1;
+      redactedIds.add(l.resolvedId);
+      const targetVis = allEntityVisibility.get(l.resolvedId) ?? "dm";
+      warnings.push(
+        `map text: wikilink "${l.target}" resolves to ${targetVis} entity "${l.resolvedId}" — spoiler leak, redacted from player output`,
+      );
+    }
+    return out;
+  };
+  const project: AtlasProject = flags.player
+    ? {
+        ...assembled,
+        worlds: mapStrings(assembled.worlds, redactLinks),
+        maps: mapStrings(assembled.maps, redactLinks),
+        placements: mapStrings(assembled.placements, redactLinks),
+        ...(assembled.calendar ? { calendar: mapStrings(assembled.calendar, redactLinks) } : {}),
+        ...(assembled.campaign ? { campaign: mapStrings(assembled.campaign, redactLinks) } : {}),
+      }
+    : assembled;
 
   const searchIndex = buildSearchIndex(pending);
   const report: BuildAtlasReport = {
@@ -1947,8 +1875,8 @@ export async function buildAtlas(
       flags.player && v2
         ? path.resolve(ROOT, cfg.outputDir, bm.campaign!, "atlas")
         : path.resolve(ROOT, flags.player ? cfg.outputDir : ".local-atlas"),
-    scanned: project.buildReport!.scanned,
-    included: project.buildReport!.included,
+    scanned: files.length + scanInfo.excludedFiles,
+    included: pending.length,
     excludedByFolder: scanInfo.excludedFiles,
     excludedPaths: [...scanInfo.excludedPaths]
       .map((f) => path.relative(contentDir, f).replace(/\\/g, "/"))
@@ -2249,7 +2177,7 @@ function v2PlayerAudio(
   sc: MapDocument["soundscape"],
   sourceById: ReadonlyMap<string, WorldSource>,
   warnings: string[],
-  hiddenFromPlayer: Set<string>,
+  errors: string[],
   files: StoreFiles,
 ): MapDocument["soundscape"] {
   if (!sc?.areas?.length) return sc;
@@ -2260,7 +2188,16 @@ function v2PlayerAudio(
       (src) => src === undefined || /^https?:\/\//i.test(src) || fileInside(dir, src) !== null,
     ),
   );
-  const plan = planAudioAssets(inside, dir, { prune: false });
+  // A sound file's tags (title, artist, comment, cover) never ship either.
+  const plan = planAudioAssets(inside, dir, {
+    prune: false,
+    clean: (src, bytes) => {
+      const stripped = stripAudioMetadata(bytes);
+      if (stripped.ok) return stripped.bytes;
+      errors.push(`map "${m.id}": sound file "${src}" can't ship: ${stripped.reason}`);
+      return null;
+    },
+  });
   const rewrite = plan.rewrite;
   const found = (src: string | undefined) =>
     src === undefined || /^https?:\/\//i.test(src) || rewrite.has(src);
@@ -2268,7 +2205,6 @@ function v2PlayerAudio(
   if (kept.length < sc.areas.length) {
     const w = `map "${m.id}": ${sc.areas.length - kept.length} sound area(s) with an audio file not in ${path.basename(path.dirname(dir))}/_atlas — dropped`;
     warnings.push(w);
-    hiddenFromPlayer.add(w);
   }
   // Copy only the files a kept area plays (a dropped area's file stays out).
   const played = new Set(

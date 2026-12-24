@@ -184,6 +184,10 @@ describe("what the build would refuse", () => {
     [with_("aliases: ['{{secret:a}}']"), /DM-only mark/],
   ])("%j", (raw, why) => expect(noteProblem(raw, "w/f/x.md")).toMatch(why));
 
+  it("takes a publish setting that hides the note", () => {
+    expect(noteProblem("---\ntitle: A\natlas:\n  publish: no\n---\n", "x.md")).toBeNull();
+  });
+
   it("takes a closed DM part", () => {
     expect(noteProblem(with_("summary: a %%b%% c", "%% x %%\n:::dm\ny\n:::\n"), "x.md")).toBeNull();
   });

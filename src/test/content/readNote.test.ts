@@ -106,10 +106,23 @@ describe("noteIsSecret, the one secret-note rule (arch-08)", () => {
     { visibility: "hidden", atlas: {}, secret: true },
     { visibility: "player", atlas: { publish: false }, secret: true },
     { visibility: "rumor", atlas: { publish: false }, secret: true },
+    { visibility: "player", atlas: { publish: "no" }, secret: true },
+    { visibility: "player", atlas: { publish: "false" }, secret: true },
+    { visibility: "player", atlas: { publish: null }, secret: true },
     { visibility: "player", atlas: undefined, secret: false },
     { visibility: "player", atlas: "publish: false", secret: false },
   ] as const)("$visibility with atlas $atlas: secret $secret", ({ visibility, atlas, secret }) => {
     expect(noteIsSecret(visibility, atlas)).toBe(secret);
+  });
+
+  it("a publish that isn't true or false hides the note and says so", () => {
+    const n = readNote(fm("atlas:\n  visibility: player\n  publish: no"), "x.md");
+    expect(n.isSecret).toBe(true);
+    expect(n.warnings).toEqual([expect.stringMatching(/x\.md: atlas\.publish is neither/)]);
+  });
+
+  it("an id never holds a title's DM block", () => {
+    expect(readNote("---\ntitle: Old Mill %%the thieves' den%%\n---\n", "x.md").id).toBe("old-mill");
   });
 
   it("readNote's isSecret is the predicate's answer", () => {

@@ -14,6 +14,7 @@ import { hiddenTexts } from "./noteSecrets";
 import { readNote, type Note } from "./readNote";
 import { extractImageEmbedFilenames, resolveImageEmbeds } from "./renderEntityMarkdown";
 import type { EntityVisibility } from "./schema";
+import { isValidVisibility } from "./visibility";
 import { isSafeWorldId } from "./v2SourceSet";
 
 /** Characters no file name may have on Windows, and control characters. */
@@ -160,11 +161,11 @@ export function noteProblem(raw: string, path: string): string | null {
   }
   if (!note.title) return "Give the note a title.";
   if (!note.id.trim()) return "Give the note a title with a letter or a number in it.";
-  if (note.warnings.length > 0) {
+  if (typeof note.atlas.visibility === "string" && !isValidVisibility(note.atlas.visibility)) {
     return `Who may see it is written as "${String(note.atlas.visibility)}", which means nothing here. Choose it again.`;
   }
   if (findDmMarkup(note.title)) {
-    return "The title has a DM-only mark (%%, :::dm, {{secret: or <!--). Players would see it in the note's web address.";
+    return "The title has a DM-only mark (%%, :::dm, {{secret: or <!--). Take it out of the title.";
   }
   const { text, unbalanced } = stripDmBlocks(note.body);
   if (unbalanced) {

@@ -7,29 +7,43 @@
  *   %% ... %%            DM block: Obsidian comment, inline or multi-line
  *   :::dm ... :::        DM block: the project's own callout, paragraph-level
  *   <!-- ... -->         HTML comment: no reader shows it, so players must not get it
+ *   <? ... ?>, <!X ... > the other HTML that no reader shows
+ *   [//]: # (...)        Markdown comment: a link definition that leads nowhere
  *   {{secret:id}}        secret marker; players get a sealed box or nothing
  *
- * `:::dm` matches in any case (`:::DM` too): an author who typed it meant it.
+ * `:::dm` matches in any case, with a title, in a quote, with a space before
+ * `dm` or with more colons: an author who typed it meant it.
  */
+import { findCodeRanges } from "./codeRegions";
 
 // Patterns. Keep each one here; callers use the functions below.
 const OBSIDIAN_COMMENT_G = /%%[\s\S]*?%%/g;
 const HTML_COMMENT_G = /<!--[\s\S]*?-->/g;
 const HTML_COMMENT_OPEN = "<!--";
+/** `<?note ... ?>`, `<![CDATA[ ... ]]>` and `<!NOTE ...>`. */
+const HTML_HIDDEN_G = /<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<![a-z][^>]*>/gi;
+const HTML_HIDDEN_OPEN = /<\?|<!\[CDATA\[|<![a-z]/i;
+/** A link definition to nothing (`#` or `<>`), or one named `//` or `comment`, with the text after it, up to a blank line if that is in brackets or quotes. */
+const MD_COMMENT = new RegExp(
+  String.raw`^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)*(?:\[(?:\/\/|comment)\]:|\[(?!\^)[^\]\n]+\]:[ \t]*(?:#|<>)(?=[ \t\r\n(]|$))` +
+    String.raw`(?:[ \t]*(?:\r?\n[ \t]*)?(?:\((?:(?!\n[ \t]*\r?\n)[^)])*\)|"(?:(?!\n[ \t]*\r?\n)[^"])*"|'(?:(?!\n[ \t]*\r?\n)[^'])*'))?[^\n]*`,
+  "im",
+);
+const MD_COMMENT_G = new RegExp(MD_COMMENT.source + String.raw`\n?`, "gim");
 const PCT_DELIMITER = /%%/;
 const PCT_DELIMITER_G = /%%/g;
-/** A `:::dm` callout as authored in a body: fence lines on their own. */
-const DM_CALLOUT_BLOCK_G = /^[ \t]*:::dm[ \t]*\r?\n[\s\S]*?^[ \t]*:::[ \t]*$\r?\n?/gim;
+/** A line that opens a `:::dm` callout, any other `:::name` callout, or closes one. */
+const DM_CALLOUT_OPEN_LINE = /^[ \t]*(?:>[ \t]*)*:{3,}[ \t]*dm(?![\w-])/i;
+const CALLOUT_OPEN_LINE = /^[ \t]*(?:>[ \t]*)*:{3,}[ \t]*[^:\s]/;
+const CALLOUT_CLOSE_LINE = /^[ \t]*(?:>[ \t]*)*:{3,}[ \t]*$/;
 /** A `:::dm` callout squeezed into a single shipping string. */
-const DM_CALLOUT_INLINE_G = /:::dm[\s\S]*?:::/gi;
-const DM_CALLOUT_OPEN = /:::dm/i;
-const DM_CALLOUT_OPEN_LINE_G = /^[ \t]*:::dm[ \t]*$/gim;
-const CALLOUT_CLOSE_LINE_G = /^[ \t]*:::[ \t]*$/gm;
+const DM_CALLOUT_INLINE_G = /:::[ \t]*dm[\s\S]*?:::/gi;
+const DM_CALLOUT_OPEN = /:::dm|:::[ \t]+dm(?![\w-])/i;
 const FENCED_CODE_G = /```[\s\S]*?```/g;
 const SECRET_MARKER = /\{\{secret:([^}]+)\}\}/;
 const SECRET_MARKER_G = new RegExp(SECRET_MARKER.source, "g");
 
-export type DmSyntax = "%%" | ":::dm" | "<!--" | "{{secret:";
+export type DmSyntax = "%%" | ":::dm" | "<!--" | "<?" | "[//]: #" | "{{secret:";
 
 /**
  * The first DM syntax left in `s`, or null when none is. Any `%%` counts,
@@ -40,6 +54,8 @@ export function findDmMarkup(s: string): DmSyntax | null {
   if (DM_CALLOUT_OPEN.test(s)) return ":::dm";
   if (SECRET_MARKER.test(s)) return "{{secret:";
   if (s.includes(HTML_COMMENT_OPEN)) return "<!--";
+  if (HTML_HIDDEN_OPEN.test(s)) return "<?";
+  if (MD_COMMENT.test(s)) return "[//]: #";
   return null;
 }
 
@@ -63,7 +79,42 @@ export function secretMarkerIds(s: string): string[] {
   return [...s.matchAll(SECRET_MARKER_G)].map((m) => m[1]);
 }
 
-// Strip the DM block syntaxes from a body: `%%`, `:::dm` and HTML comments.
+/**
+ * Takes out `:::dm` callouts line by line, so a callout inside one doesn't end
+ * it. One that never closes takes the rest of the text with it (`open`).
+ */
+function stripDmCallouts(input: string): { text: string; count: number; open: boolean } {
+  const kept: string[] = [];
+  let count = 0;
+  let depth = 0;
+  for (const line of input.split("\n")) {
+    if (depth === 0) {
+      if (!DM_CALLOUT_OPEN_LINE.test(line)) {
+        kept.push(line);
+        continue;
+      }
+      count += 1;
+      depth = 1;
+    } else if (CALLOUT_CLOSE_LINE.test(line)) depth -= 1;
+    else if (CALLOUT_OPEN_LINE.test(line)) depth += 1;
+  }
+  return { text: count === 0 ? input : kept.join("\n"), count, open: depth > 0 };
+}
+
+/**
+ * Does a `%%` in code pair with one outside it, or in other code? The reader
+ * sees the pairs another way than the strip does, so hidden text could stay.
+ */
+function pctPairsCrossCode(text: string): boolean {
+  if (!PCT_DELIMITER.test(text)) return false;
+  const code = findCodeRanges(text);
+  const codeAt = (i: number) => code.findIndex((r) => i >= r.start && i < r.end);
+  return [...text.matchAll(OBSIDIAN_COMMENT_G)].some(
+    (m) => codeAt(m.index) !== codeAt(m.index + m[0].length - 2),
+  );
+}
+
+// Strip the DM block syntaxes from a body: `%%`, `:::dm`, HTML and Markdown comments.
 //
 // Returns cleaned text, the number of blocks removed, and whether the input
 // had an unbalanced `%%` delimiter or an unclosed `:::dm` callout outside
@@ -74,15 +125,19 @@ export function stripDmBlocks(input: string): {
   count: number;
   unbalanced: boolean;
 } {
-  let count = 0;
+  // Callouts first, so a `%%` inside one goes with it.
+  const callouts = stripDmCallouts(input);
+  let count = callouts.count;
   const countIt = () => {
     count += 1;
     return "";
   };
-
-  // Callouts first, so a `%%` inside one goes with it.
-  let text = input.replace(DM_CALLOUT_BLOCK_G, countIt);
-  text = text.replace(OBSIDIAN_COMMENT_G, countIt).replace(HTML_COMMENT_G, countIt);
+  const crossed = pctPairsCrossCode(callouts.text);
+  const text = callouts.text
+    .replace(OBSIDIAN_COMMENT_G, countIt)
+    .replace(HTML_COMMENT_G, countIt)
+    .replace(HTML_HIDDEN_G, countIt)
+    .replace(MD_COMMENT_G, countIt);
 
   // Count delimiters with fenced code removed, so a literal %% inside
   // ``` ... ``` is excluded. Inline code spans are NOT excluded — a DM who
@@ -91,18 +146,28 @@ export function stripDmBlocks(input: string): {
   const withoutFences = input.replace(FENCED_CODE_G, "");
   const pctUnbalanced = (withoutFences.match(PCT_DELIMITER_G) ?? []).length % 2 !== 0;
 
-  // An open :::dm line needs a closing ::: line somewhere after it (parity,
-  // not pairing).
-  const opens = (withoutFences.match(DM_CALLOUT_OPEN_LINE_G) ?? []).length;
-  const closes = (withoutFences.match(CALLOUT_CLOSE_LINE_G) ?? []).length;
-  const calloutUnbalanced = opens > closes;
-
   // Collapse runs of >2 blank lines left behind by stripping.
   return {
     text: text.replace(/\n{3,}/g, "\n\n"),
     count,
-    unbalanced: pctUnbalanced || calloutUnbalanced || text.includes(HTML_COMMENT_OPEN),
+    unbalanced:
+      pctUnbalanced ||
+      crossed ||
+      callouts.open ||
+      text.includes(HTML_COMMENT_OPEN) ||
+      // Shown as written in code; outside it, what follows is hidden.
+      HTML_HIDDEN_OPEN.test(withoutCode(text)),
   };
+}
+
+function withoutCode(text: string): string {
+  let out = "";
+  let from = 0;
+  for (const r of findCodeRanges(text)) {
+    if (r.start > from) out += text.slice(from, r.start);
+    from = Math.max(from, r.end);
+  }
+  return out + text.slice(from);
 }
 
 // Strip the DM block syntaxes from a single shipping string (summary, alias,
@@ -111,11 +176,12 @@ export function stripDmBlocks(input: string): {
 // is left in place for the shape scan to catch.
 export function stripDmFromShippingString(s: string | undefined): string | undefined {
   if (typeof s !== "string") return s;
-  if (!PCT_DELIMITER.test(s) && !DM_CALLOUT_OPEN.test(s) && !s.includes(HTML_COMMENT_OPEN)) return s;
+  if (findDmMarkup(stripSecretMarkers(s)) === null) return s;
   return s
     .replace(DM_CALLOUT_INLINE_G, "")
     .replace(OBSIDIAN_COMMENT_G, "")
     .replace(HTML_COMMENT_G, "")
+    .replace(HTML_HIDDEN_G, "")
     .replace(/[ \t]+/g, " ")
     .trim();
 }

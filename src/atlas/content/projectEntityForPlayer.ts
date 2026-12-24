@@ -160,7 +160,7 @@ export const excludedTwinId = (id: string) => `(excluded) ${id}`;
  * again): the names no other note has are secret, under `excludedTwinId`.
  */
 export function createProjectionContext(
-  notes: Iterable<ProjectionNote>,
+  notes: readonly ProjectionNote[],
   excluded: Iterable<ExcludedNoteName> = [],
 ): ProjectionContext {
   const secretIds = new Set<string>();
@@ -175,6 +175,8 @@ export function createProjectionContext(
     names.register(n.title, n.id);
     for (const a of n.aliases ?? []) names.register(a, n.id);
   }
+  // A title with a DM block in it answers to the words outside the block too.
+  for (const n of notes) names.registerFree(stripDmFromShippingString(n.title) ?? "", n.id);
   const twins: ExcludedNoteName[] = [];
   for (const n of excluded) {
     if (seen.has(n.id)) {
@@ -258,6 +260,11 @@ function redactSecretLinkSpans(
   return { text: out + text.slice(from), links: redacted };
 }
 
+/** A name, label or other short text with "…" for each link to a secret note. */
+export function redactSecretLinks(text: string, ctx: ProjectionContext) {
+  return redactSecretLinkSpans(text, ctx, "all");
+}
+
 function isSecretId(ctx: ProjectionContext, id: string | undefined): id is string {
   return id !== undefined && ctx.secretIds.has(id);
 }
@@ -335,16 +342,23 @@ export function projectEntityWithReport(
   ctx.sanitized?.set(linked, bodyHtml);
 
   // 5. Shipping-string scrubs + meta-tag scrub + alias dedup
-  const strip = (s: string | undefined) => stripDmFromShippingString(s);
-  const stripArr = (arr: string[]) =>
-    arr.map((x) => stripDmFromShippingString(x) ?? "").filter((x) => x.length > 0);
+  // (a link to a secret note is redacted and listed as in the body).
+  function strip(s: string): string;
+  function strip(s: string | undefined): string | undefined;
+  function strip(s: string | undefined): string | undefined {
+    if (typeof s !== "string") return s;
+    const { text, links: found } = redactSecretLinks(stripDmFromShippingString(s) ?? "", ctx);
+    redactedLinks.push(...found);
+    return text;
+  }
+  const stripArr = (arr: string[]) => arr.map((x) => strip(x)).filter((x) => x.length > 0);
   const scrubTags = (arr: string[]) => arr.filter((t) => !META_TAGS.has(t.toLowerCase()));
   const dedupAliases = (arr: string[], t: string) => {
     const tl = t.toLowerCase();
     return arr.filter((a) => a.trim().toLowerCase() !== tl);
   };
 
-  const title = strip(entity.title) ?? entity.title;
+  const title = strip(entity.title);
 
   // 6. Relationships filtered for player via the canonical shared implementation.
   // filterRelationshipsForPlayer enforces both r.visibility and target entity visibility.
@@ -356,9 +370,9 @@ export function projectEntityWithReport(
       entityVisibility: ctx.entityVisibility,
     });
     const kept = relReport.kept.map((r) => {
-      const out = { ...r, type: stripDmFromShippingString(r.type) || r.type };
-      if (out.label) out.label = stripDmFromShippingString(out.label);
-      if (out.description) out.description = stripDmFromShippingString(out.description);
+      const out = { ...r, type: strip(r.type) || r.type };
+      if (out.label) out.label = strip(out.label);
+      if (out.description) out.description = strip(out.description);
       return out;
     });
     relationships = kept.length > 0 ? kept : undefined;
@@ -368,17 +382,9 @@ export function projectEntityWithReport(
   const compacted = compactProfile(entity.profile);
   if (compacted?.player) {
     const pp = compacted.player;
-    if (pp.known_for) pp.known_for = stripDmFromShippingString(pp.known_for);
-    if (pp.visible_traits) {
-      pp.visible_traits = pp.visible_traits
-        .map((s) => stripDmFromShippingString(s) ?? "")
-        .filter((s) => s.length > 0);
-    }
-    if (pp.rumors) {
-      pp.rumors = pp.rumors
-        .map((s) => stripDmFromShippingString(s) ?? "")
-        .filter((s) => s.length > 0);
-    }
+    if (pp.known_for) pp.known_for = strip(pp.known_for);
+    if (pp.visible_traits) pp.visible_traits = stripArr(pp.visible_traits);
+    if (pp.rumors) pp.rumors = stripArr(pp.rumors);
   }
 
   const projected: Entity = {
@@ -399,6 +405,9 @@ export function projectEntityWithReport(
     links: shippedLinks,
     profile: stripDmProfile(compacted),
     relationships,
+    ...(entity.secrets
+      ? { secrets: entity.secrets.map((x) => (x.teaser ? { ...x, teaser: strip(x.teaser) } : x)) }
+      : {}),
   };
   if (entity.dateLabel !== undefined) projected.dateLabel = strip(entity.dateLabel);
 
