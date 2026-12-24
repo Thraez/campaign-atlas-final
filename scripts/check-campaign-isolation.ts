@@ -401,6 +401,13 @@ const fromCode = (n: number) => {
   }
 };
 
+/**
+ * What `decodeOnce` may change: anything but plain ASCII, `\`, `&`, `%`, `<`,
+ * and two spaces in a row. Most strings of an atlas have none of it, and a big
+ * one has a hundred thousand strings.
+ */
+const TO_DECODE = /[^\x20-\x7e]|[\\&%<]| {2}/;
+
 function decodeOnce(text: string, stripTags: boolean): string {
   const decoded = text
     // JSON and JS escapes.
@@ -444,6 +451,7 @@ function decodeOnce(text: string, stripTags: boolean): string {
  * `href`) markup removed.
  */
 export function decodeForSearch(text: string, stripTags = true): string {
+  if (!TO_DECODE.test(text)) return text;
   let cur = text;
   for (let i = 0; i < 4; i++) {
     const next = decodeOnce(cur, stripTags);
@@ -453,7 +461,10 @@ export function decodeForSearch(text: string, stripTags = true): string {
   return cur;
 }
 
-/** The string values (and keys) of a JSON text, each decoded, kept apart. */
+/**
+ * The string values (and keys) of a JSON text, each decoded, kept apart. One
+ * that is there twice is listed once: no name runs over from one to the next.
+ */
 function jsonStrings(text: string): string | null {
   let parsed: unknown;
   try {
@@ -461,19 +472,22 @@ function jsonStrings(text: string): string | null {
   } catch {
     return null;
   }
-  const out: string[] = [];
+  const values = new Set<string>();
+  const keys = new Set<string>();
   const walk = (v: unknown) => {
-    if (typeof v === "string") out.push(decodeForSearch(v, false), decodeForSearch(v));
+    if (typeof v === "string") values.add(v);
     else if (Array.isArray(v)) v.forEach(walk);
     else if (v && typeof v === "object") {
       for (const [k, child] of Object.entries(v)) {
-        out.push(decodeForSearch(k));
+        keys.add(k);
         walk(child);
       }
     }
   };
   walk(parsed);
-  return out.join("\n\u0001\n");
+  const out = new Set([...keys].map((k) => decodeForSearch(k)));
+  for (const v of values) out.add(decodeForSearch(v, false)).add(decodeForSearch(v));
+  return [...out].join("\n\u0001\n");
 }
 
 /** The text entries found in one file's text, as written and decoded. */

@@ -182,6 +182,17 @@ interface BuiltEntity {
   unbalancedError?: string;
 }
 
+/** The items under the map each is on, in their order. Looked up, not searched for each map (R-84). */
+function byMapId<T extends { mapId: string }>(items: readonly T[]): Map<string, T[]> {
+  const by = new Map<string, T[]>();
+  for (const item of items) {
+    const there = by.get(item.mapId);
+    if (there) there.push(item);
+    else by.set(item.mapId, [item]);
+  }
+  return by;
+}
+
 function loadConfig(configPath: string): Config {
   const raw = fs.readFileSync(configPath, "utf8");
   const parsed: unknown = JSON.parse(raw);
@@ -1166,14 +1177,16 @@ export async function buildAtlas(
   // Character secrets whose keys are missing are warned and dropped here.
   // Before the player projection: it keeps the place in the text of each secret
   // the entity has, so a sealed box shows there, and drops every other marker.
-  for (const { entity } of pending) {
-    const specs = secretSpecsByEntity.get(entity.id);
-    if (!specs || specs.length === 0) continue;
-    const { secrets, warnings: secWarn } = await buildEntitySecrets(
-      entity.id,
-      specs,
-      charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>(),
-    );
+  // All at once: each takes most of a second of one core (R-84).
+  const sealed = await Promise.all(
+    pending.flatMap(({ entity }) => {
+      const specs = secretSpecsByEntity.get(entity.id);
+      if (!specs || specs.length === 0) return [];
+      const keys = charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>();
+      return [buildEntitySecrets(entity.id, specs, keys).then((r) => ({ entity, ...r }))];
+    }),
+  );
+  for (const { entity, secrets, warnings: secWarn } of sealed) {
     if (secrets.length > 0) entity.secrets = secrets;
     for (const w of secWarn) {
       warnings.push(w);
@@ -1564,11 +1577,12 @@ export async function buildAtlas(
   }
 
   // Attach regions + fog + routes to their owning maps.
+  const [regionsOn, fogsOn, routesOn] = [byMapId(regions), byMapId(fogs), byMapId(routes)];
   maps = maps.map((m) => ({
     ...m,
-    regions: regions.filter((r) => r.mapId === m.id),
-    fog: fogs.find((f) => f.mapId === m.id),
-    routes: routes.filter((r) => r.mapId === m.id),
+    regions: regionsOn.get(m.id) ?? [],
+    fog: fogsOn.get(m.id)?.[0],
+    routes: routesOn.get(m.id) ?? [],
   }));
 
   // -------- Player-mode fog redaction --------

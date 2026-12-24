@@ -17,10 +17,13 @@ function charactersOf(contentRoot: string, world: string): string[] {
 }
 
 export function secretWarnings(c: Content): Finding[] {
+  // Looked up, not searched: one search through every note, for every note (R-84).
+  // The first note with an id counts.
+  const byId = new Map([...c.loaded.notes].reverse().map((n) => [n.note.id, n]));
   return c.known.flatMap((k): Finding[] => {
     if (k.target.kind !== "note" || k.shipsTo.size === 0) return [];
     const { note: id } = k.target;
-    const { world, note } = c.loaded.notes.find((n) => n.note.id === id)!;
+    const { world, note } = byId.get(id)!;
     const raw = fs.readFileSync(path.resolve(c.root, k.file), "utf8");
     const all = noteSecrets(raw);
     if (all.length === 0) return [];

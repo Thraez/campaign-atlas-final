@@ -28,31 +28,71 @@ export function nameList(names: readonly string[]): string {
 }
 
 export function leftOutWarnings(c: Content): Finding[] {
+  const look = lookUps(c);
   return c.resolved.flatMap((r) => {
     const campaign = c.campaigns.find((x) => x.id === r.campaign)?.name ?? r.campaign;
-    return [...lostParts(c, r), ...stillReadable(c, r)].map((f) => ({ campaign, ...f }));
+    return [...lostParts(c, look, r), ...stillReadable(look, r)].map((f) => ({ campaign, ...f }));
   });
 }
 
-const mapsOf = (c: Content) => c.loaded.model.worlds.flatMap((w) => w.maps);
-const fileOf = (c: Content, mapId: string) =>
-  c.known.find((k) => k.target.kind === "map" && k.target.mapId === mapId)?.file;
-const titleOf = (c: Content, note: string) =>
-  c.loaded.notes.find((n) => n.note.id === note)?.note.title ?? note;
+/** By id, the first one counting. Looked up, not searched: a big atlas has thousands (R-84). */
+const byId = <T>(list: readonly T[], id: (x: T) => string) =>
+  new Map([...list].reverse().map((x) => [id(x), x]));
 
-function lostParts(c: Content, r: CampaignResolution): Finding[] {
-  const maps = mapsOf(c);
+/** The maps, and where each thing is written, worked out once for all campaigns. */
+function lookUps(c: Content) {
+  const maps = c.loaded.model.worlds.flatMap((w) => w.maps);
+  const titles = byId(c.loaded.notes, (n) => n.note.id);
+  const noteFiles = new Map<string, string>();
+  const mapFiles = new Map<string, string>();
+  for (const k of c.known) {
+    if (k.target.kind === "note" && !noteFiles.has(k.target.note)) {
+      noteFiles.set(k.target.note, k.file);
+    } else if (k.target.kind === "map" && !mapFiles.has(k.target.mapId)) {
+      mapFiles.set(k.target.mapId, k.file);
+    }
+  }
+  return {
+    maps,
+    mapOf: byId(maps, (m) => m.id),
+    mapFiles,
+    noteFiles,
+    titleOf: (note: string) => titles.get(note)?.note.title ?? note,
+  };
+}
+type LookUps = ReturnType<typeof lookUps>;
+
+/** A campaign's verdicts, under the map each is on. */
+function onMap<T extends { map: string }>(list: readonly T[]): (mapId: string) => readonly T[] {
+  const by = new Map<string, T[]>();
+  for (const v of list) {
+    const there = by.get(v.map);
+    if (there) there.push(v);
+    else by.set(v.map, [v]);
+  }
+  return (mapId) => by.get(mapId) ?? [];
+}
+
+function lostParts(c: Content, look: LookUps, r: CampaignResolution): Finding[] {
+  const { maps, mapOf, titleOf } = look;
   const reasonOf = new Map(r.maps.map((m) => [m.id, m.reason]));
   const states = c.loaded.model.campaigns.find((x) => x.id === r.campaign)?.maps ?? {};
   const at = (mapId: string) =>
-    ({ file: fileOf(c, mapId), target: { kind: "map", mapId } }) as const;
+    ({ file: look.mapFiles.get(mapId), target: { kind: "map", mapId } }) as const;
+  const [pins, regions, routes, sound] = [r.pins, r.regions, r.routes, r.sound].map((list) =>
+    onMap<(typeof list)[number]>(list),
+  );
+  const inside = new Map<string, typeof maps>();
+  for (const m of maps) {
+    if (m.parent !== undefined) inside.set(m.parent, [...(inside.get(m.parent) ?? []), m]);
+  }
   const out: Finding[] = [];
   for (const m of maps) {
     if (m.parent !== undefined && reasonOf.get(m.id) === "parent-hidden") {
       // The resolver looks at the parent first: only a map these players would get else.
       const state = Object.hasOwn(states, m.id) ? states[m.id].state : "unknown";
       const meant = isPlayerVisible(visibilityFor(m.visibility, r.campaign)) && state !== "unknown";
-      const parent = maps.find((p) => p.id === m.parent);
+      const parent = mapOf.get(m.parent);
       const why = parent && reasonOf.get(parent.id);
       if (meant && parent && why && !SAID.has(why)) {
         out.push({
@@ -61,21 +101,21 @@ function lostParts(c: Content, r: CampaignResolution): Finding[] {
         });
       }
     }
-    const lost = (list: readonly ItemVerdict[], why: ShipReason) =>
-      list.filter((v) => v.map === m.id && v.reason === why).map((v) => v.id);
+    const lost = (list: (mapId: string) => readonly unknown[], why: ShipReason) =>
+      (list(m.id) as readonly ItemVerdict[]).filter((v) => v.reason === why).map((v) => v.id);
     const named = (items: readonly { id: string; name?: string }[] | undefined, id: string) =>
       items?.find((i) => i.id === id)?.name ?? id;
     const covered = [
-      ...maps
-        .filter((x) => x.parent === m.id && reasonOf.get(x.id) === "frame-in-hidden-region")
+      ...(inside.get(m.id) ?? [])
+        .filter((x) => reasonOf.get(x.id) === "frame-in-hidden-region")
         .map((x) => `${x.name} (map)`),
-      ...r.pins
-        .filter((p) => p.map === m.id && p.reason === "in-hidden-region")
-        .map((p) => `${m.pins?.[p.index]?.label ?? titleOf(c, p.note)} (pin)`),
-      ...lost(r.regions, "in-hidden-region").map((id) => `${named(m.regions, id)} (area)`),
-      ...lost(r.routes, "in-hidden-region").map((id) => `${named(m.routes, id)} (route)`),
+      ...(pins(m.id) as CampaignResolution["pins"])
+        .filter((p) => p.reason === "in-hidden-region")
+        .map((p) => `${m.pins?.[p.index]?.label ?? titleOf(p.note)} (pin)`),
+      ...lost(regions, "in-hidden-region").map((id) => `${named(m.regions, id)} (area)`),
+      ...lost(routes, "in-hidden-region").map((id) => `${named(m.routes, id)} (route)`),
     ];
-    const sounds = lost(r.sound, "in-hidden-region").length;
+    const sounds = lost(sound, "in-hidden-region").length;
     if (sounds > 0) covered.push(sounds === 1 ? "a sound" : `${sounds} sounds`);
     if (covered.length > 0) {
       out.push({
@@ -84,7 +124,7 @@ function lostParts(c: Content, r: CampaignResolution): Finding[] {
         ...at(m.id),
       });
     }
-    for (const id of lost(r.routes, "waypoint-hidden")) {
+    for (const id of lost(routes, "waypoint-hidden")) {
       out.push({
         message: `The route ${named(m.routes, id)} on ${m.name} is left out, because it stops at a pin hidden from them.`,
         ...at(m.id),
@@ -94,20 +134,20 @@ function lostParts(c: Content, r: CampaignResolution): Finding[] {
   return out;
 }
 
-function stillReadable(c: Content, r: CampaignResolution): Finding[] {
+function stillReadable(look: LookUps, r: CampaignResolution): Finding[] {
+  const { mapOf, titleOf } = look;
   const out: Finding[] = [];
   const noteAt = (note: string) => ({
-    file: c.known.find((k) => k.target.kind === "note" && k.target.note === note)?.file,
+    file: look.noteFiles.get(note),
     target: { kind: "note", note } as const,
   });
   const inArea = new Set(r.hiddenPinNotes.map((h) => h.note));
   for (const { note, regions } of r.hiddenPinNotes) {
     const areas = regions.map(({ map, region }) => {
-      const m = mapsOf(c).find((x) => x.id === map);
-      return m?.regions?.find((a) => a.id === region)?.name ?? region;
+      return mapOf.get(map)?.regions?.find((a) => a.id === region)?.name ?? region;
     });
     out.push({
-      message: `They can still read ${titleOf(c, note)} by search or a link, though its pins are hidden by ${nameList(areas)}. Set the note itself to DM only if they shouldn't.`,
+      message: `They can still read ${titleOf(note)} by search or a link, though its pins are hidden by ${nameList(areas)}. Set the note itself to DM only if they shouldn't.`,
       ...noteAt(note),
     });
   }
@@ -122,11 +162,11 @@ function stillReadable(c: Content, r: CampaignResolution): Finding[] {
     .map(([note]) => note);
   if (fogged.length === 1) {
     out.push({
-      message: `They can still read ${titleOf(c, fogged[0])} by search or a link, though its pins are under fog.`,
+      message: `They can still read ${titleOf(fogged[0])} by search or a link, though its pins are under fog.`,
       ...noteAt(fogged[0]),
     });
   } else if (fogged.length > 1) {
-    const titles = fogged.map((n) => titleOf(c, n)).sort((a, b) => a.localeCompare(b));
+    const titles = fogged.map((n) => titleOf(n)).sort((a, b) => a.localeCompare(b));
     out.push({
       message: `They can still read ${fogged.length} notes by search or a link, though their pins are under fog: ${nameList(titles)}.`,
       ...(titles.length > FEW + 1 ? { detail: titles.join("\n") } : {}),

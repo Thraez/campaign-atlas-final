@@ -28,9 +28,23 @@ export interface LinkIndex {
 export function linkIndex(notes: readonly EditorNote[]): LinkIndex {
   const ctx = contextOf(notes, (n) => n.secret);
   const idOf = (target: string) => resolveWikilink(target, undefined, ctx).resolvedId;
+  // Worked out once: the panel asks at every letter typed (R-84).
+  let from: Map<string, EditorNote[]> | null = null;
+  const allLinks = () => {
+    const out = new Map<string, EditorNote[]>();
+    for (const n of notes) {
+      for (const to of new Set(n.links.map(idOf))) {
+        if (to === undefined || to === n.id) continue;
+        const list = out.get(to);
+        if (list) list.push(n);
+        else out.set(to, [n]);
+      }
+    }
+    return out;
+  };
   return {
     idOf,
-    into: (id) => notes.filter((n) => n.id !== id && n.links.some((t) => idOf(t) === id)),
+    into: (id) => (from ??= allLinks()).get(id) ?? [],
   };
 }
 

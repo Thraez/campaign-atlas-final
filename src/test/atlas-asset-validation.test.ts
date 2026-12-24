@@ -126,7 +126,7 @@ describe("validateAsset — size budget", () => {
     const big = out.find((f) => f.category === "oversize");
     expect(big).toBeDefined();
     expect(big!.severity).toBe("warning");
-    expect(big!.suggestion).toMatch(/WEBP|ASSET_SIZE_BUDGET_BYTES/);
+    expect(big!.suggestion).toMatch(/WebP/);
   });
 
   it("does not warn for files under the default budget", () => {

@@ -114,17 +114,26 @@ describe("atlas:sync on v2 content", () => {
     expect(await run("--dry-run", "--folder", "../repo/content")).toContain("0 unchanged");
   });
 
-  it("wants a world it knows, a real vault, and says so with exit code 1", () => {
+  it("wants a world it knows and a real vault", async () => {
+    const cli = (...args: string[]) => runSyncCli(parseSyncArgs(["--repo", root, ...args]));
+    await expect(cli("--dry-run", vault, "--world", "nowhere")).rejects.toThrow(
+      'no world "nowhere"',
+    );
+    const lost = path.join(tmp, "lost");
+    await expect(cli("--write", lost, "--world", "quessaly")).rejects.toThrow(
+      "no folder at that path",
+    );
+  });
+
+  it("says what is wrong with exit code 1, and what it would do with 0", () => {
     const cli = (...args: string[]) =>
       runScript("scripts/atlas-sync.ts", ["--repo", root, ...args]);
     const none = cli("--dry-run", vault);
     expect(none).toMatchObject({ status: 1 });
     expect(none.stderr).toMatch(/Which world\?.*quessaly/);
-    expect(cli("--dry-run", vault, "--world", "nowhere").stderr).toContain('no world "nowhere"');
-    const lost = cli("--write", path.join(tmp, "lost"), "--world", "quessaly");
-    expect(lost).toMatchObject({ status: 1 });
-    expect(lost.stderr).toContain("no folder at that path");
-    expect(cli("--dry-run", vault, "--world", "quessaly")).toMatchObject({ status: 0 });
+    const plan = cli("--dry-run", vault, "--world", "quessaly");
+    expect(plan).toMatchObject({ status: 0 });
+    expect(plan.stdout).toContain("New (2)");
   });
 
   it("refuses to write through a link out of the content folder", async () => {
