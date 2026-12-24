@@ -154,7 +154,7 @@ Fix: In src/atlas/ocean/zoomHandoff.ts:224 and :243, loop over roots and childre
 
 ### world-3: The 'Closest in' zoom setting does nothing
 
-State: fixed: `ViewZoomCeiling` limits each map to its own `zoom.max`; the ocean keeps 4. The limit is raised where needed so the whole map fits the screen and every map inside it can be entered by zooming. Provisional: the editor's canvas has the same limit as the player's, so a new map now stops at 2 in both; a number over 4 works, but a map inside is still entered at 4 at the latest.
+State: fixed: `ViewZoomCeiling` limits each map to its own `zoom.max`; the ocean keeps 4. The limit is raised where needed so the whole map fits the screen and every map inside it can be entered by zooming, also when the player is already at the limit (see "Scale and closest zoom" below). Provisional: the editor's canvas has the same limit as the player's, so a new map now stops at 2 in both; a number over 4 works, but a map inside is still entered at 4 at the latest.
 
 What is wrong: Confirmed. In src and scripts, zoom.max is only edited (src/editor/panels/Inspector.tsx:291), checked against min (commands.ts:301), compared in the migration and shipped (scripts/atlas/build/worldSources.ts:227). The canvas uses a fixed maxZoom={4} (src/atlas/canvas/AtlasCanvas.tsx:278), and the handoff reads only zoom.min. GOALS.md and ADR-0003 both say each map keeps its own zoom range. The effect is mild, because players can only zoom closer than the DM meant, but the editor shows a control that has no effect.
 
@@ -451,3 +451,34 @@ Known limits:
   recorded the file name (at the note's next update) or put it in the local list.
 - The vault names are still only on the computer that syncs (another ticket part).
 - The editor's own reading view of a note does not know hidden pin labels or the vault's names. Preview does.
+
+## Scale and closest zoom (branch `phase6-scale-zoom`)
+
+Closes `story-distance-rounding`, `world-3` and `story-unscaled-pixels`; their State lines say what changed.
+
+**The fault that was left open.** "Zoom in" stayed off after a map inside another one, if the outer map had a
+low closest zoom. There were two causes:
+
+- The test clicked faster than any player: all in one step, so the canvas never got to report its camera. The
+  map itself had zoomed on. The test now waits between clicks, as a browser does.
+- A real fault beside it. A map's limit is raised to exactly the zoom where the map inside is entered. A player
+  who first zoomed all the way in, and then moved over to the map inside, could not zoom into it: button, wheel,
+  keys and pinch all did nothing. With low limits this happened all the time. Now one more zoom in is allowed when
+  a map inside is under the middle of the screen, the pointer (wheel) or the fingers (pinch). It enters that map.
+
+Also: the ruler that is off no longer lights up under the mouse.
+
+**Checked in headless Chrome** on the test world, with low limits put in: from the ocean three maps deep and back
+by wheel, button and keys, pinch on a phone-sized window, Back, the breadcrumb, a shared link with a too close zoom, closing the side
+panel at the limit, and the ruler, route labels and scale bar with a small scale and with none.
+
+**Provisional calls**
+
+- A zoom into the edge of a map inside that just misses it can end up to one step past the limit. The map stays
+  there and does not jump back. The next zoom out brings the limit back.
+- On a map with others inside it, the limit is often higher than the DM typed, since those maps must stay
+  reachable by zooming. The editor does not say so.
+
+**Known limits**
+
+- `story-two-scale-test` is still open: no test reads distance and time from a built atlas on two scales.

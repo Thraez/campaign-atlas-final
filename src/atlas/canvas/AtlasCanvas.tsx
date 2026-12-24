@@ -341,7 +341,13 @@ export function AtlasCanvas({
               reduceMotion={reduceMotion}
               armed={armed}
             />
-            <ViewZoomCeiling tree={tree} view={view} viewKey={resolved.key} armed={armed} />
+            <ViewZoomCeiling
+              tree={tree}
+              view={view}
+              viewKey={resolved.key}
+              viewHeight={resolved.height}
+              armed={armed}
+            />
             <CanvasCamera
               viewKey={resolved.key}
               viewHeight={resolved.height}

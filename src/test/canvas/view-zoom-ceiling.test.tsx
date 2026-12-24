@@ -11,6 +11,7 @@ const fake = {
   options: { maxZoom: 4 },
   getSize: () => fake.size,
   getZoom: () => fake.zoom,
+  getCenter: () => ({ lat: 300, lng: 400 }),
   setZoom: vi.fn(),
   fire: vi.fn(),
   on: (ev: string, h: () => void) => {
@@ -107,7 +108,7 @@ describe("how close a view can be zoomed", () => {
 });
 
 describe("ViewZoomCeiling", () => {
-  const props = { viewKey: "map:isle", armed: { current: true } };
+  const props = { viewKey: "map:isle", viewHeight: 600, armed: { current: true } };
 
   it("sets the shown map's limit and brings a closer zoom back to it", () => {
     fake.zoom = 3;

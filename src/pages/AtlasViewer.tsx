@@ -1085,7 +1085,7 @@ export default function AtlasViewer() {
               variant={rulerActive ? "secondary" : "ghost"}
               size="sm"
               // Off, it still takes the pointer: its tooltip says why.
-              className="atlas-touch-target disabled:pointer-events-auto"
+              className="atlas-touch-target disabled:pointer-events-auto disabled:hover:bg-transparent disabled:hover:text-inherit"
               onClick={() => setRulerActive((v) => !v)}
               disabled={!canMeasure}
               title={
