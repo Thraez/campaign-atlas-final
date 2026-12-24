@@ -194,8 +194,8 @@ describe("only the checked content is sent", () => {
   describe("a note from the vault in an earlier commit (R-88)", () => {
     const VAULT = "content-next/quessaly/places/from the vault.md";
     const MARKED = "---\ntitle: Vault\natlas:\n  source: vault\n---\nOnly in the vault.\n";
-    const comeAndGone = () => {
-      put(VAULT, MARKED);
+    const comeAndGone = (text = MARKED) => {
+      put(VAULT, text);
       git("add", VAULT);
       git("commit", "--quiet", "-m", "add");
       git("rm", "--quiet", VAULT);
@@ -209,6 +209,18 @@ describe("only the checked content is sent", () => {
       edit("\nMore.\n");
       git("commit", "--quiet", "-am", "more");
       git("merge", "--quiet", "--no-edit", "side");
+      const job = await push();
+      expect(job.state).toBe("failed");
+      expect(job.findings[0].detail).toBe(VAULT);
+      expect(remoteBranches()).toBe("refs/heads/main");
+    });
+
+    it.each([
+      ["a git merge", "<<<<<<< HEAD\nOne.\n=======\nTwo.\n>>>>>>> other\n"],
+      ["zeros", "\0".repeat(20)],
+    ])("is not sent with %s in it either (R-97)", async (_, damage) => {
+      comeAndGone(MARKED + damage);
+      edit("\nMore.\n");
       const job = await push();
       expect(job.state).toBe("failed");
       expect(job.findings[0].detail).toBe(VAULT);

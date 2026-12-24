@@ -63,6 +63,8 @@ interface Version {
   pictures: Record<string, string>;
   /** Only in a part: the campaigns there were then. */
   campaigns?: string[];
+  /** Only in a part: what the DM gave up with Reload. It was never saved. */
+  unsaved?: true;
 }
 
 export interface VersionSummary {
@@ -248,7 +250,8 @@ function thin(dir: string, now: Date): void {
   for (const id of drop) {
     const [v, part] = [kept.get(id)!, kept.get(PART + id)];
     if (!part) continue;
-    kept.set(id, { ...v, files: { ...part.files, ...v.files } });
+    const { unsaved } = part;
+    kept.set(id, { ...v, files: { ...part.files, ...v.files }, ...(unsaved && { unsaved }) });
     kept.delete(PART + id);
   }
   const [newest] = versionIds(dir);
@@ -442,11 +445,14 @@ export function keepAside(
   } catch {
     // Then nothing it shows is open.
   }
-  const part = { at: at.toISOString(), files: {}, unreadable: [], pictures: {}, campaigns };
-  writePart(dir, part, files);
+  const empty = { files: {}, unreadable: [], pictures: {} };
+  writePart(dir, { at: at.toISOString(), ...empty, campaigns, unsaved: true }, files);
 }
 
-/** The source files of each version, newest first. One that is damaged is passed over. */
+/**
+ * The source files of each version, newest first. One that is damaged is passed
+ * over, and so is what was never saved: the DM chose the other text.
+ */
 export function* pastSources(
   root: string,
   cfg: EditorConfig,
@@ -455,6 +461,7 @@ export function* pastSources(
   for (const id of allIds(dir)) {
     try {
       const v = readVersion(dir, id);
+      if (v.unsaved) continue;
       const files = Object.entries(v.files).filter(([p]) => readSourcePath(p));
       yield {
         id,

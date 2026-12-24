@@ -245,6 +245,30 @@ describe("the list of vault names", () => {
     expect(listed()).toEqual(["A Name", "B Name"]);
   });
 
+  it("keeps the names of a note with a git merge in it (R-97)", async () => {
+    const plot = fs.readFileSync(path.join(vault, PLOT), "utf8");
+    const merge = (a: string, b: string) => `<<<<<<< HEAD\n${a}=======\n${b}>>>>>>> other\n`;
+    const names = ["Pact of Nine Eels", "The Drowned Bargain"];
+    // In its text: the names can still be read.
+    inVault(PLOT, plot + merge("One.\n", "Two.\n"));
+    const found = collectVaultNames(vault);
+    expect(found.names).toEqual(expect.arrayContaining(names));
+    expect(found.complete).toBe(false);
+    // In its properties: they can't, so the list keeps what it had.
+    inVault(PLOT, plot);
+    await sync();
+    inVault(
+      PLOT,
+      plot.replace(/aliases.*\n/, (t) => merge(t, "aliases: []\n")),
+    );
+    inVault(FERRY, "It began with the [[Pact of Nine Eels]].\n");
+    await sync();
+    expect(listed()).toEqual(expect.arrayContaining(names));
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).toContain("It began with");
+    expect(shipped()).not.toMatch(/nine eels/i);
+  });
+
   it("leaves out names the world already uses", async () => {
     inVault("10_DMNotesAndSecrets/Quessaly.md", "Plans for the world.\n");
     await sync();

@@ -225,6 +225,23 @@ describe("source files that can't be read", () => {
     expect(nameOf(await opened())).toBe("Kept");
   });
 
+  it("never puts back what the DM gave up with Reload", async () => {
+    const other = await opened();
+    rename("Saved");
+    await store.flush();
+    rename("Given up", other);
+    await other.flush();
+    expect(await other.reload()).toEqual({ kept: true });
+    rename("Saved later");
+    await store.flush();
+    expect(await kept(WORLD)).toContainEqual(expect.stringContaining("name: Given up"));
+    server.put(WORLD, "");
+    const { back } = await look();
+    await putBack(back);
+    expect(server.read(WORLD)).not.toContain("Given up");
+    expect(nameOf(await opened())).toMatch(/^(Kept|Saved)/);
+  });
+
   it("puts nothing back when a file changed after the DM looked", async () => {
     server.put(WORLD, "");
     const { back } = await look();

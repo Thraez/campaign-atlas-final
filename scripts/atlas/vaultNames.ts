@@ -51,6 +51,8 @@ export function collectVaultNames(
 
   const add = (rel: string, raw: string) => {
     const note = readNote(raw, rel);
+    // Its title or aliases may be missing, so what the list had stays.
+    if (note.parseError !== undefined) complete = false;
     const forPlayers =
       !isIgnoredPath(rel) && !hiddenInAtlas.has(rel) && note.parseError === undefined
         ? note.visibilityTagged

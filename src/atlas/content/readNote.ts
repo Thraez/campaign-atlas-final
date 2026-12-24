@@ -22,8 +22,11 @@
  *   - type: `atlas.type`, else a flat top-level `type:` (trimmed); undefined
  *     if the note names none. Callers apply their own fallback.
  *   - malformed YAML never throws: the note comes back with `parseError`,
- *     empty data, a filename title, and `dm` (fail closed). So does a text an
- *     unfinished git merge or a stopped computer left (`damagedText.ts`).
+ *     empty data, a filename title, and `dm` (fail closed).
+ *   - a text an unfinished git merge or a stopped computer left
+ *     (`damagedText.ts`) has a `parseError` and is `dm` too, whatever it says.
+ *     Its frontmatter is still given when it can be read: the guards need the
+ *     vault marker, the id and the names in it.
  */
 import { damageIn } from "./damagedText";
 import { parseFrontmatter } from "./frontmatter";
@@ -58,26 +61,26 @@ export interface Note {
   /** Must never reach players. */
   isSecret: boolean;
   warnings: string[];
-  /** Set when the frontmatter YAML is malformed. */
+  /** Set when the frontmatter YAML is malformed, or the text is damaged. */
   parseError?: string;
 }
 
 export function readNote(raw: string, relPath: string): Note {
   let data: Record<string, unknown> = {};
   let body: string;
-  let parseError: string | undefined;
   const damage = damageIn(raw);
+  let parseError = damage ? `${damage.why} (${damage.line}:1)` : undefined;
   try {
-    if (damage) throw new Error(`${damage.why} (${damage.line}:1)`);
     const parsed = parseFrontmatter(raw);
     data = parsed.data;
     body = parsed.content;
   } catch (e) {
     // A YAML error counts from the line after the opening `---`.
     const why = (e instanceof Error ? e.message : String(e)).split("\n")[0];
-    parseError = damage
-      ? why
-      : why.replace(/\((\d+):(\d+)\)$/, (_m, l: string, c: string) => `(${Number(l) + 1}:${c})`);
+    parseError ??= why.replace(
+      /\((\d+):(\d+)\)$/,
+      (_m, l: string, c: string) => `(${Number(l) + 1}:${c})`,
+    );
     body = raw;
   }
   const atlas = isRecord(data.atlas) ? data.atlas : {};
@@ -99,6 +102,7 @@ export function readNote(raw: string, relPath: string): Note {
     visibility = "player";
     visibilityTagged = true;
   }
+  if (parseError !== undefined) visibility = "dm";
   const isSecret = noteIsSecret(visibility, atlas);
   if (atlas.publish !== undefined && typeof atlas.publish !== "boolean") {
     warnings.push(

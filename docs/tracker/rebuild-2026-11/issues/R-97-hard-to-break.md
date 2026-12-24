@@ -23,6 +23,10 @@ last safety round) are not repeated.
 
 Before this, a git merge in a note's text went to players, both versions of it. Now the build stops.
 
+A damaged note is still known as one from the vault: by its marker or its id, also when the merge is in
+its properties. So the check of a public repository and Publish refuse it, also in an older commit. The
+names of a damaged DM-only note in the vault stay on the list of secret names.
+
 ### Saving
 
 | Case                                           | What the DM sees                                         | Lost    | Way back                                     |
@@ -89,8 +93,16 @@ Before this, a git merge in a note's text went to players, both versions of it. 
    which notes came from the vault.
 8. "Start a new, empty atlas instead" is there when the content folder is gone, as a second choice.
 
+9. Put back never offers what the DM gave up with Reload: it was never saved, and may show something to
+   players. It stays under Earlier versions.
+10. In a note that can't be read, `source: vault` anywhere in its text counts as the vault's marker.
+
 ## Known limits
 
+- A DM-only vault note whose properties can't be read at its very first sync gives only its file name to
+  the list of secret names. Its title and aliases come in once it is repaired and synced again.
+- When zeros replaced the start of a vault note, marker and id with it, only the computer that synced it
+  could know it, and only by its file name.
 - A file that was cut off but still reads as good YAML can't be noticed.
 - Put back brings back who may see what as it was then. The screen says to check before publishing.
 - `.local-atlas/` (Sync's own list) isn't in a backup.
