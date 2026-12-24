@@ -26,7 +26,7 @@ export type TakeOut = (text: string) => Taken;
 /** The `atlas:` settings players never get, and Sync's own notes. */
 const DM_SETTINGS = new Set(["secrets", "source", "vault", "vaultName"]);
 /** What the build also reads at the top level. */
-const FLAT_SETTINGS = ["summary", "race", "tags", "aliases"];
+const FLAT_SETTINGS = ["type", "summary", "race", "tags", "aliases"];
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);

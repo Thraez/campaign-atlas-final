@@ -14,7 +14,11 @@ import {
 import { rewriteFrontmatter } from "../../../src/atlas/content/frontmatterRewrite";
 import { readNote, type Note } from "../../../src/atlas/content/readNote";
 import { scanContentFolder, type ContentFile } from "../../../src/atlas/content/scanContentFolder";
-import type { EntityVisibility, ImportFolderConfig } from "../../../src/atlas/content/schema";
+import type {
+  EntityVisibility,
+  ImportFolderConfig,
+  ResolvedLink,
+} from "../../../src/atlas/content/schema";
 import type { WorldFileV2 } from "../../../src/atlas/content/schemaV2";
 import { noteProblem } from "../../../src/atlas/content/noteSource";
 import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
@@ -56,7 +60,7 @@ import {
 import { VaultScanError, type SyncSource } from "../../../src/atlas/sync/vaultPort";
 import { editorConfigFile } from "../liveContent";
 import { loadAtlasModel } from "../loadAtlasModel";
-import { noteLinkContext } from "../noteLinks";
+import { isAttachment, linksIn, noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
 import { shippingNamesOf } from "../shippingNames";
 import { takeOutForPlayers, takeOutLinks, takeOutNames, type TakeOut } from "../takeOutNames";
@@ -235,10 +239,10 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       ignoreGlobs: req.vault.ignore,
     };
     const ctx = stagingContext(atlas.engine);
-    const read = async (port: V2VaultPort) => {
+    const read = async (port: V2VaultPort, recheck?: ReadonlySet<string>) => {
       try {
         // Always a dry run: a ticked rename is recorded with the rest.
-        const plan = await planSync(port, atlas.engine, source, { dryRun: true });
+        const plan = await planSync(port, atlas.engine, source, { dryRun: true, recheck });
         const rows = plan.rows.map((r) => {
           const key = r.vaultRelPath!;
           const choice = req.choices && Object.hasOwn(req.choices, key) ? req.choices[key] : null;
@@ -281,17 +285,27 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     const unchecked = new Set(
       atlas.notes.filter((n) => !n.isSecret && isUnchecked(n.atlas)).map((n) => n.id),
     );
-    const { plan, rows: secondRows } = await read({
-      ...atlas.port,
-      scanVault: async () => Object.fromEntries([...cleaned].map(([key, r]) => [key, r.cleanText])),
-      loadSyncMap: async (world) =>
-        Object.fromEntries(
-          Object.entries(await atlas.port.loadSyncMap(world)).map(([p, e]) => [
-            p,
-            unchecked.has(e.id) && e.approvedHash ? { ...e, approvedHash: "unchecked" } : e,
-          ]),
-        ),
-    });
+    // Such a note's hash is of the whole vault text, links and all: a renamed one is found by it.
+    const cleanHashes = new Map(
+      first.rows.map((r) => [r.vaultHash, cleaned.get(r.vaultRelPath!)!.vaultHash]),
+    );
+    const { plan, rows: secondRows } = await read(
+      {
+        ...atlas.port,
+        scanVault: async () =>
+          Object.fromEntries([...cleaned].map(([key, r]) => [key, r.cleanText])),
+        loadSyncMap: async (world) =>
+          Object.fromEntries(
+            Object.entries(await atlas.port.loadSyncMap(world)).map(([p, e]) => {
+              const approvedHash = unchecked.has(e.id)
+                ? (cleanHashes.get(e.approvedHash) ?? e.approvedHash)
+                : e.approvedHash;
+              return [p, { ...e, approvedHash }];
+            }),
+          ),
+      },
+      unchecked,
+    );
     const rows = new Map(
       secondRows.map((r) => {
         const { rawContent, linksOut } = cleaned.get(r.vaultRelPath!)!;
@@ -463,18 +477,37 @@ function linksToHidden(note: Note, links: ProjectionContext): string[] {
   ];
 }
 
-const FILE = /\.[a-z0-9]{2,5}$/i;
-
-/** Links players would read that lead to no note of the atlas or the vault: `![[map.png]]` is none. */
-function unknownLinks(text: string, links: ProjectionContext, open: ReadonlySet<string>): string[] {
+/**
+ * Links players would read, the title's too, that lead to no note of the atlas
+ * or the vault: `![[map.png]]` is none.
+ */
+function unknownLinks(
+  text: string,
+  file: string,
+  links: ProjectionContext,
+  open: ReadonlySet<string>,
+): string[] {
   const isOpen = (target: string) =>
     open.has(looseNameKey(target.split("#")[0].split(/[\\/]/).pop() ?? ""));
+  const isUnknown = (l: ResolvedLink) => l.broken && !isAttachment(l.target) && !isOpen(l.target);
+  const inTitle = linksIn(readNote(text, file).title, links).filter(isUnknown);
   return [
-    ...new Set(
-      takeOutLinks(text, links, (l) => l.broken && !FILE.test(l.target) && !isOpen(l.target))
-        .targets,
-    ),
+    ...new Set([...inTitle.map((l) => l.target), ...takeOutLinks(text, links, isUnknown).targets]),
   ];
+}
+
+/**
+ * A link in a title can't become "…" on its way in: the note's id and file name
+ * come from the title. So one to a note players don't get holds the note (R-81).
+ */
+function titleProblem(note: Note, links: ProjectionContext): string | null {
+  if (note.isSecret) return null;
+  const bad = linksIn(note.title, links).find(
+    (l) => l.resolvedId !== undefined && links.secretIds.has(l.resolvedId),
+  );
+  return bad
+    ? `Its title links to "${bad.target}", a note players don't get. Take that link and its words out of the title.`
+    : null;
 }
 
 /** A tie for players to a note they don't get stops a publish (exit 5). */
@@ -534,8 +567,8 @@ async function finishPlan(
   const newUnknownLinks = (row: StagingRow, text: string, file: string): string[] => {
     const now = byPath.get(file)?.raw;
     if (row.rowKind !== "update" || !now || !linksOutOf(readNote(now, file).atlas)) return [];
-    const had = new Set(unknownLinks(now, links, open).map(looseNameKey));
-    return unknownLinks(text, links, open).filter((t) => !had.has(looseNameKey(t)));
+    const had = new Set(unknownLinks(now, file, links, open).map(looseNameKey));
+    return unknownLinks(text, file, links, open).filter((t) => !had.has(looseNameKey(t)));
   };
   for (const [key, row] of rows) {
     const quiet = isQuiet(row);
@@ -564,7 +597,10 @@ async function finishPlan(
     if (onlyMoved) hold = undefined;
     const text = onlyMoved ? undefined : texts.get(key);
     const note = text === undefined ? undefined : readNote(text, file);
-    const problem = canTick && note ? (noteProblem(text!, file) ?? tieProblem(note, links)) : null;
+    const problem =
+      canTick && note
+        ? (noteProblem(text!, file) ?? titleProblem(note, links) ?? tieProblem(note, links))
+        : null;
     if (problem) block("wont-build");
     const takenOut = note && !note.isSecret ? takeOut(row.rawContent).targets : [];
     const hiddenLinks = note ? [...new Set([...takenOut, ...linksToHidden(note, links)])] : [];

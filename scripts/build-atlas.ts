@@ -40,7 +40,7 @@ import { everyAlias, type Note } from "../src/atlas/content/readNote";
 import { vaultNameOf, vaultNameTargets } from "../src/atlas/content/vaultFileName";
 import { unknownVaultNames, worldsWithoutVaultNames } from "./atlas/vaultNames";
 import { isUnchecked } from "../src/atlas/import/vaultRecord";
-import { findWikilinks } from "../src/atlas/content/parseWikilinks";
+import { isAttachment, linksLeftIn } from "./atlas/noteLinks";
 import { hiddenPinLabels, shippingNames } from "./atlas/shippingNames";
 import { archivedOnly, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
 import { projectAssetCredits } from "./atlas/loadWorldConfig";
@@ -1241,7 +1241,7 @@ export async function buildAtlas(
   // Player builds: every entity goes through the one player projection
   // (src/atlas/content/projectEntityForPlayer.ts). Its report feeds the counters below.
   const projectionReports = new Map<string, ProjectionReport>();
-  const vaultLinkProblems: string[] = [];
+  const vaultLinkProblems = new Set<string>();
   const uncheckedNotes = new Set(
     allParsed.filter((p) => isUnchecked(p.parsed.note.atlas)).map((p) => p.id),
   );
@@ -1266,16 +1266,16 @@ export async function buildAtlas(
       const projected = projectEntityWithReport(item.entity, projectionCtx);
       item.entity = projected.entity;
       projectionReports.set(item.entity.id, projected.report);
+      const namesVaultNote = (target: string) =>
+        vaultLinkProblems.add(
+          `entity "${item.entity.id}": The link to "${target}" names a note that is DM only in your vault. Take the link out here, or tick this note in Sync if it is listed there.`,
+        );
       // Cross-reference spoiler leaks: a link from a shipped entry to a
       // secret note. The projection already redacted it; count and warn.
       for (const l of projected.report.redactedLinks) {
         crossRefLeaks += 1;
         redactedIds.add(l.resolvedId);
-        if (v2 && l.resolvedId.startsWith(VAULT_ITEM_ID)) {
-          vaultLinkProblems.push(
-            `entity "${item.entity.id}": The link to "${l.target}" names a note that is DM only in your vault. Take the link out here, or tick this note in Sync if it is listed there.`,
-          );
-        }
+        if (v2 && l.resolvedId.startsWith(VAULT_ITEM_ID)) namesVaultNote(l.target);
         const targetVis = allEntityVisibility.get(l.resolvedId) ?? "dm";
         const w = `entity "${item.entity.id}": wikilink "${l.target}" resolves to ${targetVis} entity "${l.resolvedId}" — spoiler leak, redacted from player output`;
         warnings.push(w);
@@ -1283,14 +1283,15 @@ export async function buildAtlas(
         // scrubbing misses: the player report drops the warning (count kept).
         hiddenFromPlayer.add(w);
       }
-      const unknown = v2
-        ? findWikilinks(item.entity.body, projectionCtx).filter(
-            ({ link }) => link.broken && !/\.[a-z0-9]{2,5}$/i.test(link.target),
-          ).length
-        : 0;
+      // The projection redacts links in the body only: a title or setting ships as written.
+      const left = v2 ? linksLeftIn(item.entity, projectionCtx) : [];
+      for (const l of left) {
+        if (l.resolvedId?.startsWith(VAULT_ITEM_ID)) namesVaultNote(l.target);
+      }
+      const unknown = left.filter((l) => l.broken && !isAttachment(l.target)).length;
       unknownNoteLinks += unknown;
       if (unknown > 0 && uncheckedNotes.has(item.entity.id)) {
-        vaultLinkProblems.push(
+        vaultLinkProblems.add(
           `entity "${item.entity.id}": This note came from your vault, and Sync hasn't checked its links for DM-only names. Tick it in Sync, or take out its links to notes that don't exist.`,
         );
       }
@@ -2027,7 +2028,7 @@ export async function buildAtlas(
     routeLeaks,
     routeWaypointMisses,
     crossRefLeaks,
-    vaultLinkProblems,
+    vaultLinkProblems: [...vaultLinkProblems],
     nameCollisions: res?.collisionMessages ?? [],
     orphanEntries: res?.orphanMessages ?? [],
     badHidingRegions: [...(res?.badHidingRegionMessages ?? []), ...droppedRegions],

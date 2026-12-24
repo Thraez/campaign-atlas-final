@@ -57,7 +57,9 @@ the note. Players never get any of this: their build drops all frontmatter.
 the atlas becomes "…", its own words included. Links in DM blocks, secrets and notes that are DM only stay,
 and the vault is never changed. `atlas.vault.linksOut` counts them, and the hash of the vault text is of the
 text without them. A copy players see that has no count stops a strict build when it links to a note that
-isn't there: Sync lists such a note again. When a link would come back but its note is nowhere in the
+isn't there, in its text, title or settings: Sync lists such a note again, and still follows it when it was
+renamed. A note for players whose **title** links to a note they don't get is held until the title is changed,
+because its id and file name come from the title. When a link would come back but its note is nowhere in the
 vault, the note is held, since the vault may be half downloaded.
 
 **The vault marker.** Every note Sync writes into `content/`, created or updated, gets

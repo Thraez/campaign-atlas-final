@@ -291,7 +291,8 @@ export async function planSync(
   port: VaultPort,
   world: SyncWorld,
   source: SyncSource,
-  opts: { dryRun?: boolean } = {},
+  /** `recheck`: ids of notes that count as changed though their text is as it was (R-81). */
+  opts: { dryRun?: boolean; recheck?: ReadonlySet<string> } = {},
 ): Promise<SyncPlan> {
   if ((world.dmBuildSize ?? world.existingById.size) === 0) throw new DmBuildRequiredError();
   const files = await port.scanVault(source);
@@ -361,6 +362,7 @@ export async function planSync(
       redrawn.add(to);
       i.vaultState = "changed";
     }
+    if (opts.recheck?.has(entry.id)) i.vaultState = "changed";
   }
   // Moves that change nothing else: these are recorded right away.
   const stayed = new Set(

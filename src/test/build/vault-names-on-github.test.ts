@@ -18,6 +18,7 @@ import { planImport, planWrites } from "../../../scripts/atlas/editor-routes/imp
 import { applyImport, undoImport } from "../../../scripts/atlas/editor-routes/importRuns";
 import { runSyncV2 } from "../../../scripts/atlas/syncV2Cli";
 import { isOverwrite } from "@/editor/panels/importWords";
+import { hashContent } from "@/atlas/save/localFsSave";
 import type { ImportLine, ImportRequest } from "@/atlas/sync/importLine";
 
 const REPO = path.resolve(__dirname, "../../..");
@@ -113,7 +114,11 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+/** A copy as Sync wrote it before R-81. */
+const asBefore = (copy: string) => copy.replace(/ +linksOut.*\n/, "");
+
 const EVERY_WAY = `---
+type: "[[Eel Bargain]]"
 atlas:
   summary: Bound by [[Eel Bargain]].
   race: "[[Nine Reeds|sly words]] folk"
@@ -187,12 +192,7 @@ describe("a site built from what git holds", () => {
     ferry("Sworn in [[Eel Bargain]].");
     await sync();
     // As Sync wrote it before R-81.
-    write(
-      FERRY_FILE,
-      read(FERRY_FILE)
-        .replace("…", "[[Eel Bargain]]")
-        .replace(/ +linksOut.*\n/, ""),
-    );
+    write(FERRY_FILE, asBefore(read(FERRY_FILE).replace("…", "[[Eel Bargain]]")));
     printed.length = 0;
     expect(await build(cloned())).toMatchObject({ ok: false, exitCode: 8 });
     expect(printed.join("\n")).toContain('entity "the-night-ferry"');
@@ -201,6 +201,62 @@ describe("a site built from what git holds", () => {
     expect(await lineOf(FERRY)).toMatchObject({ what: "update", canTick: true });
     await sync((l) => l.key === FERRY);
     expect(namesIn(await shippedFromGitHub())).toEqual([]);
+  });
+
+  it.each([
+    ["summary", "  summary: Bound by [[Eel Bargain]].\n"],
+    ["tag", '  tags: ["[[Eel Bargain]]"]\n'],
+    ["profile", '  profile: { player: { known_for: "[[Eel Bargain]]" } }\n'],
+    ["credit", '  credit: "[[Eel Bargain]]"\n'],
+  ])("stops for such a copy with the link in its %s", async (_, setting) => {
+    ferry("A boat.");
+    await sync();
+    const checked = read(FERRY_FILE).replace("atlas:\n", `atlas:\n${setting}`);
+    expect(checked).toContain("[[Eel Bargain]]");
+    write(FERRY_FILE, asBefore(checked));
+    printed.length = 0;
+    expect(await build(cloned())).toMatchObject({ ok: false, exitCode: 8 });
+    expect(printed.join("\n")).not.toMatch(NAMES);
+    // Typed into a checked note, only the list tells.
+    write(FERRY_FILE, checked);
+    expect(await build(root)).toMatchObject({ ok: false, exitCode: 8 });
+  });
+
+  it("stops for such a copy that links to a name with a dot, but not to a file", async () => {
+    ferry("A boat. ![[deck.pdf#page=2]]");
+    await sync();
+    const copy = asBefore(read(FERRY_FILE));
+    write(FERRY_FILE, copy);
+    expect(await build(cloned())).toMatchObject({ ok: true });
+    write(FERRY_FILE, copy.replace("A boat.", "Sworn in [[Mr.Vane]]."));
+    expect(await build(cloned())).toMatchObject({ ok: false, exitCode: 8 });
+  });
+
+  it("gets no note whose title links to a DM-only vault note", async () => {
+    inVault(FERRY, "---\ntitle: The [[Eel Bargain]] Song\n---\nA boat.\n");
+    expect(await lineOf(FERRY)).toMatchObject({
+      hold: "wont-build",
+      problem: expect.stringContaining('title links to "Eel Bargain"'),
+      canTick: false,
+      ticked: false,
+    });
+    // For the DM alone it may come in.
+    inVault(
+      FERRY,
+      "---\ntitle: The [[Eel Bargain]] Song\natlas: { visibility: dm }\n---\nA boat.\n",
+    );
+    expect(await lineOf(FERRY)).toMatchObject({ canTick: true });
+    // Nor is one written here built.
+    ferry("A boat.");
+    await sync();
+    const titled = read(FERRY_FILE).replace(
+      /^---\n(title:.*\n)?/,
+      '---\ntitle: "The [[Eel Bargain]] Song"\n',
+    );
+    write(FERRY_FILE, titled);
+    expect(await build(root)).toMatchObject({ ok: false, exitCode: 8 });
+    write(FERRY_FILE, asBefore(titled));
+    expect(await build(cloned())).toMatchObject({ ok: false, exitCode: 8 });
   });
 
   it("stops for a DM-only copy that was then shown to players", async () => {
@@ -313,6 +369,44 @@ describe("the next Check", () => {
     expect(await lines()).toEqual([]);
   });
 
+  it("asks first for a missing DM note with a dot in its name too", async () => {
+    const vane = "10_DMNotesAndSecrets/Mr.Vane.md";
+    inVault(vane, "All of it.\n");
+    ferry("Sworn in [[Mr.Vane]].");
+    await sync();
+    expect(read(FERRY_FILE)).toContain("Sworn in ….");
+    fs.rmSync(path.join(vault, vane));
+    expect(await lineOf(FERRY)).toMatchObject({
+      hold: "names-missing",
+      lostNames: ["Mr.Vane"],
+      ticked: false,
+    });
+  });
+
+  it.each(["A boat.", "Sworn in [[Eel Bargain]]."])(
+    "follows a renamed note whose copy nobody checked: %s",
+    async (body) => {
+      ferry(body);
+      await sync();
+      // Before R-81 the hash was of the whole vault text.
+      const whole = await hashContent(`${body}\n`);
+      const copy = asBefore(read(FERRY_FILE).replace("…", "[[Eel Bargain]]"));
+      write(FERRY_FILE, copy.replace(/( +hash: ).*/, `$1${whole}`));
+      const mapFile = path.join(root, ".local-atlas/sync-map.json");
+      fs.rmSync(mapFile, { force: true });
+
+      expect(await lineOf(FERRY)).toMatchObject({ what: "update", id: "the-night-ferry" });
+      const dawn = "01_Lore/The Dawn Ferry.md";
+      fs.renameSync(path.join(vault, FERRY), path.join(vault, dawn));
+      const found = await lines();
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ key: dawn, what: "rename", id: "the-night-ferry" });
+      await sync((l) => l.canTick);
+      expect(await lines()).toEqual([]);
+      expect(namesIn(await shippedFromGitHub())).toEqual([]);
+    },
+  );
+
   it("brings nothing up for a new link to a note not made yet, but in such a note", async () => {
     ferry("A boat.");
     await sync();
@@ -332,9 +426,7 @@ describe("the next Check", () => {
 it("undo puts back the text from before, and a publish stops for its link", async () => {
   ferry("Sworn in [[Eel Bargain]].");
   await sync();
-  const old = read(FERRY_FILE)
-    .replace("…", "[[Eel Bargain]]")
-    .replace(/ +linksOut.*\n/, "");
+  const old = asBefore(read(FERRY_FILE).replace("…", "[[Eel Bargain]]"));
   write(FERRY_FILE, old);
   const run = await sync((l) => l.key === FERRY && l.canTick);
   expect(read(FERRY_FILE)).toContain("Sworn in ….");
