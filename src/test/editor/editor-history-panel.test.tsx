@@ -1,0 +1,99 @@
+/** The "Earlier versions" panel on the store and the real routes. */
+import fs from "node:fs";
+import { useSyncExternalStore } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { HistoryApi } from "@/editor/history/api";
+import { HistoryPanel } from "@/editor/history/HistoryPanel";
+import { differsWords, listWords, whenWords } from "@/editor/history/words";
+import * as c from "@/editor/model/commands";
+import { EditorStore } from "@/editor/store";
+import { editorServer } from "../helpers/editorServer";
+import { ATLAS_FILES, historyApiOf, MILLER, noteText } from "../helpers/historyAtlas";
+
+let server: ReturnType<typeof editorServer>;
+let api: HistoryApi;
+let store: EditorStore;
+
+function Harness() {
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  if (state.status !== "ready") return null;
+  return <HistoryPanel store={store} state={state} onClose={() => {}} api={api} />;
+}
+beforeEach(async () => {
+  server = editorServer(ATLAS_FILES);
+  api = historyApiOf(server);
+  store = new EditorStore(server.api, async () => "");
+  await store.load();
+});
+afterEach(() => server.close());
+
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const box = (name: RegExp) => screen.findByRole<HTMLInputElement>("checkbox", { name });
+
+it("says when there are none yet, and where a full copy is", async () => {
+  api.fullCopy = vi.fn(async () => "C:/atlas/backups/x.zip");
+  render(<Harness />);
+  await screen.findByText(/There are none yet/);
+  fireEvent.click(button("Make a full copy (zip)"));
+  await screen.findByText("Done. Your copy is C:/atlas/backups/x.zip");
+});
+
+it("shows what differs and what players see, brings it back, and says so", async () => {
+  await api.keep();
+  expect(store.run("Hide", c.setVisibility({ kind: "pin", mapId: "valley", index: 0 }, "red", "dm"))).toBeNull(); // prettier-ignore
+  await store.openNote(MILLER);
+  store.run("Edit", (s) => s, new Map([[MILLER, noteText("The Miller", "New.")]]));
+  await store.flush();
+  render(<Harness />);
+  const list = await screen.findByRole("list", { name: "Versions" });
+  fireEvent.click(
+    within(list).getByRole("button", { name: /^Today .*2 things are different now$/ }),
+  );
+
+  const world = await box(/^The Vale: maps, pins, areas and routes/);
+  expect(world.checked).toBe(false);
+  expect(button("Bring back what is ticked").disabled).toBe(true);
+  fireEvent.click(world);
+  await screen.findByText("Players of Red Table will also see: The Miller.");
+  await waitFor(() => expect(button("Bring back what is ticked").disabled).toBe(false));
+  fireEvent.click(button("Bring back what is ticked"));
+  await screen.findByText("Done. If this isn't what you wanted, press Undo.");
+  await waitFor(() => expect(screen.queryByRole("checkbox", { name: /^The Vale/ })).toBeNull());
+  expect((await box(/^The Miller/)).checked).toBe(false);
+  const s = store.getState();
+  expect(s.status === "ready" && s.undo).toMatch(/^Bring back Today/);
+});
+
+it("a synced note is there, unticked and disabled", async () => {
+  await api.keep();
+  fs.writeFileSync(server.at(MILLER), noteText("The Miller", "New.").replace("atlas:\n", "atlas:\n  source: vault\n")); // prettier-ignore
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole("button", { name: /1 thing is different now$/ }));
+  const note = await box(/^The Miller.*From your vault: bring it back in Obsidian$/);
+  expect([note.checked, note.disabled]).toEqual([false, true]);
+});
+
+it("offers to tick what must come too", async () => {
+  await api.keep();
+  await store.openNote(MILLER);
+  store.run("Delete", c.deletePin("valley", 0), new Map([[MILLER, null]]));
+  await store.flush();
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole("button", { name: /2 things are different now$/ }));
+  fireEvent.click(await box(/^The Vale/));
+  await screen.findByText('This only works together with "The Miller".');
+  expect(button("Bring back what is ticked").disabled).toBe(true);
+  fireEvent.click(button("Tick that too"));
+  await waitFor(() => expect(button("Bring back what is ticked").disabled).toBe(false));
+});
+
+it("times and lists in words", () => {
+  const now = new Date(2026, 11, 23, 15, 0);
+  expect(whenWords(new Date(2026, 11, 23, 14, 10), now)).toBe("Today 14:10");
+  expect(whenWords(new Date(2026, 11, 22, 9, 5), now)).toBe("Yesterday 09:05");
+  expect(whenWords(new Date(2026, 11, 15, 19, 4), now)).toBe("Tue 15 Dec, 19:04");
+  expect(whenWords(new Date(2025, 11, 16, 19, 4), now)).toBe("Tue 16 Dec 2025, 19:04");
+  expect(differsWords(0)).toBe("The same as now");
+  expect(listWords(["A", "B", "C"])).toBe("A, B and C");
+});

@@ -71,7 +71,7 @@ export function ReadingPanelWelcome({
         )}
 
         <p className="text-xs text-muted-foreground border-t border-border pt-3">
-          Or pick a pin on the map, or{" "}
+          {starters.length > 0 ? "Or pick" : "Pick"} a pin on the map, or{" "}
           <button
             type="button"
             onClick={onSearch}

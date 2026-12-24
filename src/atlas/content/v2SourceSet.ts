@@ -138,6 +138,15 @@ export function readSourceFile(
   return { ok: false, issue: issues[0] ?? issue };
 }
 
+/** One file by its own rules, or null when it can't be read. */
+export function parseSourceText(
+  path: string,
+  text: string,
+): AtlasFileV2 | WorldFileV2 | CampaignFileV2 | null {
+  const read = readSourceFile(path, text);
+  return read.ok ? read.value.file : null;
+}
+
 /** Parse and check a whole set of files. */
 export function checkSourceTexts(files: ReadonlyMap<string, string>): SourceCheck {
   const issues: ModelIssue[] = [];

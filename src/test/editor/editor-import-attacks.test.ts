@@ -46,6 +46,9 @@ beforeEach(async () => {
     const cfg = JSON.parse(fs.readFileSync(path.join(REPO, f), "utf8"));
     fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));
   }
+  // The live content is still v1, so the new editor works on the test world.
+  fs.mkdirSync(path.join(root, "content"));
+  fs.writeFileSync(path.join(root, "content", "world.yaml"), "world: {}\n");
   const router = createDevRouter([...DEV_ROUTES, ...EDITOR_V2_ROUTES], root);
   server = http.createServer((req, res) =>
     router(req, res, () => {

@@ -26,10 +26,10 @@ beforeEach(() => {
   // Only the player keys are read with fetch here.
   vi.stubGlobal("fetch", async () => Response.json({ text: `Ada Quill: ${KEY}\n` }));
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
-  server.close();
+  await server.close();
 });
 
 const click = (name: string | RegExp) => {
@@ -57,14 +57,14 @@ async function openHaskel() {
 
 it("a secret for one character: added, filled in, saved, and taken out again step by step", async () => {
   await openHaskel();
-  expect(screen.queryByText(/anyone can read its files/)).toBeNull();
+  expect(screen.queryByText(/anyone can read them, DM only notes too/)).toBeNull();
   const before = box().value;
   click("For one character");
   // Its first field is ready, and the note says that its file is public.
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByLabelText("Who can open it")),
   );
-  expect(screen.getByText(/anyone can read its files/)).toBeTruthy();
+  expect(screen.getByText(/anyone can read them, DM only notes too/)).toBeTruthy();
   expect(box().value).toMatch(/\{\{secret:s-[0-9a-f]{8}\}\}$/);
   expect(screen.getByText(/Choose the character it is for/)).toBeTruthy();
   await screen.findByRole("option", { name: "Ada Quill" });

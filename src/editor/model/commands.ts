@@ -27,6 +27,7 @@ import type { EntityVisibility } from "@/atlas/content/schema";
 import { visibilityFor } from "@/atlas/content/resolveCampaign";
 import { isPlayerVisible, isValidVisibility } from "@/atlas/content/visibility";
 import { isSafeWorldId, type SourceSet } from "@/atlas/content/v2SourceSet";
+import { nameRefusal } from "./campaignNames";
 import { areaProblem } from "./areas";
 import { paint } from "./fog";
 
@@ -713,7 +714,7 @@ function withCampaign(
 }
 
 /** Change the visibility of every map and of everything on the maps. */
-function mapVisibility(
+export function mapVisibility(
   set: SourceSet,
   change: (v: VisibilityValue | undefined) => VisibilityValue | undefined,
 ): SourceSet {
@@ -742,7 +743,7 @@ function mapVisibility(
 }
 
 /** The same for the `notes:` entries, which each world file keeps apart. */
-function mapNoteVisibility(
+export function mapNoteVisibility(
   set: SourceSet,
   change: (v: VisibilityValue) => VisibilityValue,
 ): SourceSet {
@@ -763,8 +764,11 @@ function mapNoteVisibility(
 export const newCampaignId = (set: SourceSet, name: string) =>
   freeId(name, (id) => set.campaigns.has(id) || DEVICE.test(id), "campaign");
 
-const needName = (name: string): string => {
+/** `id`: the campaign it is for. */
+const needName = (set: SourceSet, name: string, id: string): string => {
   if (!name.trim()) throw new CommandError("Give the campaign a name.");
+  const refusal = nameRefusal(set, name, id);
+  if (refusal) throw new CommandError(refusal);
   return name.trim();
 };
 
@@ -806,7 +810,7 @@ export const addCampaign =
       atlas: { ...next.atlas, campaigns: [...old, id] },
       campaigns: new Map(next.campaigns).set(id, {
         id,
-        name: needName(name),
+        name: needName(set, name, id),
         notes: from?.notes ?? "hidden",
         maps: from ? { ...from.maps } : {},
       }),
@@ -819,7 +823,7 @@ export const updateCampaign =
     withCampaign(set, id, (c) => ({
       ...c,
       ...patch,
-      ...(patch.name !== undefined && { name: needName(patch.name) }),
+      ...(patch.name !== undefined && { name: needName(set, patch.name, id) }),
     }));
 
 /** Delete a campaign and every mention of it. Maps and notes stay. */

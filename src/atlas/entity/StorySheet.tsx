@@ -100,7 +100,11 @@ export function StorySheet({
           ref={content}
           aria-describedby={undefined}
           onPointerDownCapture={() => (byFinger.current = true)}
-          onKeyDownCapture={() => (byFinger.current = false)}
+          onKeyDownCapture={() => {
+            byFinger.current = false;
+            // A touch drag sends no click after it: the next key press is a press again.
+            wasDrag.current = false;
+          }}
           data-size={size}
           data-dragging={dragged !== null ? "" : undefined}
           className="atlas-story-sheet fixed inset-x-0 bottom-0 z-40 mx-auto flex flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-card shadow-2xl outline-none sm:max-w-2xl"

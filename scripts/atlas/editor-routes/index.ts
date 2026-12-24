@@ -2,6 +2,7 @@
 import type { DevRoute } from "../../vite-plugin-atlas-save";
 import { copiesRoute, copyRoute } from "./copies";
 import { audioRoute, filesRoute } from "./files";
+import { fullCopyRoute, historyRoute, keepVersionRoute, versionRoute } from "./history";
 import { imageRoute, trashRoute, uploadRoute } from "./image";
 import { importCheckRoute, importRoute, importStatusRoute, importUndoRoute } from "./import";
 import { PUBLISH_ROUTES } from "./publish";
@@ -9,6 +10,7 @@ import { publishedRoute } from "./published";
 import { keysRoute, saveKeysRoute } from "./keys";
 import { imagesRoute, noteRoute, notesRoute } from "./notes";
 import { sourceRoute } from "./source";
+import { startRoute } from "./start";
 import { writeRoute } from "./write";
 
 export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
@@ -20,6 +22,7 @@ export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
   uploadRoute,
   trashRoute,
   writeRoute,
+  startRoute,
   importStatusRoute,
   importCheckRoute,
   importRoute,
@@ -32,4 +35,8 @@ export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
   publishedRoute,
   keysRoute,
   saveKeysRoute,
+  historyRoute,
+  keepVersionRoute,
+  versionRoute,
+  fullCopyRoute,
 ];

@@ -12,7 +12,7 @@ import { SIGN_IN_NAVIGATION, SIGN_IN_PRECACHE, storableStatuses } from "./script
 import { atlasSavePlugin } from "./scripts/vite-plugin-atlas-save";
 import { campaignStoresPlugin } from "./scripts/vite-plugin-campaign-stores";
 import { prunePlayerFilesPlugin } from "./scripts/vite-plugin-prune-player-files";
-import { liveContentIsV2 } from "./scripts/atlas/liveContent";
+import { newEditorOwnsLive } from "./scripts/atlas/liveContent";
 import { sitePublicDir } from "./scripts/atlas/campaignSitePublicDir";
 import {
   brandIndexHtml,
@@ -48,7 +48,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __INCLUDE_EDITOR__: JSON.stringify(includeEditor),
       // /atlas/edit opens the new editor once content/ is schema v2 (R-67).
-      __LIVE_CONTENT_V2__: JSON.stringify(liveContentIsV2(__dirname)),
+      __LIVE_CONTENT_V2__: JSON.stringify(newEditorOwnsLive(__dirname)),
       // A v2 campaign's player site opens on the ocean, not on a menu page (R-79).
       __CAMPAIGN_SITE__: JSON.stringify(siteName !== null),
     },

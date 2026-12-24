@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 
 const KEY = "atlas-editor-first-steps";
+const ADD = ["Add your first map.", "Add map is on the left."] as const;
 const STEPS = [
   ["Open a map.", "Click one, or zoom in on it."],
   ["Put something on it.", "Place pin, Draw route and the rest are on the left."],
@@ -11,7 +12,8 @@ const STEPS = [
   ["Publish.", "Until then, players get nothing of what you change."],
 ] as const;
 
-export function FirstSteps() {
+/** `empty`: there is no map yet. */
+export function FirstSteps({ empty = false }: { empty?: boolean }) {
   const [open, setOpen] = useState(() => localStorage.getItem(KEY) !== "closed");
   return (
     <details
@@ -27,7 +29,7 @@ export function FirstSteps() {
         First steps
       </summary>
       <ol className="list-decimal space-y-2 pb-3 pl-8 pr-3 pt-1 text-xs leading-relaxed text-muted-foreground">
-        {STEPS.map(([what, how]) => (
+        {(empty ? [ADD, ...STEPS] : STEPS).map(([what, how]) => (
           <li key={what}>
             <span className="font-medium text-foreground">{what}</span> {how}
           </li>

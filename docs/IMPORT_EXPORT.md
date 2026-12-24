@@ -201,31 +201,15 @@ For session prep ("hand out these 5 NPCs"), repeat the single-entity print flow 
 
 ## Export: full backup
 
-```bash
-npm run atlas:backup
-```
+`npm run atlas:backup`, or **Earlier versions**, **Make a full copy (zip)** in the editor. The zip in
+`backups/` holds the content folder, `public/atlas/assets/`, the config files and `examples/seed-world/`. It
+leaves out what a build makes again, and `.git/`. It holds DM secrets, so keep it private.
 
-This produces `backups/<timestamp>.zip` containing:
+`npm run atlas:restore` lists the backups and says what to type. It unpacks one into a new folder and says
+what to copy where; the atlas itself is not touched.
 
-- `content/` — the entire canon vault.
-- `public/atlas/assets/` — all images and assets referenced by the build.
-- `atlas.config.json` — the build config.
-- `examples/seed-world/` — the seed world (so a restore is self-sufficient).
-
-It does **not** include:
-
-- `node_modules/`, `dist/`, `public/atlas/atlas.json` — regenerable from canon.
-- `.local-atlas/` — local DM build, also regenerable.
-- `.git/` — use `git bundle` or push to a remote for git history.
-
-To restore from a backup:
-
-1. Unzip into an empty project directory.
-2. `git init` (if you want history; otherwise skip).
-3. `npm install`.
-4. `npm run atlas:build`.
-
-The backup is a **snapshot**, not a sync. For ongoing version control, use git.
+A backup is a copy of one moment. For the last weeks of work, use **Earlier versions** in the editor
+([WORKFLOWS.md](WORKFLOWS.md#you-made-a-mistake)).
 
 ## Export: clean Obsidian vault
 

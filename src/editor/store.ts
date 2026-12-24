@@ -48,7 +48,7 @@ export type SaveState =
 
 export type EditorState =
   | { status: "loading" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; code?: string }
   | {
       status: "ready";
       set: SourceSet;
@@ -57,6 +57,7 @@ export type EditorState =
       /** The opened notes, by path; null for one that is deleted. */
       texts: NoteTexts;
       hosting: SourceReply["hosting"];
+      pagesCampaign?: string;
       /** The invented test world is open, not the real one. */
       testWorld: boolean;
       folders: string[];
@@ -199,6 +200,7 @@ export class EditorStore {
         notes,
         texts: new Map(),
         hosting: source.hosting,
+        pagesCampaign: source.pagesCampaign,
         testWorld: source.testWorld === true,
         folders: source.folders,
         pictures: 0,
@@ -207,7 +209,8 @@ export class EditorStore {
         redo: null,
       });
     } catch (e) {
-      this.set({ status: "error", message: e instanceof Error ? e.message : String(e) });
+      const code = e instanceof ApiError ? e.code : undefined;
+      this.set({ status: "error", message: e instanceof Error ? e.message : String(e), code });
     }
   }
 

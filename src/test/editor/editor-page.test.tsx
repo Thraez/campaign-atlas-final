@@ -116,7 +116,7 @@ it("a map's pictures open from its inspector", async () => {
   await find("Oskmark");
   fireEvent.click(screen.getByRole("button", { name: "Its picture" }));
   await panel("Pictures of Oskmark");
-  screen.getByText(/use invented maps only/);
+  screen.getByText(/files of this atlas are public/);
 });
 
 it("the list of what is on a map opens from the map, and stays while its things are picked", async () => {

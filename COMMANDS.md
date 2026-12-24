@@ -20,8 +20,14 @@ running; it rebuilds as you go. Before it starts, `predev` makes sure a DM atlas
 ### Open the editor · Windows: `bin/open-editor.cmd`, `bin/launch-editor.cmd`
 
 `open-editor.cmd` opens `http://localhost:8080/atlas/edit` in the browser while `dev` is running.
-`launch-editor.cmd` does all of it: `atlas:build`, then opens the editor, then `dev`. On the Mac,
-run `npm run dev` and open the address yourself.
+`launch-editor.cmd` starts `dev` too. On the Mac, run `npm run dev` and open the address yourself.
+
+### `npm run atlas:new -- --name "Friday Table"`
+
+Starts an empty atlas, with one campaign of that name that sees nothing yet, in the folder
+`atlas.config.json` names (`--config <file>` for another). The editor offers the same when that folder
+is empty. A folder with files in it is left alone; with `--replace` it is moved whole to
+`backups/content-<time>/`. Stop `dev` first.
 
 ### `npm run atlas:build` · Windows: `bin/atlas-build.cmd`
 
@@ -225,13 +231,15 @@ Saves a baseline of the current atlas, for diffing the next build. Step 1 of `at
 
 ### `npm run atlas:backup` · Windows: `bin/atlas-backup.cmd`
 
-Zips `content/`, the atlas assets and the build config into `backups/<timestamp>.zip`. Add
-`-- --keep N` to keep only the newest N. Run it before a large change to `content/` or
-`world.yaml`.
+Zips the whole atlas, pictures and sounds included, into `backups/<timestamp>.zip`: `content/`, the
+folder the editor works on, `public/atlas/assets/` and the config files. Add `-- --keep N` to keep only
+the newest N. **Make a full copy (zip)** in the editor, under **Earlier versions**, does the same. The
+zip holds DM secrets.
 
-### `npm run atlas:restore -- --restore <zip> --out <dir>`
+### `npm run atlas:restore`
 
-Unpacks a backup into a new, empty folder. It refuses to write into a folder that has files.
+Lists the backups and says what to type. `-- --restore <zip> --out <dir>` unpacks one into a new, empty
+folder, checks that every file is there, and says what to copy where. It never touches the atlas.
 
 ---
 
@@ -276,6 +284,7 @@ A Vite build in development mode, for debugging the build.
 | Ship to GitHub Pages | `npm run atlas:publish`, then commit and push | `bin/atlas-publish.cmd` |
 | Check a player build for DM leaks | `npm run atlas:check-secrets dist` | `bin/atlas-check-secrets.cmd` |
 | Check every map and image exists | `npm run atlas:audit-assets` | `bin/atlas-audit-assets.cmd` |
+| Start an atlas from nothing | `npm run atlas:new -- --name "Friday Table"` | |
 | Back up before a risky edit | `npm run atlas:backup` | `bin/atlas-backup.cmd` |
 | Check a change is done | `npm run verify` | |
 | Set up a fresh clone | `npm install` | `bin/install.cmd` |

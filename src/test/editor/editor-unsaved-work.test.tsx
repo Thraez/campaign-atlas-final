@@ -34,9 +34,9 @@ beforeEach(async () => {
   render(<EditorPage />);
   await screen.findByRole("navigation", { name: "Tasks" });
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
-  server.close();
+  await server.close();
 });
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));

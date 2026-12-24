@@ -36,9 +36,9 @@ beforeEach(async () => {
   store = new EditorStore(server.api, async () => "");
   await store.load();
 });
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
-  server.close();
+  await server.close();
 });
 
 describe("typing in a note", () => {

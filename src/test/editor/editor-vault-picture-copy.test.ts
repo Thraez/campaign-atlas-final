@@ -71,6 +71,8 @@ beforeEach(() => {
     const cfg = JSON.parse(fs.readFileSync(path.join(REPO, f), "utf8"));
     put(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));
   }
+  // The live content is still v1, so the new editor works on the test world.
+  put(path.join(root, "content", "world.yaml"), "world: {}\n");
   inVault(`${PEOPLE}/portrait.png`, art.png);
   inVault("10_DMNotesAndSecrets/lair.png", art.png);
 });

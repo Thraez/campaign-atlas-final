@@ -242,6 +242,26 @@ describe("the story sheet on a phone (R-78)", () => {
     expect(sheet()).toHaveFocus();
   });
 
+  it("the keyboard opens the strip after a drag that ended without a click", async () => {
+    await open("main", "/?entity=gilda-moth");
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    const handle = within(sheet()).getByRole("button", { name: /taller/ });
+    // jsdom has no pointer events of its own: a mouse event with their name and `isPrimary`.
+    const finger = (type: string, clientY: number) =>
+      fireEvent(
+        handle,
+        Object.assign(new MouseEvent(type, { bubbles: true, clientY }), { isPrimary: true }),
+      );
+    finger("pointerdown", 100);
+    finger("pointermove", 700);
+    finger("pointerup", 700);
+    expect(sheet()).toHaveAttribute("data-size", "peek");
+    const strip = within(sheet()).getByRole("button", { name: "Read about Gilda Moth" });
+    fireEvent.keyDown(strip, { key: "Enter" });
+    fireEvent.click(strip);
+    expect(sheet()).toHaveAttribute("data-size", "half");
+  });
+
   it("takes the minimap and Wander off the map while it lies over them", async () => {
     // A tablet: wide enough for both, too narrow for the side panel.
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 820 });
