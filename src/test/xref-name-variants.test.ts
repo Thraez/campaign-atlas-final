@@ -78,7 +78,8 @@ describe("secret wikilinks are redacted in every spelling", () => {
 
   it("every link was redacted, none left as a broken link with its text", () => {
     const e = atlas.entities[0];
-    expect(e.links.map((l) => l.target)).toEqual(["", "", "", "", ""]);
+    // Not even an empty entry: players could count those.
+    expect(e.links).toEqual([]);
     expect(e.body).not.toContain("[[");
   });
 });

@@ -334,7 +334,7 @@ describe("warnings", () => {
     const said = found.map((f) => f.message);
     expect(said).toContain("Plain Stone is a monument without a picture.");
     expect(said).toContain(
-      'Plain Stone links to "Nobody Wrote This", but there is no such note. Players see plain text.',
+      'Plain Stone links to "Nobody Wrote This", but there is no such note. Players will read the name "Nobody Wrote This".',
     );
     expect(said.join()).not.toMatch(/Nor This|a\.png/);
     expect(said.some((m) => m.endsWith("has no scale."))).toBe(true);

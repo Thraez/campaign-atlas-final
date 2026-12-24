@@ -1,0 +1,233 @@
+// @vitest-environment node
+/**
+ * R-79: a hidden name can't reach players through Sync. An invented vault is
+ * synced into a copy of the test world, which is then built for players and
+ * scanned.
+ *
+ * - `notes-hidden-file-name-leak`: Obsidian links by file name, so a hidden
+ *   note's file name must be redacted and searched for when its title differs.
+ * - `safety-vault-dm-link-name`: Sync never writes the vault's DM-only notes;
+ *   links to them must be redacted all the same.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { runBuild } from "../../../scripts/build-atlas";
+import { readContent } from "../../../scripts/atlas/editor-publish/content";
+import { publishWarnings } from "../../../scripts/atlas/editor-publish/warnings";
+import { importCheckRoute } from "../../../scripts/atlas/editor-routes/import";
+import { planImport, planWrites } from "../../../scripts/atlas/editor-routes/importPlan";
+import { applyImport } from "../../../scripts/atlas/editor-routes/importRuns";
+import {
+  collectVaultNames,
+  saveVaultNames,
+  VAULT_NAMES_FILE,
+} from "../../../scripts/atlas/vaultNames";
+import {
+  deriveSecretsFromVault,
+  scanArtifactForSecrets,
+} from "../../../scripts/check-derived-secrets";
+import { vaultNameTargets } from "@/atlas/content/vaultFileName";
+import type { ImportLine } from "@/atlas/sync/importLine";
+
+const REPO = path.resolve(__dirname, "../../..");
+const ORLO = "03_Entities/People/Old Bram the Traitor.md";
+const ORLO_FILE = "content-next/quessaly/npcs/master-orlo.md";
+const FERRY = "01_Lore/The Night Ferry.md";
+const FERRY_FILE = "content-next/quessaly/lore/the-night-ferry.md";
+const PLOT = "10_DMNotesAndSecrets/The Drowned Bargain.md";
+
+let tmp: string;
+let root: string;
+let vault: string;
+const request = () => ({ world: "quessaly", vault: { root: vault, folders: [], ignore: [] } });
+const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
+
+function inVault(rel: string, text: string) {
+  fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+  fs.writeFileSync(path.join(vault, rel), text);
+}
+
+async function sync(pick: (l: ImportLine) => boolean = (l) => l.canTick) {
+  const { check } = await planImport(root, request());
+  const writes = await planWrites(root, request(), check.lines.filter(pick));
+  await applyImport(root, writes, { world: "quessaly", kind: "sync" });
+}
+
+const build = () => runBuild({ player: true, strict: true }, root);
+const store = (campaign = "main") => path.join(root, ".atlas-campaigns", campaign, "atlas");
+const shipped = (campaign = "main") =>
+  ["atlas.json", "search-index.json"]
+    .map((f) => fs.readFileSync(path.join(store(campaign), f), "utf8"))
+    .join("\n");
+const secrets = () => deriveSecretsFromVault(path.join(root, "atlas.config.json"));
+
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vault-names-")));
+  root = path.join(tmp, "repo");
+  vault = path.join(tmp, "vault");
+  fs.mkdirSync(root);
+  fs.mkdirSync(vault);
+  fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
+  const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
+  for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
+    fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));
+  }
+  inVault(ORLO, "---\ntitle: Master Orlo\ntags: [npc]\n---\nHe sold the harbour.\n");
+  inVault(PLOT, "---\ntitle: The Drowned Bargain\naliases: [Pact of Nine Eels]\n---\nAll of it.\n");
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("a hidden note's Obsidian file name", () => {
+  beforeEach(() =>
+    inVault(FERRY, "Rowed by [[Old Bram the Traitor]] and [[old-bram-the-traitor|a friend]].\n"),
+  );
+
+  it("is recorded, redacted from both campaigns and searched for", async () => {
+    await sync();
+    expect(read(ORLO_FILE)).toContain("vaultName: Old Bram the Traitor");
+    expect(read(FERRY_FILE)).not.toContain("vaultName");
+    // As on a computer that never synced: the note itself is enough.
+    fs.rmSync(path.join(root, ".local-atlas"), { recursive: true });
+
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).toContain("Rowed by");
+    for (const c of ["main", "sandbox"]) {
+      expect(shipped(c)).not.toMatch(/bram|traitor|a friend/i);
+    }
+    const mustNotShip = path.join(path.dirname(store()), "must-not-ship.json");
+    expect(JSON.parse(fs.readFileSync(mustNotShip, "utf8")).names).toContain(
+      "Old Bram the Traitor",
+    );
+    fs.writeFileSync(path.join(store(), "x.json"), '{"a":"old bram the traitor"}');
+    expect(scanArtifactForSecrets(store(), secrets()).hits.map((h) => h.match.name)).toEqual([
+      "Old Bram the Traitor",
+    ]);
+  });
+
+  it("links to the note when players may see it", async () => {
+    inVault(ORLO, "---\ntitle: Master Orlo\natlas: { visibility: player }\n---\nA ferryman.\n");
+    await sync();
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).toContain('data-entity-id=\\"master-orlo\\"');
+  });
+
+  it("belongs to the hidden note when two notes have it, and never beats a title", () => {
+    const note = { aliases: [], isSecret: false };
+    const targets = vaultNameTargets([
+      { ...note, id: "a", title: "A", vaultName: "Mira" },
+      { ...note, id: "b", title: "B", vaultName: "mira", isSecret: true },
+      { ...note, id: "c", title: "Corven" },
+      { ...note, id: "d", title: "D", vaultName: "corven", isSecret: true },
+    ]);
+    expect([...targets]).toEqual([["b", "mira"]]);
+  });
+});
+
+describe("a DM-only vault note Sync never writes", () => {
+  beforeEach(() =>
+    inVault(FERRY, "Sworn in [[The Drowned Bargain]] and [[Pact of Nine Eels|the pact]].\n"),
+  );
+
+  it("is redacted by file name, title and alias, with a warning", async () => {
+    await sync();
+    const result = await build();
+    expect(result.ok).toBe(true);
+    expect(shipped()).toContain("Sworn in");
+    for (const c of ["main", "sandbox"]) {
+      expect(shipped(c)).not.toMatch(/drowned bargain|nine eels|the pact/i);
+    }
+    expect(scanArtifactForSecrets(store(), secrets()).hits).toEqual([]);
+    const missing = publishWarnings(readContent(root)).filter((w) =>
+      /no such note/.test(w.message),
+    );
+    expect(missing.filter((w) => /Bargain|Eels/.test(w.message))).toEqual([]);
+  });
+
+  it("is searched for in what the atlas says, not in the site's code or JSON keys", async () => {
+    await sync();
+    const dir = path.join(tmp, "out");
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, "app.js"), "the drowned bargain");
+    fs.writeFileSync(path.join(dir, "key.json"), '{"The Drowned Bargain":1}');
+    expect(scanArtifactForSecrets(dir, secrets()).hits).toEqual([]);
+    fs.writeFileSync(path.join(dir, "atlas.json"), '{"body":"It was the drowned bargain."}');
+    expect(scanArtifactForSecrets(dir, secrets()).hits.map((h) => h.match.name)).toEqual([
+      "The Drowned Bargain",
+    ]);
+  });
+
+  it("still builds without the local file, and stops on a damaged one", async () => {
+    await sync();
+    fs.writeFileSync(path.join(root, VAULT_NAMES_FILE), "{");
+    expect((await build()).ok).toBe(false);
+    fs.rmSync(path.join(root, VAULT_NAMES_FILE));
+    expect((await build()).ok).toBe(true);
+  });
+
+  it("covers an unticked hidden note, which the vault still has", async () => {
+    inVault(FERRY, "Rowed by [[Master Orlo]].\n");
+    await sync((l) => l.key === FERRY);
+    expect(fs.existsSync(path.join(root, ORLO_FILE))).toBe(false);
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).not.toMatch(/orlo/i);
+  });
+});
+
+describe("the list of vault names", () => {
+  const listed = () => JSON.parse(read(VAULT_NAMES_FILE)).worlds.quessaly as string[];
+
+  it("holds names only, and none that a player note or a template has", () => {
+    inVault("01_Lore/Corven.md", "Known to all.\n");
+    inVault("00_SessionNotes/Corven.md", "Known to few.\n");
+    inVault("99_Templates/Villain.md", "Name:\n");
+    inVault(".obsidian/Junk.md", "x\n");
+    inVault("01_Lore/Tagged.md", "---\natlas: { visibility: dm }\n---\nx\n");
+    inVault("01_Lore/Broken.md", "---\ntitle: [\n---\nx\n");
+    expect(collectVaultNames(vault)).toEqual({
+      names: [
+        "Broken",
+        "Master Orlo",
+        "Old Bram the Traitor",
+        "Pact of Nine Eels",
+        "Tagged",
+        "The Drowned Bargain",
+      ],
+      complete: true,
+    });
+  });
+
+  it("is not made by a check, but a check brings an old one up to date", async () => {
+    const check = () =>
+      importCheckRoute.handle({ root, body: request() } as unknown as Parameters<
+        typeof importCheckRoute.handle
+      >[0]);
+    await check();
+    expect(fs.existsSync(path.join(root, VAULT_NAMES_FILE))).toBe(false);
+    await sync();
+    expect(listed()).toContain("The Drowned Bargain");
+    fs.renameSync(path.join(vault, PLOT), path.join(vault, "10_DMNotesAndSecrets/Eel Plot.md"));
+    await check();
+    expect(listed()).toContain("Eel Plot");
+  });
+
+  it("keeps the old names when part of the vault can't be read", () => {
+    saveVaultNames(root, "quessaly", { names: ["A Name"], complete: true });
+    saveVaultNames(root, "quessaly", { names: ["B Name"], complete: false });
+    expect(listed()).toEqual(["A Name", "B Name"]);
+  });
+
+  it("leaves out names the world already uses", async () => {
+    inVault("10_DMNotesAndSecrets/Quessaly.md", "Plans for the world.\n");
+    await sync();
+    expect(listed()).toContain("Quessaly");
+    expect(secrets().map((s) => s.name)).not.toContain("Quessaly");
+  });
+});

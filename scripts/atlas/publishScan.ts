@@ -139,7 +139,7 @@ function reasonsForFailure(task: ScanTask, ctx: ScanContext): PublishScanReason[
     structured = reasonsFromNoSecrets(scanDir(dir), target);
   } else if (task.scan === "check-derived-secrets") {
     structured = reasonsFromDerived(
-      scanArtifactForSecrets(dir, deriveSecretsFromVault(ctx.configPath)),
+      scanArtifactForSecrets(dir, deriveSecretsFromVault(ctx.configPath, task.campaign)),
       target,
     );
   } else if (task.scan === "check-artifact-shape") {

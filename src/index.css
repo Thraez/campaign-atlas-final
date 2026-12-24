@@ -394,6 +394,15 @@
     line-height: 40px;
   }
 }
+/* A player's region lights up under the mouse; not while the ruler measures.
+   The fill is set per region (WrappedWorld). Before :focus-visible, which wins. */
+@media (hover: hover) {
+  path.atlas-region:hover:where(:not(.atlas-ruler *)) {
+    stroke-width: 3px;
+    stroke-opacity: 1;
+    fill-opacity: var(--atlas-region-hover-fill, 0.35);
+  }
+}
 /* Regions and map frames take the keyboard; a click leaves no ring on them. */
 path.leaflet-interactive:focus {
   outline: none;
@@ -413,7 +422,7 @@ path.leaflet-interactive:focus-visible {
     min-height: 20px;
   }
 }
-.leaflet-popup-content button {
+.leaflet-popup-content button:not(.atlas-popup-story *) {
   margin-top: 6px;
   padding: 2px 8px;
   font-size: 11px;

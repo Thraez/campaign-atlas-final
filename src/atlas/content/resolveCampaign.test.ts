@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 import {
   areaUnderFog,
   frameUnderFog,
+  pathUnderFog,
+  pointUnderFog,
   resolveCampaign,
   ResolveCampaignError,
   visibilityFor,
@@ -29,6 +31,7 @@ import type {
 // ---------------------------------------------------------------------------
 
 const SIZE = 1000;
+const MAP_SIZE = { width: SIZE, height: SIZE };
 /** Fog whose reveal is the left half of a 1000 x 1000 map: x > 500 is fogged. */
 const LEFT_HALF: CampaignMapV2 = {
   state: "fogged",
@@ -576,6 +579,104 @@ describe("rule 4: a frame with any part under its parent's fog hides the child a
   });
 });
 
+describe("the map's border under fog (R-79 fog-map-edge)", () => {
+  // Painted fog stops at the map's border, so this is a map revealed whole.
+  const WHOLE: CampaignMapV2 = { state: "fogged", reveals: [rect(0, 0, SIZE, SIZE)] };
+  /** The same, with a covered strip along each side, 1 px wide. */
+  const covered = (strip: Point[]): CampaignMapV2 => ({ ...WHOLE, conceals: [strip] });
+  const SIDES: [string, (inner: number, outer: number) => Point[], Point[]][] = [
+    ["left", (i, o) => rect(-o, 400, i, 600), rect(0, 0, 1, SIZE)],
+    ["top", (i, o) => rect(400, -o, 600, i), rect(0, 0, SIZE, 1)],
+    ["right", (i, o) => rect(SIZE - i, 400, SIZE + o, 600), rect(SIZE - 1, 0, SIZE, SIZE)],
+    ["bottom", (i, o) => rect(400, SIZE - i, 600, SIZE + o), rect(0, SIZE - 1, SIZE, SIZE)],
+  ];
+
+  /** Ship reasons of a region, sound area, frame, route and pin made from one box and one path. */
+  const reasons = (fog: CampaignMapV2, box: Point[], path: Point[]) => {
+    const [[x0, y0], , [x1, y1]] = box;
+    const mdl = model(
+      [
+        world("w", [
+          map("m", {
+            pins: [{ note: "n", x: path[1][0], y: path[1][1], visibility: "player" }],
+            regions: [{ id: "r", name: "R", points: box, visibility: "player" }],
+            routes: [{ id: "t", name: "T", waypoints: path, visibility: "player" }],
+            sound: [{ id: "s", points: box, visibility: "player", bed: { src: "a.ogg" } }],
+          }),
+          map("child", {
+            parent: "m",
+            frame: { x: x0, y: y0, width: x1 - x0, height: y1 - y0, rotation: 0 },
+          }),
+        ]),
+      ],
+      [campaign("a", { m: fog, child: OPEN })],
+    );
+    const res = resolveCampaign(mdl, [note("n")], "a");
+    return {
+      region: res.regions[0].reason,
+      sound: res.sound[0].reason,
+      frame: find(res.maps, (m) => m.id === "child").reason,
+      route: res.routes[0].reason,
+      pin: res.pins[0].reason,
+    };
+  };
+  const ALL_SHIP = { region: "ships", sound: "ships", frame: "ships", route: "ships", pin: "ships" };
+  const mid = (box: Point[]): Point => [(box[0][0] + box[2][0]) / 2, (box[0][1] + box[2][1]) / 2];
+
+  it.each(SIDES)("%s: flush with the border, all ship when the map is revealed", (_, box, strip) => {
+    const onBorder = mid(box(0, 0));
+    expect(reasons(WHOLE, box(100, 0), [[500, 500], onBorder])).toEqual(ALL_SHIP);
+    expect(reasons(covered(strip), box(100, 0), [[500, 500], onBorder])).toEqual({
+      region: "fogged",
+      sound: "fogged",
+      frame: "frame-fogged",
+      route: "fogged",
+      pin: "fogged",
+    });
+  });
+
+  it.each(SIDES)("%s: past the border, only the part on the map counts", (_, box, strip) => {
+    const outside = mid(box(-4, 4));
+    // The pin itself is off the map, so it stays hidden.
+    expect(reasons(WHOLE, box(100, 4), [[500, 500], outside])).toEqual({ ...ALL_SHIP, pin: "fogged" });
+    const fogged = reasons(covered(strip), box(100, 4), [[500, 500], outside]);
+    expect(Object.values(fogged).every((r) => r === "fogged" || r === "frame-fogged")).toBe(true);
+  });
+
+  it.each(SIDES)("%s: wholly outside stays hidden, touching the border or not", (_, box) => {
+    // A reveal past the border doesn't light what is off the map either.
+    const past: CampaignMapV2 = { state: "fogged", reveals: [rect(-500, -500, 1500, 1500)] };
+    for (const fog of [WHOLE, past]) {
+      for (const gap of [0, 10]) {
+        const path: Point[] = [mid(box(-gap, gap)), mid(box(-50, 50))];
+        const r = reasons(fog, box(-gap, 100), path);
+        expect(Object.values(r).every((v) => v === "fogged" || v === "frame-fogged")).toBe(true);
+      }
+    }
+  });
+
+  it("an area larger than the map ships when all of the map is lit, and not with any fog", () => {
+    const fog = (conceals: Point[][]): FogOverlay => ({
+      mapId: "m",
+      enabled: true,
+      reveals: [rect(0, 0, SIZE, SIZE)],
+      conceals,
+    });
+    const big = rect(-10, -10, SIZE + 10, SIZE + 10);
+    expect(areaUnderFog(big, fog([]), MAP_SIZE)).toBe(false);
+    expect(areaUnderFog(big, fog([rect(500, 500, 510, 510)]), MAP_SIZE)).toBe(true);
+  });
+
+  it.each([NaN, Infinity, "1000", undefined])("a map size of %s hides everything", (n) => {
+    const fog: FogOverlay = { mapId: "m", enabled: true, reveals: [rect(0, 0, SIZE, SIZE)] };
+    const bad = { width: n, height: n } as unknown as typeof MAP_SIZE;
+    expect(pointUnderFog([5, 5], fog, bad)).toBe(true);
+    expect(pathUnderFog([[5, 5], [9, 9]], fog, bad)).toBe(true);
+    expect(areaUnderFog(rect(5, 5, 9, 9), fog, bad)).toBe(true);
+    expect(frameUnderFog(rect(5, 5, 9, 9), fog, bad)).toBe(true);
+  });
+});
+
 describe("areaUnderFog tests the whole area and the outline", () => {
   const fog = (reveals: Point[][], conceals: Point[][] = []): FogOverlay => ({
     mapId: "m",
@@ -591,14 +692,14 @@ describe("areaUnderFog tests the whole area and the outline", () => {
       [990, 10],
       [200, 10],
     ];
-    expect(areaUnderFog(sliver, strips)).toBe(true);
-    expect(areaUnderFog(rect(10, 10, 200, 200), strips)).toBe(false);
+    expect(areaUnderFog(sliver, strips, MAP_SIZE)).toBe(true);
+    expect(areaUnderFog(rect(10, 10, 200, 200), strips, MAP_SIZE)).toBe(false);
   });
 
   it("a fog island (a conceal) inside a lit area counts", () => {
     const island = fog([rect(0, 0, SIZE, SIZE)], [rect(200, 200, 210, 210)]);
-    expect(areaUnderFog(rect(100, 100, 400, 400), island)).toBe(true);
-    expect(areaUnderFog(rect(300, 300, 400, 400), island)).toBe(false);
+    expect(areaUnderFog(rect(100, 100, 400, 400), island, MAP_SIZE)).toBe(true);
+    expect(areaUnderFog(rect(300, 300, 400, 400), island, MAP_SIZE)).toBe(false);
   });
 });
 
@@ -613,10 +714,10 @@ describe("frameUnderFog is exact over the area", () => {
 
   it("overlapping reveals that cover the frame between them: not fogged", () => {
     // Their edges cross inside the frame; every face is still lit.
-    expect(frameUnderFog(quad, fog([rect(0, 0, 220, 400), rect(180, 0, 400, 400)]))).toBe(false);
+    expect(frameUnderFog(quad, fog([rect(0, 0, 220, 400), rect(180, 0, 400, 400)]), MAP_SIZE)).toBe(false);
   });
   it("a thin gap between two reveals inside the frame: fogged", () => {
-    expect(frameUnderFog(quad, fog([rect(0, 0, 199.5, 400), rect(200.5, 0, 400, 400)]))).toBe(true);
+    expect(frameUnderFog(quad, fog([rect(0, 0, 199.5, 400), rect(200.5, 0, 400, 400)]), MAP_SIZE)).toBe(true);
   });
   it("a diagonal conceal sliver crossing the frame: fogged", () => {
     const sliver: Point[] = [
@@ -625,13 +726,13 @@ describe("frameUnderFog is exact over the area", () => {
       [400, 400],
       [0, 1],
     ];
-    expect(frameUnderFog(quad, fog([rect(0, 0, 400, 400)], [sliver]))).toBe(true);
+    expect(frameUnderFog(quad, fog([rect(0, 0, 400, 400)], [sliver]), MAP_SIZE)).toBe(true);
   });
   it("no fog (open map): not fogged", () => {
-    expect(frameUnderFog(quad, null)).toBe(false);
+    expect(frameUnderFog(quad, null, MAP_SIZE)).toBe(false);
   });
   it("a disabled fog: not fogged", () => {
-    expect(frameUnderFog(quad, { mapId: "m", enabled: false, reveals: [] })).toBe(false);
+    expect(frameUnderFog(quad, { mapId: "m", enabled: false, reveals: [] }, MAP_SIZE)).toBe(false);
   });
 });
 

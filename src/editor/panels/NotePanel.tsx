@@ -612,7 +612,7 @@ function DeleteNote({
               <p>
                 The text moves to the archive folder of its world. You can undo this. While it is
                 there its name counts as secret: publishing stops if players see that name, on a map
-                or an area too.
+                or an area too, unless they get another note with the same name.
               </p>
             </div>
           </AlertDialogDescription>

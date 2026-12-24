@@ -74,7 +74,7 @@ export function AlignPanel({
               Match two places
             </Button>
             <Button variant="secondary" size="sm" onClick={() => onMode("draw")}>
-              Draw it anew
+              Draw its place
             </Button>
           </div>
         </>
@@ -101,8 +101,7 @@ export function AlignPanel({
       </Group>
       {overlaps.length > 0 && (
         <Hint>
-          It lies over {overlaps.join(", ")}. That is allowed; the map later in the list is drawn on
-          top.
+          It lies over {overlaps.join(", ")}. That is allowed; the one added last is on top.
         </Hint>
       )}
       <Group title="See-through while placing">

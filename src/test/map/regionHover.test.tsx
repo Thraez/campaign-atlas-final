@@ -3,6 +3,8 @@
  * A region with no entity in the atlas keeps the name-only tooltip.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import React from "react";
 
 vi.mock("react-leaflet", async () => {
@@ -11,13 +13,24 @@ vi.mock("react-leaflet", async () => {
   function PolygonMock({
     children,
     eventHandlers,
+    className,
   }: {
     children?: React.ReactNode;
+    className?: string;
     eventHandlers?: Record<string, (e: unknown) => void>;
   }) {
     return (
       <div
         data-leaflet="Polygon"
+        data-path-class={className}
+        ref={(el) => {
+          if (!el) return;
+          // A stand-in path: the viewer sorts the real ones, which would reorder these.
+          const path = document.createElement("i");
+          document.createElement("p").append(path);
+          eventHandlers?.add?.({ target: { getElement: () => path } });
+          el.style.cssText = path.style.cssText;
+        }}
         onMouseOver={(e) => eventHandlers?.mouseover?.({ originalEvent: e.nativeEvent })}
         onMouseOut={() => eventHandlers?.mouseout?.({})}
       >
@@ -63,6 +76,7 @@ const project = makeProject({
           mapId: "overview",
           visibility: "player",
           name: "Open Plain",
+          fillOpacity: 0.6,
           points: square,
         },
         {
@@ -136,6 +150,32 @@ const polygons = () =>
 const NAMES = ["Cave Lands", "Open Plain", "Ghost Hills"];
 const byName = (name: string) => polygons()[NAMES.indexOf(name)];
 const tooltipOf = (el: HTMLElement) => el.querySelector('[data-leaflet="Tooltip"]');
+
+describe("region highlight (R-79)", () => {
+  it("lights up every region, to more than its own fill, and not while the ruler is on", async () => {
+    await renderViewer();
+    const fills = polygons().map((p) => {
+      expect(p.dataset.pathClass).toBe("atlas-region");
+      return Number(p.style.getPropertyValue("--atlas-region-hover-fill"));
+    });
+    // The second region is drawn at 0.6 already: a fixed hover fill would dim it.
+    expect(fills[0]).toBeGreaterThan(0.18);
+    expect(fills[1]).toBeGreaterThan(0.6);
+
+    const css = fs.readFileSync(path.resolve(__dirname, "../../index.css"), "utf8");
+    const rule =
+      /@media \(hover: hover\) \{\s*path\.atlas-region:hover:where\(:not\(\.atlas-ruler \*\)\) \{([^}]*)\}/.exec(
+        css,
+      );
+    expect(rule?.[1]).toContain("fill-opacity: var(--atlas-region-hover-fill");
+    expect(rule?.[1]).toContain("stroke-width");
+
+    const measuring = () => polygons()[0].closest(".atlas-ruler");
+    expect(measuring()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle distance ruler" }));
+    expect(measuring()).not.toBeNull();
+  });
+});
 
 describe("region hover card (Q-04)", () => {
   it("opens the linked entity's peek card on mouseover and closes on mouseout", async () => {

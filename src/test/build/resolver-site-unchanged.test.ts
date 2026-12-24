@@ -22,6 +22,8 @@
  *   is no longer in the shipped report (review fix; the console keeps it);
  * - player: a secret the note has keeps its place in the text, as an empty
  *   box the page fills (R-72); before, no player could type its password.
+ * - player: that link leaves no empty entry in `links`, nor in the count of
+ *   unresolved links (R-79).
  *
  * Editing the fixture changes the site on purpose: rerun with `-u` and review
  * the snapshot diff before committing it.

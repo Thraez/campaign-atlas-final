@@ -23,7 +23,7 @@ it("puts names that start with the words first, then names, then other words", (
 
 it("works from the keyboard alone, and closes before it goes there", () => {
   const onClose = vi.fn();
-  render(<Finder entries={entries} onClose={onClose} />);
+  render(<Finder entries={entries} from={null} onClose={onClose} />);
   const box = screen.getByRole("combobox");
   fireEvent.change(box, { target: { value: "harb" } });
   fireEvent.keyDown(box, { key: "ArrowDown" });
