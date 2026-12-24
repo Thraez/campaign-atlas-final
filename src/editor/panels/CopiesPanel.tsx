@@ -199,7 +199,7 @@ function OneCopy({
       ? store.run(label, replaceFile(path, read.copy))
       : store.run(label, nothing, new Map([[path, read.copy]]));
     if (why) return setProblem(why);
-    toast(`${name} is back as it was on ${when(at)}. Undo takes that back.`);
+    toast(`The copy of ${when(at)} is back. Undo takes that back.`);
     void store.flush().then(onBack);
   };
   const same = !!look && look.why === null && look.lines.copy.length + look.lines.now.length === 0;

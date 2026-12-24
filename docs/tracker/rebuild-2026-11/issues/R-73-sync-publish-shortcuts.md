@@ -1,12 +1,12 @@
 # R-73 Sync, Publish and shortcuts: what the old editor could do
 
-Status: in progress
+Status: in-review
 Branch: `phase6-ux-sync`
 Model: Opus
-Source: R-70, section 1 lines 2, 26 to 34 and 36, and section 5 line 4; five entries of R-79.
+Source: R-70, section 1 lines 2, 26 to 34 and 36, and section 5 line 4; thirteen entries of R-79.
 
-Two parts. Part 1, Sync and notes, is done. Part 2, Publish, "Recently revealed" and the shortcuts, is
-begun and not reviewed.
+Two parts, both done: part 1 is Sync and notes, part 2 is Publish, "Recently revealed", the keys, links
+to a panel and saved copies.
 
 ## Done / next
 
@@ -14,10 +14,14 @@ begun and not reviewed.
 - [x] Lines 26, 27, 28: the skip list, type, who sees it and folder per note, "Tick all overwrites"
 - [x] R-79: `notes-sync-lets-in-build-breakers`, `notes-synced-people-are-lore`,
       `notes-second-computer`, `notes-vault-picture-update`, `notes-synced-links-stop-publish`
-- [ ] Lines 29, 30: the check report, tips and what passed (code is there, not reviewed)
-- [ ] Line 31: "Recently revealed" per campaign (code is there, not reviewed)
-- [ ] Lines 32, 33, 34, 36: Ctrl+Y, Ctrl+S, panel links, a link to the player pages, saved copies
-- [ ] Section 5 line 4: a way to open the test world
+- [x] Lines 29, 30: the check report, tips and what passed
+- [x] Line 31: "Recently revealed" per campaign
+- [x] Lines 32, 33, 34, 36: Ctrl+Y, Ctrl+S, panel links, a link to the player pages, saved copies
+- [x] Section 5 line 4: a way to open the test world
+- [x] R-79: `publish-private-merge-text`, `publish-stale-checkout-gone`,
+      `publish-no-show-for-unpinned-notes`, `publish-stripped-not-reported`,
+      `publish-list-misses-world-settings`, `safety-hidden-pin-note-warning`,
+      `fog-notes-still-readable`, `fog-last-published`
 
 ## Part 1: what was built
 
@@ -45,6 +49,33 @@ begun and not reviewed.
 
 Also fixed: a long list in any editor panel made the whole page scroll.
 
+## Part 2: what was built
+
+- **Publish says what goes missing** (`scripts/atlas/editor-publish/leftOut.ts`), per campaign: what an
+  area hidden from them takes along, a map whose parent map is hidden, a route with a hidden stop. Only
+  things meant for those players are named.
+- **Notes that stay readable** when their pins are in a hidden area or under fog are named in Publish,
+  in Hide area and in Fog. A pin that players still see elsewhere takes the note off the list.
+- **Settings are changes too**: campaign name, world name and credits, calendar, size and water of the
+  ocean.
+- **A copy that is behind `main`** says so first, and compares with the version it started from, so what
+  only `main` has is no longer called "gone".
+- **Private hosting** has its own texts: merging alone gives players nothing, so the screen names the
+  second step, links to it and lists the campaign ids to fill in.
+- **Show in editor** opens a note without a pin in the note panel.
+- **The report** can be copied, saved as a file, and read again after a restart; tips and what passed
+  are in it.
+- **"Recently revealed"** comes from `_atlas/revealed.json`, written by the check. A campaign's site gets
+  only the ids of notes it ships, and the isolation scan checks that.
+- **Fog** says whether this map is published as it is here, and when the campaign last changed.
+- **Keys**: Ctrl+Y, Ctrl+S (saves also what is still being typed), and `?` for the list, "Keys and help".
+  That panel also links to the player pages, the timeline and the saved copies.
+- **Panel links**: `?panel=calendar&world=<id>`, also `copies`, `help`, `keys`, `pictures`, `world` and
+  the tasks on the left. The timeline's calendar link uses it.
+- **Older saved copies**, behind "Saved" in the top bar: the last few versions of each file, what differs,
+  what players would see again and which pictures are gone. Bringing one back is one undo step.
+- **`npm run dev:test-world`** opens the new editor on `content-next/`. The top bar then says "Test world".
+
 ## Provisional calls (for Isak's look)
 
 1. The note's own record wins over this computer's sync map, except for the path when both know the same
@@ -55,6 +86,17 @@ Also fixed: a long list in any editor panel made the whole page scroll.
 4. The links on a line are read as if every note that is ticked by itself came in.
 5. The command always wants `--world`, also in an atlas with one world.
 6. The skip list belongs to this computer, as the vault path does.
+7. "Recently revealed" keeps its list when a publish shows nothing new, so a small correction doesn't
+   empty it. A note hidden since then drops out. The first publish of a campaign names nothing.
+8. A copy that is behind may still be published; Git merges it. The list of what is new is then left as
+   it is, because two of them would not merge.
+9. Copies: at most one per file every 10 minutes, 6 kept, in `.local-atlas/` on this computer. Text that
+   another program wrote is always kept before the editor replaces it.
+10. A synced note's copies can only be looked at: Sync owns its text.
+11. R-66 dropped the shortcut list. It is back, because there are more keys now.
+12. A link to a panel of a world opens the map tree when there are several worlds and it names none.
+    Publish can't be opened by a link, since that starts a check.
+13. Several notes under fog make one warning, not one each.
 
 ## Known limits
 
@@ -64,6 +106,11 @@ Also fixed: a long list in any editor panel made the whole page scroll.
 - The list of names of DM-only vault notes (`.local-atlas/vault-names.json`) is still per computer. On
   another one, Check in Sync makes it. Until then Publish warns, and doesn't stop.
 - The command ignores the choices per note. Those are the panel's.
+- A deleted file's copies are kept but not listed; Undo or Git brings a file back.
+- "Published" means `main` as this computer last fetched it. The date is that of the campaign's file, not
+  of one map. With private hosting the editor can't see whether a site was sent.
+- `npm run atlas:publish` doesn't write "Recently revealed"; only the editor's check does.
+- The links in "Keys and help" show the real atlas as last built here, also from the test world.
 
 ## Checked
 
@@ -72,4 +119,9 @@ Also fixed: a long list in any editor panel made the whole page scroll.
   `editor-import-panels.test.tsx`.
 - In headless Chrome on the test world with an invented vault: skip list, Check, choices, Sync, a second
   sync without the sync map (redrawn picture, rename, deleted note), undo after a reload, overwrites.
+- Part 2: `editor-copies.test.ts`, `editor-help-and-copies.test.tsx`, `editor-publish.test.ts`,
+  `publish-screens.test.tsx`, `campaign-changes.test.ts`, `live-content-v2.test.ts`, `campaign-revealed.test.ts`.
+- Part 2 in headless Chrome on the test world: a full check with public and with private hosting, warnings,
+  tips, what passed, copy report, Show in editor, fog, Hide area, copies, keys, panel links, Preview with
+  its recent list. "Commit and push" was not pressed; its tests use a throwaway repository.
 - Not run on a real vault.

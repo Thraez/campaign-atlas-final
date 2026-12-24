@@ -76,6 +76,8 @@ Fix: scripts/check-fog-safety.ts, check 16 (the lx/ly/idx lines, about 570-580):
 
 ### fog-notes-still-readable: The DM isn't told which notes players can still read after hiding or fogging a place
 
+State: fixed in R-73, on the Publish screen, in Hide area and in Fog.
+
 What is wrong: Partly disproved. That the notes still ship is a decision (ADR-0004 rules 6 and 9), the Hide area list says in general that notes stay findable by search, and the ADR promises only a build warning, which exists. What remains: hiddenPinNotes reaches only the build's warnings (scripts/build-atlas.ts about 895-908). publishWarnings, which fills the Publish screen's warning list, never uses it, and no file in src/editor does. The Fog panel says nothing about notes. Flow (d) step 2 also asks for the notes placed only there to be listed. The uncommitted warnings.ts changes in the review and ux-notes worktrees add secret warnings only. A DM can hide a place and miss that its page is still public.
 
 Fix: scripts/atlas/editor-publish/warnings.ts, publishWarnings: add one finding per campaign and note from resolveCampaign(...).hiddenPinNotes, with the note as target. src/editor/panels/AreaPanels.tsx, InsideList (about lines 35-60): name the notes whose only pins are inside. src/editor/panels/FogPanel.tsx, 'Still under fog' group: add the same sentence about notes. Two other worktrees are editing warnings.ts, so expect a merge.
@@ -210,6 +212,8 @@ Fix: In scripts/check-derived-secrets.ts deriveSecretsFromVault (lines 129-160),
 
 ### safety-hidden-pin-note-warning: Publish doesn't warn that a note is still readable when a hidden area hides all its pins
 
+State: fixed in R-73.
+
 What is wrong: ADR-0004 rule 9 asks for a build warning, and the resolver computes it (resolveCampaign.ts hiddenPinNotes), but it is used only by playerResolution.ts:116 and build-atlas.ts:901 and 1835. publishWarnings doesn't include it, and runCheck (scripts/atlas/editor-publish/check.ts) drops the build's output when the build passes. The ux-sync branch's new tips.ts and check.ts don't add it either. The ADR's letter (a build warning) is met, and the Hide area panel gives a general hint while drawing, so this is a missing reminder at publish time, not a leak: a note marked for players ships by rule. I did not check the claimed live case, mossbeck-well.
 
 Fix: In scripts/atlas/editor-publish/warnings.ts publishWarnings, loop over each campaign's resolution (the Content object's resolved list, as ux-sync's tips.ts uses it) and add one finding per hiddenPinNotes entry: 'Players of <campaign> can still find <note> by search or a link, though its pins are hidden', with the note as target. Best added after ux-sync lands, since that branch edits the same screen.
@@ -262,17 +266,23 @@ Fix: Do it together with publish-map-4mb-cap: use one shared 25 MB constant from
 
 ### publish-private-merge-text: After the move to private hosting, Publish says merging is enough, but it isn't (team)
 
+State: fixed in R-73.
+
 What is wrong: The text in PublishScreen.tsx is fixed and the screen is not given the hosting setting. deploy-private.yml starts only by hand, and docs/PRIVATE-HOSTING.md step 10 says merging alone no longer changes what players see. The comparison is always with origin/main, so a change that was merged but not sent shows as no change. ADR-0007 chose the manual start on purpose, so only the screen and GOALS.md are out of step. It bites only after H-04, and the owner's guide does state it. The Publish team's branch (phase6-ux-sync) edits this screen but has nothing about hosting in it yet.
 
 Fix: Pass state.hosting from src/editor/EditorPage.tsx (screenProps, about line 974) to src/editor/publish/PublishScreen.tsx and change the hint above the push result and the text in Sent: after merging, run 'Send a private site' with 'send' for each campaign, with a link. Say the list compares with main. Update docs/GOALS.md 'Publish'. Have this done before H-04.
 
 ### publish-stale-checkout-gone: On a copy that is behind main, Publish lists other changes as 'Gone' (team)
 
+State: fixed in R-73. Publish compares with the version this copy started from and says first that it is behind; it does not stop.
+
 What is wrong: Confirmed by reading; I did not run it against a stale checkout. published.ts builds the content of the freshly fetched origin/main, and check.ts compares it with the working folder, so anything only on main comes out as 'gone' in campaignChanges. push.ts computes the merge base only to refuse changes outside the content folder. The word 'behind' appears only as a failed-push message for the publish branch. Git's merge keeps both sides, so nothing is lost, but the list is wrong, and it is the DM's main check before sending. No team branch has changed this.
 
 Fix: In scripts/atlas/editor-publish/published.ts, after fetchPublished (line 33), compare merge-base HEAD origin/main with origin/main for the content folder. If main has content changes this copy lacks, return that to scripts/atlas/editor-publish/check.ts (changesSince) and say it first on PublishScreen, or stop with 'update this copy first'. Test in src/test/editor/editor-publish.test.ts with its bare remote.
 
 ### publish-no-show-for-unpinned-notes: No 'Show in editor' for a problem in a note without a pin (team)
+
+State: fixed in R-73.
 
 What is wrong: selectionFor returns null for a note with no pin, and Findings then hides the button. R-64 provisional call 7 did this on purpose, but it is marked provisional for Isak's look. The note editor now exists (tool kind 'note' in EditorPage.tsx:90,316), so the reason no longer holds, and flow i promises the button for each failure. File and, where known, line are shown, so the DM can still find the note by hand. No team branch has changed selection.ts or this wiring.
 
@@ -293,6 +303,8 @@ What is wrong: underFog in src/editor/EditorPage.tsx (about line 960) collects o
 Fix: src/editor/model/verdicts.ts: let why() also take 'route' and 'region' (and 'sound'). src/editor/EditorPage.tsx, underFog: add those with reason 'fogged', worded like 'shown once all of it is clear'. Do it together with fog-map-edge, or items at the edge will be listed forever.
 
 ### fog-last-published: The Fog panel doesn't say when this campaign's reveals were last published (team)
+
+State: fixed in R-73.
 
 What is wrong: Flow (e) step 4 promises 'last published reveal' (docs/rebuild-2026-11/ux-flows.md:132). FogPanel shows only the share revealed on this map, and a search of src/editor, the editor-publish scripts and src/atlas/publish found no last-published date outside the old editor's PublishedDiffPanel. The Publish check does compare with origin/main and lists changed maps (R-64, campaignChanges), so the DM can find out, but only by running it. ux-flows.md is marked as a proposal, and no decision dropped this.
 
@@ -386,11 +398,15 @@ Fix: In src/atlas/sync/sync.ts planSync, record a hash of each embedded vault pi
 
 ### publish-stripped-not-reported: Things left out because their area or parent map is hidden are not mentioned in Publish (team)
 
+State: fixed in R-73.
+
 What is wrong: ux-flows flow i says a player item whose parent is hidden is 'reported as a warning and stripped'. warnings.ts has only four kinds: monument without picture, link to a missing note, map without scale, note that reaches no campaign. The build's hiddenPinNotes output is not read by check.ts when the build passes. The Publish team's unmerged tips.ts adds this only for sounds, not pins, areas, routes or child maps. It fails safe, the inspector shows the reason per campaign, and an item that disappears since the last publish is listed as 'Gone'.
 
 Fix: scripts/atlas/editor-publish/warnings.ts: per campaign, take resolveCampaign verdicts with reason parent-hidden, in-hidden-region or frame-in-hidden-region and emit a finding with its target. phase6-ux-sync already adds 'resolved' to Content in scripts/atlas/editor-publish/content.ts, so build on that.
 
 ### publish-list-misses-world-settings: Publish says 'Nothing changes' for calendar, name and ocean changes (team)
+
+State: fixed in R-73.
 
 What is wrong: Exercised: campaignChanges on two atlases that differ in calendar, campaign name, world name and ocean width returned an empty list, and PublishScreen then prints 'Nothing changes.' A map's own place on the ocean is compared, so only the settings around it are missed. The change still ships; only the list is incomplete.
 

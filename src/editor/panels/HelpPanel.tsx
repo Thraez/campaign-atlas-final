@@ -44,7 +44,7 @@ const Press = ({ keys }: { keys: string[] }) => (
 
 const Keys = ({ title, list }: { title: string; list: Key[] }) => (
   <Group title={title}>
-    <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-2">
+    <dl className="grid grid-cols-[7.5rem_1fr] items-baseline gap-x-3 gap-y-2">
       {list.map((k) => (
         <div key={k.does} className="contents">
           <dt>

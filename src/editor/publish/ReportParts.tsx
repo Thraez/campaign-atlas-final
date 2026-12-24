@@ -90,7 +90,8 @@ export function LastReport({ job }: { job: Job }) {
   return (
     <section aria-label="Last check" className="space-y-2 border-t pt-4 text-sm">
       <p>
-        Last check: {when}, {job.state === "done" ? "everything passed" : "something was wrong"}.
+        The check before this one: {when},{" "}
+        {job.state === "done" ? "everything passed" : "something was wrong"}.
       </p>
       <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? "Hide its report" : "Show its report"}
