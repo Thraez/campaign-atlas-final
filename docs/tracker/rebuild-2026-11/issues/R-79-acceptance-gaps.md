@@ -132,7 +132,7 @@ Fix: Move `tidy` and a distance formatter from src/editor/model/scale.ts:11 into
 
 ### story-two-scale-test: The promised test of distance and time on two scales does not exist
 
-State: fixed in R-76: `src/test/build/two-scales.test.ts`.
+State: fixed (R-76): `src/test/build/two-scales.test.ts` builds the test world with a speed on both routes and checks the player's hover text, the ruler and the editor's texts on both maps.
 
 What is wrong: GOALS names this test as what 'working' means for Travel. I found none: measureDistance.test.ts checks the ruler only, map-geometry.test.ts checks the time format, and sharedDrawing.test.tsx draws one map with one scale. The last does give a player route a speed, so 'never checked' is a little too strong, but not on a built atlas. No route in content-next has a speed. The code itself reads each map's own scale, so this is a missing check, not a known fault.
 
@@ -356,6 +356,8 @@ Fix: src/editor/EditorPage.tsx: pass TopBar the open map's hidden reason (verdic
 
 ### story-ocean-hover-card: Hovering a map on the ocean shows no card
 
+State: fixed (R-83): pointing at a map with a story shows its name and one line, on the ocean and on a map that holds other maps.
+
 What is wrong: The viewer's AtlasCanvas call (src/pages/AtlasViewer.tsx, about 1174) passes no onFrameHover; only the canvas harness does. ux-flows p1 step 2 promises a one-line card, and no ADR or ticket dropped it. The impact is small: map names float over the maps, hover outlines them, and one click enters. GOALS does not ask for this card.
 
 Fix: Pass onFrameHover at src/pages/AtlasViewer.tsx:1174. When noteOfMap (src/atlas/story/inside.ts) finds a shipped note with a summary, show it in the existing peek card, for a fine pointer only.
@@ -378,6 +380,8 @@ Fix: Share hasScale from src/editor/model/scale.ts through a player-safe module.
 
 ### world-5: A pin can't be linked to a map
 
+State: fixed (R-83): **Opens a map** in the pin's settings (`opensMap`, ADR-0003 addendum). A campaign that doesn't get the map gets a plain pin.
+
 What is wrong: Confirmed as missing: there is no linksTo or similar field in schemaV2, the build or the editor, here or in the other branches and worktrees I searched. The nearest thing is mapsOfNote (src/atlas/story/inside.ts:228), which offers 'Open the map' when a note has the map's id or name. ADR-0003 says such a pin 'can later be' added, so it was knowingly deferred, but GOALS.md still lists 'a pin that links to a map' as a way in. Frames, zoom, breadcrumbs and deep links already enter every map.
 
 Fix: Add an optional map link to PinV2 in src/atlas/content/schemaV2.ts and an 'Opens a map' field in the pin part of src/editor/panels/Inspector.tsx (about line 340). Ship it only when the target map ships to that campaign, and cover it in the isolation scan. Until then, mark it as later in docs/GOALS.md.
@@ -398,7 +402,7 @@ Fix: Add one line to R-70 step 4: once those hits are gone, set SCANNED in src/t
 
 ### world-8: No test checks pins, clicks and fog on every map in the tree
 
-State: fixed in R-76: `atlas-canvas.test.tsx` and `campaign-fog.test.ts`.
+State: fixed (R-76, R-83): `atlas-canvas.test.tsx` checks the pins, areas, routes, frames and clicks of every map of the tree, for both campaigns; `campaign-fog.test.ts` bakes fog on every map of the tree.
 
 What is wrong: Partly covered, but the claim holds. src/test/canvas/atlas-canvas.test.tsx checks frames on several maps in the tree, including rotated ones. src/test/ocean/mapTree.test.ts checks point maths through a map in a rotated frame in a rotated ocean placement. campaign-fog.test.ts covers fog on oskmark and a child city hidden by its frame. I found no test that goes through every map checking drawn pins and regions, or that bakes fog on a deeper map. GOALS.md asks for coordinate tests per map. The code uses the same formula for every map, so the risk is low.
 
@@ -566,5 +570,4 @@ undo gives the old limit back.
 
 **Known limits**
 
-- `story-two-scale-test` is still open: no test reads distance and time from a built atlas on two scales.
 - The browser checks used the dev server, not a built campaign site.

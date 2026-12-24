@@ -40,6 +40,7 @@ export interface AtlasProject {
   placements: MapPlacement[];
   assets: AssetRef[];
   calendar?: WorldCalendar;
+  /** DM builds only: it says what is hidden. */
   buildReport?: BuildReport;
 }
 
@@ -347,6 +348,8 @@ export interface MapPlacement {
   icon?: string;
   label?: string;
   visibility: EntityVisibility;
+  /** v2: a map this pin opens. A player build has it only when that map is in the same build. */
+  opensMapId?: string;
   /** Optional pin-styling overrides; renderer falls back to entity.type preset. */
   pin?: PinPlacementStyle;
   /** References a secret id on the entity; character-secret pins are omitted from player builds. */

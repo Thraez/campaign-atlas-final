@@ -18,7 +18,9 @@ import type { AtlasProject } from "@/atlas/content/schema";
 vi.mock("react-leaflet", async () => {
   const { makeReactLeafletModule } = await import("../helpers/reactLeafletMock");
   const base = makeReactLeafletModule();
-  type Handlers = Partial<Record<"click" | "mouseover" | "mouseout", () => void>>;
+  type Handlers = Partial<Record<"click" | "mouseout", () => void>> & {
+    mouseover?: (e: { originalEvent: MouseEvent }) => void;
+  };
   const json = (v: unknown) => JSON.stringify(v ?? null);
   return {
     ...base,
@@ -81,7 +83,7 @@ vi.mock("react-leaflet", async () => {
         data-positions={json(positions)}
         data-path={json(pathOptions)}
         onClick={() => eventHandlers?.click?.()}
-        onMouseOver={() => eventHandlers?.mouseover?.()}
+        onMouseOver={(e) => eventHandlers?.mouseover?.({ originalEvent: e.nativeEvent })}
         onMouseOut={() => eventHandlers?.mouseout?.()}
       >
         {children}
@@ -209,9 +211,9 @@ describe("AtlasCanvas, ocean view", () => {
   it("a click enters the map; hover reports it and clears on leave", () => {
     const d = draw(projects.main, { kind: "ocean" });
     fireEvent.mouseOver(d.polygons[1]);
-    expect(d.onFrameHover).toHaveBeenLastCalledWith("skerrow-isles");
+    expect(d.onFrameHover).toHaveBeenLastCalledWith("skerrow-isles", expect.any(MouseEvent));
     fireEvent.mouseOut(d.polygons[1]);
-    expect(d.onFrameHover).toHaveBeenLastCalledWith(null);
+    expect(d.onFrameHover.mock.lastCall![0]).toBeNull();
     fireEvent.click(d.polygons[0]);
     expect(d.onEnterMap).toHaveBeenCalledWith("quessaly-world");
   });
@@ -294,7 +296,7 @@ describe("AtlasCanvas, map view", () => {
     const d = draw(projects.main, { kind: "map", mapId: "oskmark" });
     expect(d.labels).toEqual(["Brindlecross", "Tallowford"]);
     fireEvent.mouseOver(d.polygons[1]);
-    expect(d.onFrameHover).toHaveBeenLastCalledWith("tallowford");
+    expect(d.onFrameHover).toHaveBeenLastCalledWith("tallowford", expect.any(MouseEvent));
     const idle = parse<{ opacity: number }>(d.polygons[0], "data-path");
     const lit = parse<{ opacity: number }>(d.polygons[1], "data-path");
     expect(lit.opacity).toBeGreaterThan(idle.opacity); // the hovered frame is highlighted
@@ -365,7 +367,7 @@ describe("AtlasCanvas, map view", () => {
       <AtlasCanvas tree={tree} view={{ kind: "ocean" }} camera="fit" onFrameHover={onFrameHover} />,
     );
     fireEvent.mouseOver(r.container.querySelector('[data-leaflet="Polygon"]')!);
-    expect(onFrameHover).toHaveBeenLastCalledWith("quessaly-world");
+    expect(onFrameHover).toHaveBeenLastCalledWith("quessaly-world", expect.any(MouseEvent));
     act(() => {
       r.rerender(
         <AtlasCanvas
@@ -376,7 +378,7 @@ describe("AtlasCanvas, map view", () => {
         />,
       );
     });
-    expect(onFrameHover).toHaveBeenLastCalledWith(null);
+    expect(onFrameHover.mock.lastCall![0]).toBeNull();
   });
 });
 
@@ -466,9 +468,17 @@ describe("AtlasCanvas, ocean fit margin (R-37)", () => {
 /** The pins, areas and routes of every map, wherever it is in the tree, against the DM's files. */
 describe("every map of the tree draws its own things where world.yaml has them", () => {
   type XY = [number, number];
+  interface Box {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }
   interface Source {
     id: string;
     height: number;
+    parent?: string;
+    frame?: Box;
     pins?: { note: string; x: number; y: number }[];
     regions?: { id: string; points: XY[] }[];
     routes?: { id: string; waypoints: XY[] }[];
@@ -476,6 +486,39 @@ describe("every map of the tree draws its own things where world.yaml has them",
   const source = ["quessaly", "skerrow"].flatMap((w) => {
     const file = path.join(ROOT, "content-next", w, "_atlas/world.yaml");
     return (yaml.load(fs.readFileSync(file, "utf8")) as { maps: Source[] }).maps;
+  });
+
+  it.each(["main", "sandbox"] as const)("%s: the frames of the maps in it, each a way in", (c) => {
+    const ids = projects[c].maps.map((m) => m.id);
+    let frames = 0;
+    for (const id of ids) {
+      const d = draw(projects[c], { kind: "map", mapId: id });
+      const inside = source.filter((m) => m.parent === id && ids.includes(m.id));
+      expect(d.polygons, id).toHaveLength(inside.length);
+      const H = source.find((m) => m.id === id)!.height;
+      for (const child of inside) {
+        const { x, y, width, height } = child.frame!;
+        const corners: XY[] = [
+          [x, y],
+          [x + width, y],
+          [x + width, y + height],
+          [x, y + height],
+        ];
+        const polygon = d.polygons[inside.indexOf(child)];
+        fireEvent.click(polygon);
+        expect(d.onEnterMap).toHaveBeenLastCalledWith(child.id);
+        expect(
+          close(
+            parse<number[][]>(polygon, "data-positions"),
+            corners.map(([cx, cy]) => [H - cy, cx]),
+          ),
+          child.id,
+        ).toBe(true);
+        frames++;
+      }
+      cleanup();
+    }
+    expect(frames).toBe(ids.length - projects[c].ocean!.onOcean.length);
   });
 
   it.each(["main", "sandbox"] as const)("%s", (c) => {

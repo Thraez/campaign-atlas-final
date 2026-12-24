@@ -139,14 +139,14 @@ describe("a hidden note's Obsidian file name", () => {
 describe("a name of the vault's DM-only notes", () => {
   const pinLabel = (label: string, visibility = "dm") => {
     const file = at("_atlas/world.yaml");
-    const was = "{ note: the-lantern-arch, x: 150, y: 345, visibility: player }";
+    const was = "{ note: the-lantern-arch, x: 150, y: 345, visibility: player";
     const text = fs.readFileSync(file, "utf8");
     expect(text).toContain(was);
     fs.writeFileSync(
       file,
       text.replace(
         was,
-        `{ note: the-lantern-arch, x: 150, y: 345, visibility: ${visibility}, label: ${label} }`,
+        `{ note: the-lantern-arch, x: 150, y: 345, visibility: ${visibility}, label: ${label}`,
       ),
     );
   };

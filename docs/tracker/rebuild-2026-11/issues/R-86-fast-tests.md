@@ -9,7 +9,9 @@ Model: Opus
 The whole suite (`npm run test:ci`, four shards) took 5 min 39 s on 2026-12-24 (one test failed in
 that run). Twelve files took most of the test time. The goal is about 3 minutes.
 
-**The new time of the whole suite is not measured yet.** Each file was only run alone.
+**The new time of the whole suite is not measured yet.** Each file was only run alone. The remembered
+styles and the sanitizer's browser entry reach every component test, and most of those have not run
+with them yet. Both are settled by the one full run after all branches of the round are merged.
 
 ## What was slow, and what was done
 
@@ -113,3 +115,14 @@ One, a pure seam: `main` in `scripts/atlas/audit-assets.ts` is exported and take
   error of its own, so it was left out. It is the next thing to try if 3 minutes isn't reached.
 - The remembered styles don't see a style that hangs on `:hover` or `:checked` when only that changes.
   No test has such a stylesheet now.
+
+## Merge with phase6-all (2f0cf4e6, 2026-12-24)
+
+- `migrateV2.test.ts` was the one conflict. There, players no longer get a build report, so the check
+  expects no difference at all. Kept: that, and this ticket's one merged test in place of two.
+- `campaign-stores.test.ts` and `editor-publish.test.ts` merged by themselves; read again, both sides
+  are in: sounds without tags and no build report beside the guard on the shared build, and the warning
+  for a hidden link in map text beside the shared repository.
+- The 11 test files this ticket wrote or changed pass after the merge (278 tests, 68 s with 3 workers).
+- The new `hidden-markers` and `pin-opens-map` tests are not in the list of slow files. The full run
+  names them if they should be.

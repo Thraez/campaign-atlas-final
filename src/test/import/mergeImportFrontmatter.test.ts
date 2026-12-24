@@ -125,6 +125,19 @@ describe("mergeImportFrontmatter (disk-base merge)", () => {
     expect(r.content).toBe("NEW BODY");
   });
 
+  it.each([false, "no", "false", null])(
+    "a vault note with publish: %s stays unpublished",
+    (publish) => {
+      const merged = mergeImportFrontmatter({
+        disk: diskNote({ atlas: { id: "x", visibility: "player" } }),
+        vault: fm({ atlas: { publish } }),
+        inferredType: "npc",
+        baseType: undefined,
+      });
+      expect((merged.data.atlas as Record<string, unknown>).publish).toBe(false);
+    },
+  );
+
   it("always writes an explicit visibility = disk effective (never omitted)", () => {
     const disk = diskNote({ atlas: { id: "x", publish: false } });
     const vault = fm({ atlas: {} });

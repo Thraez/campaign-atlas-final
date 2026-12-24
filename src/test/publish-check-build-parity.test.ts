@@ -500,7 +500,7 @@ describe("sound-area ids the build can't trust (R-11c)", () => {
     const line = 'map "m1": 2 sound areas share the id "x"';
     expect(formatBuildReport(player.report)).toContain(line);
     expect(json).not.toContain("share the id");
-    expect(JSON.stringify(player.project.buildReport ?? {})).not.toContain("sound area");
+    expect(player.project).not.toHaveProperty("buildReport");
   });
 
   it("a bed src of only spaces is malformed: the Publish Check warns and the build drops it", async () => {

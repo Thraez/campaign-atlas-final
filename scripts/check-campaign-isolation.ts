@@ -29,7 +29,7 @@
  *   - every note's `world` and every map's `worldId` is a world in `worlds`
  *     (ADR-0004 rule 5), every map has a `worldId`, every map a map's
  *     `parent`, a world's `defaultMapId`, an ocean placement or a pin names
- *     is in `maps`, every pin's entity is in `entities`, and every
+ *     (the map it is on, the map it opens) is in `maps`, every pin's entity is in `entities`, and every
  *     search-index id is an atlas entity;
  *   - the must-not-ship file equals the set resolved from the content
  *     (`mustNotShipDiff`; a stale or edited file can't vouch for the
@@ -88,6 +88,7 @@ import { loadAtlasModel, type LoadAtlasModelConfig } from "./atlas/loadAtlasMode
 import { listTextFiles, type ArtifactLayout } from "./atlas/playerArtifact";
 import { readPlayerImageRefs } from "./atlas/playerImageRefs";
 import { STORE_DIR, readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
+import { stripAudioMetadata } from "./atlas/audioMetadata";
 import { stripImageMetadata } from "./atlas/pngMetadata";
 import { REVEALED_FILE, revealedFindings } from "./atlas/revealed";
 import { siteIdentityFindings } from "./atlas/campaignSiteBranding";
@@ -360,6 +361,7 @@ function referenceFindings(json: unknown): string[] {
   const entities = new Set(list(top.entities).map((e) => e.id));
   list(top.placements).forEach((p, i) => {
     need(maps, p.mapId, "map", `placements[${i}].mapId`);
+    need(maps, p.opensMapId, "map", `placements[${i}].opensMapId`);
     if (typeof p.entityId !== "string") out.push(`placements[${i}].entityId: missing`);
     else need(entities, p.entityId, "entity", `placements[${i}].entityId`);
   });
@@ -609,6 +611,17 @@ function loadContent(configPath: string): Content {
 const audioFiles = (dir: string) =>
   fs.existsSync(dir) ? listFiles(dir).files.map((f) => path.join(dir, f)) : [];
 
+/** Sound files in an atlas dir that still say something besides their sound: a title, an artist, a comment. */
+export function soundTagFindings(atlasDir: string): string[] {
+  return audioFiles(path.join(atlasDir, "assets", "audio")).flatMap((f) => {
+    const bytes = fs.readFileSync(f);
+    const stripped = stripAudioMetadata(bytes);
+    if (stripped.ok && stripped.bytes.equals(bytes)) return [];
+    const why = stripped.ok ? "it has tags that players could read" : stripped.reason;
+    return [`assets/audio/${path.basename(f)}: ${why}`];
+  });
+}
+
 /** Note pictures in an atlas dir that are the image of a hidden map, byte for byte (metadata aside). */
 export function hiddenImageFindings(atlasDir: string, hiddenImages: readonly string[]): string[] {
   const dir = path.join(atlasDir, "assets", "images");
@@ -792,6 +805,7 @@ export function run(opts: RunOpts): number {
   try {
     assets =
       layout === "built-site" ? siteAssetFindings(atlasDir, storeDir) : storeAssetFindings(dir);
+    assets.push(...soundTagFindings(atlasDir));
     assets.push(...hiddenImageFindings(atlasDir, content.hiddenMapImages(campaign.id)));
   } catch (e) {
     assets = [`can't list the files: ${(e as Error).message}`];

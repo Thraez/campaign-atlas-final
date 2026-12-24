@@ -126,6 +126,8 @@ atlas:
   profile:
     player: { known_for: "[[The Drowned Pact]]" }
     dm: { true_goal: "[[Eel Bargain]]" }
+  secrets:
+    - { id: s1, password: reed-lamp-tide, teaser: "On [[Eel Bargain]] and boats", reveal: "By [[Eel Bargain]]." }
 ---
 Sworn in [[Eel Bargain]], [[the drowned pact]] and [[Nine-Reeds|the deal]].
 
@@ -158,10 +160,12 @@ describe("a site built from what git holds", () => {
     const shipped = await shippedFromGitHub();
     expect(shipped).toContain("Sworn in …, … and ….");
     expect(shipped).toContain("Far Port");
+    expect(shipped).toContain("On … and boats");
     expect(namesIn(shipped)).toEqual([]);
     // What only the DM reads still says it, there and in the vault.
     expect(read(FERRY_FILE)).toMatch(/%% Really \[\[Eel Bargain\]\]\. %%/);
     expect(read(FERRY_FILE)).toMatch(/true_goal: .*Eel Bargain/);
+    expect(read(FERRY_FILE)).toMatch(/reveal: .*Eel Bargain/);
     expect(read(PLAN_FILE)).toContain("He wrote [[Eel Bargain]].");
     expect(fs.readFileSync(path.join(vault, FERRY), "utf8")).toBe(EVERY_WAY);
   });
@@ -230,6 +234,10 @@ describe("a site built from what git holds", () => {
     expect(await build(cloned())).toMatchObject({ ok: true });
     write(FERRY_FILE, copy.replace("A boat.", "Sworn in [[Mr.Vane]]."));
     expect(await build(cloned())).toMatchObject({ ok: false, exitCode: 8 });
+    // The line players read of a locked secret counts too.
+    const secret = `{ id: s1, password: reed-lamp-tide, teaser: "By [[Mr.Vane]]", reveal: x }`;
+    write(FERRY_FILE, copy.replace("atlas:\n", `atlas:\n  secrets: [${secret}]\n`));
+    expect(await build(cloned())).toMatchObject({ ok: false, exitCode: 8 });
   });
 
   it("gets no note whose title links to a DM-only vault note", async () => {
@@ -287,6 +295,22 @@ describe("a publish on the computer that syncs", () => {
       file: FERRY_FILE,
       target: { kind: "note", note: "the-night-ferry" },
     });
+  });
+
+  it("stops for such a link in a name on a map, which GitHub would ship", async () => {
+    ferry("A boat.");
+    await sync();
+    const world = "content-next/quessaly/_atlas/world.yaml";
+    write(world, read(world).replace("name: Gull Road", 'name: "Road of the [[Eel Bargain]]"'));
+    const r = await build(root);
+    expect(r).toMatchObject({ ok: false, exitCode: 8 });
+    const [found, ...more] = explainBuild(readContent(root), 8, r.error!.split("\n"));
+    expect(more).toEqual([]);
+    expect(found.message).toMatch(/^The link to "Eel Bargain" names a note .* on the map\.$/);
+    // Elsewhere nothing knows the name, but the build says there is a link it can't compare.
+    printed.length = 0;
+    await build(cloned());
+    expect(printed.join("\n")).toMatch(/1 link\(s\) to notes that don't exist/);
   });
 });
 

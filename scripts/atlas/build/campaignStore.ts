@@ -152,12 +152,14 @@ export async function planMapImages(
       }
       if (!fog) {
         const stripped = stripImageMetadata(bytes);
-        if (stripped?.ok === false) {
-          errors.push(`${where}: image "${layer.src}" can't ship: ${stripped.reason}`);
+        if (!stripped?.ok) {
+          // An SVG can hold comments and hidden layers; nothing here takes them out.
+          const why = stripped?.reason ?? "it must be a PNG, JPEG or WebP picture";
+          errors.push(`${where}: image "${layer.src}" can't ship: ${why}`);
           layers.push(layer);
           continue;
         }
-        bytes = stripped?.bytes ?? bytes;
+        bytes = stripped.bytes;
         const rel = `${MAPS_DIR}/${hashName(bytes, layer.src, 16)}`;
         files.set(rel, bytes);
         onCopied?.(m.worldId, layer.src, `${STORE_DIR}/${rel}`);

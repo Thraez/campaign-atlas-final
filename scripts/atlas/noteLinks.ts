@@ -29,7 +29,7 @@ export const isAttachment = (target: string): boolean =>
 export const linksIn = (text: string, ctx: ProjectionContext): ResolvedLink[] =>
   findWikilinks(text, { ...ctx, isSecret: (id) => ctx.secretIds.has(id) }).map((f) => f.link);
 
-/** Made from the body, which is read itself, or from other notes; or locked. */
+/** Made from the body, which is read itself, or from other notes; or locked, but for a teaser. */
 const NOT_READ = new Set(["bodyHtml", "links", "backlinks", "secrets"]);
 
 /** Every wikilink left in a projected note, its title and settings included (R-81). */
@@ -39,7 +39,10 @@ export function linksLeftIn(projected: Entity, ctx: ProjectionContext): Resolved
     if (typeof v !== "object" || v === null) return [];
     return Object.values(v).flatMap(inValue);
   };
-  return Object.entries(projected).flatMap(([k, v]) => (NOT_READ.has(k) ? [] : inValue(v)));
+  return [
+    ...Object.entries(projected).flatMap(([k, v]) => (NOT_READ.has(k) ? [] : inValue(v))),
+    ...inValue(projected.secrets?.map((s) => s.teaser)),
+  ];
 }
 
 /** `excluded`: notes in folders the build skips. `dmNames`: `unknownVaultNames`. */

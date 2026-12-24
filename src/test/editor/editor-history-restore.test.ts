@@ -10,7 +10,7 @@ import { outcomeOf, readVersion, type Outcome } from "@/editor/history/restore";
 import { shownBy } from "@/editor/history/shown";
 import * as c from "@/editor/model/commands";
 import { forgetNote } from "@/editor/model/noteCommands";
-import { renameWorld } from "@/editor/model/world";
+import { deleteWorld, renameWorld } from "@/editor/model/world";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { EditorStore } from "@/editor/store";
 import { hashOf } from "../../../scripts/atlas/editor-routes/contentRoot";
@@ -19,6 +19,7 @@ import { ATLAS_FILES, campaignText, FERRY, HARBOUR, historyApiOf, MILLER, noteTe
 
 const RED = "_atlas/campaigns/red.yaml";
 const ATLAS = "_atlas/atlas.yaml";
+const MOOR = "moor/_atlas/world.yaml";
 
 let server: ReturnType<typeof editorServer>;
 let api: HistoryApi;
@@ -61,6 +62,23 @@ const bring = async (...ticked: string[]) => {
 };
 const sees = (campaign: string, out: Pick<Outcome, "set" | "notes"> = ready()) =>
   campaignVerdicts(out.set, out.notes, campaign);
+/** A second world with one map on the ocean. The miller's pin opens it. */
+const withMoor = (heath = "") => ({
+  ...ATLAS_FILES,
+  [ATLAS]: String(ATLAS_FILES[ATLAS])
+    .replace("[vale]", "[vale, moor]")
+    .concat("  - { map: heath, x: 500, y: 100, scale: 1, rotation: 0 }\n"),
+  [RED]: String(ATLAS_FILES[RED]).replace("maps:\n", "maps:\n  heath: { state: open }\n"),
+  [WORLD]: String(ATLAS_FILES[WORLD]).replace(
+    "note: miller, x: 10, y: 10,",
+    "note: miller, x: 10, y: 10, opensMap: heath,",
+  ),
+  [MOOR]: `schemaVersion: 2
+world: { id: moor, name: The Moor }
+maps:
+  - { id: heath, name: Heath, width: 10, height: 10, layers: [], scale: { unitsPerPixel: 1, unitLabel: mi }, zoom: { min: -2, max: 3 }${heath} }
+`,
+});
 const pins = (id: string) => c.findMap(ready().set, id)?.map.pins;
 
 beforeEach(() => start());
@@ -123,6 +141,45 @@ describe("a note, a pin and a deleted map", () => {
     const all = what(WORLD, ...files);
     expect(all.tell).toEqual([]);
     expect(sees("red", all).map("harbour")).toBeNull();
+  });
+
+  it("a pin that opened a map gone since comes back plain (R-83)", async () => {
+    await start(withMoor());
+    expect(pins("valley")![0].opensMap).toBe("heath");
+    run(c.movePin("valley", 0, [90, 90]));
+    run(c.deleteMap("heath"));
+    expect(pins("valley")![0]).not.toHaveProperty("opensMap");
+    const out = await bring(WORLD);
+    expect(out.tell).toContain("Some pins open a map that won't be there. They become plain pins.");
+    expect(pins("valley")![0]).toMatchObject({ x: 10, y: 10 });
+    expect(pins("valley")![0]).not.toHaveProperty("opensMap");
+  });
+
+  it("a deleted world comes back with its place, what was found, and the pins that open it", async () => {
+    await start(withMoor());
+    const before = ready().set;
+    run(c.deleteMap("heath"));
+    run(deleteWorld("moor", ready().notes));
+    const { version } = await look();
+    const out = await bring(...version.lines.map((l) => l.path));
+    expect(out.tell).toEqual([]);
+    expect(ready().set).toEqual(before);
+    expect((await look()).version.lines).toEqual([]);
+  });
+
+  it("a deleted world comes back alone, and its pin to a map gone since is plain", async () => {
+    await start(withMoor(", pins: [{ note: miller, x: 5, y: 5, opensMap: harbour }]"));
+    run(c.deleteMap("heath"));
+    run(deleteWorld("moor", ready().notes));
+    run(c.deleteMap("harbour"));
+    const out = await bring(MOOR);
+    expect(out.tell).toContain("Some pins open a map that won't be there. They become plain pins.");
+    expect(ready().set.atlas.worlds).toEqual(["vale", "moor"]);
+    expect(ready().set.atlas.onOcean).toContainEqual(
+      expect.objectContaining({ map: "heath", x: 500 }),
+    );
+    expect(pins("heath")).toHaveLength(1);
+    expect(pins("heath")![0]).not.toHaveProperty("opensMap");
   });
 
   it("the atlas as it was before is an earlier version too", async () => {

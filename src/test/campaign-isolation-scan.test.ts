@@ -23,6 +23,7 @@ import type { MustNotShipFile } from "../../scripts/atlas/build/campaignStore";
 import { findSecretsInText } from "../../scripts/check-derived-secrets";
 import { brandIndexHtml, brandManifest } from "../../scripts/atlas/campaignSiteBranding";
 import { listTextFiles } from "../../scripts/atlas/playerArtifact";
+import { tinyOgg } from "@/test/helpers/tinyOgg";
 import { CAN_LINK_FILES } from "@/test/helpers/links";
 
 const ISO_CONTENT = path.resolve(__dirname, "fixtures/campaign-isolation/content");
@@ -190,11 +191,11 @@ function output(): Out {
   };
   write(out);
   put(path.join(store, MAP_PNG), "png");
-  put(path.join(store, BED_OGG), "ogg");
+  put(path.join(store, BED_OGG), tinyOgg("meadow"));
   return out;
 }
 
-function put(file: string, body: string) {
+function put(file: string, body: string | Buffer) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, body);
 }
@@ -348,6 +349,7 @@ describe("check-campaign-isolation: structural (exit 23)", () => {
       "a sound area",
       (o: Out) => ((maps(o)[0].soundscape as { areas: Json[] }).areas[0].regionId = "base-cellar"),
     ],
+    ["the map a pin opens", (o: Out) => ((o.atlas.placements as Json[])[0].opensMapId = "c1")],
     ["a note", (o: Out) => entities(o).push({ id: "c1", title: "Moss", world: "vale" })],
     ["a link", (o: Out) => (entities(o)[0].links = [{ target: "x", resolvedId: "c1" }])],
   ])("a hidden id in %s", (_what, plant) => {
@@ -385,6 +387,16 @@ describe("check-campaign-isolation: structural (exit 23)", () => {
   it("a pin on a map that isn't shipped", () => {
     const o = output();
     (o.atlas.placements as Json[])[0].mapId = "elsewhere";
+    write(o);
+    expect(scan(o)).toBe(EXIT.structural);
+  });
+
+  it("a pin that opens a map that isn't shipped", () => {
+    const o = output();
+    (o.atlas.placements as Json[])[0].opensMapId = "vale-overview";
+    write(o);
+    expect(scan(o)).toBe(0);
+    (o.atlas.placements as Json[])[0].opensMapId = "elsewhere";
     write(o);
     expect(scan(o)).toBe(EXIT.structural);
   });
@@ -676,12 +688,22 @@ describe("check-campaign-isolation: a sound file's tags (exit 24)", () => {
     ],
   ])("a hidden name in %s", (_, encode) => {
     const o = output();
-    const title = (t: string) =>
-      fs.writeFileSync(path.join(o.store, BED_OGG), encode(` title=${t} `));
-    title("Meadow birds");
-    expect(scan(o), errors()).toBe(0);
-    title("Gloomharbour Vault");
+    const sound = (t: string) =>
+      fs.writeFileSync(
+        path.join(o.store, BED_OGG),
+        Buffer.concat([tinyOgg("meadow"), encode(` title=${t} `)]),
+      );
+    sound("Meadow birds");
+    expect(scan(o), "any tag at all").toBe(EXIT.assets);
+    sound("Gloomharbour Vault");
     expect(scan(o)).toBe(EXIT.text);
+  });
+
+  it("any title, also one that names nothing hidden (exit 25)", () => {
+    const o = output();
+    fs.writeFileSync(path.join(o.store, BED_OGG), tinyOgg("meadow", "Meadow birds"));
+    expect(scan(o)).toBe(EXIT.assets);
+    expect(errors()).toContain("it has tags that players could read");
   });
 });
 

@@ -650,7 +650,9 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                     onClick={() => onEnterMap(m.id)}
                   >
                     <MapPin className="h-3.5 w-3.5" aria-hidden="true" />{" "}
-                    {ownMaps.length > 1 ? `Open the map ${m.name}` : "Open the map"}
+                    {ownMaps.length > 1 || m.name !== entity.title
+                      ? `Open the map ${m.name}`
+                      : "Open the map"}
                   </Button>
                 ))}
             </div>

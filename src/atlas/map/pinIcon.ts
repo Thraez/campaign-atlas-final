@@ -17,9 +17,15 @@ export interface PinIconState {
   dim?: boolean;
   /** Extra classes on the icon box (discovery state, active pin). */
   extraClass?: string;
+  /** A small arrow on the pin: it opens another map. */
+  opensMap?: boolean;
   /** Accessible name injected into the SVG. */
   ariaLabel?: string;
 }
+
+/** A disc at the pin's upper right with an arrow into it. Styled in index.css. */
+const OPENS_MAP_BADGE =
+  '<svg class="atlas-pin-opens" width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><circle r="7"/><path d="M-3.2,0 H3 M0.2,-2.9 L3.1,0 L0.2,2.9"/></svg>';
 
 /** Past this many distinct icons the cache starts over (a safety valve, not an LRU). */
 const MAX_CACHED = 5000;
@@ -39,9 +45,10 @@ function buildIcon(style: Pick<PinPreset, "color" | "shape">, state: PinIconStat
         `<svg role="img" aria-label="${state.ariaLabel.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" `,
       )
     : svgHtml;
+  const badge = state.opensMap ? OPENS_MAP_BADGE : "";
   return L.divIcon({
     className: cls,
-    html,
+    html: html + badge,
     iconSize: [44, 44],
     // The glyph (~20px, centred in the box) has its bottom edge on the
     // point, as the editor's pin icon does, so a DM's placement and the
@@ -60,6 +67,7 @@ export function pinIcon(
     style.shape,
     !!state.dim,
     state.extraClass ?? "",
+    !!state.opensMap,
     state.ariaLabel ?? "",
   ]);
   let icon = cache.get(key);

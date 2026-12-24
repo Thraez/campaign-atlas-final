@@ -50,9 +50,9 @@ The lord-mayor seems honorable.
 
 In player builds: the `%% ... %%` is stripped from the body and from every shipping string (summary, aliases, tags, labels, credits, type, region/route names, profile.player freeform fields). In schema v2 a world, campaign or calendar name and a scale unit may not hold one at all: the file is refused.
 
-An HTML comment (`<!-- ... -->`) is stripped the same way: no reader shows it, so a DM may take it for hidden.
+An HTML comment (`<!-- ... -->`) is stripped the same way: no reader shows it, so a DM may take it for hidden. So are `<? ... ?>`, `<!NAME ... >` and Markdown's own comments, `[//]: # (...)` and `[comment]: <> (...)`, over more lines too: the closing bracket or quote must be the last thing on its line. The build stops when a hidden part isn't closed (a Markdown comment: before the next blank line), when two hidden parts overlap, and when `<!--`, `<?` or `<!NAME` without its end is shown as an example, in code too.
 
-If a `%%` or `<!--` is opened but never closed, the build fails with an error — an unclosed comment block can silently leak everything after it.
+If a `%%`, `<!--` or `<?` is opened but never closed, or a `%%` in code pairs with one outside it, the build fails with an error — an unclosed comment block can silently leak everything after it.
 
 ### 3. Field-level DM callouts (`:::dm ... :::`)
 
@@ -68,6 +68,12 @@ The cult of the Drowned Eye controls the dive co-op. Most divers don't know.
 
 The editor has a one-click button to wrap a selection in `:::dm ... :::`. In player builds the entire block is stripped — same guarantee as `%% ... %%`, just with a more legible authoring syntax for users who don't know Obsidian's comment notation.
 
+`::: dm`, `:::dm A title`, `> :::dm` and `::::dm` work too, and a callout inside the block doesn't end it. The closing line needs at least as many colons as the opening line. A block that never closes stops the build, and so does a closing line after it that closes nothing: the block may have ended too soon. In a summary, a label or another short text the publish scan stops both.
+
+### Files and the build's own words
+
+A sound file ships without its tags (title, artist, comment, cover), a picture without its metadata. An SVG map, or a sound file that can't be read, stops the build. A player `atlas.json` has no build report: warnings and counts are for the DM's build and the log.
+
 ### Cross-references
 
 If a player-visible entry contains a wikilink to a DM-only entity:
@@ -80,7 +86,7 @@ The mayor's chief advisor is [[Vampire Lord]].
 
 - In standard player builds: the link is rendered as `…` (redacted) and the build warns.
 - In **strict** player builds (`atlas:build:player`): v1 content fails the build with exit 8. Schema v2 content only warns, because the whole link, text included, is already `…` (decided 2026-12-23); Publish lists each one. A relationship, area or route that names something hidden still fails (5, 6, 7), and so does a hidden name found anywhere in the output (12), the title, aliases and file name of each note behind a removed link included.
-- On v2, a link to a DM-only note that only the **vault** has still fails with exit 8 (R-81): this computer knows the name from `.local-atlas/vault-names.json`, but GitHub builds the site and doesn't. Sync takes such links out of the notes it writes. A synced note for players that Sync never checked fails the same way when it links to a note that isn't there. Both look at everything players get of the note: text, title, summary, tags, other names, credit, profile and ties. Without the list, the build log says how many links it couldn't compare.
+- On v2, a link to a DM-only note that only the **vault** has still fails with exit 8 (R-81): this computer knows the name from `.local-atlas/vault-names.json`, but GitHub builds the site and doesn't. Sync takes such links out of the notes it writes. A synced note for players that Sync never checked fails the same way when it links to a note that isn't there. Both look at everything players get of the note: text, title, summary, tags, other names, credit, profile, ties and the teaser of a secret. Such a link in a name or label on a map fails too, on the computer with the list. Without the list, the build log says how many links it couldn't compare.
 - Redaction goes by the link's target only. Author-written text in a link to a shipped note (its display alias or heading, e.g. an alias that names a secret) is not redacted; only the name scan (`check-no-secrets`) covers it, and only for whole names.
 
 Similarly, player-visible **regions** and **routes** that reference DM-only entities fail strict builds (exits 6 and 7).

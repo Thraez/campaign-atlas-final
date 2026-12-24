@@ -20,7 +20,7 @@ import { RegionShape, RouteShape } from "./featureShapes";
 import { DEFAULT_REGION_FILL_OPACITY } from "./featureStyle";
 import { routeTooltipLines } from "./featureStyle";
 import { stackBySize } from "./stackBySize";
-import { PlacementMarkers } from "./PlacementMarkers";
+import { PlacementMarkers, type PinWays } from "./PlacementMarkers";
 import { MapImageLayers } from "./MapImageLayers";
 
 export interface WrappedWorldProps {
@@ -44,6 +44,7 @@ export interface WrappedWorldProps {
   showImageLayers?: boolean;
   /** Extra popup content for a region with no note of its own: who and what is in it. */
   regionStory?: (region: Region) => ReactNode;
+  ways?: PinWays;
 }
 
 export const WrappedWorld = memo(function WrappedWorld({
@@ -61,6 +62,7 @@ export const WrappedWorld = memo(function WrappedWorld({
   rulerActive,
   showImageLayers = true,
   regionStory,
+  ways,
 }: WrappedWorldProps) {
   const H = map.height;
   const shapes = useMemo(
@@ -202,6 +204,7 @@ export const WrappedWorld = memo(function WrappedWorld({
         openId={openId}
         onPinPeek={onPinPeek}
         onPinPeekLeave={onPinPeekLeave}
+        ways={ways}
       />
     </>
   );

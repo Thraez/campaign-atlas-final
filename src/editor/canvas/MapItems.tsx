@@ -160,6 +160,7 @@ export function MapItems({
             position={at([p.x, p.y])}
             icon={pinIcon(resolvePinStyle(note?.type, p.pin as PinOverride | undefined), {
               dim: faded,
+              opensMap: !!p.opensMap,
               extraClass: `${picked ? "editor-pin-picked" : ""} ${mark}`,
               ariaLabel: hidden ? `${name} (hidden)` : name,
             })}

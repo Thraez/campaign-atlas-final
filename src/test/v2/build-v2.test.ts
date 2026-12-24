@@ -348,7 +348,7 @@ describe("what a note ships", () => {
     expect(r.report.failure).toBeUndefined();
     const osk = r.project.entities.find((e) => e.id === "miller-osk")!;
     expect(osk.bodyHtml).toBe("<p>He fears the Weir Wife.</p>\n");
-    expect(r.project.buildReport?.unresolvedLinks).toBe(1);
+    expect(r.report.unresolvedLinks).toBe(1);
     // The search row holds the text once, as written, not a second time in small letters.
     const row = r.searchIndex.find((e) => e.id === "miller-osk")!;
     expect(row.bodyText).toBe("He fears the Weir Wife.");
@@ -403,9 +403,7 @@ He leaves.
       "vale/_dm/tagged-player.md",
       "vale/_drafts/ninth-stair.md",
     ]);
-    expect(player.project.buildReport).not.toHaveProperty("excludedPaths");
-    expect(player.project.buildReport).not.toHaveProperty("excludedByVisibility");
-    expect(player.project.buildReport).not.toHaveProperty("excludedNotes");
+    expect(player.project).not.toHaveProperty("buildReport");
   });
 
   it("a rumor ships whole: the note, its pin, its search row and its ties", async () => {

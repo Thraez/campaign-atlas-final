@@ -27,7 +27,7 @@ const BUILD: Record<number, string> = {
 };
 
 /** A line that already says it to the DM (exit 8, R-81). */
-const VAULT_LINK = /^entity "[^"]+": ((?:The link|This note) .*)$/;
+const VAULT_LINK = /^(?:entity "[^"]+"|map text): ((?:The link|This note) .*)$/;
 
 function unique(findings: Finding[]): Finding[] {
   const seen = new Set<string>();
@@ -101,7 +101,7 @@ export function explainBuild(
 }
 
 const REDACTED_LINK =
-  /^\s*! entity "([^"]+)": wikilink "(.+)" resolves to \S+ entity ".*" — spoiler leak, redacted/;
+  /^\s*! (?:entity "([^"]+)"|map text): wikilink "(.+)" resolves to \S+ entity ".*" — spoiler leak, redacted/;
 
 /** Warnings of a build that passed: each link it took out because its target is hidden. */
 export function hiddenLinkWarnings(c: Content, lines: string[]): Finding[] {
@@ -110,8 +110,8 @@ export function hiddenLinkWarnings(c: Content, lines: string[]): Finding[] {
   for (const l of lines.flatMap((x) => x.split("\n"))) {
     const at = /^--- campaign (\S+) ---$/.exec(l.trim())?.[1];
     if (at) campaign = c.campaigns.find((x) => x.id === at)?.name ?? at;
-    const [, note, target] = REDACTED_LINK.exec(l) ?? [];
-    if (!note) continue;
+    const [, note = "", target] = REDACTED_LINK.exec(l) ?? [];
+    if (!target) continue;
     const key = JSON.stringify([note, target]);
     const one = found.get(key) ?? { note, target, campaigns: [] };
     if (campaign && !one.campaigns.includes(campaign)) one.campaigns.push(campaign);
@@ -119,7 +119,9 @@ export function hiddenLinkWarnings(c: Content, lines: string[]): Finding[] {
   }
   return [...found.values()].map(({ note, target, campaigns }) => {
     const k = c.known.find((x) => x.target.kind === "note" && x.target.note === note);
-    const title = c.loaded.notes.find((n) => n.note.id === note)?.note.title ?? note;
+    const title =
+      c.loaded.notes.find((n) => n.note.id === note)?.note.title ??
+      (note || "A name or label on a map");
     const whose = campaigns.length > 0 ? ` of ${campaigns.join(" and ")}` : "";
     const line = k
       ? readText(c.root, k.file)

@@ -810,13 +810,11 @@ describe("pictures, credits and character secrets", () => {
     expect(w).not.toMatch(/not carried over/);
   });
 
-  // `--check` as a whole, on all the fixture has and these. The dropped thin-strip region takes its
-  // hidden-warning count with it, a difference the check reports.
+  // `--check` as a whole, on all the fixture has and these. Harbor's pin label and style are compared.
   it("players see the same everything, the DM build keeps every item, and so does the way back", async () => {
     const d = await storyProject();
     const r = await checkMigration({ root: d, configPath: "atlas.config.json", roundTrip: true });
-    const declared = ["atlas.json buildReport.warnings: length 1 -> 0"];
-    expect(r).toMatchObject({ failures: [], player: declared, dmMissing: [], roundTrip: declared });
+    expect(r).toMatchObject({ failures: [], player: [], dmMissing: [], roundTrip: [] });
   }, 180_000);
 
   it("refuses a missing picture on a note players get, and only warns on a DM note", async () => {
@@ -910,6 +908,7 @@ describe("the CLI", () => {
 
   it("--out: writes nothing when the check fails", () => {
     const d = copyProject(FIXTURE);
+    fs.writeFileSync(path.join(d, "public/atlas/assets/audio/gulls.ogg"), "not a sound");
     const out = path.join(tmp(), "migrated");
     const r = run(d, "--out", out);
     expect(r.status).toBe(2);

@@ -14,6 +14,7 @@ import path from "node:path";
 import sharp from "sharp";
 import type { ArtifactLayout } from "../../../scripts/atlas/playerArtifact";
 import { runBuildCli } from "../helpers/buildInProcess";
+import { tinyOgg } from "../helpers/tinyOgg";
 
 export const KEY = "lintel-key-77";
 
@@ -138,7 +139,8 @@ export async function scanProject({
   };
   for (const [rel, text] of Object.entries({ ...FILES, ...files })) put(rel, text);
   put("content/vale/_atlas/images/vale.png", await png({ r: 70, g: 120, b: 60, alpha: 1 }));
-  for (const bed of ["mill-wheel", "bees"]) put(`content/vale/_atlas/audio/${bed}.ogg`, bed);
+  for (const bed of ["mill-wheel", "bees"])
+    put(`content/vale/_atlas/audio/${bed}.ogg`, tinyOgg(bed));
   const p: ScanProject = {
     root,
     config: path.join(root, "atlas.config.json"),
