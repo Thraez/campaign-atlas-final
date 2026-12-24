@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Children, isValidElement, type ReactNode } from "react";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
 import { DrawPointsLayer } from "@/editor/canvas/ToolLayers";
 import EditorPage from "@/editor/EditorPage";
 import { TEST_NOTES } from "../helpers/editorSet";
@@ -45,7 +47,12 @@ beforeEach(async () => {
     if (url.includes("/notes")) return Response.json({ notes: TEST_NOTES });
     return Response.json({ files: [], images: [], audio: [], unusableAudio: [] });
   });
-  render(<EditorPage />);
+  render(
+    <>
+      <EditorPage />
+      <Toaster />
+    </>,
+  );
   await screen.findByRole("navigation", { name: "Tasks" });
   await find("Oskmark");
   await find("Draw route");
@@ -58,7 +65,10 @@ beforeEach(async () => {
   }
   expect(drawing()!.points).toHaveLength(3);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  toast.dismiss();
+  vi.unstubAllGlobals();
+});
 
 async function find(name: string) {
   fireEvent.keyDown(window, { key: "k", ctrlKey: true });
@@ -137,4 +147,33 @@ it("under Earlier versions Undo and Enter leave the line alone", async () => {
   await panel("Draw route");
   press("z", { ctrlKey: true });
   expect(drawing()!.points).toHaveLength(2);
+});
+
+const nameField = async () =>
+  within(await panel("Draw route")).getByRole<HTMLInputElement>("textbox", { name: "Name" });
+
+it("another task takes the line's place, and one press goes back to it", async () => {
+  await find("Hide area");
+  await screen.findByText("The route you were drawing isn't kept.");
+  fireEvent.click(screen.getByRole("button", { name: "Go back to it" }));
+  await panel("Draw route");
+  expect(drawing()!.points).toHaveLength(3);
+});
+
+it("a reload is held while a line is half drawn", () => {
+  const leave = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(leave);
+  expect(leave.defaultPrevented).toBe(true);
+});
+
+it("Enter in the name finishes the line, and a refusal goes once it is put right", async () => {
+  const field = await nameField();
+  act(() => field.focus());
+  fireEvent.keyDown(field, { key: "Enter" });
+  await screen.findByText("Give the route a name.");
+  fireEvent.change(field, { target: { value: "Gull Walk" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Draw route" })).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Give the route a name.")).toBeNull());
+  expect(screen.queryByText(/isn't kept/)).toBeNull();
 });

@@ -1,7 +1,7 @@
 /** Type, who sees it and folder of a note that comes in (R-65): Paste notes and Sync. */
-import { KNOWN_ENTITY_TYPES } from "@/atlas/content/entityCategory";
 import type { ImportLine, NoteChoice } from "@/atlas/sync/importLine";
 import { SelectField } from "./fields";
+import { typeOptions } from "./noteUi";
 
 export function NoteChoices({
   line,
@@ -27,7 +27,7 @@ export function NoteChoices({
       <SelectField
         label="Type"
         value={type ?? ""}
-        options={typeOptions(type)}
+        options={typeOptions([], type)}
         onChange={(t) => onChange({ type: t })}
       />
       {isNew && (
@@ -52,11 +52,6 @@ export function NoteChoices({
     </>
   );
 }
-
-const typeOptions = (now: string | undefined) =>
-  [...new Set([...(now ? [now] : []), "lore", ...KNOWN_ENTITY_TYPES])]
-    .sort()
-    .map((t) => ({ value: t, label: t.replace(/_/g, " ") }));
 
 const visibilityOptions = (now: string | undefined) => [
   { value: "dm", label: "DM only" },

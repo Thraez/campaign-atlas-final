@@ -281,6 +281,13 @@
 .atlas-story-sheet .atlas-focus-ring:focus-visible {
   box-shadow: inset 0 0 0 2px hsl(var(--ring));
 }
+/* After a finger the focus is moved by us, not by a keyboard (src/lib/touchInput.ts). */
+:root[data-touch] .leaflet-container:focus-visible {
+  outline: none;
+}
+:root[data-touch] .atlas-story-sheet .atlas-focus-ring:focus-visible {
+  box-shadow: none;
+}
 /* Lift the focused zoom button so its neighbour doesn't paint over the ring. */
 .leaflet-control-zoom a:focus-visible {
   position: relative;
@@ -1066,6 +1073,18 @@ path.leaflet-interactive:focus-visible {
   }
 }
 
+/* A phone on its side with very large text (PHONE_BAR_QUERY): there is room for
+   the zoom buttons, and Wander beside them. */
+@media (max-height: 16em) {
+  .atlas-canvas-legend,
+  .atlas-scale-bar {
+    display: none;
+  }
+  .atlas-wander {
+    left: 4.5rem;
+  }
+}
+
 /* A scroll bar in the atlas's own colours, where the system's white one would stand out. */
 .atlas-thin-scroll {
   scrollbar-width: thin;
@@ -1295,50 +1314,98 @@ path.leaflet-interactive:focus-visible {
   transition: none !important;
 }
 
-/* Print: hide app chrome and print only the open entity panel.
-   Players who hit Ctrl+P / Cmd+P from /atlas get a clean handout
-   (the dedicated "Print / Save as PDF" button uses a separate
-   self-contained window — see src/atlas/printHandout.ts). */
+/* Print (Ctrl+P, or Share > Print on a phone): dark on white, without the bars
+   and buttons. An open story prints alone, whether it is in the side panel or in
+   the phone's sheet: paper is narrower than the side panel's screens. The panel's
+   own print button makes a handout in a window of its own
+   (src/atlas/printHandout.ts). */
 @media print {
+  :root {
+    --background: 0 0% 100%;
+    --card: 0 0% 100%;
+    --popover: 0 0% 100%;
+    --foreground: 0 0% 7%;
+    --card-foreground: 0 0% 7%;
+    --muted: 0 0% 95%;
+    --muted-foreground: 0 0% 30%;
+    --primary: 0 0% 7%;
+    --secondary: 0 0% 95%;
+    --secondary-foreground: 0 0% 7%;
+    --border: 0 0% 75%;
+  }
   html,
   body {
     background: #fff !important;
     color: #111 !important;
   }
-  /* Hide everything by default... */
-  body * {
-    visibility: hidden !important;
-  }
-  /* ...then show the entity panel only. */
-  aside .atlas-prose,
-  aside .atlas-prose *,
-  aside h2,
-  aside [data-print-handout],
-  aside [data-print-handout] * {
-    visibility: visible !important;
-  }
-  aside {
-    position: absolute !important;
-    left: 0;
-    top: 0;
-    right: 0;
-    width: 100% !important;
-    border: none !important;
-    background: #fff !important;
-    box-shadow: none !important;
-  }
-  .leaflet-container,
   header.atlas-toolbar,
   .skip-to-main,
+  .leaflet-control-container,
+  .atlas-notice-dock,
+  .atlas-wander,
+  .atlas-reset-view,
+  .atlas-canvas-legend,
+  .atlas-secret-form,
+  [data-sonner-toaster],
   [role="status"] {
     display: none !important;
+  }
+  .atlas-prose,
+  .atlas-prose *,
+  .atlas-credit-badge {
+    color: #111 !important;
+    opacity: 1 !important;
+    text-shadow: none !important;
+  }
+  body:has([data-print-story])
+    *:not(:has([data-print-story])):not([data-print-story]):not([data-print-story] *) {
+    display: none !important;
+  }
+  /* What holds the story neither floats, scrolls nor has a height: it can take pages. */
+  body:has([data-print-story]) *:has([data-print-story]),
+  [data-print-story],
+  [data-print-story] > [dir],
+  [data-print-story] [data-radix-scroll-area-viewport] {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  [data-print-story] [data-radix-scroll-area-viewport] * {
+    position: static !important;
+  }
+  /* On a phone the side panel holds it too, out of sight: once is enough. */
+  body:has(.atlas-story-sheet [data-print-story]) aside:has([data-print-story]) {
+    display: none !important;
+  }
+  /* The pictures at a size to look at, each with its credit under it. */
+  [data-print-story] .atlas-thin-scroll {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  [data-print-story] .atlas-thin-scroll img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 9cm;
+  }
+  img {
+    break-inside: avoid;
   }
   a {
     color: inherit !important;
     text-decoration: none !important;
   }
   @page {
-    size: A4;
     margin: 18mm 16mm;
   }
 }

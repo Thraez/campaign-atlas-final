@@ -1,6 +1,5 @@
 /** What every note panel is given: the notes as they are, and what can be done with them. */
 import { KNOWN_ENTITY_TYPES } from "@/atlas/content/entityCategory";
-import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote, UploadedImage } from "../api";
 import type { Command } from "../model/commands";
@@ -8,6 +7,9 @@ import type { NotePlace } from "../model/noteCommands";
 import type { NotePatch } from "../model/noteText";
 import type { Verdicts } from "../model/verdicts";
 import type { NoteTexts } from "../store";
+import { typeName } from "../model/typeName";
+
+export { typeName };
 
 export interface NoteView {
   set: SourceSet;
@@ -55,8 +57,6 @@ export interface NoteActions {
 export const nothing: Command = (set) => set;
 
 export const campaignName = (set: SourceSet, id: string) => set.campaigns.get(id)?.name ?? id;
-
-export const typeName = (type: string) => playerTypeLabel(type.replace(/_/g, " ")) || "Note";
 
 /** Every type there is a use for, each name once, `current` always among them. */
 export function typeOptions(notes: readonly EditorNote[], current?: string) {

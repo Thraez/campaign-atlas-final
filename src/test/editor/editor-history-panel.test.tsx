@@ -1,7 +1,7 @@
 /** The "Earlier versions" panel on the store and the real routes. */
 import fs from "node:fs";
 import { useSyncExternalStore } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { HistoryApi } from "@/editor/history/api";
 import { HistoryPanel } from "@/editor/history/HistoryPanel";
@@ -116,4 +116,44 @@ it("times and lists in words", () => {
   expect(whenWords(new Date(2025, 11, 16, 19, 4), now)).toBe("Tue 16 Dec 2025, 19:04");
   expect(differsWords(0)).toBe("The same as now");
   expect(listWords(["A", "B", "C"])).toBe("A, B and C");
+});
+
+it("says what a returned campaign won't see, ticks the maps too on request, and forgets it after Undo", async () => {
+  await api.keep();
+  expect(store.run("Delete", c.deleteCampaign("red"))).toBeNull();
+  await store.flush();
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole("button", { name: /things are different now$/ }));
+  fireEvent.click(await box(/^What Red Table sees/));
+  const missing = await screen.findByRole("group", { name: "What won't come back like this" });
+  expect(missing).toHaveTextContent("The players of Red Table see nothing on the maps of The Vale");
+  fireEvent.click(within(missing).getByRole("button", { name: /^Also tick .*The Vale/ }));
+  await waitFor(() =>
+    expect(screen.queryByRole("group", { name: "What won't come back like this" })).toBeNull(),
+  );
+  expect((await box(/^The Vale: maps/)).checked).toBe(true);
+  fireEvent.click(await box(/^The Vale: maps/));
+  await screen.findByRole("group", { name: "What won't come back like this" });
+  await waitFor(() => expect(button("Bring back what is ticked").disabled).toBe(false));
+  fireEvent.click(button("Bring back what is ticked"));
+  const done = (await screen.findByText(/^Done\. If this isn't what you wanted/)).closest(
+    "[role=status]",
+  );
+  expect(done).toHaveTextContent("see nothing on the maps of The Vale");
+  act(() => void store.undo());
+  await waitFor(() => expect(screen.queryByText(/^Done\. If this/)).toBeNull());
+});
+
+it("says in sentences what differs in the atlas's own files, with the lines behind a fold", async () => {
+  await api.keep();
+  expect(store.run("Fog", c.setMapState("red", "harbour", "unknown"))).toBeNull();
+  expect(store.run("Move", c.movePin("valley", 0, [50, 50]))).toBeNull();
+  await store.flush();
+  render(<Harness />);
+  fireEvent.click(await screen.findByRole("button", { name: /things are different now$/ }));
+  await box(/^The Vale/);
+  fireEvent.click(screen.getByRole("button", { name: /^What differs in What Red Table sees/ }));
+  await screen.findByText("Harbour was found. Now it is not found.");
+  fireEvent.click(screen.getByRole("button", { name: /^What differs in The Vale/ }));
+  await screen.findByText("Different on Valley: the pin of The Miller.");
 });

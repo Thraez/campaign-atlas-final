@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -1551,5 +1552,31 @@ describe("R-19: the handout names the site it was printed from", () => {
     fireEvent.click(screen.getByRole("button", { name: /handout/i }));
     expect(String(fakeDoc.write.mock.calls[0][0])).toContain("Lantern Road · player handout");
     open.mockRestore();
+  });
+});
+
+describe("EntityPanel on small screens and on paper (R-87)", () => {
+  const css = fs.readFileSync("src/index.css", "utf8");
+
+  it("has its header inside what scrolls, so that large text can scroll it away", () => {
+    renderPanel();
+    const scrolls = document.querySelector("[data-radix-scroll-area-viewport]")!;
+    const title = screen.getByRole("heading", { name: "Corven" });
+    expect(scrolls).toContainElement(title);
+    expect(title.closest(".sticky")!.className).toContain("[@media(max-height:30em)]:static");
+  });
+
+  it("prints alone, whichever panel it is in, and no rule makes a page blank", () => {
+    renderPanel();
+    const story = document.querySelector("[data-print-story]")!;
+    expect(story).toHaveTextContent("Corven");
+    expect(story).toHaveTextContent("Bio body");
+    const print = css.slice(css.indexOf("@media print"));
+    expect(print).toContain("body:has([data-print-story])");
+    expect(print).not.toContain("visibility: hidden");
+    // A phone has it in the sheet and, out of sight, in the side panel: it prints once.
+    expect(print).toMatch(
+      /body:has\(\.atlas-story-sheet \[data-print-story\]\) aside:has\(\[data-print-story\]\) \{\s*display: none/,
+    );
   });
 });

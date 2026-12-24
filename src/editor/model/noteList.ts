@@ -56,6 +56,21 @@ export function noteDate(
   return value === undefined ? null : { value, label: read?.label ?? note.date };
 }
 
+/** Why the timeline can't place a date as it is typed, or null. */
+export function dateProblem(set: SourceSet, world: string, date: string): string | null {
+  const calendar = set.worlds.get(world)?.calendar;
+  const read = parseAtlasDate(date, calendar);
+  const how = "Write a date in numbers: year-month-day, year-month or only the year.";
+  if (!read) return how;
+  const [, month, day] = /^-?\d+(?:-(\d+))?(?:-(\d+))?$/.exec(date.trim())?.map(Number) ?? [];
+  if (month === 0 || day === 0) return how;
+  const months = calendar?.months ?? [];
+  if (!month || months.length === 0) return null;
+  if (month > months.length) return `The calendar of this world has ${months.length} months.`;
+  const { name, days } = months[month - 1];
+  return day > days ? `${name} has ${days} days.` : null;
+}
+
 export function countKinds(notes: readonly EditorNote[]): Record<CategoryId, number> {
   const count = Object.fromEntries(CATEGORIES.map((c) => [c.id, 0])) as Record<CategoryId, number>;
   for (const n of notes) count[categoryForType(n.type)]++;

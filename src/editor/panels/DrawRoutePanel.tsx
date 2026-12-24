@@ -39,6 +39,7 @@ export function DrawRoutePanel({
   onFields,
   onUndoPoint,
   onFinish,
+  onNamed,
   onClose,
 }: {
   mapName: string;
@@ -48,6 +49,8 @@ export function DrawRoutePanel({
   onFields: (patch: Partial<Fields>) => boolean;
   onUndoPoint: () => void;
   onFinish: () => void;
+  /** Enter in the name's field. */
+  onNamed: (name: string) => void;
   onClose: () => void;
 }) {
   return (
@@ -57,7 +60,7 @@ export function DrawRoutePanel({
         finish, Esc to cancel.
       </Hint>
       <RouteLength points={points} scale={scale} speed={fields.speed} />
-      <RouteFields fields={fields} unit={scale.unitLabel} onChange={onFields} />
+      <RouteFields fields={fields} unit={scale.unitLabel} onChange={onFields} onNamed={onNamed} />
       <div className="flex gap-2">
         <Button className="flex-1" disabled={points.length < 2} onClick={onFinish}>
           Finish route

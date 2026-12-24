@@ -505,3 +505,13 @@ describe("Paste notes", () => {
     ]);
   });
 });
+
+it("the check brings the text there is now and the one that would come (R-87)", async () => {
+  await sync();
+  const file = path.join(vault, TIDES);
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8") + "\nThe bell rings twice.\n");
+  const { text } = line(await check(), TIDES);
+  expect(text!.after).toContain("The bell rings twice.");
+  expect(text!.now).not.toContain("The bell rings twice.");
+  expect(text!.now).not.toContain("visibility:");
+});

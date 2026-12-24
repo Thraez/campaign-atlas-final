@@ -23,14 +23,22 @@ export function RouteFields({
   fields,
   unit,
   onChange,
+  onNamed,
 }: {
   fields: Fields;
   unit: string;
   onChange: (patch: Partial<Fields>) => boolean;
+  /** Enter in the name's field. */
+  onNamed?: (name: string) => void;
 }) {
   return (
     <div className="space-y-3">
-      <TextField label="Name" value={fields.name} onCommit={(name) => onChange({ name })} />
+      <TextField
+        label="Name"
+        value={fields.name}
+        onCommit={(name) => onChange({ name })}
+        onEnter={onNamed}
+      />
       <div className="grid grid-cols-2 gap-3">
         <SelectField
           label="Travel"

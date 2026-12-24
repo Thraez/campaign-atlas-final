@@ -59,7 +59,7 @@ import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
 import { Inspector } from "./panels/Inspector";
-import { KeysPanel } from "./panels/KeysPanel";
+import { KeysPanel, keysUnsaved } from "./panels/KeysPanel";
 import { LayersPanel } from "./panels/LayersPanel";
 import { MapTreePanel } from "./panels/MapTreePanel";
 import { PasteNotesPanel } from "./panels/PasteNotesPanel";
@@ -92,6 +92,7 @@ import { STEP_TOAST, takeStep, warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
 import { uploadMaps, type AddMapsRequest } from "./uploadMaps";
 import { useMapEdits } from "./useMapEdits";
+import { useUnfinished } from "./useUnfinished";
 import { useNoteActions, useNoteView } from "./useNotes";
 
 type Tool =
@@ -140,6 +141,9 @@ const STAYS: readonly Tool["kind"][] = [
 
 type Ready = Extract<EditorState, { status: "ready" }>;
 
+/** Why something wasn't done. Nothing is lost by it, so it doesn't wait to be closed. */
+const REFUSED = { id: "refused", duration: 8000 };
+
 async function hashImage(path: string): Promise<string> {
   const res = await fetch(imageUrl(path));
   if (!res.ok) throw new Error(`Error ${res.status}`);
@@ -158,6 +162,7 @@ export default function EditorPage() {
     const leave = (e: BeforeUnloadEvent) => {
       // A field reports what was typed in it when it is left.
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (keysUnsaved()) e.preventDefault();
       if (!store.hasUnsaved()) return;
       void store.flush();
       e.preventDefault();
@@ -339,8 +344,11 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     (label: string, command: cmd.Command): boolean => {
       const before = store.getState();
       const problem = store.run(label, command);
-      if (problem) toast.error(problem);
-      else warnNewlyShown(store, before);
+      if (problem) toast.error(problem, REFUSED);
+      else {
+        toast.dismiss(REFUSED.id);
+        warnNewlyShown(store, before);
+      }
       return problem === null;
     },
     [store],
@@ -542,11 +550,26 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     else doRemove(s);
   };
 
-  const finishRoute = () => {
+  const drawn = useUnfinished(tool, viewId, (was) => {
+    const now = store.getState();
+    if (now.status !== "ready" || !cmd.findMap(now.set, was.mapId)) {
+      toast("The map it was on is gone.");
+      return;
+    }
+    if (viewId !== was.mapId) open(was.mapId);
+    setPicked(null);
+    setAside(null);
+    setTool(was.tool);
+  });
+
+  /** `name`: as just typed, when Enter in its field finishes the drawing. */
+  const finishRoute = (name?: string) => {
     if (tool?.kind !== "drawRoute" || !here) return;
     if (tool.points.length < 2) return;
     const id = cmd.newRouteId(set);
-    if (run(`Add ${tool.fields.name}`, cmd.addRoute(here.id, id, tool.fields, tool.points))) {
+    const fields = name === undefined ? tool.fields : { ...tool.fields, name };
+    if (run(`Add ${fields.name}`, cmd.addRoute(here.id, id, fields, tool.points))) {
+      drawn();
       setTool(null);
       setPicked({ kind: "route", mapId: here.id, routeId: id });
     }
@@ -555,11 +578,13 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   const allBut = (some: ReadonlySet<string>) =>
     new Set(set.atlas.campaigns.filter((c) => !some.has(c)));
 
-  const finishArea = () => {
+  const finishArea = (typed?: string) => {
     if (tool?.kind !== "drawArea" || !here || tool.points.length < 3) return;
-    const { name, points, shownTo } = tool;
+    const { points, shownTo } = tool;
+    const name = typed ?? tool.name;
     const id = cmd.newRegionId(set);
     if (run(`Add ${name}`, cmd.addRegion(here.id, id, name, points, allBut(shownTo)))) {
+      drawn();
       setTool(null);
       setPicked({ kind: "region", mapId: here.id, regionId: id });
     }
@@ -570,6 +595,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
     if (!tool.regionId && tool.points.length < 3) return;
     const id = newSoundId(set);
     if (run("Add sound", addSound(here.id, id, tool.src, tool.regionId || tool.points))) {
+      drawn();
       setTool(null);
       setPicked({ kind: "sound", mapId: here.id, soundId: id });
     }
@@ -1023,7 +1049,8 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             return true;
           }}
           onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
-          onFinish={finishRoute}
+          onFinish={() => finishRoute()}
+          onNamed={finishRoute}
           onClose={() => setTool(null)}
         />
       );
@@ -1042,6 +1069,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
             setTool({ ...tool, name });
             return true;
           }}
+          onNamed={finishArea}
           onHiddenFrom={(hiddenFrom) => setTool({ ...tool, shownTo: allBut(hiddenFrom) })}
           onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
           onFinish={finish}
@@ -1219,6 +1247,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
       const { back } = tool;
       return (
         <KeysPanel
+          key={keysOf.id}
           world={keysOf.id}
           name={keysOf.name}
           onClose={() => (back ? noteActions.edit(back) : openWorld(keysOf.id))}
@@ -1426,7 +1455,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
                 dashed={!!tool.fields.dashed}
                 stops={viewing.off.has("pins") ? undefined : stopsOf(here)}
                 onPoints={(points) => setTool({ ...tool, points })}
-                onFinish={finishRoute}
+                onFinish={() => finishRoute()}
               />
             )}
             {tool?.kind === "drawArea" && here && (

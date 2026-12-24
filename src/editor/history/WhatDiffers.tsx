@@ -1,22 +1,26 @@
-/** The lines of one file that differ from now, and its old text to copy. */
+/** What differs from now in one file, in words and as lines, and its old text to copy. */
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { readSourcePath } from "@/atlas/content/v2SourceSet";
-import { Hint, Problem } from "../panels/fields";
+import { Fold, Hint, Problem } from "../panels/fields";
 import type { EditorState, EditorStore } from "../store";
 import type { VersionFile } from "./api";
+import { differsInWords } from "./differs";
 import { changesIn } from "./lines";
+import type { Version } from "./restore";
 
 const MOST_LINES = 40;
 
 export function WhatDiffers({
   store,
   state,
+  then,
   file,
 }: {
   store: EditorStore;
   state: Extract<EditorState, { status: "ready" }>;
+  then: Version;
   file: VersionFile;
 }) {
   const isNote = !readSourcePath(file.path);
@@ -31,18 +35,35 @@ export function WhatDiffers({
   }, [store, isNote, file]);
 
   const now = isNote && file.there ? state.texts.get(file.path) : "";
-  const { set } = state;
+  const { set, notes } = state;
   const lines = useMemo(
     () => (typeof now === "string" ? changesIn(file, set, now) : null),
     [file, set, now],
   );
+  const words = useMemo(() => differsInWords(file, then, { set, notes }), [file, then, set, notes]);
   if (problem) return <Problem>{problem}</Problem>;
   if (!lines) return <Hint>Reading it.</Hint>;
   const { text } = file;
-  return (
-    <div className="space-y-2">
+  const raw = (
+    <>
       <Lines title="Only then" lines={lines.then} />
       <Lines title="Only now" lines={lines.now} />
+    </>
+  );
+  return (
+    <div className="space-y-2">
+      {words.length > 0 ? (
+        <>
+          <ul className="list-disc space-y-1 break-words pl-4 text-xs">
+            {words.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          <Fold title="In the file itself">{raw}</Fold>
+        </>
+      ) : (
+        raw
+      )}
       {text !== null && (
         <Button
           variant="secondary"
@@ -61,7 +82,7 @@ export function WhatDiffers({
   );
 }
 
-function Lines({ title, lines }: { title: string; lines: string[] }) {
+export function Lines({ title, lines }: { title: string; lines: string[] }) {
   if (lines.length === 0) return null;
   return (
     <div>

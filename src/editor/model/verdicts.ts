@@ -10,6 +10,7 @@ import {
 } from "@/atlas/content/resolveCampaign";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
+import { reason } from "./whyHidden";
 
 export interface Verdicts {
   /** The build's own word for why something doesn't ship. `item`: a pin's index, or an id. */
@@ -43,31 +44,6 @@ export const hiddenFromCount = (without: number, campaigns: number): HiddenFrom 
   without === 0 ? "none" : without === campaigns ? "all" : "some";
 
 const HIDES: readonly ShipReason[] = ["visibility", "link-hidden", "map-hidden"];
-
-const WHY: Partial<Record<ShipReason, string>> = {
-  visibility: "It is marked DM only for this campaign.",
-  "unknown-state": "This campaign hasn't found this map yet.",
-  "parent-hidden": "The map it sits in is hidden from this campaign.",
-  "map-hidden": "Its map is hidden from this campaign.",
-  "frame-fogged": "Fog covers its place on the map it sits in.",
-  "frame-in-hidden-region": "It sits in an area hidden from this campaign.",
-  fogged: "It is under fog.",
-  "in-hidden-region": "It is in an area hidden from this campaign.",
-  "note-hidden": "Its note is hidden from this campaign.",
-  "link-hidden": "Its note is hidden from this campaign.",
-  "region-hidden": "The area it goes with is hidden from this campaign.",
-  "world-hidden": "This campaign sees no map of the note's world yet.",
-  secret: "The note itself is DM only.",
-  "stale-entry":
-    "The note's own setting changed after this was chosen, so it stays hidden until you choose again.",
-  entry: "It is set to DM only for this campaign.",
-  "not-named": "This campaign hides every note until you show it here.",
-  "orphan-entry": "An old setting for a note with almost the same id hides it.",
-  "duplicate-id": "Something else has the same id.",
-  "waypoint-hidden": "It passes through a pin hidden from this campaign.",
-};
-
-const reason = (r: ShipReason) => WHY[r] ?? "Hidden from this campaign.";
 
 const known = new WeakMap<SourceSet, WeakMap<readonly EditorNote[], Map<string, Verdicts>>>();
 

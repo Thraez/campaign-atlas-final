@@ -159,7 +159,8 @@ export default function CharacterSecretsPage() {
       </a>
       <PageHeader project={project} title="Secrets" page="secrets" />
       <main id="secrets-main" className="flex-1 max-w-2xl mx-auto w-full px-4 md:px-6 py-8">
-        <h2 className="mb-4 flex items-center gap-3 font-display text-2xl">
+        {/* With large text on a phone no wider than its longest word allows. */}
+        <h2 className="mb-4 flex items-center gap-3 font-display text-[length:min(1.5rem,10vw)] leading-tight">
           <KeyRound className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
           <span className="min-w-0 break-words">Your character's secrets</span>
         </h2>

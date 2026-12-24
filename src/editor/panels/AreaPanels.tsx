@@ -99,6 +99,7 @@ export function DrawAreaPanel({
   hiddenFrom,
   verdictsFor,
   onName,
+  onNamed,
   onHiddenFrom,
   onUndoPoint,
   onFinish,
@@ -112,6 +113,8 @@ export function DrawAreaPanel({
   hiddenFrom: ReadonlySet<string>;
   verdictsFor: (campaign: string) => Verdicts;
   onName: (name: string) => boolean;
+  /** Enter in the name's field. */
+  onNamed: (name: string) => void;
   onHiddenFrom: (campaigns: Set<string>) => void;
   onUndoPoint: () => void;
   onFinish: () => void;
@@ -123,7 +126,7 @@ export function DrawAreaPanel({
         Click around the area on {map.name}. Click the first point again, double-click or press
         Enter to finish; Esc cancels.
       </Hint>
-      <TextField label="Name" value={name} onCommit={onName} />
+      <TextField label="Name" value={name} onCommit={onName} onEnter={onNamed} />
       <Group title="Hidden from">
         {set.atlas.campaigns.map((id) => (
           <label key={id} className="flex items-center gap-2">

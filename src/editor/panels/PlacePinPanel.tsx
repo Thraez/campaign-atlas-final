@@ -44,6 +44,12 @@ export function PlacePinPanel({
       <p aria-live="polite" className="font-medium">
         {title ? `Click ${mapName} where ${title} is.` : "Pick a note, then click the map."}
       </p>
+      {title && (
+        <Hint>
+          With the keyboard: press Tab until the map has a cross, move the map under it with the
+          arrows, then press Enter.
+        </Hint>
+      )}
       <NoteFinder
         notes={notes}
         placed={placed}

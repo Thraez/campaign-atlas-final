@@ -251,3 +251,12 @@ describe("UpdateNotice (P-01)", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });
+
+it("below the desktop width the offline message has a row of its own, over nothing (R-87)", () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  render(<OfflineStatus />);
+  const classes = screen.getByRole("status").className.split(" ");
+  expect(classes).toContain("shrink-0");
+  expect(classes).not.toContain("fixed");
+  vi.restoreAllMocks();
+});

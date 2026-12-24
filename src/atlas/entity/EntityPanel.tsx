@@ -196,7 +196,7 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
   );
 
   return (
-    <div className="pt-3 border-t border-border">
+    <div className="pt-3 border-t border-border print:hidden">
       <button
         type="button"
         className="atlas-phone-target flex w-full items-center justify-between text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
@@ -361,6 +361,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
   const [tocOpen, setTocOpen] = useState(true);
   const bodyRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
 
   const tocItems = useMemo(() => buildToc(entity?.body ?? ""), [entity?.body]);
 
@@ -407,7 +408,11 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
       `[data-anchor-id="${CSS.escape(anchorId)}"]`,
     );
     if (!viewport || !heading) return;
-    const delta = heading.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+    const header = headerRef.current;
+    const covered =
+      header && getComputedStyle(header).position === "sticky" ? header.offsetHeight : 0;
+    const delta =
+      heading.getBoundingClientRect().top - viewport.getBoundingClientRect().top - covered;
     viewport.scrollTop += delta;
   }, []);
 
@@ -500,72 +505,78 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
     : null;
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex flex-wrap items-start justify-between gap-x-2 px-4 py-3 border-b border-border">
-        <div className="min-w-0 flex-1 basis-40">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            {(() => {
-              const typeLabel = playerTypeLabel(entity.type);
-              // The formatted date, the same one the Timeline lists the event by.
-              const kicker = [typeLabel, entity.race, entity.dateLabel].filter(Boolean).join(" · ");
-              return kicker ? (
-                <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
-                  {kicker}
-                </div>
-              ) : null;
-            })()}
-            {entity.visibility === "rumor" && (
-              <Badge
-                variant="outline"
-                className="text-[0.5625rem] uppercase tracking-wider whitespace-nowrap border-amber-500/40 text-amber-500 px-1.5 py-0 h-4"
-                title="Heard of, but not confirmed"
-              >
-                Rumored
-              </Badge>
-            )}
-          </div>
-          <h2 className="font-display text-xl text-foreground break-words">{entity.title}</h2>
-          {entity.aliases.length > 0 && (
-            <div className="text-xs text-muted-foreground mt-0.5">
-              aka {entity.aliases.join(", ")}
-            </div>
-          )}
-          {where && (
-            <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-              <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
-              <span className="min-w-0 break-words">{where}</span>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center">
-          {readerAffordances && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() =>
-                printEntityHandout(entity, entityById, assetCredits, credits, siteName, where)
-              }
-              title="Download as printable handout (PDF)"
-              aria-label="Download handout as PDF"
-            >
-              <Printer className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          )}
-          <CopyLinkButton title={entity.title} />
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close panel">
-            <X className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
-
+    <div className="flex flex-col h-full" data-print-story>
       {/* Radix lays its content out as a table, which grows past the panel with large text. */}
       <ScrollArea
         ref={scrollAreaRef}
-        className="flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block"
+        className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block"
       >
+        {/* Stays in view, except where it would take most of a low screen (a phone with
+          very large text, or on its side): there it scrolls away with the story. */}
+        <div
+          ref={headerRef}
+          className="sticky top-0 z-10 flex flex-wrap items-start justify-between gap-x-2 border-b border-border bg-card px-4 py-3 [@media(max-height:30em)]:static"
+        >
+          <div className="min-w-0 flex-1 basis-40">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              {(() => {
+                const typeLabel = playerTypeLabel(entity.type);
+                // The formatted date, the same one the Timeline lists the event by.
+                const kicker = [typeLabel, entity.race, entity.dateLabel]
+                  .filter(Boolean)
+                  .join(" · ");
+                return kicker ? (
+                  <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+                    {kicker}
+                  </div>
+                ) : null;
+              })()}
+              {entity.visibility === "rumor" && (
+                <Badge
+                  variant="outline"
+                  className="text-[0.5625rem] uppercase tracking-wider whitespace-nowrap border-amber-500/40 text-amber-500 px-1.5 py-0 h-4"
+                  title="Heard of, but not confirmed"
+                >
+                  Rumored
+                </Badge>
+              )}
+            </div>
+            <h2 className="font-display text-xl text-foreground break-words">{entity.title}</h2>
+            {entity.aliases.length > 0 && (
+              <div className="text-xs text-muted-foreground mt-0.5">
+                aka {entity.aliases.join(", ")}
+              </div>
+            )}
+            {where && (
+              <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0 break-words">{where}</span>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center print:hidden">
+            {readerAffordances && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() =>
+                  printEntityHandout(entity, entityById, assetCredits, credits, siteName, where)
+                }
+                title="Download as printable handout (PDF)"
+                aria-label="Download handout as PDF"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            )}
+            <CopyLinkButton title={entity.title} />
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close panel">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
         <div className="p-4 space-y-4">
           {tocItems.length >= 2 && (
-            <nav aria-label="On this page" data-testid="on-this-page">
+            <nav aria-label="On this page" data-testid="on-this-page" className="print:hidden">
               <button
                 type="button"
                 className="atlas-phone-target flex w-full items-center justify-between text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
@@ -628,7 +639,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
           {/* Actions sit after the prose so the summary flows straight into the
               body — this button used to split the read in two. */}
           {placements.length + (onEnterMap ? (ownMaps?.length ?? 0) : 0) > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 print:hidden">
               {placements.map((p) => (
                 <Button
                   key={p.id}

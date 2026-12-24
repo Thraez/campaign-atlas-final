@@ -139,7 +139,8 @@ export function UpdateNotice() {
 }
 
 /**
- * Floating offline indicator for /atlas, under the toolbar.
+ * Offline indicator for /atlas, under the toolbar: a row of its own on a phone
+ * or tablet, where a floating one lay over the map's hint and buttons.
  * Hidden in dev, where the SW is intentionally not registered.
  */
 export function OfflineStatus() {
@@ -166,7 +167,7 @@ export function OfflineStatus() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-14 left-1/2 -translate-x-1/2 z-toast flex w-max max-w-[calc(100vw-1.5rem)] items-center gap-2 px-3 py-1.5 rounded-full border border-border bg-card text-xs text-muted-foreground shadow"
+      className="flex shrink-0 items-center justify-center gap-2 border-b border-border bg-card px-3 py-1.5 text-xs text-muted-foreground lg:fixed lg:left-1/2 lg:top-14 lg:z-toast lg:w-max lg:-translate-x-1/2 lg:rounded-full lg:border lg:shadow"
     >
       <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {text.banner}

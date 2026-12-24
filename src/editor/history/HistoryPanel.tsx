@@ -29,6 +29,14 @@ const DOES: Record<Line["how"], string> = {
   added: "goes away again",
 };
 
+interface Done {
+  /** The step on the undo list that brought it back. */
+  step: object | null;
+  text: string;
+  /** What the DM still has to know, such as who doesn't see it yet. */
+  tell: readonly string[];
+}
+
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function HistoryPanel({
@@ -50,7 +58,7 @@ export function HistoryPanel({
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   const [copy, setCopy] = useState<string | null>(null);
 
   const saved = state.save.kind === "saved";
@@ -142,6 +150,8 @@ export function HistoryPanel({
     );
   }
 
+  // After Undo, or another change, it is no longer about what is on screen.
+  const isLast = done !== null && store.nextStep("undo") === done.step;
   const at = versions?.find((v) => v.id === chosen)?.at ?? detail?.at;
   const when = at ? whenWords(new Date(at), new Date()) : "";
   return (
@@ -150,10 +160,16 @@ export function HistoryPanel({
         Back to the list
       </Button>
       <h3 className="font-display text-base">{when}</h3>
-      {done && (
-        <p role="status" className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
-          {done}
-        </p>
+      {done && isLast && (
+        <div
+          role="status"
+          className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2 text-xs"
+        >
+          <p>{done.text}</p>
+          {done.tell.map((t) => (
+            <p key={t}>{t}</p>
+          ))}
+        </div>
       )}
       {problem && <Problem>{problem}</Problem>}
       {!detail && !problem && <Hint>Looking at what is different now...</Hint>}
@@ -175,11 +191,14 @@ export function HistoryPanel({
               if (failed) throw new Error(failed);
               setTicked(new Set());
               const s = store.getState();
-              setDone(
-                s.status === "ready" && s.save.kind === "saved"
-                  ? "Done. If this isn't what you wanted, press Undo."
-                  : "It is back here, but not saved yet. See the message at the top of the screen.",
-              );
+              setDone({
+                step: store.nextStep("undo"),
+                text:
+                  s.status === "ready" && s.save.kind === "saved"
+                    ? "Done. If this isn't what you wanted, press Undo."
+                    : "It is back here, but not saved yet. See the message at the top of the screen.",
+                tell: out.tell,
+              });
             })
           }
         />
@@ -325,6 +344,7 @@ function Differences({
           <WhatDiffers
             store={store}
             state={state}
+            then={seen.version}
             file={detail.files.find((f) => f.path === l.path)!}
           />
         )}
@@ -386,9 +406,28 @@ function Differences({
       )}
       {result?.shown && (
         <>
-          {result.out.tell.map((t) => (
-            <Hint key={t}>{t}</Hint>
-          ))}
+          {result.out.also.length > 0 ? (
+            <div
+              role="group"
+              aria-label="What won't come back like this"
+              className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2 text-xs"
+            >
+              {result.out.tell.map((t) => (
+                <p key={t}>{t}</p>
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-auto min-h-8 w-full whitespace-normal text-left"
+                disabled={busy !== null}
+                onClick={() => tick(result.out.also, true)}
+              >
+                Also tick {listWords(result.out.also.map(labelOf))}
+              </Button>
+            </div>
+          ) : (
+            result.out.tell.map((t) => <Hint key={t}>{t}</Hint>)
+          )}
           <PlayersSee shown={result.shown} />
         </>
       )}

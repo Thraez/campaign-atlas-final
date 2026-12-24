@@ -6,6 +6,7 @@ import path from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as pwa from "@/pwa";
 import type { AtlasProject } from "@/atlas/content/schema";
 import { insideOfRegion } from "@/atlas/story/inside";
 
@@ -856,6 +857,19 @@ describe("AtlasViewer, v2 phone bar", () => {
   const header = () => within(document.querySelector("header")!);
   const openMenu = () =>
     fireEvent.click(header().getByRole("button", { name: /navigation menu/i }));
+
+  it("asks what is saved of the maps on the ocean, while the ocean is on screen (R-87)", async () => {
+    const asked = vi.spyOn(pwa, "setOfflineMap");
+    await open("main");
+    expect(canvasView()).toBe("ocean");
+    const on = projects.main.ocean!.onOcean.map((p) => p.map);
+    const pictures = projects.main.maps
+      .filter((m) => on.includes(m.id))
+      .flatMap((m) => m.layers.map((l) => l.src));
+    expect(pictures.length).toBeGreaterThan(0);
+    expect([...asked.mock.lastCall![0]!.layerSrcs].sort()).toEqual(pictures.sort());
+    asked.mockRestore();
+  });
 
   it("keeps only the menu, home, breadcrumb and search in the bar", async () => {
     await open("main", "/?map=oskmark");

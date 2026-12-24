@@ -66,15 +66,25 @@ const localFsIo = (keysPath: string): CharacterKeysIo => ({
   },
 });
 
+/** Rows that aren't saved, with the file they were changed from. */
+export interface UnsavedKeys {
+  rows: CharacterKeyEntry[];
+  from: CharacterKeyEntry[];
+}
+
 interface Props {
   /** The content folder as the save endpoint names it (`content`). */
   contentRoot: string;
   world: string;
   /** Has to be the same object from render to render. */
   io?: CharacterKeysIo;
+  /** Left unsaved when the panel closed before: they are put back in. */
+  unsaved?: UnsavedKeys;
+  /** Each change to what isn't saved; null when all of it is. Has to be the same function. */
+  onUnsaved?: (left: UnsavedKeys | null) => void;
 }
 
-export function CharacterKeysPanel({ contentRoot, world, io }: Props) {
+export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved }: Props) {
   const keysPath = characterKeysPath(contentRoot, world);
   const file = useMemo(() => io ?? localFsIo(keysPath), [io, keysPath]);
   const [rows, setRows] = useState<CharacterKeyEntry[]>([]);
@@ -86,12 +96,20 @@ export function CharacterKeysPanel({ contentRoot, world, io }: Props) {
   // The file as last read or saved: the base a conflict merges against.
   const diskRef = useRef<CharacterKeyEntry[]>([]);
 
+  // What to put back, once the file is read.
+  const leftRef = useRef(unsaved);
+  const putBack = (now: CharacterKeyEntry[]) => {
+    const left = leftRef.current;
+    leftRef.current = undefined;
+    return left ? rebaseCharacterKeys(left.from, left.rows, now).rows : now;
+  };
+
   const load = useCallback(async () => {
     setStatus({ kind: "loading" });
     try {
       const text = await file.read();
       if (text === null) {
-        setRows([]);
+        setRows(putBack([]));
         setBaseHash(null);
         diskRef.current = [];
         setStatus({ kind: "ready" });
@@ -102,7 +120,7 @@ export function CharacterKeysPanel({ contentRoot, world, io }: Props) {
         setStatus({ kind: "load-failed", reason: parsed.error });
         return;
       }
-      setRows(parsed.entries);
+      setRows(putBack(parsed.entries));
       setBaseHash(await hashContent(text));
       diskRef.current = parsed.entries;
       setStatus(
@@ -118,6 +136,14 @@ export function CharacterKeysPanel({ contentRoot, world, io }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const read = status.kind !== "loading" && status.kind !== "load-failed";
+  useEffect(() => {
+    if (!read || saving) return;
+    const from = diskRef.current;
+    const same = serializeCharacterKeys(rows) === serializeCharacterKeys(from);
+    onUnsaved?.(same ? null : { rows, from });
+  }, [read, saving, rows, onUnsaved]);
 
   const generate = (): string =>
     Array.from(crypto.getRandomValues(new Uint8Array(10)))

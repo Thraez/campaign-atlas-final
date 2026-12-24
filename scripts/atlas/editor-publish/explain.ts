@@ -1,6 +1,9 @@
 /** A failed build or scan in words the DM can act on, each with where to look. */
+import type { ResolvedKind, ShipReason } from "../../../src/atlas/content/resolveCampaign";
 import { says } from "../../../src/editor/model/campaignNames";
+import { reason } from "../../../src/editor/model/whyHidden";
 import type { Finding } from "../../../src/editor/publish/types";
+import { playerResolution } from "../playerResolution";
 import { MISSING_ARTIFACT_MSG, MSG } from "../publishScan";
 import { MISSING_ARTIFACT_EXIT } from "../scanRegistry";
 import type { ScanReport } from "../scanReport";
@@ -63,6 +66,44 @@ function campaignName(c: Content, detail: string, failed?: string): Finding | nu
   return message === null ? null : { message, detail, campaign: own?.name };
 }
 
+const NOUN: Partial<Record<ResolvedKind, string>> = {
+  region: "area",
+  layer: "picture",
+  sound: "sound",
+};
+
+/**
+ * A name that something hidden has too, by the build's own list: what is hidden,
+ * from whom and why. Fog and hidden areas hide things nobody marked DM only.
+ */
+function sharedName(c: Content, detail: string, campaign?: string): string | null {
+  const r = c.resolved.find((x) => x.campaign === campaign);
+  if (!r) return null;
+  const at = playerResolution(c.loaded.model, r).collisionMessages.indexOf(detail);
+  if (at < 0) return null;
+  const { name, hidden, shipped } = r.collisions[at];
+  const { worlds } = c.loaded.model;
+  const maps = worlds.flatMap((w) => w.maps);
+  const title = (kind: ResolvedKind, id: string) =>
+    kind === "world"
+      ? worlds.find((w) => w.world.id === id)?.world.name
+      : c.known.find((k) => k.target.kind === kind && k.names[0] === id)?.names[1];
+  const called = ({ kind, id }: { kind: ResolvedKind; id: string }) =>
+    `the ${NOUN[kind] ?? kind} ${title(kind, id) ?? id}`;
+  const players = `the players of ${c.campaigns.find((x) => x.id === campaign)?.name ?? campaign}`;
+  const whyOf = (list: readonly { id: string; ships: boolean; reason: ShipReason }[], id: string) =>
+    list.flatMap((v) => (v.id === id && !v.ships ? [reason(v.reason)] : []))[0];
+  if (hidden.kind === "layer") {
+    const id = hidden.id.slice(0, hidden.id.indexOf("/"));
+    const other = maps.find((m) => m.id === id)?.name ?? id;
+    return `The map ${other} is hidden from ${players}, but ${called(shipped)}, which they see, uses the same picture. ${whyOf(r.maps, id) ?? ""} Give one of them another picture, or show both.`;
+  }
+  const lists = { map: r.maps, region: r.regions, route: r.routes, sound: r.sound, note: r.notes };
+  const why = hidden.kind === "world" ? "They see no map of it yet." : whyOf(lists[hidden.kind], hidden.id); // prettier-ignore
+  const what = called(hidden);
+  return `${what[0].toUpperCase()}${what.slice(1)} is hidden from ${players}, but ${called(shipped)}, which they see, has the name "${name}" too. ${why ?? ""} Show both to them, or give one of the two another name.`;
+}
+
 /** Findings of a player build that ended with `code`. `campaign` when it built only that one. */
 export function explainBuild(
   c: Content,
@@ -89,9 +130,10 @@ export function explainBuild(
       const detail = l.trim().replace(/^[✗!]\s*/, "");
       const named = code === 12 ? campaignName(c, detail, failed) : null;
       if (named) return named;
+      const shared = code === 10 ? sharedName(c, detail, failed) : null;
       const own = code === 8 ? VAULT_LINK.exec(detail)?.[1] : undefined;
       return {
-        message: own ?? message,
+        message: own ?? shared ?? message,
         ...(own ? {} : { detail }),
         campaign: c.campaigns.find((x) => x.id === failed)?.name,
         ...locate(c, detail, failed),

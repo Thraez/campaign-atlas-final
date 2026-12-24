@@ -36,6 +36,7 @@ import { publishTips } from "../../../scripts/atlas/editor-publish/tips";
 import { tooBigFindings } from "../../../scripts/atlas/editor-publish/tooBig";
 import { publishWarnings } from "../../../scripts/atlas/editor-publish/warnings";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
+import { playerResolution } from "../../../scripts/atlas/playerResolution";
 import { startPublish } from "../../../scripts/atlas/publishStart";
 import { stampPathFor } from "../../../scripts/atlas/scansStamp";
 import type { Job, JobKind } from "@/editor/publish/types";
@@ -720,6 +721,22 @@ describe("what a failure is about", () => {
         target: { kind: "note", note: "oskmark" },
       },
     ]);
+  });
+
+  it("says why the hidden one of two things with one name is hidden (R-87)", () => {
+    edit("quessaly/places/mossbeck-well.md", (t) =>
+      t.replace("Mossbeck Well\natlas:\n", "Tallowford\natlas:\n  id: mossbeck-well\n"),
+    );
+    const c = readContent(root);
+    const sandbox = c.resolved.find((r) => r.campaign === "sandbox")!;
+    const [detail] = playerResolution(c.loaded.model, sandbox).collisionMessages;
+    const lines = ["campaign sandbox: 1 name collision(s).", `  ${detail}`, "Nothing written."];
+    const [found] = explainBuild(c, 10, lines);
+    // Nobody marked it DM only: fog lies over its place.
+    expect(found.message).toMatch(
+      /^The map Tallowford is hidden from the players of .+, but the note Tallowford, which they see, has the name "tallowford" too\. [^.]*[Ff]og[^.]*\. Show both to them, or give one of the two another name\.$/,
+    );
+    expect(found.detail).toBe(detail);
   });
 
   it("points at a map, area or route by its line, and says nothing it doesn't know", () => {

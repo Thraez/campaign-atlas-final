@@ -31,6 +31,7 @@ import {
   setBelongsTo,
   setNotePicture,
 } from "../model/noteCommands";
+import { dateProblem, noteDate } from "../model/noteList";
 import { linkIndex, linkProblems, type LinkIndex } from "../model/noteLinks";
 import { noteBody, patchNote, withNoteBody, type NotePatch } from "../model/noteText";
 import { addSecret, changeSecret, placeSecret, removeSecret } from "../model/secrets";
@@ -264,6 +265,24 @@ function NoteEditor({
             placeholder="One or two sentences"
             onCommit={(v) => patch("Change summary", { summary: v.trim() })}
           />
+          <div className="space-y-1">
+            <TextField
+              label="When it happened"
+              value={note.date ?? ""}
+              placeholder="Not on the timeline"
+              onCommit={(v) => {
+                const date = v.trim();
+                const problem = date && dateProblem(set, note.world, date);
+                if (problem) toast.error(problem, { id: "refused", duration: 8000 });
+                return !problem && patch("Change when it happened", { date });
+              }}
+            />
+            <Hint>
+              {note.date
+                ? `On the timeline: ${noteDate(set, note)?.label ?? note.date}.`
+                : "Year, month and day in numbers, such as 212-04-09. The timeline lists the note there. You can leave out the day or the month."}
+            </Hint>
+          </div>
         </>
       )}
       <NoteBody

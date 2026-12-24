@@ -1,4 +1,5 @@
 /** What Sync and Paste notes (R-65) say about each note, in the DM's words. */
+import { typeName } from "../model/typeName";
 import type { HoldReason, ImportLine, ImportResult } from "@/atlas/sync/importLine";
 
 export type ImportKind = "sync" | "paste";
@@ -63,7 +64,7 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
     );
   }
   if (line.typeGuessed && kind === "sync") {
-    out.push(`Nothing says what kind of note it is, so it comes in as ${line.type}.`);
+    out.push(`Nothing says what kind of note it is, so it comes in as ${typeName(line.type)}.`);
   }
   if (line.pictureChanged) out.push("A picture in it is new or changed.");
   if (line.hiddenLinks) {
@@ -72,7 +73,9 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
     );
   }
   if (line.localEdits && line.hold !== "local-edits" && line.hold !== "written-here") {
-    out.push("It was written or edited here. Ticking it replaces the text here.");
+    out.push(
+      "The text here was written or changed in the atlas, not brought by a sync. Ticking it replaces it.",
+    );
   }
   if (line.stale) {
     out.push(

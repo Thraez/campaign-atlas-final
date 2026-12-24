@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { KeysPanel } from "@/editor/panels/KeysPanel";
+import { KeysPanel, keysUnsaved } from "@/editor/panels/KeysPanel";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,4 +28,37 @@ it("saves a new key, and merges when the file changed meanwhile", async () => {
   expect(posts[1].baseHash).toMatch(/^sha256:/);
   expect(posts[1].text).toMatch(/Nib: .+/);
   expect(posts[1].text).toContain("Brannoc: from-elsewhere");
+});
+
+it("keeps what wasn't saved when the panel closes, says so, and puts it back over the file", async () => {
+  let disk: string | null = "Brannoc: one\n";
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    if (init?.method !== "POST") return Response.json({ text: disk });
+    disk = (JSON.parse(init.body as string) as { text: string }).text;
+    return Response.json({ ok: true });
+  });
+  const open = () => render(<KeysPanel world="skerrow" name="Skerrow" onClose={() => {}} />);
+  const first = open();
+  fireEvent.click(await screen.findByRole("button", { name: /Add character/ }));
+  fireEvent.change(screen.getAllByLabelText("Character name").at(-1)!, {
+    target: { value: "Nib" },
+  });
+  await screen.findByText(/These changes aren't saved yet/);
+  expect(keysUnsaved()).toBe(true);
+  first.unmount();
+  expect(keysUnsaved()).toBe(true);
+  disk = "Brannoc: one\nAda: two\n";
+  open();
+  await waitFor(() =>
+    expect(
+      screen
+        .getAllByLabelText<HTMLInputElement>("Character name")
+        .map((e) => e.value)
+        .sort(),
+    ).toEqual(["Ada", "Brannoc", "Nib"]),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save keys" }));
+  await waitFor(() => expect(keysUnsaved()).toBe(false));
+  expect(disk).toMatch(/Nib: .+/);
+  expect(disk).toContain("Ada: two");
 });

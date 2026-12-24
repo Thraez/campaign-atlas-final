@@ -77,6 +77,25 @@
 .editor-crosshair .leaflet-interactive {
   cursor: crosshair;
 }
+/* Where Enter or Space puts a pin or point, for the keyboard. Only then. */
+.editor-cross {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1000;
+  width: 33px;
+  height: 33px;
+  margin: -16.5px;
+  pointer-events: none;
+  background:
+    linear-gradient(hsl(var(--primary)), hsl(var(--primary))) center / 3px 100% no-repeat,
+    linear-gradient(hsl(var(--primary)), hsl(var(--primary))) center / 100% 3px no-repeat;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+}
+.leaflet-container:focus-visible > .editor-cross {
+  display: block;
+}
 .leaflet-marker-icon.editor-pin-picked {
   background-color: hsl(var(--primary) / 0.35);
 }

@@ -1,7 +1,8 @@
 /** The click tools: Place pin, and a line or shape while it is drawn. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Marker, Polygon, Polyline, useMapEvents } from "react-leaflet";
 import type { LeafletMouseEvent } from "leaflet";
+import { toast } from "sonner";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
 import type { Stop } from "../model/mapEdits";
@@ -22,6 +23,43 @@ function useCrosshair() {
   }, [map]);
 }
 
+/**
+ * For the keyboard: while the map has the focus a cross marks the middle of the
+ * screen, the arrows move the map under it, and `key` does there what a click does.
+ */
+function useMiddle(
+  key: "Enter" | " ",
+  size: { width: number; height: number },
+  onPick: (p: Point) => void,
+) {
+  const map = useMapEvents({});
+  const pick = useRef<(p: Point) => void>(onPick);
+  useEffect(() => {
+    pick.current = (p) => {
+      if (onMap(p, size)) onPick(p);
+      else toast("The cross isn't on the map. Move the map with the arrow keys.", { id: "cross" });
+    };
+  });
+  const { height } = size;
+  useEffect(() => {
+    const el = map.getContainer();
+    const cross = document.createElement("div");
+    cross.className = "editor-cross";
+    cross.setAttribute("aria-hidden", "true");
+    el.append(cross);
+    const press = (e: KeyboardEvent) => {
+      if (e.key !== key || e.target !== el || e.repeat) return;
+      e.preventDefault();
+      pick.current(fromLatLng(height, map.getCenter()));
+    };
+    el.addEventListener("keydown", press);
+    return () => {
+      cross.remove();
+      el.removeEventListener("keydown", press);
+    };
+  }, [map, key, height]);
+}
+
 export function ClickLayer({
   size,
   onPick,
@@ -30,6 +68,7 @@ export function ClickLayer({
   onPick: (p: Point) => void;
 }) {
   useCrosshair();
+  useMiddle("Enter", size, onPick);
   useMapEvents({
     click: (e) => {
       const p = fromLatLng(size.height, e.latlng);
@@ -84,6 +123,10 @@ export function DrawPointsLayer({
     },
     dblclick: onFinish,
     mousemove: (e) => setPointer(snap(e)),
+  });
+  useMiddle(" ", size, (p) => {
+    const stop = stops && stopNear(map, size.height, stops, map.latLngToContainerPoint(at(p)));
+    onPoints([...points, stop?.at ?? p]);
   });
   useEffect(() => {
     map.doubleClickZoom.disable();

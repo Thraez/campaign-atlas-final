@@ -18,12 +18,14 @@ const EVERYWHERE: Key[] = [
 ];
 const DRAWING: Key[] = [
   { keys: ["Enter"], does: "Finish the line or shape" },
+  { keys: ["Space"], does: "On the map: put a point at the cross in the middle" },
   { keys: ["Ctrl", "Z"], does: "Take back the last point" },
   { keys: ["Space"], does: "Hold it and drag to move the map under the fog brush" },
 ];
 const MAP: Key[] = [
   { keys: ["Arrows"], does: "Move the map" },
   { keys: ["+"], or: ["-"], does: "Zoom in and out" },
+  { keys: ["Enter"], does: "Place the pin at the cross in the middle" },
 ];
 const WRITING: Key[] = [
   { keys: ["Ctrl", "B"], does: "Bold" },

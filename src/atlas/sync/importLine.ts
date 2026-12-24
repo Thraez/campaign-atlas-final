@@ -59,6 +59,8 @@ export interface ImportLine {
   lostNames?: string[];
   /** The text may be as it was, but a picture in it is new or redrawn. */
   pictureChanged?: boolean;
+  /** The note's text without its settings: here now, if it is here, and as ticking leaves it. */
+  text?: { now?: string; after: string };
   warning?: string;
   canTick: boolean;
   /** Ticked when the list opens. */

@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkSourceTexts } from "@/atlas/content/v2SourceSet";
+import { Toaster } from "@/components/ui/sonner";
 import type { EditorApi } from "@/editor/api";
 import EditorPage from "@/editor/EditorPage";
 import { editorServer } from "@/test/helpers/editorServer";
@@ -95,6 +96,22 @@ describe("writing", () => {
     expect(box().value).toBe("");
     await click("Undo: Write note");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Mira Voss" })).toBeNull());
+  });
+
+  it("puts a note on the timeline, and refuses a date the calendar doesn't have (R-87)", async () => {
+    await openPage();
+    render(<Toaster />);
+    await openNote("Haskel Thimbleby");
+    const date = screen.getByLabelText<HTMLInputElement>("When it happened");
+    await user.choose(date, "212-09-01");
+    fireEvent.keyDown(date, { key: "Enter" });
+    await screen.findByText("The calendar of this world has 4 months.");
+    expect(server.read(HASKEL)).not.toContain("212-09-01");
+    await user.choose(date, "212-02-07");
+    fireEvent.keyDown(date, { key: "Enter" });
+    await screen.findByText(/^On the timeline: .*Thaw.*212/);
+    await saved();
+    expect(server.read(HASKEL)).toMatch(/date: "?212-02-07/);
   });
 
   it("keeps what was typed when the panel is closed at once", async () => {

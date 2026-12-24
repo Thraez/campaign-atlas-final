@@ -236,7 +236,7 @@ describe("Sync", () => {
     await press("Check");
     expect(await screen.findByText(/You edited it here since the last sync/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Secret/).closest("li")).toHaveTextContent(
-      /DM only \(was: Players\).*keeps it from them.*written or edited here.*set per campaign/,
+      /DM only \(was: Players\).*keeps it from them.*written or changed in the atlas.*set per campaign/,
     );
     expect(screen.getByLabelText(/Elsewhere/)).toBeDisabled();
     expect(screen.getByText(/The world "skerrow" already has/)).toBeInTheDocument();
@@ -247,6 +247,29 @@ describe("Sync", () => {
     expect(screen.getByRole("button", { name: "Sync 3 notes" })).toBeEnabled();
     expect(screen.getByLabelText(/Lost/)).not.toBeChecked();
     expect(screen.getByLabelText(/Edited/)).not.toBeChecked();
+  });
+
+  it("shows what ticking does to the text, and types by the names the editor uses (R-87)", async () => {
+    check = {
+      unchanged: 0,
+      folders: [],
+      lines: [
+        line({
+          key: "a",
+          title: "Mine",
+          type: "location",
+          what: "update",
+          text: { now: "Stays.\nOld words.", after: "Stays.\nNew words." },
+        }),
+      ],
+    };
+    open();
+    await typeVault();
+    await press("Check");
+    expect((await screen.findByLabelText(/Mine/)).closest("li")).toHaveTextContent(/Location,/);
+    fireEvent.click(screen.getByRole("button", { name: /^See what changes in the text of Mine/ }));
+    expect(screen.getByLabelText("Goes away")).toHaveTextContent(/^Old words\.$/);
+    expect(screen.getByLabelText("Comes in its place")).toHaveTextContent(/^New words\.$/);
   });
 
   it("ticks the overwrites when asked, but none that changes who sees the note", async () => {

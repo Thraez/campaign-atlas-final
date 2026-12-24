@@ -136,6 +136,7 @@ describe("a note, a pin and a deleted map", () => {
     const { what } = await look();
     const alone = what(WORLD);
     expect(alone.tell).toContainEqual(expect.stringMatching(/^Blue Table and Red Table had found/));
+    expect([...alone.also].sort()).toEqual(["_atlas/campaigns/blue.yaml", RED]);
     expect(sees("red", alone).map("harbour")).not.toBeNull();
     const files = ["red", "blue"].map((id) => `_atlas/campaigns/${id}.yaml`);
     const all = what(WORLD, ...files);
@@ -396,6 +397,8 @@ water: { intensity: 0.9 }
     expect(out.set.atlas.campaigns).toEqual(["blue", "red"]);
     expect(sees("red", out).pin("valley", 1)).not.toBeNull();
     expect(out.tell.join()).toContain("The players of Red Table see nothing on the maps");
+    expect(out.also).toEqual([WORLD]);
+    expect(what(RED, WORLD).also).toEqual([]);
     const both = what(RED, WORLD, ATLAS);
     expect(both.set.atlas.campaigns).toEqual(["red", "blue"]);
     expect(sees("red", both).pin("harbour", 0)).toBeNull();

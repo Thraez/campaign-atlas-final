@@ -608,8 +608,13 @@ async function finishPlan(
     if (lostNames.length > 0) hold ??= "names-missing";
     const was = isNew ? undefined : engine.entityMeta?.get(row.resolvedId)?.visibility;
     const override = atlas.world.notes?.[row.resolvedId];
-    lines.push(
-      stamped(
+    const now = isNew ? undefined : byPath.get(file)?.raw;
+    const shownText = note && {
+      ...(now !== undefined && { now: readNote(now, file).body }),
+      after: note.body,
+    };
+    lines.push({
+      ...stamped(
         {
           key,
           what: row.renamedFrom !== undefined ? "rename" : isNew ? "new" : "update",
@@ -638,7 +643,8 @@ async function finishPlan(
         hashOf(row.rawContent),
         byPath.get(file)?.raw,
       ),
-    );
+      ...(shownText && { text: shownText }),
+    });
   }
 
   for (const [key, g] of gone) {

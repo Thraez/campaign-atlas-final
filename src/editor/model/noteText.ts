@@ -14,6 +14,8 @@ export interface NotePatch {
   visibility?: EntityVisibility;
   /** "" takes it away; so does an empty list. */
   summary?: string;
+  /** When it happened, for the timeline. "" takes it away. */
+  date?: string;
   aliases?: string[];
   tags?: string[];
   images?: string[];

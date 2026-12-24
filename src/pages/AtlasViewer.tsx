@@ -513,10 +513,16 @@ export default function AtlasViewer() {
   const view: TreeView = activeMap ? { kind: "map", mapId: activeMap.id } : { kind: "ocean" };
   // The offline menu and banner describe what is stored for this map.
   const offlineMap: OfflineMap | null = useMemo(() => {
-    if (!activeMap) return null;
-    const layerSrcs = activeMap.layers.map((l) => l.src);
-    return { key: [activeMap.id, ...layerSrcs].join("\n"), layerSrcs };
-  }, [activeMap]);
+    // On the ocean, the maps that lie on it are on screen.
+    const maps = activeMap
+      ? [activeMap]
+      : data?.tree.ocean
+        ? data.tree.roots.map((r) => r.map)
+        : [];
+    if (maps.length === 0) return null;
+    const layerSrcs = maps.flatMap((m) => m.layers.map((l) => l.src));
+    return { key: [activeMap?.id ?? "", ...layerSrcs].join("\n"), layerSrcs };
+  }, [activeMap, data]);
   useEffect(() => setOfflineMap(offlineMap), [offlineMap]);
   const placementsOnMap: MapPlacement[] = useMemo(
     () =>
@@ -1247,9 +1253,11 @@ export default function AtlasViewer() {
           >
             <Search className="h-4 w-4" aria-hidden="true" />
             {!phoneBar && <span className="hidden sm:inline">Search</span>}
-            <kbd className="hidden md:inline lg:hidden xl:inline text-[0.625rem] px-1.5 py-0.5 rounded bg-muted border border-border">
-              {isMac ? "⌘K" : "Ctrl K"}
-            </kbd>
+            {!phoneBar && (
+              <kbd className="hidden md:inline lg:hidden xl:inline text-[0.625rem] px-1.5 py-0.5 rounded bg-muted border border-border">
+                {isMac ? "⌘K" : "Ctrl K"}
+              </kbd>
+            )}
           </Button>
           <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
             <Link to="/atlas/browse" title="Browse all entries">

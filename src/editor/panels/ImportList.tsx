@@ -3,8 +3,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ImportLine, ImportResult, NoteChoice } from "@/atlas/sync/importLine";
 import type { EditorNote } from "../api";
+import { lineChanges } from "../history/lines";
+import { Lines } from "../history/WhatDiffers";
 import { Group, Hint } from "./fields";
 import { NoteChoices } from "./NoteChoices";
+import { typeName } from "./noteUi";
 import {
   isOverwrite,
   lineReasons,
@@ -41,6 +44,7 @@ export function ImportList({
   };
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
   const left = new Set(lines);
   const groups = GROUPS.map(({ title, has }) => {
     const mine = lines.filter((l) => left.has(l) && has(l));
@@ -102,7 +106,7 @@ export function ImportList({
                   <span className="min-w-0 flex-1">
                     <span className="block break-words font-medium">{l.title || l.key}</span>
                     <span className="block text-xs text-muted-foreground">
-                      {l.type}, {whoText(l)}
+                      {typeName(l.type)}, {whoText(l)}
                     </span>
                   </span>
                 </label>
@@ -112,6 +116,19 @@ export function ImportList({
                       {r}
                     </p>
                   ))}
+                  {l.text && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      aria-expanded={reading === l.key}
+                      onClick={() => setReading(reading === l.key ? null : l.key)}
+                    >
+                      {l.text.now === undefined ? "Read the text" : "See what changes in the text"}
+                      <span className="sr-only"> of {l.title || l.key}</span>
+                    </Button>
+                  )}
+                  {l.text && reading === l.key && <TextChanges {...l.text} />}
                   {choices && canChoose(l) && (
                     <Button
                       variant="ghost"
@@ -141,6 +158,20 @@ export function ImportList({
           </ul>
         </Group>
       ))}
+    </div>
+  );
+}
+
+/** What ticking a note does to its text. */
+function TextChanges({ now, after }: { now?: string; after: string }) {
+  const lines = lineChanges(after, now ?? "");
+  if (lines.then.length + lines.now.length === 0) {
+    return <Hint>{now === undefined ? "It has no text." : "The text stays the same."}</Hint>;
+  }
+  return (
+    <div className="space-y-2">
+      <Lines title="Goes away" lines={lines.now} />
+      <Lines title={now === undefined ? "The text" : "Comes in its place"} lines={lines.then} />
     </div>
   );
 }

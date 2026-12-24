@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from "react";
 
-/** Below Tailwind's `md`: the top bar is one row of breadcrumb and search (R-38). */
-export const PHONE_BAR_QUERY = "(max-width: 767px)";
+/**
+ * Below Tailwind's `md`: the top bar is one row of breadcrumb and search (R-38).
+ * Also on a phone on its side with very large text, where the full bar takes two
+ * rows and half the screen: an em here is the reader's own text size.
+ */
+export const PHONE_BAR_QUERY = "(max-width: 767px), (max-height: 16em)";
 
 /** A phone on its side: wide enough for the full bar, too low for a minimap. */
 export const LOW_SCREEN_QUERY = "(max-height: 500px)";

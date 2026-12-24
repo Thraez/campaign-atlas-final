@@ -83,6 +83,8 @@ export interface Outcome {
   pictures: Picture[];
   /** Paths that have to be ticked too. */
   needs: string[];
+  /** Paths that may stay as they are, but then players don't get back all they had. */
+  also: string[];
   /** Why it can't be done with these files. */
   problem: string | null;
   /** What else happens. */
@@ -242,6 +244,10 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
       ? differs.has(n.path) && differs.has(worldFile(n.world))
       : !detail.unreadable?.includes(n.path);
   const needs = new Set<string>();
+  const also = new Set<string>();
+  const offer = (path: string) => {
+    if (lines.some((l) => l.path === path && !l.blocked) && !ticked.has(path)) also.add(path);
+  };
   const tell: string[] = [];
   let problem: string | null = null;
   const need = (path: string, otherwise: string) => {
@@ -287,7 +293,11 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     const maps = Object.entries(c.maps).filter(([m]) => mapIds.has(m));
     if (maps.length === Object.keys(c.maps).length) continue;
     campaigns.set(id, { ...c, maps: Object.fromEntries(maps) });
-    if (ticked.has(campaignFile(id))) cut.push(c.name);
+    if (!ticked.has(campaignFile(id))) continue;
+    cut.push(c.name);
+    for (const [w, { maps: had }] of then.worlds) {
+      if (had.some((m) => Object.hasOwn(c.maps, m.id) && !mapIds.has(m.id))) offer(worldFile(w));
+    }
   }
   if (cut.length > 0) {
     tell.push(
@@ -410,6 +420,7 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
   const stay = [...set.worlds.keys()].filter((id) => differs.has(worldFile(id)) && !ticked.has(worldFile(id))); // prettier-ignore
   const unknown = [...set.worlds.keys()].filter((id) => mayDiffer(id) && !differs.has(worldFile(id))); // prettier-ignore
   if (returned.length > 0 && stay.length > 0) {
+    for (const id of stay) offer(worldFile(id));
     tell.push(
       `The players of ${listWords(returned)} see nothing on the maps of ${worldNames(stay)} as those are now. Tick the maps too to bring back what they saw there.`,
     );
@@ -434,6 +445,7 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     return !ticked.has(campaignFile(c.id)) && has(had) && !has(c.maps);
   });
   if (forgot.length > 0) {
+    for (const c of forgot) offer(campaignFile(c.id));
     tell.push(
       `${listWords(forgot.map((c) => c.name))} had found maps that come back now. Tick what they see too, or their players don't get those maps.`,
     );
@@ -451,6 +463,7 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     texts,
     pictures: detail.inTrash.filter((p) => wanted.has(p.path)),
     needs: [...needs],
+    also: [...also],
     problem,
     tell,
   };

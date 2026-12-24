@@ -157,12 +157,15 @@ export function TextField({
   value,
   placeholder,
   onCommit,
+  onEnter,
 }: {
   label: string;
   value: string;
   placeholder?: string;
   /** False: refused, so the old value comes back. */
   onCommit: (v: string) => boolean;
+  /** Enter was pressed, after `onCommit`: what is in the field. */
+  onEnter?: (v: string) => void;
 }) {
   const { text, type, commit } = useDraft(value, onCommit);
   return (
@@ -176,7 +179,11 @@ export function TextField({
           onChange={(e) => type(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
+            // In some alphabets Enter also ends the word being typed.
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              commit();
+              onEnter?.(text);
+            }
             if (e.key === "Escape") {
               e.stopPropagation();
               type(null);
