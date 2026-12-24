@@ -35,7 +35,7 @@ import "./editor.css";
 import * as cmd from "./model/commands";
 import { strokeShape } from "./model/fog";
 import { addLayer, newLayerId, replaceLayerImage, updateLayer } from "./model/layers";
-import type { NotePlace } from "./model/noteCommands";
+import { noteOfMap, placesOf, type NotePlace } from "./model/noteCommands";
 import { ALL_NOTES, notesOnMaps } from "./model/noteList";
 import type { Rect } from "./model/rect";
 import { addSound, deleteSound, newSoundId, updateSound } from "./model/sound";
@@ -746,14 +746,15 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
   };
 
   const openNote = (note: EditorNote) => {
-    const at = cmd
+    const at = placesOf(set, note.id)[0];
+    if (at) return showNote.go(at);
+    const told = cmd
       .allMaps(set)
-      .map(({ map }) => ({ map, index: map.pins?.findIndex((p) => p.note === note.id) ?? -1 }))
-      .find((p) => p.index >= 0);
-    if (!at) return setTool({ kind: "placePin", note: note.id });
-    open(at.map.id);
+      .find(({ world, map }) => noteOfMap(state.notes, map, world)?.id === note.id);
+    if (!told) return setTool({ kind: "placePin", note: note.id });
+    open(told.map.id);
     setTool(null);
-    setPicked({ kind: "pin", mapId: at.map.id, index: at.index });
+    setPicked({ kind: "map", mapId: told.map.id });
   };
 
   /** What Find offers. One entry each; a task of the task bar is there by itself. */

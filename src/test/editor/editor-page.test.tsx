@@ -25,6 +25,14 @@ const FILES = [
   "skerrow/_atlas/world.yaml",
 ];
 
+/** A note on no map. */
+const NO_PLACE = {
+  ...TEST_NOTES[0],
+  id: "odd-fennick",
+  title: "odd-fennick",
+  path: "quessaly/npcs/odd-fennick.md",
+};
+
 beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string) => {
     if (url.includes("/source")) {
@@ -37,7 +45,7 @@ beforeEach(async () => {
         }),
       });
     }
-    if (url.includes("/notes")) return Response.json({ notes: TEST_NOTES });
+    if (url.includes("/notes")) return Response.json({ notes: [...TEST_NOTES, NO_PLACE] });
     if (url.includes("/keys")) return Response.json({ text: "Nib: k3y\n" });
     return Response.json({ images: [], audio: ["audio/frog-chorus.ogg"], unusableAudio: [] });
   });
@@ -62,8 +70,23 @@ it("Find opens a map, a placed note's pin, and a note that has none", async () =
   await find("the-lantern-arch");
   await panel("the-lantern-arch");
   screen.getByText("Look");
+  await find("odd-fennick");
+  screen.getByText(/^Click .* where odd-fennick is\.$/);
+});
+
+it("Find goes to the area of a note without a pin, and to the map a note is the story of", async () => {
   await find("saltmeadow");
-  screen.getByText(/^Click .* where saltmeadow is\.$/);
+  await panel("Saltmeadow");
+  expect(where().textContent).toContain("Quessaly");
+  screen.getByRole("button", { name: "Delete area" });
+  // The map itself has the same name; this is the note.
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  const box = await screen.findByRole("combobox", { name: "Find a map, a note or a task" });
+  fireEvent.change(box, { target: { value: "oskmark" } });
+  fireEvent.click(screen.getByRole("option", { name: "oskmark Note on a map" }));
+  await panel("Oskmark");
+  expect(where().textContent).toContain("Oskmark");
+  expect(screen.queryByText(/^Click .* where/)).toBeNull();
 });
 
 it("a world's settings and its player keys are reached from the ocean", async () => {
@@ -143,10 +166,10 @@ it("the question which map goes away with its task, or with Escape", async () =>
 });
 
 it("Place pin asks which map on the ocean, and keeps the note already picked", async () => {
-  await find("saltmeadow");
-  const asks = await panel("Place saltmeadow");
+  await find("odd-fennick");
+  const asks = await panel("Place odd-fennick");
   fireEvent.click(within(asks).getByRole("button", { name: "Tallowford" }));
-  await screen.findByText("Click Tallowford where saltmeadow is.");
+  await screen.findByText("Click Tallowford where odd-fennick is.");
 });
 
 it("Ctrl+Z on a list just changed undoes that, and leaves text to its field", async () => {

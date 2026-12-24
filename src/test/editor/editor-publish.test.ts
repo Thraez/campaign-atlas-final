@@ -327,11 +327,19 @@ describe("warnings", () => {
   it("names monuments without a picture, maps without a scale, dead links and notes no campaign gets", () => {
     fs.writeFileSync(
       disk("quessaly/places/plain-stone.md"),
-      "---\natlas:\n  id: plain-stone\n  type: monument\n  visibility: player\ntitle: Plain Stone\n---\nSee [[Nobody Wrote This]]. ![[a.png]]\n%% [[Nor This]] %%\n",
+      "---\natlas:\n  id: plain-stone\n  type: monument\n  visibility: player\ntitle: Plain Stone\n---\nSee [[Nobody Wrote This]] in [[The Murkwater]] by [[Smugglers Cellar]]. ![[a.png]]\n%% [[Nor This]] %%\n",
     );
-    edit("quessaly/_atlas/world.yaml", (t) => t.replace(/unitLabel: \w+/, "unitLabel: px"));
+    edit("quessaly/_atlas/world.yaml", (t) =>
+      t
+        .replace(/unitLabel: \w+/, "unitLabel: px")
+        .replace(/( +)(- \{ note: the-lantern-arch, x: 150.*\n)/, (all, pad) => {
+          return `${all}${pad}- { note: the-lantern-arch, x: 5, y: 5, visibility: dm, label: Smugglers Cellar }\n`;
+        }),
+    );
     const found = publishWarnings(readContent(root));
     const said = found.map((f) => f.message);
+    // Hidden, so the build takes the link out and says so itself.
+    expect(said.filter((m) => /Murkwater|Smugglers/.test(m))).toEqual([]);
     expect(said).toContain("Plain Stone is a monument without a picture.");
     expect(said).toContain(
       'Plain Stone links to "Nobody Wrote This", but there is no such note. Players will read the name "Nobody Wrote This".',
