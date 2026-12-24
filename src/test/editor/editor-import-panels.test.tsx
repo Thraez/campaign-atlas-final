@@ -356,6 +356,25 @@ describe("Sync", () => {
     expect(saved.settings).toMatchObject({ vaultPath: "/vault", ignoreGlobs: ["Old ideas"] });
   });
 
+  it("shows a skipped folder as skipped, and doesn't ask for it (R-89)", async () => {
+    saved.settings = {
+      vaultPath: "/vault",
+      candidateFolders: ["01_Lore", "Sketches"],
+      ignoreGlobs: ["sketches"],
+    };
+    open();
+    const box = await screen.findByRole("checkbox", { name: /^Sketches/ });
+    await waitFor(() => expect(box).toBeDisabled());
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleName(/Skipped: it is under Never read/);
+    await press("Check");
+    await waitFor(() => expect(api.check).toHaveBeenCalled());
+    expect(api.check.mock.calls[0][0].vault.folders).toEqual(["01_Lore"]);
+    // Off the list, it is ticked again as it was.
+    await press("Read sketches again");
+    await waitFor(() => expect(box).toBeChecked());
+  });
+
   it("only checks while the atlas is public, and says what has to happen", async () => {
     status = { canSync: false, last: null };
     open();

@@ -13,6 +13,8 @@ for this: R-63 notes, R-64 publish, R-65 sync, R-66 world, R-67 cutover, as of 2
 
 Nobody has decided to drop these. Build each one, or let the owner cross it out, before step 1.
 
+Done, 2026-12-24: all 36 are in the new editor now. [R-89](R-89-parity-before-retire.md) says where.
+
 **Named in the plan's parity list, so these block:**
 
 1. **Secrets for one character, and puzzle secrets.** The old note editor adds, edits and removes them: which

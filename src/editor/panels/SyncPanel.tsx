@@ -3,8 +3,9 @@
  * tick, Sync, and Undo. The rules are the server's (`editor-routes/import*`).
  * The vault path is kept in `.local-atlas/`, on this computer only.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { makeIgnore } from "@/atlas/import/ignoreRules";
 import { defaultVisibilityForVaultPath, isIgnoredPath } from "@/atlas/import/inferType";
 import type {
   ImportCheck,
@@ -97,6 +98,13 @@ export function SyncPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Folders "Never read" skips whole. The odd name is one that only a pattern for every file matches. */
+  const skipped = useMemo(() => {
+    const ignored = makeIgnore(settings.ignoreGlobs ?? []);
+    return new Set(folders.map((f) => f.name).filter((n) => ignored(`${n}/\uffff.md`)));
+  }, [folders, settings.ignoreGlobs]);
+  const toRead = [...chosen].filter((n) => !skipped.has(n));
+
   const forget = () => {
     setList(null);
     setDone(null);
@@ -137,7 +145,7 @@ export function SyncPanel({
       setList(null);
       const req: ImportRequest = {
         world,
-        vault: { root: vault, folders: [...chosen], ignore: settings.ignoreGlobs ?? [] },
+        vault: { root: vault, folders: toRead, ignore: settings.ignoreGlobs ?? [] },
       };
       const found = await api.check(req);
       setList({ req, check: found });
@@ -218,7 +226,8 @@ export function SyncPanel({
                     <input
                       type="checkbox"
                       className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                      checked={chosen.has(f.name)}
+                      checked={chosen.has(f.name) && !skipped.has(f.name)}
+                      disabled={skipped.has(f.name)}
                       onChange={(e) => {
                         forget();
                         const next = new Set(chosen);
@@ -230,8 +239,9 @@ export function SyncPanel({
                     <span className="min-w-0 flex-1 break-words">
                       {f.name}
                       <span className="block text-xs text-muted-foreground">
-                        {notesCount(f.noteCount)}. New ones:{" "}
-                        {whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}
+                        {skipped.has(f.name)
+                          ? "Skipped: it is under Never read."
+                          : `${notesCount(f.noteCount)}. New ones: ${whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}`}
                       </span>
                     </span>
                   </label>
@@ -244,12 +254,12 @@ export function SyncPanel({
         {folders.length > 0 && <SkipList entries={settings.ignoreGlobs ?? []} onChange={skip} />}
         <Button
           type="button"
-          disabled={!vault || !world || chosen.size === 0}
+          disabled={!vault || !world || toRead.length === 0}
           onClick={() => void check()}
         >
           Check
         </Button>
-        {folders.length > 0 && (!world || chosen.size === 0) && (
+        {folders.length > 0 && (!world || toRead.length === 0) && (
           <Hint>{world ? "Tick a folder first." : "Choose a world first."}</Hint>
         )}
       </fieldset>
