@@ -35,6 +35,9 @@ import {
   projectEntityWithReport,
   type ProjectionReport,
 } from "../src/atlas/content/projectEntityForPlayer";
+import type { Note } from "../src/atlas/content/readNote";
+import { vaultNameOf, vaultNameTargets } from "../src/atlas/content/vaultFileName";
+import { unknownVaultNames } from "./atlas/vaultNames";
 import { projectAssetCredits } from "./atlas/loadWorldConfig";
 import { sanitizeAtlasHtml } from "../src/atlas/sanitizeHtml";
 import { searchBodyText } from "../src/atlas/search/search";
@@ -157,6 +160,8 @@ type AllParsed = {
   id: string;
   visibility: EntityVisibility;
   isSecret: boolean;
+  /** Its Obsidian file name, when Sync recorded one. */
+  vaultName?: string;
 };
 
 /** Result of `buildEntity`: one source entity plus its per-file counters. */
@@ -257,29 +262,76 @@ function hiddenItemLinkTargets(
 }
 
 /**
- * The file names of the notes a v2 player build hides, as link targets:
+ * The file names of the notes a player build hides, as link targets:
  * Obsidian links by file name, so `[[old-manor]]` can name a hidden note whose
  * title is something else. A name some note already answers to is left out: it
  * resolves to that note.
  */
 function hiddenFileLinkTargets(
   notes: readonly AllParsed[],
-  excluded: readonly { relPath: string; id: string; title: string; aliases: string[] }[],
+  excluded: readonly Note[],
 ): ExcludedNoteName[] {
   const taken = new Set(
     [
-      ...notes.flatMap((n) => [n.id, n.title, ...(n.parsed.atlas.aliases ?? [])]),
+      ...notes.flatMap((n) => [
+        n.id,
+        n.title,
+        ...(n.parsed.atlas.aliases ?? []),
+        n.vaultName ?? "",
+      ]),
       ...excluded.flatMap((n) => [n.id, n.title, ...n.aliases]),
     ].map(looseNameKey),
   );
   const files = [
     ...notes.filter((n) => n.isSecret).map((n) => n.rel),
     ...excluded.map((n) => n.relPath),
+    // A synced note that was archived is still named by its Obsidian file name.
+    ...excluded.flatMap((n) => vaultNameOf(n.atlas) ?? []),
   ];
   return files
     .map((f) => path.basename(f.replace(/\\/g, "/"), ".md"))
     .filter((name) => !taken.has(looseNameKey(name)))
     .map((name) => ({ id: `${HIDDEN_ITEM_ID}file:${name}`, title: name, aliases: [] }));
+}
+
+/**
+ * Every name of the hidden notes behind the links a player build took out: a
+ * link to one no longer stops a v2 build (R-79), so what is left must not say
+ * the name either. The resolver lists the titles of the notes it knows, but no
+ * file name, and nothing of a folder-excluded note. A file name counts with
+ * spaces for its dashes too, as prose writes it.
+ */
+function redactedNoteNames(
+  redactedIds: ReadonlySet<string>,
+  notes: readonly AllParsed[],
+  excluded: readonly Note[],
+): string[] {
+  const fileTargets = new Map(hiddenFileLinkTargets(notes, excluded).map((f) => [f.title, f.id]));
+  const hidden = [
+    ...notes
+      .filter((n) => n.isSecret)
+      .map((n) => ({ ...n, file: n.rel, aliases: n.parsed.atlas.aliases ?? [] })),
+    ...excluded.map((n) => ({ ...n, file: n.relPath, vaultName: vaultNameOf(n.atlas) })),
+  ];
+  // Obsidian allows one file name in two folders: a player note's is no secret.
+  const open = new Set(
+    notes
+      .filter((n) => !n.isSecret)
+      .flatMap((n) => [n.id, n.title, ...(n.parsed.atlas.aliases ?? []), n.vaultName ?? ""])
+      .map(looseNameKey),
+  );
+  return hidden.flatMap(({ id, title, aliases, file, vaultName }) => {
+    const name = path.basename(file.replace(/\\/g, "/"), ".md");
+    const target = fileTargets.get(name);
+    const vaultTarget = vaultName && fileTargets.get(vaultName);
+    if (![id, target, vaultTarget].some((t) => t && redactedIds.has(t))) return [];
+    return [
+      title,
+      ...aliases,
+      ...(target ? [name, name.replace(/[-_]+/g, " ")] : []),
+      ...(vaultName && !open.has(looseNameKey(vaultName)) ? [vaultName] : []),
+    ];
+  });
 }
 
 /** Matches `name` in any case, with dashes, underscores and spaces interchangeable. */
@@ -889,7 +941,8 @@ export async function buildAtlas(
     }
     slugSeen.set(id, rel);
 
-    allParsed.push({ rel, parsed, title, id, visibility, isSecret });
+    const vaultName = vaultNameOf(note.atlas);
+    allParsed.push({ rel, parsed, title, id, visibility, isSecret, vaultName });
   }
 
   // Stage: resolve campaign. Player builds ship what the per-campaign
@@ -950,24 +1003,34 @@ export async function buildAtlas(
   // Player builds add every other item the campaign doesn't ship (a hidden
   // world, map, region, route or sound area: R-17), by id and name, as secret
   // link targets: a `[[Hookhaven]]` in a shipped note is redacted like a link
-  // to a hidden note, and counts as a cross-ref leak (strict fails, exit 8).
+  // to a hidden note, and counts as a cross-ref leak (checkBuildGates).
+  // Obsidian links by file name, so a synced note answers to that too, and a
+  // name only the vault's DM notes have is a secret target (R-79).
+  const vaultNames = vaultNameTargets(
+    allParsed.map((p) => ({ ...p, aliases: p.parsed.atlas.aliases })),
+  );
+  const dmVaultNames = res
+    ? unknownVaultNames(path.dirname(configPath), contentDir, [...scan.notes, ...scan.excluded])
+    : [];
   const projectionCtx = createProjectionContext(
     allParsed.map((p) => ({
       id: p.id,
       title: p.title,
-      aliases: p.parsed.atlas.aliases,
+      aliases: [
+        ...(p.parsed.atlas.aliases ?? []),
+        ...(vaultNames.has(p.id) ? [vaultNames.get(p.id)!] : []),
+      ],
       visibility: p.visibility,
       isSecret: p.isSecret,
     })),
     [
       ...excludedNotes,
-      // v2 only: v1 output stays as it was.
+      // v2 only: v1 names no hidden map, region or route here.
       ...(res && v2
-        ? [
-            ...hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes),
-            ...hiddenFileLinkTargets(allParsed, scan.excluded),
-          ]
+        ? hiddenItemLinkTargets(res.resolution.mustNotShip, allParsed, excludedNotes)
         : []),
+      ...(res ? hiddenFileLinkTargets(allParsed, scan.excluded) : []),
+      ...dmVaultNames.map((name) => ({ id: `${HIDDEN_ITEM_ID}vault:${name}`, title: name })),
     ],
   );
   projectionCtx.sanitized = sanitized;
@@ -976,13 +1039,14 @@ export async function buildAtlas(
   // their own tag, or dm), and every literal name of a secret note so player
   // warnings can be scrubbed of it.
   const allEntityVisibility = new Map<string, EntityVisibility>();
-  const secretNames = new Set<string>();
+  const secretNames = new Set<string>(dmVaultNames);
   for (const p of allParsed) {
     allEntityVisibility.set(p.id, p.visibility);
     if (p.isSecret) {
       secretNames.add(p.title);
       secretNames.add(p.id);
       for (const a of p.parsed.atlas.aliases ?? []) secretNames.add(a);
+      if (vaultNames.has(p.id)) secretNames.add(vaultNames.get(p.id)!);
     }
   }
   // Everything the campaign's resolution says must not ship (a hidden world's
@@ -1003,6 +1067,7 @@ export async function buildAtlas(
   // PASS 2: build the DM-side entity for every note that ships (secrets
   // drop out of player builds here).
   let crossRefLeaks = 0;
+  const redactedIds = new Set<string>();
   for (const item of allParsed) {
     if (res && !res.noteShips(item.id)) {
       visibilityExcluded += 1;
@@ -1035,9 +1100,9 @@ export async function buildAtlas(
       const markerIds = new Set(secretMarkerIds(item.parsed.body));
       for (const s of entitySpecs) {
         if (!markerIds.has(s.id)) {
-          warnings.push(
-            `${item.rel} (entity "${item.id}"): secret "${s.id}" has no inline marker in the body — it will only appear in the secrets tab`,
-          );
+          const w = `${item.rel} (entity "${item.id}"): secret "${s.id}" has no inline marker in the body — it will only appear in the secrets tab`;
+          warnings.push(w);
+          hiddenFromPlayer.add(w);
         }
         secretLockType.set(`${item.id}::${s.id}`, s.for ? "character" : "password");
       }
@@ -1069,10 +1134,28 @@ export async function buildAtlas(
   const entityVisibility = new Map<string, EntityVisibility>();
   for (const { entity } of pending) entityVisibility.set(entity.id, entity.visibility);
 
+  // Async encrypt pass: convert raw AtlasSecretSpec entries into ciphertext blobs.
+  // Character secrets whose keys are missing are warned and dropped here.
+  // Before the player projection: it keeps the place in the text of each secret
+  // the entity has, so a sealed box shows there, and drops every other marker.
+  for (const { entity } of pending) {
+    const specs = secretSpecsByEntity.get(entity.id);
+    if (!specs || specs.length === 0) continue;
+    const { secrets, warnings: secWarn } = await buildEntitySecrets(
+      entity.id,
+      specs,
+      charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>(),
+    );
+    if (secrets.length > 0) entity.secrets = secrets;
+    for (const w of secWarn) {
+      warnings.push(w);
+      // It can name the character a secret was for.
+      hiddenFromPlayer.add(w);
+    }
+  }
+
   // Player builds: every entity goes through the one player projection
-  // (src/atlas/content/projectEntityForPlayer.ts). It runs before the encrypt
-  // pass, so no entity has `secrets` yet and every {{secret:id}} marker is
-  // dropped from the player HTML. Its report feeds the counters below.
+  // (src/atlas/content/projectEntityForPlayer.ts). Its report feeds the counters below.
   const projectionReports = new Map<string, ProjectionReport>();
 
   const backlinkMap = new Map<string, Map<string, string>>();
@@ -1098,6 +1181,7 @@ export async function buildAtlas(
       // secret note. The projection already redacted it; count and warn.
       for (const l of projected.report.redactedLinks) {
         crossRefLeaks += 1;
+        redactedIds.add(l.resolvedId);
         const targetVis = allEntityVisibility.get(l.resolvedId) ?? "dm";
         const w = `entity "${item.entity.id}": wikilink "${l.target}" resolves to ${targetVis} entity "${l.resolvedId}" — spoiler leak, redacted from player output`;
         warnings.push(w);
@@ -1686,21 +1770,6 @@ export async function buildAtlas(
     errors.push(...storeErrors);
   }
 
-  // Async encrypt pass: convert raw AtlasSecretSpec entries into ciphertext blobs.
-  // DM builds skip encryption (plaintext stays in the vault only).
-  // Character secrets whose keys are missing are warned and dropped here.
-  for (const { entity } of pending) {
-    const specs = secretSpecsByEntity.get(entity.id);
-    if (!specs || specs.length === 0) continue;
-    const { secrets, warnings: secWarn } = await buildEntitySecrets(
-      entity.id,
-      specs,
-      charKeysByWorld.get(entity.world ?? "") ?? new Map<string, string>(),
-    );
-    if (secrets.length > 0) entity.secrets = secrets;
-    for (const w of secWarn) warnings.push(w);
-  }
-
   // Live asset inventory: every entity image + map layer src, deduped.
   const assetList: AssetRef[] = collectAssets({
     entities: pending.map((p) => p.entity),
@@ -1851,7 +1920,7 @@ export async function buildAtlas(
     errors,
     assetErrors: assetFindings.filter((f) => f.severity === "error").map(formatFinding),
   };
-  report.failure = checkBuildGates(flags, report);
+  report.failure = checkBuildGates(flags, report, v2);
   const assets: BuildAssetWrites = {
     fog: fogWrites,
     audio: audioPlan,
@@ -1881,9 +1950,16 @@ export async function buildAtlas(
   // set names (or another campaign's name) may be in its atlas.json or search
   // index, as text or as a path, and no campaign field may name another
   // campaign. The same checks as check-derived-secrets --must-not-ship, on the
-  // exact JSON to be written.
+  // exact JSON to be written. Only this search looks for the names behind
+  // removed links: the must-not-ship file has to equal the resolver's set
+  // (check-campaign-isolation).
   if (store && !report.failure) {
-    const secrets = mustNotShipSecrets(store.mustNotShip, "must-not-ship");
+    const { names } = store.mustNotShip;
+    const behindLinks = redactedNoteNames(redactedIds, allParsed, scan.excluded);
+    const secrets = mustNotShipSecrets(
+      { ...store.mustNotShip, names: [...names, ...behindLinks] },
+      "must-not-ship",
+    );
     const otherIds = store.mustNotShip.otherCampaigns.map((c) => c.id);
     const hits = [
       ...foreignCampaignRefs(project, otherIds, store.campaign).map((h) => `atlas.json: ${h}`),
@@ -2163,12 +2239,16 @@ function buildSearchIndex(pending: Pending[]): SearchIndexEntry[] {
  * (exit 1); strict / strict-player builds additionally fail on invalid
  * visibility (3), missing assets (4), bad extensions (9), duplicate slugs (2),
  * relationship leaks (5), region leaks (6), route leaks (7), cross-ref
- * leaks (8), and sound areas with a missing or shared id (22); every player
+ * leaks (8, v1 only), and sound areas with a missing or shared id (22); every player
  * build, strict or not, fails on the resolver's gates: name collisions (10),
  * orphan `notes:` entries (11) and malformed hidden regions (12). Returns the
  * first failure, or undefined when every gate passes.
  */
-function checkBuildGates(flags: BuildFlags, d: BuildAtlasReport): BuildFailure | undefined {
+function checkBuildGates(
+  flags: BuildFlags,
+  d: BuildAtlasReport,
+  v2: boolean,
+): BuildFailure | undefined {
   if (d.errors.length > 0) return { exitCode: 1, message: "validation errors" };
   const strictPlayer = flags.player && flags.strict;
   // Strict + player must NEVER ship a build with invalid visibility values,
@@ -2223,11 +2303,12 @@ function checkBuildGates(flags: BuildFlags, d: BuildAtlasReport): BuildFailure |
       message: `Strict player mode: ${d.routeLeaks} route leak(s) to DM-only/unknown entities. Failing build.`,
     };
   }
-  // Strict + player must never ship a wikilink from a public entry to a
-  // DM/hidden entity — the display TEXT inside the link reveals the secret
-  // name even after we redact the href. Build fails so the DM rewrites the
-  // sentence.
-  if (strictPlayer && d.crossRefLeaks > 0) {
+  // A wikilink from a public entry to a DM/hidden entity. The projection has
+  // already put "…" in place of the whole link, text and all, so v2 only warns
+  // (the DM's decision, 2026-12-23, R-79): Publish lists them, and the search
+  // for hidden names in what ships (exit 12) and every scan still run. v1
+  // fails, so that the DM rewrites the sentence.
+  if (strictPlayer && !v2 && d.crossRefLeaks > 0) {
     return {
       exitCode: 8,
       message: `Strict player mode: ${d.crossRefLeaks} cross-reference leak(s): wikilinks from player-visible entries to DM/hidden entities. Failing build.`,

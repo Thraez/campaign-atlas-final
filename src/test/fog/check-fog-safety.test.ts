@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { main, run } from "../../../scripts/check-fog-safety";
+import { redactLayer } from "../../../scripts/atlas/redactFogMap";
 
 type Layout = "dist" | "store";
 
@@ -503,5 +504,116 @@ describe("check-fog-safety reads the fog from source (R-18)", () => {
     const dir = plant("dist", fogAtlas(), { [FOG_FILE]: await png(0) });
     expect(await run({ dir, config, publish: true })).toBe(0);
     expect(await run({ dir, config, publish: true, campaign: "other" })).toBe(17);
+  });
+});
+
+describe("the redacted picture is read at its own size (16, R-79 fog-scan-false-alarm)", () => {
+  type Box = [number, number, number, number];
+  const LEFT_70: Box = [0, 0, 70, 100];
+  const WHOLE: Box = [0, 0, 100, 100];
+  const corners = ([x0, y0, x1, y1]: Box): [number, number][] => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const yaml = (reveal: Box, conceal?: Box) =>
+    CLEAN_WORLD_YAML.replace(
+      "      - [[20, 20], [60, 20], [60, 60], [20, 60]]\n",
+      `      - ${JSON.stringify(corners(reveal))}\n` +
+        (conceal ? `    conceals:\n      - ${JSON.stringify(corners(conceal))}\n` : ""),
+    );
+  /** What the build makes of a solid picture `scale` times the map's size, with this fog. */
+  const bake = async (scale: number, reveal: Box, conceal?: Box) => {
+    const side = 100 * scale;
+    const picture = await sharp({
+      create: { width: side, height: side, channels: 3, background: { r: 200, g: 90, b: 40 } },
+    })
+      .png()
+      .toBuffer();
+    return redactLayer(
+      picture,
+      { width: 100, height: 100 },
+      {
+        mapId: "world",
+        enabled: true,
+        reveals: [corners(reveal)],
+        conceals: conceal ? [corners(conceal)] : [],
+        featherPx: 4,
+      },
+      { x: 0, y: 0, width: 100, height: 100 },
+    );
+  };
+  const scan = async (picture: Buffer, worldYaml: string) =>
+    run({
+      dir: plant("dist", fogAtlas(), { [FOG_FILE]: picture }),
+      config: writeSourceConfig(worldYaml),
+    });
+
+  it.each([0.5, 1, 2, 4])("%dx: a correct bake passes, a leaking one is 16", async (scale) => {
+    expect(await scan(await bake(scale, LEFT_70), yaml(LEFT_70))).toBe(0);
+    // Baked before the DM covered the right side again.
+    expect(await scan(await bake(scale, WHOLE), yaml(LEFT_70))).toBe(16);
+  });
+
+  it.each([0.5, 1, 2, 4])(
+    "%dx: fog that reaches no corner of the map is checked",
+    async (scale) => {
+      const island: Box = [40, 40, 60, 60];
+      expect(await scan(await bake(scale, WHOLE, island), yaml(WHOLE, island))).toBe(0);
+      expect(await scan(await bake(scale, WHOLE), yaml(WHOLE, island))).toBe(16);
+    },
+  );
+});
+
+describe("the map's border, by the resolver's rule (R-79 fog-map-edge)", () => {
+  const box = (x0: number, x1: number) => [
+    [x0, 40],
+    [x1, 40],
+    [x1, 60],
+    [x0, 60],
+  ];
+  const atlas = (x0: number, x1: number, end = x1) => {
+    const a = fogAtlas({
+      sound: [{ id: "area-0", points: box(x0, x1), bed: { src: "atlas/assets/audio/a.ogg" } }],
+      placements: [{ entityId: "e", mapId: "world", x: end, y: 50 }],
+    });
+    Object.assign((a.maps as object[])[0], {
+      regions: [{ id: "r", name: "R", points: box(x0, x1) }],
+      routes: [
+        {
+          id: "t",
+          name: "T",
+          waypoints: [],
+          resolvedPoints: [
+            [x0, 50],
+            [x1, 50],
+          ],
+        },
+      ],
+    });
+    return a;
+  };
+  const scan = async (a: object, reveal: string) =>
+    run({
+      dir: plant("dist", a, { [FOG_FILE]: await png(0) }),
+      config: writeSourceConfig(
+        CLEAN_WORLD_YAML.replace("[[20, 20], [60, 20], [60, 60], [20, 60]]", reveal),
+      ),
+    });
+  const WHOLE = "[[0, 0], [100, 0], [100, 100], [0, 100]]";
+  const HALF = "[[0, 0], [50, 0], [50, 100], [0, 100]]";
+
+  it("passes what the resolver ships at or past the border of a revealed map", async () => {
+    expect(await scan(atlas(80, 100), WHOLE)).toBe(0);
+    expect(await scan(atlas(80, 104, 100), WHOLE)).toBe(0);
+    expect(await scan(atlas(-4, 20), WHOLE)).toBe(0);
+    // A pin off the map never ships, so one that did is a finding.
+    expect(await scan(atlas(80, 104), WHOLE)).toBe(15);
+  });
+
+  it("still flags the same things under fog, and anything wholly off the map", async () => {
+    expect(await scan(atlas(80, 100), HALF)).toBe(15);
+    expect(await scan(atlas(110, 120, 20), WHOLE)).toBe(15);
   });
 });

@@ -66,10 +66,13 @@ export function InsideLists({
   inside,
   onOpenEntity,
   onEnterMap,
+  compact,
 }: {
   inside: Inside;
   onOpenEntity: (id: string) => void;
   onEnterMap?: (mapId: string) => void;
+  /** In a map popup: no heading, small pictures, and a long list scrolls. */
+  compact?: boolean;
 }) {
   if (isEmptyInside(inside)) return null;
   const entries = (label: string, list: Entity[]) =>
@@ -83,10 +86,13 @@ export function InsideLists({
       </Row>
     );
   return (
-    <section className="space-y-3 border-t border-border pt-3" aria-label="Inside">
-      <h2 className="font-display text-base text-foreground">Inside</h2>
+    <section
+      className={`border-t border-border ${compact ? "atlas-popup-story mt-2 max-h-[40vh] space-y-2 overflow-y-auto pt-2" : "space-y-3 pt-3"}`}
+      aria-label="Inside"
+    >
+      {!compact && <h2 className="font-display text-base text-foreground">Inside</h2>}
       {inside.monuments.length > 0 && (
-        <MonumentStrip monuments={inside.monuments} onOpenEntity={onOpenEntity} />
+        <MonumentStrip small={compact} monuments={inside.monuments} onOpenEntity={onOpenEntity} />
       )}
       {entries("People", inside.people)}
       {entries("Places", inside.places)}

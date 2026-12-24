@@ -5,6 +5,7 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote, UploadedImage } from "../api";
 import type { Command } from "../model/commands";
 import type { NotePlace } from "../model/noteCommands";
+import type { NotePatch } from "../model/noteText";
 import type { Verdicts } from "../model/verdicts";
 import type { NoteTexts } from "../store";
 
@@ -34,6 +35,8 @@ export interface NoteActions {
   /** Show a note in the note editor. */
   edit: (path: string) => void;
   place: (id: string) => void;
+  /** Open a world's player keys, and come back to this note. */
+  keys: (world: string, back: string) => void;
   go: (place: NotePlace) => void;
   /** Make a note, in one step with `also`. null when it couldn't be made. */
   create: (
@@ -41,6 +44,8 @@ export interface NoteActions {
     also?: { command?: (id: string) => Command; notes?: NoteTexts },
   ) => { id: string; path: string } | null;
   remove: (note: EditorNote) => void;
+  /** Change properties of a note that may not be open. Resolves to whether it was done. */
+  patch: (note: EditorNote, label: string, patch: NotePatch) => Promise<boolean>;
   pictures: (world: string) => Promise<string[]>;
   upload: (world: string, file: File) => Promise<UploadedImage>;
 }

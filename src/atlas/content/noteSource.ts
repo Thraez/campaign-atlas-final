@@ -9,6 +9,7 @@
 import { localBodyUrls } from "./bodyUrls";
 import { findDmMarkup, stripDmBlocks, stripDmFromShippingString } from "./dmMarkup";
 import { findWikilinks, type ResolveContext } from "./parseWikilinks";
+import { hiddenTexts } from "./noteSecrets";
 import { readNote, type Note } from "./readNote";
 import { extractImageEmbedFilenames, resolveImageEmbeds } from "./renderEntityMarkdown";
 import type { EntityVisibility } from "./schema";
@@ -75,6 +76,23 @@ export interface NoteEntry {
   playerLinks: string[];
   /** Its pictures, as paths in its world's `_atlas/` folder. */
   pictures: string[];
+  /**
+   * Pictures named in the hidden text of its secrets. No page shows them, so
+   * they are never the note's own; they only keep a picture from being deleted.
+   */
+  secretPictures?: string[];
+  tags?: string[];
+  /** When it happened, as written; `dateValue` overrules its place in the order. */
+  date?: string;
+  dateValue?: number;
+}
+
+function decoded(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
 }
 
 const UNRESOLVED: ResolveContext = { resolveByName: () => undefined };
@@ -86,6 +104,28 @@ const targets = (text: string, withCode: boolean) => [
     ),
   ),
 ];
+
+/** The tags and the date, as the build reads them (`parseFrontmatter.ts`). */
+function tagsAndDate({ atlas, data }: Note): Pick<NoteEntry, "tags" | "date" | "dateValue"> {
+  const { date, dateValue } = atlas;
+  const tags = [atlas.tags ?? data.tags].flat();
+  const written = date instanceof Date ? date.toISOString().slice(0, 10) : date;
+  return {
+    tags: tags.filter((t): t is string => typeof t === "string" && t !== ""),
+    ...(typeof written === "string" && { date: written }),
+    ...(typeof dateValue === "number" && { dateValue }),
+  };
+}
+
+function secretPictures({ atlas }: Note): Pick<NoteEntry, "secretPictures"> {
+  const found = hiddenTexts(atlas).flatMap((text) => [
+    ...extractImageEmbedFilenames(text).map((f) => `images/${f}`),
+    ...localBodyUrls(text)
+      .map((u) => noteImagePath(decoded(u)))
+      .filter((p) => p.startsWith("images/")),
+  ]);
+  return found.length > 0 ? { secretPictures: [...new Set(found)] } : {};
+}
 
 export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry {
   const images = note.atlas.images;
@@ -106,6 +146,8 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     links: targets(resolveImageEmbeds(note.body), false),
     playerLinks: targets(stripDmBlocks(note.body).text, true),
     pictures: [...new Set([...listed.map(noteImagePath), ...embeds])],
+    ...secretPictures(note),
+    ...tagsAndDate(note),
   };
 }
 

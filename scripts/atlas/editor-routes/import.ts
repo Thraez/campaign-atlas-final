@@ -21,6 +21,7 @@ import type { DevRoute } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import { v2SyncAllowed } from "../v2VaultPort";
 import { editorReply, EditorRouteError, readEditorConfig } from "./contentRoot";
+import { saveVaultNames } from "../vaultNames";
 import { planImport, planWrites } from "./importPlan";
 import { applyImport, lastRun, undoImport } from "./importRuns";
 
@@ -97,7 +98,10 @@ export const importCheckRoute: DevRoute = {
   body: { maxBytes: IMPORT_BODY_LIMIT_BYTES },
   handle: ({ root, body }) =>
     editorReply(async () => {
-      const { check } = await planImport(root, readRequest(body));
+      const req = readRequest(body);
+      const { check, vaultNames } = await planImport(root, req);
+      // A renamed or deleted DM note is known without a sync that writes something.
+      if (vaultNames) saveVaultNames(root, req.world, vaultNames, { onlyKnown: true });
       return { status: 200, json: { ...check } };
     }),
 };

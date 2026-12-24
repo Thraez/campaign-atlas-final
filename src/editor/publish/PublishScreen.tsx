@@ -123,7 +123,7 @@ export function PublishScreen({
             <section aria-label="Worth a look" className="space-y-3">
               <h2 className="font-display text-lg">Worth a look</h2>
               <Hint>None of this stops you from publishing.</Hint>
-              <Findings findings={result.warnings} {...findings} />
+              <Findings quiet findings={result.warnings} {...findings} />
             </section>
           )}
           {result && <Tips tips={result.tips} {...findings} />}

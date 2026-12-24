@@ -158,7 +158,7 @@ export function ImportDone({
   onUndo,
 }: {
   result: ImportResult;
-  /** Of the notes just brought in, those with no pin. */
+  /** Of the notes just brought in, those on no map. */
   unplaced: readonly EditorNote[];
   undoLabel: string;
   busy: boolean;

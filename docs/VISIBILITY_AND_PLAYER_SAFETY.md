@@ -79,7 +79,7 @@ The mayor's chief advisor is [[Vampire Lord]].
 …the display text `Vampire Lord` would itself leak the secret name. The build catches this:
 
 - In standard player builds: the link is rendered as `…` (redacted) and the build warns.
-- In **strict** player builds (`atlas:build:player`): the build fails with exit 8.
+- In **strict** player builds (`atlas:build:player`): v1 content fails the build with exit 8. Schema v2 content only warns, because the whole link, text included, is already `…` (decided 2026-12-23); Publish lists each one. A relationship, area or route that names something hidden still fails (5, 6, 7), and so does a hidden name found anywhere in the output (12), the title, aliases and file name of each note behind a removed link included.
 - Redaction goes by the link's target only. Author-written text in a link to a shipped note (its display alias or heading, e.g. an alias that names a secret) is not redacted; only the name scan (`check-no-secrets`) covers it, and only for whole names.
 
 Similarly, player-visible **regions** and **routes** that reference DM-only entities fail strict builds (exits 6 and 7).
@@ -139,7 +139,7 @@ What each scanner catches:
 - **`check-artifact-shape`** (`npm run atlas:check-shape`) — validates the structure of `atlas.json`: no entity has visibility `dm`/`hidden`, no placement points at a missing entity, etc.
 - **`check-image-privacy`** (`npm run atlas:check-image-privacy`) — catches two image-specific leak vectors a text scan can't see: leftover EXIF/IPTC/XMP metadata on a shipped image, and a filename that itself contains a derived-secret name.
 - **`check-fog-safety`** (`npm run atlas:check-fog`) — re-derives the fog boundary from the source `world.yaml` and asserts the player artifacts don't leak it: the original (un-redacted) layer PNG, unstripped fog geometry, a player pin inside the fogged area or a region or route with any part of its area or path inside it (exit 15), a shipped sound-only area with any part of its area inside it (exit 21), or a redacted PNG that's still opaque at a fogged pixel. Since R-18 it is driven by the source, not the output: v1 and v2 load through `loadAtlasModel`, a map fogged in source that ships without its fog marker fails with 26, and on v2 every file in the output is hashed against the fogged maps' originals (13) and a frame-fogged child map (ADR-0004 rule 4) or its subtree must not appear (15). Rule 4 is read from source but with the resolver's own geometry (`frameQuads`, `frameUnderFog`), so it is not an independent re-derivation: a bug there would hide in both. A redacted layer with any colour at alpha 0 fails with 27 (stripping alpha would show the fogged image). In a publish run (`--publish`, set by the scan registry) a source that can't load is 17 even when the output has no fog map.
-- **`check-player-secrets`** — verifies no secret plaintext, passphrase, character key, or unstripped `{{secret:}}` marker reached the player artifacts. Runs only inside the orchestrator — there is no standalone `atlas:check-player-secrets` npm alias.
+- **`check-player-secrets`** — verifies no secret plaintext, passphrase, character key, or unstripped `{{secret:}}` marker reached the player artifacts. It looks for each line of a secret's hidden text of 24 letters or more and for each player key, as the content folder has them (R-72); shorter lines and passwords are not searched for, because players' own text may well hold them. Runs only inside the orchestrator — there is no standalone `atlas:check-player-secrets` npm alias.
 - **`check-player-files`** — fails when `dist/atlas/atlas.json` is missing from a built `dist/` or `dist/atlas/` holds any file outside the player allowlist (`scripts/atlas/playerFiles.ts`: the atlas JSON, a `revealed.json` that is exactly `{ "ids": [...] }` naming only notes of the `atlas.json` beside it, images anywhere under `atlas/` except `assets/audio/`, the hashed audio `atlas.json` references, and empty `.gitkeep` files; not the audio manifest, which only the editor reads, nor `.last-published.json`, a whole earlier atlas with since-hidden notes). Vite copies all of `public/atlas/` into `dist/`, so a DM file dropped there (a `world.yaml`, a note) would otherwise ship. The player build's prune plugin already removes such files; this scan fails closed if one gets through. Runs only inside the orchestrator.
 - **`check-vault-content`** (`npm run atlas:check-vault-content`, exit 19) — while `atlas.config.json` has `"hosting": "public"`, fails when `content/` holds a note from the DM's vault (Sync's `atlas.source: vault` marker, the sync map, or a hash match against this machine's vault) or any symlink. It doesn't look at maps, images or `world.yaml`. Details: [IMPORT_EXPORT.md](IMPORT_EXPORT.md), "Hosting guard".
 
@@ -263,7 +263,7 @@ structural checks cover them. The scan has eight planted-fault variants in
 
 A note body that links a hidden item (a hidden map or world, or any must-not-ship id or name, as
 in `[[Hookhaven]]`) has that link redacted to `…`, as a link to a hidden note is, and the link
-counts as a cross-reference leak: a `--strict` build fails with exit 8.
+counts as a cross-reference leak, which v2 builds warn about.
 
 A v2 note's pictures (`images:` and `![[name.png]]`) come from its world's `_atlas/images/` folder
 and are copied into the campaign's store as `assets/images/<hash>.<ext>` (R-61,
@@ -284,6 +284,8 @@ Folders listed under `exclude` in `atlas.config.json` (default: `_drafts`, `_dm`
 - Files in those folders never enter the build pipeline.
 - Their titles, ids, and aliases are loaded into the cross-reference index _only_ to catch wikilinks from public entries — but they ship nothing.
 
+The name scans (`check-derived-secrets`, `check-image-privacy`) count those titles, ids and aliases as secret. One exception, decided per v2 campaign: a name of a note in `<world>/archive/` is let through where a note that ships to that campaign has the same title or id, so a deleted note can be written again. Its other names, and everything in `_dm`, `_drafts` and `deprecated`, stay secret. Test: `src/test/build/archived-note-twin.test.ts`.
+
 This means `_dm/Secret-Prep.md` and `_drafts/Wip.md` are safe to keep alongside published content.
 
 ## Rumor semantics
@@ -303,7 +305,7 @@ If you want player-visible-but-treat-as-fact, use `visibility: player`. If you w
 - DM-visibility entities and their content do not ship.
 - DM-visibility profile/relationship data does not ship.
 - `%%` blocks and `:::dm` callouts do not ship in any shipping string.
-- Wikilinks from public entries to DM entities are redacted; strict builds fail.
+- Wikilinks from public entries to DM entities are redacted; strict v1 builds fail, v2 builds warn.
 - Player-visible regions/routes referencing DM entities fail strict builds.
 - Map names, region names, route names, and labels are `%%`-stripped.
 - Stripped DM warnings in player builds have secret names scrubbed.

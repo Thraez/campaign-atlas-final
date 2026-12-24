@@ -19,6 +19,7 @@ import type { ImportRunSummary } from "../../../src/atlas/sync/importLine";
 import { readContentFiles } from "../readContentFiles";
 import { readRepoSyncMapFile, saveWorldSyncMap } from "../syncMapFile";
 import { v2SyncAllowed } from "../v2VaultPort";
+import { saveVaultNames } from "../vaultNames";
 import { isVaultNote, readSyncMapSignals, SyncMapUnreadableError } from "../vaultContent";
 import {
   EditorRouteError,
@@ -108,6 +109,8 @@ export async function applyImport(
     images: [...writes.images].map(([p, bytes]) => ({ path: p, hash: hashOf(bytes) })),
     syncMap: writes.syncMap,
   };
+  // Before any note: a synced note may link to one of these names. Undo keeps them.
+  if (writes.vaultNames) saveVaultNames(root, about.world, writes.vaultNames);
   // The way back first: nothing is written that couldn't be undone.
   saveRun(root, run);
   try {

@@ -21,9 +21,11 @@ export function buildEditorTree(
     omitLayer?: { mapId: string; layerId: string };
     /** Draw this map faded and marked: the chosen campaign can't see it. */
     hidden?: (mapId: string) => boolean;
+    /** Mark this map but don't fade it: no campaign sees it, while everything is shown. */
+    unseen?: (mapId: string) => boolean;
   } = {},
 ): MapTree {
-  const { omit, omitLayer, hidden } = opts;
+  const { omit, omitLayer, hidden, unseen } = opts;
   const maps = allMaps(set)
     .filter(({ map }) => map.id !== omit)
     .map(({ world, map }): MapDocument => {
@@ -31,7 +33,7 @@ export function buildEditorTree(
       const faded = !!hidden?.(map.id);
       return {
         ...rest,
-        name: faded ? `${map.name} (hidden)` : map.name,
+        name: faded || unseen?.(map.id) ? `${map.name} (hidden)` : map.name,
         worldId: world,
         water: set.worlds.get(world)?.water,
         layers: map.layers
