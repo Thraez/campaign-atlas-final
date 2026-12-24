@@ -685,12 +685,14 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         return setFinding({ from: el });
       }
       const key = e.key.toLowerCase();
+      // Under Earlier versions a drawing waits: its panel says Undo takes back what it did.
+      const drawing = aside !== "history" && tool && "points" in tool ? tool : null;
       if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y") && !writing) {
         e.preventDefault();
         const redo = key === "y" || e.shiftKey;
         // The points being drawn aren't in the store yet.
-        if (tool && "points" in tool && tool.points.length > 0) {
-          if (!redo) setTool({ ...tool, points: tool.points.slice(0, -1) });
+        if (drawing && drawing.points.length > 0) {
+          if (!redo) setTool({ ...drawing, points: drawing.points.slice(0, -1) });
         } else step(redo ? "redo" : "undo");
       } else if (e.key === "?" && !typing) {
         openAside("help");
@@ -700,13 +702,7 @@ function Editor({ store, state }: { store: EditorStore; state: Ready }) {
         else if (align && align.mode === "drag") finishAlign(align.mapId);
         else if (tool) setTool(align ? { ...align, mode: "drag" } : null);
         else setPicked(null);
-      } else if (
-        e.key === "Enter" &&
-        tool &&
-        "points" in tool &&
-        !typing &&
-        !el?.closest("button")
-      ) {
+      } else if (e.key === "Enter" && drawing && !typing && !el?.closest("button")) {
         finish();
       } else if (e.key === "Delete" && !typing && !tool && picked) {
         remove(picked);

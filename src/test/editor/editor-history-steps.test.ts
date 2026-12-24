@@ -16,10 +16,12 @@ import {
 } from "../../../scripts/atlas/editor-history/versions";
 import { hashOf, readEditorConfig } from "../../../scripts/atlas/editor-routes/contentRoot";
 import type { HistoryApi } from "@/editor/history/api";
+import { isPlayerVisible } from "@/atlas/content/visibility";
 import { changesIn, lineChanges } from "@/editor/history/lines";
 import { outcomeOf, readVersion } from "@/editor/history/restore";
 import { shownBy } from "@/editor/history/shown";
 import * as c from "@/editor/model/commands";
+import { noteChoice } from "@/editor/model/noteCommands";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { EditorStore } from "@/editor/store";
 import { editorServer } from "../helpers/editorServer";
@@ -95,6 +97,33 @@ describe("the last few texts of a file", () => {
     expect((await api.list()).filter((v) => v.part && v.at < ago(15 * DAY).toISOString())).toEqual([]); // prettier-ignore
   });
 
+  it("all stay when a version can't be deleted and the next time tries again", async () => {
+    await evening(4, 20);
+    const rm = fs.rmSync.bind(fs);
+    let failed = false;
+    const spy = vi.spyOn(fs, "rmSync").mockImplementation((file, options) => {
+      if (
+        !failed &&
+        path.basename(path.dirname(String(file))) === "versions" &&
+        String(file).endsWith(".json")
+      ) {
+        failed = true;
+        throw Object.assign(new Error("busy"), { code: "EBUSY" });
+      }
+      rm(file, options);
+    });
+    server.put(MILLER, noteText("The Miller", "Now."));
+    await expect(keepVersion(server.root, cfg())).rejects.toThrow("busy");
+    spy.mockRestore();
+    const texts = async () => (await textsOf(MILLER)).map((t) => /Text \d/.exec(t!)?.[0]);
+    const all = [3, 2, 1, 0].map((i) => `Text ${i}`);
+    expect([...new Set(await texts())]).toEqual(all);
+    await keepVersion(server.root, cfg());
+    expect(await texts()).toEqual(all);
+    await keepVersion(server.root, cfg());
+    expect(await texts()).toEqual(all);
+  });
+
   it("nothing goes while a version can't be read", async () => {
     await evening(4, 20);
     const dir = path.join(server.root, HISTORY_DIR, "content-next", "versions");
@@ -164,6 +193,60 @@ describe("the saved copies that were there before", () => {
     expect(sees("green").map("valley")).not.toBeNull();
     expect(shownBy(now, out).map((x) => x.campaign)).not.toContain("green");
     expect(out.tell.join()).toContain("Green Table didn't exist then.");
+  });
+
+  /** A part with these files, then Red deleted and a note made for Blue, the only campaign left. */
+  const redGone = async (...files: string[]) => {
+    vi.useFakeTimers({ now: ago(60), toFake: ["Date"] });
+    for (const f of files) oldCopy(f, 0, server.read(f));
+    vi.useRealTimers();
+    await keepVersion(server.root, cfg(), ago(120));
+    const store = new EditorStore(server.api, async () => "");
+    await store.load();
+    expect(store.run("Delete", c.deleteCampaign("red"))).toBeNull();
+    await store.flush();
+    server.put(FERRY, noteText("The Ferry", "Crosses at dusk."));
+    server.put("vale/npcs/spy.md", noteText("The Spy", "Watches the other table."));
+    await store.load();
+    const s = store.getState();
+    if (s.status !== "ready") throw new Error("not ready");
+    const part = (await api.list()).find((v) => v.part)!;
+    const now = { set: s.set, notes: s.notes };
+    const version = readVersion(await api.open(part.id), now);
+    expect(version.lines.map((l) => l.path).sort()).toEqual([...files].sort());
+    return (...ticked: string[]) => {
+      const out = outcomeOf(now, version, new Set(ticked));
+      expect(out).toMatchObject({ problem: null, needs: [] });
+      const fresh = shownBy(now, out).find((x) => x.campaign === "red")?.fresh ?? [];
+      const gets = (id: string) =>
+        out.notes
+          .filter((n) => isPlayerVisible(noteChoice(out.set, n, id)))
+          .map((n) => n.id)
+          .sort();
+      const map = (id: string) => campaignVerdicts(out.set, out.notes, id).map("valley");
+      expect([gets("blue"), map("blue")]).toEqual([["ferry", "miller", "spy"], null]);
+      return { fresh, red: gets("red"), map: map("red"), tell: out.tell.join() };
+    };
+  };
+
+  it("bring back a deleted campaign without what is there now", async () => {
+    const what = await redGone(RED, FERRY);
+    for (const ticked of [[RED], [RED, FERRY]]) {
+      const out = what(...ticked);
+      expect(out.red).toEqual([]);
+      expect(out.map).not.toBeNull();
+      expect(out.fresh).not.toContain("The Spy");
+      expect(out.tell).toContain("Red Table see nothing on the maps of The Vale: this version");
+      expect(out.tell).toContain("3 notes are hidden from the players of Red Table");
+    }
+  });
+
+  it("bring back a deleted campaign with what they say it saw", async () => {
+    const what = await redGone(RED, FERRY, WORLD);
+    const out = what(RED, FERRY, WORLD);
+    expect(out).toMatchObject({ red: ["ferry"], map: null });
+    expect(out.tell).toMatch(/^2 notes are hidden from the players of Red Table/);
+    expect(out.fresh).not.toContain("The Spy");
   });
 
   it("a damaged atlas file then opens nothing", async () => {

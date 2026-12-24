@@ -817,6 +817,21 @@ describe("what a failure is about", () => {
       note("dm");
       expect(names()).toEqual([]);
     });
+
+    it("says nothing of a big picture that stands in a DM-only part of a note", () => {
+      put("content-next/quessaly/_atlas/images/huge.png", Buffer.alloc(4 * 1024 * 1024 + 1));
+      const note = (body: string) =>
+        fs.writeFileSync(
+          disk("quessaly/places/plain-stone.md"),
+          `---\ntitle: Plain Stone\natlas:\n  id: plain-stone\n  visibility: player\n---\n${body}\n`,
+        );
+      note("Grey.\n\n![[huge.png]]");
+      expect(names()).toHaveLength(1);
+      note("Grey.\n\n:::dm\n![[huge.png]]\n:::");
+      expect(names()).toEqual([]);
+      note("Grey. %% ![[huge.png]] %%");
+      expect(names()).toEqual([]);
+    });
   });
 
   it("reads the line of a path into a YAML file", () => {

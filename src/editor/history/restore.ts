@@ -10,6 +10,8 @@
  * Fail closed: "player" written once means every campaign. In an old file it
  * was written without the campaigns made since, and in today's files without a
  * campaign that comes back, so it is written out for the campaigns there were.
+ * A version of some files only doesn't say what the others were, so a campaign
+ * that comes back from one gets nothing of those.
  */
 import type {
   AtlasFileV2,
@@ -231,6 +233,13 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
   const { detail, lines, set: then } = version;
   const chosen = detail.files.filter((f) => ticked.has(f.path));
   const differs = new Set(lines.map((l) => l.path));
+  /** Whether a world that stays as it is now may have been another one then. */
+  const mayDiffer = (id: string) => !!detail.campaigns || differs.has(worldFile(id));
+  /** Whether the version says what campaigns got of a note then. */
+  const saysOf = (n: EditorNote) =>
+    detail.campaigns
+      ? differs.has(n.path) && differs.has(worldFile(n.world))
+      : !detail.unreadable?.includes(n.path);
   const needs = new Set<string>();
   const tell: string[] = [];
   let problem: string | null = null;
@@ -265,7 +274,7 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     const isThen = ticked.has(worldFile(id));
     const known = isThen ? then.atlas.campaigns : now.set.atlas.campaigns;
     // A world that is as it was then was written for both.
-    set = closeWorld(set, id, known, { items: isThen || differs.has(worldFile(id)) });
+    set = closeWorld(set, id, known, { items: isThen || mayDiffer(id) });
   }
 
   // What a campaign says of maps that aren't there.
@@ -359,6 +368,7 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
   }
 
   // Notes: a campaign made since keeps what it gets now, one that comes back what it got then.
+  const unsure = new Set<string>();
   const before = { now, then: { set: then, notes: version.notes } };
   for (const c of set.campaigns.keys()) {
     const inNow = now.set.campaigns.has(c);
@@ -368,7 +378,10 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     for (const n of notes) {
       if (!set.worlds.has(n.world) || !isPlayerVisible(noteChoice(set, n, c))) continue;
       const was = known.get(n.path);
-      if (was && isPlayerVisible(noteChoice(ref.set, was, c))) continue;
+      if (was && isPlayerVisible(noteChoice(ref.set, was, c))) {
+        if (inNow || saysOf(was)) continue;
+        unsure.add(n.id);
+      }
       set = setNoteSeen(n, c, false)(set);
     }
   }
@@ -384,12 +397,21 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     );
   }
   const returned = closedTo([...set.campaigns.keys()], now.set.atlas.campaigns);
-  const stay = [...set.worlds.keys()].filter(
-    (id) => differs.has(worldFile(id)) && !ticked.has(worldFile(id)),
-  );
+  const stay = [...set.worlds.keys()].filter((id) => differs.has(worldFile(id)) && !ticked.has(worldFile(id))); // prettier-ignore
+  const unknown = [...set.worlds.keys()].filter((id) => mayDiffer(id) && !differs.has(worldFile(id))); // prettier-ignore
   if (returned.length > 0 && stay.length > 0) {
     tell.push(
       `The players of ${listWords(returned)} see nothing on the maps of ${worldNames(stay)} as those are now. Tick the maps too to bring back what they saw there.`,
+    );
+  }
+  if (returned.length > 0 && unknown.length > 0) {
+    tell.push(
+      `The players of ${listWords(returned)} see nothing on the maps of ${worldNames(unknown)}: this version doesn't say what they saw there. Show them what they may see again.`,
+    );
+  }
+  if (unsure.size > 0) {
+    tell.push(
+      `${unsure.size === 1 ? "1 note is" : `${unsure.size} notes are`} hidden from the players of ${listWords(returned)}: this version doesn't say whether they saw ${unsure.size === 1 ? "it" : "them"}. Show them what they may see again.`,
     );
   }
 

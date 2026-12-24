@@ -52,6 +52,19 @@ fixed before.
 4. The gap list proposed a warning in the upload route. The picture is kept by then, so the page asks first.
 5. An old link with `?panel=copies` opens Earlier versions.
 
+6. A deleted campaign that comes back from a version of some files only sees nothing that version doesn't
+   hold: no maps of a world that isn't in it, and no note unless both the note and its world are in it. The
+   panel says so. The same goes for a note that couldn't be read when the version was kept.
+7. While Earlier versions is open over a drawing, Undo and Redo work on the atlas and Enter doesn't finish the
+   drawing. Under the help they still work on the drawing, as the help lists those keys.
+
+## After the review
+
+- A deleted campaign brought back from a version of some files only got every note and map that is open now.
+- When thinning out versions stopped half way, the next run could delete the only copy of an old text.
+- A big picture that only stands in a DM-only part of a note no longer stops Publish or Preview.
+- Undo after bringing something back over a drawing took away a drawn point.
+
 ## Known limits
 
 - `npm run atlas:publish` builds what is published once more when the content differs from `main`, and needs the

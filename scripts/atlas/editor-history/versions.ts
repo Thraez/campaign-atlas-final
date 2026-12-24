@@ -88,6 +88,8 @@ export interface VersionDetail {
   at: string;
   /** Set when it holds some of the files only: the campaigns there were then. */
   campaigns?: string[];
+  /** Notes that couldn't be read then, so what they were isn't known. */
+  unreadable?: string[];
   /** The files that aren't as they are now. */
   files: VersionFile[];
   /** Every picture there is now. */
@@ -243,6 +245,14 @@ function thin(dir: string, now: Date): void {
   } catch {
     return; // One can't be read, so what the others are needed for isn't known.
   }
+  // A version and a part of one moment: an earlier run stopped half way. They
+  // go on as one, or the part would go as if the version still had its texts.
+  for (const id of drop) {
+    const [v, part] = [kept.get(id)!, kept.get(PART + id)];
+    if (!part) continue;
+    kept.set(id, { ...v, files: { ...part.files, ...v.files } });
+    kept.delete(PART + id);
+  }
   const [newest] = versionIds(dir);
   const there = kept.get(newest)!.files;
   const key = (p: string, hash: string) => `${hash} ${p}`;
@@ -270,7 +280,9 @@ function thin(dir: string, now: Date): void {
     if (mine.length > 0 && (!isPart(id) || mine.length < files.length)) {
       writePart(dir, { ...v, campaigns: v.campaigns ?? campaignsIn(dir, v) }, mine);
     }
-    if (!isPart(id) || mine.length === 0) fs.rmSync(versionFile(dir, id), { force: true });
+    if (mine.length === 0)
+      fs.rmSync(versionFile(dir, isPart(id) ? id : PART + id), { force: true });
+    if (!isPart(id)) fs.rmSync(versionFile(dir, id), { force: true });
   }
   const used = new Set(
     allIds(dir).flatMap((id) =>
@@ -490,6 +502,7 @@ export function openVersion(root: string, cfg: EditorConfig, id: string): Versio
     id,
     at: version.at,
     ...(version.campaigns && { campaigns: version.campaigns }),
+    ...(version.unreadable.length > 0 && { unreadable: version.unreadable }),
     files: differing(dir, version, now).map((p) => {
       const then = Object.hasOwn(version.files, p) ? readText(dir, version.files[p]) : null;
       const text = now.texts.get(p) ?? null;

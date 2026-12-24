@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { formatMb, HOST_FILE_LIMIT_BYTES, SIZE_ERROR_BYTES } from "../../../src/atlas/assets/assetSize"; // prettier-ignore
+import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { noteEntry } from "../../../src/atlas/content/noteSource";
 import type { Finding } from "../../../src/editor/publish/types";
 import { fileInside } from "../build/campaignStore";
@@ -77,7 +78,9 @@ export function tooBigFindings(c: Content, campaign?: string): Finding[] {
     ) {
       continue;
     }
-    for (const src of noteEntry(n.note, n.file, false).pictures) {
+    // As the build: a picture in a DM-only part of the text doesn't ship.
+    const shipped = { ...n.note, body: stripDmBlocks(n.note.body).text };
+    for (const src of noteEntry(shipped, n.file, false).pictures) {
       const size = over(folder(n.world), src, SIZE_ERROR_BYTES);
       if (size === null) continue;
       const k = known({ kind: "note", note: n.note.id });

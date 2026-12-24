@@ -347,6 +347,20 @@ water: { intensity: 0.9 }
     expect(server.read(RED)).toContain("Red Table");
   });
 
+  it("a campaign that comes back gets no note that couldn't be read then", async () => {
+    await server.close();
+    server = editorServer({ ...ATLAS_FILES, [MILLER]: Buffer.from([0xff, 0xfe, 0x41]) });
+    api = historyApiOf(server);
+    await api.keep();
+    server.put(MILLER, String(ATLAS_FILES[MILLER]));
+    store = await opened();
+    run(c.deleteCampaign("red"));
+    const out = (await look()).what(RED, WORLD);
+    expect(sees("red", out).note("miller")).not.toBeNull();
+    expect(sees("red", out).note("ferry")).toBeNull();
+    expect(sees("blue", out).note("miller")).toBeNull();
+  });
+
   it("a campaign that hides its notes isn't shown one by an old setting", async () => {
     await start({
       ...ATLAS_FILES,

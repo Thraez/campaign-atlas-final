@@ -124,3 +124,17 @@ it("the task's own button goes back to the line, and another task closes the hel
   fireEvent.click(task("Hide area"));
   await panel("Hide area");
 });
+
+it("under Earlier versions Undo and Enter leave the line alone", async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Saved" }));
+  await panel("Earlier versions");
+  press("z", { ctrlKey: true });
+  expect(drawing()!.points).toHaveLength(3);
+  press("Enter");
+  await panel("Earlier versions");
+  expect(drawing()!.points).toHaveLength(3);
+  press("Escape");
+  await panel("Draw route");
+  press("z", { ctrlKey: true });
+  expect(drawing()!.points).toHaveLength(2);
+});
