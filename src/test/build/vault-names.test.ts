@@ -10,6 +10,7 @@
  *   links to them must be redacted all the same.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { quickest } from "@/test/helpers/quickest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +22,7 @@ import { planImport, planWrites } from "../../../scripts/atlas/editor-routes/imp
 import { applyImport } from "../../../scripts/atlas/editor-routes/importRuns";
 import {
   collectVaultNames,
+  namesInRawText,
   saveVaultNames,
   VAULT_NAMES_FILE,
 } from "../../../scripts/atlas/vaultNames";
@@ -221,7 +223,8 @@ describe("the list of vault names", () => {
         "The Drowned Bargain",
       ],
       open: ["Corven"],
-      complete: true,
+      // Broken.md may have had a title and aliases, so the names of before stay too.
+      complete: false,
     });
   });
 
@@ -243,6 +246,115 @@ describe("the list of vault names", () => {
     saveVaultNames(root, "quessaly", { names: ["A Name"], complete: true });
     saveVaultNames(root, "quessaly", { names: ["B Name"], complete: false });
     expect(listed()).toEqual(["A Name", "B Name"]);
+  });
+
+  it("keeps the names of a note with a git merge in it (R-97)", async () => {
+    const plot = fs.readFileSync(path.join(vault, PLOT), "utf8");
+    const merge = (a: string, b: string) => `<<<<<<< HEAD\n${a}=======\n${b}>>>>>>> other\n`;
+    const names = ["Pact of Nine Eels", "The Drowned Bargain"];
+    // In its text: the names can still be read.
+    inVault(PLOT, plot + merge("One.\n", "Two.\n"));
+    const found = collectVaultNames(vault);
+    expect(found.names).toEqual(expect.arrayContaining(names));
+    expect(found.complete).toBe(false);
+    // In its properties: they can't, so the list keeps what it had.
+    inVault(PLOT, plot);
+    await sync();
+    inVault(
+      PLOT,
+      plot.replace(/aliases.*\n/, (t) => merge(t, "aliases: []\n")),
+    );
+    inVault(FERRY, "It began with the [[Pact of Nine Eels]].\n");
+    await sync();
+    expect(listed()).toEqual(expect.arrayContaining(names));
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).toContain("It began with");
+    expect(shipped()).not.toMatch(/nine eels/i);
+  });
+
+  it("reads names out of properties that YAML can't read, also at the first sync (R-97)", async () => {
+    const plot = fs.readFileSync(path.join(vault, PLOT), "utf8");
+    inVault(PLOT, plot.replace(/^---\n/, '---\nmood: "never closed\n'));
+    inVault(FERRY, "It began with the [[Pact of Nine Eels]].\n");
+    await sync();
+    expect(listed()).toEqual(expect.arrayContaining(["Pact of Nine Eels", "The Drowned Bargain"]));
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).toContain("It began with");
+    expect(shipped()).not.toMatch(/nine eels/i);
+  });
+
+  it.each([
+    [
+      "title: Old Varn\naliases:\n  - 'The Crow'\n  - Red Hand # his gang\ntags:\n  - npc",
+      ["Old Varn", "The Crow", "Red Hand"],
+    ],
+    [
+      'title: "Old Varn\naliases: [The Crow, "Red Hand"]\nmood: grim',
+      ["Old Varn", "The Crow", "Red Hand"],
+    ],
+    [
+      "aliases: [The Crow,\n  Red Hand]\n<<<<<<< HEAD\ntitle: Old Varn\n=======\ntitle: Varn\n>>>>>>> b",
+      ["The Crow", "Red Hand", "Old Varn", "Varn"],
+    ],
+    [
+      "aliases:\n<<<<<<< HEAD\n- The Crow\n=======\n- Red Hand\n>>>>>>> b",
+      ["The Crow", "Red Hand"],
+    ],
+    ["atlas:\n  aliases: The Crow\n  title: ab", ["The Crow"]],
+    [
+      'aliases: ["Varn, the Old", \'The "Crow"\', Red Hand]\nmood: "x',
+      ["Varn, the Old", 'The "Crow"', "Red Hand"],
+    ],
+    ["title: >-\n  Old Varn\n  the Traitor\nmood: grim", ["Old Varn the Traitor"]],
+    ["title:\n  Old Varn\nalias: 'Varn''s Oath'", ["Old Varn", "Varn's Oath"]],
+    [
+      "title: &t Old Varn\naliases: [The Crow,\nRed Hand]\nmood: x",
+      ["Old Varn", "The Crow", "Red Hand"],
+    ],
+    [
+      'atlas: { title: Old Varn, aliases: [The Crow, "Red Hand"], x: 1 }',
+      ["Old Varn", "The Crow", "Red Hand"],
+    ],
+    // What comes after the aliases is no name.
+    ["atlas:\n  aliases:\n    - The Crow\n  tags:\n    - lantern\n  type: npc", ["The Crow"]],
+    ["aliases: Varn, the Old\nx: [", ["Varn, the Old", "Varn", "the Old"]],
+    ["aliases:\n  - The Crow\n  # his gang\n\n  - Red Hand", ["The Crow", "Red Hand"]],
+    ["aliases: [The Crow\ntags: [lantern]", ["The Crow"]],
+  ])("names in broken properties, case %#", (properties, names) => {
+    // The text is no property. In a merge it is read too: a second note may start anywhere in it.
+    const text = properties.includes("<<<") ? "Text." : "title: Not This";
+    expect(namesInRawText(`---\n${properties}\n---\n${text}\n`)).toEqual(names);
+    expect(namesInRawText(`---\r\n${properties.replace(/\n/g, "\r\n")}\r\n---\r\n`)).toEqual(names);
+  });
+
+  it("reads both notes of a merge of two whole notes, and one that starts with an empty line", () => {
+    const side = (title: string) => `---\ntitle: ${title}\n---\nText.\n`;
+    const merged = `<<<<<<< HEAD\n${side("Old Varn")}=======\n${side("The Crow")}>>>>>>> b\n`;
+    expect(namesInRawText(merged)).toEqual(["Old Varn", "The Crow"]);
+    inVault("00_SessionNotes/Late.md", `\n${side("The Red Hand")}`);
+    expect(collectVaultNames(vault).names).toContain("The Red Hand");
+  });
+
+  it("takes no bullets from the text when the properties have no end", () => {
+    expect(namesInRawText("---\naliases:\n  - The Crow\n\n- lantern\n")).toEqual(["The Crow"]);
+  });
+
+  it("reads a line of a million spaces at once", () => {
+    const ms = quickest(400, () => namesInRawText(`---\ntitle: a${" ".repeat(1_000_000)}b\n---\n`));
+    expect(ms).toBeLessThan(400);
+  });
+
+  it("a hidden note in a player folder stays hidden with an empty line above its properties (R-97)", async () => {
+    inVault(
+      "01_Lore/Late.md",
+      "\n---\ntitle: The Red Hand\natlas:\n  visibility: dm\n---\nTheir plan.\n",
+    );
+    inVault(FERRY, "It began with [[The Red Hand]].\n");
+    await sync();
+    expect((await build()).ok).toBe(true);
+    expect(shipped()).toContain("It began with");
+    expect(shipped()).not.toMatch(/red hand|their plan/i);
+    expect(listed()).toContain("The Red Hand");
   });
 
   it("leaves out names the world already uses", async () => {

@@ -63,6 +63,7 @@ function fakeServer() {
       for (const [p, t] of next) disk.set(p, t);
       return files.map((f) => ({ path: f.path, hash: f.text === null ? null : hash(f.text) }));
     }),
+    aside: async () => {},
     upload: async (world, file) => ({
       path: `${world}/_atlas/images/${file.name}`,
       src: `images/${file.name}`,
@@ -248,7 +249,14 @@ describe("coming back to the window", () => {
     expect(ready().notes).toHaveLength(1);
   });
 
+  /** So there is a step to undo, which what is on disk would take away. */
+  const change = async () => {
+    store.run("A", c.updateMap("hookhaven", { name: "A" }));
+    await store.flush();
+  };
+
   it("says a file changed on disk; Reload takes it", async () => {
+    await change();
     outside();
     await store.refresh();
     expect(ready().save).toEqual({ kind: "conflict", paths: [p] });
@@ -257,6 +265,7 @@ describe("coming back to the window", () => {
   });
 
   it("Keep mine puts our version back", async () => {
+    await change();
     outside();
     await store.refresh();
     expect(await store.keepMine()).toBeNull();

@@ -57,6 +57,16 @@ export function noteImagePath(raw: string): string {
     .replace(/^(?:atlas\/)?assets\/(portraits|handouts|icons|locations)\//, "images/$1/");
 }
 
+/** Why nothing can be read from a note's file, and on which line; null when it can. */
+export function unreadableNote(note: Note): string | null {
+  if (note.parseError === undefined) {
+    const empty = !note.body.trim() && Object.keys(note.data).length === 0;
+    return empty ? "The file is empty." : null;
+  }
+  const [, why, line] = /^(.*?)(?: ?\((\d+):\d+\))?$/s.exec(note.parseError)!;
+  return `${line ? `Line ${line}: ` : ""}the text can't be read. ${why[0].toUpperCase()}${why.slice(1)}.`;
+}
+
 /** One note as the editor lists it. */
 export interface NoteEntry {
   id: string;
@@ -73,6 +83,8 @@ export interface NoteEntry {
   secret: boolean;
   /** Came from the vault: its text isn't the editor's to change. */
   synced: boolean;
+  /** Why nothing can be read from its file: players don't get it. */
+  unreadable?: string;
   /** `[[targets]]` in its text, as written. */
   links: string[];
   /** Those a player who gets the note could see: outside the DM-only parts. */
@@ -144,6 +156,7 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
   const listed = (Array.isArray(images) ? images : [images]).filter(
     (x): x is string => typeof x === "string" && x !== "" && !/^(https?:|data:|blob:)/i.test(x),
   );
+  const unreadable = unreadableNote(note);
   const embeds = extractImageEmbedFilenames(note.body).map((f) => `images/${f}`);
   return {
     id: note.id,
@@ -156,6 +169,7 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     visibility: note.visibility,
     secret: note.isSecret,
     synced,
+    ...(unreadable && { unreadable }),
     links: targets(resolveImageEmbeds(note.body), false),
     playerLinks: targets(stripDmBlocks(note.body).text, true),
     pictures: [...new Set([...listed.map(noteImagePath), ...embeds])],
@@ -168,9 +182,8 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
 /** Why the build would refuse this note, in words for the DM; null when it wouldn't. */
 export function noteProblem(raw: string, path: string): string | null {
   const note = readNote(raw, path);
-  if (note.parseError !== undefined) {
-    return `The properties at the top of the note can't be read: ${note.parseError.split("\n")[0]}`;
-  }
+  const unreadable = unreadableNote(note);
+  if (unreadable) return unreadable;
   if (!note.title) return "Give the note a title.";
   if (!note.id.trim()) return "Give the note a title with a letter or a number in it.";
   if (typeof note.atlas.visibility === "string" && !isValidVisibility(note.atlas.visibility)) {

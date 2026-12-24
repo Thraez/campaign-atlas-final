@@ -66,12 +66,18 @@ export const DEV_EDITOR_V2_PATHS = {
   historyVersion: "/__atlas/v2/history/version",
   /** POST: the zip of `npm run atlas:backup`. */
   fullCopy: "/__atlas/v2/full-copy",
+  /** POST what the DM has unsaved and gives up, to keep it as an earlier version. */
+  historyAside: "/__atlas/v2/history/aside",
+  /** Files that can't be read: GET which, and what can be put back; POST does it. */
+  rescue: "/__atlas/v2/rescue",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
   page: "/atlas/edit-next",
 } as const;
 
 /** The error code of a content folder that holds nothing yet: the editor offers to start an atlas. */
 export const NO_ATLAS_YET = "NoAtlasYet";
+/** The same, where the editor worked on an atlas before: it was moved or lost. */
+export const ATLAS_GONE = "AtlasGone";
 
 /**
  * The shared canvas's dev harness (R-31): the page and the read-only server of

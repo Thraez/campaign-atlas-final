@@ -370,6 +370,37 @@ describe("Sync", () => {
     expect(snapshot()).toEqual(before);
   });
 
+  it("doesn't read an empty or another vault folder as everything deleted (R-97)", async () => {
+    await sync();
+    fs.renameSync(vault, `${vault}-moved`);
+    fs.mkdirSync(vault);
+    expect(await check()).toMatchObject({ otherVault: true, lines: [] });
+    inVault("Other.md", "Something else.\n");
+    const other = await check();
+    expect(other.otherVault).toBe(true);
+    expect(other.lines.map((l) => l.what)).toEqual(["new"]);
+    // The same notes, a folder deeper: they were moved, not deleted.
+    fs.rmSync(vault, { recursive: true });
+    fs.mkdirSync(vault);
+    fs.renameSync(`${vault}-moved`, path.join(vault, "Vault"));
+    const moved = await check();
+    expect(moved.otherVault).toBeUndefined();
+    expect(moved.lines.map((l) => l.what)).toEqual(["rename", "rename"]);
+  });
+
+  it("says how to go on when the list of synced notes is damaged (R-97)", async () => {
+    await sync();
+    inVault(PIP, "---\ntitle: Pip Sorrel\n---\nNew words.\n");
+    await sync();
+    const file = path.join(root, ".local-atlas", "sync-map.json");
+    fs.writeFileSync(file, Buffer.alloc(80));
+    const r = await post(P.importCheck, target());
+    expect(r.status).toBe(409);
+    expect(r.body.detail).toContain("sync-map.before.json");
+    fs.renameSync(path.join(root, ".local-atlas", "sync-map.before.json"), file);
+    expect((await check()).lines).toEqual([]);
+  });
+
   it("writes nothing when the sync map is locked", async () => {
     const lines = (await check()).lines;
     fs.mkdirSync(path.join(root, ".local-atlas"));
@@ -450,6 +481,22 @@ describe("undo", () => {
     const u = await undo(r.run.id);
     expect(u).toMatchObject({ status: 409, body: { error: "InUse" } });
     expect(u.body.detail).toContain("Pip Sorrel");
+  });
+
+  it("a sync that was cut off halfway goes on with the next one, and can be undone (R-97)", async () => {
+    const before = snapshot();
+    const { run } = await sync();
+    // As when the computer stops after the first note.
+    fs.rmSync(disk(TIDES_FILE));
+    fs.rmSync(path.join(root, ".local-atlas/sync-map.json"));
+    const left = await check();
+    expect(left.lines.map((l) => [l.key, l.what, l.ticked])).toEqual([[TIDES, "new", true]]);
+
+    expect((await undo(run.id)).status).toBe(200);
+    expect(snapshot()).toEqual(before);
+    expect((await undo(run.id, false)).status).toBe(200);
+    expect(read(TIDES_FILE)).toContain("They come in twice.");
+    expect((await check()).lines).toEqual([]);
   });
 
   it("knows the last import, also after a reload", async () => {

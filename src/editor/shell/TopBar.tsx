@@ -298,10 +298,21 @@ function SaveChip({
           <span className="truncate" title={save.paths.join(", ")}>
             Changed on disk by something else
           </span>
-          <Button size="sm" variant="secondary" className="h-7 px-2" onClick={onReload}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 px-2"
+            onClick={onReload}
+            title="Take what is on disk. What you hadn't saved is kept under Earlier versions."
+          >
             Reload
           </Button>
-          <Button size="sm" className="h-7 px-2" onClick={onKeepMine}>
+          <Button
+            size="sm"
+            className="h-7 px-2"
+            onClick={onKeepMine}
+            title="Save what you have here over it. What was on disk is kept under Earlier versions."
+          >
             Keep mine
           </Button>
         </span>

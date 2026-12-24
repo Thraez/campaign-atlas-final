@@ -931,6 +931,43 @@ describe("commit and push", () => {
     expect(git("branch", "--show-current")).toBe("main");
   });
 
+  it("a commit that was made and not sent goes with the next publish (R-97)", async () => {
+    initRepo();
+    edit(WORLD, (t) => t + "# more\n");
+    git("remote", "set-url", "--push", "origin", "http://127.0.0.1:1/o/r.git");
+    const cut = await push();
+    expect(cut.findings[0].message).toMatch(/can't be reached. Nothing is lost/);
+    expect(git("status", "--porcelain")).toBe("");
+    git("remote", "set-url", "--push", "origin", bare);
+    expect((await push()).push).toMatchObject({ branch: BRANCH, sent: true });
+    expect(onRemote("diff", "--name-only", "main", BRANCH)).toBe(`content-next/${WORLD}`);
+  });
+
+  it("names the lock file a cut-off git left, and works once it is gone (R-97)", async () => {
+    initRepo();
+    edit(WORLD, (t) => t + "# more\n");
+    const lock = path.join(root, ".git/index.lock");
+    fs.writeFileSync(lock, "");
+    const [f] = (await push()).findings;
+    expect(f.message).toMatch(/delete the lock file named below/);
+    expect(f.detail).toContain("index.lock");
+    fs.rmSync(lock);
+    expect((await push()).push!.sent).toBe(true);
+  });
+
+  it("says that GitHub refused it, keeps the commit, and a retry can work (R-97)", async () => {
+    initRepo();
+    edit(WORLD, (t) => t + "# more\n");
+    const hook = path.join(bare, "hooks/pre-receive");
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, "#!/bin/sh\necho 'branch rule' >&2; exit 1\n", { mode: 0o755 });
+    const [f] = (await push()).findings;
+    expect(f.message).toMatch(/GitHub refused it/);
+    expect(f.detail).toContain("branch rule");
+    fs.rmSync(hook);
+    expect((await push()).push).toMatchObject({ branch: BRANCH, sent: true });
+  });
+
   it("never forces: a branch that moved on the remote is left alone, and a retry can work", async () => {
     initRepo();
     edit(WORLD, (t) => t + "# more\n");

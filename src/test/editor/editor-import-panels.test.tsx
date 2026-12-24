@@ -136,6 +136,7 @@ beforeEach(async () => {
       return list.map((f) => ({ path: f.path, hash: `${f.path}${writes}` }));
     },
     upload: () => Promise.reject(new Error("no")),
+    aside: async () => {},
     trash: async () => {},
     note: readNote,
     images: async () => [],
@@ -210,6 +211,15 @@ describe("Sync", () => {
     await press("Undo this sync");
     await waitFor(() => expect(api.undo).toHaveBeenCalledWith("1-a", true));
     expect(ready().undo).toBeNull();
+  });
+
+  it("asks if it is the right folder when none of the vault's notes are in it (R-97)", async () => {
+    check = { lines: [], unchanged: 0, folders: [], otherVault: true };
+    open();
+    await typeVault();
+    await press("Check");
+    expect((await screen.findByRole("alert")).textContent).toContain("Nothing is taken as deleted");
+    expect(screen.queryByText(/Nothing to do/)).toBeNull();
   });
 
   it("says why each note is held, and Tick all leaves those and gone notes alone", async () => {

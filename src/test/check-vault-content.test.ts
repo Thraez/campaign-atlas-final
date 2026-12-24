@@ -51,6 +51,32 @@ describe("check-vault-content", () => {
     expect(await run({ root: tmp })).toBe(0);
   });
 
+  const MARKED = "---\ntitle: Corven\natlas:\n  id: corven\n  source: vault\n---\nA smuggler.\n";
+  const merge = (a: string, b: string) => `<<<<<<< HEAD\n${a}=======\n${b}>>>>>>> other\n`;
+  it.each([
+    ["a git merge in its text", MARKED + merge("One.\n", "Two.\n")],
+    [
+      "a git merge in its frontmatter",
+      MARKED.replace("title: Corven\n", (t) => merge(t, "x: 1\n")),
+    ],
+    ["a git merge around all of it", merge(MARKED, MARKED)],
+    ["zeros at its end", MARKED + "\0".repeat(20)],
+  ])("fails on a marked file with %s (R-97)", async (_, text) => {
+    config("public");
+    fs.writeFileSync(path.join(tmp, "content", "w", "npcs", "corven.md"), text);
+    expect(await run({ root: tmp })).toBe(19);
+  });
+
+  it("knows a file by its id in the sync map with a git merge in its frontmatter (R-97)", async () => {
+    config("public");
+    const text = NOTE.replace("title: Corven\n", (t) => merge(t, "title: Duke\n"));
+    fs.writeFileSync(path.join(tmp, "content", "w", "npcs", "duke.md"), text);
+    fs.rmSync(path.join(tmp, "content", "w", "npcs", "corven.md"));
+    expect(await run({ root: tmp })).toBe(0);
+    syncMap({ "03_Entities/Corven.md": { id: "corven", baseType: "npc" } });
+    expect(await run({ root: tmp })).toBe(19);
+  });
+
   it("ignores a `source` that isn't the vault marker", async () => {
     config("public");
     fs.writeFileSync(

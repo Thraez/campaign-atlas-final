@@ -10,7 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { ATLAS_FILE, campaignFile, worldFile } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRouteReply } from "../../vite-plugin-atlas-save";
-import { NO_ATLAS_YET } from "../devRoutes";
+import { ATLAS_GONE, NO_ATLAS_YET } from "../devRoutes";
+import { hadAtlas } from "../editor-history/place";
 import { editorConfigFile, realEntries } from "../liveContent";
 
 /** A refusal with its HTTP reply; `editorReply` sends it. */
@@ -80,6 +81,14 @@ export function readEditorConfig(root: string, file?: string): EditorConfig {
   if (!fs.existsSync(path.join(contentRoot, ATLAS_FILE))) {
     const found = realEntries(contentRoot);
     if (found.length === 0) {
+      if (hadAtlas(root, contentRoot)) {
+        throw new EditorRouteError(
+          409,
+          ATLAS_GONE,
+          `Your atlas isn't in the folder "${String(raw.contentRoot)}" any more: the folder is empty or gone. ` +
+            `If you moved it, put it back. If it is lost, "npm run atlas:restore" shows your backups.`,
+        );
+      }
       throw new EditorRouteError(409, NO_ATLAS_YET, "There is no atlas here yet.");
     }
     throw new EditorRouteError(

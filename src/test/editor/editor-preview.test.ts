@@ -117,7 +117,8 @@ describe("the player preview", () => {
   it("can be stopped, and lets go of the build lock", async () => {
     const job = startJob("preview", (c) => buildPreview(c, { root: ROOT, campaign: "main", dir }));
     expect(isBuildInFlight()).toBe(true);
-    await new Promise((r) => setTimeout(r, 300));
+    // The build's process is started in the same turn as its step.
+    await vi.waitFor(() => expect(job.steps[0]?.state).toBe("running"));
     await stopJob("preview");
     expect(job.state).toBe("stopped");
     expect(job.preview).toBeUndefined();

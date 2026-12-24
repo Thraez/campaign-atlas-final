@@ -115,7 +115,10 @@ export function Hint({ children }: { children: ReactNode }) {
 
 export function Problem({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="rounded border border-destructive/60 bg-destructive/15 p-2 text-xs">
+    <p
+      role="alert"
+      className="break-words rounded border border-destructive/60 bg-destructive/15 p-2 text-xs"
+    >
       {children}
     </p>
   );

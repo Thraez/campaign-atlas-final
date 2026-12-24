@@ -28,6 +28,7 @@ vi.mock("../../../scripts/atlas/webpMetadata", async (original) => {
   return { ...real, stripWebpMetadata };
 });
 
+import { pngWithText } from "../helpers/pngWithText";
 import { createDevRouter } from "../../../scripts/vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
 import { MAP_IMAGE_LIMIT_BYTES, uploadRoute } from "../../../scripts/atlas/editor-routes/image";
@@ -124,6 +125,17 @@ describe("an upload is stored without metadata and without loss", () => {
     expect(meta.icc).toBeTruthy();
     expect(out.readUInt32LE(4)).toBe(out.length - 8);
     expect((await pixels(out)).equals(await pixels(buf))).toBe(true);
+  });
+
+  it("PNG: GPS, XMP and written comments go, the pixels stay", async () => {
+    const traced = await withTraces(noise().png());
+    const png = pngWithText(traced, "secret-comment");
+    expect((await sharp(png).metadata()).exif).toBeDefined();
+    expect(png.toString("latin1")).toMatch(/secret-comment/);
+    const out = await stored("chart.png", png);
+    expect(out.toString("latin1")).not.toMatch(TRACES);
+    expect(out.toString("latin1")).not.toMatch(/tEXt|iTXt|zTXt|eXIf/);
+    expect((await pixels(out)).equals(await pixels(png))).toBe(true);
   });
 
   it("JPEG: GPS and XMP go, the image data stays byte for byte", async () => {

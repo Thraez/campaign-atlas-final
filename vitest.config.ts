@@ -36,7 +36,7 @@ export default defineConfig({
         extends: true,
         // The sanitizer as browsers get it, working in the test's own page. Its entry for
         // Node starts a second jsdom, a second or so for each file. The sanitizer's own
-        // tests run in Node, with the same entry as the build.
+        // tests run in Node; one of them starts Node itself, for the very files the build loads.
         resolve: {
           alias: {
             "isomorphic-dompurify": path.resolve(

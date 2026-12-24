@@ -73,6 +73,11 @@ export interface ImportCheck {
   lines: ImportLine[];
   /** Notes that are as they were at the last sync. */
   unchanged: number;
+  /**
+   * None of the notes that came from the vault are in this folder: it is empty, or another
+   * one. They aren't listed as gone then.
+   */
+  otherVault?: true;
   /** Folders a pasted note can go to. */
   folders: string[];
 }

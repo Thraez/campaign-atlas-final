@@ -46,4 +46,7 @@ export type PublishPushResult =
   /** Publish only runs with `main` checked out. `branch` is the current
    *  branch name, or "" for a detached HEAD. Nothing was staged, committed or pushed. */
   | { status: "wrong-branch"; branch: string }
-  | { status: "git-failed"; reason: "offline" | "auth" | "behind" | "conflict" | "unknown" };
+  | {
+      status: "git-failed";
+      reason: "offline" | "auth" | "behind" | "conflict" | "locked" | "refused" | "unknown";
+    };

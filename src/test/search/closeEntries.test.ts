@@ -82,12 +82,18 @@ describe("closeEntries", () => {
 
   it("stays quick in a big atlas", () => {
     const text = "the old road runs past the mill and over the hills to the sea ".repeat(15);
-    const big = Array.from({ length: 5000 }, (_, i) => doc(`Entry ${i}`, { searchText: text }));
+    // New each run: the search remembers a text it has seen.
+    const atlas = () =>
+      Array.from({ length: 5000 }, (_, i) => doc(`Entry ${i}`, { searchText: text }));
     const q = compileQuery("innkeeper thimblebee");
-    const ms = quickest(2500, () => {
-      searchEntries(big, q);
-      closeEntries(big, q);
-    });
+    const ms = quickest(
+      2500,
+      (big) => {
+        searchEntries(big, q);
+        closeEntries(big, q);
+      },
+      atlas,
+    );
     expect(ms).toBeLessThan(2500);
   });
 });

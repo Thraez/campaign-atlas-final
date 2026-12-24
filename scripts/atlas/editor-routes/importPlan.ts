@@ -316,9 +316,23 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     const gone = plan.gone.filter(
       (g) => !fs.existsSync(path.join(source.vaultRoot, ...g.vaultRelPath.split("/"))),
     );
-    const goneLines = new Map(gone.map((g) => [`gone:${g.vaultRelPath}`, g]));
+    // An empty or moved folder doesn't say that every note was deleted (R-97).
+    const otherVault =
+      gone.length > 0 &&
+      !seenBefore &&
+      ![...rows.values()].some((r) => r.renamedFrom !== undefined);
+    const goneLines = new Map(otherVault ? [] : gone.map((g) => [`gone:${g.vaultRelPath}`, g]));
+    const planned = await finishPlan(
+      atlas,
+      source,
+      rows,
+      goneLines,
+      dmNamesBeside,
+      vaultNames.open,
+    );
     return {
-      ...(await finishPlan(atlas, source, rows, goneLines, dmNamesBeside, vaultNames.open)),
+      ...planned,
+      check: { ...planned.check, ...(otherVault && { otherVault }) },
       vaultNames,
       seenBefore,
     };

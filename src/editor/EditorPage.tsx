@@ -25,10 +25,10 @@ import { AtlasLoader } from "@/atlas/content/AtlasLoader";
 import type { Point } from "@/atlas/content/schema";
 import type { LayerV2, MapV2, PinV2 } from "@/atlas/content/schemaV2";
 import { breadcrumb } from "@/atlas/ocean/mapTree";
-import { NO_ATLAS_YET } from "../../scripts/atlas/devRoutes";
 import { editorApi, imageUrl, type EditorNote } from "./api";
 import { rememberCampaign, rememberedCampaign } from "./chosenCampaign";
-import { StartScreen } from "./start/StartScreen";
+import { CantOpen } from "./start/CantOpen";
+import { UnreadableNotes } from "./shell/UnreadableNotes";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
@@ -191,14 +191,7 @@ export default function EditorPage() {
 
   if (state.status === "loading") return <AtlasLoader label="Opening the editor…" />;
   if (state.status === "error") {
-    if (state.code === NO_ATLAS_YET) return <StartScreen onStarted={() => store.load()} />;
-    return (
-      <main className="flex h-screen flex-col items-center justify-center gap-4 p-6 text-center">
-        <h1 className="font-display text-xl">The editor can't open the atlas</h1>
-        <p className="max-w-prose text-sm text-muted-foreground">{state.message}</p>
-        <Button onClick={() => void store.load()}>Try again</Button>
-      </main>
-    );
+    return <CantOpen code={state.code} message={state.message} onOpen={() => store.load()} />;
   }
   return (
     <>
@@ -1422,7 +1415,16 @@ function Editor({
         onUndo={() => step("undo")}
         onRedo={() => step("redo")}
         onRetry={() => void store.flush()}
-        onReload={() => void store.reload()}
+        onReload={() =>
+          void store.reload().then(({ problem, kept }) => {
+            if (problem) {
+              refuse(`Your changes couldn't be kept, so nothing was read. ${problem}`);
+              return;
+            }
+            settled();
+            if (kept) say("What you hadn't saved is under Earlier versions.");
+          })
+        }
         onKeepMine={() =>
           void store.keepMine().then((problem) => {
             if (problem) refuse(problem);
@@ -1433,6 +1435,7 @@ function Editor({
         onPreview={() => setScreen("preview")}
         onPublish={() => setScreen("publish")}
       />
+      <UnreadableNotes notes={state.notes} onOpen={(path) => setTool({ kind: "note", path })} />
       {screen === "preview" && (
         <PreviewScreen
           campaigns={campaigns}

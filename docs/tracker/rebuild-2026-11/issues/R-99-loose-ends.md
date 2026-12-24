@@ -49,6 +49,19 @@ restore: "Brought back: ..." with what, then what was not.
   until it is closed or something else is done. One with an Undo stays until it is closed, used, or no
   longer the last step.
 
+## 4. After the review
+
+Both findings were real and are fixed:
+
+- The Undo in a message takes back its own step and no other. A click on it while it faded out, just after
+  a name was saved by leaving its field, undid that name. It now says "You have done more since". A double
+  click takes back one step, not two.
+- An error that came while an older one faded out was lost with it. Each now is a message of its own. "Not
+  saved yet" had the same fault and is fixed the same way.
+
+`phase6-all` at e8edfbd1 was merged in (R-94, R-96, R-97, R-100), without conflicts. What Reload says
+(R-97) now goes through `say.ts` too: its error stays until something else is done.
+
 ## Provisional calls
 
 1. Setting a note to DM only is one undo step, as in "Who sees the note".
@@ -63,7 +76,7 @@ restore: "Brought back: ..." with what, then what was not.
 
 - A map's story that shares only the map's name, not its id, counts as found only by search when its pins
   are hidden. What the line says is still true.
-- The editor still has no phone layout.
+- The editor still has no phone layout: after "Go on anyway" at 600 wide it works, but little of the map is left.
 - The old warning of the command-line build names only notes in hidden areas (`hiddenPinNotes`).
 - A browser that doesn't pass `Server-Timing` to the page shows the offline button in a preview, as before.
 
@@ -71,10 +84,12 @@ restore: "Brought back: ..." with what, then what was not.
 
 In headless Chrome on the test world, which was restored after: the pin's and the note's settings, "Seen
 by" with one and two notes, the Publish check (list, hide a note, "Check again"; the commit button was
-not pressed), the ocean with its map gone and brought back, the narrow window, the preview in its frame
-and in a tab of its own, sound names, and messages with an Undo. Error messages were tried in tests only.
+not pressed) and its downloaded report, the ocean with its map gone and brought back, the narrow window, the preview in its frame
+and in a tab of its own, sound names, and messages with an Undo. After the merge: the Undo clicked with a
+name still being typed, an error that stays, an area whose note is still found, and a note that can't be
+read (R-97) in a wide and a narrow window. What Reload says was not tried in the browser.
 
-Tests, run by name, not as a whole suite: `editor-still-found.test.tsx` is new. Changed:
+Tests, run by name, not as a whole suite: `editor-still-found.test.tsx` and `editor-say.test.tsx` are new. Changed:
 `resolveCampaign.test.ts`, `pwa.test.ts`, `editor-history-panel.test.tsx`, `editor-page.test.tsx`,
 `editor-preview.test.ts`, `editor-publish.test.ts`, `editor-warn-side-effects.test.ts`,
 `publish-screens.test.tsx`. Two old expectations changed with the behaviour: a message about a delete

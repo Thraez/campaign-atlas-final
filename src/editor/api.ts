@@ -90,7 +90,10 @@ export interface EditorApi {
   note(path: string): Promise<SourceFile>;
   /** The pictures in a world's folder, as `images/<file>`. */
   images(world: string): Promise<string[]>;
-  write(files: FileWrite[]): Promise<{ path: string; hash: string | null }[]>;
+  /** `over`: the DM chose their version over what is on disk, so that is kept as an earlier version first. */
+  write(files: FileWrite[], over?: boolean): Promise<{ path: string; hash: string | null }[]>;
+  /** Keep unsaved texts the DM gives up as an earlier version. */
+  aside(files: { path: string; text: string }[]): Promise<void>;
   upload(world: string, file: File): Promise<UploadedImage>;
   /** With `ifUnused` the server refuses when a saved note or map uses the image. */
   trash(image: { path: string; hash: string }, restore: boolean, ifUnused?: boolean): Promise<void>;
@@ -102,13 +105,16 @@ export const editorApi: EditorApi = {
   note: (path) => call(`${PATHS.note}?path=${encodeURIComponent(path)}`),
   images: async (world) =>
     (await call<{ images: string[] }>(`${PATHS.images}?world=${encodeURIComponent(world)}`)).images,
-  write: async (files) =>
+  write: async (files, over) =>
     (
       await post<{ files: { path: string; hash: string | null }[] }>(
         PATHS.write,
-        JSON.stringify({ files }),
+        JSON.stringify({ files, ...(over && { over }) }),
       )
     ).files,
+  aside: async (files) => {
+    await post(PATHS.historyAside, JSON.stringify({ files }));
+  },
   upload: (world, file) =>
     post(
       `${PATHS.image}?world=${encodeURIComponent(world)}&name=${encodeURIComponent(file.name)}`,

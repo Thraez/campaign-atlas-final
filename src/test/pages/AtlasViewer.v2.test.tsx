@@ -143,6 +143,8 @@ const archPin = () =>
   [...document.querySelectorAll<HTMLElement>('[data-leaflet="Marker"]')].find((m) =>
     m.textContent!.includes("Lantern Arch"),
   )!;
+/** The page can be up a moment before its pins are. */
+const seeArchPin = () => waitFor(() => expect(archPin()).toBeDefined());
 const urlParam = (name: string) => new URLSearchParams(window.location.search).get(name);
 const searchFor = async (text: string) => {
   fireEvent.click(screen.getByRole("button", { name: /search atlas/i }));
@@ -238,6 +240,7 @@ describe("the story sheet on a phone (R-78)", () => {
   it("a pin that opens a map brings its story as the strip, and Back takes it away (R-83)", async () => {
     await open("main", "/?map=quessaly-world");
     const len = window.history.length;
+    await seeArchPin();
     fireEvent.click(archPin());
     await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
     const arch = () => screen.queryByRole("dialog", { name: "The Lantern Arch" });
@@ -250,12 +253,14 @@ describe("the story sheet on a phone (R-78)", () => {
     act(() => window.history.back());
     await waitFor(() => expect(canvasView()).toBe("map:quessaly-world"));
     await waitFor(() => expect(arch()).toBeNull());
+    await seeArchPin();
     fireEvent.click(archPin());
     await waitFor(() => expect(arch()).toHaveAttribute("data-size", "peek"));
   });
 
   it("sandbox: the same pin brings its strip and stays on its map (R-83)", async () => {
     await open("sandbox", "/?map=quessaly-world");
+    await seeArchPin();
     fireEvent.click(archPin());
     const strip = await screen.findByRole("dialog", { name: "The Lantern Arch" });
     expect(strip).toHaveAttribute("data-size", "peek");
@@ -425,6 +430,7 @@ describe("AtlasViewer, v2 output", () => {
 
   it("main: a pin that opens a map takes one click and one Back step, with its story (R-83)", async () => {
     await open("main", "/?map=quessaly-world");
+    await seeArchPin();
     expect(archPin().textContent).toContain("Opens Brindlecross");
     const push = vi.spyOn(window.history, "pushState");
     fireEvent.click(archPin());
@@ -456,7 +462,19 @@ describe("AtlasViewer, v2 output", () => {
       return project;
     };
     const card = () => screen.queryByRole("dialog", { name: "The Land of Quessaly preview" });
-    const wait = () => act(() => new Promise((r) => setTimeout(r, 300)));
+    /**
+     * The card opens on a timer, so a test that expects none runs the timers out. They are
+     * faked only while pointing: opening the page waits on real ones.
+     */
+    const pointAt = (...ids: string[]) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        ids.forEach(point);
+        act(() => void vi.runAllTimers());
+      } finally {
+        vi.useRealTimers();
+      }
+    };
 
     it("shows its story's card on the ocean, and takes it away", async () => {
       mouse(true);
@@ -472,15 +490,12 @@ describe("AtlasViewer, v2 output", () => {
     it("shows none for a map without a story, one without a summary, or a touch screen", async () => {
       mouse(true);
       await open("main", "/", withStory(""));
-      point("quessaly-world");
-      point("skerrow-isles");
-      await wait();
+      pointAt("quessaly-world", "skerrow-isles");
       expect(document.querySelector(".atlas-peek-card")).toBeNull();
       cleanup();
       mouse(false);
       await open("main", "/", withStory("Low hills and long roads."));
-      point("quessaly-world");
-      await wait();
+      pointAt("quessaly-world");
       expect(document.querySelector(".atlas-peek-card")).toBeNull();
     });
   });
@@ -496,6 +511,7 @@ describe("AtlasViewer, v2 output", () => {
 
   it("sandbox: the same pin is plain, on the map and in its story (R-83)", async () => {
     await open("sandbox", "/?map=quessaly-world");
+    await seeArchPin();
     fireEvent.click(archPin());
     await waitFor(() => expect(window.location.search).toContain("entity=the-lantern-arch"));
     expect(canvasView()).toBe("map:quessaly-world");

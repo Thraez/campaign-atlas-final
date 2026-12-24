@@ -13,6 +13,7 @@
 import yaml from "js-yaml";
 import type { AtlasModel, ModelIssue } from "./atlasModel";
 import { WHOLE_FILE } from "./atlasModel";
+import { damageIn } from "./damagedText";
 import {
   validateAtlasFileV2,
   validateCampaignFileV2,
@@ -89,6 +90,12 @@ function readFile<T>(
   validate: (raw: unknown) => SchemaV2Result<T>,
   issues: ModelIssue[],
 ): T | undefined {
+  const damage = damageIn(text);
+  if (damage || !text.trim()) {
+    const message = damage ? `${damage.why} (${damage.line}:1)` : "the file is empty";
+    issues.push({ file: path, path: WHOLE_FILE, message });
+    return undefined;
+  }
   if (/^\s*```/m.test(text)) {
     issues.push({
       file: path,

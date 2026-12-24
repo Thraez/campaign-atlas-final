@@ -164,9 +164,10 @@ it("a pin deleted without a question says so, with a way back", async () => {
   await screen.findByText("The pin of the-lantern-arch is deleted. Its note stays.");
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await screen.findByText("Undone: Delete pin");
-  // It stays to be read: it doesn't go with the message whose button was pressed.
-  await act(() => new Promise((r) => setTimeout(r, 500)));
-  screen.getByText("Undone: Delete pin");
+  // It stays to be read: it doesn't go with the message whose button was pressed. A message
+  // that is leaving is marked at once, and only taken off the page a moment later.
+  const said = screen.getByText("Undone: Delete pin").closest("[data-sonner-toast]");
+  expect(said).toHaveAttribute("data-removed", "false");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Undo" }).disabled).toBe(true);
 });
 
