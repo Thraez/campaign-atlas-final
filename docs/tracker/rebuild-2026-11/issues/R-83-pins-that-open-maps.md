@@ -74,3 +74,18 @@ After joining with R-78 (2026-12-24), again on the two built test sites. Phone (
 the strip, half and full height, Show on map, Back, a reload, a tap while another story's strip is open,
 search and "Open the map" from the story. Also a phone on its side, a narrow window with the keyboard (Enter
 on the pin, Escape), the campaign without the map, and a wide screen with a click, Enter, Back and search.
+
+After the second joining (R-82): in the editor, a pin that opens a map, clearing it, choosing a map of
+another world, going there, and the saved file.
+
+## Review (2026-12-24)
+
+Found and fixed: **a deleted world could not be brought back** from "Earlier versions". The maps of a world
+that comes back were not counted, so it got no place on the ocean and the whole step was refused; the pins
+that open its maps would also have lost their link. The fault came with R-82's code, the pins with R-83. Fixed in
+`editor/history/restore.ts` (`assemble` starts with the list of worlds there will be), with two tests in
+`editor-history-restore.test.ts`: the world with its place, what a campaign had found and the other
+world's pin; and a world whose own pin opens a map that is gone.
+
+Not checked: a real phone, an iPhone, a screen reader. The full test suite and the gate run when the
+branches of this round are merged.

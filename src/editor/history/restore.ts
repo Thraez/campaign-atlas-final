@@ -268,7 +268,9 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     if (at?.kind === "campaign") replace(campaigns, at.id, then.campaigns.get(at.id));
   }
   if (campaigns.size === 0) problem = "Keep at least one campaign.";
-  let set: SourceSet = { atlas: now.set.atlas, worlds, campaigns };
+  // With the worlds there will be: `allMaps` goes by this list, also for a world that comes back.
+  const listed = inOrder(worlds, now.set.atlas.worlds, then.atlas.worlds);
+  let set: SourceSet = { atlas: { ...now.set.atlas, worlds: listed }, worlds, campaigns };
 
   // Who sees it.
   for (const id of worlds.keys()) {
