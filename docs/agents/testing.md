@@ -10,12 +10,15 @@ Why, with sources: `docs/research/2026-12-lasting-tests.md`. Numbers of our own 
 | While working                                       | the test you write or fix, by name                                    | seconds                      |
 | Commit on a rebuild branch (`ATLAS_QUICK_COMMIT=1`) | types, lint, format                                                   | 1 minute                     |
 | Merge of two branches                               | types (`scripts/pre-merge-commit.sh`; git skips it on a fast-forward) | 1 minute                     |
+| Every now and then: once a few branches are joined  | the safety tests, `npm run test:safety`                               | 2 minutes                    |
 | All branches of a round joined                      | every test once, `npm run test:ci`                                    | 7 minutes                    |
 | Pull request to `main`                              | `npm run gate`                                                        | no limit; nothing is skipped |
 
+- No tests at every commit or every merge (Isak, 2026-12-24).
 - One full run at a time, with nothing else testing: 6 minutes against 9 on a busy computer.
 - Tests of what players may see run whole, never picked by what changed: a leak can come from a content or
   config file that no import leads to.
+- A new test of what players may see goes into `scripts/dev/safety-tests.txt` when it is quick.
 - If you change a test file, run that whole file, not only your case.
 - Over the limit? Make a ticket and fix the slowest files. Don't raise the limit.
 
