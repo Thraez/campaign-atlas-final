@@ -871,6 +871,22 @@ describe("AtlasViewer, v2 phone bar", () => {
     asked.mockRestore();
   });
 
+  it("asks for a big picture's small copy on the ocean, and for both on its map (R-91)", async () => {
+    const project = structuredClone(projects.main);
+    const world = project.maps.find((m) => m.id === project.ocean!.onOcean[0].map)!;
+    const { src } = world.layers[0];
+    world.layers[0].small = "atlas/assets/maps/small.webp";
+    const asked = vi.spyOn(pwa, "setOfflineMap");
+    const sources = () => asked.mock.lastCall![0]!.layerSrcs;
+    await open("main", "/", project);
+    expect(sources()).toContain(world.layers[0].small);
+    expect(sources()).not.toContain(src);
+    cleanup();
+    await open("main", `/?map=${world.id}`, project);
+    expect(sources()).toEqual(expect.arrayContaining([src, world.layers[0].small]));
+    asked.mockRestore();
+  });
+
   it("keeps only the menu, home, breadcrumb and search in the bar", async () => {
     await open("main", "/?map=oskmark");
     const bar = header();

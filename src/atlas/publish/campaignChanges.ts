@@ -76,7 +76,10 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
     out.set(`note ${e.id}`, { what: "note", name: text(e.title), value });
   }
   const names = new Map(list(a.maps).map((m) => [m.id, text(m.name)]));
-  for (const { regions, routes, soundscape, ...m } of list(a.maps)) {
+  for (const { regions, routes, soundscape, ...shown } of list(a.maps)) {
+    // The small copy of a picture says nothing the picture doesn't.
+    const layers = list(shown.layers).map(({ small: _, ...l }) => l);
+    const m: Item = { ...shown, layers };
     const ocean = list(a.ocean?.onOcean).find((o) => o.map === m.id);
     out.set(`map ${m.id}`, { what: "map", name: text(m.name), value: JSON.stringify([m, ocean]) });
     const on = text(m.name);

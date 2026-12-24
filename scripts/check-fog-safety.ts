@@ -65,6 +65,8 @@
  *   21  SOUND-IN-FOG (21, not 18: check-player-files already exits 18)
  *   26  FOG-MARKER-MISSING a map fogged in source ships without `fog.enabled`
  *   27  COLOUR-UNDER-FOG a redacted layer keeps colour (RGB ≠ 0) at alpha 0
+ *
+ * 13, 16, 17 and 27 read the small copy of a layer (R-91) as they read the whole picture.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -110,6 +112,8 @@ interface PlayerFogObject {
 interface PlayerLayer {
   id: string;
   src: string;
+  /** The small copy of `src` for the ocean view (R-91). */
+  small?: string;
   x: number;
   y: number;
   width: number;
@@ -335,6 +339,13 @@ function opaqueUnderFog(
   return first && { ...first, count };
 }
 
+/** A layer once for each picture it ships: the whole one, and its small copy. */
+function shippedPictures(m: PlayerMap): PlayerLayer[] {
+  return m.layers.flatMap((l) =>
+    l.small === undefined ? [l] : [l, { ...l, id: `${l.id} (small copy)`, src: l.small }],
+  );
+}
+
 const sha256 = (bytes: Buffer) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 /** Every file under `dir`, symlinks not followed. */
@@ -452,7 +463,7 @@ export async function run(opts: RunOpts): Promise<number> {
 
   // ----- 13 IMAGE-LEAK -----
   for (const m of fogMaps) {
-    for (const layer of m.layers) {
+    for (const layer of shippedPictures(m)) {
       if (layer.tileSrc) {
         findings.push({
           code: 13,
@@ -613,7 +624,7 @@ export async function run(opts: RunOpts): Promise<number> {
     const srcFog = sourceFogByMapId.get(m.id);
     if (!srcFog || !srcFog.enabled) continue;
 
-    for (const layer of m.layers) {
+    for (const layer of shippedPictures(m)) {
       if (!layer.src.endsWith(".fog.png")) continue; // already flagged by check 13
       const layerAbs = resolveAssetFile(atlasDir, layer.src);
       if (!layerAbs || !fs.existsSync(layerAbs)) continue; // already flagged (17)
@@ -638,7 +649,7 @@ export async function run(opts: RunOpts): Promise<number> {
   // A PNG keeps RGB under alpha 0, so stripping alpha would bring a fogged
   // image back. redactLayer zeroes it; any colour at alpha 0 is a leak.
   for (const m of fogMaps) {
-    for (const layer of m.layers) {
+    for (const layer of shippedPictures(m)) {
       if (!layer.src.endsWith(".fog.png")) continue; // already flagged by check 13
       const layerAbs = resolveAssetFile(atlasDir, layer.src);
       if (!layerAbs || !fs.existsSync(layerAbs)) continue; // already flagged (17)

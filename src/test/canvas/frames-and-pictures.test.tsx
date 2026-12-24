@@ -393,3 +393,108 @@ describe("P-07 ocean pictures", () => {
     fireEvent.pointerUp(window);
   });
 });
+
+/** R-91: a big world picture has a small copy, for where it is shown small. */
+describe("small copies of pictures", () => {
+  const SMALL = "/atlas/assets/maps/s.webp";
+  const WHOLE = "/atlas/assets/maps/q.png";
+  const withCopy: MapTreeNode = {
+    ...parent,
+    children: [],
+    map: { ...parent.map, layers: [{ ...parent.map.layers[0], small: SMALL.slice(1) }] },
+  };
+  const real = { getZoom: stableMap.getZoom, getBounds: stableMap.getBounds };
+  afterEach(() => Object.assign(stableMap, real));
+
+  /** The ocean, looked at from `zoom`; `inView` false: the map lies outside the screen. */
+  function ocean(zoom: number, inView = true) {
+    const look = (z: number, seen: boolean) => {
+      const bounds = { ...real.getBounds(), intersects: () => seen };
+      Object.assign(stableMap, { getZoom: () => z, getBounds: () => bounds });
+    };
+    look(zoom, inView);
+    vi.mocked(stableMap.on).mockClear();
+    const r = render(<OceanMaps roots={[withCopy]} oceanHeight={2000} />);
+    const images = () => [...r.container.querySelectorAll("image")];
+    return {
+      images,
+      shown: () => images().map((i) => i.getAttribute("href")),
+      paperDone: () =>
+        r.container.querySelector(".atlas-chart-paper")!.getAttribute("class")!.includes("is-done"),
+      moveTo: (z: number, seen = true) => {
+        look(z, seen);
+        for (const [name, run] of vi.mocked(stableMap.on).mock.calls as unknown as [
+          string,
+          () => void,
+        ][]) {
+          if (name === "moveend") act(() => run());
+        }
+      },
+    };
+  }
+
+  it("the ocean shows the copy, and does not ask for the whole picture", () => {
+    const o = ocean(0);
+    expect(o.shown()).toEqual([SMALL]);
+    fireEvent.load(o.images()[0]);
+    expect(o.paperDone()).toBe(true);
+    o.moveTo(0.5);
+    expect(o.shown()).toEqual([SMALL]);
+  });
+
+  it("zoomed in past the copy's own size, the whole one comes over it, then the copy goes", () => {
+    vi.useFakeTimers();
+    const o = ocean(0);
+    fireEvent.load(o.images()[0]);
+    o.moveTo(1); // 1200 wide on the ocean, 2400 on screen
+    expect(o.shown()).toEqual([SMALL, WHOLE]);
+    expect(o.paperDone()).toBe(true);
+    fireEvent.load(o.images()[1]);
+    expect(o.shown()).toEqual([SMALL, WHOLE]); // while it fades in
+    act(() => vi.advanceTimersByTime(PICTURE_FADE_MS + 60));
+    expect(o.shown()).toEqual([WHOLE]);
+    // It stays: nothing is fetched twice.
+    o.moveTo(-1);
+    expect(o.shown()).toEqual([WHOLE]);
+  });
+
+  it("a map outside the screen waits for its whole picture until it comes into view", () => {
+    const o = ocean(1, false);
+    expect(o.shown()).toEqual([SMALL]);
+    o.moveTo(1);
+    expect(o.shown()).toEqual([SMALL, WHOLE]);
+  });
+
+  it("a copy that can't be loaded gives way to the whole picture", () => {
+    const o = ocean(0);
+    fireEvent.error(o.images()[0]);
+    expect(o.shown()).toEqual([WHOLE]);
+    expect(o.paperDone()).toBe(false);
+    fireEvent.load(o.images()[0]);
+    expect(o.paperDone()).toBe(true);
+  });
+
+  it("a whole picture that can't be loaded leaves the copy", () => {
+    const o = ocean(1);
+    fireEvent.load(o.images()[0]);
+    fireEvent.error(o.images()[1]);
+    expect(o.images()[0].getAttribute("class")).not.toContain("is-pending");
+    expect(o.shown()).toContain(SMALL);
+    expect(o.paperDone()).toBe(true);
+  });
+
+  it("in the map view the copy stands in until the whole picture is there", () => {
+    vi.useFakeTimers();
+    const r = render(<MapPictures node={withCopy} />);
+    const imgs = () => q(r.container, "img");
+    const shown = () => imgs().map((i) => i.getAttribute("src"));
+    expect(shown()).toEqual([SMALL, WHOLE]);
+    fireEvent.load(imgs()[0]);
+    expect(r.container.querySelector(".atlas-chart-paper")!.getAttribute("class")).toContain(
+      "is-done",
+    );
+    fireEvent.load(imgs()[1]);
+    act(() => vi.advanceTimersByTime(PICTURE_FADE_MS + 60));
+    expect(shown()).toEqual([WHOLE]);
+  });
+});

@@ -296,22 +296,40 @@ const list = (v: unknown) =>
  * A placement of a dropped pin's note at that pin's location (its map, x and y
  * within `PIN_EPSILON`): the dropped pin shipping. Another note's placement at
  * the same spot carries nothing of that pin and passes. A pin location without
- * a note (a malformed file) matches any note: fail closed.
+ * a note (a malformed file) matches any note: fail closed. The pins are looked
+ * up by map and note, not searched for each placement (R-91); of several at one
+ * spot the first in the file is named.
  */
-function pinLocationFindings(json: unknown, pins: MustNotShipFile["pinLocations"]): string[] {
+export function pinLocationFindings(
+  json: unknown,
+  pins: MustNotShipFile["pinLocations"],
+): string[] {
   const top = (json ?? {}) as Record<string, unknown>;
   const out: string[] = [];
+  type Listed = { pin: PinLocation; nth: number };
+  const byMap = new Map<unknown, { ofNote: Map<string, Listed[]>; ofAny: Listed[] }>();
+  pins.forEach((pin, nth) => {
+    const on = byMap.get(pin.map) ?? { ofNote: new Map<string, Listed[]>(), ofAny: [] };
+    byMap.set(pin.map, on);
+    if (typeof pin.note !== "string") {
+      on.ofAny.push({ pin, nth });
+      return;
+    }
+    const note = norm(pin.note);
+    const same = on.ofNote.get(note);
+    if (same) same.push({ pin, nth });
+    else on.ofNote.set(note, [{ pin, nth }]);
+  });
   list(top.placements).forEach((p, i) => {
-    const hit = pins.find(
-      (l) =>
-        p.mapId === l.map &&
-        (typeof l.note !== "string" ||
-          (typeof p.entityId === "string" && norm(p.entityId) === norm(l.note))) &&
-        typeof p.x === "number" &&
-        typeof p.y === "number" &&
-        Math.abs(p.x - l.x) <= PIN_EPSILON &&
-        Math.abs(p.y - l.y) <= PIN_EPSILON,
-    );
+    const { x, y } = p;
+    const on = byMap.get(p.mapId);
+    if (!on || typeof x !== "number" || typeof y !== "number") return;
+    const ofNote = typeof p.entityId === "string" ? on.ofNote.get(norm(p.entityId)) : undefined;
+    const hit = [...(ofNote ?? []), ...on.ofAny]
+      .sort((a, b) => a.nth - b.nth)
+      .find(
+        ({ pin }) => Math.abs(x - pin.x) <= PIN_EPSILON && Math.abs(y - pin.y) <= PIN_EPSILON,
+      )?.pin;
     if (hit) {
       out.push(
         `placements[${i}]: note "${hit.note}" at the location of a pin that doesn't ship (map "${hit.map}", ${hit.x}, ${hit.y})`,

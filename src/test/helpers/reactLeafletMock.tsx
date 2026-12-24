@@ -31,6 +31,7 @@ const bounds = {
   getNorthEast: () => ({ lng: 1000, lat: 1000 }),
   getCenter: () => ({ lng: 500, lat: 500 }),
   contains: () => true,
+  intersects: () => true,
   isValid: () => true,
 };
 // self-reference for extend()
