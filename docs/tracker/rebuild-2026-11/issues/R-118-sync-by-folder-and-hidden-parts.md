@@ -1,9 +1,9 @@
 # R-118 Sync goes by the folder, and shows every hidden part
 
-Status: in progress (part 1 built, reviewed and corrected; part 2 not started)
+Status: in progress (part 1 built, reviewed and corrected; part 2 in progress)
 Blocked by: none
 Size: M (part 1 S, part 2 M)
-Branch: `sync-folder-choice` (part 1)
+Branch: `sync-folder-choice` (part 1), `hidden-parts` (part 2)
 Model: Opus
 
 Isak on 2026-12-25, about questions 2 and 4 of [R-117](R-117-decisions-for-isak.md): no boxes to tick. The folder says
@@ -105,6 +105,24 @@ finished downloading, and Sync asks.
 3. The vault is never changed. The choice is kept in the atlas, by note and by the text of that part. If that text changes
    in the vault, its tick goes off again and the list says so.
 4. "One character" uses the locked secrets there are now. It is safe only once the repository is private (H-04).
+
+### Design (2026-12-25, branch `hidden-parts`)
+
+- **One rule**: `src/atlas/content/hiddenParts.ts` finds the `%%` parts of a note and says who gets each (`shownTo`). The build, the
+  scan, the editor's preview, Publish and the list all ask it. It answers "nobody" when it isn't sure: an unclosed mark, `%%`
+  in code or inside another hidden part, a part with DM-only marks in it, two parts of a note with the same text, a choice it can't read.
+- **How a part gets out**: before anything is stripped, the build takes the two `%%` marks off a part for everyone, and puts a
+  `{{secret:...}}` place with a locked secret where a part for one character was. All that strips, redacts and scans after that is
+  unchanged. If the text without those marks would be read in another way, no part of that note is shown.
+- **The choice**: `hiddenParts` in the world's `world.yaml`, `{ note id: { fingerprint: everyone | { for: name } } }`. The fingerprint is
+  SHA-256 over the note's id and the exact text. Another text or another note gives another fingerprint, so the tick is off.
+- **A short text can be guessed from its fingerprint.** So while the repository is public a fingerprint may only be there when the
+  note beside it holds that same text, where anyone can read it already. `check-vault-content` stops the publish on any
+  other: a text that changed or is gone, a note from the vault, a part for one character. **Forget** in the list takes it out.
+- **The scan** (`check-player-secrets`) now also looks for the lines of every `%%` part that wasn't shown to everyone. Before,
+  it only looked for the marks.
+- A name that only the vault's DM notes have is known on the DM's computer, not on GitHub. So in a shown part of a vault note, a link to a note
+  the atlas doesn't have becomes "…".
 
 ## How to test it
 

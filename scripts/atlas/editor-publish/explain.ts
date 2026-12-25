@@ -188,6 +188,12 @@ function foggedTooBig(c: Content, line: string): string | null {
   return `The picture of ${name} is too big to publish with its fog on it: ${Number.parseFloat(size)} MB, and it may be ${Number.parseFloat(limit)} MB. Fog makes the file bigger. Use a picture with fewer pixels, or show the map without fog.`;
 }
 
+/** `check-vault-content` on what is kept of a tick, not on a note. */
+const choiceThatTells = (scan: string, line: string): string | null =>
+  scan === "check-vault-content" && /\/_atlas\/world\.yaml: /.test(line)
+    ? "The atlas is public, and a short hidden text could be guessed from what is kept of its tick. Open Hidden parts and press Forget, or take the tick off."
+    : null;
+
 /** Findings of one failed scan. */
 export function explainScan(c: Content, r: ScanReport): Finding[] {
   const campaign = c.campaigns.find((x) => x.id === r.campaign)?.name;
@@ -207,7 +213,7 @@ export function explainScan(c: Content, r: ScanReport): Finding[] {
           : /EDITOR LEAK/.test(l)
             ? "check-no-secrets-editor"
             : "check-no-secrets-dm";
-      const message = foggedTooBig(c, l) ?? MSG[scan];
+      const message = foggedTooBig(c, l) ?? choiceThatTells(r.scan, l) ?? MSG[scan];
       return { message, detail: l.trim(), campaign, ...locate(c, l, r.campaign) };
     }),
   );

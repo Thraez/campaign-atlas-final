@@ -424,12 +424,18 @@ export const SCANS: ScanEntry[] = [
   {
     id: "check-player-secrets",
     script: "check-player-secrets.ts",
-    // The hidden texts and the player keys come from content/.
+    // The hidden texts, who gets a `%%` part of one, and the player keys come from content/.
     tasks: (ctx, arts) =>
       perDir(
         "check-player-secrets",
         arts,
-        (a) => checkPlayerSecrets({ dir: a.dir, layout: a.layout, config: ctx.configPath }),
+        (a) =>
+          checkPlayerSecrets({
+            dir: a.dir,
+            layout: a.layout,
+            config: ctx.configPath,
+            ...(a.campaign !== LEGACY_OUTPUT && { campaign: a.campaign }),
+          }),
         [file(ctx.configPath), dir(ctx.contentDir)],
       ),
   },

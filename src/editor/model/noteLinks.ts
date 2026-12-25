@@ -6,12 +6,20 @@ import { resolveWikilink } from "@/atlas/content/parseWikilinks";
 import {
   createProjectionContext,
   projectEntityForPlayer,
+  redactPartLinks,
   redactSecretLinks,
+  type ProjectionContext,
 } from "@/atlas/content/projectEntityForPlayer";
+import { linkTargets } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import { DEFAULT_RESOLVE_ASSET, renderEntityMarkdown } from "@/atlas/content/renderEntityMarkdown";
-import { replaceSecretMarkers, stripDmFromShippingString } from "@/atlas/content/dmMarkup";
-import { noteSecrets, secretProblem } from "@/atlas/content/noteSecrets";
+import { withShownParts, type ShownParts } from "@/atlas/content/hiddenParts";
+import {
+  replaceSecretMarkers,
+  stripDmBlocks,
+  stripDmFromShippingString,
+} from "@/atlas/content/dmMarkup";
+import { noteSecrets, secretProblem, type NoteSecret } from "@/atlas/content/noteSecrets";
 import { imageUrl, type EditorNote } from "../api";
 import { secretBox } from "./secrets";
 import { layerPath } from "./tree";
@@ -64,14 +72,19 @@ export function linkProblems(
   index: LinkIndex,
   campaigns: readonly string[],
   seen: (campaign: string, id: string) => boolean,
+  /** The hidden parts of the note that everyone gets. */
+  shownParts: readonly string[] = [],
 ): LinkProblem[] {
   const byId = new Map(notes.map((n) => [n.id, n]));
-  const hidden = note.playerLinks.flatMap((target): LinkProblem[] => {
-    const to = byId.get(index.idOf(target) ?? "");
-    if (!to || to.id === note.id) return [];
-    const those = campaigns.filter((c) => seen(c, note.id) && !seen(c, to.id));
-    return those.length > 0 ? [{ target, note: to, campaigns: those }] : [];
-  });
+  const shownLinks = shownParts.flatMap((text) => linkTargets(text, true));
+  const hidden = [...new Set([...note.playerLinks, ...shownLinks])].flatMap(
+    (target): LinkProblem[] => {
+      const to = byId.get(index.idOf(target) ?? "");
+      if (!to || to.id === note.id) return [];
+      const those = campaigns.filter((c) => seen(c, note.id) && !seen(c, to.id));
+      return those.length > 0 ? [{ target, note: to, campaigns: those }] : [];
+    },
+  );
   const nowhere = note.links
     .filter((t) => index.idOf(t) === undefined)
     .map((target) => ({ target, campaigns: [] }));
@@ -94,6 +107,12 @@ export function dmHtml(note: EditorNote, raw: string): string {
   });
 }
 
+/** What the DM shows of the notes' hidden parts: the choices of the note's world. */
+export interface PartsShown {
+  choices: unknown;
+  isPublic: boolean;
+}
+
 /** A summary, label or other short text of a note, as players who don't get the `hidden` notes read it. */
 export function playerLine(
   notes: readonly EditorNote[],
@@ -103,9 +122,33 @@ export function playerLine(
   return (text) => redactSecretLinks(stripDmFromShippingString(text) ?? "", ctx).text;
 }
 
+/** The note's text as its players' build starts from it (`build-atlas.ts` does the same). */
+function playersNote(
+  note: EditorNote,
+  raw: string,
+  ctx: ProjectionContext,
+  shown: PartsShown | undefined,
+): ShownParts {
+  const source = readNote(raw, note.path);
+  if (!shown) return { body: source.body, locked: [] };
+  return withShownParts(source, shown.choices, shown.isPublic, (text, to) =>
+    redactPartLinks(text, ctx, { fromVault: note.synced, locked: to !== "everyone" }),
+  );
+}
+
+/** The same without what is hidden: the words players get, marks and all. */
+export const playersBody = (
+  note: EditorNote,
+  raw: string,
+  notes: readonly EditorNote[],
+  hidden: (n: EditorNote) => boolean,
+  shown: PartsShown,
+): string => stripDmBlocks(playersNote(note, raw, contextOf(notes, hidden), shown).body).text;
+
 /**
  * The note's text as a player reads it, who doesn't get the `hidden` notes.
  * `characters`: who has a player key; a secret for anyone else isn't there.
+ * `shown`: without it, no `%%` part is there.
  */
 export function playerHtml(
   note: EditorNote,
@@ -113,8 +156,23 @@ export function playerHtml(
   notes: readonly EditorNote[],
   hidden: (n: EditorNote) => boolean,
   characters: readonly string[] | null = null,
+  shown?: PartsShown,
 ): string {
-  const all = noteSecrets(raw);
+  const ctx = contextOf(notes, hidden);
+  const { body, locked } = playersNote(note, raw, ctx, shown);
+  const own = noteSecrets(raw);
+  const all = [
+    ...own,
+    ...locked.map((p, i): NoteSecret => ({
+      index: own.length + i,
+      id: p.id,
+      lock: "character",
+      who: p.for,
+      password: "",
+      teaser: "",
+      reveal: p.reveal,
+    })),
+  ];
   const secrets = all.filter((s) => secretProblem(s, all, characters) === null);
   const { bodyHtml } = projectEntityForPlayer(
     {
@@ -126,7 +184,7 @@ export function playerHtml(
       aliases: note.aliases,
       tags: [],
       images: [],
-      body: readNote(raw, note.path).body,
+      body,
       bodyHtml: "",
       frontmatter: {},
       sourcePath: note.path,
@@ -141,7 +199,7 @@ export function playerHtml(
         ciphertext: "",
       })),
     },
-    contextOf(notes, hidden),
+    ctx,
   );
   // The build renames pictures when it copies them; here they come from the dev server.
   const from = `src="${DEFAULT_RESOLVE_ASSET("")}`;

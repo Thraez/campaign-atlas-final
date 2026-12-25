@@ -56,6 +56,7 @@ import {
   toggleMark,
 } from "../model/noteInsert";
 import { pictureName, useNotePictures } from "../useNotePictures";
+import { choicesOf } from "../model/hiddenParts";
 import { dmHtml, playerHtml } from "../model/noteLinks";
 import { noteBody } from "../model/noteText";
 import { layerPath } from "../model/tree";
@@ -177,7 +178,10 @@ function Reading({
   const html = useMemo(
     () =>
       reader
-        ? playerHtml(note, raw, view.notes, (n) => !sees(view, reader, n.id), characters)
+        ? playerHtml(note, raw, view.notes, (n) => !sees(view, reader, n.id), characters, {
+            choices: choicesOf(view.set, note.world),
+            isPublic: view.isPublic,
+          })
         : dmHtml(note, raw),
     [note, raw, view, reader, characters],
   );
