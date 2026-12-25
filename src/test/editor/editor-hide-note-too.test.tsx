@@ -41,7 +41,10 @@ it("offers a note once when its id and its title both clash", () => {
   const set = runCommand(fogged(), cmd.updateMap("oskmark", { name: "Old Oskmark Town" }));
   const { collisions } = campaignVerdicts(set, notes, "main");
   expect(new Set(collisions.map((c) => c.name)).size).toBe(2);
-  expect(clashNames(collisions)).toEqual(["Old Oskmark Town"]);
+  expect(clashNames(collisions, notes)).toEqual(["Old Oskmark Town"]);
+  // One name for both: the title, not the id.
+  const same = campaignVerdicts(fogged(), NOTES, "main").collisions;
+  expect(clashNames(same, NOTES)).toEqual(["Oskmark"]);
   const choices = hideChoices(set, notes, "main");
   expect(choices).toHaveLength(1);
   expect(choices[0].words).toEqual(expect.arrayContaining(["oskmark", "Old Oskmark Town"]));

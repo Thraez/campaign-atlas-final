@@ -71,14 +71,21 @@ function lostToo(
 }
 
 /** The clashing names, without the id of a note whose title clashes as well: to the DM that is one name. */
-export function clashNames(collisions: readonly NameCollision[]): string[] {
+export function clashNames(
+  collisions: readonly NameCollision[],
+  notes: readonly EditorNote[],
+): string[] {
   const isId = ({ name, shipped }: NameCollision) =>
     shipped.kind === "note" &&
     name === shipped.id &&
     collisions.some(
       (c) => c.shipped.kind === "note" && c.shipped.id === shipped.id && c.name !== name,
     );
-  return [...new Set(collisions.filter((c) => !isId(c)).map((c) => c.name))];
+  const shown = ({ name, shipped }: NameCollision) => {
+    const title = notes.find((n) => shipped.kind === "note" && n.id === shipped.id)?.title;
+    return title && normalizeName(title) === normalizeName(name) ? title : name;
+  };
+  return [...new Set(collisions.filter((c) => !isId(c)).map(shown))];
 }
 
 /** One per clashing note, or per name where a note can't end it. With `after`, hiding `note` ends the clash and starts no other. */

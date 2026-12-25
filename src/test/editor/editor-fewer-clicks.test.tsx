@@ -235,7 +235,8 @@ it("a route on a map without a width gets one while it is drawn", async () => {
   const width = screen.getByLabelText("Width of the map");
   fireEvent.change(width, { target: { value: "500" } });
   fireEvent.keyDown(width, { key: "Enter" });
-  await screen.findByLabelText("Speed (mi an hour)");
+  const speed = await screen.findByLabelText<HTMLInputElement>("Speed (mi an hour)");
+  expect(speed.value).toBe("3");
   expect(screen.queryByText("No distance yet.")).toBeNull();
 });
 

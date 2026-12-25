@@ -236,7 +236,9 @@ describe("files that belong together", () => {
   it("a note added since goes to the archive, and its pins go too", async () => {
     const path = "vale/npcs/new.md";
     run(c.addPin("valley", "new", [5, 5]), new Map([[path, noteText("New", "Hello.")]]));
-    expect((await look()).what(path).tell).toEqual(['The pins of "New" go too.']);
+    const out = (await look()).what(path);
+    expect(out.tell).toEqual(['The pins of "New" go too.']);
+    expect(out.removes).toEqual(["New"]);
     await bring(path);
     expect(server.has(path)).toBe(false);
     expect(server.has("vale/archive/new.md")).toBe(true);

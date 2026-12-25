@@ -1173,7 +1173,13 @@ function Editor({
       return (
         <DrawRoutePanel
           map={here}
-          onScale={(label, scale) => run(label, cmd.updateMap(here.id, { scale }))}
+          onScale={(label, scale) => {
+            const { mode, speed } = tool.fields;
+            const fields = { ...tool.fields, speed: speed ?? usualSpeed(mode, scale.unitLabel) };
+            const done = run(label, cmd.updateMap(here.id, { scale }));
+            if (done) setTool({ ...tool, fields });
+            return done;
+          }}
           points={tool.points}
           fields={tool.fields}
           onFields={(patch) => {
@@ -1218,7 +1224,7 @@ function Editor({
           unseen={verdicts && !unfound(verdicts, here.id) ? verdicts.map(here.id) : null}
           tool={tool}
           points={tool.points.length}
-          clashes={clashNames(verdicts?.collisions ?? [])}
+          clashes={clashNames(verdicts?.collisions ?? [], state.notes)}
           clashHelp={
             <HideNoteToo
               set={set}
