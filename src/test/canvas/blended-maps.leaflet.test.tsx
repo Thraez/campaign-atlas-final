@@ -151,3 +151,28 @@ it("rises out of the sea the first time a player enters it, and a tap ends that 
   expect(rising.contains("is-map-rising")).toBe(false);
   expect([...seen]).toEqual(["north"]);
 });
+
+it("a map later in the list lies on top, also when the order changes (R-71)", async () => {
+  const before = project();
+  const after = project({});
+  after.ocean.onOcean.reverse();
+  const treeOf = (p: unknown) => buildMapTree(parseAtlasProject(p as never));
+  const view: CanvasView = { kind: "ocean" };
+  const r = render(<AtlasCanvas tree={treeOf(before)} view={view} camera="fit" />);
+  await act(async () => {});
+  // Pictures and outlines (which take the click) are both stacked as they come in the page.
+  const pictures = () =>
+    [...r.container.querySelectorAll<HTMLElement>("[data-canvas-map]")].map(
+      (m) => m.dataset.canvasMap,
+    );
+  const outlines = () =>
+    [...r.container.querySelectorAll("path.atlas-canvas-frame")].map((p) =>
+      p.getAttribute("aria-label")!.replace("Open the map ", ""),
+    );
+  expect(pictures()).toEqual(["north", "south", "plain"]);
+  expect(outlines()).toEqual(["north", "south", "plain"]);
+  r.rerender(<AtlasCanvas tree={treeOf(after)} view={view} camera="fit" />);
+  await act(async () => {});
+  expect(pictures()).toEqual(["plain", "south", "north"]);
+  expect(outlines()).toEqual(["plain", "south", "north"]);
+});
