@@ -72,6 +72,7 @@ import { NotePanel } from "./panels/NotePanel";
 import { PicturesPanel } from "./panels/PicturesPanel";
 import { PlacePinPanel } from "./panels/PlacePinPanel";
 import { ShowManyDialog } from "./panels/ShowManyDialog";
+import { routePoints } from "./model/routePoints";
 import { usualSpeed } from "./panels/RouteFields";
 import { SyncPanel } from "./panels/SyncPanel";
 import { WhichMapPanel } from "./panels/WhichMapPanel";
@@ -84,9 +85,11 @@ import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
 import { HelpPanel } from "./panels/HelpPanel";
 import { grewTooBig } from "./model/bigPicture";
+import { clashNames } from "./model/hideToo";
 import { stillFound } from "./model/stillFound";
 import { StillFoundHere } from "./panels/SearchOnly";
 import { useGoTo } from "./useGoTo";
+import { whatChanged } from "./shell/whatChanged";
 import { panelFromLink } from "./shell/panelLink";
 import { NarrowScreen } from "./shell/NarrowScreen";
 import { useNarrow } from "./shell/useNarrow";
@@ -103,6 +106,7 @@ import { uploadMaps, type AddMapsRequest } from "./uploadMaps";
 import { useMapEdits } from "./useMapEdits";
 import { useUnfinished } from "./useUnfinished";
 import { useNoteActions, useNoteView } from "./useNotes";
+import { rememberWhere, whereLeft } from "./whereLeft";
 
 /** The fog panel already says so of a map that isn't found. */
 const unfound = (v: Verdicts, map: string) => v.why("map", map) === "unknown-state";
@@ -245,10 +249,15 @@ function Editor({
   covered: boolean;
 }) {
   const { set } = state;
-  const [view, setView] = useState<CanvasView>({ kind: "ocean" });
+  const [left] = useState(() => whereLeft(set, state.notes));
+  const [view, setView] = useState<CanvasView>(
+    left.map === null ? { kind: "ocean" } : { kind: "map", mapId: left.map },
+  );
   const [camera, setCamera] = useState<CanvasCamera>("fit");
   const [glide, setGlide] = useState(0);
-  const [tool, setTool] = useState<Tool | null>(null);
+  const [tool, setTool] = useState<Tool | null>(
+    left.note === null ? null : { kind: "note", path: left.note },
+  );
   /** Help or Earlier versions over a drawing tool, which keeps its points beneath it. */
   const [aside, setAside] = useState<"help" | "history" | null>(null);
   const [picked, setPicked] = useState<Selection | null>(null);
@@ -291,6 +300,9 @@ function Editor({
     setTool(null);
     setPicked(null);
   }, [gone]);
+  const onMap = view.kind === "map" ? view.mapId : null;
+  const openNotePath = tool?.kind === "note" ? tool.path : null;
+  useEffect(() => rememberWhere({ map: onMap, note: openNotePath }), [onMap, openNotePath]);
   // A row that was pointed at goes with its panel, and never says so.
   const kind = tool?.kind;
   useEffect(() => {
@@ -869,7 +881,10 @@ function Editor({
     const told = cmd
       .allMaps(set)
       .find(({ world, map }) => noteOfMap(state.notes, map, world)?.id === note.id);
-    if (!told) return setTool({ kind: "placePin", note: note.id });
+    if (!told) {
+      setPicked(null);
+      return showNote.edit(note.path);
+    }
     open(told.map.id);
     setTool(null);
     setPicked({ kind: "map", mapId: told.map.id });
@@ -908,6 +923,27 @@ function Editor({
         };
       }),
     ),
+    ...cmd.allMaps(set).flatMap(({ map }) => [
+      ...(map.routes ?? []).map((r) => ({
+        id: `route ${map.id} ${r.id}`,
+        label: r.name,
+        kind: `Route on ${map.name}`,
+        run: () => goTo({ kind: "route", mapId: map.id, routeId: r.id }, map, routePoints(map, r)),
+      })),
+      // One that goes by its note's name is found by its note.
+      ...(map.pins ?? []).flatMap((p, index) =>
+        p.label && p.label !== notes.get(p.note)?.title
+          ? [
+              {
+                id: `pin ${map.id} ${index}`,
+                label: p.label,
+                kind: `Pin on ${map.name}`,
+                run: () => goTo({ kind: "pin", mapId: map.id, index }, map, [[p.x, p.y]]),
+              },
+            ]
+          : [],
+      ),
+    ]),
     ...[...set.worlds.values()].flatMap(({ world: w }) => [
       {
         id: `world ${w.id}`,
@@ -938,9 +974,19 @@ function Editor({
     ...state.notes.map((n) => ({
       id: `note ${n.world}/${n.id}`,
       label: n.title,
-      kind: placed.has(n.id) ? "Note on a map" : "Note to place",
+      kind: placed.has(n.id) ? "Note on a map" : "Note",
       words: n.aliases,
       run: () => openNote(n),
+    })),
+    ...unplaced.map((n) => ({
+      id: `place ${n.world}/${n.id}`,
+      label: `Place ${n.title}`,
+      kind: "On no map yet",
+      words: n.aliases,
+      run: () => {
+        setPicked(null);
+        showNote.place(n.id);
+      },
     })),
     // Under its note's name, and under the words players see of it.
     ...state.notes.flatMap((n) =>
@@ -1042,6 +1088,7 @@ function Editor({
       return (
         <PlacePinPanel
           set={set}
+          world={(here && cmd.findMap(set, here.id)?.world) ?? null}
           onOpen={open}
           onAddMap={() => setTool({ kind: "addMap" })}
           notes={state.notes}
@@ -1125,8 +1172,19 @@ function Editor({
     if (tool?.kind === "drawRoute" && here) {
       return (
         <DrawRoutePanel
-          mapName={here.name}
-          scale={here.scale}
+          map={here}
+          onScale={(label, scale) => {
+            const { mode, speed } = tool.fields;
+            // A speed the DM typed stays; a usual one follows the unit.
+            const usual = speed === undefined || speed === usualSpeed(mode, here.scale.unitLabel);
+            const fields = {
+              ...tool.fields,
+              speed: usual ? usualSpeed(mode, scale.unitLabel) : speed,
+            };
+            const done = run(label, cmd.updateMap(here.id, { scale }));
+            if (done) setTool({ ...tool, fields });
+            return done;
+          }}
           points={tool.points}
           fields={tool.fields}
           onFields={(patch) => {
@@ -1171,7 +1229,7 @@ function Editor({
           unseen={verdicts && !unfound(verdicts, here.id) ? verdicts.map(here.id) : null}
           tool={tool}
           points={tool.points.length}
-          clashes={[...new Set(verdicts?.collisions.map((c) => c.name))]}
+          clashes={clashNames(verdicts?.collisions ?? [], state.notes)}
           clashHelp={
             <HideNoteToo
               set={set}
@@ -1441,6 +1499,9 @@ function Editor({
         campaigns={campaigns}
         campaign={campaign}
         save={state.save}
+        changedElsewhere={
+          state.save.kind === "conflict" ? whatChanged(state.save.paths, set, state.notes) : ""
+        }
         undo={state.undo}
         redo={state.redo}
         onOpen={open}
@@ -1484,6 +1545,7 @@ function Editor({
           {...screenProps}
           hosting={state.hosting}
           campaigns={campaigns}
+          online={state.pagesCampaign}
           onHideNote={(id, from) => {
             const note = notes.get(id);
             return !!note && hideNote(note, from);
@@ -1576,6 +1638,7 @@ function Editor({
             {!clicking && <EmptyClickLayer onClick={() => setPicked(null)} />}
             {tool?.kind === "placePin" && tool.note && here && (
               <ClickLayer
+                key={tool.note}
                 size={here}
                 onPick={(p) => {
                   const index = here.pins?.length ?? 0;
@@ -1714,6 +1777,11 @@ function Editor({
           pins={showing.pins}
           load={noteActions.load}
           onShow={(plan) => showMany(plan, set.campaigns.get(showing.campaign)!.name, showing.done)}
+          onGo={(mapId) => {
+            setShowing(null);
+            setTool(null);
+            open(mapId);
+          }}
           onClose={() => setShowing(null)}
         />
       )}

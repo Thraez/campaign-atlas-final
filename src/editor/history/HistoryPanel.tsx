@@ -10,7 +10,7 @@ import { Group, Hint, Panel, Problem } from "../panels/fields";
 import type { EditorState, EditorStore } from "../store";
 import { historyApi, type HistoryApi, type VersionDetail, type VersionSummary } from "./api";
 import { bringBack } from "./bringBack";
-import { outcomeOf, readVersion, type Line } from "./restore";
+import { outcomeOf, readVersion, type Line, type Outcome } from "./restore";
 import { shownBy, type Shown } from "./shown";
 import { WhatDiffers } from "./WhatDiffers";
 import { byDay, differsWords, listWords, whenWords } from "./words";
@@ -32,6 +32,19 @@ const DOES: Record<Line["how"], string> = {
 /** The first few, and how many more. */
 const fewOf = (what: readonly string[]) =>
   (what.length > 6 ? [...what.slice(0, 5), `${what.length - 5} more`] : what).join("; ");
+
+/** What was done, in one or two sentences. */
+function broughtWords({ brings, removes }: Pick<Outcome, "brings" | "removes">): string {
+  const back = brings.filter((b) => !removes.includes(b));
+  return [
+    ...(back.length > 0 ? [`Brought back: ${fewOf(back)}.`] : []),
+    ...(removes.length > 0
+      ? [
+          `Removed: ${fewOf(removes)}. ${removes.length === 1 ? "It was" : "They were"} added after that time.`,
+        ]
+      : []),
+  ].join(" ");
+}
 
 interface Done {
   /** The step on the undo list that brought it back. */
@@ -199,7 +212,7 @@ export function HistoryPanel({
                 step: store.nextStep("undo"),
                 text:
                   s.status === "ready" && s.save.kind === "saved"
-                    ? `Brought back: ${fewOf(out.brings)}. If this isn't what you wanted, press Undo.`
+                    ? `${broughtWords(out)} If this isn't what you wanted, press Undo.`
                     : "It is back here, but not saved yet. See the message at the top of the screen.",
                 tell: out.tell,
               });

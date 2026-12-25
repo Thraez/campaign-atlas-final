@@ -20,6 +20,7 @@ import { noteSecrets, type LockKind } from "@/atlas/content/noteSecrets";
 import { noteProblem } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import type { EntityVisibility } from "@/atlas/content/schema";
+import { dmMarksText, unknownDmMarks } from "@/atlas/import/unknownDmMarks";
 import { pointInPolygon } from "@/atlas/geometry/polygon";
 import type { EditorNote } from "../api";
 import { allMaps, routesAtPin, updateRegion } from "../model/commands";
@@ -146,6 +147,7 @@ function NoteEditor({
   const { synced } = note;
   const source = useMemo(() => readNote(raw, path), [raw, path]);
   const { atlas, data } = source;
+  const dmMarks = useMemo(() => unknownDmMarks(source), [source]);
   const index = useMemo(() => linkIndex(notes), [notes]);
   const patch = (label: string, p: NotePatch, command = nothing) => {
     // Not `raw`: the DM may have typed on while a picture was uploaded.
@@ -312,6 +314,7 @@ function NoteEditor({
           if (made) say(`Made the note ${title}. It is hidden from players.`);
         }}
       />
+      {dmMarks.length > 0 && <Problem>{dmMarksText("This note", dmMarks, synced)}</Problem>}
       <LinkProblems note={note} index={index} view={view} actions={actions} />
       <HiddenPartsOfNote note={note} view={view} actions={actions} characters={characters} />
       <NoteSecrets

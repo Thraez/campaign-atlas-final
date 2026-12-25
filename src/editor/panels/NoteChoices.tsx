@@ -19,14 +19,14 @@ export function NoteChoices({
   isNew: boolean;
   onChange: (patch: NoteChoice) => void;
 }) {
-  const type = choice.type ?? line?.type;
+  const type = choice.type ?? line?.type ?? "note";
   const visibility = choice.visibility ?? line?.visibility;
   const folder = line?.path.split("/")[1] ?? choice.folder ?? "";
   return (
     <>
       <SelectField
         label="Type"
-        value={type ?? ""}
+        value={type}
         options={typeOptions([], type)}
         onChange={(t) => onChange({ type: t })}
       />

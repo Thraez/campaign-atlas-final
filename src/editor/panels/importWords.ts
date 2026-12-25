@@ -176,7 +176,7 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
   }
   if (line.dmMarks) {
     out.push(
-      `It says ${quoted(line.dmMarks)}, but that hides nothing in the atlas: players would read all of it. To hide a part, put %% before and after it in Obsidian.${line.what === "new" ? " To hide the whole note, choose DM only here." : ""}`,
+      `It says ${quoted(line.dmMarks)}, but that hides nothing in the atlas: players would read all of it. To hide a part, put %% before and after it${kind === "sync" ? " in Obsidian" : ""}.${line.what === "new" && isShown(line.visibility) ? " To hide the whole note, choose DM only here." : ""}`,
     );
   }
   for (const { picture, why: unsure, at, forPlayers } of line.unsurePictures ?? []) {

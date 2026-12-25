@@ -16,6 +16,7 @@ export function PublishScreen({
   save,
   hosting,
   campaigns,
+  online,
   onBack,
   onHideNote,
   api = jobApi,
@@ -25,6 +26,8 @@ export function PublishScreen({
   save: () => Promise<string | null>;
   hosting: "public" | "private";
   campaigns: { id: string; name: string }[];
+  /** The one campaign whose site a public repository puts online. */
+  online?: string;
   onBack: () => void;
   /** Set a note to DM only for one campaign; whether that was done. */
   onHideNote: (note: string, campaign: string) => boolean;
@@ -156,7 +159,11 @@ export function PublishScreen({
                 <Hint>Known once the campaigns are built.</Hint>
               )}
               {result.campaigns?.map((c) => (
-                <Changes key={c.id} of={c} />
+                <Changes
+                  key={c.id}
+                  of={c}
+                  staysHome={!isPrivate && online !== undefined && c.id !== online}
+                />
               ))}
             </section>
           )}
@@ -298,7 +305,14 @@ function SendSites({
   );
 }
 
-function Changes({ of: c }: { of: CampaignChanges }) {
+function Changes({
+  of: c,
+  staysHome,
+}: {
+  of: CampaignChanges;
+  /** Sending to GitHub doesn't put this campaign's site online. */
+  staysHome: boolean;
+}) {
   const count = c.changes.length;
   return (
     <details open={count > 0 && count <= 20} className="rounded border p-3">
@@ -311,6 +325,11 @@ function Changes({ of: c }: { of: CampaignChanges }) {
           : count === 0
             ? "Nothing changes."
             : `${count} ${count === 1 ? "change" : "changes"}`}
+        {staysHome && (
+          <span className="block text-xs text-primary">
+            {c.name} needs a site of its own. Sending to GitHub does not put it online.
+          </span>
+        )}
       </summary>
       <ul className="mt-2 space-y-1 text-sm">
         {c.changes.map((ch, i) => (

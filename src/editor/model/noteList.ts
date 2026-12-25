@@ -61,7 +61,8 @@ export function dateProblem(set: SourceSet, world: string, date: string): string
   const calendar = set.worlds.get(world)?.calendar;
   const read = parseAtlasDate(date, calendar);
   const how = "Write a date in numbers: year-month-day, year-month or only the year.";
-  if (!read) return how;
+  // The build also reads "9 April 2024", by our own calendar: never what is meant in a world.
+  if (!read || !/^-?\d+(?:-\d+){0,2}$/.test(date.trim())) return how;
   const [, month, day] = /^-?\d+(?:-(\d+))?(?:-(\d+))?$/.exec(date.trim())?.map(Number) ?? [];
   if (month === 0 || day === 0) return how;
   const months = calendar?.months ?? [];

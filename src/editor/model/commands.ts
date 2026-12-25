@@ -8,6 +8,8 @@
  * New maps, pins, routes and areas start hidden from players (`dm`).
  */
 import type { GridOverlay, MapScale, PinPlacementStyle, Point } from "@/atlas/content/schema";
+import { placementCorners } from "@/atlas/canvas/canvasGeometry";
+import { polygonsTouch } from "@/atlas/geometry/polygon";
 import type {
   CampaignFileV2,
   CampaignMapV2,
@@ -170,6 +172,33 @@ export function defaultPlacement(
   };
 }
 
+/** Places tried along each side of the ocean. */
+const TRIES = 24;
+
+/** The nearest place on the ocean where the map touches no other, or `p` itself when there is none. */
+function inFreeWater(
+  set: SourceSet,
+  map: { width: number; height: number },
+  p: OceanPlacementV2,
+): OceanPlacementV2 {
+  const { ocean, onOcean } = set.atlas;
+  const others = onOcean.flatMap((o) => {
+    const there = findMap(set, o.map)?.map;
+    return there ? [placementCorners(o, there)] : [];
+  });
+  const isFree = (q: OceanPlacementV2) =>
+    others.every((o) => !polygonsTouch(o, placementCorners(q, map)));
+  if (isFree(p)) return p;
+  const [w, h] = [ocean.width - map.width * p.scale, ocean.height - map.height * p.scale];
+  const far = (q: OceanPlacementV2) => Math.hypot(q.x - p.x, q.y - p.y);
+  const spots = Array.from({ length: (TRIES + 1) ** 2 }, (_, i) => ({
+    ...p,
+    x: (w * (i % (TRIES + 1))) / TRIES,
+    y: (h * Math.floor(i / (TRIES + 1))) / TRIES,
+  }));
+  return spots.sort((a, b) => far(a) - far(b)).find(isFree) ?? p;
+}
+
 // ── Maps ───────────────────────────────────────────────────────────────────
 
 export interface NewMap {
@@ -248,7 +277,7 @@ export const addMap =
       };
     }
     next = withWorld(next, worldId, (w) => ({ ...w, maps: [...w.maps, map] }));
-    const placement = cleanPlacement(defaultPlacement(set, map, m.where.at));
+    const placement = cleanPlacement(inFreeWater(set, map, defaultPlacement(set, map, m.where.at)));
     return { ...next, atlas: { ...next.atlas, onOcean: [...next.atlas.onOcean, placement] } };
   };
 

@@ -1007,9 +1007,10 @@ async function finishPlan(
         : null;
     if (problem) block("wont-build");
     const unreadable = row.parseError === undefined ? null : whyUnreadable(row);
-    // A paste is looked at one by one, and says who sees it on the screen.
-    const dmMarks = note && row.vaultRelPath !== undefined ? unknownDmMarks(note) : [];
-    if (dmMarks.length > 0) hold ??= "dm-mark";
+    // A paste that is DM only comes in, with a warning: the DM may show it later.
+    const isPaste = row.vaultRelPath === undefined;
+    const dmMarks = note ? unknownDmMarks({ ...note, isSecret: note.isSecret && !isPaste }) : [];
+    if (dmMarks.length > 0 && !(isPaste && row.resolvedVisibility === "dm")) hold ??= "dm-mark";
     const pictures = note && unsurePictures.get(key);
     if (pictures) hold ??= "picture-unsure";
     const takenOut = note && !note.isSecret ? takeOut(row.rawContent).targets : [];

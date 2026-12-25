@@ -36,7 +36,7 @@ export function FirstSteps({ empty = false }: { empty?: boolean }) {
         ))}
       </ol>
       <p className="px-3 pb-3 text-xs leading-relaxed text-muted-foreground">
-        Everything is saved as you go, and Undo takes back any step.
+        Everything is saved as you go. Undo takes back what you did since you opened this page.
       </p>
     </details>
   );

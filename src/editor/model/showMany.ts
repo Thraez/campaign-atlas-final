@@ -47,7 +47,13 @@ export interface Along {
 export interface ShowPlan {
   shows: Shown[];
   /** Ticked, but it stays as it is. */
-  stays: { pin: PinV2; name: string; why: string }[];
+  stays: {
+    pin: PinV2;
+    name: string;
+    why: string;
+    /** The hidden map that keeps it from them: show that one first. */
+    first?: Pick<MapV2, "id" | "name">;
+  }[];
   /** What would come out with them: kept hidden, unless the DM lets it. */
   along: (Along & { comes: boolean })[];
   /** Names that something hidden has too. Publishing stops on them. */
@@ -183,6 +189,13 @@ function showNote(set: SourceSet, note: EditorNote, raw: string, campaign: strin
 
 const nameOf = (pin: PinV2, note: EditorNote | undefined) => pin.label ?? note?.title ?? pin.note;
 
+/** The outermost hidden map that keeps the things on `map` from a campaign. */
+function hiddenAround(set: SourceSet, v: Verdicts, map: MapV2): MapV2 {
+  const parent = v.why("map", map.id) === "parent-hidden" && map.parent;
+  const around = parent ? findMap(set, parent)?.map : undefined;
+  return around ? hiddenAround(set, v, around) : map;
+}
+
 /**
  * What showing these pins of a map to a campaign does. `pins`: the pins
  * themselves, as a pin has no id and its place in the list changes. `letAlong`:
@@ -268,12 +281,22 @@ export function planShow(
     );
     if (failed.length > 0) {
       // Not half of it: neither the pin nor the note is changed.
-      for (const { pin, index, note } of failed)
+      const to = set.campaigns.get(campaign)?.name ?? campaign;
+      for (const { pin, index, note } of failed) {
+        const first =
+          map && v.why("pin", mapId, index) === "map-hidden"
+            ? hiddenAround(next, v, map)
+            : undefined;
+        const around = first && first.id !== mapId ? `, the map around ${map!.name},` : "";
         stays.push({
           pin,
           name: nameOf(pin, note),
-          why: v.pin(mapId, index) ?? v.note(note.id) ?? "It would stay hidden.",
+          why: first
+            ? `${first.name}${around} is hidden from ${to}. ${v.map(first.id)} Show ${first.name} first.`
+            : (v.pin(mapId, index) ?? v.note(note.id) ?? "It would stay hidden."),
+          ...(first && { first: { id: first.id, name: first.name } }),
         });
+      }
       // What would have come with it is worth saying only when that keeps it hidden.
       if (!failed.some((x) => v.why("pin", mapId, x.index) === "in-hidden-region")) along.clear();
       active = active.filter((x) => !failed.includes(x));

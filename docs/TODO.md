@@ -48,6 +48,11 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 
 - Hidden parts (R-118): no warning beside a part for one character. It needs to know which campaigns a character is in
   (see the ticket).
+- Ties between notes (`atlas.relationships`, such as `lives_in`): the editor keeps them but has no place to see or change
+  them. The owner decides: build it in the note panel, or drop them.
+- When the editor's server restarts, the page reloads and Undo starts afresh. Keeping the undo steps needs a design.
+- Before anything is shown to players in a new way, their page asks for `revealed.json` and gets a harmless 404.
+- "Write it, then place it" makes two undo steps, the note and its pin. One step needs a change in the store.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
 

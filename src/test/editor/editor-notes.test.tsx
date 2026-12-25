@@ -114,6 +114,16 @@ describe("writing", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Mira Voss" })).toBeNull());
   });
 
+  it("says that a [!dm] callout hides nothing", async () => {
+    await openPage();
+    await openNote("Haskel Thimbleby");
+    expect(screen.queryByText(/hides nothing/)).toBeNull();
+    await user.type(box(), "\n> [!dm] Only for the DM\n> He is the spy.\n");
+    expect(screen.getByText(/^This note says "\[!dm\]", but that hides nothing/)).toBeTruthy();
+    await user.leave();
+    await saved();
+  });
+
   it("puts a note on the timeline, and refuses a date the calendar doesn't have (R-87)", async () => {
     await openPage();
     render(<Toaster />);
@@ -123,6 +133,11 @@ describe("writing", () => {
     fireEvent.keyDown(date, { key: "Enter" });
     await screen.findByText("The calendar of this world has 4 months.");
     expect(server.read(HASKEL)).not.toContain("212-09-01");
+    // JavaScript reads this as a day in our own calendar.
+    await user.choose(date, "9 April 212");
+    expect(screen.getByText("Not saved yet")).toBeTruthy();
+    fireEvent.keyDown(date, { key: "Enter" });
+    expect(server.read(HASKEL)).not.toMatch(/date:/);
     await user.choose(date, "212-02-07");
     fireEvent.keyDown(date, { key: "Enter" });
     await screen.findByText(/^On the timeline: .*Thaw.*212/);
@@ -295,6 +310,14 @@ describe("deleting", () => {
   });
 });
 
+it("a reload opens the note that was open", async () => {
+  await openPage();
+  await openNote("Haskel Thimbleby");
+  cleanup();
+  await openPage();
+  await screen.findByRole("region", { name: "Haskel Thimbleby" });
+});
+
 describe("a note changed on disk while it is open", () => {
   it("shows the new text, or says so when it was edited here", async () => {
     await openPage();
@@ -306,7 +329,7 @@ describe("a note changed on disk while it is open", () => {
     await saved();
     server.put(HASKEL, server.read(HASKEL) + "\nAgain.\n");
     fireEvent.focus(window);
-    await screen.findByText("Changed on disk by something else");
+    await screen.findByText(/^Haskel Thimbleby changed in another window or program/);
     expect(box().value).toBe("Mine.");
     await click("Reload");
     await waitFor(() => expect(box().value).toContain("Again."));

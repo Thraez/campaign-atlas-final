@@ -706,6 +706,25 @@ describe("what a hidden place does to the things in it", () => {
   });
 });
 
+it("says so when players get a note with a [!dm] callout, which hides nothing", () => {
+  const stone = (visibility: string) =>
+    fs.writeFileSync(
+      disk("quessaly/places/plain-stone.md"),
+      `---\natlas:\n  id: plain-stone\n  type: place\n  visibility: ${visibility}\ntitle: Plain Stone\n---\nA stone.\n\n> [!dm] Only for the DM\n> It is hollow.\n\n%%\n#dm-only\n%%\n`,
+    );
+  const found = () => publishWarnings(readContent(root)).filter((f) => /hides nothing/.test(f.message)); // prettier-ignore
+  stone("player");
+  expect(found()).toEqual([
+    expect.objectContaining({
+      message: expect.stringMatching(/^Plain Stone says "\[!dm\]", but that hides nothing: .*%%/),
+      target: { kind: "note", note: "plain-stone" },
+      line: 10,
+    }),
+  ]);
+  stone("dm");
+  expect(found()).toEqual([]);
+});
+
 describe("a secret for one character", () => {
   it("is warned about: GitHub needs the key too, and the editor can't see if it has it", () => {
     fs.writeFileSync(
