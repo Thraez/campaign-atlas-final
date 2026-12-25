@@ -13,7 +13,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { readNote } from "../../../src/atlas/content/readNote";
-import { checkSourceTexts } from "../../../src/atlas/content/v2SourceSet";
+import { checkSourceTexts, type SourceSet } from "../../../src/atlas/content/v2SourceSet";
 import { worldSyncMap, type SyncMap } from "../../../src/atlas/import/syncMap";
 import { HOSTING_PUBLIC_ERROR } from "../../../src/atlas/sync/hosting";
 import type { ImportRunSummary } from "../../../src/atlas/sync/importLine";
@@ -33,6 +33,7 @@ import {
   removeEmptyFolders,
 } from "./contentRoot";
 import { usesOf, type ImportWrites } from "./importPlan";
+import { isUsed } from "./newAddress";
 import { readNoteFile } from "./notes";
 
 export const IMPORT_LOG_DIR = ".local-atlas/editor-imports";
@@ -84,6 +85,21 @@ function saveRun(root: string, run: ImportRun): void {
   fs.renameSync(tmp, runFile(root, run.id));
 }
 
+/** The runs that took the vault's notes out and can still be undone: none of their notes is here again. */
+export function removedRuns(root: string): ImportRunSummary[] {
+  const { contentRoot } = readEditorConfig(root);
+  return runIds(root).flatMap((id) => {
+    try {
+      const run = readRun(root, id);
+      if (run.kind !== "removal" || run.undone) return [];
+      const isBack = run.notes.some((n) => fs.existsSync(insideRoot(contentRoot, n.path)));
+      return isBack ? [] : [summaryOf(run)];
+    } catch {
+      return []; // Damaged: it can't be undone.
+    }
+  });
+}
+
 /** The newest run that is still in place. */
 export function lastRun(root: string): ImportRunSummary | null {
   for (const id of runIds(root)) {
@@ -129,7 +145,10 @@ export async function applyImport(
     fs.rmSync(runFile(root, run.id), { force: true });
     throw e;
   }
+  // Notes taken out of a public atlas can only come back once it is private, however long that takes.
+  const waiting = new Set(removedRuns(root).map((r) => r.id));
   for (const id of runIds(root).slice(KEEP_RUNS)) {
+    if (waiting.has(id)) continue;
     fs.rmSync(runFile(root, id), { force: true });
     fs.rmSync(path.join(logDir(root), id), { recursive: true, force: true });
   }
@@ -194,6 +213,7 @@ async function apply(
   }
   refuseVaultText(root, notes);
   if (undo) refuseNotesInUse(contentRoot, run);
+  if (!fresh) refuseIdsInUse(contentRoot, all, way);
 
   const images = undo
     ? unusedImages(contentRoot, run)
@@ -269,19 +289,49 @@ function refuseVaultText(root: string, notes: { path: string; to: string | null 
   }
 }
 
+function readSet(contentRoot: string, way: "undo" | "redo"): SourceSet {
+  const checked = checkSourceTexts(readSourceFiles(contentRoot));
+  if (checked.ok) return checked.set;
+  throw new EditorRouteError(409, "BadAtlas", `Can't ${way}: an atlas file has a mistake in it.`);
+}
+
+/**
+ * A note that gets its other id back would leave behind what was set for the one it has now: a pin
+ * with nothing to show, or a "DM only" that no longer hides it.
+ */
+function refuseIdsInUse(
+  contentRoot: string,
+  notes: readonly { path: string; from: string | null; to: string | null }[],
+  way: "undo" | "redo",
+): void {
+  const changed = notes.flatMap(({ path: p, from, to }) => {
+    if (from === null || to === null) return [];
+    const now = readNote(from, p);
+    return now.id === readNote(to, p).id ? [] : [now];
+  });
+  if (changed.length === 0) return;
+  const set = readSet(contentRoot, way);
+  const own = new Map(notes.map((n) => [n.path, n.to]));
+  const after = readContentFiles(contentRoot, contentRoot).flatMap(({ contentPath, raw }) => {
+    const text = own.has(contentPath) ? own.get(contentPath)! : raw;
+    return text === null ? [] : [readNote(text, contentPath)];
+  });
+  const used = changed.find((n) => isUsed(n.id, { notes: after, set }));
+  if (used) {
+    throw new EditorRouteError(
+      409,
+      "InUse",
+      `Can't ${way} this import: it would give "${used.title}" another web address, and your maps, a tie or a setting use the one it has now. Take those away first.`,
+    );
+  }
+}
+
 /** Taking a note back that has a place on a map would leave its pin with nothing to show. */
 function refuseNotesInUse(contentRoot: string, run: ImportRun): void {
   const removed = run.notes.filter((n) => n.before === null && n.after !== null);
   if (removed.length === 0) return;
-  const checked = checkSourceTexts(readSourceFiles(contentRoot));
-  const world = checked.ok ? checked.set.worlds.get(run.world) : undefined;
-  if (!world) {
-    throw new EditorRouteError(
-      409,
-      "BadAtlas",
-      "Can't undo: the world's file has a mistake in it.",
-    );
-  }
+  const world = readSet(contentRoot, "undo").worlds.get(run.world);
+  if (!world) throw new EditorRouteError(409, "BadAtlas", "Can't undo: its world is gone.");
   // A note a run archived isn't on the map under its archive path.
   const archived = new Set(run.notes.flatMap((n) => (n.after === null ? [n.before] : [])));
   for (const n of removed) {

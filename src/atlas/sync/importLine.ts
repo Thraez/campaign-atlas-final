@@ -241,6 +241,8 @@ export interface ImportStatus {
   /** False while hosting is public: Sync can check, not write (R-01). */
   canSync: boolean;
   last: ImportRunSummary | null;
+  /** The removals of synced notes from a public atlas that can be undone once it is private. */
+  removed?: ImportRunSummary[];
   /**
    * For each world where nobody chose yet who gets which vault folder: what its synced notes
    * remember of the top folders they came from.

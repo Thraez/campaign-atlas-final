@@ -328,7 +328,7 @@ To hide a part of a note, put `%%` before and after it. You can show it later wi
 [Hidden parts](#show-a-hidden-part-to-players). `#dm-only` or a `[!dm]` callout hides nothing here: Sync
 asks you to look at such a note first. **Paste notes**, the note itself and **Publish** warn you too.
 
-When you rename a note in Obsidian, its web address gets the new name too, unless it was published before or your maps use it.
+When you rename a note in Obsidian, its web address gets the new name too, unless it was published before, your maps use it, or GitHub can't be reached.
 The list then says that the address keeps the old name. Players can find it there, so change it if the old name gives something away.
 
 A note from your vault is changed in Obsidian and synced again. Sync never changes your vault. Its place and
@@ -432,18 +432,18 @@ A player may still have what they already saw, and it stays in the history of a 
 
 ## When something is refused
 
-| What you see                                           | What to do                                                                                                                                                    |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Not saved**                                          | Is the window with `npm run dev` still open? Then press **Retry**.                                                                                            |
-| A note or map **changed in another window or program** | **Reload** takes that version. **Keep mine** puts yours in its place. The other one is under **Earlier versions**.                                            |
-| **The editor can't open the atlas**                    | It names the file. Undo your last change to it, or take the file from a full copy.                                                                            |
-| **This can't be published yet**                        | Read the first problem. **Show in editor** takes you there. Fix it and press **Check again**.                                                                 |
-| A tick for a hidden part blocks publishing             | Its text changed or its note is gone. Open **Hidden parts** and press **Forget**.                                                                             |
-| Notes from your vault block publishing                 | The atlas is public. Make it private, or press **Remove** under the message. Your vault stays as it is. Undo brings the notes back once the atlas is private. |
-| **Sync is off for now**                                | See [Bring in notes from Obsidian](#bring-in-notes-from-obsidian).                                                                                            |
-| Sending to GitHub fails                                | The message says why: no network, not signed in to git, or other changes on this computer. Nothing is lost.                                                   |
-| A button is greyed out                                 | Something is missing above it, such as a name.                                                                                                                |
-| The site is still the old one                          | Look at **Actions** on GitHub. A red run published nothing, and the old site stays. Then reload the site.                                                     |
+| What you see                                           | What to do                                                                                                                                                                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Not saved**                                          | Is the window with `npm run dev` still open? Then press **Retry**.                                                                                                                                         |
+| A note or map **changed in another window or program** | **Reload** takes that version. **Keep mine** puts yours in its place. The other one is under **Earlier versions**.                                                                                         |
+| **The editor can't open the atlas**                    | It names the file. Undo your last change to it, or take the file from a full copy.                                                                                                                         |
+| **This can't be published yet**                        | Read the first problem. **Show in editor** takes you there. Fix it and press **Check again**.                                                                                                              |
+| A tick for a hidden part blocks publishing             | Its text changed or its note is gone. Open **Hidden parts** and press **Forget**.                                                                                                                          |
+| Notes from your vault block publishing                 | The atlas is public. Make it private, or press **Remove** under the message. Your vault stays as it is. Once the atlas is private, **Sync** can bring the notes back. **Earlier versions** has their pins. |
+| **Sync is off for now**                                | See [Bring in notes from Obsidian](#bring-in-notes-from-obsidian).                                                                                                                                         |
+| Sending to GitHub fails                                | The message says why: no network, not signed in to git, or other changes on this computer. Nothing is lost.                                                                                                |
+| A button is greyed out                                 | Something is missing above it, such as a name.                                                                                                                                                             |
+| The site is still the old one                          | Look at **Actions** on GitHub. A red run published nothing, and the old site stays. Then reload the site.                                                                                                  |
 
 If a message stays unclear, copy it, or use **Copy report** on the Publish page, and give it to whoever helps
 you. The report can name hidden things, so don't send it to players.

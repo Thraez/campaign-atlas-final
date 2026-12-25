@@ -411,22 +411,30 @@ export class EditorStore {
   }
 
   /**
-   * Take out every note that came from the vault, first from the maps: `paths`, those the check
-   * named. Two undo steps or more. Resolves to why it couldn't, or null.
+   * Take out every note that came from the vault, and then from the maps: `paths`, those the check
+   * named. No undo step: the server puts no vault text back while the atlas is public, and pins
+   * without their notes would only stop the publish. The steps before it stay, without these
+   * notes. The Sync panel brings the notes back. Resolves to why it couldn't, or null.
    */
   async removeVaultNotes(paths: ReadonlySet<string>): Promise<string | null> {
     if (this.state.status !== "ready") return "The atlas isn't loaded.";
     const notes = this.state.notes.filter((n) => paths.has(n.path));
-    const label = "Remove synced notes";
-    const problem = this.run(label, (set) => notes.reduce((s, n) => forgetNote(n)(s), set));
-    if (problem) return problem;
+    // The steps share most of their sets.
+    const done = new Map<SourceSet, SourceSet>();
+    const without = (set: SourceSet) => {
+      const next = done.get(set) ?? notes.reduce((s, n) => forgetNote(n)(s), set);
+      done.set(set, next);
+      return next;
+    };
     try {
       await this.saveFirst();
-      const steps = (await this.imports.removeVault()).map((r) => ({ label, importId: r.id }));
-      this.undoSteps = [...this.undoSteps, ...steps].slice(-UNDO_LIMIT);
+      await this.imports.removeVault();
+      this.endTyping();
+      this.undoSteps = this.undoSteps.map((s) => ("set" in s ? { ...s, set: without(s.set) } : s));
       this.redoSteps = [];
-      this.patch({});
+      this.take({ set: without(this.state.set), texts: this.state.texts });
       await this.readNotes();
+      await this.saveFirst();
       return null;
     } catch (e) {
       return e instanceof Error ? e.message : String(e);

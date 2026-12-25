@@ -18,6 +18,8 @@ import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
 import { run as checkVaultContent } from "../../../scripts/check-vault-content";
 import { loadAtlasModel } from "../../../scripts/atlas/loadAtlasModel";
 import type { ImportCheck, ImportLine, ImportResult } from "@/atlas/sync/importLine";
+import { listVersions, openVersion } from "../../../scripts/atlas/editor-history/versions";
+import { readEditorConfig } from "../../../scripts/atlas/editor-routes/contentRoot";
 import { chooseFolders } from "../helpers/vaultFolders";
 
 let tmp: string;
@@ -294,11 +296,18 @@ describe("Sync", () => {
       ["-c", "core.autocrlf=false", "-c", "user.name=t", "-c", "user.email=t@t", ...args],
       { cwd: root },
     );
+  const github = () => path.join(tmp, "github.git");
   const publish = () => {
     git("init", "-q");
+    git("init", "-q", "--bare", github());
+    git("remote", "add", "origin", github());
     git("add", "content-next");
     git("commit", "-q", "--no-verify", "-m", "published");
-    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("push", "-q", "origin", "HEAD:refs/heads/main");
+  };
+  const PASTE = {
+    world: "quessaly",
+    drafts: [{ key: "a", filename: "A pasted one.md", text: "Hm.\n", folder: "lore" }],
   };
   const BARN = "01_Lore/Old Barn.md";
   const RED = "01_Lore/Red Barn.md";
@@ -335,11 +344,87 @@ describe("Sync", () => {
     // Only something in the atlas points at it.
     git("rm", "-q", "--cached", "content-next/quessaly/lore/old-barn.md");
     git("commit", "-q", "--no-verify", "-m", "not published");
-    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("push", "-q", "origin", "HEAD:refs/heads/main");
     fs.writeFileSync(disk(WORLD), world.replace(/note: [\w-]+/, "note: old-barn"));
     expect(line(await check(), RED)).toMatchObject({ keepsId: "used" });
     await sync();
     expect(read("quessaly/lore/old-barn.md")).toContain("id: old-barn");
+  });
+
+  describe("a renamed note this computer doesn't know to be online", () => {
+    const BARN_FILE = "content-next/quessaly/lore/old-barn.md";
+    /** The note is on a publish branch on GitHub, and this computer is on another one without it. */
+    const onBranch = async () => {
+      publish();
+      git("branch", "-q", "start");
+      inVault(BARN, "Leans to the left.\n");
+      await sync();
+      git("switch", "-q", "-c", "publish/1");
+      git("add", BARN_FILE);
+      git("commit", "-q", "--no-verify", "-m", "publish");
+      git("push", "-q", "origin", "publish/1");
+      git("symbolic-ref", "HEAD", "refs/heads/start");
+      git("reset", "-q");
+      rename();
+    };
+    const keeps = async () => line(await check(), RED).keepsId;
+
+    it("keeps its id after the merge on GitHub, which nothing here fetched", async () => {
+      await onBranch();
+      git("push", "-q", "origin", "publish/1:main");
+      git("update-ref", "refs/remotes/origin/main", "start");
+      git("update-ref", "-d", "refs/remotes/origin/publish/1");
+      expect(await keeps()).toBe("online");
+      await sync();
+      expect(read("quessaly/lore/old-barn.md")).toContain("id: old-barn");
+    });
+
+    it("keeps its id while its publish branch waits for the merge", async () => {
+      await onBranch();
+      expect(await keeps()).toBe("online");
+    });
+
+    it("keeps its id when it is committed here", async () => {
+      await onBranch();
+      git("update-ref", "-d", "refs/remotes/origin/publish/1");
+      expect(await keeps()).toBeUndefined();
+      git("symbolic-ref", "HEAD", "refs/heads/publish/1");
+      expect(await keeps()).toBe("online");
+    });
+
+    it("keeps its id when GitHub can't be reached", async () => {
+      await onBranch();
+      git("update-ref", "-d", "refs/remotes/origin/publish/1");
+      fs.renameSync(github(), `${github()}.away`);
+      expect(await keeps()).toBe("online");
+    });
+  });
+
+  it("doesn't undo a rename while something uses the note's new id", async () => {
+    publish();
+    inVault(BARN, "Leans to the left.\n");
+    await sync();
+    rename();
+    const { run } = await sync();
+    const world = read(WORLD);
+    const tie = "quessaly/npcs/odd-fennick.md";
+    const text = read(tie);
+    const uses: [string, string, string][] = [
+      [WORLD, world, world.replace(/note: [\w-]+/, "note: red-barn")],
+      [WORLD, world, world.replace(/^notes:\n/m, "notes:\n  red-barn:\n    visibility: dm\n    basedOn: player\n")], // prettier-ignore
+      [tie, text, text.replace("entity: saltmeadow", "entity: red-barn")],
+    ];
+    for (const [file, was, now] of uses) {
+      expect(now).not.toBe(was);
+      fs.writeFileSync(disk(file), now);
+      const before = snapshot();
+      const r = await undo(run.id);
+      expect(r).toMatchObject({ status: 409, body: { error: "InUse" } });
+      expect(snapshot()).toEqual(before);
+      fs.writeFileSync(disk(file), was);
+    }
+    expect(await undo(run.id)).toMatchObject({ status: 200 });
+    expect(builds().notes.some((n) => n.note.id === "old-barn")).toBe(true);
   });
 
   it("keeps the kind of a note that moves to a folder that says none, and says when it changes", async () => {
@@ -374,8 +459,17 @@ describe("Sync", () => {
     setHosting("public");
     const blocked = () => checkVaultContent({ root, config: path.join(root, "atlas.next.config.json") }); // prettier-ignore
     expect(await blocked()).toBe(19);
+    // The pins go right after the notes, so a version has what is on the maps until now.
+    const world = read(WORLD);
+    fs.writeFileSync(disk(WORLD), world.replace(/note: [\w-]+/, "note: pip-sorrel"));
     const r = await post(P.importRemoveVault, {});
     expect(r).toMatchObject({ status: 200, body: { runs: [{ world: "quessaly", count: 3 }] } });
+    const [kept] = listVersions(root, readEditorConfig(root));
+    const { files } = openVersion(root, readEditorConfig(root), kept.id);
+    expect(files.map((f) => f.path)).toContain(PIP_FILE);
+    fs.writeFileSync(disk(WORLD), world);
+    const now = openVersion(root, readEditorConfig(root), kept.id);
+    expect(now.files.find((f) => f.path === WORLD)?.text).toContain("note: pip-sorrel");
     expect(snapshot()).toEqual(own);
     expect(syncMap()).toEqual({});
     expect(await blocked()).toBe(0);
@@ -383,7 +477,13 @@ describe("Sync", () => {
     expect(await undo(r.body.runs[0].id)).toMatchObject({ status: 403 });
     expect(snapshot()).toEqual(own);
     setHosting("private");
+    // Also after a reload, and with other imports since.
+    const removed = async () => (await (await fetch(origin + P.import)).json()).removed;
+    await commit((await check(PASTE)).lines, PASTE);
+    expect(await removed()).toMatchObject([{ id: r.body.runs[0].id, count: 3 }]);
+    fs.rmSync(disk("quessaly/lore/a-pasted-one.md"));
     expect(await undo(r.body.runs[0].id)).toMatchObject({ status: 200 });
+    expect(await removed()).toEqual([]);
     expect(snapshot()).toEqual(before);
     expect(syncMap()).toEqual(map);
   });

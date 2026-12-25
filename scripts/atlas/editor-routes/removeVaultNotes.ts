@@ -1,8 +1,8 @@
 /**
  * `POST /__atlas/v2/import/remove-vault`: takes every note that came from the vault out of the
  * content folder, by the publish check's own test (R-01). For an atlas that is public again: the
- * archive is in the repository too, so they go to the run's record in `.local-atlas/`. Undo puts
- * them back, but not while the atlas is public.
+ * archive is in the repository too, so they go to the run's record in `.local-atlas/`. The Sync
+ * panel puts them back, but not while the atlas is public.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +10,7 @@ import { readNote } from "../../../src/atlas/content/readNote";
 import { worldSyncMap } from "../../../src/atlas/import/syncMap";
 import type { ImportRunSummary } from "../../../src/atlas/sync/importLine";
 import type { DevRoute } from "../../vite-plugin-atlas-save";
+import { keepVersionBefore } from "../editor-history/versions";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import { readRepoSyncMapFile } from "../syncMapFile";
 import { SyncMapUnreadableError, vaultNoteTest } from "../vaultContent";
@@ -48,6 +49,8 @@ export async function removeVaultNotes(root: string): Promise<ImportRunSummary[]
   if (byWorld.size === 0) {
     throw new EditorRouteError(409, "NoNotes", "No note in the atlas came from your vault.");
   }
+  // Always one: their pins go right after this, and only Earlier versions has those then.
+  await keepVersionBefore(root, readEditorConfig(root), [], new Date(), true);
   const runs: ImportRunSummary[] = [];
   for (const [world, notes] of byWorld) {
     const ids = new Set(notes.map((n) => readNote(n.before!, n.path).id));

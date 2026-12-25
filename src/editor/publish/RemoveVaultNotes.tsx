@@ -34,7 +34,7 @@ export function RemoveVaultNotes({
         <ConfirmDelete
           name={count}
           what="Their pins and settings in the atlas go too. Your vault stays as it is. Their pictures stay: look in Pictures for any that nobody should see."
-          undo="Undo brings the notes back once the atlas is private again."
+          undo="Undo can't bring them back. Once the atlas is private again, Sync has a button that does. Their pins and settings are in Earlier versions."
           submit={`Remove ${count}`}
           onDelete={() => {
             setAsking(false);

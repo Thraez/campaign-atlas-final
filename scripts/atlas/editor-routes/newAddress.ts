@@ -8,7 +8,7 @@ import type { SourceSet } from "../../../src/atlas/content/v2SourceSet";
 import type { StagingRow } from "../../../src/atlas/import/stagingState";
 import type { ImportLine } from "../../../src/atlas/sync/importLine";
 import { contentFolder } from "../editor-publish/content";
-import { git, isRepo, PUBLISHED } from "../editor-publish/git";
+import { fetchPublished, git, isRepo, PUBLISHED } from "../editor-publish/git";
 import type { EditorConfig } from "./contentRoot";
 
 interface Atlas {
@@ -16,6 +16,40 @@ interface Atlas {
   notes: readonly Note[];
   excluded: readonly Note[];
   set: SourceSet;
+}
+
+/** Whether a world, a campaign or another note names this id. */
+export function isUsed(id: string, { notes, set }: Pick<Atlas, "notes" | "set">): boolean {
+  const quoted = JSON.stringify(id);
+  const names = (n: Note) => JSON.stringify(n.atlas.relationships ?? "").includes(quoted);
+  return (
+    JSON.stringify([[...set.worlds.values()], [...set.campaigns.values()]]).includes(quoted) ||
+    notes.some((n) => n.id !== id && names(n))
+  );
+}
+
+/**
+ * Whether players may have a note, by its path in the repository: it is in what is published now,
+ * or in what can be merged at any moment, or was already (this copy, a publish branch). When
+ * GitHub can't be asked, every note may be.
+ */
+async function onlineTest(root: string): Promise<(file: string) => Promise<boolean>> {
+  const all = async () => true;
+  if (!(await isRepo(root)) || !(await fetchPublished(root)).ok) return all;
+  const sent = await git(root, [
+    "for-each-ref",
+    "--format=%(refname)",
+    `--no-merged=${PUBLISHED}`,
+    "refs/remotes/origin/publish/",
+  ]);
+  if (!sent.ok) return all;
+  const places = [PUBLISHED, "HEAD", ...sent.out.split("\n").filter(Boolean)];
+  return async (file) => {
+    for (const at of places) {
+      if ((await git(root, ["cat-file", "-e", `${at}:${file}`])).ok) return true;
+    }
+    return false;
+  };
 }
 
 /** The rows, with `newId` or `keepsId` on each note that gets another name. */
@@ -27,17 +61,10 @@ export async function withNewIds(
   const byId = new Map(notes.map((n) => [n.id, n]));
   const taken = new Set([...notes, ...excluded].map((n) => n.id));
   for (const r of rows.values()) taken.add(r.resolvedId);
-  const settings = JSON.stringify([[...set.worlds.values()], [...set.campaigns.values()]]);
-  const isUsed = (id: string) => {
-    const quoted = JSON.stringify(id);
-    const names = (n: Note) => JSON.stringify(n.atlas.relationships ?? "").includes(quoted);
-    return settings.includes(quoted) || notes.some((n) => n.id !== id && names(n));
-  };
-  const known =
-    (await isRepo(root)) && (await git(root, ["rev-parse", "--verify", "--quiet", PUBLISHED])).ok;
+  // Asked once, and only when a note has another name.
+  let online: ReturnType<typeof onlineTest> | undefined;
   const isOnline = async ({ relPath }: Note) =>
-    !known ||
-    (await git(root, ["cat-file", "-e", `${PUBLISHED}:${contentFolder(root, cfg)}/${relPath}`])).ok;
+    (await (online ??= onlineTest(root)))(`${contentFolder(root, cfg)}/${relPath}`);
 
   const out = new Map(rows);
   for (const [key, row] of rows) {
@@ -51,7 +78,7 @@ export async function withNewIds(
       ? "taken"
       : (await isOnline(was))
         ? "online"
-        : isUsed(was.id)
+        : isUsed(was.id, { notes, set })
           ? "used"
           : null;
     if (why) out.set(key, { ...row, keepsId: why });
