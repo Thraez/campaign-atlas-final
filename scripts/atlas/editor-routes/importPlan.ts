@@ -1064,6 +1064,10 @@ async function finishPlan(
     });
   }
 
+  const unreadNow = source
+    ? countNotRead(atlas, syncMap, rows, new Set(notRead.map((h) => h.note.id)), source)
+    : undefined;
+
   for (const { note, path: vaultRelPath, sure } of notRead) {
     const file = byPath.get(note.relPath)!;
     const key = `hide:${vaultRelPath}`;
@@ -1157,11 +1161,26 @@ async function finishPlan(
     const stops = pointsAt(atlas.world, notes, line.id, going);
     if (stops.length > 0) line.stopsPublish = stops;
   }
-  sayHiddenNames(atlas, lines, texts, notes, gone, dmNamesBeside, isPrivate);
+  const saysHidden = await sayHiddenNames(
+    atlas,
+    lines,
+    texts,
+    notes,
+    gone,
+    dmNamesBeside,
+    isPrivate,
+    source ? syncMap : undefined,
+  );
   const { folders, defaultFolder } = engine.importConfig;
   const choices = new Set([...Object.values(folders), defaultFolder, ...engine.v2!.folders]);
   return {
-    check: { lines, unchanged, folders: [...choices].sort() },
+    check: {
+      lines,
+      unchanged,
+      folders: [...choices].sort(),
+      ...(unreadNow && { notRead: unreadNow }),
+      ...(saysHidden && { saysHidden }),
+    },
     atlas: { ...atlas, worldId },
     source,
     rows,
@@ -1175,8 +1194,10 @@ async function finishPlan(
 /**
  * Puts on each line the hidden names that players would read in its text (`namesSaidToPlayers`), in
  * the atlas as what is ticked by itself would leave it. `notes`: that one, but for what is archived.
+ * For a Sync (`syncMap`), gives back the notes without a text in the list that say a name which the
+ * atlas doesn't hide yet: see `ImportCheck.saysHidden`.
  */
-function sayHiddenNames(
+async function sayHiddenNames(
   atlas: AtlasSide,
   lines: ImportLine[],
   texts: ReadonlyMap<string, string>,
@@ -1184,7 +1205,8 @@ function sayHiddenNames(
   gone: ReadonlyMap<string, GoneNote>,
   dmNamesBeside: (notes: Note[]) => string[],
   isPrivate: boolean,
-): void {
+  syncMap: SyncMap | undefined,
+): Promise<ImportCheck["saysHidden"]> {
   const inWorld = (note: Note) => ({ world: worldOf(note.relPath), file: note.relPath, note });
   const said = new Map(
     lines.flatMap((l) => {
@@ -1193,7 +1215,11 @@ function sayHiddenNames(
       return note && !note.isSecret ? [[l, note] as const] : [];
     }),
   );
-  if (said.size === 0) return;
+  const listed = new Set(
+    lines.flatMap((l) => (l.what === "gone" || texts.has(l.key) ? [l.path] : [])),
+  );
+  const others = syncMap ? notes.filter((n) => !n.isSecret && !listed.has(n.relPath)) : [];
+  if (said.size === 0 && others.length === 0) return;
   const { contentRoot } = atlas.cfg;
   const going = new Set(
     lines.flatMap((l) => (l.ticked && !l.hideOnly && gone.has(l.key) ? [l.path] : [])),
@@ -1206,21 +1232,45 @@ function sayHiddenNames(
   ];
   const then = notes.filter((n) => !going.has(n.relPath));
   const { worlds, campaigns } = atlas.set;
-  const names = namesSaidToPlayers(
-    {
-      model: { worlds: [...worlds.values()], campaigns: [...campaigns.values()] },
-      notes: then.map(inWorld),
-      excluded,
-      isArchived: archivedOnly(contentRoot, contentRoot, atlas.cfg),
-      dmNames: dmNamesBeside([...then, ...excluded]),
-      isPublic: !isPrivate,
-    },
-    [...said.values()].map(inWorld),
-  );
+  const after = {
+    model: { worlds: [...worlds.values()], campaigns: [...campaigns.values()] },
+    notes: then.map(inWorld),
+    excluded,
+    isArchived: archivedOnly(contentRoot, contentRoot, atlas.cfg),
+    dmNames: dmNamesBeside([...then, ...excluded]),
+    isPublic: !isPrivate,
+  };
+  const unlisted = others.filter((n) => !going.has(n.relPath));
+  const names = namesSaidToPlayers(after, [...said.values(), ...unlisted].map(inWorld));
   for (const [line, note] of said) {
     const found = names.get(note);
     if (found) line.hiddenNames = found;
   }
+  const saying = unlisted.filter((n) => names.has(n));
+  if (!syncMap || saying.length === 0) return;
+  // What the atlas hides as it is now was so before this Sync.
+  const before = namesSaidToPlayers(
+    {
+      ...after,
+      notes: atlas.notes.map(inWorld),
+      excluded: atlas.excluded,
+      dmNames: [],
+    },
+    saying.map(inWorld),
+  );
+  const out: NonNullable<ImportCheck["saysHidden"]> = [];
+  for (const note of saying) {
+    const added = names.get(note)!.filter((n) => !before.get(note)?.includes(n));
+    if (added.length === 0) continue;
+    // From the vault and not changed here since: it is changed in Obsidian.
+    const from = Object.entries(syncMap).find(
+      ([, e]) => e.id === note.id && worldOf(note.relPath) === atlas.worldId,
+    )?.[0];
+    const raw = atlas.files.find((f) => f.contentPath === note.relPath)!.raw;
+    const here = from === undefined || hasLocalEdits(syncMap, from, await hashContent(raw));
+    out.push({ title: note.title, names: added, ...(here && { here }) });
+  }
+  return out.length > 0 ? out.sort((a, b) => a.title.localeCompare(b.title)) : undefined;
 }
 
 /** The line, and for a Sync what remembers that the DM unticked it. */
@@ -1275,6 +1325,41 @@ function hiddenByFolder(
     const asked = vaultAsks === undefined ? undefined : shown(askedVisibility(vaultAsks));
     return asked === false ? [] : [{ note, path: p, sure: asked === true }];
   });
+}
+
+/** See `ImportCheck.notRead`. `listed`: the ids with a line that takes them from players. */
+function countNotRead(
+  { notes, vaultFolders, worldId }: AtlasSide,
+  syncMap: SyncMap,
+  rows: ReadonlyMap<string, StagingRow>,
+  listed: ReadonlySet<string>,
+  { isThere }: SyncSource,
+): ImportCheck["notRead"] {
+  const read = new Set(
+    [...rows.values()].flatMap((r) => (r.takesPlaceOf === undefined ? [r.resolvedId] : [])),
+  );
+  const folders = new Set<string>();
+  const found = new Map<string, Note>();
+  for (const [p, { id }] of Object.entries(syncMap)) {
+    let folder = path.posix.dirname(p);
+    while (folder !== "." && chosenFor(vaultFolders, folder) === undefined) {
+      folder = path.posix.dirname(folder);
+    }
+    if (folder === "." || chosenFor(vaultFolders, folder) !== "skip") continue;
+    const note = notes.find((n) => n.id === id && worldOf(n.relPath) === worldId);
+    // One that is gone has a line of its own.
+    if (!note || read.has(id) || !isThere?.(p)) continue;
+    folders.add(folder);
+    found.set(id, note);
+  }
+  if (found.size === 0) return undefined;
+  const kept = [...found].filter(([id, n]) => !listed.has(id) && shown(visibilityOf(n)));
+  return {
+    folders: [...folders].sort(),
+    count: found.size,
+    listed: [...found.keys()].filter((id) => listed.has(id)).length,
+    kept: kept.length,
+  };
 }
 
 /** Some campaign's players may see it. */

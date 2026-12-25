@@ -32,7 +32,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-118, Sync goes by the folder (`sync-folder-choice`). R-119 and R-120 (`owner-decisions`). R-121, the comparison (`fog-picture`). Everything up to R-113 is in `main`.
+Nothing big. Waiting for the owner's eye: R-115 (map reveal, A or B) and R-121 (fogged maps: 256 colours, or sharp but packed tighter). Everything up to R-120 is in `main`.
 
 ## 3. Next
 
@@ -46,6 +46,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 
 ## 4. Small fixes without a ticket (write one before building)
 
+- Hidden parts (R-118): no warning beside a part for one character. It needs to know which campaigns a character is in
+  (see the ticket).
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
 

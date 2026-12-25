@@ -1,6 +1,6 @@
 # R-118 Sync goes by the folder, and shows every hidden part
 
-Status: in progress (part 1 built, reviewed and corrected; part 2 built, not reviewed)
+Status: done (PR #198, 2026-12-25; five reviews, one browser round). Small leftovers are below; the real vault waits for the private site
 Blocked by: none
 Size: M (part 1 S, part 2 M)
 Branch: `sync-folder-choice` (part 1), `hidden-parts` (part 2)
@@ -120,10 +120,15 @@ A tester used Sync and the hidden parts list with an invented vault. Fixed, the 
   named. Undo says what it took back, and calls the older one "The sync before that". The words for a lost folder are shorter, and a deleted note
   is a quiet line with **Yes, it's gone**. Sync says when a part you had ticked changed.
 
-Left out of this round:
+Left out of this round (the first was done on `sync-leftovers`):
 
-- Sync doesn't say how many synced notes are in a folder that was just set to **Don't read**.
-- A note for players that isn't in the list, because nothing in it changed, isn't named when a name in it becomes hidden. The publish stops on it and says which note.
+- **Done.** Check says how many synced notes are in folders set to **Don't read** and are no longer read: DM only, or which players
+  still have (`notRead` in the check, `notReadText`). It says so at every Check while there are such notes. A note whose file is gone has
+  its own line and isn't counted.
+- **Done.** A note for players without a text in the list is named under the counts when it says a name that this Sync hides
+  (`saysHidden`, from `namesSaidToPlayers`). "Hides" means: the atlas as it is now doesn't hide it. So a name the atlas already hid
+  isn't repeated, and a name that only a DM note of the vault has is said at each Check while the note says it. A note changed or
+  written in the atlas says "in the atlas". Paste notes doesn't have this line.
 
 ### Provisional calls (for Isak's look)
 
@@ -226,6 +231,9 @@ Left out of this round:
 - The player view inside the older DM viewer (`EntityPanes`) still leaves ticked parts out: it shows less than players get.
 
 - The warning beside a ticked part is for parts that everyone gets. A part for one character isn't searched for names.
+  Looked at again on `sync-leftovers` and left out: a character is only a name with a key (`character-keys.yaml`, per world),
+  nothing says which campaign that player is in, and the build has no rule about names in a locked text. Possible later:
+  warn only for a name hidden in every campaign that gets the note.
 
 ### Done / next (part 2)
 
