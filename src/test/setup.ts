@@ -9,6 +9,28 @@ global.ResizeObserver = class ResizeObserver {
 // (vitest.config.ts), and loading the helpers there would only cost time.
 if (typeof window !== "undefined") {
   await import("@testing-library/jest-dom/vitest");
+
+  // A timer a component leaves behind (a toast that closes itself) would go off after this
+  // file's page is gone: "window is not defined", and the whole run fails though every test
+  // passed. It stopped a publish on 2026-12-25. So what still waits at the end is stopped.
+  const { afterAll } = await import("vitest");
+  const realTimeout = globalThis.setTimeout;
+  const waiting = new Set<ReturnType<typeof setTimeout>>();
+  const tracked = (run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    const id = realTimeout(() => {
+      waiting.delete(id);
+      run(...args);
+    }, ms);
+    waiting.add(id);
+    return id;
+  };
+  globalThis.setTimeout = Object.assign(tracked, realTimeout) as typeof setTimeout;
+  afterAll(() => {
+    globalThis.setTimeout = realTimeout;
+    for (const id of waiting) clearTimeout(id);
+    waiting.clear();
+  });
+
   const { configure } = await import("@testing-library/dom");
   const { rememberStyles } = await import("./helpers/styleMemo");
   rememberStyles();

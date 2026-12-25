@@ -136,10 +136,10 @@ describe("who sees it, chosen by the DM", () => {
     expect(await check()).toMatchObject({ lines: [], unchanged: 3 });
   });
 
-  it("is hidden without a tick when the vault itself now keeps the note from players", async () => {
+  it("is held when the vault itself now keeps the note from players", async () => {
     await choose("player");
     inVault(PIP, "---\natlas: { visibility: dm }\n---\nSells secrets.\n");
-    const held = { hold: "vault-more-secret", visibility: "dm", ticked: true };
+    const held = { hold: "vault-more-secret", visibility: "dm", ticked: false };
     expect(await line(PIP)).toMatchObject(held);
     otherComputer();
     expect(await line(PIP)).toMatchObject(held);
@@ -282,7 +282,7 @@ describe("another computer", () => {
     expect(lines).toMatchObject([
       { key: TIDES, hold: "local-edits", ticked: false },
       { what: "rename", renamedFrom: PIP, id: "pip-sorrel" },
-      { key: `gone:${QUAY}`, what: "gone", ticked: true },
+      { key: `gone:${QUAY}`, what: "gone", ticked: false, goneWhy: "other-computer" },
     ]);
   });
 

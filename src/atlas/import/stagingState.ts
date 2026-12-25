@@ -397,7 +397,8 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
   const hidesAgain =
     needsReview?.reason === "vault-more-secret" &&
     syncEntry?.id === resolvedId &&
-    syncEntry.vaultAsks !== undefined;
+    syncEntry.vaultAsks !== undefined &&
+    isPlayerVisible(syncEntry.vaultAsks.replace(/^folder:/, "") as EntityVisibility);
   const included =
     !parseError &&
     pathAllowed &&

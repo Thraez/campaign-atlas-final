@@ -542,7 +542,9 @@ async function holdLocalEdits(
   syncMap: SyncMap,
   row: StagingRow,
 ): Promise<StagingRow> {
-  if (row.rowKind !== "update" || row.vaultState !== "changed" || !row.vaultRelPath) return row;
+  // A note that was only moved to a DM folder is written too, over what was edited here.
+  const written = row.vaultState === "changed" || row.needsReview?.reason === "vault-more-secret";
+  if (row.rowKind !== "update" || !written || !row.vaultRelPath) return row;
   let diskRaw: string | null;
   try {
     diskRaw = await port.readAtlasFile(row.targetPath);

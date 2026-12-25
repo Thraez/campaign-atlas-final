@@ -38,6 +38,8 @@ finished downloading, and Sync asks.
   three or more are gone and that is over a quarter of the synced notes, nothing is ticked (`manyGone`, `importPlan.ts`).
 - A note the vault showed at the last sync and now hides is ticked by itself (`hidesAgain`, `stagingState.ts`). It still waits
   when it was edited in the atlas, or when nothing remembers what the vault said before.
+- A gone note also waits when it was edited in the atlas, may only have been renamed, or was synced on another computer
+  (`goneWhy`). The line says which.
 - The command `atlas:sync` still leaves gone notes alone, and stops on a note that gets hidden.
 
 ### Still to build in part 1
@@ -46,6 +48,9 @@ finished downloading, and Sync asks.
   the scan for hidden names uses the same rule, so the two must never differ.
 - A note moved from a DM folder to a folder for players stays DM only now, and nothing says so. The folder should decide,
   unless the DM made a choice for that note in the atlas.
+- A moved note that was edited in the atlas should lose its players without losing those edits: write only who sees it.
+- An unticked line comes back ticked at the next Sync. Remember the choice.
+- A tie players see, from another note to one that is now hidden or gone, may stop the publish. Not tried yet.
 - Tell the DM before saving how many notes players lose.
 
 ## Part 2: every hidden part in one list

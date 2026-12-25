@@ -229,7 +229,7 @@ describe("the second Sync", () => {
       "01_Lore/The Salt Oath.md": "rename ticked",
       "03_Entities/Table.md": "rename vault-more-secret",
       "gone:01_Lore/Code Block.md": "gone ticked",
-      "gone:02_Regions/Inland/Salt & Bone.md": "gone ticked",
+      "gone:02_Regions/Inland/Salt & Bone.md": "gone ",
       "01_Lore/My Own.md": "update written-here",
     });
     expect(lineOf(c, "gone:02_Regions/Inland/Salt & Bone.md").uses).toBe(1);
@@ -241,8 +241,9 @@ describe("the second Sync", () => {
     expect(read(mine)).toContain("VEIL-mine");
     expect(read("farholm/settlements/low-quay.md")).toContain("OPEN-quay-two");
     expect(read("farholm/lore/the-long-ebb.md")).toContain("title: The Longest Ebb");
-    // Gone from the vault, or moved to a DM folder: gone here too, without a tick (R-118).
-    expect(fs.existsSync(disk("farholm/settlements/salt-bone.md"))).toBe(false);
+    // Moved to a DM folder: gone here too, without a tick (R-118). One with a pin waits.
+    expect(fs.existsSync(disk("farholm/lore/code-block.md"))).toBe(false);
+    expect(fs.existsSync(disk("farholm/settlements/salt-bone.md"))).toBe(true);
     expect(read("farholm/lore/table.md")).toMatch(/visibility: dm/);
 
     // Ticked after a look, an edit from here still stays beside the vault's text.

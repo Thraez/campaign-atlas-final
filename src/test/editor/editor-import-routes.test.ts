@@ -221,11 +221,11 @@ describe("Sync", () => {
     expect(line(await check(), PIP)).toMatchObject({ visibility: "player", ticked: true });
     // The note itself now says DM only, so that has to be looked at.
     inVault(PIP, "---\ntitle: Pip Sorrel\natlas: { visibility: dm }\n---\nSold out.\n");
-    // It takes something away from players, so it needs no tick (R-118).
+    // The vault never showed it: the DM did, here. So the DM decides.
     expect(line(await check(), PIP)).toMatchObject({
       hold: "vault-more-secret",
       visibility: "dm",
-      ticked: true,
+      ticked: false,
     });
     // Edited here too: then the text here would be lost, and the DM looks.
     fs.writeFileSync(
@@ -298,6 +298,33 @@ describe("Sync", () => {
     await undo(r.run.id);
     expect(snapshot()).toEqual(before);
     expect(syncMap()).toHaveProperty([PIP]);
+  });
+
+  it("ticks no note that was edited in the atlas, whether it is gone or only moved to a DM folder", async () => {
+    inVault("01_Lore/Oath.md", "An old oath.\n");
+    await sync();
+    const file = (await check()).lines.length === 0 ? "quessaly/lore/oath.md" : "";
+    fs.writeFileSync(disk(file), read(file) + "\nMine.\n");
+    fs.renameSync(path.join(vault, "01_Lore/Oath.md"), path.join(vault, "03_Entities/Oath.md"));
+    expect((await check()).lines).toMatchObject([
+      { hold: "vault-more-secret", localEdits: true, ticked: false },
+    ]);
+    fs.rmSync(path.join(vault, "03_Entities/Oath.md"));
+    expect((await check()).lines).toMatchObject([
+      { what: "gone", goneWhy: "edited", ticked: false },
+    ]);
+  });
+
+  it("ticks a note by itself that was only moved to a DM folder", async () => {
+    inVault("01_Lore/Oath.md", "An old oath.\n");
+    await sync();
+    fs.renameSync(path.join(vault, "01_Lore/Oath.md"), path.join(vault, "03_Entities/Oath.md"));
+    expect((await check()).lines).toMatchObject([
+      { what: "rename", hold: "vault-more-secret", ticked: true },
+    ]);
+    await sync((l) => l.ticked);
+    expect(read("quessaly/lore/oath.md")).toMatch(/visibility: dm/);
+    expect((await check()).lines).toEqual([]);
   });
 
   it("ticks nothing when many notes are gone at once: the vault may still be downloading", async () => {

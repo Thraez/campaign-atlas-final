@@ -146,6 +146,10 @@ export async function runSyncCli(args: SyncCliArgs): Promise<string> {
   const port = createFsVaultPort({ repoRoot: args.repoRoot, dryRun });
   const world = syncWorldFromProject(project, args.worldId);
   const plan = await planSync(port, world, source, { dryRun });
+  // Hiding a note is ticked by itself in the panel only (R-118): unattended, nobody would see it.
+  for (const row of plan.rows) {
+    if (row.needsReview?.reason === "vault-more-secret") row.included = false;
+  }
 
   const scope =
     source.candidateFolders.length > 0 ? source.candidateFolders.join(", ") : "the whole vault";
