@@ -74,7 +74,8 @@ export function useMapReveal(
       clearTimeout(timer);
       if (ready) timer = setTimeout(start, ZOOM_STOPPED_MS);
     };
-    if (phase === "running") timer = setTimeout(end, REVEAL_NAME_MS);
+    // A little spare: on a busy phone the name starts later than this timer.
+    if (phase === "running") timer = setTimeout(end, REVEAL_NAME_MS + 300);
     else if (zooming) startWhenStill();
     else if (ready) start();
 

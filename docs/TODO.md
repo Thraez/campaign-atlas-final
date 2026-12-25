@@ -22,7 +22,6 @@ Decisions:
 - The world's new name (audit-2026-10/05).
 - Private sites (R-111): payment details at Cloudflare for its free plan.
 - Look at a fogged map both ways, sharp and with fewer colours, and say if the smaller one is good enough (R-121).
-- How a map reveals itself the first time a player enters it: the mock of R-115 shows A and B. Nothing is built before the answer.
 - Vite 8 with Vitest 5, after Tidemarrow (eval-2026-10/07).
 - arch-2026-11/03 (editor player lens): probably closed by the new editor and R-70; close it then.
 
@@ -32,7 +31,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-Nothing big. Waiting for the owner's eye: R-115 (map reveal, A or B) and R-121 (fogged maps: 256 colours, or sharp but packed tighter). Everything up to R-120 is in `main`.
+R-115, a map reveals itself the first time: version A, which Isak chose, is built on `map-reveal`; review, gate and merge are left, and a look on a real phone. Waiting for the owner's eye: R-121 (fogged maps: 256 colours, or sharp but packed tighter). Everything else up to R-120 is in `main`.
 
 ## 3. Next
 

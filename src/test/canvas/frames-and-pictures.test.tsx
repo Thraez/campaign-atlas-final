@@ -78,7 +78,7 @@ vi.mock("react-leaflet", async () => {
       zIndex?: number;
     }) => {
       useEffect(() => {
-        eventHandlers?.add?.({ target: { bringToBack() {} } });
+        eventHandlers?.add?.({ target: { bringToBack() {}, getElement: () => undefined } });
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
       return (

@@ -581,7 +581,7 @@ export function MapPictures({
   reveal?: RevealRequest;
 }) {
   const { map } = node;
-  const container = useMap().getContainer();
+  const leaflet = useMap();
   const { phase, picturesIn } = useMapReveal(map.id, reveal);
   const running = phase === "running";
   const covered = !reveal.byZoom && (running || phase === "waiting");
@@ -656,7 +656,7 @@ export function MapPictures({
           <div className="atlas-reveal-name" aria-hidden="true">
             {map.name}
           </div>,
-          container,
+          leaflet.getContainer(),
         )}
       {offsets.map((dx) =>
         layers.map((l) => (

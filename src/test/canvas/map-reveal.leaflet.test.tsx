@@ -125,6 +125,8 @@ describe("the first time", () => {
     expect(cover(c).contains("is-lifting")).toBe(true);
 
     wait(REVEAL_NAME_MS);
+    expect(name(c)).not.toBeNull();
+    wait(300);
     opensPlainly(c);
     // Hidden with no ease: under a see-through (fogged) part it would come back for a moment.
     expect(paper(c).classList.contains("is-done")).toBe(true);

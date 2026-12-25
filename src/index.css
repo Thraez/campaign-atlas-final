@@ -650,13 +650,14 @@ path.leaflet-interactive:focus-visible {
     opacity: 0;
   }
 }
-/* Clear of the buttons in the top corners and of what stands at the bottom. */
+/* Clear of the buttons in the top corners and of what stands at the bottom: on a phone
+   under the zoom and reset buttons, else between the corners. */
 .atlas-canvas .atlas-reveal-name {
   position: absolute;
   z-index: 1;
-  top: 11%;
-  left: 4.5rem;
-  right: 4.5rem;
+  top: 10rem;
+  left: 1rem;
+  right: 1rem;
   text-align: center;
   overflow-wrap: break-word;
   pointer-events: none;
@@ -677,6 +678,9 @@ path.leaflet-interactive:focus-visible {
 }
 @media (min-width: 768px) {
   .atlas-canvas .atlas-reveal-name {
+    top: max(11%, 3rem);
+    left: 4.5rem;
+    right: 4.5rem;
     font-size: 2.5rem;
   }
 }
