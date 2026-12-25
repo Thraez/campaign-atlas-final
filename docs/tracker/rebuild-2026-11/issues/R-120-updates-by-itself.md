@@ -1,6 +1,6 @@
 # R-120 The installed atlas updates itself when it is opened
 
-Status: in progress
+Status: done, phones not tried
 Blocked by: none
 Size: S
 Branch: `owner-decisions`
@@ -19,3 +19,27 @@ Isak chose this on 2026-12-25 (R-117, question 8). Today a player who keeps pres
 
 Tried with two builds in a real browser: opened with an old version, the new one is there without a click. While reading, it
 only asks. Still to try by hand: an iPhone and an Android phone.
+
+## How it was built
+
+`src/autoUpdate.ts` decides, `src/pwa.ts` does it. A new version is taken by itself only when all of this holds: no
+touch, key or wheel yet, less than 10 seconds since the page opened, a connection, no other tab of the atlas open,
+and the page isn't itself the result of such a reload. Otherwise it asks as before. When another tab takes the new
+version, a page that is being read stays and asks; if it then opens a part it had not loaded, it reloads.
+
+## Provisional calls
+
+- "The first moments" is 10 seconds. A download that takes longer only asks, also on an untouched page.
+- With two tabs open nothing happens by itself, so that neither reader loses their place.
+- A phone that brings the app back from the background has not opened it again, so nothing changes until it asks or
+  the app is closed.
+
+## Checked
+
+`src/test/autoUpdate.test.ts`. Two builds of an invented campaign in headless Chrome, both as a public site and as
+one behind a sign-in: opened with the old version, the new one was there with one reload and no
+click; a page that had been clicked only asked; a second tab asked, and its **Refresh** left the first tab's page in
+place; the address stayed. Opened without a connection it did not reload. After that offline try Chrome was slow to
+hand over to the new worker (about 40 seconds), and the page then asked instead of reloading.
+
+Still to try by hand: an iPhone and an Android phone.

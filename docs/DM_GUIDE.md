@@ -307,7 +307,9 @@ A public site is at `https://<your GitHub name>.github.io/<repository name>/`. O
 phone too. Then send the link, with [the players' page](PLAYER_GUIDE.md) if you like. With a sign-in, send the address of that campaign's site.
 
 Players need no account for a public site. It works on a phone, and offline after the first visit. After
-you publish again, a player with the site open sees **Atlas update available** and presses **Refresh**.
+you publish again, a player gets the new version by itself when they next open the atlas. One who is already
+reading is asked, **The atlas has changed. Refresh to see it.**, and stays on their page until they press
+**Refresh**.
 
 ## Your first session
 

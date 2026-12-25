@@ -21,4 +21,5 @@ loadDisplayFont();
 
 // Production-only PWA registration — see src/pwa.ts for the iframe and dev
 // guards.
-registerServiceWorker();
+// The DM's editor never reloads by itself.
+registerServiceWorker(!__INCLUDE_EDITOR__);
