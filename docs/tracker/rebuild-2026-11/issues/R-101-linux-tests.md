@@ -1,6 +1,6 @@
 # R-101 What only fails on GitHub's Linux
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: nothing. It blocks the publish of `main`: the tests there fail since PR 185
 Size: S
 Branch: `fix-linux-tests`

@@ -123,6 +123,8 @@ export async function planMapImages(
   onCopied?: (worldId: string, src: string, shipped: string) => void,
 ): Promise<MapDocument[]> {
   const fogged: { map: string; bytes: Buffer }[] = [];
+  /** The pictures fog was baked into here: the only ones that may look like a fogged original. */
+  const redacted = new Set<string>();
   const out: MapDocument[] = [];
   for (const m of maps) {
     const fog = m.fog?.enabled ? m.fog : undefined;
@@ -133,6 +135,7 @@ export async function planMapImages(
       const put = (b: Buffer, name: string) => {
         const rel = `${MAPS_DIR}/${hashName(b, name, 16)}`;
         files.set(rel, b);
+        if (fog) redacted.add(rel);
         return `${STORE_DIR}/${rel}`;
       };
       const src = put(bytes, ext);
@@ -221,13 +224,17 @@ export async function planMapImages(
   }
   const sizes = new Set([...prints.values()].map(({ print }) => `${print.width}x${print.height}`));
   for (const [rel, held] of files) {
-    if (rel.endsWith(".fog.png") || prints.has(sha256(held))) continue; // byte matches: above
+    if (redacted.has(rel) || prints.has(sha256(held))) continue; // byte matches: above
     const meta = await sharp(held)
       .metadata()
       .catch(() => null); // not an image (audio)
     if (!meta || !sizes.has(`${meta.width}x${meta.height}`)) continue;
     const print = await fingerprint(held);
-    if (!print) continue;
+    if (!print) {
+      // It has a fogged image's size and can't be compared with it: never let it pass unseen.
+      errors.push(`"${rel}" is damaged, so it can't be checked against the fogged maps`);
+      continue;
+    }
     for (const { map, print: p } of prints.values()) {
       if (p.width === print.width && p.height === print.height && p.rgba === print.rgba) {
         errors.push(

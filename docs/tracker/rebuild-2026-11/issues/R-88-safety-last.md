@@ -1,6 +1,6 @@
 # R-88 The last safety round before the merge
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Size: M
 Branch: `phase6-safety-last`
 

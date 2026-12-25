@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { run } from "../../../scripts/check-player-secrets";
+import { playerKeys, run } from "../../../scripts/check-player-secrets";
 
 let dir: string;
 beforeAll(() => {
@@ -219,5 +219,15 @@ describe("a hidden line in the players' text (R-88)", () => {
     };
     expect(ship(`${before}A miller of the vale.`)).toBe(0);
     expect(ship(before + line)).toBe(13);
+  });
+});
+
+describe("the players' keys to look for", () => {
+  it("are found in whatever letter case their file has (R-102)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "player-keys-"));
+    fs.mkdirSync(path.join(dir, "w/_DM"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "w/_DM/Character-Keys.yaml"), "Gilda: k3y-of-gilda\n");
+    expect(playerKeys(dir).map((k) => k.name)).toEqual(["k3y-of-gilda"]);
+    fs.rmSync(dir, { recursive: true });
   });
 });

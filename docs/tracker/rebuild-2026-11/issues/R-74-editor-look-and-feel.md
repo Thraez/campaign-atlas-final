@@ -1,6 +1,6 @@
 # R-74 The new editor's look and feel
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none (built on `phase6-all`)
 Size: L
 Branch: `phase6-ux-look`

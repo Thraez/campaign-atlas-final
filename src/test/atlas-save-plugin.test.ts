@@ -50,7 +50,7 @@ describe("handleSaveRequest", () => {
   // save plugin, this batch save throws instead of returning 200.
   it("writes a mixed entity-md + world-yaml + asset-binary batch and hashes every file", async () => {
     const pngDataUrl =
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWM40ODwHwAGBAKAp1XvggAAAABJRU5ErkJggg==";
     const r = await handleSaveRequest(
       {
         files: [

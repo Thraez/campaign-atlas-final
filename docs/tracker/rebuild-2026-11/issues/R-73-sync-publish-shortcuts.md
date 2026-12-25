@@ -1,6 +1,6 @@
 # R-73 Sync, Publish and shortcuts: what the old editor could do
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Branch: `phase6-ux-sync`
 Model: Opus
 Source: R-70, section 1 lines 2, 26 to 34 and 36, and section 5 line 4; thirteen entries of R-79.

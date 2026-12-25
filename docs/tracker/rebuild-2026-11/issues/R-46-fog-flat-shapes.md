@@ -1,6 +1,6 @@
 # R-46 A fog shape with no area is refused
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: -
 Size: S
 Branch: `fix-r46-r52-remade`

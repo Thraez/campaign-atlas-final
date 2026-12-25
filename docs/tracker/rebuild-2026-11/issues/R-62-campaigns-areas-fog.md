@@ -1,6 +1,6 @@
 # R-62 Campaigns, hidden areas and fog in the new editor (E13, E6, E7)
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-54 (stacked on its branch)
 Size: L
 Branch: `phase6-campaigns`

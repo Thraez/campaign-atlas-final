@@ -1,6 +1,6 @@
 # R-82 Editor and publish gaps: one way back, big files, areas in Find
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-73, R-77
 Size: L
 Branch: `phase6-gaps-editor`

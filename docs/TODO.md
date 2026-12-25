@@ -1,21 +1,19 @@
 # Atlas todo list
 
 One list of everything open, kept by the Atlas owner session. This file owns the order of work; tickets are
-in `docs/tracker/`, and `State.md` says where things stand. Updated 2026-12-24. Older lists: git history.
+in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and `State.md` where things stand. Updated 2026-12-25. Older lists: git history.
 
 ## 1. Waits for the owner
 
 In this order:
 
-1. Merge the branches: `fix-r46-r52-remade`, `phase4-editor`, `phase5-story`, `test-audit`, `phase6-all`, then
-   the documents (`phase6-guide`, R-98) with or right after the switch.
-2. The switch (R-67, branch `phase6-switchover`): follow the ticket's steps.
-3. Remove the old editor (R-70, branch `phase6-retire-editor`), once the switch holds.
-4. Private hosting, H-02 to H-04 (`docs/PRIVATE-HOSTING.md`). Blocks Sync and Tidemarrow.
+1. Use the new editor on the real atlas (`npm run dev`, `/atlas/edit`; the guide is `docs/DM_GUIDE.md`).
+2. Remove the old editor (R-70, branch `phase6-retire-editor`), once the new one is trusted.
+3. Private hosting, H-02 to H-04 (`docs/PRIVATE-HOSTING.md`). Blocks Sync and Tidemarrow.
 
 Look and test on real hardware: the editor and a player site on a real phone (iPhone and Android), Safari,
 Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sound. The editor is at
-`/atlas/edit-next` before the switch (`npm run dev`).
+`/atlas/edit` (`npm run dev`).
 
 Decisions:
 
@@ -36,17 +34,18 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-- R-96 and R-97, on their own branches.
-- R-98, the guide and the documents (`phase6-guide`).
+- R-104 (a picture named `.fog.png` skips one check). Small.
 
 ## 3. Next
 
-1. The switch, then a first session at the table with the real atlas.
-2. The independent review of R-84 (atlas at size), before its pull request.
-3. R-95: the major package versions (`sharp` first).
-4. R-80, integrations, after the switch.
-5. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
-   Blocked by private hosting.
+The order and the dates are in [`RELEASE.md`](RELEASE.md).
+
+1. Private hosting (H-02, H-03, H-04), with the owner.
+2. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
+3. A first session at the table with the real atlas, then what it shows.
+4. The release polish round.
+5. R-70 steps 2 to 4, after its step 1 is merged.
+6. R-80, integrations.
 
 ## 4. Small fixes without a ticket (write one before building)
 

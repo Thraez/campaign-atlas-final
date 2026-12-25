@@ -1,6 +1,6 @@
 # R-67 The switchover to schema v2 and the new editor
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: the merge into `main` (that is what publishes it)
 Size: L
 Branch: `phase6-switchover`, merged into `phase6-all`; before it `phase6-cutover-prep`

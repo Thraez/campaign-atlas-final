@@ -1,6 +1,6 @@
 # R-92 Every safety check also on v2, before the old editor goes
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none (R-70, section 7, is the plan)
 Size: S
 Branch: `phase6-v2-cover`

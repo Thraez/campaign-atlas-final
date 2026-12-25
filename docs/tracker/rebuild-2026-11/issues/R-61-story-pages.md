@@ -1,6 +1,6 @@
 # R-61 Story pages on v2 (phase 5)
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-60 (stacked: both change the test world and its counts)
 Size: L
 Branch: `phase5-story`

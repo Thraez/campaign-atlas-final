@@ -23,6 +23,7 @@ import {
   EditorRouteError,
   hashOf,
   insideRoot,
+  nameIsTaken,
   readEditorConfig,
   type EditorConfig,
 } from "./contentRoot";
@@ -144,7 +145,7 @@ export function moveToArchive(
   const copy = (n: number) => `${dir}/${stem}${n === 1 ? "" : `-${n}`}.md`;
   if (text === null && old !== undefined) {
     let n = 1;
-    while (fs.existsSync(insideRoot(contentRoot, copy(n)))) n++;
+    while (nameIsTaken(contentRoot, copy(n))) n++;
     if (contentFilter(cfg)(copy(n))) {
       throw new EditorRouteError(
         422,
@@ -156,7 +157,9 @@ export function moveToArchive(
     return [{ path: copy(n), text: old }];
   }
   if (text === null || old !== undefined) return [];
-  for (let n = 1; fs.existsSync(insideRoot(contentRoot, copy(n))); n++) {
+  for (let n = 1; nameIsTaken(contentRoot, copy(n)); n++) {
+    // Taken by a copy in other letters: not this one's.
+    if (!fs.existsSync(insideRoot(contentRoot, copy(n)))) continue;
     if (fs.readFileSync(insideRoot(contentRoot, copy(n)), "utf8") === text) {
       return [{ path: copy(n), text: null }];
     }

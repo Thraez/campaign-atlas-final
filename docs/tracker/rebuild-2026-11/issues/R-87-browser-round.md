@@ -1,6 +1,6 @@
 # R-87 What two testers found in the browser
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: nothing
 Size: L
 Branch: `phase6-browser-round`

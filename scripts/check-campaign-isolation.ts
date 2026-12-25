@@ -191,8 +191,8 @@ const lower = (xs: readonly string[]) => new Set(xs.map(norm));
  * percent-encoding decoded.
  */
 export function linkedIds(s: string): string[] {
-  if (!s.includes("entity")) return [];
   const text = decodeForSearch(s, false);
+  if (!/entity/i.test(text)) return [];
   const out: string[] = [];
   for (const m of text.matchAll(/data-entity-id\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
     out.push(m[1] ?? m[2] ?? m[3] ?? "");

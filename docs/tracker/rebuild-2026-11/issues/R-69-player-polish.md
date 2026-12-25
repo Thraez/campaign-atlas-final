@@ -1,6 +1,6 @@
 # R-69 Player site: a walk through as a player, and the fixes
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Size: L
 Branch: `phase6-playerqa`
 Model: Opus

@@ -51,20 +51,80 @@ function wordsOf(text: string): Set<string> {
   return new Set([...runs].map((run) => run.toLowerCase().toUpperCase()));
 }
 
+/** Names below this length are skipped to avoid noisy generic matches. */
+const MIN_NAME_LENGTH = 4;
+
+/** Common English words / very generic short strings that are not useful as
+ *  secret names — if a DM uses one, the static sentinel test still applies. */
+const GENERIC_NAMES = new Set([
+  "the",
+  "and",
+  "for",
+  "from",
+  "into",
+  "with",
+  "this",
+  "that",
+  "north",
+  "south",
+  "east",
+  "west",
+  "city",
+  "town",
+  "lake",
+  "river",
+  "wood",
+  "hill",
+  "mountain",
+  "road",
+  "path",
+  "door",
+  "gate",
+  "tower",
+  "keep",
+  "ruin",
+  "ruins",
+  "temple",
+  "shrine",
+  "cave",
+  "caves",
+  "draft",
+  "dm",
+  // eslint-disable-next-line no-restricted-syntax -- English words too common to flag, not a visibility list
+  "hidden",
+  "secret",
+  "note",
+  "notes",
+]);
+
+/** Should the candidate name be included in the must-not-appear list? */
+export function isReportableName(name: string): boolean {
+  const trimmed = name.trim();
+  if (trimmed.length < MIN_NAME_LENGTH) return false;
+  if (GENERIC_NAMES.has(trimmed.toLowerCase())) return false;
+  return true;
+}
+
 /**
- * One pattern per entry, and for a name holding `"` or `\` a second one for
- * its JSON-escaped form, as it reads inside a JSON string.
+ * A name as written, and as a reader sees it: the text is searched that way too, so a name
+ * typed with two spaces, a non-breaking one, a soft hyphen or `&amp;` is found in plain
+ * words (R-103). A reading that leaves too short or common a word is left out, as such a name is.
+ */
+function namesOf(written: string): string[] {
+  const read = [decodeForSearch(written, false), decodeForSearch(written)].map((n) => n.trim());
+  const enough = read.filter((n) => isReportableName(n) && /[\p{L}\p{N}]/u.test(n));
+  return [...new Set([written, ...enough].map(comparable))];
+}
+
+/**
+ * One pattern per form of an entry's name (`namesOf`), and for one holding `"` or `\`
+ * a second one for its JSON-escaped form, as it reads inside a JSON string.
  */
 function secretPatterns(secrets: SecretEntry[]): SecretPattern[] {
   return secrets.flatMap((s) => {
-    const name = comparable(s.name);
-    if (s.field === "path") return [{ s, name, words: [] }];
-    const escaped = JSON.stringify(name).slice(1, -1);
-    return (escaped === name ? [name] : [name, escaped]).map((n) => ({
-      s,
-      name: n,
-      words: [...wordsOf(n)],
-    }));
+    if (s.field === "path") return [{ s, name: comparable(s.name), words: [] }];
+    const names = namesOf(s.name).flatMap((n) => [n, JSON.stringify(n).slice(1, -1)]);
+    return [...new Set(names)].map((n) => ({ s, name: n, words: [...wordsOf(n)] }));
   });
 }
 

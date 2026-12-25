@@ -1,6 +1,6 @@
 # R-84: the atlas holds at size
 
-Status: built, waits for review. Part 1 is the build and the scans; part 2 the phone, the editor, the limits and
+Status: done (merged 2026-12-25; the independent review came after, see R-103). Part 1 is the build and the scans; part 2 the phone, the editor, the limits and
 the small test.
 Branch: `phase6-size`
 

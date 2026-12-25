@@ -20,8 +20,8 @@ export const comparable = (s: string) =>
     .replace(/[\u201C\u201D\u201F]/g, '"')
     .replace(/[\u2010-\u2015]/g, "-");
 
-/** The form two names are the same in: the one the scan compares them in. */
-export const nameKey = (name: string) => comparable(name.trim()).toLowerCase();
+/** The form two names are the same in: the one the scan compares them in, any run of spaces as one. */
+export const nameKey = (name: string) => comparable(name.trim()).replace(/\s+/g, " ").toLowerCase();
 
 /** A title, id or file name with dashes and underscores read as spaces, as prose often writes it. */
 export const spacedName = (name: string) => name.replace(/[-_]+/g, " ").trim();

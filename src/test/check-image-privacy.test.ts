@@ -41,7 +41,7 @@ describe("check-image-privacy — unreadable image", () => {
     const code = await run({ dir, config: FIXTURE_CONFIG });
 
     expect(code).toBe(13);
-    const output = errSpy.mock.calls.map((c) => c.join(" ")).join("\n");
+    const output = errSpy.mock.calls.map((c: unknown[]) => c.join(" ")).join("\n");
     expect(output).toContain("UNREADABLE: ");
     // The whole point of the fix: the message must not stop at the colon — the
     // underlying sharp error detail has to be attached.

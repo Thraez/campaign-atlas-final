@@ -1,6 +1,6 @@
 # R-63 The note editor in the new editor (E8)
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-62 (stacked on its branch)
 Size: L
 Branch: `phase6-notes`

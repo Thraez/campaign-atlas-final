@@ -27,6 +27,7 @@ import {
   EditorRouteError,
   hashOf,
   insideRoot,
+  nameIsTaken,
   readEditorConfig,
   readSourceFiles,
   removeEmptyFolders,
@@ -61,24 +62,6 @@ function readWrites(body: unknown, cfg: EditorConfig): FileWrite[] {
     if (text === null && p === ATLAS_FILE) throw bad(`${p} can't be deleted`);
     return { path: p, text, baseHash, undone: undone === true };
   });
-}
-
-/**
- * Whether a file that is not there would share its place with another one, or its world's folder with
- * another world's, but for the letter case. Windows and macOS see one file there. Linux sees
- * two, and the atlas could then not be opened on the others.
- */
-function nameIsTaken(contentRoot: string, rel: string): boolean {
-  const abs = insideRoot(contentRoot, rel);
-  if (fs.existsSync(abs)) return true;
-  const inOtherLetters = (dir: string, name: string) => {
-    const there = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
-    return !there.includes(name) && there.some((n) => n.toLowerCase() === name.toLowerCase());
-  };
-  return (
-    inOtherLetters(contentRoot, rel.split("/")[0]) ||
-    inOtherLetters(path.dirname(abs), path.basename(abs))
-  );
 }
 
 export async function handleWrite(root: string, body: unknown): Promise<DevRouteReply> {

@@ -1,6 +1,6 @@
 # R-68 The atlas stays usable as the world grows
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: M
 Branch: `phase6-scale`

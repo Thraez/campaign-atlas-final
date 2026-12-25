@@ -1,6 +1,6 @@
 # R-89 The new editor against the old one, before the old one goes
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-71, R-72, R-73, R-82
 Size: S
 Branch: `phase6-parity`

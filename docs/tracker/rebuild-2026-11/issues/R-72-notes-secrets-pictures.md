@@ -1,6 +1,6 @@
 # R-72 Notes in the new editor: secrets, one list, pictures, writing tools
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-63, R-66
 Size: L
 Branch: `phase6-ux-notes`
