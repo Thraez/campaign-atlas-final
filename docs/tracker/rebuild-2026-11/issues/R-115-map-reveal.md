@@ -74,6 +74,8 @@ a new reveal when fog is lifted later.
 ## Steps
 
 1. A throwaway mock of A and B on the made-up atlas, for phone and computer. Isak picks. Stop here until then.
+   The mock is ready: `docs/tracker/rebuild-2026-11/assets/R-115-mock.html` (open it in a browser; invented map).
+   It shows Cinzel only if the computer has it installed, else Georgia, because the file loads nothing from outside.
 2. The seen list, beside `visitedPlaces.ts`, with its tests.
 3. The longer fade in `pictureReveal.ts`, asked for by the canvas, with the skip. A map can have several pictures, and
    some show a small copy first: they must fade as one. `PICTURE_FADE_MS` also times other steps in `CanvasLayers.tsx`.

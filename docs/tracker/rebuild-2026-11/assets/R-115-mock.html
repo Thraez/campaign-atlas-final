@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>R-115 mock: a map reveals itself</title>
+    <style>
+      /* Throwaway mock for docs/tracker/rebuild-2026-11/issues/R-115. Invented map and names.
+         Colours from src/index.css. Cinzel is only used if this computer has it. */
+      :root {
+        --bg: hsl(218 22% 7%);
+        --fg: hsl(210 24% 92%);
+        --card: hsl(220 20% 10%);
+        --muted: hsl(210 12% 68%);
+        --primary: hsl(38 92% 58%);
+        --border: hsl(218 16% 22%);
+        --ocean: hsl(198 44% 16%);
+        --display: "Cinzel", Georgia, serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          16px/1.5 "Avenir Next",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 24px 16px 60px;
+      }
+      h1,
+      h2 {
+        font-family: var(--display);
+        color: var(--primary);
+        line-height: 1.25;
+        margin: 0 0 6px;
+      }
+      h1 {
+        font-size: 26px;
+      }
+      h2 {
+        font-size: 20px;
+      }
+      p {
+        margin: 0 0 10px;
+        max-width: 70ch;
+      }
+      .note {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      section {
+        border-top: 1px solid var(--border);
+        padding-top: 20px;
+        margin-top: 28px;
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 14px;
+      }
+      .badge {
+        background: var(--primary);
+        color: hsl(220 24% 8%);
+        border-radius: 999px;
+        padding: 1px 10px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      button,
+      .switch {
+        font: inherit;
+        color: var(--fg);
+        background: hsl(218 17% 16%);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 7px 14px;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      .switch {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .frames {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 250px;
+        gap: 18px;
+        align-items: start;
+        margin-top: 12px;
+      }
+      @media (max-width: 760px) {
+        .frames {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .phone {
+          width: 280px;
+          justify-self: center;
+        }
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 4px;
+        text-align: center;
+      }
+      .device {
+        border: 1px solid hsl(218 16% 34%);
+        border-radius: 10px;
+        overflow: hidden;
+        background: #000;
+      }
+      .phone .device {
+        border: 8px solid #20242c;
+        border-radius: 30px;
+      }
+      /* A screen is drawn at its real size and then scaled to fit, so sizes compare honestly. */
+      .fit {
+        position: relative;
+        overflow: hidden;
+      }
+      .screen {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+        background: var(--ocean);
+        overflow: hidden;
+        user-select: none;
+      }
+      .computer .screen {
+        width: 1100px;
+        height: 690px;
+      }
+      .phone .screen {
+        width: 390px;
+        height: 760px;
+      }
+      .bar {
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 56px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 16px;
+        background: var(--card);
+        border-bottom: 1px solid var(--border);
+        font-family: var(--display);
+        color: var(--primary);
+        font-size: 20px;
+      }
+      .chip {
+        font:
+          13px "Segoe UI",
+          system-ui,
+          sans-serif;
+        color: var(--fg);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+      .ctl {
+        position: absolute;
+        right: 14px;
+        bottom: 14px;
+        display: grid;
+        gap: 6px;
+      }
+      .ctl i {
+        width: 40px;
+        height: 40px;
+        display: grid;
+        place-items: center;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-style: normal;
+        font-size: 20px;
+      }
+      /* The map keeps its 3:2 shape and is fitted into the screen, as on the player's site. */
+      .map {
+        position: absolute;
+        aspect-ratio: 3 / 2;
+      }
+      .computer .map {
+        width: 930px;
+        left: 85px;
+        top: 63px;
+      }
+      .phone .map {
+        width: 376px;
+        left: 7px;
+        top: 265px;
+      }
+      .map > svg:not(.pin),
+      .glow {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .glow {
+        border: 4px solid #f4ead2;
+        background: rgb(244 234 210 / 8%);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .pin {
+        position: absolute;
+        width: 26px;
+        height: 26px;
+        margin: -24px 0 0 -13px;
+        overflow: visible;
+        filter: drop-shadow(0 2px 4px #0009);
+      }
+      .name {
+        position: absolute;
+        left: 0;
+        right: 0;
+        text-align: center;
+        opacity: 0;
+        pointer-events: none;
+        font-family: var(--display);
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: #f8f1df;
+        text-shadow:
+          0 0 3px #000,
+          0 0 10px #000c,
+          0 0 24px #000a,
+          0 2px 3px #000;
+      }
+      .computer .name {
+        top: 112px;
+        font-size: 40px;
+      }
+      .phone .name {
+        top: 208px;
+        font-size: 28px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>A map reveals itself the first time</h1>
+      <p>
+        When a player opens a map for the first time, it gets a short moment of its own. It happens
+        once per map. After that the map opens as it does today.
+      </p>
+      <p>
+        <strong>Recommended: A.</strong> It really shows the map arriving. Choose B if A feels slow.
+      </p>
+      <label class="switch"><input type="checkbox" id="calm" /> Less motion</label>
+      <p class="note">
+        With less motion (or calm mode) there is nothing special: no fade, no name, no glow. A tap
+        on a screen, or any key, skips the moment. The clock starts when the map picture has loaded.
+        The map and names here are made up.
+      </p>
+
+      <section data-v="today">
+        <div class="head">
+          <h2>Today</h2>
+          <button type="button">Play again</button>
+        </div>
+        <p>The pins sit on blank paper, then the map fades in quickly (0.25&nbsp;s). No name.</p>
+      </section>
+
+      <section data-v="a">
+        <div class="head">
+          <h2>A. The chart fills in</h2>
+          <span class="badge">Recommended</span>
+          <button type="button">Play again</button>
+        </div>
+        <p>
+          The map comes up slowly, like ink on the paper (0.9&nbsp;s). Its name shows halfway and is
+          gone at 2.2&nbsp;s.
+        </p>
+      </section>
+
+      <section data-v="b">
+        <div class="head">
+          <h2>B. Name and glow</h2>
+          <button type="button">Play again</button>
+        </div>
+        <p>
+          The map comes in as today. Its edge glows once (0.8&nbsp;s) and the name shows until
+          1.6&nbsp;s. Smaller to build, but it greets the player more than it reveals the map.
+        </p>
+      </section>
+    </main>
+
+    <!-- The invented map, used by every screen. -->
+    <template id="screen">
+      <div class="bar">&#10022;<span class="chip">The Tin Lantern company</span></div>
+      <div class="map">
+        <!-- chart paper, shown while the picture is not there yet -->
+        <svg viewBox="0 0 1200 800" aria-hidden="true">
+          <rect width="1200" height="800" fill="#bfae86" />
+          <path
+            d="M100 0V800M200 0V800M300 0V800M400 0V800M500 0V800M600 0V800M700 0V800M800 0V800M900 0V800M1000 0V800M1100 0V800M0 100H1200M0 200H1200M0 300H1200M0 400H1200M0 500H1200M0 600H1200M0 700H1200"
+            stroke="#4a3b22"
+            stroke-opacity=".16"
+            stroke-width="1.5"
+          />
+          <rect
+            x="25"
+            y="25"
+            width="1150"
+            height="750"
+            fill="none"
+            stroke="#4a3b22"
+            stroke-opacity=".4"
+            stroke-width="2"
+          />
+        </svg>
+        <svg class="picture" viewBox="0 0 1200 800" role="img" aria-label="An invented map">
+          <rect width="1200" height="800" fill="#3f6f7a" />
+          <g fill="none" stroke="#cfe0d8" stroke-opacity=".25" stroke-width="2">
+            <path d="M40 90q30-14 60 0t60 0M60 690q30-14 60 0t60 0M1010 120q30-14 60 0t60 0" />
+            <path d="M980 700q30-14 60 0t60 0M80 380q30-14 60 0M1100 420q25-12 50 0" />
+          </g>
+          <path
+            d="M190 150C300 60 430 130 540 92S760 40 860 130s230 80 220 210-110 130-70 230-40 190-170 170-170 70-300 40-150-90-270-90-200-90-150-190-40-110-20-200 20-90 90-150z"
+            fill="#d9c796"
+            stroke="#f0e6c4"
+            stroke-width="14"
+            stroke-opacity=".35"
+          />
+          <path
+            d="M190 150C300 60 430 130 540 92S760 40 860 130s230 80 220 210-110 130-70 230-40 190-170 170-170 70-300 40-150-90-270-90-200-90-150-190-40-110-20-200 20-90 90-150z"
+            fill="none"
+            stroke="#4a3b22"
+            stroke-width="3"
+          />
+          <g fill="#8d9a62" opacity=".85">
+            <path d="M270 210q60-60 130-25t70 80-80 70-130-20-50-60z" />
+            <path d="M760 500q80-50 150 0t30 100-130 40-90-60z" />
+          </g>
+          <g fill="#596b3f">
+            <path
+              d="m300 230 14-30 14 30zm40-10 14-30 14 30zm35 25 14-30 14 30zm-55 30 14-30 14 30z"
+            />
+            <path
+              d="m795 540 14-30 14 30zm45-8 14-30 14 30zm20 45 14-30 14 30zm-55 8 14-30 14 30z"
+            />
+          </g>
+          <path
+            d="M520 420q60-70 130-30t40 90-110 60-60-120z"
+            fill="#5d8f96"
+            stroke="#4a3b22"
+            stroke-width="2.5"
+          />
+          <path
+            d="M760 210q-60 40-40 90t-60 100M560 500q-40 60-110 50t-110 70-90 20"
+            fill="none"
+            stroke="#4f858e"
+            stroke-width="7"
+            stroke-linecap="round"
+          />
+          <g fill="#b09a6e" stroke="#4a3b22" stroke-width="3" stroke-linejoin="round">
+            <path d="m730 230 55-95 55 95zm75 20 65-115 65 115zm95 45 45-78 45 78z" />
+          </g>
+          <path
+            d="M340 390Q470 330 620 300T900 370M340 390Q380 520 560 600T820 560"
+            fill="none"
+            stroke="#7a3f25"
+            stroke-width="4"
+            stroke-dasharray="12 10"
+          />
+          <g fill="#4a3b22" font-family="Cinzel, Georgia, serif" font-size="27" letter-spacing="3">
+            <text x="240" y="325">THORNWOOD</text>
+            <text x="505" y="545">GLASSMERE</text>
+            <text x="815" y="325">GREYFELLS</text>
+          </g>
+          <g transform="translate(130 680)" stroke="#f0e6c4" fill="#f0e6c4">
+            <circle r="42" fill="none" stroke-width="2" />
+            <path d="M0-60 10-10 60 0 10 10 0 60-10 10-60 0-10-10z" stroke="none" />
+          </g>
+          <rect
+            x="10"
+            y="10"
+            width="1180"
+            height="780"
+            fill="none"
+            stroke="#4a3b22"
+            stroke-width="6"
+          />
+        </svg>
+        <div class="glow"></div>
+        <svg class="pin" viewBox="-13 -13 26 26" style="left: 28%; top: 49%">
+          <path
+            d="M0-9 9-6V4Q9 9 0 11-9 9-9 4V-6Z"
+            fill="#f0a830"
+            stroke="#0a0a0acc"
+            stroke-width="2"
+          />
+          <circle cx="10" cy="-9" r="6" fill="#141820" stroke="#f6ab2e" stroke-width="1.5" />
+          <path d="M7-9h6m-2.5-2.5L13-9l-2.5 2.5" fill="none" stroke="#fff" stroke-width="1.5" />
+        </svg>
+        <svg class="pin" viewBox="-13 -13 26 26" style="left: 52%; top: 37%">
+          <path
+            d="M0-9C5-9 8-5 8 0 8 5 0 9 0 9S-8 5-8 0C-8-5-5-9 0-9Z"
+            fill="#f4c95d"
+            stroke="#0a0a0acc"
+            stroke-width="2"
+          />
+        </svg>
+        <svg class="pin" viewBox="-13 -13 26 26" style="left: 75%; top: 47%">
+          <path d="M0-9 9 0 0 9-9 0Z" fill="#7fb069" stroke="#0a0a0acc" stroke-width="2" />
+        </svg>
+        <svg class="pin" viewBox="-13 -13 26 26" style="left: 68%; top: 71%">
+          <circle r="8" fill="#5cb8d9" stroke="#0a0a0acc" stroke-width="2" />
+        </svg>
+      </div>
+      <div class="name">HOLLOWMERE</div>
+      <div class="ctl"><i>+</i><i>&minus;</i><i>&#8962;</i></div>
+    </template>
+
+    <script>
+      (() => {
+        const calm = document.getElementById("calm");
+        calm.checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const sections = [...document.querySelectorAll("section[data-v]")];
+        const tpl = document.getElementById("screen");
+
+        for (const s of sections) {
+          const frames = document.createElement("div");
+          frames.className = "frames";
+          for (const [kind, w, label] of [
+            ["computer", 1100, "Computer"],
+            ["phone", 390, "Phone"],
+          ]) {
+            const fig = document.createElement("figure");
+            fig.className = kind;
+            fig.innerHTML = `<div class="device"><div class="fit"><div class="screen"></div></div></div><figcaption>${label}</figcaption>`;
+            const fit = fig.querySelector(".fit");
+            const screen = fig.querySelector(".screen");
+            screen.append(tpl.content.cloneNode(true));
+            new ResizeObserver(() => {
+              const k = fit.clientWidth / w;
+              screen.style.transform = `scale(${k})`;
+              fit.style.height = `${screen.offsetHeight * k}px`;
+            }).observe(fit);
+            frames.append(fig);
+          }
+          s.append(frames);
+        }
+
+        // Each entry: what moves, and its opacity at moments in ms. When nothing runs, the page
+        // shows the end state (map in, name and glow gone), so skipping is just cancelling.
+        const PLANS = {
+          today: [
+            [
+              ".picture",
+              [
+                [0, 0],
+                [250, 1],
+              ],
+            ],
+          ],
+          a: [
+            [
+              ".picture",
+              [
+                [0, 0],
+                [900, 1],
+              ],
+            ],
+            [
+              ".name",
+              [
+                [0, 0],
+                [250, 0],
+                [550, 1],
+                [1800, 1],
+                [2200, 0],
+              ],
+            ],
+          ],
+          b: [
+            [
+              ".picture",
+              [
+                [0, 0],
+                [250, 1],
+              ],
+            ],
+            [
+              ".glow",
+              [
+                [0, 0],
+                [240, 0.9],
+                [800, 0],
+              ],
+            ],
+            [
+              ".name",
+              [
+                [0, 0],
+                [150, 1],
+                [1300, 1],
+                [1600, 0],
+              ],
+            ],
+          ],
+        };
+
+        const running = (s) => s.getAnimations({ subtree: true });
+        const skip = (s) => running(s).forEach((a) => a.cancel());
+
+        function play(s) {
+          skip(s);
+          if (calm.checked) return;
+          for (const [what, keys] of PLANS[s.dataset.v]) {
+            const end = keys[keys.length - 1][0];
+            for (const el of s.querySelectorAll(what))
+              el.animate(
+                keys.map(([t, opacity]) => ({ opacity, offset: t / end })),
+                { duration: end, easing: "linear", fill: "backwards" },
+              );
+          }
+        }
+
+        for (const s of sections) {
+          s.querySelector("button").addEventListener("click", () => play(s));
+          for (const screen of s.querySelectorAll(".screen")) {
+            screen.addEventListener("pointerdown", () => skip(s));
+            screen.addEventListener("wheel", () => skip(s), { passive: true });
+          }
+          // Play by itself the first time the screens come into view.
+          const seen = new IntersectionObserver(
+            ([e]) => {
+              if (!e.isIntersecting) return;
+              seen.disconnect();
+              play(s);
+            },
+            { threshold: 0.6 },
+          );
+          seen.observe(s.querySelector(".frames .device"));
+        }
+        addEventListener("keydown", () => sections.forEach(skip), true);
+        calm.addEventListener("change", () => sections.forEach(play));
+      })();
+    </script>
+  </body>
+</html>
