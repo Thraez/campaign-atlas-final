@@ -36,7 +36,8 @@ coverage
 
 # Player keys (character name -> key). Whoever has one can read that
 # character's secrets, and this repository is public. Copies of the file too.
-**/_dm/**/*character-keys*
+# In any letter case: git on Linux tells them apart.
+**/_[dD][mM]/**/*[cC][hH][aA][rR][aA][cC][tT][eE][rR]-[kK][eE][yY][sS]*
 
 # A file that was still being written
 *.tmp

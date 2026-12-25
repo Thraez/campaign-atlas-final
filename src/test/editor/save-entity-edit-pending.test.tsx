@@ -159,9 +159,13 @@ describe("Save with an unsaved entity edit", () => {
     renderEditor();
     await screen.findByText("1 entity edit – open it to save");
 
-    fireEvent.keyDown(window, { key: "s", metaKey: true });
-
-    await waitFor(() => expect(screen.getByDisplayValue("Edited summary")).toBeInTheDocument());
+    // The text can be there a moment before the editor listens for the key.
+    await waitFor(() => {
+      if (!screen.queryByDisplayValue("Edited summary")) {
+        fireEvent.keyDown(window, { key: "s", metaKey: true });
+      }
+      expect(screen.getByDisplayValue("Edited summary")).toBeInTheDocument();
+    });
     expect(toastMock.info).not.toHaveBeenCalledWith("No changes to save");
   });
 

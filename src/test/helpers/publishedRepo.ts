@@ -15,8 +15,9 @@ const inConfig = (dir: string) => dir.split(path.sep).join("/");
 
 /** Git's own clean-up is a process more after each commit and fetch, for a repo that lives a second. */
 const NO_UPKEEP = "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n";
-const DM =
-  "[user]\n\temail = test@example.com\n\tname = Test\n[core]\n\tautocrlf = false\n" + NO_UPKEEP;
+/** Git makes no commit without a name, and a computer that builds has none. */
+const NAME = "[user]\n\temail = test@example.com\n\tname = Test\n";
+const DM = NAME + "[core]\n\tautocrlf = false\n" + NO_UPKEEP;
 
 /** `fill` writes the files of the first commit. */
 export function publishedRepo(fill: (root: string) => void) {
@@ -31,7 +32,7 @@ export function publishedRepo(fill: (root: string) => void) {
   git(from, "init", "--quiet", "--template=", "-b", "main");
   fs.mkdirSync(path.join(from, ".git/hooks"));
   fs.appendFileSync(path.join(from, ".git/config"), DM);
-  fs.appendFileSync(path.join(bareOf(from), "config"), NO_UPKEEP);
+  fs.appendFileSync(path.join(bareOf(from), "config"), NAME + NO_UPKEEP);
   git(from, "remote", "add", "origin", inConfig(bareOf(from)));
   git(from, "add", ".");
   git(from, "commit", "--quiet", "-m", "start");
