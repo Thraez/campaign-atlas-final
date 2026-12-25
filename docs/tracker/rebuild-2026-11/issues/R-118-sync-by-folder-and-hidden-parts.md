@@ -231,6 +231,9 @@ Left out of this round (the first was done on `sync-leftovers`):
 - The player view inside the older DM viewer (`EntityPanes`) still leaves ticked parts out: it shows less than players get.
 
 - The warning beside a ticked part is for parts that everyone gets. A part for one character isn't searched for names.
+  Looked at again on `sync-leftovers` and left out: a character is only a name with a key (`character-keys.yaml`, per world),
+  nothing says which campaign that player is in, and the build has no rule about names in a locked text. Possible later:
+  warn only for a name hidden in every campaign that gets the note.
 
 ### Done / next (part 2)
 

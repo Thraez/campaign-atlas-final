@@ -46,7 +46,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 
 ## 4. Small fixes without a ticket (write one before building)
 
-- Sync (R-118): warn beside a tick for one character too.
+- Hidden parts (R-118): no warning beside a part for one character. It needs to know which campaigns a character is in
+  (see the ticket).
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
 
