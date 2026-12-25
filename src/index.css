@@ -1116,10 +1116,10 @@ path.leaflet-interactive:focus-visible {
   height: calc(8.25rem + env(safe-area-inset-bottom));
 }
 .atlas-story-sheet[data-size="half"] {
-  height: max(52dvh, min(18rem, 100dvh - 2.5rem));
+  height: max(52dvh, min(18rem, 100dvh - 2.5rem - var(--atlas-screen-top)));
 }
 .atlas-story-sheet[data-size="full"] {
-  height: calc(100dvh - 2.5rem);
+  height: calc(100dvh - 2.5rem - var(--atlas-screen-top));
 }
 .atlas-story-sheet[data-dragging] {
   transition: none;
@@ -1303,6 +1303,10 @@ path.leaflet-interactive:focus-visible {
   .atlas-secret-form button[type="submit"] {
     min-height: 40px;
   }
+  /* Under 16px an iPhone zooms the page in when you tap the box. */
+  .atlas-secret-input {
+    font-size: 16px;
+  }
 }
 .atlas-secret-form button[type="submit"]:hover {
   background: hsl(var(--accent));
@@ -1422,4 +1426,32 @@ path.leaflet-interactive:focus-visible {
   @page {
     margin: 18mm 16mm;
   }
+}
+
+/* The edges of a phone's screen (R-113). `100vh` on an iPhone counts the part
+   behind Safari's own bar, so the bottom of a page was hidden there. */
+@supports (height: 100dvh) {
+  .h-screen {
+    height: 100dvh;
+  }
+  .min-h-screen {
+    min-height: 100dvh;
+  }
+}
+/* index.html lets the page draw under the clock and the camera (viewport-fit=cover):
+   each page moves its own contents clear of them. storySheetSizes.ts reads the top too. */
+:root {
+  --atlas-screen-top: env(safe-area-inset-top, 0px);
+}
+.atlas-page {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.atlas-menu-sheet {
+  width: calc(18rem + env(safe-area-inset-left, 0px));
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+/* The menu's own close button is placed from the sheet's corner, not inside its padding. */
+.atlas-menu-sheet > button.absolute {
+  top: calc(0.25rem + env(safe-area-inset-top, 0px));
 }

@@ -91,6 +91,15 @@ describe("AudioEngine", () => {
     expect(ctx.resume).not.toHaveBeenCalled();
   });
 
+  it("resume() also starts again after a phone call, when Safari says interrupted", async () => {
+    const ctx = makeMockCtx();
+    const eng = new AudioEngine(deps(ctx));
+    await eng.unlock();
+    ctx.state = "interrupted";
+    await eng.resume();
+    expect(ctx.state).toBe("running");
+  });
+
   it("crossfadeTo(same id) is a no-op — no new fetch", async () => {
     const ctx = makeMockCtx();
     const d = deps(ctx);

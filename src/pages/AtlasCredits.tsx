@@ -93,7 +93,7 @@ export default function AtlasCredits() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="atlas-page min-h-screen bg-background flex flex-col">
       <a href="#credits-main" className="skip-to-main">
         Skip to content
       </a>

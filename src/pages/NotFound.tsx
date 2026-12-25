@@ -18,7 +18,7 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="atlas-page flex min-h-screen flex-col bg-background">
       {project && <PageHeader project={project} title="Lost" page="none" />}
       <main className="flex flex-1 items-center justify-center p-6 text-center">
         <div className="space-y-4">

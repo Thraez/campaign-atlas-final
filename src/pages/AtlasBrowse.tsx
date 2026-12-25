@@ -261,7 +261,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   const filtered = !!(query || activeType || activeWorld);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
+    <div className="atlas-page h-screen w-screen flex flex-col bg-background overflow-hidden">
       <a href="#browse-main" className="skip-to-main">
         Skip to content
       </a>

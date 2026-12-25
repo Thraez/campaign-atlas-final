@@ -153,7 +153,7 @@ export default function CharacterSecretsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="atlas-page min-h-screen bg-background flex flex-col">
       <a href="#secrets-main" className="skip-to-main">
         Skip to content
       </a>

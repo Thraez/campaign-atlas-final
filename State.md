@@ -7,7 +7,7 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
 
 - **Live site:** schema v2, built from campaign `main` (R-67, PR #187, 2026-12-25). Players have the same 3 notes, 3
   pins and map images as before.
-- **The editor** at `/atlas/edit` is the new one. Everything up to R-112 is in `main` (PRs #181 to #193).
+- **The editor** at `/atlas/edit` is the new one. Everything up to R-112 is in `main` (PRs #181 to #194).
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **Removing the old editor (R-70):** built on the branch `phase6-retire-editor`. Waits for the owner's word that the

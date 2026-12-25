@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import { SoundSettingsProvider, useSoundSettings } from "@/atlas/sound/SoundSettingsProvider";
 import { _resetSoundPrefsForTests, loadSoundPrefs } from "@/atlas/sound/soundPrefs";
 import { setCalmMode, _resetCalmModeForTests } from "@/hooks/use-reduce-motion";
@@ -218,6 +218,32 @@ describe("SoundSettingsProvider", () => {
       // Unmute — should resume immediately.
       act(() => screen.getByRole("button").click());
       expect(resumeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("a tap starts the sound again after a phone call shown as a banner, but not while muted", () => {
+      const engines: AudioEngine[] = [];
+      let mute: (m: boolean) => void = () => {};
+      function Probe() {
+        const { engine, setMuted } = useSoundSettings();
+        engines.push(engine);
+        mute = setMuted;
+        return null;
+      }
+      render(
+        <SoundSettingsProvider>
+          <Probe />
+        </SoundSettingsProvider>,
+      );
+      const resume = vi.spyOn(engines[0], "resume");
+      fireEvent.pointerUp(document.body);
+      expect(resume).toHaveBeenCalledTimes(1);
+      // A refusal is left at that: an unhandled one would fail this run.
+      resume.mockRejectedValueOnce(new Error("not allowed"));
+      fireEvent.pointerUp(document.body);
+      act(() => mute(true));
+      resume.mockClear();
+      fireEvent.pointerUp(document.body);
+      expect(resume).not.toHaveBeenCalled();
     });
 
     it("visibilitychange does not resume when muted", () => {

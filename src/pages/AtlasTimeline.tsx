@@ -143,7 +143,7 @@ export default function AtlasTimeline() {
     !(calendar?.months?.length ?? 0);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
+    <div className="atlas-page h-screen w-screen flex flex-col bg-background overflow-hidden">
       <a href="#timeline-main" className="skip-to-main">
         Skip to content
       </a>
