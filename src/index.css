@@ -637,6 +637,63 @@ path.leaflet-interactive:focus-visible {
     visibility 0s linear 400ms;
 }
 
+/* A map's first visit (R-115, src/atlas/canvas/useMapReveal.ts, which has the same times): its
+   paper lies over the pictures and fades, and its name comes and goes. Opacity only. */
+.atlas-canvas .is-cover {
+  z-index: 2 !important; /* over the pictures (Leaflet gives them 1), inside their own pane */
+}
+.atlas-canvas .is-lifting {
+  animation: atlas-reveal-paper 900ms linear both;
+}
+@keyframes atlas-reveal-paper {
+  to {
+    opacity: 0;
+  }
+}
+/* Clear of the buttons in the top corners and of what stands at the bottom. */
+.atlas-canvas .atlas-reveal-name {
+  position: absolute;
+  z-index: 1;
+  top: 11%;
+  left: 4.5rem;
+  right: 4.5rem;
+  text-align: center;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.75rem;
+  line-height: 1.25;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f8f1df;
+  text-shadow:
+    0 0 3px #000,
+    0 0 10px #000c,
+    0 0 24px #000a,
+    0 2px 3px #000;
+  opacity: 0;
+  animation: atlas-reveal-name 2200ms linear;
+}
+@media (min-width: 768px) {
+  .atlas-canvas .atlas-reveal-name {
+    font-size: 2.5rem;
+  }
+}
+@keyframes atlas-reveal-name {
+  0%,
+  11.36% {
+    opacity: 0; /* 250 ms */
+  }
+  25%,
+  81.82% {
+    opacity: 1; /* 550 to 1800 ms */
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* Atlas viewer: rendered markdown link styling */
 .atlas-prose a.atlas-wikilink {
   color: hsl(var(--primary));
