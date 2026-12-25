@@ -230,6 +230,13 @@ describe("Sync", () => {
     }
   });
 
+  it("takes no file for a note because a title holds its name", async () => {
+    inVault("---\ntitle: Plans/Veil.heic\natlas:\n  visibility: dm\n---\nMine.\n", "Plans");
+    inVault(as("pip-one", "One. ![[Veil.heic]]"));
+    await sync();
+    expect(note("pip-one").body.trim()).toBe("One.");
+  });
+
   it("keeps the id when only the file has another name", async () => {
     inVault("---\natlas:\n  visibility: player\n---\nSells rope.\n");
     await sync();

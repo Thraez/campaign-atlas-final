@@ -13,8 +13,8 @@ const DM_WORD = String.raw`(?:(?:dm|gm)(?:[-_/ ]?(?:only|notes?|info|secrets?|ey
 const TAG = new RegExp(String.raw`^#?${DM_WORD}$`, "i");
 const IN_TEXT = [
   new RegExp(String.raw`(?<![^\s(>*_])#${DM_WORD}(?![\w/-])`, "gi"),
-  new RegExp(String.raw`\[!${DM_WORD}\]`, "gi"),
-  /^[ \t>]*#{1,6}[ \t]+(?:dm|gm)(?:['’]s)?(?:[ \t-]+(?:only|notes?|info|secrets?|eyes only))?[ \t]*:?[ \t]*\r?$/gim,
+  new RegExp(String.raw`\[!${DM_WORD}(?:\|[^\]\n]*)?\]`, "gi"),
+  /^[ \t>]*#{1,6}[ \t]+(?:dm|gm)(?:['’]s)?(?:[ \t-]+(?:only|notes?|info|secrets?|eyes only))?[ \t]*:?(?:[ \t]*\([^)\n]*\))?[ \t]*\r?$/gim,
 ];
 
 /** Those in what players would get of the note, as written, one each. */
