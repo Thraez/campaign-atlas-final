@@ -152,6 +152,8 @@ export interface StagingRow {
   frontmatterPath?: string;
   /** Resolved entity id — matches build-atlas.ts id derivation. Used for update detection. */
   resolvedId: string;
+  /** The atlas note this vault note was until its id changed, and its file while there is one (R-107). */
+  was?: { id: string; path?: string };
   /** Effective target path on disk. Drives rowKind + allowlist checks. */
   targetPath: string;
   pathAllowed: boolean;
@@ -404,6 +406,9 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
     inferredType: type,
     frontmatterPath,
     resolvedId,
+    ...(syncEntry && syncEntry.id !== resolvedId
+      ? { was: { id: syncEntry.id, path: ctx.existingById.get(syncEntry.id) } }
+      : {}),
     targetPath,
     pathAllowed,
     rowKind,

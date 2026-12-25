@@ -17,6 +17,7 @@ import { hashContent, type FileChange } from "../save/localFsSave";
 import { parseFrontmatter, stringifyFrontmatter } from "./frontmatter";
 import { mergeImportFrontmatter } from "./mergeImportFrontmatter";
 import { readNote } from "../content/readNote";
+import { formerIdsOf } from "../formerAddress";
 import { rewriteFrontmatter } from "../content/frontmatterRewrite";
 import { VAULT_NAME_KEY, vaultNameToRecord } from "../content/vaultFileName";
 import { withoutVaultRecord } from "./vaultRecord";
@@ -138,7 +139,24 @@ export async function buildImportChanges(
       );
     }
 
+    if (row.was) {
+      // Links with the id it had still open it once no note has that id (R-107).
+      const old = row.was.path ? await readFile(row.was.path).catch(() => null) : null;
+      const before = old === null ? [] : formerIdsOf(readNote(old, row.was.path!).atlas);
+      content = withFormerIds(content, [...before, row.was.id]);
+    }
+
     changes.push({ path: row.targetPath, content: finish(content), kind: "entity-md", baseHash });
   }
   return changes;
+}
+
+/** The note with more former ids, less the one it has now. */
+function withFormerIds(text: string, ids: readonly string[]): string {
+  const { data, content } = parseFrontmatter(text);
+  const atlas = data.atlas as Record<string, unknown>;
+  const all = new Set([...formerIdsOf(atlas), ...ids]);
+  all.delete(atlas.id as string);
+  if (all.size === 0) return text;
+  return stringifyFrontmatter(content, { ...data, atlas: { ...atlas, formerIds: [...all] } });
 }

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { formerMark } from "@/atlas/formerAddress";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -705,6 +706,24 @@ describe("AtlasViewer, v2 output", () => {
       const sb = new Set(projects.sandbox.entities.map((e) => e.id));
       return projects.main.entities.find((e) => !sb.has(e.id))!;
     };
+
+    it("a link with a note's or map's former id opens it, at today's address (R-107)", async () => {
+      const mark = (kind: "map" | "entity", id: string) => formerMark(kind, id, "main");
+      const project = structuredClone(projects.main);
+      project.maps.find((m) => m.id === "tallowford")!.former = [await mark("map", "old-ford")];
+      project.entities.find((e) => e.id === "pellam-ferry")!.former = [
+        await mark("entity", "old-ferry"),
+      ];
+      await open("main", "/?c=main&map=old-ford&entity=old-ferry", project);
+      await waitFor(() => expect(canvasView()).toBe("map:tallowford"));
+      expect(search().get("map")).toBe("tallowford");
+      expect(search().get("entity")).toBe("pellam-ferry");
+      expect(notices()).toHaveLength(0);
+      cleanup();
+      await open("main", "/?c=sandbox&map=old-ford", project);
+      await waitFor(() => expect(notices()).toHaveLength(1));
+      expect(search().get("map")).toBeNull();
+    });
 
     it("the chip shows the campaign's name, and is a plain label off a local host", async () => {
       await open("sandbox");
