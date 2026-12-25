@@ -1,7 +1,7 @@
 # R-115 A map reveals itself the first time
 
-Status: ready-for-human (Isak must see a mock and agree first)
-Blocked by: Isak's yes to the mock
+Status: in progress (Isak chose A on 2026-12-25)
+Blocked by: nothing
 Size: S (mock), then M
 Branch: `map-reveal`
 Model: Opus
