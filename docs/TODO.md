@@ -38,7 +38,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-112, the Publish screen in plain words: built on `plain-words`, waits for the next gate.
+Nothing: everything up to R-112 is in `main`.
 
 ## 3. Next
 

@@ -1475,7 +1475,7 @@ export default function AtlasViewer() {
                 meter.total > 0 && <PhoneWelcome name={titleName} onStart={wander} />}
               {wanderEmpty && (
                 <div className="atlas-wander-note atlas-notice self-start max-w-xs rounded-lg border bg-background/95 px-3 py-2 text-xs text-muted-foreground">
-                  You've explored everything you can reach. Travel onward to uncover more.
+                  You have been everywhere you can go for now.
                 </div>
               )}
               {activeMap && (

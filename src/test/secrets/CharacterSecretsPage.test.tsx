@@ -129,7 +129,7 @@ describe("CharacterSecretsPage — insecure context / missing Web Crypto", () =>
     Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
     try {
       renderPage();
-      await screen.findByText(/secure https connection to unlock/i);
+      await screen.findByText(/only open on a secure page/i);
       expect(screen.queryByText(/No secrets found for that key/i)).not.toBeInTheDocument();
     } finally {
       Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
@@ -145,7 +145,7 @@ describe("CharacterSecretsPage — insecure context / missing Web Crypto", () =>
     });
     try {
       renderPage();
-      await screen.findByText(/secure https connection to unlock/i);
+      await screen.findByText(/only open on a secure page/i);
     } finally {
       Object.defineProperty(globalThis, "crypto", { value: originalCrypto, configurable: true });
     }
@@ -156,7 +156,7 @@ describe("CharacterSecretsPage — insecure context / missing Web Crypto", () =>
     renderPage();
     await screen.findByText("Your character's secrets");
     expect(screen.getByLabelText("Your character key")).toBeInTheDocument();
-    expect(screen.queryByText(/secure https connection to unlock/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/only open on a secure page/i)).not.toBeInTheDocument();
   });
 });
 

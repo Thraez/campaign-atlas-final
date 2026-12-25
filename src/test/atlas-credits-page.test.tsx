@@ -56,7 +56,7 @@ describe("AtlasCredits page", () => {
 
   it("shows empty state when no entities have a credit", async () => {
     renderCredits(makeProject([makeEntity()]));
-    await screen.findByText(/No image credits/i);
+    await screen.findByText(/No picture names its maker/i);
   });
 
   it("lists a credited entity alphabetically", async () => {
@@ -143,7 +143,7 @@ describe("AtlasCredits page — assetCredits registry aggregation", () => {
         },
       ),
     );
-    await screen.findByText(/No image credits/i);
+    await screen.findByText(/No picture names its maker/i);
     expect(screen.queryByText("Should Not Ship")).not.toBeInTheDocument();
   });
 
@@ -158,7 +158,7 @@ describe("AtlasCredits page — assetCredits registry aggregation", () => {
         },
       ),
     );
-    await screen.findByText(/No image credits/i);
+    await screen.findByText(/No picture names its maker/i);
   });
 
   it("does not duplicate a row when the registry repeats an entity's own credit text for the same image", async () => {

@@ -103,12 +103,12 @@ export function importNotesJson(json: string): ImportResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
-  } catch (e) {
-    errors.push(`Not valid JSON: ${(e as Error).message}`);
+  } catch {
+    errors.push("This isn't a file of saved notes. Choose the one you got from Save all notes.");
     return { imported: 0, errors };
   }
   if (!parsed || typeof parsed !== "object") {
-    errors.push("Top-level must be an object");
+    errors.push("This isn't a file of saved notes. Choose the one you got from Save all notes.");
     return { imported: 0, errors };
   }
   const root = parsed as Record<string, unknown>;
@@ -122,12 +122,12 @@ export function importNotesJson(json: string): ImportResult {
   for (const [k, v] of Object.entries(candidate)) {
     if (k.startsWith("_") || k === "exportedAt") continue;
     if (!v || typeof v !== "object") {
-      errors.push(`Skipped "${k}": not an object`);
+      errors.push(`The note "${k}" in this file can't be read.`);
       continue;
     }
     const n = v as { text?: unknown; updatedAt?: unknown };
     if (typeof n.text !== "string") {
-      errors.push(`Skipped "${k}": missing text`);
+      errors.push(`The note "${k}" in this file has no text.`);
       continue;
     }
     existing[k] = {
@@ -138,13 +138,15 @@ export function importNotesJson(json: string): ImportResult {
   }
   const s = getStorage();
   if (!s) {
-    errors.push("localStorage is unavailable — import not persisted");
+    errors.push(
+      "This browser doesn't let the atlas keep notes. A private window can be the cause.",
+    );
     return { imported: 0, errors };
   }
   try {
     s.setItem(playerKey(STORAGE_KEY), JSON.stringify(existing));
-  } catch (e) {
-    errors.push(`Save failed: ${(e as Error).message}`);
+  } catch {
+    errors.push("There is no room left in this browser for these notes.");
     return { imported: 0, errors };
   }
   return { imported, errors };
