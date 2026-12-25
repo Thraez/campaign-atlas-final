@@ -122,20 +122,24 @@ export async function planMapImages(
   /** Told each image's world, authored path and shipped path. */
   onCopied?: (worldId: string, src: string, shipped: string) => void,
 ): Promise<MapDocument[]> {
-  const fogged: { map: string; bytes: Buffer }[] = [];
-  /** The pictures fog was baked into here: the only ones that may look like a fogged original. */
-  const redacted = new Set<string>();
+  type Fogged = { map: string; bytes: Buffer };
+  const fogged: Fogged[] = [];
+  /**
+   * The pictures fog was baked into, and for which layers. Only those layers' originals may look
+   * the same (their fog is cleared): another map may still hide what that picture shows.
+   */
+  const redacted = new Map<string, Set<Fogged>>();
   const out: MapDocument[] = [];
   for (const m of maps) {
     const fog = m.fog?.enabled ? m.fog : undefined;
     const dir = assetDirOf(m.worldId);
     const layers: MapLayer[] = [];
     /** Puts a layer's picture in the store, with its small copy. */
-    const ship = async (layer: MapLayer, bytes: Buffer, ext: string) => {
+    const ship = async (layer: MapLayer, bytes: Buffer, ext: string, original?: Fogged) => {
       const put = (b: Buffer, name: string) => {
         const rel = `${MAPS_DIR}/${hashName(b, name, 16)}`;
         files.set(rel, b);
-        if (fog) redacted.add(rel);
+        if (original) redacted.set(rel, (redacted.get(rel) ?? new Set()).add(original));
         return `${STORE_DIR}/${rel}`;
       };
       const src = put(bytes, ext);
@@ -185,7 +189,8 @@ export async function planMapImages(
         await ship(layer, stripped.bytes, layer.src);
         continue;
       }
-      fogged.push({ map: m.id, bytes });
+      const original = { map: m.id, bytes };
+      fogged.push(original);
       let baked: Buffer;
       try {
         baked = await redactLayer(bytes, { width: m.width, height: m.height }, fog, layer);
@@ -194,17 +199,17 @@ export async function planMapImages(
         layers.push(layer);
         continue;
       }
-      await ship(layer, baked, ".fog.png");
+      await ship(layer, baked, ".fog.png", original);
     }
     const next = m.layers ? { ...m, layers } : { ...m };
     if (fog) next.fog = { mapId: m.id, enabled: true } as FogOverlay;
     out.push(next);
   }
-  for (const { map, bytes } of fogged) {
+  for (const original of fogged) {
     for (const [rel, held] of files) {
-      if (held.equals(bytes)) {
+      if (held.equals(original.bytes) && !redacted.get(rel)?.has(original)) {
         errors.push(
-          `map "${map}": its unfogged image would ship as "${rel}" (fogged in this campaign)`,
+          `map "${original.map}": its unfogged image would ship as "${rel}" (fogged in this campaign)`,
         );
       }
     }
@@ -215,16 +220,22 @@ export async function planMapImages(
   // Only a fingerprint of each decoded image is kept (size and a hash of its
   // RGBA), never the pixels: one decode per distinct fogged original, one
   // per candidate whose header size matches one of them.
-  const prints = new Map<string, { map: string; print: Fingerprint }>();
-  for (const { map, bytes } of fogged) {
-    const key = sha256(bytes);
-    if (prints.has(key)) continue;
-    const print = await fingerprint(bytes);
-    if (print) prints.set(key, { map, print }); // unreadable: redactLayer already failed
+  const prints = new Map<string, { originals: Fogged[]; print: Fingerprint }>();
+  for (const original of fogged) {
+    const key = sha256(original.bytes);
+    const known = prints.get(key);
+    if (known) {
+      known.originals.push(original);
+      continue;
+    }
+    const print = await fingerprint(original.bytes);
+    if (print) prints.set(key, { originals: [original], print }); // unreadable: redactLayer already failed
   }
   const sizes = new Set([...prints.values()].map(({ print }) => `${print.width}x${print.height}`));
   for (const [rel, held] of files) {
-    if (redacted.has(rel) || prints.has(sha256(held))) continue; // byte matches: above
+    const own = redacted.get(rel);
+    if (own && fogged.every((original) => own.has(original))) continue; // nothing else to compare
+    const same = sha256(held); // byte matches: above
     const meta = await sharp(held)
       .metadata()
       .catch(() => null); // not an image (audio)
@@ -235,8 +246,10 @@ export async function planMapImages(
       errors.push(`"${rel}" is damaged, so it can't be checked against the fogged maps`);
       continue;
     }
-    for (const { map, print: p } of prints.values()) {
-      if (p.width === print.width && p.height === print.height && p.rgba === print.rgba) {
+    for (const [key, { originals, print: p }] of prints) {
+      if (key === same) continue;
+      if (p.width !== print.width || p.height !== print.height || p.rgba !== print.rgba) continue;
+      for (const map of new Set(originals.filter((o) => !own?.has(o)).map((o) => o.map))) {
         errors.push(
           `map "${map}": its unfogged image would ship as "${rel}" (same pixels; fogged in this campaign)`,
         );

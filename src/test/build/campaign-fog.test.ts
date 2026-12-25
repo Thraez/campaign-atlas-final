@@ -514,6 +514,82 @@ describe("R-18: a fog that can't be baked fails the build (fail closed)", () => 
 });
 
 describe("R-18: planMapImages finds a fogged layer's pixels under other bytes", () => {
+  it("lets a map whose fog is all cleared ship, though its baked picture is the original", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-r18-cleared-"));
+    const picture = await sharp({
+      create: { width: 40, height: 40, channels: 4, background: "#a1b2c3" },
+    })
+      .png()
+      .toBuffer();
+    const whole = [
+      [0, 0],
+      [40, 0],
+      [40, 40],
+      [0, 40],
+    ];
+    const layer = (src: string) => ({ id: "base", src, x: 0, y: 0, width: 40, height: 40 });
+    const cleared = {
+      id: "f",
+      worldId: "w",
+      width: 40,
+      height: 40,
+      layers: [layer("a.png")],
+      fog: { mapId: "f", enabled: true, reveals: [whole] },
+    };
+    fs.writeFileSync(path.join(dir, "a.png"), picture);
+    // What the bake writes for it becomes the original itself: byte for byte the same.
+    const files = new Map<string, Buffer>();
+    await planMapImages([cleared] as never, () => dir, files, []);
+    const baked = [...files].find(([rel]) => rel.endsWith(".fog.png"))![1];
+    fs.writeFileSync(path.join(dir, "a.png"), baked);
+    const errors: string[] = [];
+    await planMapImages([cleared] as never, () => dir, new Map(), errors);
+    expect(errors).toEqual([]);
+    // An open map with that same picture still shows what the fog may hide later: refused.
+    const open = { ...cleared, id: "o", fog: undefined };
+    await planMapImages([cleared, open] as never, () => dir, new Map(), errors);
+    expect(errors.join("\n")).toContain("its unfogged image would ship");
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it.each(["the bake's own bytes", "other bytes"])(
+    "refuses a cleared map's copy of a picture another map still fogs (%s)",
+    async (kind) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-r18-shared-"));
+      const layer = { id: "base", src: "a.png", x: 0, y: 0, width: 40, height: 40 };
+      const reveals = [
+        [
+          [0, 0],
+          [40, 0],
+          [40, 40],
+          [0, 40],
+        ],
+      ];
+      const map = (id: string, r: unknown[]) => ({
+        id,
+        worldId: "w",
+        width: 40,
+        height: 40,
+        layers: [layer],
+        fog: { mapId: id, enabled: true, reveals: r },
+      });
+      const cleared = map("cleared", reveals);
+      const png = sharp({ create: { width: 40, height: 40, channels: 4, background: "#a1b2c3" } });
+      fs.writeFileSync(path.join(dir, "a.png"), await png.png({ compressionLevel: 1 }).toBuffer());
+      if (kind !== "other bytes") {
+        const files = new Map<string, Buffer>();
+        await planMapImages([cleared] as never, () => dir, files, []);
+        const baked = [...files].find(([rel]) => rel.endsWith(".fog.png"))![1];
+        fs.writeFileSync(path.join(dir, "a.png"), baked);
+      }
+      const errors: string[] = [];
+      await planMapImages([cleared, map("hidden", [])] as never, () => dir, new Map(), errors);
+      expect(errors.join("\n")).toContain('map "hidden": its unfogged image would ship');
+      expect(errors.join("\n")).not.toContain('map "cleared"');
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  );
+
   it("checks every layer of a fogged map, even two of the same file size", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-r18-layers-"));
     const solid = (r: number) =>
