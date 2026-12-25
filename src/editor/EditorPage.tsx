@@ -1175,7 +1175,12 @@ function Editor({
           map={here}
           onScale={(label, scale) => {
             const { mode, speed } = tool.fields;
-            const fields = { ...tool.fields, speed: speed ?? usualSpeed(mode, scale.unitLabel) };
+            // A speed the DM typed stays; a usual one follows the unit.
+            const usual = speed === undefined || speed === usualSpeed(mode, here.scale.unitLabel);
+            const fields = {
+              ...tool.fields,
+              speed: usual ? usualSpeed(mode, scale.unitLabel) : speed,
+            };
             const done = run(label, cmd.updateMap(here.id, { scale }));
             if (done) setTool({ ...tool, fields });
             return done;

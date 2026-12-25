@@ -238,6 +238,27 @@ it("a route on a map without a width gets one while it is drawn", async () => {
   const speed = await screen.findByLabelText<HTMLInputElement>("Speed (mi an hour)");
   expect(speed.value).toBe("3");
   expect(screen.queryByText("No distance yet.")).toBeNull();
+  // Leaving the field with the mouse on Finish route must not move that button away.
+  expect(screen.getByLabelText("Width of the map")).toBe(width);
+  fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "km" } });
+  expect((await screen.findByLabelText<HTMLInputElement>("Speed (km an hour)")).value).toBe("5");
+});
+
+it("the unit picked before the width is the one the width is saved in", async () => {
+  const file = "skerrow/_atlas/world.yaml";
+  server.put(file, server.read(file).replace("unitsPerPixel: 2, unitLabel: mi", "unitsPerPixel: 1, unitLabel: px")); // prettier-ignore
+  await open();
+  await find("Skerrow Isles");
+  press("Draw route");
+  await screen.findByText("No distance yet.");
+  const unit = screen.getByLabelText<HTMLSelectElement>("Unit");
+  fireEvent.change(unit, { target: { value: "km" } });
+  expect(unit.value).toBe("km");
+  const width = screen.getByLabelText("Width of the map");
+  fireEvent.change(width, { target: { value: "100" } });
+  fireEvent.blur(width);
+  const speed = await screen.findByLabelText<HTMLInputElement>("Speed (km an hour)");
+  expect(speed.value).toBe("5");
 });
 
 it("Place pin is ready for the next one, and a new note has the kind of the last", async () => {

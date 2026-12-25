@@ -1,4 +1,5 @@
 /** Draw route (ADR-0006): settings and the running distance while the line is drawn. */
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { MapScale, Point } from "@/atlas/content/schema";
 import type { MapV2 } from "@/atlas/content/schemaV2";
@@ -20,22 +21,31 @@ export function RouteLength({
   onScale: (label: string, scale: MapScale) => boolean;
 }) {
   const { scale } = map;
-  if (!hasScale(scale)) {
+  const time = travelText(points, scale, speed);
+  // Once asked for, the width stays: the unit can still be corrected, and the button
+  // the mouse is on when the field is left does not move away from under it.
+  const [asked, setAsked] = useState(false);
+  if (!asked && !hasScale(scale)) setAsked(true);
+  const distance = hasScale(scale) ? (
+    <p className="text-lg tabular-nums" aria-live="polite">
+      {distanceText(points, scale)}
+      {time && <span className="text-muted-foreground">, {time}</span>}
+    </p>
+  ) : (
+    <p className="text-lg">No distance yet.</p>
+  );
+  if (asked) {
     return (
       <div className="space-y-2">
-        <p>No distance yet.</p>
+        {distance}
         <Hint>Say how wide the whole map is to get distances and travel times.</Hint>
         <MapWidth map={map} onScale={onScale} />
       </div>
     );
   }
-  const time = travelText(points, scale, speed);
   return (
     <div>
-      <p className="text-lg tabular-nums" aria-live="polite">
-        {distanceText(points, scale)}
-        {time && <span className="text-muted-foreground">, {time}</span>}
-      </p>
+      {distance}
       {!speed && <Hint>Type a speed to get the time.</Hint>}
     </div>
   );

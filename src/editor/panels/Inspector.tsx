@@ -449,6 +449,7 @@ function RouteInspector({
   return (
     <Panel title={route.name} onClose={() => actions.select(null)}>
       <RouteLength
+        key={`length ${routeId}`}
         points={routePoints(map, route)}
         map={map}
         speed={route.speed}
