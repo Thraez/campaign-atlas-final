@@ -34,6 +34,8 @@ and four vault notes with an unclosed DM block (named in this file's history).
 R-122, one sea: maps blend into the ocean. Part 1 (engine, build, player's canvas) is built and reviewed. Next: the editor's
 preview and settings, the ocean's water, and the recipes for the real maps.
 
+R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Part 1, the scene, is being built on `zoom-world`.
+
 Waiting for the owner's eye: R-121 (fogged maps: 256 colours, or sharp as now). Everything up to R-120, and R-115 (a map reveals itself the
 first time), is in `main`.
 

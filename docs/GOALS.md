@@ -38,7 +38,8 @@ undecided (`astrath-deeprealm` for now).
 - Below the world level, maps nest: a map can hold child maps (region, city, dungeon), each placed in
   its parent by a frame drawn on the parent. Zooming into a frame (or clicking it, or a pin that
   links to a map) enters the child map; a breadcrumb leads back up. Every map keeps its own image,
-  coordinates, scale and zoom range.
+  coordinates, scale and zoom range. All of it is one endless canvas (ADR-0010, 2026-12-25): a map lies in its parent and
+  grows as one zooms, with no visible door, at any depth.
 - Search and deep links open any map, at any depth, directly.
 
 Working means:
@@ -204,11 +205,11 @@ campaigns and fog first; then Tidemarrow with the vault's 16 pins.
 - Renaming the world: one ticket once the name settles.
 - Per-player or per-party fog in the browser, and stored player progress (one baked fog per
   campaign instead).
-- A seamless canvas below the world level: cities and dungeons stay nested maps.
 - Curated story tours.
 - Two-way sync (editing vault notes from the editor).
 - Travel calculators beyond route speed; routes that cross maps.
-- Multi-user, hosted editing, VTT features, tablet DM mode ([`NON_GOALS.md`](NON_GOALS.md)).
+- Editing online behind a login: after 1.0 (Isak, 2026-12-25), revealing areas and pins first.
+- Multi-user editing, VTT features, tablet DM mode ([`NON_GOALS.md`](NON_GOALS.md)).
 
 ## The 2026-10-27 goals, item by item
 

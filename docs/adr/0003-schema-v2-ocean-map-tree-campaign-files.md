@@ -90,7 +90,7 @@ stay invented.
 - **Fog in `world.yaml`, keyed by campaign.** Puts every campaign's progress in the world file, and
   a new campaign would edit the world. Campaign files keep a campaign's state in one place.
 - **A seamless canvas below the world level** (cities on the same canvas as continents). A tiling
-  engine; `docs/GOALS.md` "Not now".
+  engine; `docs/GOALS.md` "Not now". (Changed 2026-12-25: ADR-0010 does it without tiles.)
 - **Global coordinates.** Breaks every existing coordinate and the per-map scale.
 
 ## Consequences
