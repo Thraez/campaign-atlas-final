@@ -120,7 +120,8 @@ finished downloading, and Sync asks.
   note beside it holds that same text, where anyone can read it already. `check-vault-content` stops the publish on any
   other: a text that changed or is gone, a note from the vault, a part for one character. **Forget** in the list takes it out.
 - **The scan** (`check-player-secrets`) now also looks for the lines of every `%%` part that wasn't shown to everyone. Before,
-  it only looked for the marks.
+  it only looked for the marks. A line that players may read elsewhere is no leak: in a note's text or properties, or as the name of a
+  world, map, area, route or pin they get. That list (`openTexts.ts`) comes from the content folder and the resolver, never from the build.
 - A name that only the vault's DM notes have is known on the DM's computer, not on GitHub. So in a shown part of a vault note, a link to a note
   the atlas doesn't have becomes "…".
 
@@ -145,12 +146,16 @@ finished downloading, and Sync asks.
 
 - Only `%%` in notes is listed, not in the names of maps, areas, routes or pins. Those stay hidden.
 - The scan looks for a hidden line under 24 characters only in the text of its own note.
+- A hidden line of 24 characters or more that is the same as the credit of a picture stops the publish.
 - The player view inside the older DM viewer (`EntityPanes`) still leaves ticked parts out: it shows less than players get.
 
 ### Done / next (part 2)
 
 - Done: the list, the build, the scans, docs and tests (`hiddenParts.test.ts`, `hidden-parts.test.ts`, `editor-hidden-parts.test.tsx`).
-- Left: the whole test suite and the gate (the orchestrator runs them), and a review.
+- Done: the review of part 2 and its corrections, each with a test. The scan stopped every publish when a hidden line was the same as a
+  title, a summary or a name on a map. A line that players only get as "…", a link to a hidden note, no longer counts as readable.
+  And a hidden name in a summary is again pointed at in the note that says it.
+- Left: the whole test suite and the gate (the orchestrator runs them).
 - To check by hand: `npm run dev:test-world`, put `%%` around two lines of a note, tick one, and look at **Preview**.
 
 ## How to test it

@@ -746,6 +746,19 @@ describe("what a failure is about", () => {
     ]);
   });
 
+  it("finds the note whose summary says a hidden name (R-118)", () => {
+    const summary = "  summary: A friend of The Ninth Lantern.";
+    edit("quessaly/npcs/haskel-thimbleby.md", (t) =>
+      t.replace(/^( {2}summary:.*\n)?( {2}visibility:)/m, `${summary}\n$2`),
+    );
+    const lines = fs.readFileSync(disk("quessaly/npcs/haskel-thimbleby.md"), "utf8").split("\n");
+    expect(locate(readContent(root), '  atlas.json: title "The Ninth Lantern"', "main")).toEqual({
+      file: "content-next/quessaly/npcs/haskel-thimbleby.md",
+      line: lines.indexOf(summary) + 1,
+      target: { kind: "note", note: "haskel-thimbleby" },
+    });
+  });
+
   it("says why the hidden one of two things with one name is hidden (R-87)", () => {
     edit("quessaly/places/mossbeck-well.md", (t) =>
       t.replace("Mossbeck Well\natlas:\n", "Tallowford\natlas:\n  id: mossbeck-well\n"),

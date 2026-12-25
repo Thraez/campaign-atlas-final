@@ -242,6 +242,59 @@ describe("the scan for hidden text", () => {
     expect(ok).toBe(true);
     expect(await scan()).toEqual({ code: 0, lines: [] });
   }, 60_000);
+
+  const CATHEDRAL = "The Cathedral of the Silver Heron";
+  const cathedral = (visibility: string) =>
+    fs.writeFileSync(
+      disk("quessaly/places/silver-heron.md"),
+      `---\ntitle: ${CATHEDRAL}\natlas:\n  type: temple\n  visibility: ${visibility}\n---\n\nWhite stone.\n`,
+    );
+  const related = `%%\nRelated:\n- [[${CATHEDRAL}]]\n%%`;
+
+  it("nor one that is a title, a property or a name on a map that players get", async () => {
+    cathedral("player");
+    const names = [
+      "He keeps the harbour lamps burning all winter.",
+      "Always counts the lamps twice over",
+      "The long causeway of the drowned bells",
+      "The landing where the eel boats tie up",
+      "The marsh where the herons gather",
+    ];
+    fs.writeFileSync(
+      disk(HASKEL),
+      text(related, ...names.map((n) => `%%${n}%%`)).replace(
+        "  type: npc\n",
+        `  type: npc\n  summary: ${names[0]}\n  profile:\n    player:\n      visible_traits:\n        - ${names[1]}\n`,
+      ),
+    );
+    type Named = { name?: string; label?: string; visibility?: string };
+    type MapFile = { id: string } & Record<"routes" | "pins" | "regions", Named[]>;
+    const w = world() as { maps: MapFile[] };
+    const map = w.maps.find((m) => m.id === "quessaly-world")!;
+    const open = (list: Named[]) => list.find((x) => x.visibility === "player")!;
+    open(map.routes).name = names[2];
+    open(map.pins).label = names[3];
+    open(map.regions).name = names[4];
+    fs.writeFileSync(disk("quessaly/_atlas/world.yaml"), yaml.dump(w));
+    const all = await shipped();
+    for (const n of [CATHEDRAL, ...names]) expect(all).toContain(n);
+    expect(await scan()).toEqual({ code: 0, lines: [] });
+  }, 60_000);
+
+  it("but one that is the title of a hidden note is, also where a summary links to it", async () => {
+    cathedral("dm");
+    fs.writeFileSync(
+      disk(HASKEL),
+      text(related, `Seen at [[${CATHEDRAL}]].`).replace(
+        "  type: npc\n",
+        `  type: npc\n  summary: "[[${CATHEDRAL}]]"\n  profile:\n    dm:\n      truth: ${CATHEDRAL}\n`,
+      ),
+    );
+    expect(await shipped()).not.toMatch(/silver.heron/i);
+    expect(await scan()).toEqual({ code: 0, lines: [] });
+    plant((e) => (e.summary = CATHEDRAL));
+    expect((await scan()).code).toBe(13);
+  }, 60_000);
 });
 
 describe("what is kept of a tick, in a public repository", () => {

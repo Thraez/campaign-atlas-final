@@ -4,12 +4,17 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { stripDmBlocks } from "../../src/atlas/content/dmMarkup";
+import { stripDmBlocks, stripDmFromShippingString } from "../../src/atlas/content/dmMarkup";
 import { hiddenParts, shownTo, type HiddenPart } from "../../src/atlas/content/hiddenParts";
-import type { Note } from "../../src/atlas/content/readNote";
+import {
+  createProjectionContext,
+  redactSecretLinks,
+} from "../../src/atlas/content/projectEntityForPlayer";
+import { everyAlias, type Note } from "../../src/atlas/content/readNote";
 import { resolveCampaign } from "../../src/atlas/content/resolveCampaign";
 import { readHosting } from "./hosting";
 import { loadAtlasModel, type LoadAtlasModelConfig, type LoadedContent } from "./loadAtlasModel";
+import { openMapTexts, openProperties } from "./openTexts";
 import { decodeForSearch, isReportableName, textSearch, type SecretEntry } from "./secretSearch";
 
 /** A shorter line is searched for only in what players get of its own note. */
@@ -25,7 +30,7 @@ export interface UnshownParts {
 interface Judged {
   note: Note;
   unshown: HiddenPart[];
-  /** What its players may read of it; "" when they don't get the note. */
+  /** What its players may read of its text; "" when they don't get the note. */
   open: string;
 }
 
@@ -43,15 +48,19 @@ function campaignOf(configPath: string, contentDir: string, wanted: string | und
   const [only, ...more] = model.campaigns.map((c) => c.id);
   const campaign = wanted ?? (more.length === 0 ? only : undefined);
   if (campaign === undefined || !model.campaigns.some((c) => c.id === campaign)) return null;
-  const hidden = new Set(
-    resolveCampaign(model, notes, campaign).notes.flatMap((v) => (v.ships ? [] : [v.id])),
-  );
-  const choices = new Map(model.worlds.map((w) => [w.world.id, w.hiddenParts]));
-  return new Map(
-    notes.flatMap((n) =>
-      hidden.has(n.note.id) ? [] : [[n.note.relPath, { choices: choices.get(n.world) }]],
+  const resolved = resolveCampaign(model, notes, campaign);
+  const hidden = new Set(resolved.notes.flatMap((v) => (v.ships ? [] : [v.id])));
+  const worlds = new Map(model.worlds.map((w) => [w.world.id, w]));
+  return {
+    notes: new Map(
+      notes.flatMap((n) => {
+        const world = worlds.get(n.world);
+        const its = { choices: world?.hiddenParts, calendar: world?.calendar };
+        return hidden.has(n.note.id) ? [] : [[n.note.relPath, its]];
+      }),
     ),
-  );
+    mapTexts: openMapTexts(model, resolved),
+  };
 }
 
 /** A line as written, and as a page would have it: links and emphasis are words there. */
@@ -75,22 +84,41 @@ export function unshownParts(
 ): UnshownParts {
   const gets = campaignOf(configPath, contentDir, campaign);
   const isPublic = readHosting(path.dirname(configPath), configPath) === "public";
+  const shipsTo = (note: Note) => (gets ? gets.notes.has(note.relPath) : !note.isSecret);
+  const [given, kept] = [notes.filter(shipsTo), notes.filter((n) => !shipsTo(n))];
+  const links = createProjectionContext(
+    given.map((n) => ({ ...n, isSecret: false })),
+    kept.map((n) => ({ id: n.id, title: n.title, aliases: everyAlias(n) })),
+  );
+  // Players get "…" for a link to a hidden note, so what it says isn't open.
+  const asGiven = (text: string) => redactSecretLinks(text, links).text;
   const judged = notes.map((note): Judged => {
-    const mine = gets?.get(note.relPath);
+    const mine = gets?.notes.get(note.relPath);
     const parts = hiddenParts(note);
     const isOpen = (p: HiddenPart) =>
       mine !== undefined && shownTo(p, note.id, mine.choices, isPublic) === "everyone";
-    const ships = gets ? mine !== undefined : !note.isSecret;
     return {
       note,
       unshown: parts.filter((p) => !isOpen(p)),
-      open: ships
-        ? [stripDmBlocks(note.body).text, ...parts.filter(isOpen).map((p) => p.text)].join("\n")
+      open: shipsTo(note)
+        ? asGiven(
+            [stripDmBlocks(note.body).text, ...parts.filter(isOpen).map((p) => p.text)].join("\n"),
+          )
         : "",
     };
   });
-  // A line that players may read in another note is no leak.
-  const allOpen = [judged.map((j) => j.open).join("\n")].flatMap(readings).join("\n");
+  // A line that players may read elsewhere is no leak: in another note, a title, a name on a map.
+  const ids = new Set(given.map((n) => n.id));
+  const short = [
+    ...given.flatMap((n) =>
+      openProperties(n, (id) => ids.has(id), gets?.notes.get(n.relPath)?.calendar),
+    ),
+    ...(gets?.mapTexts ?? []),
+  ].flatMap((t) => asGiven(stripDmFromShippingString(t) ?? "") || []);
+  // The mark between them keeps a line from being read across two of them.
+  const allOpen = [judged.map((j) => j.open).join("\n"), ...new Set(short)]
+    .flatMap(readings)
+    .join("\n\u0001\n");
   const long = judged.flatMap(({ note, unshown }) =>
     [...new Set(unshown.flatMap(linesOf))]
       .filter((name) => name.length >= MIN_LINE)

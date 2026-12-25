@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
+import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import {
   resolveCampaign,
   type CampaignResolution,
@@ -275,7 +276,9 @@ function lineSaying(c: Content, k: Known, name: string): number | undefined {
   // Not a line inside a DM block that players don't get.
   const { target } = k;
   const note = c.loaded.notes.find((n) => target.kind === "note" && n.note.id === target.note);
-  const open = new Set(note ? playersText(c, note).split("\n") : []);
+  // Its properties too: a summary can give a name away.
+  const texts = [stripDmBlocks(raw).text, note ? playersText(c, note) : ""];
+  const open = new Set(texts.flatMap((t) => t.split("\n")));
   const at = raw
     .split("\n")
     .findIndex((l) => said(l) && (open.has(l) || open.has(l.replaceAll("%%", ""))));
