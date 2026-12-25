@@ -115,16 +115,28 @@ describe("CharacterKeysPanel — load/add/remove/persist contract (N36)", () => 
     await waitFor(() => expect(screen.getByRole("button", { name: /Saving/i })).toBeDisabled());
   });
 
-  it("blank-name rows are excluded from the saved YAML", async () => {
-    stubFetch404();
+  it("puts the cursor in the name of a new character, and saves none without a name", async () => {
+    stubFetchOk({ contents: "Aria: key123\n" });
     render(<CharacterKeysPanel contentRoot="content" world="world" />);
-    await waitFor(() => screen.getByText(/No characters yet/i));
+    await screen.findByDisplayValue("Aria");
     fireEvent.click(screen.getByRole("button", { name: /Add character/i }));
+    const name = screen.getAllByLabelText("Character name")[1];
+    expect(name).toHaveFocus();
+    name.blur();
+    fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Give every character a name, then press Save keys.",
+    );
+    expect(name).toHaveFocus();
+    fireEvent.change(name, { target: { value: "Aria " } });
+    fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Two characters are called Aria.");
+    expect(mockSave).not.toHaveBeenCalled();
+    fireEvent.change(name, { target: { value: "Tamsin Reed" } });
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
     await waitFor(() => expect(mockSave).toHaveBeenCalled());
-    const patches = mockSave.mock.calls[0][0];
-    // js-yaml dumps an empty object as "{}\n" — no name: key entries
-    expect(patches[0].content).not.toMatch(/\w+:\s+\S/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mockSave.mock.calls[0][0][0].content).toMatch(/Tamsin Reed: \S/);
   });
 
   it("shows an error toast when copying a key fails (N135)", async () => {

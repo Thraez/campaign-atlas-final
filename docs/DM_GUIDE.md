@@ -226,7 +226,7 @@ change that. Make the repository private before you use this for a real secret
 ([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md)).
 
 1. Open a map of the world. In its panel press **Settings of the world**, then **Player keys**.
-2. Press **Add character**, type the name, and press **Save keys**.
+2. Press **Add character**, type the name, and press **Save keys**. Every character needs a name of its own.
 3. In the note, press **For one character** and choose the name.
 
 Keys are saved on this computer only, and in your full copies. Send a key to its player alone.
@@ -314,7 +314,7 @@ list says so before you sync, and what to change.
 
 To hide a part of a note, put `%%` before and after it. You can show it later with
 [Hidden parts](#show-a-hidden-part-to-players). `#dm-only` or a `[!dm]` callout hides nothing here: Sync
-asks you to look at such a note first.
+asks you to look at such a note first. **Paste notes**, the note itself and **Publish** warn you too.
 
 A note from your vault is changed in Obsidian and synced again. Sync never changes your vault. Its place and
 which campaigns see it stay yours to choose here.

@@ -1,7 +1,8 @@
 /**
  * Ways DMs mark a hidden part that the atlas doesn't know (R-106): `#dm-only` in the text or among
- * the tags, a `> [!dm]` callout, a heading "DM notes". Nothing is hidden for them, so Sync never
- * ticks a note for players that has one: the DM looks first.
+ * the tags, a `> [!dm]` callout, a heading "DM notes". Nothing is hidden for them (Isak's choice,
+ * R-117), so Sync and Paste notes never tick a note for players that has one, and the note panel
+ * and Publish say so.
  *
  * Relative imports only: the dev server's config loads this file.
  */
@@ -31,3 +32,7 @@ export function unknownDmMarks(note: Note): string[] {
     .map((t) => t.trim());
   return [...new Set([...tags.filter((t) => TAG.test(t)), ...dmMarksIn(text)])];
 }
+
+/** What the note panel and Publish say of a note with such marks. */
+export const dmMarksText = (note: string, marks: readonly string[], inVault = false): string =>
+  `${note} says ${marks.map((m) => `"${m}"`).join(", ")}, but that hides nothing: players who get this note read all of it. To hide a part, put %% before and after it${inVault ? " in Obsidian" : ""}.`;

@@ -114,6 +114,16 @@ describe("writing", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Mira Voss" })).toBeNull());
   });
 
+  it("says that a [!dm] callout hides nothing", async () => {
+    await openPage();
+    await openNote("Haskel Thimbleby");
+    expect(screen.queryByText(/hides nothing/)).toBeNull();
+    await user.type(box(), "\n> [!dm] Only for the DM\n> He is the spy.\n");
+    expect(screen.getByText(/^This note says "\[!dm\]", but that hides nothing/)).toBeTruthy();
+    await user.leave();
+    await saved();
+  });
+
   it("puts a note on the timeline, and refuses a date the calendar doesn't have (R-87)", async () => {
     await openPage();
     render(<Toaster />);
