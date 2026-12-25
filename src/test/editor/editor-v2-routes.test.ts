@@ -292,13 +292,14 @@ describe("notes", () => {
   it("moves a deleted note to the archive, and takes the copy out when it is back", async () => {
     const text = read(MIRA);
     fs.mkdirSync(disk("skerrow/archive"));
-    fs.writeFileSync(disk("skerrow/archive/mira.md"), "An older one.");
+    // In other letters: Windows sees one file there, Linux two (R-102).
+    fs.writeFileSync(disk("skerrow/archive/Mira.md"), "An older one.");
     expect((await write({ path: MIRA, text: null, baseHash: hashOf(text) })).status).toBe(200);
     expect(fs.existsSync(disk(MIRA))).toBe(false);
     expect(read("skerrow/archive/mira-2.md")).toBe(text);
     expect((await write({ path: MIRA, text, baseHash: null })).status).toBe(200);
     expect(read(MIRA)).toBe(text);
-    expect(fs.readdirSync(disk("skerrow/archive"))).toEqual(["mira.md"]);
+    expect(fs.readdirSync(disk("skerrow/archive"))).toEqual(["Mira.md"]);
   });
 
   it("lists a world's pictures", async () => {
@@ -354,6 +355,12 @@ describe("map images", () => {
     ).json();
     expect(body.src).toBe("images/hookhaven-2.png");
     expect(fs.readFileSync(disk("skerrow/_atlas/images/hookhaven.png"))).toEqual(before);
+  });
+
+  it("won't put a picture beside one whose name differs only in letter case (R-102)", async () => {
+    const png = fs.readFileSync(disk("skerrow/_atlas/images/hookhaven.png"));
+    fs.writeFileSync(disk("skerrow/_atlas/images/Bay.png"), png);
+    expect((await (await upload("skerrow", "bay.png", png)).json()).src).toBe("images/bay-2.png");
   });
 
   it("refuses what isn't a map image", async () => {
@@ -530,6 +537,13 @@ describe("player keys", () => {
     // Nor do they turn up in what the editor loads.
     expect(await (await get(P.source)).text()).not.toContain("k3y");
     expect(await (await get(P.notes)).text()).not.toContain("k3y");
+  });
+
+  it("makes no second keys file beside one in other letters (R-102)", async () => {
+    fs.mkdirSync(disk("quessaly/_dm"), { recursive: true });
+    fs.writeFileSync(disk("quessaly/_dm/Character-Keys.yaml"), "Nib: k3y\n");
+    expect((await save({ world: "quessaly", text: "A: b\n", baseHash: null })).status).toBe(409);
+    expect(read("quessaly/_dm/Character-Keys.yaml")).toBe("Nib: k3y\n");
   });
 
   it("refuses other places, and text that would lose a key", async () => {

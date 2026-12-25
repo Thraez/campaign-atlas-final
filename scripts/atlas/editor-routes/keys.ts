@@ -13,7 +13,14 @@ import {
 } from "../../../src/atlas/secrets/characterKeysFile";
 import type { DevRoute } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
-import { editorReply, EditorRouteError, hashOf, insideRoot, readEditorConfig } from "./contentRoot";
+import {
+  editorReply,
+  EditorRouteError,
+  hashOf,
+  insideRoot,
+  nameIsTaken,
+  readEditorConfig,
+} from "./contentRoot";
 
 const KEYS_LIMIT_BYTES = 256 * 1024;
 
@@ -60,6 +67,13 @@ export const saveKeysRoute: DevRoute = {
       const keys = parseCharacterKeys(text);
       if (!keys.ok || keys.unsupported.length > 0) throw bad("that isn't a list of names and keys");
       const now = readText(abs);
+      const { contentRoot } = readEditorConfig(root);
+      if (
+        now === null &&
+        nameIsTaken(contentRoot, path.relative(contentRoot, abs).split(path.sep).join("/"))
+      ) {
+        throw new EditorRouteError(409, "Conflict", "the keys file is there in other letters");
+      }
       if ((now === null ? null : hashOf(now)) !== baseHash) {
         throw new EditorRouteError(409, "Conflict", "the keys changed on disk");
       }

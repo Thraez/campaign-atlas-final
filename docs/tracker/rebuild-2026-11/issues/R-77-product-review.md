@@ -1,6 +1,6 @@
 # R-77 Product review: start from nothing, earlier versions, backups and the user docs
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Size: L
 Branch: `phase6-product`
 Model: Opus

@@ -1,6 +1,6 @@
 # R-94 Tests that stay useful and fast
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: nothing
 Size: S
 Branch: `phase6-test-practice`

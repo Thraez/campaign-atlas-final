@@ -1,6 +1,6 @@
 # R-86 The test suite in about 3 minutes, with every safety check
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: M
 Branch: `phase6-fast-tests`

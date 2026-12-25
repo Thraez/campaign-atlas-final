@@ -1,6 +1,6 @@
 # R-60 The new editor's core (phase 4)
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-46, R-47, R-50, R-52, R-53 (one branch)
 Size: L
 Branch: `phase4-editor`

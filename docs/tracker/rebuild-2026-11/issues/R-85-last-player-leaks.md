@@ -1,6 +1,6 @@
 # R-85 The last leaks to players, and a test that looks everywhere
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Size: M
 Branch: `phase6-safety-final`
 

@@ -1,6 +1,6 @@
 # R-91 Big maps and many pins
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-84 (its "Found, not fixed")
 Size: M
 Branch: `phase6-size-2`

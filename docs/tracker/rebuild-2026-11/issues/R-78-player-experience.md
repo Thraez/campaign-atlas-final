@@ -1,6 +1,6 @@
 # R-78 The player site: stories on a phone, search, Browse, Timeline, slow phones, offline
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-62, R-69
 Size: L
 Branch: `phase6-player`

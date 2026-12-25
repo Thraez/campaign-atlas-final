@@ -1,6 +1,6 @@
 # R-96 Last look before it goes live
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: nothing
 Size: M
 Branch: `phase6-last-look`
