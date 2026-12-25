@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, act, cleanup, fireEvent } from "@testing-library/react";
 import type { MapDocument } from "@/atlas/content/schema";
+import type { MapTree } from "@/atlas/ocean/mapTree";
 import { SoundSettingsProvider } from "@/atlas/sound/SoundSettingsProvider";
 import { SoundControl } from "@/atlas/sound/SoundControl";
 import { SoundscapeLayer } from "@/atlas/sound/SoundscapeLayer";
@@ -13,6 +14,7 @@ import {
   DEFAULT_PREFS,
 } from "@/atlas/sound/soundPrefs";
 
+let zoom = 0;
 // The view sits well inside the single area, so the bed is chosen at once.
 const fakeLeaflet = {
   getCenter: () => ({ lat: 500, lng: 500 }),
@@ -20,6 +22,8 @@ const fakeLeaflet = {
     getSouthWest: () => ({ lat: 100, lng: 100 }),
     getNorthEast: () => ({ lat: 900, lng: 900 }),
   }),
+  getSize: () => ({ x: 800, y: 800 }),
+  getZoom: () => zoom,
   on: () => {},
   off: () => {},
 };
@@ -101,10 +105,13 @@ function makeDeps({ resume = "works" }: { resume?: "works" | "ignored" | "reject
   };
 }
 
+const treeOf = (map: MapDocument) =>
+  ({ byId: new Map([[map.id, { map, children: [] }]]) }) as unknown as MapTree;
+
 function renderPage(deps: ReturnType<typeof makeDeps>["deps"], map: MapDocument = mapDoc) {
   return render(
     <SoundSettingsProvider deps={deps} audioAvailable={true}>
-      <SoundscapeLayer map={map} />
+      <SoundscapeLayer map={map} tree={treeOf(map)} />
       <SoundControl />
       <p>Map body</p>
     </SoundSettingsProvider>,
@@ -164,6 +171,33 @@ describe("sound after a reload with sound saved on", () => {
     expect(screen.getByRole("status").textContent).toBe("Ambience playing");
     expect(screen.queryByRole("button", { name: /turn the sound back on/i })).toBeNull();
     expect(screen.getByRole("button", { name: "Mute sound" })).toBeTruthy();
+  });
+
+  it("plays a place too small to fill half the screen once the map can't zoom in closer", async () => {
+    const points = [
+      [450, 450],
+      [550, 450],
+      [550, 550],
+      [450, 550],
+    ];
+    const small = {
+      ...mapDoc,
+      zoom: { min: -2, max: 3 },
+      soundscape: { areas: [{ id: "bell", points, bed: { src: "bell.ogg" } }] },
+    } as unknown as MapDocument;
+    for (const [at, playing] of [
+      [2, 0],
+      [3, 1],
+    ]) {
+      zoom = at;
+      const { deps, started } = makeDeps();
+      const { unmount } = renderPage(deps, small);
+      fireEvent.pointerUp(screen.getByText("Map body"));
+      await settle();
+      expect(started).toHaveLength(playing);
+      unmount();
+    }
+    zoom = 0;
   });
 
   it("a key press also unlocks audio", async () => {
@@ -277,7 +311,7 @@ describe("sound after a reload with sound saved on", () => {
     // A new map object with the same id re-runs the effect; the bed keeps playing.
     view.rerender(
       <SoundSettingsProvider deps={deps} audioAvailable={true}>
-        <SoundscapeLayer map={{ ...mapDoc }} />
+        <SoundscapeLayer map={{ ...mapDoc }} tree={treeOf(mapDoc)} />
         <SoundControl />
         <p>Map body</p>
       </SoundSettingsProvider>,

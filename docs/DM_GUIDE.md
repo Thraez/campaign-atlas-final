@@ -181,7 +181,8 @@ players open by clicking it.
 
 ## Add a sound
 
-A sound plays while players look at a part of a map.
+A sound plays while players look at a part of a map: when it fills at least half of their screen, or when they
+zoom in on it as far as they can.
 
 1. Put the file in the world's folder, in `_atlas/audio/`. The **Sound** panel says which folder.
 2. Open the map, press **Sound** and choose the **Sound file**.

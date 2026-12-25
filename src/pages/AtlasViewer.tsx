@@ -1100,7 +1100,7 @@ export default function AtlasViewer() {
   const mapLayers = activeMap ? (
     <>
       <ScaleBarController scale={activeMap.scale} onChange={setScaleBar} />
-      <SoundscapeLayer map={activeMap} />
+      <SoundscapeLayer map={activeMap} tree={data.tree} />
       <RulerLayer
         active={rulerActive}
         mapId={activeMap.id}
