@@ -551,8 +551,9 @@ function conflictNames(dir: string, v: Version): string[] {
       const text = readText(dir, v.files[p]);
       if (p === ATLAS_FILE) return "the atlas";
       if (!readSourcePath(p)) return readNote(text, p).title || p;
-      const { name } = (parseSourceText(p, text) ?? {}) as { name?: unknown };
-      return typeof name === "string" ? name : p;
+      type Named = { name?: string; world?: { name?: string } } | null;
+      const file = parseSourceText(p, text) as Named;
+      return file?.world?.name ?? file?.name ?? p;
     });
   return [...new Set(names)];
 }
