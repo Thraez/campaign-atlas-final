@@ -131,15 +131,17 @@ export function KeysPanel({
       </div>
       <Fold title="For a site that GitHub builds">
         <Hint>
-          GitHub can only lock a secret for one character if it has the keys. This copies the saved
-          keys of every world of this atlas. On GitHub open the repository, then Settings, Secrets
-          and variables, Actions. Press New repository secret, type the name{" "}
-          <code className="select-all">{CHARACTER_KEYS_VARIABLE}</code>, paste, and save. After you
-          change a key, copy again and edit that secret. Then on GitHub open Actions, Publish Atlas
-          (for private sites: Send a private site), Run workflow: Publish here sends nothing when
-          only a key changed. Whoever has this text can open every one of these secrets, so paste it
-          nowhere else.
+          GitHub needs the keys to lock a secret for one character. Copy them here, for every world
+          at once. On GitHub open your project, then Settings, Secrets and variables, Actions. Press
+          New repository secret, name it{" "}
+          <code className="select-all">{CHARACTER_KEYS_VARIABLE}</code>, paste and save.
         </Hint>
+        <Hint>
+          Added, changed or removed a key? Copy again and edit that secret on GitHub. Then open
+          Actions there and run Publish Atlas. For private sites, run Send a private site instead:
+          choose send, once for each campaign.
+        </Hint>
+        <Hint>These keys open the secrets, so paste them nowhere else.</Hint>
         <Button
           variant="outline"
           size="sm"

@@ -133,10 +133,11 @@ export function PublishScreen({
           )}
           {result?.behind && (
             <Problem>
-              This copy of the atlas is behind: main on GitHub has newer changes to it. The list
-              below shows only what you changed, and merging keeps both. If you both changed the
-              same file, GitHub will ask which one to keep. To avoid that, update this copy first
-              (git pull), then check again.
+              GitHub has newer changes to the atlas than this computer. The list below shows only
+              yours. You can still publish, and both are kept. If the same file was changed in both
+              places, GitHub asks which one to keep. To avoid that, get the newer changes from main
+              first, then press Check again. In GitHub Desktop: Branch, Update from main (if you are
+              on main itself: Pull origin). In git: git pull --no-rebase origin main.
             </Problem>
           )}
           {result && (
@@ -144,8 +145,8 @@ export function PublishScreen({
               <h2 className="font-display text-lg">What changes for players</h2>
               {isPrivate && result.campaigns && (
                 <Hint>
-                  Compared with main on GitHub. Something merged there but not sent yet isn&apos;t
-                  listed, though players don&apos;t have it.
+                  Compared with what is on GitHub. If you merged something there but haven&apos;t
+                  sent the site yet, it isn&apos;t in this list.
                 </Hint>
               )}
               {result.noComparison && (
@@ -178,24 +179,24 @@ export function PublishScreen({
           <section aria-label="Send" className="space-y-3 border-t pt-4">
             {green && !sent && <p role="status">Every check passed.</p>}
             {changed && (
-              <p role="status">
-                You changed the atlas since. Press Check again before you publish.
-              </p>
+              <p role="status">You changed something after this check. Press Check again first.</p>
             )}
             <Button
               className="w-full"
               disabled={!green || sending}
               onClick={() => void push.start(async () => null)}
             >
-              Commit and push for publishing
+              Send to GitHub
             </Button>
-            <Hint>
-              This saves the atlas&apos;s content folder, and nothing else, as a commit on a branch
-              of its own and sends it to GitHub.{" "}
-              {isPrivate
-                ? "Players get it after two more steps: merge the pull request, then send each campaign's site."
-                : "Players get it when you merge the pull request."}
-            </Hint>
+            {!sent && (
+              <Hint>
+                This sends your atlas and nothing else.{" "}
+                {isPrivate
+                  ? "Players see nothing new until you merge it on GitHub and send each campaign's site."
+                  : "Players see nothing new until you merge it on GitHub."}{" "}
+                The steps show up here.
+              </Hint>
+            )}
             {push.problem && <Problem>{push.problem}</Problem>}
             {push.job && !sent && <Steps job={push.job} />}
             {push.job && <Findings findings={push.job.findings} {...findings} />}
@@ -221,24 +222,45 @@ function Sent({
   if (!sent) {
     return (
       <div role="status" className="space-y-2 text-sm">
-        <p>
-          {sites
-            ? "Nothing to merge: main has all of this already."
-            : "Nothing to send: everything here is published already. Changed only a player key? Give it to GitHub, then on GitHub open Actions, Publish Atlas, Run workflow."}
-        </p>
+        <p>Nothing new to send. GitHub already has all of this.</p>
+        {!sites && (
+          <p>
+            Did you only change a player key? Give GitHub the new keys. Then open Actions there,
+            choose Publish Atlas and press Run workflow.
+          </p>
+        )}
         {sites && <SendSites sites={sites} sendUrl={sendUrl} />}
       </div>
     );
   }
   return (
     <div role="status" className="space-y-2 text-sm">
-      <p>Sent to GitHub on the branch {branch}. It isn&apos;t live yet.</p>
+      <p>Your atlas is {compareUrl ? "on GitHub" : "sent"}. Players don&apos;t see it yet.</p>
       {compareUrl ? (
-        <a className="underline" href={compareUrl} target="_blank" rel="noopener noreferrer">
-          Open the pull request on GitHub
-        </a>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>
+            <a className="underline" href={compareUrl} target="_blank" rel="noopener noreferrer">
+              Open it on GitHub
+            </a>
+          </li>
+          <li>
+            Press <strong>Create pull request</strong>. If you sent changes before and didn&apos;t
+            merge them, press <strong>View pull request</strong> instead.
+          </li>
+          <li>
+            Press <strong>Merge pull request</strong>, then <strong>Confirm merge</strong>.
+          </li>
+        </ol>
       ) : (
-        <p>Open a pull request for it where your repo is kept, then merge it.</p>
+        <p>
+          Go to where your project is kept online. Make a pull request from the branch {branch} and
+          merge it.
+        </p>
+      )}
+      {!sites && compareUrl && (
+        <p>
+          Players usually have it about ten minutes later. Actions on GitHub shows when it is done.
+        </p>
       )}
       {sites && <SendSites sites={sites} sendUrl={sendUrl} />}
     </div>
@@ -256,9 +278,9 @@ function SendSites({
   return (
     <div className="space-y-2">
       <p>
-        Once it is merged, players get it when you send it: on GitHub under Actions, open &quot;Send
-        a private site&quot;, press Run workflow and choose <strong>send</strong>. Do that once for
-        each campaign, with its id:
+        Once it is merged, send each campaign its site. On GitHub open Actions, then &quot;Send a
+        private site&quot;. Press Run workflow, choose <strong>send</strong> and fill in the
+        campaign&apos;s id:
       </p>
       <ul className="list-disc pl-5">
         {sites.map((c) => (

@@ -46,7 +46,7 @@ any map of its world, players can find it by search, even when its pin or its ma
 1. **Publish** builds the site of every campaign and checks it. This takes a minute or more.
 2. Read **What changes for players**. Is something there you didn't mean? **Back to editing**.
 3. Red means nothing was published. Each problem says what to change, most with a button that takes you there.
-4. **Commit and push for publishing** sends your atlas to GitHub. Open the pull request and merge it.
+4. **Send to GitHub** sends your atlas there. Follow the steps it shows to merge it.
 5. Your public site follows by itself. A site with a sign-in goes online when you run
    **Send a private site** on GitHub ([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md), part 10).
 

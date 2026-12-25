@@ -29,7 +29,7 @@ export async function publishedStores(
 ): Promise<Published> {
   const { root, cfg } = content;
   const folder = contentFolder(root, cfg);
-  if (!(await isRepo(root))) return { ok: false, why: "This folder isn't a git repository." };
+  if (!(await isRepo(root))) return { ok: false, why: "This folder isn't set up with git." };
   await fetchPublished(root);
   if (!(await git(root, ["rev-parse", "--verify", "--quiet", PUBLISHED])).ok) {
     return { ok: false, why: "The published version can't be read. Is there a connection?" };
