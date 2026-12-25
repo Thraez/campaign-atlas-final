@@ -59,6 +59,7 @@ import { DrawAreaPanel, StillFound } from "./panels/AreaPanels";
 import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
+import { HideNoteToo } from "./panels/HideNoteToo";
 import { Inspector } from "./panels/Inspector";
 import { KeysPanel, keysUnsaved } from "./panels/KeysPanel";
 import { LayersPanel } from "./panels/LayersPanel";
@@ -1152,6 +1153,15 @@ function Editor({
           tool={tool}
           points={tool.points.length}
           clashes={[...new Set(verdicts?.collisions.map((c) => c.name))]}
+          clashHelp={
+            <HideNoteToo
+              set={set}
+              notes={state.notes}
+              campaign={campaign}
+              read={(path) => store.noteText(path)}
+              onHide={(note) => hideNote(note, campaign)}
+            />
+          }
           underFog={verdicts ? underFog(set, here, verdicts, (i) => pinName(here, i)) : []}
           stillFound={
             verdicts && (

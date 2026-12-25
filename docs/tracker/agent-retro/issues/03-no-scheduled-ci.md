@@ -1,6 +1,7 @@
 # No scheduled CI
 
-Status: ready-for-human (Isak decides what GitHub Actions may still spend)
+Status: done (Isak, 2026-12-25: R-117, question 9). The Monday check stays, nothing else runs on a schedule. The
+tests at publishing stay until the site is private.
 Area: `.github/workflows/`
 
 CI minutes ran out on 2026-10-28. #90 made the PR check manual. Two workflows still spend minutes:

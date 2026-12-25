@@ -310,6 +310,12 @@ export class EditorStore {
     }
   }
 
+  /** A note's text as it is now, without opening it. Throws when it can't be read. */
+  async noteText(path: string): Promise<string> {
+    const open = this.state.status === "ready" ? this.state.texts.get(path) : undefined;
+    return open ?? (await this.api.note(path)).text;
+  }
+
   /** The DM is typing in an opened note. Kept here at once, saved after a pause. */
   typeNote(path: string, text: string): void {
     const s = this.state;
