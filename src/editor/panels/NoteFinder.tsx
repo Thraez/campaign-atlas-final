@@ -13,6 +13,8 @@ const NONE: ReadonlySet<string> = new Set();
 export function NoteFinder({
   notes,
   placed = NONE,
+  world = null,
+  worldName,
   picked = null,
   autoFocus,
   onPick,
@@ -21,6 +23,9 @@ export function NoteFinder({
   notes: readonly EditorNote[];
   /** Ids of notes that are on a map: listed last. */
   placed?: ReadonlySet<string>;
+  /** Notes of this world come first, and the others say which world they are of. */
+  world?: string | null;
+  worldName?: (id: string) => string;
   picked?: string | null;
   autoFocus?: boolean;
   onPick: (note: EditorNote) => void;
@@ -39,8 +44,13 @@ export function NoteFinder({
             t.toLowerCase().includes(q),
           ),
       )
-      .sort((a, b) => Number(placed.has(a.id)) - Number(placed.has(b.id)));
-  }, [notes, placed, query]);
+      .sort(
+        (a, b) =>
+          Number(world !== null && a.world !== world) -
+            Number(world !== null && b.world !== world) ||
+          Number(placed.has(a.id)) - Number(placed.has(b.id)),
+      );
+  }, [notes, placed, world, query]);
   return (
     <>
       <Input
@@ -80,13 +90,20 @@ export function NoteFinder({
               onClick={() => onPick(n)}
               className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${n.id === picked ? "bg-primary/20" : ""}`}
             >
-              <span className="min-w-0 flex-1 truncate">{n.title}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{n.title}</span>
+                {world !== null && n.world !== world && (
+                  <span className="block truncate text-xs text-primary">
+                    In {worldName?.(n.world) ?? n.world}, another world
+                  </span>
+                )}
+                {placed.has(n.id) && (
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <MapPin className="h-3 w-3" aria-hidden /> Already on a map
+                  </span>
+                )}
+              </span>
               <span className="text-xs text-muted-foreground">{typeName(n.type)}</span>
-              {placed.has(n.id) && (
-                <span title="On a map already">
-                  <MapPin className="h-3.5 w-3.5 text-muted-foreground" aria-label="On a map" />
-                </span>
-              )}
             </button>
           </li>
         ))}

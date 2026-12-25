@@ -348,6 +348,28 @@ describe("several maps at once", () => {
     expect(boxes.every(([x, y, w, h]) => x >= 0 && y >= 0 && x + w <= 600 && y + h <= 400)).toBe(true); // prettier-ignore
   });
 
+  it("on the ocean, beside the maps that lie there", () => {
+    const set = testSet();
+    const there = set.atlas.onOcean[0];
+    const m = map(set, there.map);
+    const at: [number, number] = [
+      there.x + (m.width * there.scale) / 2,
+      there.y + (m.height * there.scale) / 2,
+    ];
+    const world = { id: "isles", newName: "The Isles" };
+    const image = { src: "a.webp", width: 100, height: 100 };
+    const next = runCommand(
+      set,
+      c.addMap({ id: "a", name: "A", image, scale: m.scale, where: { kind: "ocean", world, at } }),
+    );
+    const box = (p: (typeof next.atlas.onOcean)[number]) => {
+      const { width, height } = map(next, p.map);
+      return [p.x, p.y, width * p.scale, height * p.scale];
+    };
+    const mine = box(next.atlas.onOcean.at(-1)!);
+    expect(next.atlas.onOcean.slice(0, -1).every((p) => apart(mine, box(p)))).toBe(true);
+  });
+
   it("on the ocean, in one new world", () => {
     const set = testSet();
     const world = { id: "isles", newName: "The Isles" };

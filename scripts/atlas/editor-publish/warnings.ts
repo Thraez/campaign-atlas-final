@@ -4,6 +4,7 @@ import { looseNameKey } from "../../../src/atlas/content/looseNameKey";
 import { resolveCampaign } from "../../../src/atlas/content/resolveCampaign";
 import { scanContentFolder } from "../../../src/atlas/content/scanContentFolder";
 import type { Finding } from "../../../src/editor/publish/types";
+import { dmMarksText, unknownDmMarks } from "../../../src/atlas/import/unknownDmMarks";
 import { notesShippingNowhere } from "../build/notesShippingNowhere";
 import { noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
@@ -61,6 +62,17 @@ export function publishWarnings(c: Content): Finding[] {
     }
     // A link to a note that is there but hidden comes from the build itself (`hiddenLinkWarnings`).
     const text = playersText(c, { world, note });
+    const marks = unknownDmMarks({ ...note, body: text });
+    if (marks.length > 0) {
+      const line = readText(c.root, k.file)
+        .split("\n")
+        .findIndex((l) => l.includes(marks[0]));
+      out.push({
+        message: dmMarksText(note.title, marks, note.atlas.source === "vault"),
+        ...at,
+        line: line < 0 ? undefined : line + 1,
+      });
+    }
     const missing = findWikilinks(text, links)
       // `![[…]]` is a picture; the build checks those.
       .filter((f) => f.link.broken && !f.inCode && text[f.span.start - 1] !== "!")

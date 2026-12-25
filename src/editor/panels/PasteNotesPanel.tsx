@@ -206,11 +206,15 @@ export function PasteNotesPanel({
             />
           )}
         </Field>
-        <Button type="button" size="sm" disabled={!text.trim()} onClick={addText}>
-          Add this text
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button type="button" size="sm" disabled={!world || !text.trim()} onClick={addText}>
+            Add this text
+          </Button>
+          {!world && <Hint>Choose a world first.</Hint>}
+        </div>
         <button
           type="button"
+          disabled={!world}
           onClick={() => picker.current?.click()}
           onDragOver={(e) => {
             e.preventDefault();
@@ -220,9 +224,9 @@ export function PasteNotesPanel({
           onDrop={(e) => {
             e.preventDefault();
             setOver(false);
-            void addFiles([...e.dataTransfer.files]);
+            if (world) void addFiles([...e.dataTransfer.files]);
           }}
-          className={`flex min-h-20 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed p-3 text-muted-foreground hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${over ? "border-primary bg-primary/10" : ""}`}
+          className={`flex min-h-20 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed p-3 text-muted-foreground hover:border-primary disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${over ? "border-primary bg-primary/10" : ""}`}
         >
           <FileText className="h-5 w-5" aria-hidden />
           Drop .md files here, or choose them
@@ -241,7 +245,6 @@ export function PasteNotesPanel({
         />
       </fieldset>
       {(problem ?? checkProblem) && <Problem>{problem ?? checkProblem}</Problem>}
-      {drafts.length > 0 && !world && <Hint>Choose a world first.</Hint>}
 
       {drafts.length > 0 && (
         <fieldset disabled={busy} className="space-y-5">

@@ -612,6 +612,17 @@ describe("Paste notes", () => {
       ["bad-folder", false],
     ]);
   });
+
+  it("says that a [!dm] callout hides nothing, and holds the note when players get it", async () => {
+    const text = "Open.\n\n> [!dm] Only for the DM\n> He is the spy.\n";
+    const c = await check(
+      paste({ title: "Low Bridge", text }, { title: "High Bridge", text, visibility: "player" }),
+    );
+    expect(c.lines.map((l) => [l.dmMarks, l.hold, l.ticked])).toEqual([
+      [["[!dm]"], undefined, true],
+      [["[!dm]"], "dm-mark", false],
+    ]);
+  });
 });
 
 it("the check brings the text there is now and the one that would come (R-87)", async () => {

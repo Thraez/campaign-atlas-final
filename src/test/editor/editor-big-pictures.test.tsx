@@ -72,6 +72,11 @@ describe("where a picture is added", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("huge.png is very big: 12000 x 9000 pixels, 31 MB."); // prettier-ignore
     expect(onAdd).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Add map anyway" }));
+    // On the ocean it asks which world, and doesn't guess.
+    await screen.findByText("Choose a world, or A new world.");
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("World"), { target: { value: "quessaly" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add map anyway" }));
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
     await chooseFile("Map image", [png("small.png", 800, 600)]);
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
@@ -81,8 +86,9 @@ describe("where a picture is added", () => {
     const onAdd = vi.fn(async () => null);
     render(<AddMapPanel set={testSet()} here={null} isPublic={false} onAdd={onAdd} onClose={() => {}} />); // prettier-ignore
     fireEvent.change(screen.getByLabelText("Map image"), { target: { files: [HUGE()] } });
+    fireEvent.change(screen.getByLabelText("World"), { target: { value: "quessaly" } });
     fireEvent.click(screen.getByRole("button", { name: "Add map" }));
-    await screen.findByRole("alert");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/very big/);
     expect(onAdd).not.toHaveBeenCalled();
   });
 

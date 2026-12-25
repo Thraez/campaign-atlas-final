@@ -56,6 +56,7 @@ export function ShowManyDialog({
   pins,
   load,
   onShow,
+  onGo,
   onClose,
 }: {
   atlas: Atlas;
@@ -66,6 +67,8 @@ export function ShowManyDialog({
   load: (path: string) => Promise<string | null>;
   /** Do it: one step. */
   onShow: (plan: ShowPlan) => void;
+  /** Open a map, to show that one first. */
+  onGo: (mapId: string) => void;
   onClose: () => void;
 }) {
   const { set, notes, texts } = atlas;
@@ -179,6 +182,16 @@ export function ShowManyDialog({
                     <li key={i}>
                       <span className="font-medium">{x.name}</span>
                       <p className="text-xs text-primary">{x.why}</p>
+                      {x.first && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="mt-1"
+                          onClick={() => onGo(x.first!.id)}
+                        >
+                          Go to {x.first.name}
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>

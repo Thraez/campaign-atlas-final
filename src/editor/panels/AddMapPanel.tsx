@@ -68,7 +68,7 @@ export function AddMapPanel({
   const [preview, setPreview] = useState<string | null>(null);
   const [svgSide, setSvgSide] = useState(DEFAULT_SVG_SIDE);
   const [parent, setParent] = useState(here ?? "");
-  const [world, setWorld] = useState(set.atlas.worlds[0] ?? NEW);
+  const [world, setWorld] = useState(set.atlas.worlds.length > 0 ? "" : NEW);
   const [worldName, setWorldName] = useState("");
   const [width, setWidth] = useState("");
   const [unit, setUnit] = useState<string>("mi");
@@ -126,6 +126,7 @@ export function AddMapPanel({
     }
     const across = many || width.trim() === "" ? null : readNumber(width);
     if (across !== null && !(across > 0)) return setProblem("The width must be a number above 0.");
+    if (parent === "" && !world) return setProblem("Choose a world, or A new world.");
     if (parent === "" && world === NEW && !worldName.trim()) {
       return setProblem("Give the new world a name.");
     }
@@ -288,6 +289,7 @@ export function AddMapPanel({
               value={world}
               onChange={setWorld}
               options={[
+                ...(world ? [] : [{ value: "", label: "Choose one" }]),
                 ...set.atlas.worlds.map((id) => ({ value: id, label: worldNames.get(id) ?? id })),
                 { value: NEW, label: "A new world" },
               ]}
