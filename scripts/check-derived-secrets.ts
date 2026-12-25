@@ -362,20 +362,11 @@ export function foreignCampaignRefs(
 export function scanArtifactForSecrets(dir: string, secrets: SecretEntry[]): DerivedScanResult {
   const hits: DerivedScanHit[] = [];
   const search = textSearch(secrets);
-  const files = listTextFiles(dir, "check-derived-secrets").files;
+  const { files, unreadable } = listTextFiles(dir, "check-derived-secrets");
+  // Fail closed: what can't be read isn't clean.
+  if (unreadable.length > 0) throw new Error(`can't read ${unreadable.join(", ")}`);
   for (const full of files) {
-    let text: string;
-    try {
-      text = fs.readFileSync(full, "utf8");
-    } catch (err) {
-      // utf8 reads substitute U+FFFD for undecodable bytes rather than
-      // throwing, so this only fires on genuine OS-level I/O errors. Log the
-      // skip instead of swallowing it; the exit code is unaffected.
-      console.warn(
-        `check-derived-secrets: skipped unreadable file ${full}: ${(err as Error).message}`,
-      );
-      continue;
-    }
+    const text = fs.readFileSync(full, "utf8");
     for (const match of search(text, kindOf(full))) hits.push({ file: full, match });
   }
   return { derivedCount: secrets.length, filesScanned: files.length, hits };

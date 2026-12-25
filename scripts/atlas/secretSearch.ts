@@ -52,19 +52,25 @@ function wordsOf(text: string): Set<string> {
 }
 
 /**
- * One pattern per entry, and for a name holding `"` or `\` a second one for
- * its JSON-escaped form, as it reads inside a JSON string.
+ * A name as written, and as a reader sees it: the text is searched that way too, so a name
+ * typed with two spaces, a non-breaking one, a soft hyphen or `&amp;` is found in plain
+ * words (R-103). A reading that leaves next to nothing would be found everywhere.
+ */
+function namesOf(written: string): string[] {
+  const read = [decodeForSearch(written, false), decodeForSearch(written)].map((n) => n.trim());
+  const enough = read.filter((n) => (n.match(/[\p{L}\p{N}]/gu) ?? []).length >= 3);
+  return [...new Set([written, ...enough].map(comparable))];
+}
+
+/**
+ * One pattern per form of an entry's name (`namesOf`), and for one holding `"` or `\`
+ * a second one for its JSON-escaped form, as it reads inside a JSON string.
  */
 function secretPatterns(secrets: SecretEntry[]): SecretPattern[] {
   return secrets.flatMap((s) => {
-    const name = comparable(s.name);
-    if (s.field === "path") return [{ s, name, words: [] }];
-    const escaped = JSON.stringify(name).slice(1, -1);
-    return (escaped === name ? [name] : [name, escaped]).map((n) => ({
-      s,
-      name: n,
-      words: [...wordsOf(n)],
-    }));
+    if (s.field === "path") return [{ s, name: comparable(s.name), words: [] }];
+    const names = namesOf(s.name).flatMap((n) => [n, JSON.stringify(n).slice(1, -1)]);
+    return [...new Set(names)].map((n) => ({ s, name: n, words: [...wordsOf(n)] }));
   });
 }
 
