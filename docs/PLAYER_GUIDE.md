@@ -9,7 +9,8 @@ by email; it works for 10 minutes. No code? Look in your spam, then ask your DM 
 the names at the top take you back out. Click a pin to read about a place. **Wander** takes you to somewhere you
 haven't seen.
 
-**Find something.** Press **Search**, or open the menu for the list of everything, and the timeline.
+**Find something.** Press **Search**, or open **Browse** for the list of everything. If your story has dates, there is a
+**Timeline** too. Both are in the menu, or at the top of a wide screen.
 
 **Dark or empty parts** are places your group hasn't found yet. They fill in when your DM shows more.
 
@@ -17,9 +18,11 @@ haven't seen.
 them in: not on your other devices, and gone if you clear the browser. **Save all notes**, right below, puts them
 in a file, and **Load notes** brings them back.
 
-**Open a secret.** If your DM gave you a password, type it where the story is locked, or under **Secrets** in the menu.
+**Open a secret.** If your DM gave you a password, type it where the story is locked. If you got a key for your
+character, enter it under **Your secrets** in the menu (**Secrets** at the top of a wide screen).
 
-**On your phone.** Tap Share in your browser, then **Add to Home Screen**. To use the atlas without a connection, open
+**On your phone.** On an iPhone, tap Share in your browser, then **Add to Home Screen**. On Android, open **Offline and
+install** and press **Install as an app**. To use the atlas without a connection, open
 **Offline and install** once while you are online and press **Save the whole atlas**.
 
 **Too much movement or sound?** Turn on **Calm mode**. It stops the waves, the flights and the sound.

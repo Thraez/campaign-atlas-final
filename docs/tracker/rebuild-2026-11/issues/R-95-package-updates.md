@@ -1,6 +1,6 @@
 # R-95 Package updates: the major versions left
 
-Status: in-review
+Status: done
 Blocked by: nothing
 Size: M
 Branch: `package-updates`
