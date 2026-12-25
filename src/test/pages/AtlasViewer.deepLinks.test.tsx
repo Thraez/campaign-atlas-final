@@ -184,3 +184,22 @@ describe("v1 output ignores c= (R-35)", () => {
     expect(new URLSearchParams(window.location.search).get("map")).toBe("city");
   });
 });
+
+describe("a browser that blocks storage for the site", () => {
+  it("still opens the atlas", async () => {
+    const own = Object.getOwnPropertyDescriptor(window, "localStorage")!;
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get: () => {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+    try {
+      await renderAt("/?map=city");
+      expect(mapName()).toBe("City");
+    } finally {
+      cleanup();
+      Object.defineProperty(window, "localStorage", own);
+    }
+  });
+});
