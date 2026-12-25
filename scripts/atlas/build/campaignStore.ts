@@ -123,6 +123,8 @@ export async function planMapImages(
   onCopied?: (worldId: string, src: string, shipped: string) => void,
 ): Promise<MapDocument[]> {
   const fogged: { map: string; bytes: Buffer }[] = [];
+  /** The pictures fog was baked into here: the only ones that may look like a fogged original. */
+  const redacted = new Set<string>();
   const out: MapDocument[] = [];
   for (const m of maps) {
     const fog = m.fog?.enabled ? m.fog : undefined;
@@ -133,6 +135,7 @@ export async function planMapImages(
       const put = (b: Buffer, name: string) => {
         const rel = `${MAPS_DIR}/${hashName(b, name, 16)}`;
         files.set(rel, b);
+        if (fog) redacted.add(rel);
         return `${STORE_DIR}/${rel}`;
       };
       const src = put(bytes, ext);
@@ -221,7 +224,7 @@ export async function planMapImages(
   }
   const sizes = new Set([...prints.values()].map(({ print }) => `${print.width}x${print.height}`));
   for (const [rel, held] of files) {
-    if (rel.endsWith(".fog.png") || prints.has(sha256(held))) continue; // byte matches: above
+    if (redacted.has(rel) || prints.has(sha256(held))) continue; // byte matches: above
     const meta = await sharp(held)
       .metadata()
       .catch(() => null); // not an image (audio)

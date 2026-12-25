@@ -546,6 +546,15 @@ describe("R-18: planMapImages finds a fogged layer's pixels under other bytes", 
       /map "f": its unfogged image would ship as .* \(same pixels;/,
     );
 
+    // Under the name the build gives its own baked pictures, too (R-104).
+    fs.copyFileSync(path.join(dir, "b-copy.png"), path.join(dir, "b-copy.fog.png"));
+    const renamed = [maps[0], { ...maps[1], layers: [layer("base", "b-copy.fog.png")] }];
+    const found: string[] = [];
+    await planMapImages(renamed as never, () => dir, new Map(), found);
+    expect(found.join("\n")).toMatch(
+      /its unfogged image would ship as .*\.fog\.png" \(same pixels;/,
+    );
+
     // The same copy with a wrong checksum: its pixels can't be compared, so it doesn't ship.
     const copy = fs.readFileSync(path.join(dir, "b-copy.png"));
     const idat = copy.indexOf("IDAT");
