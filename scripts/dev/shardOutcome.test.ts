@@ -78,6 +78,16 @@ describe("classifyRun", () => {
     expect(classifyRun(0, out, shard3)).toBe("fail");
   });
 
+  it("knows vitest 4's words for a worker that is late", () => {
+    const passed = " Test Files  62 passed (62)\n      Tests  786 passed (786)\n";
+    for (const late of [
+      '[birpc] timeout on calling "onTaskUpdate"',
+      "[vitest-pool]: Timeout starting forks runner.",
+    ]) {
+      expect(classifyRun(1, `Error: ${late}\n${passed}`, shard3)).toBe("retry");
+    }
+  });
+
   it("fails a non-zero shard with no passing summary", () => {
     expect(classifyRun(1, 'Error: [vitest-worker]: Timeout calling "onTaskUpdate"', shard3)).toBe(
       "fail",

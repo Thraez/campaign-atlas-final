@@ -8,7 +8,7 @@ import { ShardsBySeconds } from "./scripts/dev/testWeights";
  * Workers at once: each holds a whole jsdom or build heap, so by memory and
  * cores. 3 on a small machine or a CI runner (more ran out of memory there).
  */
-const MAX_FORKS = Math.max(
+const MAX_WORKERS = Math.max(
   3,
   Math.min(6, Math.floor(os.totalmem() / 2 ** 31), Math.floor(os.cpus().length / 2)),
 );
@@ -26,6 +26,8 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Named, since vitest prints less when an AI runs it: run-sharded-tests.ts reads these lines.
+    reporters: ["default"],
     setupFiles: ["./src/test/setup.ts"],
     sequence: { sequencer: ShardsBySeconds },
     // Starting jsdom costs a file more than most of its tests do, so only
@@ -72,13 +74,8 @@ export default defineConfig({
     // on exit unlike threads sharing one V8 heap, and the cap keeps
     // peak concurrent memory bounded without serializing the whole run.
     pool: "forks",
-    poolOptions: {
-      forks: {
-        maxForks: MAX_FORKS,
-        minForks: 1,
-        isolate: true,
-      },
-    },
+    maxWorkers: MAX_WORKERS,
+    isolate: true,
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

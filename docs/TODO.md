@@ -39,10 +39,9 @@ and four vault notes with an unclosed DM block (named in this file's history).
 ## 3. Next
 
 1. A first session at the table with the real atlas.
-2. R-95: the major package versions (`sharp` first).
-3. R-70 steps 2 to 4, after its step 1 is merged.
-4. R-80, integrations.
-5. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
+2. R-70 steps 2 to 4, after its step 1 is merged.
+3. R-80, integrations.
+4. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
    Blocked by private hosting.
 
 ## 4. Small fixes without a ticket (write one before building)
