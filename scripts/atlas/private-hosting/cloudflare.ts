@@ -115,6 +115,10 @@ export async function createProject(
   });
 }
 
+/** How a problem reads when an address gave no answer at all, so nobody could read it just then. */
+const NO_ANSWER = " can't be reached (";
+export const noAnswer = (problem: string): boolean => problem.includes(NO_ANSWER);
+
 /**
  * Why a stranger might read `url`, or null when Cloudflare Access sends them to
  * its sign-in page. Anything else counts as open: a page, a 404, no answer.
@@ -124,7 +128,7 @@ export async function openProblem(url: string, fetchImpl: Fetch): Promise<string
   try {
     res = await fetchImpl(url, { redirect: "manual", cache: "no-store" });
   } catch (e) {
-    return `${url} can't be reached (${(e as Error).message})`;
+    return `${url}${NO_ANSWER}${(e as Error).message})`;
   }
   const to = res.headers.get("location") ?? "";
   let login = false;

@@ -17,6 +17,7 @@ import path from "node:path";
 import {
   createProject,
   getProject,
+  noAnswer,
   openProblems,
   type Account,
   type Fetch,
@@ -80,6 +81,8 @@ const NO_PROJECT = "has no Cloudflare project yet. Run `placeholder` first";
 const TRIES = 10;
 const ALARM =
   "THE SITE WAS SENT AND STRANGERS MAY BE ABLE TO OPEN IT. Delete the project in Cloudflare now, then look at the sign-in settings:";
+const UNCHECKED =
+  "The site was sent, but its sign-in could not be checked, because an address gives no answer yet. Run `closed` in a few minutes:";
 
 export async function deploy(
   { action, campaign, configPath }: DeployArgs,
@@ -96,6 +99,18 @@ export async function deploy(
   const mustBeClosed = async (project: Project, paths: string[], after: string) => {
     const open = await openProblems(project, paths, fetch);
     if (open.length > 0) throw new DeployRefusal(`${after}\n  ${open.join("\n  ")}`);
+  };
+  /** After an upload. A new address may take a moment to answer: silence is asked again, not called open. */
+  const mustHaveStayedClosed = async (project: Project, paths: string[]) => {
+    for (let i = 1; ; i++) {
+      const open = await openProblems(project, paths, fetch);
+      if (open.length === 0) return;
+      const silent = open.every(noAnswer);
+      if (!silent || i === TRIES) {
+        throw new DeployRefusal(`${silent ? UNCHECKED : ALARM}\n  ${open.join("\n  ")}`);
+      }
+      await wait(3000);
+    }
   };
   /** Upload `dir` and wait until Cloudflare lists it as the newest. */
   const send = async (account: Account, name: string, before: Project): Promise<Project> => {
@@ -133,11 +148,11 @@ export async function deploy(
         // It may have gone wrong only after the files were up.
         const after = await getProject(account, site.project, fetch).catch(() => null);
         if (after && after.latestUrl !== project.latestUrl) {
-          await mustBeClosed(after, probePaths(files), ALARM);
+          await mustHaveStayedClosed(after, probePaths(files));
         }
         throw e;
       }
-      await mustBeClosed(now, probePaths(files), ALARM);
+      await mustHaveStayedClosed(now, probePaths(files));
       log(`Sent. Players sign in at https://${now.hosts[0]}/`);
       return;
     }
