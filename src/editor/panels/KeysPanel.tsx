@@ -135,9 +135,10 @@ export function KeysPanel({
           keys of every world of this atlas. On GitHub open the repository, then Settings, Secrets
           and variables, Actions. Press New repository secret, type the name{" "}
           <code className="select-all">{CHARACTER_KEYS_VARIABLE}</code>, paste, and save. After you
-          change a key, copy again and edit that secret. Then on GitHub open Actions, Publish Atlas,
-          Run workflow: Publish here sends nothing when only a key changed. Whoever has this text
-          can open every one of these secrets, so paste it nowhere else.
+          change a key, copy again and edit that secret. Then on GitHub open Actions, Publish Atlas
+          (for private sites: Send a private site), Run workflow: Publish here sends nothing when
+          only a key changed. Whoever has this text can open every one of these secrets, so paste it
+          nowhere else.
         </Hint>
         <Button
           variant="outline"

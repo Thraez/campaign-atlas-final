@@ -12,6 +12,7 @@ For the DM and the players. The number is at the foot of the atlas's menu. Raise
 - A link to a note or a map keeps working after a rename in the editor.
 - A secret for one character also works on a site that GitHub builds, once GitHub has the keys.
 - A big world opens faster on a phone.
+- In the editor, a hidden pin has a button to show it to one campaign, and a new note is ready to type in.
 - When a page doesn't load, it says so, offers to try again, and tries by itself once the connection is back.
 
 Next: 1.0, see `docs/RELEASE.md`.

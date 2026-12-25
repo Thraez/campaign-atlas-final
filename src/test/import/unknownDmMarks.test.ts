@@ -12,7 +12,9 @@ describe("marks that look DM only but hide nothing (R-106)", () => {
     ["(#gm/notes)", "#gm/notes"],
     ["#secret he lies", "#secret"],
     ["> [!DM-only] Me\n> x", "[!DM-only]"],
+    ["> [!dm|red] Me\n> x", "[!dm|red]"],
     ["## DM Notes\r\nx", "## DM Notes"],
+    ["## DM Notes (secret)", "## DM Notes (secret)"],
     ["### GM only:", "### GM only:"],
   ])("finds the one in %j", (body, mark) => expect(marks(body)).toEqual([mark]));
 

@@ -113,8 +113,8 @@ export function ShowManyDialog({
         </AlertDialogHeader>
         {plan === null && (
           <Problem>
-            This would show more than you ticked, so nothing is changed. Show these one at a time,
-            from their own settings.
+            This would show more than you picked, so nothing is changed. Set it yourself, one at a
+            time, under Who sees the pin and Who sees the note.
           </Problem>
         )}
         {plan && (
@@ -173,7 +173,7 @@ export function ShowManyDialog({
               </Group>
             )}
             {plan.stays.length > 0 && (
-              <Group title={`Ticked, but left as it is (${plan.stays.length})`}>
+              <Group title={`Left as it is (${plan.stays.length})`}>
                 <ul className="space-y-2">
                   {plan.stays.map((x, i) => (
                     <li key={i}>

@@ -8,7 +8,7 @@ Unblocks `tidemarrow/01`. One way once real content is in.
 
 ## Left for the owner
 
-Step 9 of [PRIVATE-HOSTING.md](../../../PRIVATE-HOSTING.md): Publish Atlas off, the Pages site
+Part 9 of [PRIVATE-HOSTING.md](../../../PRIVATE-HOSTING.md): Publish Atlas off, the Pages site
 unpublished, the repo Private.
 
 ## Left for a session, after the owner says so

@@ -4,6 +4,7 @@
  * `![[`, and the text as it reads on the site.
  */
 import {
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -285,6 +286,15 @@ function Writing({
   const count = items.length + (mayCreate ? 1 : 0);
   const at = Math.min(active, Math.max(0, count - 1));
 
+  /** Until something is, Ctrl+Z in the box is for the atlas. */
+  const [typed, setTyped] = useState(value !== "");
+  // An empty note is there to be written: what the DM types next goes in it.
+  useEffect(() => {
+    if (value === "" && !readOnly && document.activeElement === document.body) box.current?.focus();
+    // Once, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // The list goes under the line being typed, over the text: the box is taller than the screen.
   const list = useRef<HTMLUListElement>(null);
   const [listTop, setListTop] = useState(0);
@@ -461,6 +471,7 @@ function Writing({
         <textarea
           ref={box}
           aria-label="Text"
+          data-nothing-typed={typed ? undefined : ""}
           readOnly={readOnly}
           value={value}
           rows={16}
@@ -473,6 +484,7 @@ function Writing({
           onChange={(e) => {
             setCaret(e.target.selectionStart);
             setActive(0);
+            setTyped(true);
             onType(e.target.value);
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
