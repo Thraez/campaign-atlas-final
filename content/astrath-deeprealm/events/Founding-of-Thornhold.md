@@ -9,10 +9,6 @@ atlas:
   tags:
     - founding
     - thornhold
-  placements:
-    - mapId: astrath-deeprealm-overview
-      x: 113984
-      "y": 68649
 ---
 
 Forty-seven years after the [[The Sundering|Sundering]], settlers from the eastern

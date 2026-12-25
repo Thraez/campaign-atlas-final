@@ -1,0 +1,7 @@
+# Campaign main (ADR-0004), written by atlas:migrate-v2: v1's one campaign.
+id: main
+name: Astrath Deeprealm
+notes: vault
+maps:
+  astrath-deeprealm-overview:
+    state: open

@@ -8,7 +8,8 @@ local DM editor. Vite, React, TypeScript. Remote: github.com/Thraez/campaign-atl
 - `npm run dev`: editor and local save endpoint
 - `npm run typecheck:all`, `npm run lint`, `npm run test:ci` (Vitest in 4 shards, ~3 min; a
   single unsharded `vitest run` of the whole suite runs out of memory), `npm run build`
-- `npm run atlas:build:player`: strict player atlas in `public/atlas/`
+- `npm run atlas:build:player`: strict player atlas of each campaign in
+  `.atlas-campaigns/<id>/atlas/`
 - `npm run atlas:publish`: full build plus the safety scans
 - `npm run gate`: the full local gate a PR merges on (every check above plus `format:check` and
   the `dist` secret scans), logs in `.gate-logs/`, `public/atlas/` restored after;
@@ -54,15 +55,17 @@ A ticket is done per `docs/agents/workflow.md` ("Done").
 
 ## Never
 
-- Never hand-edit `public/atlas/atlas.json`, `.local-atlas/`, `dist/`, `dist-ssr/`. Edit
+- Never hand-edit `public/atlas/atlas.json`, `.atlas-campaigns/`, `dist-campaigns/`, `.local-atlas/`,
+  `dist/`, `dist-ssr/`. Edit
   frontmatter, `world.yaml`, `scripts/` or `src/`, then rebuild. The hook
   `.claude/hooks/block-generated-paths.mjs` blocks Edit/Write on them; shell writes are on you.
 - Player builds must contain no DM content. Run `npm run atlas:check-secrets <dir>` and
   `npm run atlas:check-derived <dir>` before calling output safe.
-- Keep `AtlasPlacementEditor` and `/__atlas/save` behind the `__INCLUDE_EDITOR__` gate in
+- Keep `src/editor/`, `/__atlas/v2/`, `AtlasPlacementEditor` and `/__atlas/save` behind the `__INCLUDE_EDITOR__` gate in
   `vite.config.ts`. Never import editor modules from a player entry point.
 - Published image format and naming belong to `src/atlas/assets/imageEncoding.ts`; import it,
-  don't copy it. Maps stay lossless (labels, fog redaction); `maps:optimize` owns them.
+  don't copy it. Maps stay lossless (labels, fog redaction). `maps:optimize` works on the old
+  `public/atlas/assets/maps` only, which the site no longer uses.
 - Never rename vault folders without updating `src/atlas/import/inferType.ts`, which reads note types and its ignore
   list from folder names. Details: `docs/IMPORT_EXPORT.md` ("Vault folder names").
 

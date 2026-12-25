@@ -24,8 +24,10 @@
  * binding was loopback — so a LAN client could send `Host: localhost` plus a
  * matching `Origin` and reach file reads, saves, vault scans, character keys,
  * and publish-push. The binding is now `127.0.0.1` and the socket check backs
- * it up, so `npm run dev -- --host` (the LAN player-preview workflow) stays
- * safe: players get the player build, DM endpoints still refuse them.
+ * it up. On schema v2 content the dev server answers nobody on the network,
+ * not even with `--host` (R-67): `public/atlas/` is no longer written, and Vite
+ * would also hand out the files in `content/`. Players on the same network get
+ * the published site: `npm run atlas:publish`, then `npm run preview -- --host`.
  *
  * Payload contract (Phase 1A unified Save):
  *   POST /__atlas/save  application/json
@@ -90,8 +92,9 @@ import {
 import { DEV_API_PATHS, DEV_API_PREFIX } from "./atlas/devRoutes";
 import { EDITOR_V2_ROUTES } from "./atlas/editor-routes";
 import { syncWritesAllowed } from "./atlas/hosting";
-import { serveDmMapImages } from "./atlas/dmMapImages";
-import { liveContentIsV2 } from "./atlas/liveContent";
+import { serveDmMapFiles } from "./atlas/dmMapFiles";
+import { refreshDmAtlas } from "./atlas/dmAtlas";
+import { liveContentIsV2, newEditorOwnsLive } from "./atlas/liveContent";
 import {
   checkSyncMapWritable,
   readDmWorldIds,
@@ -1663,9 +1666,8 @@ function isAllowedDevPeer(req: DevRequest): boolean {
  * route can forget it.
  *
  * The DM overlays of player URLs (`/atlas/atlas.json`, `/atlas/search-index.json`)
- * don't 403 on a refused request: they fall through to Vite's static serving
- * (the *player* atlas), to keep the LAN player-preview workflow without
- * leaking DM canon.
+ * are not refused here. On v1 content they fall through to Vite's static serving
+ * (the *player* atlas); on v2 content `refusePlayers` answers.
  */
 export function rejectNonLoopback(req: DevRequest, res: DevResponse): boolean {
   if (isAllowedDevPeer(req)) return false;
@@ -1734,7 +1736,7 @@ export interface DevRoute {
 /**
  * How a route answers a refused (non-loopback or cross-origin) request:
  * everything under `/__atlas/` gets 403; a DM overlay of a player URL falls
- * through to the player file.
+ * through to the player file, on v1 content only (`refusePlayers`).
  */
 export function refusalPolicy(path: string): "forbid" | "player-fallthrough" {
   return path.startsWith(DEV_API_PREFIX) ? "forbid" : "player-fallthrough";
@@ -1743,18 +1745,28 @@ export function refusalPolicy(path: string): "forbid" | "player-fallthrough" {
 /**
  * Serves `.local-atlas/<basename of urlPath>` (the DM build, or machine-local
  * editor config) when it exists. A missing file hands the request on to Vite,
- * which serves the player file for `/atlas/*`.
+ * which serves the player file for `/atlas/*`; on v2 content that is a 503.
  */
 function localAtlasOverlay(urlPath: string): DevRoute["handle"] {
   return async ({ root }) => {
     const localPath = path.resolve(root, ".local-atlas", path.posix.basename(urlPath));
+    const isV2Data = !urlPath.startsWith(DEV_API_PREFIX) && liveContentIsV2(root);
+    // The new editor saves without a build, so what /atlas reads is brought up to date here.
+    if (isV2Data) await refreshDmAtlas(root);
     try {
       const raw = await fs.readFile(localPath, "utf8");
-      const isV2Atlas = urlPath === "/atlas/atlas.json" && liveContentIsV2(root);
-      const text = isV2Atlas ? serveDmMapImages(raw) : raw;
+      const text = isV2Data && urlPath === "/atlas/atlas.json" ? serveDmMapFiles(raw) : raw;
       return { status: 200, text, headers: { "Cache-Control": "no-store" } };
     } catch {
-      return { next: true };
+      if (!isV2Data) return { next: true };
+      // Never the old player file in public/atlas/, which nothing writes any more.
+      return {
+        status: 503,
+        json: {
+          error: "NoDmAtlas",
+          detail: "The atlas could not be built. The terminal says why.",
+        },
+      };
     }
   };
 }
@@ -1781,7 +1793,7 @@ export const DEV_ROUTES: readonly DevRoute[] = [
   // entity the editor just imported is invisible to reloadCanon and to the
   // client-side conflict-detection pass in the staging modal. When the DM
   // file isn't there yet (fresh checkout), the request passes through to
-  // Vite's default public/ serving so the player atlas still loads.
+  // Vite's default public/ serving so the player atlas still loads (v1 only).
   overlayRoute("/atlas/atlas.json"),
   overlayRoute("/atlas/search-index.json"),
 
@@ -2202,8 +2214,24 @@ async function runRoute(
   }
 }
 
+const PLAYERS_REFUSED =
+  "This page is only for the computer it runs on. To show the atlas to players on your network, " +
+  "run npm run atlas:publish and then npm run preview -- --host.\n";
+
 /**
- * One connect middleware for a route table. For a request whose pathname is
+ * On v2 content the dev server is the DM's alone: everything it could give another
+ * computer is an old build (`public/atlas/`) or the content itself.
+ */
+function refusePlayers(res: DevResponse): void {
+  res.statusCode = 403;
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(PLAYERS_REFUSED);
+}
+
+/**
+ * One connect middleware for a route table. On v2 content another computer gets
+ * nothing, whatever it asks for (`refusePlayers`). Then, for a request whose pathname is
  * under `/__atlas/` or matches a route:
  *   1. the loopback gate runs first, whatever the method (403, or fall-through
  *      for a DM overlay of a player URL);
@@ -2218,7 +2246,13 @@ export function createDevRouter(
     const url = new URL(req.url ?? "/", "http://localhost");
     const onPath = routes.filter((r) => r.path === url.pathname);
     const refusal = refusalPolicy(url.pathname);
-    if (refusal === "player-fallthrough" && onPath.length === 0) return next();
+    if (refusal === "player-fallthrough") {
+      const refused =
+        !isLoopbackAddress(req.socket?.remoteAddress) ||
+        (onPath.length > 0 && !isAllowedDevPeer(req));
+      if (refused && newEditorOwnsLive(root)) return refusePlayers(res);
+      if (onPath.length === 0) return next();
+    }
     if (refusal === "player-fallthrough" && !isAllowedDevPeer(req)) return next(); // player file, not DM data
     if (rejectNonLoopback(req, res)) return;
     const route = onPath.find((r) => r.method === req.method);

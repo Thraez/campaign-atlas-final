@@ -15,7 +15,9 @@ command without opening a terminal. [`bin/README.md`](bin/README.md) explains ho
 
 Starts the Vite dev server with the full editor and the local `/__atlas/save` endpoint. Open
 `http://localhost:8080/atlas` for the player view or `/atlas/edit` for the editor. Leave it
-running; it rebuilds as you go. Before it starts, `predev` makes sure a DM atlas exists.
+running. When you open or reload `/atlas` after a change, it builds the DM atlas again first; if that
+fails, you see the last good one and the terminal says why. It answers only on this computer, also with
+`--host`: see `npm run preview` to show players.
 
 ### Open the editor · Windows: `bin/open-editor.cmd`, `bin/launch-editor.cmd`
 
@@ -32,8 +34,8 @@ is empty. A folder with files in it is left alone; with `--replace` it is moved 
 ### `npm run atlas:build` · Windows: `bin/atlas-build.cmd`
 
 Re-reads `content/` and writes the atlas **with DM content** to `.local-atlas/` (gitignored; the
-editor reads it from there). The dev server does this after every Save; run it yourself after editing markdown
-outside the editor.
+editor reads it from there). The dev server does this by itself when you open or
+reload `/atlas` after a change, also one made outside the editor. Run it yourself to see the build report.
 
 ---
 
@@ -43,36 +45,30 @@ outside the editor.
 
 **Run this before pushing to `main`** (a push to `main` publishes the site). In order:
 
-1. `atlas:snapshot`: saves a baseline of the current atlas for diffing.
-2. `atlas:build:player`: the strict player atlas, DM content stripped.
-3. `build`: the player site into `dist/`.
-4. `atlas:scan`: the 12 safety scans below, over `dist/` and `public/atlas/`.
+1. The strict player build: for each campaign its own store in `.atlas-campaigns/<id>/atlas/`, DM content
+   stripped.
+2. Per campaign: a public dir holding the app's static files and that campaign's store only, built by
+   Vite (player mode) into `dist-campaigns/<id>/`. Nothing of `public/atlas/` or of another campaign
+   goes in.
+3. The safety scans below, on every campaign's store and site, the campaign-isolation scan included.
+   A campaign whose build or scan fails fails the whole publish.
+4. A stamp beside each site that passed (`dist-campaigns/<id>.scans-passed.json`, never shipped).
+5. The site of the campaign that `"pagesCampaign"` in `atlas.config.json` names is copied into `dist/`, with
+   a `404.html`. `dist/` is what the workflow uploads to GitHub Pages; a failed publish leaves none.
 
-Exit 0 means it's safe to commit and push. Anything else: don't ship.
-
-Once `content/` is schema v2 (R-67), `atlas.config.json` has `"pagesCampaign": "<campaign id>"` and
-the chain is the one below, plus a last step: after every scan passed, that campaign's site is copied
-into `dist/` with a `404.html`, and `dist/` is what the workflow uploads. Set `ATLAS_BASE` to the
-site's path (`/campaign-atlas-final/`) when the result is meant for GitHub Pages.
-
-### `npm run atlas:publish:next` (the v2 test world, local only)
-
-The same command with `-- --config atlas.next.config.json`: publishes every campaign of
-`content-next/`. No workflow runs it and nothing it writes is deployed. In order:
-
-1. `atlas:build:player` with that config: each campaign's store in `.atlas-campaigns/<id>/atlas/`.
-2. `build`: `dist/` as above (the scans still read it while the deploy uploads it).
-3. Per campaign: a public dir holding the app's static files and that campaign's store only,
-   built by Vite (player mode) into `dist-campaigns/<id>/`. Nothing of `public/atlas/` or of
-   another campaign goes in.
-4. `atlas:scan -- --config atlas.next.config.json`: every scan on every campaign's store and
-   site, the campaign-isolation scan included, plus `dist/` and `public/atlas/`.
+Exit 0 means it's safe to commit and push. Anything else: don't ship. Set `ATLAS_BASE` to the site's
+path (`/campaign-atlas-final/`) when the result is meant for GitHub Pages.
 
 Before step 1 it stops at a file too big to send, and names it. It also brings "Recently revealed" up to
 date, as the editor's check does: it then says to commit `_atlas/revealed.json` with the rest. When the
 publish fails, that file is put back.
 
-Any campaign whose build or scan fails fails the whole publish.
+### `npm run atlas:publish:next` (the test world, local only)
+
+The same command with `-- --config atlas.next.config.json`: publishes every campaign of
+`content-next/`. No workflow runs it and nothing it writes is deployed. It names no `pagesCampaign`, so its
+`dist/` is a plain site build from `public/atlas/`, which it scans too. It writes to the same folders as
+`atlas:publish`: the last one you ran is what is there.
 
 ### `npm run atlas:serve:next` (the test world's sites, local only)
 
@@ -118,11 +114,12 @@ All but `check` need `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the e
 
 ### `npm run atlas:build:player` · Windows: `bin/atlas-build-player.cmd`
 
-Step 2 alone. Use it to see in `public/atlas/atlas.json` exactly what players get.
+The strict player build alone. Use it to see in `.atlas-campaigns/<id>/atlas/atlas.json` exactly what the
+players of a campaign get.
 
 ### `npm run atlas:scan`
 
-Step 4 alone: runs every scan below at once on what's already built. `-- --config
+The scans alone: runs every scan below at once on what's already built. `-- --config
 atlas.next.config.json` scans the test world's campaigns.
 
 ### `npm run atlas:tree`
@@ -130,13 +127,14 @@ atlas.next.config.json` scans the test world's campaigns.
 Prints, for each campaign, the ocean and the map tree: each map's verdict (ships, or why not) and
 its state, and per map how many pins, regions, routes and sound areas ship, of how many. It reads
 only; it names hidden things, so its output is for the DM. On `content/` it shows the one map for
-`main`. `npm run atlas:tree -- --config atlas.next.config.json` shows the v2 test world
+`main`. `npm run atlas:tree -- --config atlas.next.config.json` shows the test world
 (`content-next/`, never published), where the two campaigns differ.
 
 ### `npm run build` · Windows: `bin/build.cmd`
 
-The player-safe production build into `dist/`. The editor and the save endpoint are left out
-(`__INCLUDE_EDITOR__`). For a GitHub Pages path, set `ATLAS_BASE=/campaign-atlas-final/` first.
+A player-mode build of the app into `dist/`, to check that it builds. The editor and the save endpoint are
+left out (`__INCLUDE_EDITOR__`). **It is not your site**: it takes the atlas from `public/atlas/`, which is
+the last one from before schema v2. Your site is what `atlas:publish` puts in `dist/`.
 
 ### `npm run build:player`
 
@@ -144,14 +142,19 @@ The same build in Vite's `production` mode, by name.
 
 ### `npm run preview` · Windows: `bin/preview.cmd`
 
-Serves `dist/` locally, to see what GitHub Pages will serve. Run it after `build`.
+Serves `dist/` locally, to see what GitHub Pages will serve. Run it after `atlas:publish`.
+
+To show the atlas to players on the same network, run `npm run preview -- --host` and give them the
+"Network" address it prints. They get the published site and nothing else.
 
 ---
 
 ## 3. Safety scans
 
 `atlas:scan` runs all of these. Run one alone when you want a fast answer. Each takes a folder
-(`dist` or `public/atlas`); the Windows launchers pass `dist`.
+(`dist`, or a campaign's `dist-campaigns/<id>`); the Windows launchers pass `dist`.
+Run alone, `atlas:audit-assets` looks at `public/atlas/assets`, the old folder; `atlas:scan` runs it on what
+players get.
 
 | Command                                    | Windows launcher                     | What it catches                                                 |
 | ------------------------------------------ | ------------------------------------ | --------------------------------------------------------------- |
@@ -218,7 +221,8 @@ run again. The encoding rules live in `src/atlas/assets/imageEncoding.ts`.
 ### `npm run maps:optimize`
 
 Makes WebP twins of oversized map PNGs under `public/atlas/assets/maps` and points `world.yaml` at
-them. Maps stay lossless; the PNG is kept.
+them. Maps stay lossless; the PNG is kept. It works on the old place of the maps only: they are in
+`content/<world>/_atlas/images/` now, and the editor makes the WebP itself when you add a map.
 
 ### `npm run audio:transcode`
 
@@ -231,7 +235,8 @@ Makes the `.ogg` and `.m4a` copies of the starter-ambience WAVs that ship to pla
 
 ### `npm run atlas:snapshot` · Windows: `bin/atlas-snapshot.cmd`
 
-Saves a baseline of the current atlas, for diffing the next build. Step 1 of `atlas:publish`.
+Saves a baseline of `public/atlas/`, for the old editor's list of changes. Nothing uses it now that the
+content is schema v2; the new editor compares with what is on GitHub.
 
 ### `npm run atlas:backup` · Windows: `bin/atlas-backup.cmd`
 
@@ -259,8 +264,8 @@ A production build **with** the editor. Rarely needed; never publish it.
 
 ### `npm run atlas:migrate-v2`
 
-Migrates the content root from schema v1 to v2 (ADR-0003), **into a separate folder**. Never
-writes to the content root: until the cutover ticket, real migration is the DM's call.
+Migrates a content root from schema v1 to v2 (ADR-0003), **into a separate folder**. Never writes to the
+content root. `content/` was migrated in R-67; what is left to use here is `--down`, for going back.
 
 - No flags (or `--dry-run`): prints what it would write and writes nothing.
 - `-- --out <dir>`: runs the check below first and, only if it passes, writes the migrated tree to
@@ -285,7 +290,7 @@ A Vite build in development mode, for debugging the build.
 
 | I want to…                                 | Run                                           | Windows launcher              |
 | ------------------------------------------ | --------------------------------------------- | ----------------------------- |
-| Edit pins, regions, routes                 | `npm run dev`, open `/atlas/edit`             | `bin/launch-editor.cmd`       |
+| Edit maps, pins, notes, fog                | `npm run dev`, open `/atlas/edit`             | `bin/launch-editor.cmd`       |
 | Rebuild after editing markdown in Obsidian | `npm run atlas:build`                         | `bin/atlas-build.cmd`         |
 | Ship to GitHub Pages                       | `npm run atlas:publish`, then commit and push | `bin/atlas-publish.cmd`       |
 | Check a player build for DM leaks          | `npm run atlas:check-secrets dist`            | `bin/atlas-check-secrets.cmd` |

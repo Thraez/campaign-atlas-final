@@ -10,13 +10,11 @@ you.
 - **Your files stay yours**: notes are plain Markdown, the rest is YAML, in one folder. Notes can come from
   your Obsidian vault.
 
-> This page describes the atlas after the switch to the new editor (ticket R-67). Until then `/atlas/edit`
-> opens the old editor on `content/`, and the new one is at `/atlas/edit-next`, on a test world.
-
 ## Start here
 
 |                                                                              |                                                             |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [docs/DM_GUIDE.md](docs/DM_GUIDE.md)                                         | Every task, step by step, for a DM who doesn't program      |
 | [docs/QUICK_START.md](docs/QUICK_START.md)                                   | From nothing to a site your players can open                |
 | [docs/WORKFLOWS.md](docs/WORKFLOWS.md)                                       | Your week as a DM, mistakes, backups, taking something back |
 | [docs/PRIVATE-HOSTING.md](docs/PRIVATE-HOSTING.md)                           | A site only your players can open                           |
@@ -37,7 +35,7 @@ anyone can read every file on GitHub, DM notes too. Keep real secrets only in a 
 ## What is where
 
 ```text
-content/                     the atlas, all of it
+content/                     the atlas, all of it (player keys too, never sent to GitHub)
   _atlas/atlas.yaml          the ocean, the worlds and the campaigns
   _atlas/campaigns/<id>.yaml what one campaign has found, and its fog
   <world>/_atlas/world.yaml  the world's maps, pins, areas, routes and sounds
@@ -65,6 +63,10 @@ atlas:
 ---
 The wardens sleep at noon. %% One of them is a spy. %% See [[Saltmeadow]].
 ```
+
+A public repository's GitHub Pages site holds one campaign, the one `pagesCampaign` in
+`atlas.config.json` names. Every other campaign needs a site of its own
+([docs/PRIVATE-HOSTING.md](docs/PRIVATE-HOSTING.md)).
 
 Made on every build, never by hand: `.atlas-campaigns/`, `dist-campaigns/`, `dist/` and `.local-atlas/`.
 

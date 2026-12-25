@@ -318,6 +318,37 @@ describe("P-07 map pictures", () => {
     expect(imgs[2].classList.contains("is-pending")).toBe(true);
   });
 
+  it("the paper stays away when one of several loaded pictures is taken out or put back (R-67)", () => {
+    const layer = (id: string) =>
+      makeLayer({ id, src: `atlas/assets/maps/${id}.png`, width: 600, height: 400 });
+    const withLayers = (...ids: string[]) => ({
+      ...parent,
+      map: { ...parent.map, layers: ids.map(layer) },
+    });
+    reduceMotion = true;
+    const view = render(<MapPictures node={withLayers("a", "b", "c")} />);
+    const paper = () => view.container.querySelector(".atlas-chart-paper")!;
+    view.container.querySelectorAll("img").forEach((img) => fireEvent.load(img));
+    expect(paper()).toHaveClass("is-done");
+    // The editor draws a picked picture itself, with handles.
+    view.rerender(<MapPictures node={withLayers("a", "b")} />);
+    expect(paper()).toHaveClass("is-done");
+    // Back again: a new picture, so the paper waits for that one only.
+    view.rerender(<MapPictures node={withLayers("a", "b", "c")} />);
+    expect(paper()).not.toHaveClass("is-done");
+    fireEvent.load(view.container.querySelector('img[src$="c.png"]')!);
+    expect(paper()).toHaveClass("is-done");
+  });
+
+  it("the paper lies under the pictures, so one that has loaded shows at once (R-67)", () => {
+    const { container } = render(<MapPictures node={parent} />);
+    // Leaflet's stylesheet puts an <svg> in a pane over its pictures.
+    expect(container.querySelector('[data-leaflet="SVGOverlay"]')).toHaveAttribute(
+      "data-style",
+      "z-index: 0",
+    );
+  });
+
   it("a map whose pictures all fail keeps its paper", () => {
     const wrapped: MapTreeNode = { ...parent, map: { ...parent.map, wrapX: true } };
     const { imgs, papers } = pictures(wrapped);

@@ -7,6 +7,9 @@ monument) go there when the tickets that build them land. Open work lives as tic
 `docs/tracker/`; this file says what "working" means. The detailed plan is
 `docs/rebuild-2026-11/plan.md` (merged to main 2026-12-03).
 
+Where it stands: [`State.md`](../State.md). Checked against these goals on 2026-12-23; the gaps found are in
+ticket R-79.
+
 ## What the atlas is for
 
 One atlas that holds all of Isak's D&D worlds and their maps, joined into one place players can
@@ -137,7 +140,7 @@ Working means: a test checks distance and time on two maps of different scale.
 
 Working means: a test creates a note from a zone in the editor and finds the file with
 `atlas.visibility` set; the editor refuses to change the text
-of a synced note; the Locations list counts every placed note.
+of a synced note; **On this map** lists every placed note.
 
 ### Player safety (the spine)
 

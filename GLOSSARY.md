@@ -18,7 +18,7 @@ The atlas's words. Use these in tickets, tests, UI text and commit messages. Cod
 
 ## Schema v2 (the rebuild)
 
-ADR-0003 and ADR-0004. Types in `src/atlas/content/schemaV2.ts`. Used by `content-next/` until cutover.
+ADR-0003 and ADR-0004. Types in `src/atlas/content/schemaV2.ts`. Used by `content/` (R-67) and the test world, `content-next/`.
 
 - **Ocean**: the one canvas every world's top-level maps sit on, described in `_atlas/atlas.yaml` (size, sea style, and `onOcean`: where each top-level map sits) [`AtlasFileV2`].
 - **Map tree**: maps nested inside maps (continent, city, dungeon). A map with no `parent` is top-level and sits on the ocean; a child map sits inside its parent, in the same world. Map ids are unique across every world.
@@ -37,7 +37,7 @@ ADR-0003 and ADR-0004. Types in `src/atlas/content/schemaV2.ts`. Used by `conten
 - **DM block**: DM-only text inside a player-visible entity, written `%% ... %%` or `:::dm ... :::`. Stripped from every player string.
 - **Secret marker**: `{{secret:...}}` text revealed only in DM builds.
 - **DM markup**: DM blocks and secret markers together, the syntax a player build must never contain. Owned by `src/atlas/content/dmMarkup.ts`.
-- **Player build**: the published, safety-scanned site in `dist/` and `public/atlas/`. _Avoid:_ "prod build" when you mean the content.
+- **Player build**: a campaign's safety-scanned site in `dist-campaigns/<id>/`. The one GitHub Pages serves is copied to `dist/`. _Avoid:_ "prod build" when you mean the content.
 - **DM build**: the local build with everything, in `.local-atlas/`. Never published.
 - **Safety scans**: the `atlas:check-*` scripts that must all pass before a player build is safe (secrets, derived secrets, player secrets, image privacy, fog, shape) plus the asset audit.
 - **Publish**: a push to `main`, which runs `publish-atlas.yml` and deploys the player build to GitHub Pages. _Avoid:_ "deploy" for a local build.

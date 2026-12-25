@@ -130,13 +130,14 @@ DM and hidden relationships are stripped. A player relationship pointing at a DM
 Every publish runs `npm run atlas:publish`, which chains:
 
 ```text
-atlas:snapshot                # copy the current atlas.json to .last-published.json, the editor's diff baseline (never ships)
-atlas:build:player --strict   # the build itself; exits 3-11 on safety failures
-build                         # vite build (excludes editor via __INCLUDE_EDITOR__)
-atlas:scan                    # runs all nine safety scanners + audit-assets in parallel (scripts/atlas/publish-orchestrator.ts)
+player build (strict)         # each campaign's store in .atlas-campaigns/<id>/; exits 3-12 on safety failures
+site build, per campaign      # vite build into dist-campaigns/<id>/ (excludes the editor via __INCLUDE_EDITOR__)
+scans                         # the safety scanners + audit-assets, on every campaign's store and site
+stamp                         # says which bytes passed; a site changed afterwards no longer matches
+dist/                         # the site of "pagesCampaign" (atlas.config.json), for GitHub Pages
 ```
 
-`atlas:scan` runs `publish-orchestrator.ts`, which fans out to nine safety scanners (each checked against both the `dist` bundle and `public/atlas`, except `check-shape`, which only checks `public/atlas/atlas.json`, `check-player-files`, which only checks `dist`, `check-vault-content`, which checks `content/`, and `check-campaign-isolation`, which runs only on v2 content, over each campaign's store and built site) plus `audit-assets`.
+The scans are run by `publish-orchestrator.ts`: nine safety scanners plus `audit-assets`. Most check each campaign's store and its built site; `check-shape` reads only the store's `atlas.json`, `check-player-files` only the built site, `check-vault-content` checks `content/`. When one fails, there is no `dist/` to upload.
 
 What each scanner catches:
 
@@ -173,14 +174,15 @@ as above). v2 content gives each campaign its built site `dist-campaigns/<id>/` 
 `.atlas-campaigns/<id>/atlas/`; every per-artifact scan (and `audit-assets`, a size budget per
 store) runs once per campaign per layout, labelled with the dir (`check-fog-safety
 dist-campaigns/a`) and requiring that campaign's player `atlas.json`, so a listed campaign with no
-output fails the publish. A v2 run also scans `dist` and `public/atlas` (campaign `(legacy)`):
-the build still writes them and the deploy ships `dist`, until R-19 retires them.
+output fails the publish. With `pagesCampaign` in the config, as `atlas.config.json` has (R-67), `dist` is a
+copy of that campaign's scanned site, checked to be the same bytes. Without it, as in the test world's
+config, a run also scans `dist` and `public/atlas` (campaign `(legacy)`).
 `check-vault-content` runs once. If the model can't load, the
 orchestrator exits 1 and the editor's Publish check errors: the registry never runs on zero dirs.
 
 **One store per campaign (R-17, ADR-0004).** On v2 content, `npm run atlas:build:player` builds
 every campaign (`--campaign <id>` builds one) and writes each to its own store,
-`<outputDir>/<id>/atlas/` (`.atlas-campaigns/` for `atlas.next.config.json`; `--out <dir>` moves the
+`<outputDir>/<id>/atlas/` (`.atlas-campaigns/` in both configs; `--out <dir>` moves the
 root). The stores root is refused when it is at or under `public/` (compared on the real path of
 its nearest existing folder, case-folded on macOS and Windows, so `PUBLIC` or a symlink doesn't get
 round it), when it is or holds the repo root, overlaps `src/`, `scripts/` or the content folder, or

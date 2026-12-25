@@ -1,0 +1,16 @@
+# Schema v2 (ADR-0003), written by atlas:migrate-v2.
+schemaVersion: 2
+ocean:
+  width: 200000
+  height: 150000
+  sea: default
+worlds:
+  - astrath-deeprealm
+campaigns:
+  - main
+onOcean:
+  - map: astrath-deeprealm-overview
+    x: 0
+    'y': 0
+    scale: 1
+    rotation: 0

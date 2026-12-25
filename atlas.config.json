@@ -1,6 +1,7 @@
 {
   "contentRoot": "content",
-  "outputDir": "public/atlas",
+  "outputDir": ".atlas-campaigns",
+  "pagesCampaign": "main",
   "defaultWorld": "astrath-deeprealm",
   "hosting": "public",
   "include": ["**/*.md"],

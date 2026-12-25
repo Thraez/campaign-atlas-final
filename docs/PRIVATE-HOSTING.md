@@ -23,8 +23,7 @@ file, such as `main`.
 
 - This work is merged into `main`, so "Send a private site" is listed on GitHub under **Actions**.
 - Steps 1 to 8 use the invented test world, which has two campaigns, `main` and `sandbox`. So you
-  can try everything without risk. Steps 9 and 10 need the real world on the new format (the
-  cutover, R-67).
+  can try everything without risk. Steps 9 and 10 are for the real world.
 - Have two email addresses of your own ready. They play two players in step 8.
 
 ## 1. Make a Cloudflare account

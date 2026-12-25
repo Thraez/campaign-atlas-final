@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=../../../schemas/world.schema.json
 # Astrath Deeprealm — map / region / fog / route / calendar config.
 #
 # CANON: YAML / Markdown frontmatter is the source of truth. Generated
@@ -9,111 +8,14 @@
 # IMPORTANT: This file must be PURE YAML. Do NOT paste markdown code fences
 # (```yaml) from exported patch files.
 
-schemaVersion: 1
-
-maps:
-  - id: astrath-deeprealm-overview
-    name: Overview
-    width: 200000
-    height: 150000
-    oceanColor: "#18313f"
-    wrapX: false
-    scale:
-      unitsPerPixel: 0.05
-      unitLabel: mi
-    grid:
-      kind: hex
-      size: 5000
-      color: rgba(255,255,255,0.06)
-      enabled: false
-    soundscape:
-      areas:
-        - id: deep-hum
-          name: Deep hum
-          visibility: player
-          points:
-            - [-20000, -20000]
-            - [220000, -20000]
-            - [220000, 170000]
-            - [-20000, 170000]
-          bed:
-            src: atlas/assets/audio/cavern-drone.ogg
-            srcFallback: atlas/assets/audio/cavern-drone.m4a
-            gain: 0.5
-        - id: howling-reaches
-          name: Howling reaches
-          visibility: player
-          points:
-            - [155000, 5000]
-            - [201000, 5000]
-            - [201000, 45000]
-            - [155000, 45000]
-          bed:
-            src: atlas/assets/audio/wind-hollow.ogg
-            srcFallback: atlas/assets/audio/wind-hollow.m4a
-            gain: 0.6
-        - id: springs
-          name: Springs
-          visibility: player
-          points:
-            - [8000, 80000]
-            - [36000, 80000]
-            - [36000, 104000]
-            - [8000, 104000]
-          bed:
-            src: atlas/assets/audio/water-trickle.ogg
-            srcFallback: atlas/assets/audio/water-trickle.m4a
-            gain: 0.55
-    layers:
-      - id: upload-1778790358938-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_31-pm-4-.webp
-        x: 100000
-        "y": 0
-        width: 31250
-        height: 15625
-        opacity: 1
-        zIndex: 20
-      - id: upload-1778790368852-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_32-pm-5-.webp
-        x: 10000
-        "y": 83000
-        width: 24700
-        height: 18544
-        opacity: 1
-        zIndex: 20
-      - id: upload-1778790373361-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_32-pm-6-.webp
-        x: 5000
-        "y": 40000
-        width: 37116
-        height: 27842
-        opacity: 1
-        zIndex: 20
-      - id: upload-1778790377488-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_30-pm-1-.webp
-        x: 159276
-        "y": 9457
-        width: 41756
-        height: 31322
-        opacity: 1
-        zIndex: 20
-      - id: upload-1778790382442-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_30-pm-2-.webp
-        x: 140000
-        "y": 60000
-        width: 55050
-        height: 41294
-        opacity: 1
-        zIndex: 20
-      - id: upload-1778790407722-0-chatgpt-image-may-4-2026
-        src: atlas/assets/maps/chatgpt-image-may-4-2026-09_15_31-pm-3-.webp
-        x: 77981
-        "y": 33482
-        width: 61930
-        height: 46458
-        opacity: 1
-        zIndex: 20
-
+# Schema v2 (ADR-0003), written by atlas:migrate-v2 from the v1 world.yaml.
+schemaVersion: 2
+world:
+  id: astrath-deeprealm
+  name: Astrath Deeprealm
+credits:
+  badges: true
+  page: true
 import:
   folders:
     npc: npcs
@@ -127,3 +29,153 @@ import:
     region: regions
     item: items
   defaultFolder: imports
+maps:
+  - id: astrath-deeprealm-overview
+    name: Overview
+    width: 200000
+    height: 150000
+    visibility:
+      main: player
+    layers:
+      - id: upload-1778790358938-0-chatgpt-image-may-4-2026
+        src: images/chatgpt-image-may-4-2026-09_15_31-pm-4-.webp
+        x: 100000
+        'y': 0
+        width: 31250
+        height: 15625
+        opacity: 1
+        zIndex: 20
+      - id: upload-1778790368852-0-chatgpt-image-may-4-2026
+        src: images/chatgpt-image-may-4-2026-09_15_32-pm-5-.webp
+        x: 10000
+        'y': 83000
+        width: 24700
+        height: 18544
+        opacity: 1
+        zIndex: 20
+      - id: upload-1778790373361-0-chatgpt-image-may-4-2026
+        src: images/chatgpt-image-may-4-2026-09_15_32-pm-6-.webp
+        x: 5000
+        'y': 40000
+        width: 37116
+        height: 27842
+        opacity: 1
+        zIndex: 20
+      - id: upload-1778790377488-0-chatgpt-image-may-4-2026
+        src: images/chatgpt-image-may-4-2026-09_15_30-pm-1-.webp
+        x: 159276
+        'y': 9457
+        width: 41756
+        height: 31322
+        opacity: 1
+        zIndex: 20
+      - id: upload-1778790382442-0-chatgpt-image-may-4-2026
+        src: images/chatgpt-image-may-4-2026-09_15_30-pm-2-.webp
+        x: 140000
+        'y': 60000
+        width: 55050
+        height: 41294
+        opacity: 1
+        zIndex: 20
+      - id: upload-1778790407722-0-chatgpt-image-may-4-2026
+        src: images/chatgpt-image-may-4-2026-09_15_31-pm-3-.webp
+        x: 77981
+        'y': 33482
+        width: 61930
+        height: 46458
+        opacity: 1
+        zIndex: 20
+    scale:
+      unitsPerPixel: 0.05
+      unitLabel: mi
+    zoom:
+      min: -6
+      max: 4
+    grid:
+      kind: hex
+      size: 5000
+      color: rgba(255,255,255,0.06)
+      enabled: false
+    oceanColor: '#18313f'
+    wrapX: false
+    soundscape: {}
+    pins:
+      - note: fall-of-the-old-keep
+        x: 100480
+        'y': 71464
+        visibility:
+          main: player
+      - note: founding-of-thornhold
+        x: 113984
+        'y': 68649
+        visibility:
+          main: player
+      - note: the-sundering
+        x: 105536
+        'y': 60453
+        visibility:
+          main: player
+      - note: corven
+        x: 106368
+        'y': 53808
+        visibility: dm
+      - note: edric
+        x: 110496
+        'y': 55473
+        visibility: dm
+      - note: soreth
+        x: 107968
+        'y': 57459
+        visibility: dm
+    sound:
+      - id: deep-hum
+        points:
+          - - -20000
+            - -20000
+          - - 220000
+            - -20000
+          - - 220000
+            - 170000
+          - - -20000
+            - 170000
+        visibility:
+          main: player
+        name: Deep hum
+        bed:
+          src: audio/cavern-drone.ogg
+          srcFallback: audio/cavern-drone.m4a
+          gain: 0.5
+      - id: howling-reaches
+        points:
+          - - 155000
+            - 5000
+          - - 201000
+            - 5000
+          - - 201000
+            - 45000
+          - - 155000
+            - 45000
+        visibility:
+          main: player
+        name: Howling reaches
+        bed:
+          src: audio/wind-hollow.ogg
+          srcFallback: audio/wind-hollow.m4a
+          gain: 0.6
+      - id: springs
+        points:
+          - - 8000
+            - 80000
+          - - 36000
+            - 80000
+          - - 36000
+            - 104000
+          - - 8000
+            - 104000
+        visibility:
+          main: player
+        name: Springs
+        bed:
+          src: audio/water-trickle.ogg
+          srcFallback: audio/water-trickle.m4a
+          gain: 0.55

@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
+import { liveContentIsV2 } from "../../scripts/atlas/liveContent";
 
 const ROOT = path.resolve(__dirname, "../..");
 
@@ -13,6 +14,7 @@ interface Step {
   name?: string;
   uses?: string;
   run?: string;
+  env?: Record<string, string>;
   if?: string;
   "continue-on-error"?: unknown;
 }
@@ -75,6 +77,21 @@ describe(".github/workflows/publish-atlas.yml", () => {
     expect(deploy.job).not.toBe(scan.job);
     expect(upstream(deploy.job).has(scan.job)).toBe(true);
     expect(jobs[deploy.job].if ?? "").not.toMatch(/always\(\)|failure\(\)|cancelled\(\)/);
+  });
+
+  // Without pagesCampaign a v2 publish fills dist/ from public/atlas/, the atlas from before the
+  // switch: every scan passes and players get old content (R-67).
+  it.skipIf(!liveContentIsV2(ROOT))("v2 content: the site it uploads is a campaign's", () => {
+    const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "atlas.config.json"), "utf8")) as {
+      pagesCampaign?: string;
+    };
+    expect(cfg.pagesCampaign).toMatch(/./);
+    const [{ step, job, index }] = findStep((s) => s.run === "npm run atlas:publish");
+    expect(step.env?.ATLAS_BASE).toBe("/${{ github.event.repository.name }}/");
+    // Nothing builds dist/ again after the scans.
+    const after = jobs[job].steps!.slice(index + 1);
+    expect(after.filter((s) => s.run)).toEqual([]);
+    expect(findStep((s) => /atlas:build:player|npm run build\b/.test(s.run ?? ""))).toEqual([]);
   });
 
   it("atlas:scan runs the publish orchestrator", () => {

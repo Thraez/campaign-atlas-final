@@ -1,13 +1,13 @@
 # R-67 The switchover to schema v2 and the new editor
 
 Status: in-review
-Blocked by: R-63, R-64, R-65, R-66 for the switch itself (not for merging this branch)
+Blocked by: the merge into `main` (that is what publishes it)
 Size: L
-Branch: `phase6-cutover-prep`
+Branch: `phase6-switchover`, merged into `phase6-all`; before it `phase6-cutover-prep`
 Model: Opus
 
-This branch switches nothing. The live config, the publish workflow and `content/` are untouched, and
-everything new is off until `atlas.config.json` or `content/` changes. The switch is one PR (below).
+`content/` is schema v2, `/atlas/edit` opens the new editor on it, and `atlas:publish` makes the GitHub Pages
+site from campaign `main`. Nothing is live until this reaches `main`.
 
 ## Where things are
 
@@ -19,97 +19,101 @@ everything new is off until `atlas.config.json` or `content/` changes. The switc
   config makes `atlas:publish` end by copying that campaign's scanned site to `dist/`, with `404.html`.
 - `scripts/atlas/liveContent.ts`: `/atlas/edit` and the editor's routes follow the live content. While
   it is v1: the old editor, and the new one on the test world. Once v2: the new editor on `content/`,
-  and every write of the old one (and of `atlas:sync`) is refused with 403.
-- `scripts/atlas/dmMapImages.ts`: map images in the DM's `/atlas` in the dev server.
+  and every write of the old one is refused with 403. `atlas:sync` then follows the new editor's rules (R-73).
+- `scripts/atlas/dmMapFiles.ts`: map images and sounds in the DM's `/atlas` in the dev server.
+- `scripts/atlas/dmAtlas.ts`: the DM's `/atlas` in the dev server is built again when the content changed.
 - `src/lib/playerScope.ts`: campaign `main` keeps the storage names of the v1 site.
 
-## Rehearsal (2026-12-23, on a copy of the repo with the real content)
+## The switch as done (2026-12-24)
+
+Done from scratch by the steps below. The result is the same, file by file, as the older rehearsal.
 
 Migration: 1 world, 1 map (`astrath-deeprealm-overview`), 6 layers, 6 pins, 3 sound areas, no regions,
-routes or fog. 14 pictures and sounds copied, 34 files written. `--check` passed: no difference for
-players, nothing missing for the DM, no difference after migrating back. Two warnings, both fine:
-`sample-overview.svg` and `seed-placeholder.png` are used by nothing and stay behind; the
-`yaml-language-server` line names the v1 schema and is dropped.
+routes or fog. 14 pictures and sounds copied, 34 files written. Its check passed: no difference for players,
+nothing missing for the DM, no difference after migrating back. The two warnings are the known ones: two
+unused pictures stay in `public/`, and the line that names the v1 schema is dropped.
 
-Strict publish of the migrated content with `ATLAS_BASE=/campaign-atlas-final/`: all 16 scans clean.
-The integrity smoke test caught all 22 faults. No name from the test world is in the output.
+`atlas:publish` with `ATLAS_BASE=/campaign-atlas-final/`: all 16 scans clean. The integrity smoke test caught
+all 22 faults. It took 3 minutes.
 
-|                       | v1 today               | v2                          |
-| --------------------- | ---------------------- | --------------------------- |
-| Build, site and scans | 8 + 44 + 12 s          | 91 s in all, migration 16 s |
-| `dist/`               | 16 MB, 49 files        | 16 MB, 44 files             |
-| Player atlas          | 1 map, 3 notes, 3 pins | the same                    |
-
-Every difference between the two `dist/` folders:
+What players get, the same code with v1 and with v2 content:
 
 | Difference                                                                                   | Wanted                          |
 | -------------------------------------------------------------------------------------------- | ------------------------------- |
-| The six map images have hashed names, same bytes                                             | Yes                             |
+| The six map images are named by the first 16 characters of their hash; same bytes, same size | Yes                             |
+| The six sound files have other names and bytes: v2 takes out their tags (R-85)               | Yes                             |
 | `atlas.json`: version 2, `ocean`, `campaign`, map `zoom`; stamps                             | Yes, players see no new content |
-| The site opens on the ocean, with the map on it                                              | Yes, the v2 home view           |
+| `/` opens on the ocean, with the map on it, not on the page with tiles                       | Yes, the v2 home view           |
 | Name: "The complete world of Astrath Deeprealm" / "Astrath Atlas" become "Astrath Deeprealm" | Yes, the campaign's name        |
 | The link preview has no picture (it was a leftover from another host)                        | Yes                             |
 | `404.html` is made by the publish, not the workflow; six `.gitkeep` files gone               | Yes                             |
-| `sw.js` lists the new files                                                                  | Yes                             |
+| A link to a note without a zoom lands one zoom step closer                                   | Harmless                        |
+| A link to something players don't get says "Not found in this campaign", for any wrong name  | Yes, it gives nothing away      |
 
-Search index and app icons are identical. Players see nothing new.
+The search index is identical: 3 notes, 3 pins. Pictures are not made smaller by a publish: it copies them, and
+stops at a map picture over 25 MB. The real ones are about 2 MB each.
 
-Rollback was rehearsed too: the old `content/` and config, published again, gave the same `dist/` as
-before except the two time stamps. `--down` on the migrated content also ran.
+"Recently revealed": the publish and the editor's check now keep `content/_atlas/revealed.json` (R-82). There is
+none yet, because nothing was revealed by the switch. The workflow finds the content equal to what is published
+and leaves the list alone.
+
+Found on the real content, and fixed here:
+
+- Picking a picture under **Its 6 pictures** covered all the others with the loading paper, for good. The map in
+  the test world has one picture, so nobody saw it. The paper also covered pictures that had loaded while
+  another one was still loading, for players too (`CanvasLayers.tsx`).
+- Sounds did not play in the DM's `/atlas` in the dev server (`dmMapFiles.ts`).
 
 ## The switch, in order
 
-Before it:
+Steps 1 to 7 are done on this branch. What is left:
 
-1. Merge R-63 to R-66 and this branch, and publish that once with v1 content. Where a branch still
-   imports `EDITOR_CONFIG` or `CAMPAIGN_STORE_CONFIG` (removed here), use `editorConfigFile(root)` from
-   `scripts/atlas/liveContent.ts`: R-64 `editor-publish/content.ts` and `preview.ts`, R-65
-   `v2VaultPort.ts` (`v2SyncAllowed`). The typecheck names each one. Sync strips placements in R-65
-   (`src/atlas/import/v2Note.ts`).
-2. No unsaved work in the old editor, a clean `main`, and `npm run atlas:backup`.
+1. The orchestrator: `npm run gate`, and all tests in bulk.
+2. Merge into `main`. No unsaved work in the old editor then, a clean `main`, and `npm run atlas:backup`. If
+   `content/` on `main` changed since `af0a2edf`, a merge is not enough: migrate again (step 1 and 2).
+3. On the live site open the home page, an old map link and an old note link, and look at saved notes in a
+   browser that had some.
 
-The switch PR, on a new branch:
+What was done, for doing it again:
 
-1. `npm run atlas:migrate-v2 -- --out ../atlas-v2` (checks first, writes only when it passes). Read the
-   warnings; anything but the two above is new.
-2. Replace the folder: `git rm -rq content`, delete what is left of `content/`, copy `../atlas-v2` to
-   `content/`, `git add content`. Ignored files in `content/` are not in the copy: look first.
-3. `atlas.config.json`: `"outputDir": ".atlas-campaigns"` and a new line `"pagesCampaign": "main"`.
-   The rest stays, `"hosting": "public"` included.
-4. `.github/workflows/publish-atlas.yml`, job `build`: replace the four steps "Build player-safe atlas
-   (strict)", "Build site", "Scan built artifacts" and "Add SPA 404 fallback" by one, and keep "Upload
-   Pages artifact" as it is:
+1. `npm run atlas:migrate-v2 -- --out <new folder>` (checks first, writes only when it passes).
+2. The folder in place of `content/`. Ignored files in `content/` are not in the copy: look first. In the main
+   checkout that is above all `_dm/character-keys.yaml`; there was none on 2026-12-24.
+3. `atlas.config.json`: `"outputDir": ".atlas-campaigns"` and `"pagesCampaign": "main"`. The rest stays,
+   `"hosting": "public"` included.
+4. `publish-atlas.yml`, job `build`, and `atlas-pr-check.yml`, job `scan`: one step, `npm run atlas:publish`
+   with `ATLAS_BASE`, in place of the player build, the site build, the scans and the 404 page.
+5. `scripts/atlas/backup.ts`: nothing. `content/` holds the images and is already in the list.
+6. The docs. `AGENTS.md` too: see "AGENTS.md and the hook".
+7. `public/atlas/` stays as it is. Nothing publishes it any more, but going back needs it.
 
-   ```yaml
-   - name: Build, scan and assemble the site
-     env:
-       ATLAS_BASE: /${{ github.event.repository.name }}/
-     run: npm run atlas:publish
-   ```
+Tests: `safety-ci-and-docs.test.ts` holds that the config names a Pages campaign (without it a publish would
+quietly send the old atlas in `public/atlas/`) and that nothing builds `dist/` again after the scans.
+`live-content-v2.test.ts` has the sounds, the refusal of other computers and the DM's `/atlas` after a change, `frames-and-pictures.test.tsx` the pictures. The tests that describe
+today's `content/` as v1 skip themselves (`liveContentIsV2`); those that read it either way (`schemaV2`,
+`resolver-site-unchanged`, `check-vault-content`, `atlas-build`) should follow. That is from reading them; I
+found none that doesn't. The tests that came with R-88 and R-89 use invented content only.
 
-5. `.github/workflows/atlas-pr-check.yml`, job `scan`: the same step in place of "Build player-safe
-   atlas (strict)", "Build site" and "Run full safety-scan orchestrator". Without it that check fails.
-6. `scripts/atlas/backup.ts`: nothing now. `content/` holds the images and is already in the list.
-7. Docs: `AGENTS.md`, `COMMANDS.md`, `GLOSSARY.md`, `README.md`, `docs/QUICK_START.md`,
-   `docs/WORKFLOWS.md`, `docs/CODEBASE_MAP.md`, `docs/IMPORT_EXPORT.md`, `docs/PRODUCT_SPEC.md` and
-   `docs/VISIBILITY_AND_PLAYER_SAFETY.md` say the player build is in `public/atlas/`, that map images go
-   in `public/atlas/assets/maps/`, and describe the old editor. The emergency rollback in
-   `docs/WORKFLOWS.md` that checks out `public/atlas/atlas.json` no longer does anything: remove it.
-8. Leave `public/atlas/` alone. Nothing publishes it any more, but going back needs it.
-9. Check, with `ATLAS_BASE=/campaign-atlas-final/`: `npm run gate`, then
-   `npm run atlas:publish:integrity-smoke -- --config atlas.config.json`. `dist/atlas/atlas.json` must
-   name campaign `main` and only its maps.
-10. `npm run dev`: `/atlas/edit` opens the new editor on the real content, `/atlas` shows the DM's map
-    with its images. Merge. On the live site open the home page, an old map link and an old note link,
-    and look at saved notes in a browser that had some.
+Found by the review, and fixed:
 
-No test needs an edit: those that describe today's `content/` as v1 skip themselves once it is v2.
+- `npm run dev -- --host` was the way to show the atlas to players on the same network. On v2 content they would
+  have kept getting the old `public/atlas/`, with notes hidden since. Vite also hands out the files in `content/`
+  themselves, and did so before the switch. The dev server now refuses every other computer, for every address.
+  Players on the network get the published site: `npm run atlas:publish`, then `npm run preview -- --host`.
+- The new editor saves without a build, so the DM's `/atlas` stayed old until a restart. Opening or reloading it
+  now builds first when a file changed or went away (0.3 seconds on the real content).
+
+## AGENTS.md and the hook
+
+Isak agreed on 2026-12-24. `AGENTS.md` names the new output folders and the new editor's paths, and
+`.claude/hooks/block-generated-paths.mjs` also blocks `.atlas-campaigns/` and `dist-campaigns/`.
 
 ## Addresses, old links and saved data
 
 - The site stays at `https://<owner>.github.io/campaign-atlas-final/`. Its campaign is `main`.
 - Old links (`?map=`, `?entity=`, `cx`, `cy`, `cz`) have no `c=`. They land on the same map, note and
-  spot; the site then adds `c=main`. Tested on the migration fixture. No redirects are needed.
+  spot; the site then adds `c=main`. Seen on the built sites, also from
+  the app that is live today. No redirects are needed.
 - Notes, visited places and unlocked secrets stay: `main` uses the same storage names as v1.
 - The service worker keeps its address and scope. Players with the app open get the usual update
   prompt. The app now live already reads version 2, so an old cached app still opens the new atlas.
@@ -170,24 +174,41 @@ until then the old editor is the only one that can edit `content/`. The plan kee
 3. `main` keeps the plain storage names for good, so players lose nothing.
 4. After the switch `/atlas/edit` opens the live content and the test world can only be published and
    served (`atlas:publish:next`), not edited.
-5. Pictures behind a DM note that are missing give a warning; for a note that ships they stop the
+5. The dev server is for the DM's computer only, also with `--host`. An address at home for players comes from
+   `npm run preview -- --host`.
+6. Pictures behind a DM note that are missing give a warning; for a note that ships they stop the
    migration.
 
 ## Known gaps
 
-- Sounds don't play in the DM's `/atlas` in the dev server after the switch, and pictures in notes may
-  be missing there. The player preview (R-64) shows both.
-- "Recently revealed" in search needs `revealed.json`, which only the old Publish writes. The live site
-  has none today, so nothing is lost, but the v2 publish doesn't make one.
+- A picture inside a note is looked for in `public/atlas/assets/images/` in the DM's `/atlas` in the dev
+  server. The two there today show; one added in the new editor won't. The player preview shows it.
+- When the DM's `/atlas` can't be built, or a publish check is running, it shows the last good atlas. Only the
+  terminal says so.
 - `atlas:publish:next` and `atlas:publish` share `.atlas-campaigns/`, `dist-campaigns/` and `dist/`:
   the last one run wins. Each builds everything again, so nothing is mixed.
-- R-65 notes that the first sync after the switch may show many notes as "edited here".
+- `npm run build` alone fills `dist/` with the old atlas from `public/atlas/`. Only `atlas:publish` makes the
+  site. The docs say so.
+- Until this is on `main`, Publish lists the whole atlas as a new campaign: what is published is still v1.
+- R-65 notes that the first sync after the switch may show many notes as "edited here". Sync is off while the
+  repository is public.
 
 ## Checked
 
-Automated: migration, publish chain, scans, isolation, editor switch, old links. In the copy with
-migrated content, about 250 test files that read the repo's content or config ran; the ones that failed
-were v1-only tests (now skipping) and one style guard in `commands.ts` (fixed).
+In headless Chrome, on the site of `main` as it is live now, the same content with today's code, and the new
+site, at the Pages address with a 404 page:
 
-Not checked: nothing was seen in a browser, the edited workflows never ran on GitHub, and the full test
-suite was not run on the migrated content.
+- Home, map, note, note on a map, a spot with zoom, browse, timeline, credits, a hidden note, the editor's address
+  (there is none). Home, map, note, spot and browse also at the size of a phone.
+- A player with the live site, a note of their own and visited places: the old app reads the new atlas, the
+  update prompt comes, and after **Refresh** note and places are there. The other way round too.
+- With the server gone: home, map with all pictures, note, browse, timeline.
+- The new editor on the real content: every task on the left, the world settings, notes, pins, sounds, pictures, keys, credits, search,
+  the player preview, and a whole Publish check, which passed. The commit button was not pressed, nothing was
+  saved, and `content/` was unchanged after it.
+- `--down` on the new content: its check passed.
+- After taking in R-88, R-89, R-90 and R-92 (no conflicts): all 13 tasks of the editor open on the real content
+  without an error in the console, and so does the DM's `/atlas`.
+
+Not checked: the dev server and the preview from a second computer (the refusal is tested with a network address,
+not a real one), the changed workflows (never ran on GitHub), a real phone, sound by ear, and the full test suite.

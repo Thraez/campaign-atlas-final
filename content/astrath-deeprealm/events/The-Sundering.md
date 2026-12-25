@@ -9,10 +9,6 @@ atlas:
   tags:
     - cataclysm
     - founding
-  placements:
-    - mapId: astrath-deeprealm-overview
-      x: 105536
-      "y": 60453
 ---
 
 When the Twin Moons collided in the night sky, the firmament tore and the seas

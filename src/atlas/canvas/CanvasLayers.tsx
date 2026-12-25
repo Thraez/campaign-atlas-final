@@ -251,37 +251,44 @@ type PictureElement = Element | null | undefined;
  * layer among loaded ones lets the paper go (no tan box around transparent art),
  * a map whose pictures all failed keeps it. A picture and its small copy have one
  * id: the first to load counts, and a copy that fails is not told. A new
- * `resetKey` (a new set of picture elements) starts over, and settles from the
- * old set are ignored.
+ * `resetKey` (another set of pictures) counts again those that are still on the
+ * map: a picture that stays has loaded already and won't say so twice (R-67).
  */
 function usePictureReveal(total: number, resetKey: string) {
   const motion = !useReduceMotion();
   // Read when a picture loads, outside React's render.
   const motionRef = useRef(motion);
-  const keyRef = useRef(resetKey);
   useLayoutEffect(() => {
     motionRef.current = motion;
-    keyRef.current = resetKey;
-  }, [motion, resetKey]);
+  }, [motion]);
   const seen = useRef(new WeakSet<Element>());
-  const [settled, setSettled] = useState({ key: resetKey, loaded: NONE, failed: NONE });
-  const settle = useCallback((key: string, id: string, how: "loaded" | "failed") => {
-    if (key !== keyRef.current) return;
-    setSettled((s) => {
-      const now = s.key === key ? s : { key, loaded: NONE, failed: NONE };
-      return now[how].has(id) ? now : { ...now, [how]: new Set([...now[how], id]) };
-    });
+  /** Each settled picture element: its picture's id, and whether it loaded. */
+  const settled = useRef(new Map<Element, { id: string; ok: boolean }>());
+  const [{ loaded, count }, setCount] = useState({ loaded: 0, count: 0 });
+  const recount = useCallback(() => {
+    for (const el of settled.current.keys()) if (!el.isConnected) settled.current.delete(el);
+    const all = [...settled.current.values()];
+    const ids = (of: typeof all) => new Set(of.map((p) => p.id)).size;
+    setCount({ loaded: ids(all.filter((p) => p.ok)), count: ids(all) });
   }, []);
+  // After the effects that take the old pictures off the map.
+  useEffect(recount, [recount, resetKey]);
+  const settle = useCallback(
+    (el: Element, id: string, ok: boolean) => {
+      settled.current.set(el, { id, ok });
+      recount();
+    },
+    [recount],
+  );
   const onLoad = useCallback(
     (el: PictureElement, id: string, shown?: () => void) => {
       if (!el || seen.current.has(el)) return;
       seen.current.add(el);
-      const key = keyRef.current;
       showLoadedPicture(
         el,
         () => motionRef.current,
         () => {
-          settle(key, id, "loaded");
+          settle(el, id, true);
           shown?.();
         },
       );
@@ -292,17 +299,13 @@ function usePictureReveal(total: number, resetKey: string) {
     (el: PictureElement, id: string) => {
       if (!el || seen.current.has(el)) return;
       seen.current.add(el);
-      settle(keyRef.current, id, "failed");
+      settle(el, id, false);
     },
     [settle],
   );
-  const { loaded, failed } = settled.key === resetKey ? settled : { loaded: NONE, failed: NONE };
-  const all = new Set([...loaded, ...failed]).size >= total;
-  const done = total === 0 || (all && loaded.size > 0);
+  const done = total === 0 || (count >= total && loaded > 0);
   return { motion, done, onLoad, onError };
 }
-
-const NONE: ReadonlySet<string> = new Set();
 
 /** Turns true a little after the whole picture shows, when it has faded in over its small copy. */
 function useWholeIn(): [whole: boolean, shown: () => void] {
@@ -592,6 +595,8 @@ export function MapPictures({ node }: { node: MapTreeNode }) {
             viewBox: `0 0 ${map.width} ${map.height}`,
             tabindex: "-1",
             preserveAspectRatio: "none",
+            // Leaflet's styles put an <svg> over the pictures, whatever their order.
+            style: "z-index: 0",
           }}
           interactive={false}
           pane={CANVAS_IMAGE_PANE}

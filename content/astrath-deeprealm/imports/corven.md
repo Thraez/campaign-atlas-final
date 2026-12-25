@@ -36,11 +36,6 @@ tags:
   - smuggler
   - legend
   - criminal
-atlas:
-  placements:
-    - mapId: astrath-deeprealm-overview
-      x: 106368
-      "y": 53808
 ---
 
 
