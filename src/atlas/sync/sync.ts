@@ -64,7 +64,9 @@ import { cleanV2Note } from "../import/v2Note";
 import { readNote } from "../content/readNote";
 import { ConflictError, hashContent } from "../save/localFsSave";
 import { isWritableSourcePath } from "../save/sourcePathAllowlist";
+import { isAttachment } from "../content/attachment";
 import { isPlayerVisible, isValidVisibility } from "../content/visibility";
+import type { LeftOutPicture } from "./importLine";
 import type { SyncSource, VaultPort } from "./vaultPort";
 
 /** The atlas side a sync works against, taken from the DM build. */
@@ -141,6 +143,8 @@ export interface SyncCommitResult {
   rebuildError?: string;
   /** Embedded images refused (outside the picked folders, missing, too large...). */
   skippedImages: number;
+  /** Those, by note. */
+  leftOut: LeftOutPicture[];
 }
 
 /** Thrown when the DM atlas has not been built: Sync needs every entity to tell update from create. */
@@ -407,6 +411,20 @@ export async function planSync(
 const imageEmbeds = (raw: string) =>
   [...raw.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) => m[1].split("|")[0].trim());
 
+/** `![[Low Quay#Harbour]]` as `[[Low Quay#Harbour]]`; an embed of a file stays as it is. */
+const noteEmbedsAsLinks = (raw: string) =>
+  raw.replace(/!(\[\[([^\]]+)\]\])/g, (whole, link: string, inner: string) =>
+    isAttachment(inner.split("|")[0]) ? whole : link,
+  );
+
+/** Why a picture stays out, from what the port said; it finds only pictures. */
+function whyLeft(picture: string, reason = "not-found"): LeftOutPicture["why"] {
+  if (reason === "too-large" || reason === "unreadable") return reason;
+  if (reason === "outside-candidates") return "folder";
+  if (reason === "unsupported" || !/\.(png|jpe?g|webp)$/i.test(picture)) return "kind";
+  return reason === "write-failed" ? "unreadable" : "missing";
+}
+
 /** Each embedded picture Sync can read, with the hash of what the vault has now. */
 async function pictureHashes(
   port: VaultPort,
@@ -588,15 +606,20 @@ export async function commitSync(
 ): Promise<SyncCommitResult> {
   const readFile = existingFileReader(port);
   const { v2 } = world;
-  let droppedPictures = 0;
+  let dropped: LeftOutPicture[] = [];
   const build = (from: StagingRow[]) => {
-    droppedPictures = 0;
+    dropped = [];
     return buildImportChanges(from, {
       readFile,
       finish: (text) => {
         if (!v2) return text;
         const clean = cleanV2Note(v2.takeOut?.(text) ?? text, v2.hasPicture);
-        droppedPictures += clean.dropped;
+        if (clean.missing.length > 0) {
+          const note = readNote(clean.text, "").title;
+          dropped.push(
+            ...clean.missing.map((picture) => ({ note, picture, why: whyLeft(picture) })),
+          );
+        }
         return clean.text;
       },
     });
@@ -643,20 +666,23 @@ export async function commitSync(
     }
   }
 
-  let skippedImages = 0;
+  const leftOut: LeftOutPicture[] = [];
   const rowsForCommit: StagingRow[] = [];
   for (const row of rows) {
     if (!row.included || !row.vaultRelPath || !source) {
       rowsForCommit.push(row);
       continue;
     }
-    const embeds = imageEmbeds(row.rawContent);
+    // The atlas doesn't show one note inside another: a link to it stays (R-106).
+    const rawContent = v2 ? noteEmbedsAsLinks(row.rawContent) : row.rawContent;
+    const embeds = imageEmbeds(rawContent);
     if (embeds.length === 0) {
-      rowsForCommit.push(row);
+      rowsForCommit.push(rawContent === row.rawContent ? row : { ...row, rawContent });
       continue;
     }
     const copied: Record<string, string> = {};
     for (const [index, rawSrc] of embeds.entries()) {
+      if (embeds.indexOf(rawSrc) < index) continue;
       const result = await port.copyVaultImage({
         vaultRoot: source.vaultRoot,
         candidateFolders: source.candidateFolders,
@@ -667,10 +693,13 @@ export async function commitSync(
         index,
       });
       if (result.ok) copied[rawSrc] = result.target;
-      else skippedImages += 1;
+      else {
+        const why = whyLeft(rawSrc, (result as { reason: string }).reason);
+        leftOut.push({ note: row.title, picture: rawSrc, why });
+      }
     }
     const show = v2 ? (file: string) => `![[${file}]]` : undefined;
-    rowsForCommit.push({ ...row, rawContent: rewriteEmbeds(row.rawContent, copied, show) });
+    rowsForCommit.push({ ...row, rawContent: rewriteEmbeds(rawContent, copied, show) });
   }
   let changes = rowsForCommit.some((r, i) => r !== rows[i])
     ? await build(rowsForCommit)
@@ -740,6 +769,7 @@ export async function commitSync(
     saved: written.saved,
     rebuilt: written.rebuilt,
     rebuildError: written.rebuildError,
-    skippedImages: skippedImages + droppedPictures,
+    skippedImages: leftOut.length + dropped.length,
+    leftOut: [...leftOut, ...dropped],
   };
 }

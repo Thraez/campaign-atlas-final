@@ -11,6 +11,7 @@ import {
   CATEGORIES,
   KNOWN_ENTITY_TYPES,
 } from "../../../src/atlas/content/entityCategory";
+import { parseFrontmatter } from "../../../src/atlas/content/frontmatter";
 import { rewriteFrontmatter } from "../../../src/atlas/content/frontmatterRewrite";
 import { readNote, type Note } from "../../../src/atlas/content/readNote";
 import { scanContentFolder, type ContentFile } from "../../../src/atlas/content/scanContentFolder";
@@ -20,7 +21,7 @@ import type {
   ResolvedLink,
 } from "../../../src/atlas/content/schema";
 import type { WorldFileV2 } from "../../../src/atlas/content/schemaV2";
-import { noteProblem } from "../../../src/atlas/content/noteSource";
+import { noteProblem, unreadableNote } from "../../../src/atlas/content/noteSource";
 import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { findWikilinks } from "../../../src/atlas/content/parseWikilinks";
 import type { ProjectionContext } from "../../../src/atlas/content/projectEntityForPlayer";
@@ -32,6 +33,7 @@ import {
 } from "../../../src/atlas/import/buildImportChanges";
 import { updateStagingRow, type StagingRow } from "../../../src/atlas/import/stagingState";
 import { moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
+import { unknownDmMarks } from "../../../src/atlas/import/unknownDmMarks";
 import { cleanV2Note } from "../../../src/atlas/import/v2Note";
 import { isUnchecked, linksOutOf } from "../../../src/atlas/import/vaultRecord";
 import { hasVaultSourceMarker } from "../../../src/atlas/import/vaultSourceMarker";
@@ -43,6 +45,7 @@ import type {
   ImportLine,
   ImportPick,
   ImportRequest,
+  LeftOutPicture,
   NoteChoice,
   NoteDraft,
 } from "../../../src/atlas/sync/importLine";
@@ -60,7 +63,8 @@ import {
 import { VaultScanError, type SyncSource } from "../../../src/atlas/sync/vaultPort";
 import { editorConfigFile } from "../liveContent";
 import { loadAtlasModel } from "../loadAtlasModel";
-import { isAttachment, linksIn, noteLinkContext } from "../noteLinks";
+import { isAttachment } from "../../../src/atlas/content/attachment";
+import { linksIn, noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
 import { shippingNamesOf } from "../shippingNames";
 import { takeOutForPlayers, takeOutLinks, takeOutNames, type TakeOut } from "../takeOutNames";
@@ -258,6 +262,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       }
     };
     const first = await read(atlas.port);
+    const unread = atlas.port.unread();
     // `resolvedVisibility` doesn't depend on what is taken out.
     const vaultNames = collectVaultNames(
       source.vaultRoot,
@@ -332,7 +337,11 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     );
     return {
       ...planned,
-      check: { ...planned.check, ...(otherVault && { otherVault }) },
+      check: {
+        ...planned.check,
+        ...(otherVault && { otherVault }),
+        ...(unread.length > 0 && { unread }),
+      },
       vaultNames,
       seenBefore,
     };
@@ -478,6 +487,17 @@ async function writtenText(
   return change.content;
 }
 
+/** Why the note can't be read, and what to do when it is about the settings at its top. */
+function whyUnreadable({ rawContent, filename }: StagingRow): string | null {
+  const why = unreadableNote(readNote(rawContent, filename));
+  try {
+    parseFrontmatter(rawContent);
+    return why;
+  } catch {
+    return `${why} The settings at the top need a line with --- before and after them, and a value with a colon or a quote mark in it goes between "double quotes".`;
+  }
+}
+
 /** Links in a note for players that they get as "…", because the note there is hidden. */
 function linksToHidden(note: Note, links: ProjectionContext): string[] {
   if (note.isSecret) return [];
@@ -616,6 +636,10 @@ async function finishPlan(
         ? (noteProblem(text!, file) ?? titleProblem(note, links) ?? tieProblem(note, links))
         : null;
     if (problem) block("wont-build");
+    const unreadable = row.parseError === undefined ? null : whyUnreadable(row);
+    // A paste is looked at one by one, and says who sees it on the screen.
+    const dmMarks = note && row.vaultRelPath !== undefined ? unknownDmMarks(note) : [];
+    if (dmMarks.length > 0) hold ??= "dm-mark";
     const takenOut = note && !note.isSecret ? takeOut(row.rawContent).targets : [];
     const hiddenLinks = note ? [...new Set([...takenOut, ...linksToHidden(note, links)])] : [];
     const lostNames = note && !note.isSecret ? newUnknownLinks(row, text!, file) : [];
@@ -646,9 +670,10 @@ async function finishPlan(
           was,
           stale:
             !onlyMoved && override !== undefined && override.basedOn !== row.resolvedVisibility,
-          problem: problem ?? undefined,
+          problem: problem ?? unreadable ?? undefined,
           hiddenLinks: hiddenLinks.length > 0 ? hiddenLinks : undefined,
           lostNames: lostNames.length > 0 ? lostNames : undefined,
+          dmMarks: dmMarks.length > 0 ? dmMarks : undefined,
           pictureChanged: row.pictureChanged,
           warning: row.parseError ?? row.frontmatterWarning,
           canTick,
@@ -724,6 +749,7 @@ export interface ImportWrites {
   picked: ImportLine[];
   vaultNames?: VaultNames;
   skippedImages: number;
+  leftOut: LeftOutPicture[];
   stale: { id: string; title: string }[];
 }
 
@@ -789,10 +815,10 @@ export async function planWrites(
       });
     }
     if (map !== before) await port.saveSyncMap(engine.worldId, map);
-    const skippedImages =
+    const { skippedImages, leftOut } =
       write.length > 0
-        ? (await commitSync(port, { ...engine, v2 }, cleaned, source)).skippedImages
-        : 0;
+        ? await commitSync(port, { ...engine, v2 }, cleaned, source)
+        : { skippedImages: 0, leftOut: [] };
 
     const old = new Map(atlas.files.map((f) => [f.contentPath, f.raw]));
     const notes: ImportWrites["notes"] = [...port.staged.notes].map(([p, after]) => ({
@@ -816,6 +842,7 @@ export async function planWrites(
         complete: vaultNames.complete && seenBefore,
       },
       skippedImages,
+      leftOut,
       stale: picked.filter((l) => l.stale).map(({ id, title }) => ({ id, title })),
     };
   } catch (e) {

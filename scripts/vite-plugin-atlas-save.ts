@@ -1272,7 +1272,8 @@ export async function handleVaultScanRequest(
   ignoreGlobs: string[],
   includeFolders: string[] = [],
 ): Promise<
-  { ok: true; files: Record<string, string> } | { ok: false; status: number; error: string }
+  | { ok: true; files: Record<string, string>; unread: string[] }
+  | { ok: false; status: number; error: string }
 > {
   try {
     const s = await fs.stat(vaultRoot);
@@ -1284,6 +1285,8 @@ export async function handleVaultScanRequest(
   const isIgnored = makeIgnore(ignoreGlobs);
   const rootResolved = path.resolve(vaultRoot);
   const files: Record<string, string> = {};
+  /** Notes in scope that are too large or can't be opened: whoever asked must say so (R-106). */
+  const unread: string[] = [];
   let aggregateBytes = 0;
 
   // Folder scoping: when the DM has picked folders, a note must sit inside one.
@@ -1304,9 +1307,13 @@ export async function handleVaultScanRequest(
     try {
       size = (await fs.stat(absPath)).size;
     } catch {
+      unread.push(relPosix);
       return null;
     }
-    if (size > MAX_FILE_BYTES) return null; // skip individual oversized files silently
+    if (size > MAX_FILE_BYTES) {
+      unread.push(relPosix);
+      return null;
+    }
     aggregateBytes += size;
     if (aggregateBytes > MAX_VAULT_AGGREGATE_BYTES) {
       return { ok: false, status: 413, error: "VaultTooLarge" };
@@ -1314,7 +1321,7 @@ export async function handleVaultScanRequest(
     try {
       files[relPosix] = await fs.readFile(absPath, "utf8");
     } catch {
-      // unreadable file — skip silently
+      unread.push(relPosix);
     }
     return null;
   }
@@ -1343,7 +1350,7 @@ export async function handleVaultScanRequest(
 
   const err = await walk(rootResolved);
   if (err) return err;
-  return { ok: true, files };
+  return { ok: true, files, unread };
 }
 
 export interface VaultFolderSummary {

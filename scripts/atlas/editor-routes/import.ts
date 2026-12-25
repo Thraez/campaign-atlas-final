@@ -136,6 +136,7 @@ export const importRoute: DevRoute = {
         renamed: count("rename"),
         removed: count("gone"),
         skippedImages: writes.skippedImages,
+        leftOut: writes.leftOut,
         stale: writes.stale,
       };
       return { status: 200, json: { ...result } };

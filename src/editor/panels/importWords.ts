@@ -1,6 +1,6 @@
 /** What Sync and Paste notes (R-65) say about each note, in the DM's words. */
 import { typeName } from "../model/typeName";
-import type { HoldReason, ImportLine, ImportResult } from "@/atlas/sync/importLine";
+import type { HoldReason, ImportLine, ImportResult, LeftOutPicture } from "@/atlas/sync/importLine";
 
 export type ImportKind = "sync" | "paste";
 
@@ -9,6 +9,7 @@ export const isOverwrite = (l: ImportLine) =>
   l.canTick &&
   (l.hold === "local-edits" || l.hold === "written-here") &&
   !l.lostNames &&
+  !l.dmMarks &&
   (l.was === undefined || isShown(l.was) === isShown(l.visibility));
 
 const isShown = (v: string) => v === "player" || v === "rumor";
@@ -30,11 +31,19 @@ function holdText(line: ImportLine, kind: ImportKind): string {
     "local-edits": "You edited it here since the last sync. Ticking it replaces the text here.",
     "written-here":
       "The atlas has its own note with this name. Ticking it replaces that note's text.",
-    "same-id": "Two notes in this list have the same name. Tick only one of them.",
+    "same-id": `Another note in your vault has the same name. ${kind === "sync" ? `This one is ${line.from}. ` : ""}${
+      line.what === "new"
+        ? "Tick only one of them."
+        : "The atlas already has one of them. Ticking this puts it in that one's place."
+    } To have both, give one another name${kind === "sync" ? " in Obsidian, then check again" : ""}.`,
+    "dm-mark": "", // `dmMarks` says it, whatever else holds the line.
     "id-in-other-world": `The world "${line.otherWorld}" already has a note with this name. Give this one another name first.`,
     "names-missing": "", // `lostNames` says it, whatever else holds the line.
-    unreadable: "The settings at the top of the note, between the --- lines, can't be read.",
-    "no-name": "It has no name.",
+    unreadable: `${line.problem ?? "The settings at the top of the note, between the --- lines, can't be read."}${
+      kind === "sync" ? " Change it in Obsidian, then check again." : ""
+    }`,
+    "no-name":
+      "The atlas makes its file name from the note's name, and needs a letter from A to Z or a number in it. Give the note a name that has one.",
     "bad-folder": "Notes can't go in that folder.",
     "name-taken": `Another note already has the file ${line.path}.`,
     "wont-build": `With this note in it the atlas can't be published. ${line.problem}${
@@ -56,7 +65,14 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
       );
     }
   }
-  if (line.hold && line.hold !== "names-missing") out.push(holdText(line, kind));
+  if (line.hold && line.hold !== "names-missing" && line.hold !== "dm-mark") {
+    out.push(holdText(line, kind));
+  }
+  if (line.dmMarks) {
+    out.push(
+      `It says ${quoted(line.dmMarks)}, but that hides nothing in the atlas: players would read all of it. To hide a part, put %% before and after it in Obsidian.${line.what === "new" ? " To hide the whole note, choose DM only here." : ""}`,
+    );
+  }
   if (line.lostNames) {
     const one = line.lostNames.length === 1;
     out.push(
@@ -92,6 +108,16 @@ export function whoText(line: ImportLine): string {
     ? `${now} (was: ${whoSeesIt(line.was)})`
     : now;
 }
+
+const WHY_LEFT: Record<LeftOutPicture["why"], string> = {
+  missing: "not found in the folders Sync reads",
+  "too-large": "larger than 6 MB",
+  kind: "not a PNG, JPEG or WebP",
+  folder: "in a folder Sync doesn't read",
+  unreadable: "it can't be opened",
+};
+export const leftOutText = ({ note, picture, why }: LeftOutPicture): string =>
+  `${note}: ${picture} (${WHY_LEFT[why]})`;
 
 export function resultText(
   r: Pick<ImportResult, "created" | "updated" | "renamed" | "removed">,
