@@ -26,7 +26,7 @@ import {
   type RunningServe,
   type ServedCampaign,
 } from "./serveCampaigns";
-import { stampPathFor, writeScansStamp } from "./scansStamp";
+import { contentDigest, stampPathFor, writeScansStamp } from "./scansStamp";
 import { CAN_LINK_FILES, linkDir } from "../../src/test/helpers/links";
 
 const V2_CONTENT = path.resolve(__dirname, "../../src/test/fixtures/scan-registry/v2/content");
@@ -89,6 +89,7 @@ function builtRoot(): { root: string; configPath: string } {
       campaign: id,
       siteDir: path.join(root, "dist-campaigns", id),
       scans: [`check-player-secrets dist-campaigns/${id}`],
+      content: contentDigest(path.join(root, "content"), configPath),
     });
   }
   return { root, configPath };
@@ -196,6 +197,27 @@ describe("planServe refuses a missing or stale build, naming atlas:publish:next"
     fs.writeFileSync(path.join(root, "content", "new.md"), "x");
     fs.utimesSync(path.join(root, "content", "new.md"), OLD, OLD);
     expect(() => planServe({ root, configPath })).toThrow(/stale: content is newer/);
+  });
+  it("refuses after another copy of a note is put back with its old date (R-88)", () => {
+    const { root, configPath } = builtRoot();
+    const inn = path.join(root, "content", "vale", "places", "inn.md");
+    const now = fs.readFileSync(inn, "utf8");
+    fs.writeFileSync(inn, `${now}\nAnother text.\n`);
+    fs.utimesSync(inn, OLD, OLD);
+    expect(() => planServe({ root, configPath })).toThrow(ServeRefusal);
+    expect(() => planServe({ root, configPath })).toThrow(/stale: the content or the config/);
+    fs.writeFileSync(inn, now);
+    fs.utimesSync(inn, OLD, OLD);
+    expect(planServe({ root, configPath })).toHaveLength(2);
+    fs.appendFileSync(configPath, "\n");
+    fs.utimesSync(configPath, OLD, OLD);
+    expect(() => planServe({ root, configPath })).toThrow(/stale: the content or the config/);
+  });
+  it("refuses a stamp that names no content", () => {
+    const { root, configPath } = builtRoot();
+    const siteDir = path.join(root, "dist-campaigns", "a");
+    writeScansStamp({ campaign: "a", siteDir, scans: ["x"] });
+    expect(() => planServe({ root, configPath })).toThrow(/doesn't say which content/);
   });
   it("refuses when the config is newer than the build", () => {
     const { root, configPath } = builtRoot();
@@ -376,7 +398,7 @@ describe("pickerHtml", () => {
       { name: "Lantern Road", port: 4301 },
       { name: `<script>"&'`, port: 4302 },
     ]);
-    expect(html).toContain(`<a href="http://127.0.0.1:4301/">Lantern Road</a>`);
+    expect(html).toContain(`<a href="http://127.0.0.1:4301/">Lantern Road `);
     expect(html).toContain("&lt;script&gt;&quot;&amp;&#39;");
     expect(html).not.toContain("<script>");
     expect(html).toContain(PICKER_NOTE);
@@ -490,7 +512,12 @@ describe("startServe refuses a site that holds the picker or another campaign", 
     const site = path.join(root, "dist-campaigns", "a");
     fs.writeFileSync(path.join(site, "about.txt"), "See Campaign B");
     // Stamped as it is now: the leak check still stands behind the scans.
-    writeScansStamp({ campaign: "a", siteDir: site, scans: ["check-player-secrets"] });
+    writeScansStamp({
+      campaign: "a",
+      siteDir: site,
+      scans: ["check-player-secrets"],
+      content: contentDigest(path.join(root, "content"), configPath),
+    });
     const plan = planServe({ root, configPath });
     await expect(startServe(plan, 0)).rejects.toThrow(/about\.txt: holds "Campaign B"/);
   });

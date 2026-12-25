@@ -421,8 +421,12 @@ describe("campaign dirs (R-15)", () => {
       },
       { label: "check-fog-safety dist", campaign: "main", requires: [dist, cfg] },
       { label: "check-fog-safety public/atlas", campaign: "main", requires: [store, cfg] },
-      { label: "check-player-secrets dist", campaign: "main", requires: [dist] },
-      { label: "check-player-secrets public/atlas", campaign: "main", requires: [store] },
+      { label: "check-player-secrets dist", campaign: "main", requires: [dist, cfg, content] },
+      {
+        label: "check-player-secrets public/atlas",
+        campaign: "main",
+        requires: [store, cfg, content],
+      },
       { label: "check-player-files dist", campaign: "main", requires: [dist] },
       { label: "check-vault-content content", campaign: null, requires: [content] },
       {
@@ -443,6 +447,24 @@ describe("campaign dirs (R-15)", () => {
       ["b", "dist-campaigns/b", "built-site"],
       ["b", ".atlas-campaigns/b/atlas", "store"],
     ]);
+  });
+
+  it("v2 with pagesCampaign: only the campaigns' outputs, and a wrong name stops it (R-67)", () => {
+    const ctx = repoWith(V2_CONTENT);
+    const cfg = JSON.parse(fs.readFileSync(ctx.configPath, "utf8")) as object;
+    const name = (pagesCampaign: unknown) =>
+      fs.writeFileSync(ctx.configPath, JSON.stringify({ ...cfg, pagesCampaign }));
+    name("a");
+    expect(campaignArtifacts(ctx).map((a) => a.label)).toEqual([
+      "dist-campaigns/a",
+      ".atlas-campaigns/a/atlas",
+      "dist-campaigns/b",
+      ".atlas-campaigns/b/atlas",
+    ]);
+    for (const wrong of ["nobody", "", null, ["a"]]) {
+      name(wrong);
+      expect(() => campaignArtifacts(ctx)).toThrow(/pagesCampaign .* is not a campaign/);
+    }
   });
 
   // Every per-artifact scan, and the layouts it runs on.

@@ -54,8 +54,8 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
   const input = document.createElement("input");
   input.type = "text";
   input.className = "atlas-secret-input";
-  input.placeholder = "Speak the words…";
-  input.setAttribute("aria-label", "Secret passphrase");
+  input.placeholder = "Password";
+  input.setAttribute("aria-label", "Password for this secret");
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.textContent = "Unseal";
@@ -68,10 +68,22 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (submit.disabled) return;
+    // A try takes a second or more on a phone: say so, and take one at a time.
+    submit.disabled = true;
+    msg.textContent = "Trying the words…";
     void revealToHtml(secret, input.value).then((html) => {
+      submit.disabled = false;
       if (html) {
         markUnlocked(secret.id);
+        // The field that had the keyboard goes away: go to what it opened. Not
+        // when the player is typing somewhere else by now.
+        const at = document.activeElement;
+        const waiting = !at || at === document.body || host.contains(at);
         showReveal(html);
+        const open = host.querySelector<HTMLElement>(".atlas-secret-open");
+        if (open) open.tabIndex = -1;
+        if (waiting) open?.focus({ preventScroll: true });
       } else {
         msg.textContent = "The seal holds firm.";
       }

@@ -47,6 +47,7 @@
  * src/test/canvas/canvas-imports.test.ts.
  */
 import { useRef, useState, type ReactNode } from "react";
+import L from "leaflet";
 import { MapContainer } from "react-leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { FlatCRS } from "../map/flatCRS";
@@ -54,7 +55,7 @@ import { FitMapOnOpen } from "../map/FitMapOnOpen";
 import { OceanBackground } from "../ocean/OceanBackground";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
-import { CANVAS_MIN_ZOOM, OceanZoomLimit } from "./OceanZoomLimit";
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, OceanZoomLimit } from "./OceanZoomLimit";
 import {
   boxBounds,
   boxCentre,
@@ -69,6 +70,7 @@ import { CanvasCamera, type CanvasCameraState } from "./CanvasCamera";
 import { KeepCanvasSized } from "./KeepCanvasSized";
 import { ChildFrames, MapPictures, OceanMaps } from "./CanvasLayers";
 import { seaStyle, type SeaStyle } from "./seaStyle";
+import { ViewZoomCeiling } from "./ViewZoomCeiling";
 import { ZoomHandoff } from "./ZoomHandoff";
 import { HandoffCrossfade, type CrossfadeControl } from "./HandoffCrossfade";
 import { GlideRequest } from "./CanvasGlide";
@@ -94,7 +96,7 @@ export interface AtlasCanvasProps {
   camera: CanvasCamera;
   onCameraChange?: (camera: CanvasCameraState) => void;
   onEnterMap?: (mapId: string) => void;
-  onFrameHover?: (mapId: string | null) => void;
+  onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
   /** A zoom handoff: show `view` at `camera` (R-32). Without it the canvas never hands off. */
   onViewChange?: (view: CanvasView, camera: CanvasCameraState) => void;
   /**
@@ -185,6 +187,9 @@ export function AtlasCanvas({
   className,
 }: AtlasCanvasProps) {
   const reduceMotion = useReduceMotion();
+  // Shapes are drawn half a screen past each edge (Leaflet's own is a tenth), so
+  // a wheel zoom out doesn't show where they were cut off (R-69).
+  const [renderer] = useState(() => L.svg({ padding: 0.5 }));
   const resolved = resolveView(tree, view);
 
   // A new "fit" request (camera turning to "fit") re-fits the same view.
@@ -271,7 +276,7 @@ export function AtlasCanvas({
         center={[0, 0]}
         zoom={-2}
         minZoom={CANVAS_MIN_ZOOM}
-        maxZoom={4}
+        maxZoom={CANVAS_MAX_ZOOM}
         zoomSnap={0}
         scrollWheelZoom={false}
         wheelPxPerZoomLevel={CANVAS_WHEEL_PX_PER_ZOOM_LEVEL}
@@ -279,6 +284,7 @@ export function AtlasCanvas({
         zoomControl
         keyboard
         keyboardPanDelta={80}
+        renderer={renderer}
         attributionControl={false}
         style={{
           width: "100%",
@@ -333,6 +339,13 @@ export function AtlasCanvas({
               viewHeight={resolved.height}
               viewKey={resolved.key}
               reduceMotion={reduceMotion}
+              armed={armed}
+            />
+            <ViewZoomCeiling
+              tree={tree}
+              view={view}
+              viewKey={resolved.key}
+              viewHeight={resolved.height}
               armed={armed}
             />
             <CanvasCamera
@@ -415,7 +428,7 @@ function MapView({
 }: {
   node: MapTreeNode;
   onEnterMap?: (mapId: string) => void;
-  onFrameHover?: (mapId: string | null) => void;
+  onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
 }) {
   return (
     <>

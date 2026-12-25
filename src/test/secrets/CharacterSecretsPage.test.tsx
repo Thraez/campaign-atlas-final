@@ -183,3 +183,9 @@ describe("CharacterSecretsPage — skip link and main landmark", () => {
     expect(skipLink).toHaveClass("skip-to-main");
   });
 });
+
+it("the heading is never wider than a phone with large text allows (R-87)", async () => {
+  renderPage();
+  const text = await screen.findByText("Your character's secrets");
+  expect(text.closest("h2")).toHaveClass("text-[length:min(1.5rem,10vw)]");
+});

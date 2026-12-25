@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Landing from "./pages/Landing.tsx";
@@ -18,7 +18,8 @@ const AtlasPlacementEditor = __INCLUDE_EDITOR__
 const CanvasHarness = __INCLUDE_EDITOR__
   ? lazy(() => import("./atlas/canvas-harness/CanvasHarnessPage.tsx"))
   : null;
-// The new editor (ADR-0006): same gate, beside the old one until cutover.
+// The new editor (ADR-0006): same gate. At /atlas/edit-next, and at /atlas/edit
+// once content/ is schema v2.
 const EditorNext = __INCLUDE_EDITOR__ ? lazy(() => import("./editor/EditorPage.tsx")) : null;
 const AtlasTimeline = lazy(() => import("./pages/AtlasTimeline.tsx"));
 const AtlasBrowse = lazy(() => import("./pages/AtlasBrowse.tsx"));
@@ -46,6 +47,13 @@ const RouteErrorBoundary = ({ children }: { children: ReactNode }) => {
 // so the first load goes from one to the other without a flash.
 const RouteFallback = () => <AtlasLoader />;
 
+// A campaign's own link opens its ocean (R-79). A replace, so Back leaves the
+// site instead of landing here again; the query and hash go along.
+const OpenOcean = () => {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: "/atlas", search, hash }} replace />;
+};
+
 const App = () => (
   <TooltipProvider>
     <Sonner />
@@ -53,9 +61,14 @@ const App = () => (
       <RouteErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
-            <Route path="/" element={<Landing />} />
+            <Route path="/" element={__CAMPAIGN_SITE__ ? <OpenOcean /> : <Landing />} />
             <Route path="/atlas" element={<AtlasViewer />} />
-            {AtlasPlacementEditor && <Route path="/atlas/edit" element={<AtlasEditorRoute />} />}
+            {AtlasPlacementEditor && (
+              <Route
+                path="/atlas/edit"
+                element={__LIVE_CONTENT_V2__ ? <EditorNextRoute /> : <AtlasEditorRoute />}
+              />
+            )}
             {EditorNext && <Route path="/atlas/edit-next" element={<EditorNextRoute />} />}
             {CanvasHarness && <Route path="/__canvas" element={<CanvasHarness />} />}
             <Route path="/atlas/timeline" element={<AtlasTimeline />} />

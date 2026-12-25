@@ -1,18 +1,10 @@
 import { useEffect, useState } from "react";
+import { siteTitle } from "@/hooks/use-page-title";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { loaderShownThisLoad, markLoaderShown } from "./atlasLoaderShown";
 
 /** One sway of the needle (ms); keep in step with `.atlas-loader-needle` in src/index.css. */
 const SWAY_MS = 3600;
-
-/**
- * The site's name, as the page head already ships it (`<title>`, set per
- * campaign by the build), so the loader shows nothing the player site doesn't.
- */
-function siteTitle(): string {
-  if (typeof document === "undefined") return "Atlas";
-  return document.title.trim() || "Atlas";
-}
 
 /**
  * The drawn first-load screen (P-08): a compass and the atlas title on the

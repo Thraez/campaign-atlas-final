@@ -13,7 +13,8 @@ import { isEmptyInside, type Inside } from "./inside";
 const CARD_MONUMENTS = 3;
 const CARD_PEOPLE = 5;
 
-const chip = "text-xs px-2 py-1 rounded bg-muted hover:bg-accent transition text-left";
+const chip =
+  "atlas-phone-target text-xs px-2 py-1 max-md:px-3 rounded bg-muted hover:bg-accent transition text-left";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -47,10 +48,10 @@ export function MonumentStrip({
               alt=""
               loading="lazy"
               className={`${small ? "h-12" : "h-24"} w-full rounded border border-border object-cover transition group-hover:border-primary`}
-              fallbackClassName={`${small ? "h-12" : "h-24"} w-full rounded border border-dashed border-border bg-muted/30 text-[9px] text-muted-foreground flex items-center justify-center text-center`}
+              fallbackClassName={`${small ? "h-12" : "h-24"} w-full rounded border border-dashed border-border bg-muted/30 text-[0.5625rem] text-muted-foreground flex items-center justify-center text-center`}
             />
             <span
-              className={`mt-1 block leading-tight group-hover:underline ${small ? "line-clamp-2 text-[10px]" : "text-xs font-medium"}`}
+              className={`mt-1 block leading-tight group-hover:underline ${small ? "line-clamp-2 text-[0.625rem]" : "text-xs font-medium"}`}
             >
               {m.title}
             </span>
@@ -65,10 +66,13 @@ export function InsideLists({
   inside,
   onOpenEntity,
   onEnterMap,
+  compact,
 }: {
   inside: Inside;
   onOpenEntity: (id: string) => void;
   onEnterMap?: (mapId: string) => void;
+  /** In a map popup: no heading, small pictures, and a long list scrolls. */
+  compact?: boolean;
 }) {
   if (isEmptyInside(inside)) return null;
   const entries = (label: string, list: Entity[]) =>
@@ -82,10 +86,13 @@ export function InsideLists({
       </Row>
     );
   return (
-    <section className="space-y-3 border-t border-border pt-3" aria-label="Inside">
-      <h2 className="font-display text-base text-foreground">Inside</h2>
+    <section
+      className={`border-t border-border ${compact ? "atlas-popup-story mt-2 max-h-[40vh] space-y-2 overflow-y-auto pt-2" : "space-y-3 pt-3"}`}
+      aria-label="Inside"
+    >
+      {!compact && <h2 className="font-display text-base text-foreground">Inside</h2>}
       {inside.monuments.length > 0 && (
-        <MonumentStrip monuments={inside.monuments} onOpenEntity={onOpenEntity} />
+        <MonumentStrip small={compact} monuments={inside.monuments} onOpenEntity={onOpenEntity} />
       )}
       {entries("People", inside.people)}
       {entries("Places", inside.places)}

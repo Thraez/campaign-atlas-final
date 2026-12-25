@@ -4,7 +4,8 @@
  * A v2 note names a picture in its world's `_atlas/images/` folder, in
  * `atlas.images` or with `![[name.png]]`. Only pictures of notes that ship to
  * the campaign are read. Each is copied to `assets/images/<sha256>.<ext>` and
- * every mention of it is rewritten to that name, so no DM file name ships.
+ * every mention of it is rewritten to that name, so no DM file name ships. The
+ * copy loses its metadata (text, EXIF, comments); its pixels are untouched.
  *
  * Fail closed: a picture that is missing, outside the folder, a link or not
  * PNG, JPEG or WebP is an error, and so is one that is the image of a map
@@ -19,7 +20,11 @@ import {
   extractImageEmbedFilenames,
   renameImageEmbeds,
 } from "../../../src/atlas/content/renderEntityMarkdown";
+import { noteImagePath } from "../../../src/atlas/content/noteSource";
+import { stripImageMetadata } from "../pngMetadata";
 import { fileInside, fingerprint, hashName, STORE_DIR, type StoreFiles } from "./campaignStore";
+
+export { noteImagePath };
 
 /** Where copied note pictures go, relative to the store. `![[name]]` resolves here too. */
 const IMAGES_DIR = "assets/images";
@@ -31,19 +36,6 @@ const FORMATS: Record<string, string> = {
 };
 
 const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
-
-/**
- * A picture as a note writes it, as a path in its world's `_atlas/` folder.
- * v1's `atlas/assets/images/x.png` reads as `images/x.png`, so a note keeps
- * working when the migration moves the file.
- */
-export function noteImagePath(raw: string): string {
-  return raw
-    .trim()
-    .replace(/\\/g, "/")
-    .replace(/^\/+/, "")
-    .replace(/^(?:atlas\/)?assets\/images\//, "images/");
-}
 
 export interface NoteWithBody {
   entity: Entity;
@@ -108,6 +100,9 @@ export async function planNoteImages(
       } catch {
         return fail("can't be read");
       }
+      const stripped = stripImageMetadata(bytes);
+      if (stripped?.ok !== true) return fail(`can't ship: ${stripped?.reason ?? "unknown format"}`);
+      bytes = stripped.bytes;
       const name = hashName(bytes, rel, 16);
       files.set(`${IMAGES_DIR}/${name}`, bytes);
       addShippedImage(renamed, world, rel, `${STORE_DIR}/${IMAGES_DIR}/${name}`);

@@ -9,10 +9,12 @@ export interface AtlasFieldPatch {
   summary?: string;
   /** `atlas.source`: Sync's vault marker (`src/atlas/import/vaultSourceMarker.ts`). */
   source?: string;
+  /** `atlas.vaultName`: the vault file name (`./vaultFileName.ts`). */
+  vaultName?: string;
   tagsAdd?: string[];
 }
 
-function normaliseTags(existing: unknown): string[] {
+export function normaliseTags(existing: unknown): string[] {
   if (Array.isArray(existing)) return existing.filter((t): t is string => typeof t === "string");
   if (typeof existing === "string" && existing.trim()) return [existing.trim()];
   return [];
@@ -29,6 +31,7 @@ export function rewriteFrontmatter(rawFile: string, patch: AtlasFieldPatch): str
   if (patch.visibility !== undefined) atlas.visibility = patch.visibility;
   if (patch.summary !== undefined) atlas.summary = patch.summary;
   if (patch.source !== undefined) atlas.source = patch.source;
+  if (patch.vaultName !== undefined) atlas.vaultName = patch.vaultName;
 
   const next: Record<string, unknown> =
     patch.title !== undefined ? { title: patch.title, ...data, atlas } : { ...data, atlas };

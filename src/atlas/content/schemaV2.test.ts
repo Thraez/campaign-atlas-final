@@ -257,6 +257,17 @@ describe("validateWorldFileV2", () => {
     if (result.ok) expect(result.value.maps[1].pins?.[0]).toMatchObject({ label: "Old pier", pin });
   });
 
+  it("keeps the map a pin opens, and rejects one that is not an id (R-83)", () => {
+    const sample = worldSample();
+    firstOf(sample, "pins").opensMap = "harbour";
+    const result = validateWorldFileV2(sample);
+    expect(result.ok && result.value.maps[1].pins?.[0].opensMap).toBe("harbour");
+    for (const bad of ["", 3, ["harbour"]]) {
+      firstOf(sample, "pins").opensMap = bad;
+      expect(errorsOf(validateWorldFileV2(sample)).map((e) => e.path)).toEqual(["maps[1].pins[0].opensMap"]);
+    }
+  });
+
   it("rejects a pin style with an unknown key, shape or label mode, or a priority past 10", () => {
     const sample = worldSample();
     firstOf(sample, "pins").pin = { shape: "hexagon", labelMode: "sometimes", priority: 11, size: 3 };
@@ -303,6 +314,26 @@ describe("validateWorldFileV2", () => {
     const closed = worldSample();
     firstOf(closed, "pins").label = "Pier %%smugglers%%";
     expect(validateWorldFileV2(closed).ok).toBe(true);
+  });
+
+  it("rejects DM text in a name or unit that ships as written", () => {
+    const world = worldSample();
+    world.world.name = "Astrath %%dm%%";
+    (world.maps[0].scale as Record<string, unknown>).unitLabel = "mi %%dm%%";
+    (world as Record<string, unknown>).calendar = {
+      name: "Tides %%dm%%",
+      epochName: "AE {{secret:x}}",
+      months: [{ name: "Ebb :::dm x :::", days: 30 }],
+    };
+    expect(paths(validateWorldFileV2(world)).sort()).toEqual([
+      "calendar.epochName",
+      "calendar.months[0].name",
+      "calendar.name",
+      "maps[0].scale.unitLabel",
+      "world.name",
+    ]);
+    const campaign = { id: "main", name: "Main %%dm%%", maps: {}, notes: "vault" };
+    expect(paths(validateCampaignFileV2(campaign))).toEqual(["name"]);
   });
 
   it("drops an empty pin style", () => {

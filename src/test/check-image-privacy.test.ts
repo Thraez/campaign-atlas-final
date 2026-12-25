@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { run } from "../../scripts/check-image-privacy";
+import { pngWithText } from "./helpers/pngWithText";
 
 // The committed fixture the publish-integrity smoke drives its derived-secret
 // variant from — deriveSecretsFromVault loads cleanly against it.
@@ -74,6 +75,16 @@ describe("check-image-privacy — the DM's asset store", () => {
   });
 
   it("strict by default: a secret-named image fails", async () => {
+    expect(await run({ dir, config: FIXTURE_CONFIG })).toBe(13);
+  });
+
+  it("text in a PNG fails, though it is no EXIF, IPTC or XMP", async () => {
+    const images = path.join(dir, "assets", "images");
+    const png = fs.readFileSync(path.join(images, "hidden-thing.png"));
+    fs.rmSync(path.join(images, "hidden-thing.png"));
+    fs.writeFileSync(path.join(images, "a.png"), png);
+    expect(await run({ dir, config: FIXTURE_CONFIG })).toBe(0);
+    fs.writeFileSync(path.join(images, "a.png"), pngWithText(png, "the duke did it"));
     expect(await run({ dir, config: FIXTURE_CONFIG })).toBe(13);
   });
 

@@ -7,7 +7,8 @@ import { AtlasLoader } from "./AtlasLoader";
 interface AtlasLoadStateProps {
   error: string | null;
   loading: boolean;
-  backHref?: string;
+  /** Null: no way back, for the page that is itself the site's home. */
+  backHref?: string | null;
   backLabel?: string;
   loadingLabel?: string;
   errorTitle?: string;
@@ -29,8 +30,8 @@ export function AtlasLoadState({
   backHref = "/atlas",
   backLabel = "Back to atlas",
   loadingLabel = "Loading atlas…",
-  errorTitle = "Atlas not built yet",
-  offlineTitle = "Atlas not available offline yet",
+  errorTitle = __INCLUDE_EDITOR__ ? "Atlas not built yet" : "The atlas did not load",
+  offlineTitle = "You are offline",
   extraHint,
   onRetry,
 }: AtlasLoadStateProps) {
@@ -43,7 +44,11 @@ export function AtlasLoadState({
             {offline ? offlineTitle : errorTitle}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {offline ? "Open the atlas once while online to cache it for offline use." : error}
+            {offline
+              ? "This device has no saved copy of the atlas yet. Open it once with a connection and it stays here."
+              : __INCLUDE_EDITOR__
+                ? error
+                : "Something went wrong on the way. Check your connection and try again in a moment."}
           </p>
           {!offline && extraHint}
           <div className="flex gap-2 justify-center">
@@ -52,12 +57,14 @@ export function AtlasLoadState({
                 Try again
               </Button>
             )}
-            <Button asChild variant="secondary">
-              <Link to={backHref}>
-                <ArrowLeft className="h-4 w-4 mr-1" />
-                {backLabel}
-              </Link>
-            </Button>
+            {backHref !== null && (
+              <Button asChild variant="secondary">
+                <Link to={backHref}>
+                  <ArrowLeft className="h-4 w-4 mr-1" />
+                  {backLabel}
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>

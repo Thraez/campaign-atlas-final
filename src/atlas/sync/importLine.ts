@@ -1,0 +1,136 @@
+/**
+ * What the new editor's Sync and Paste notes screens (R-65) and their
+ * dev-server routes say to each other. Types only, so both sides can import it.
+ */
+import type { StagingRow } from "../import/stagingState";
+
+/** Why a line isn't ticked for the DM, or can't be. */
+export type HoldReason =
+  | NonNullable<StagingRow["needsReview"]>["reason"]
+  /** The YAML at the top of the note can't be read. */
+  | "unreadable"
+  /** No title, and nothing else to make an id from. */
+  | "no-name"
+  /** The atlas file isn't in a folder notes may be written to. */
+  | "bad-folder"
+  /** `lostNames`: they may be DM only (R-81). */
+  | "names-missing"
+  /** Another note already has the file name. */
+  | "name-taken"
+  /** The build would refuse the atlas with this note in it: `problem` says why (R-73). */
+  | "wont-build";
+
+export interface ImportLine {
+  /** The vault path, the pasted note's key, or `gone:` and the vault path. */
+  key: string;
+  what: "new" | "update" | "rename" | "gone";
+  title: string;
+  id: string;
+  type: string;
+  /** Nothing in the note or its vault folder says the type. */
+  typeGuessed?: boolean;
+  /** The atlas file, from the content root. */
+  path: string;
+  /** The vault path. */
+  from?: string;
+  /** The vault path at the last sync, when the note has moved. */
+  renamedFrom?: string;
+  hold?: HoldReason;
+  /** With `id-in-other-world`: that world. */
+  otherWorld?: string;
+  /** The atlas copy was written or edited in the atlas: ticking replaces it. */
+  localEdits?: boolean;
+  /** Who will see the note afterwards. */
+  visibility: string;
+  /** Who sees it now, for a note the atlas has. */
+  was?: string;
+  /** The note's own "who sees this" in the editor was set for another visibility. */
+  stale?: boolean;
+  /** Pins, regions and routes that use the note, for one that is gone. */
+  uses?: number;
+  /** With `wont-build`: what is wrong, for the DM. */
+  problem?: string;
+  /** Links in a note for players to notes they don't get, as written. */
+  hiddenLinks?: string[];
+  /**
+   * Sync once took a DM-only name out of this note, and these links are new and lead to
+   * no note in the vault: one may be that name, its note not on this computer yet.
+   */
+  lostNames?: string[];
+  /** The text may be as it was, but a picture in it is new or redrawn. */
+  pictureChanged?: boolean;
+  /** The note's text without its settings: here now, if it is here, and as ticking leaves it. */
+  text?: { now?: string; after: string };
+  warning?: string;
+  canTick: boolean;
+  /** Ticked when the list opens. */
+  ticked: boolean;
+  /** Fingerprint of everything above and both files: Sync refuses a line that changed. */
+  stamp: string;
+}
+
+export interface ImportCheck {
+  lines: ImportLine[];
+  /** Notes that are as they were at the last sync. */
+  unchanged: number;
+  /**
+   * None of the notes that came from the vault are in this folder: it is empty, or another
+   * one. They aren't listed as gone then.
+   */
+  otherVault?: true;
+  /** Folders a pasted note can go to. */
+  folders: string[];
+}
+
+/** What the DM chose for a note that comes in. Unset: as the rules have it. */
+export interface NoteChoice {
+  type?: string;
+  visibility?: string;
+  folder?: string;
+}
+
+/** A pasted or dropped note, with what the DM changed on the screen. */
+export interface NoteDraft extends NoteChoice {
+  key: string;
+  filename: string;
+  text: string;
+  title?: string;
+}
+
+/** `vault` for Sync, `drafts` for Paste notes: one of them. */
+export interface ImportRequest {
+  world: string;
+  vault?: { root: string; folders: string[]; ignore: string[] };
+  /** With `vault`: what the DM chose for its new notes, by vault path. */
+  choices?: Record<string, NoteChoice>;
+  drafts?: NoteDraft[];
+}
+
+export type ImportPick = Pick<ImportLine, "key" | "stamp">;
+
+export interface ImportRunSummary {
+  id: string;
+  at: string;
+  world: string;
+  kind: "sync" | "paste";
+  /** How many lines were ticked. */
+  count: number;
+  undone: boolean;
+}
+
+export interface ImportResult {
+  run: ImportRunSummary;
+  created: number;
+  updated: number;
+  renamed: number;
+  removed: number;
+  skippedImages: number;
+  /** Notes whose own "who sees this" in the editor no longer counts. */
+  stale: { id: string; title: string }[];
+}
+
+export interface ImportStatus {
+  /** False while hosting is public: Sync can check, not write (R-01). */
+  canSync: boolean;
+  last: ImportRunSummary | null;
+}

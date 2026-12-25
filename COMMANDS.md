@@ -20,8 +20,14 @@ running; it rebuilds as you go. Before it starts, `predev` makes sure a DM atlas
 ### Open the editor · Windows: `bin/open-editor.cmd`, `bin/launch-editor.cmd`
 
 `open-editor.cmd` opens `http://localhost:8080/atlas/edit` in the browser while `dev` is running.
-`launch-editor.cmd` does all of it: `atlas:build`, then opens the editor, then `dev`. On the Mac,
-run `npm run dev` and open the address yourself.
+`launch-editor.cmd` starts `dev` too. On the Mac, run `npm run dev` and open the address yourself.
+
+### `npm run atlas:new -- --name "Friday Table"`
+
+Starts an empty atlas, with one campaign of that name that sees nothing yet, in the folder
+`atlas.config.json` names (`--config <file>` for another). The editor offers the same when that folder
+is empty. A folder with files in it is left alone; with `--replace` it is moved whole to
+`backups/content-<time>/`. Stop `dev` first.
 
 ### `npm run atlas:build` · Windows: `bin/atlas-build.cmd`
 
@@ -44,6 +50,11 @@ outside the editor.
 
 Exit 0 means it's safe to commit and push. Anything else: don't ship.
 
+Once `content/` is schema v2 (R-67), `atlas.config.json` has `"pagesCampaign": "<campaign id>"` and
+the chain is the one below, plus a last step: after every scan passed, that campaign's site is copied
+into `dist/` with a `404.html`, and `dist/` is what the workflow uploads. Set `ATLAS_BASE` to the
+site's path (`/campaign-atlas-final/`) when the result is meant for GitHub Pages.
+
 ### `npm run atlas:publish:next` (the v2 test world, local only)
 
 The same command with `-- --config atlas.next.config.json`: publishes every campaign of
@@ -56,6 +67,10 @@ The same command with `-- --config atlas.next.config.json`: publishes every camp
    another campaign goes in.
 4. `atlas:scan -- --config atlas.next.config.json`: every scan on every campaign's store and
    site, the campaign-isolation scan included, plus `dist/` and `public/atlas/`.
+
+Before step 1 it stops at a file too big to send, and names it. It also brings "Recently revealed" up to
+date, as the editor's check does: it then says to commit `_atlas/revealed.json` with the rest. When the
+publish fails, that file is put back.
 
 Any campaign whose build or scan fails fails the whole publish.
 
@@ -85,6 +100,21 @@ after it. The preview pane's `atlas-campaigns-preview` (`.claude/launch.json`) r
   none (and removes old ones), and a site changed after its scans no longer matches its stamp.
   While serving, every request rechecks the site's stamp and gets a 503 once it no longer matches.
 - The picker links to `http://127.0.0.1:<port>/`, the address it binds.
+
+### `npm run atlas:deploy` (a campaign's private site)
+
+`npm run atlas:deploy -- <action> --campaign <id> [--config <file>]`. The usual way to run it is the
+"Send a private site" workflow on GitHub; [docs/PRIVATE-HOSTING.md](docs/PRIVATE-HOSTING.md) has the
+steps. `atlas.sites.json` says which Cloudflare project each campaign has.
+
+- `check` (the default): says whether the built site may be sent. Sends nothing.
+- `placeholder`: makes the project and uploads an empty page.
+- `closed`: asks for the site as a stranger; fails unless every address asks to sign in.
+- `send`: `check` and `closed`, then the upload, then `closed` again on the real files.
+
+It takes a campaign, never a folder, and refuses (exit 2) a site without a scans-passed stamp for
+exactly the bytes it holds, another campaign's site, a DM site, and any project strangers can open.
+All but `check` need `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the environment.
 
 ### `npm run atlas:build:player` · Windows: `bin/atlas-build-player.cmd`
 
@@ -123,14 +153,14 @@ Serves `dist/` locally, to see what GitHub Pages will serve. Run it after `build
 `atlas:scan` runs all of these. Run one alone when you want a fast answer. Each takes a folder
 (`dist` or `public/atlas`); the Windows launchers pass `dist`.
 
-| Command | Windows launcher | What it catches |
-| --- | --- | --- |
-| `npm run atlas:check-secrets <dir>` | `bin/atlas-check-secrets.cmd` | DM sentinels and editor fingerprints. The most important guard. |
-| `npm run atlas:check-derived <dir>` | `bin/atlas-check-derived.cmd` | DM content leaking through derived fields. |
-| `npm run atlas:check-shape <atlas.json>` | `bin/atlas-check-shape.cmd` | A player atlas with the wrong structure or DM-only blocks. |
-| `npm run atlas:audit-assets` | `bin/atlas-audit-assets.cmd` | Referenced images and maps that don't exist; orphan files. |
-| `npm run atlas:check-image-privacy <dir>` | `bin/atlas-check-image-privacy.cmd` | Image metadata that shouldn't ship (GPS, author). |
-| `npm run atlas:check-fog <dir>` | `bin/atlas-check-fog.cmd` | Anything under fog that reached the player build. |
+| Command                                    | Windows launcher                     | What it catches                                                 |
+| ------------------------------------------ | ------------------------------------ | --------------------------------------------------------------- |
+| `npm run atlas:check-secrets <dir>`        | `bin/atlas-check-secrets.cmd`        | DM sentinels and editor fingerprints. The most important guard. |
+| `npm run atlas:check-derived <dir>`        | `bin/atlas-check-derived.cmd`        | DM content leaking through derived fields.                      |
+| `npm run atlas:check-shape <atlas.json>`   | `bin/atlas-check-shape.cmd`          | A player atlas with the wrong structure or DM-only blocks.      |
+| `npm run atlas:audit-assets`               | `bin/atlas-audit-assets.cmd`         | Referenced images and maps that don't exist; orphan files.      |
+| `npm run atlas:check-image-privacy <dir>`  | `bin/atlas-check-image-privacy.cmd`  | Image metadata that shouldn't ship (GPS, author).               |
+| `npm run atlas:check-fog <dir>`            | `bin/atlas-check-fog.cmd`            | Anything under fog that reached the player build.               |
 | `npm run atlas:check-player-secrets <dir>` | `bin/atlas-check-player-secrets.cmd` | Unstripped `{{secret:}}` markers or character-secret plaintext. |
 
 ### `npm run atlas:publish:integrity-smoke`
@@ -205,13 +235,15 @@ Saves a baseline of the current atlas, for diffing the next build. Step 1 of `at
 
 ### `npm run atlas:backup` · Windows: `bin/atlas-backup.cmd`
 
-Zips `content/`, the atlas assets and the build config into `backups/<timestamp>.zip`. Add
-`-- --keep N` to keep only the newest N. Run it before a large change to `content/` or
-`world.yaml`.
+Zips the whole atlas, pictures and sounds included, into `backups/<timestamp>.zip`: `content/`, the
+folder the editor works on, `public/atlas/assets/` and the config files. Add `-- --keep N` to keep only
+the newest N. **Make a full copy (zip)** in the editor, under **Earlier versions**, does the same. The
+zip holds DM secrets.
 
-### `npm run atlas:restore -- --restore <zip> --out <dir>`
+### `npm run atlas:restore`
 
-Unpacks a backup into a new, empty folder. It refuses to write into a folder that has files.
+Lists the backups and says what to type. `-- --restore <zip> --out <dir>` unpacks one into a new, empty
+folder, checks that every file is there, and says what to copy where. It never touches the atlas.
 
 ---
 
@@ -238,8 +270,10 @@ writes to the content root: until the cutover ticket, real migration is the DM's
   against the v2 player output of the copy (campaign `main`), the DM builds (the copy must hold
   every item), and a v1 -> v2 -> v1 round trip. It prints any difference and fails on one.
 - `-- --down --out <dir>`: v2 back to v1, refusing what v1 can't say (several campaigns, a child
-  map, a `notes:` block, a campaign other than `main`, an image or sound missing from `public/`).
-  It checks first that the v1 copy shows players what the v2 original shows campaign `main`.
+  map, a campaign other than `main`, a sound missing from `public/`). It checks first that the v1
+  copy shows players what the v2 original shows campaign `main`. What it can't carry over it hides and
+  lists. It also puts pictures that only the world's folder has into `public/`, when players see them.
+  Steps: [docs/WORKFLOWS.md](docs/WORKFLOWS.md), "Back to the old editor".
 
 ### `npm run build:dev`
 
@@ -249,16 +283,17 @@ A Vite build in development mode, for debugging the build.
 
 ## Cheat sheet
 
-| I want to… | Run | Windows launcher |
-| --- | --- | --- |
-| Edit pins, regions, routes | `npm run dev`, open `/atlas/edit` | `bin/launch-editor.cmd` |
-| Rebuild after editing markdown in Obsidian | `npm run atlas:build` | `bin/atlas-build.cmd` |
-| Ship to GitHub Pages | `npm run atlas:publish`, then commit and push | `bin/atlas-publish.cmd` |
-| Check a player build for DM leaks | `npm run atlas:check-secrets dist` | `bin/atlas-check-secrets.cmd` |
-| Check every map and image exists | `npm run atlas:audit-assets` | `bin/atlas-audit-assets.cmd` |
-| Back up before a risky edit | `npm run atlas:backup` | `bin/atlas-backup.cmd` |
-| Check a change is done | `npm run verify` | |
-| Set up a fresh clone | `npm install` | `bin/install.cmd` |
+| I want to…                                 | Run                                           | Windows launcher              |
+| ------------------------------------------ | --------------------------------------------- | ----------------------------- |
+| Edit pins, regions, routes                 | `npm run dev`, open `/atlas/edit`             | `bin/launch-editor.cmd`       |
+| Rebuild after editing markdown in Obsidian | `npm run atlas:build`                         | `bin/atlas-build.cmd`         |
+| Ship to GitHub Pages                       | `npm run atlas:publish`, then commit and push | `bin/atlas-publish.cmd`       |
+| Check a player build for DM leaks          | `npm run atlas:check-secrets dist`            | `bin/atlas-check-secrets.cmd` |
+| Check every map and image exists           | `npm run atlas:audit-assets`                  | `bin/atlas-audit-assets.cmd`  |
+| Start an atlas from nothing                | `npm run atlas:new -- --name "Friday Table"`  |                               |
+| Back up before a risky edit                | `npm run atlas:backup`                        | `bin/atlas-backup.cmd`        |
+| Check a change is done                     | `npm run verify`                              |                               |
+| Set up a fresh clone                       | `npm install`                                 | `bin/install.cmd`             |
 
 ---
 

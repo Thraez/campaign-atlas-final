@@ -5,6 +5,14 @@ schemaVersion: 2
 world:
   id: quessaly
   name: Quessaly
+calendar:
+  name: Lamplight Reckoning
+  epochName: LR
+  months:
+    - { name: Frostwick, days: 31 }
+    - { name: Thaw, days: 30 }
+    - { name: Seedfall, days: 31 }
+    - { name: Highlamp, days: 30 }
 maps:
   - id: quessaly-world
     name: Quessaly
@@ -17,7 +25,8 @@ maps:
     zoom: { min: -2, max: 3 }
     pins:
       # A monument inside the region saltmeadow: in its story card and panel.
-      - { note: the-lantern-arch, x: 150, y: 345, visibility: player }
+      # It opens a map main gets and sandbox doesn't.
+      - { note: the-lantern-arch, x: 150, y: 345, visibility: player, opensMap: brindlecross }
     regions:
       - id: saltmeadow
         name: Saltmeadow

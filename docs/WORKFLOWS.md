@@ -1,157 +1,168 @@
-# Workflows
+# Using the atlas
 
-How a DM actually uses this tool, day to day.
+What you do as a DM, week by week. Setting it up is in [QUICK_START.md](QUICK_START.md).
 
-## The session-prep cycle
+Start with `npm run dev` and open <http://127.0.0.1:8080/atlas/edit>.
 
-```text
-Obsidian (or any markdown editor)        npm run dev               git
-   │                                         │                       │
-   │ author canon, draft NPCs,                │                       │
-   │ wikilinks, frontmatter                   │                       │
-   ▼                                          │                       │
-content/<world>/**.md                         │                       │
-   │                                          │                       │
-   └──► npm run atlas:build  (DM build) ◄────►│  /atlas    /atlas/edit│
-                │                                                     │
-                ▼                                                     │
-        .local-atlas/atlas.json                                       │
-        (full canon, never published)                                 │
-                                                                      │
-   ──► npm run atlas:publish ──► dist/  ─────────────────────────────►│ git push
-        (strict player build + 9 safety scans)                        │
-                                                                       ▼
-                                                              GitHub Actions
-                                                              GitHub Pages deploy
-```
+- The buttons on the left are the things you can do. What you picked opens on the right.
+- **Find** (Ctrl+K) goes to any map, note or task by name. Lost? Press **Ocean** at the top left.
+- Everything is saved as you go. Nothing reaches your players until you publish.
+- Everything new starts hidden from players.
 
-Typical session-prep loop, 5–15 minutes:
+## Before a session
 
-1. Open Obsidian, type up the night's plans into `content/<world>/`.
-2. `npm run dev` (if not already running).
-3. Visit `/atlas/edit` to drop new pins, draw a region for the goblin warband, route the chase scene.
-4. The editor writes your pins, regions, and edits; the dev-mode `/__atlas/save` endpoint saves them straight to disk.
-5. Switch to `/atlas` (still in dev). Click the new pins. Do they look right?
-6. `npm run atlas:publish` to confirm the strict build is green.
-7. `git add . && git commit -m "session prep: red tower job" && git push`.
-8. GitHub Pages publishes in ~2 minutes.
+1. **A new place:** **Add map**. Choose **On the ocean**, or the map it lies inside. Drag it to its place
+   and press **Done**. Zooming in on it opens it.
+2. **People and places:** **Place pin**, **New note**. The note opens from its pin.
+   For a cellar, a cave or a portal, pick the pin and choose a map under **Opens a map**: one click on it
+   takes players there. Players who don't get that map see a plain pin.
+3. **A note without a place:** **Write note**. **On this map** can list the notes with
+   no pin.
+4. **A line only you may read:** put it between `%%` marks in the text. Players never get it.
+5. **A hidden place on a map they know:** **Hide area**, and click around it. That hides the pins in it,
+   not what is drawn on the map picture. For that, use **Fog**.
+6. **A road:** **Draw route**, and click along it. With a scale on the map it shows the travel time.
 
-## The Creator Cockpit (`/atlas/edit`)
+## After a session
 
-Each rail tab is a focused tool, grouped Content / Map / System.
+1. Choose **Seen by** and the campaign at the top. What its players don't get is dimmed.
+2. Pick what they found. Under **Who sees it**, set it for that campaign:
+   - **DM only**, **Players**, or **Players, as a rumour** (they are told it isn't certain).
+   - A map is also **Not found yet**, **Found**, or **Found, with fog**.
+3. **Fog:** choose the campaign, then paint what they have seen. **Cover again** takes it back.
+4. If a change shows them more than you may expect, a message names it, with **Undo**.
+5. **Preview as players** shows their real site, checked like the one you publish.
+6. Publish.
 
-| Tab | Group | What it does |
-|---|---|---|
-| **Characters / Locations / Factions / Events / Items / Lore** | Content | One tab per category. Browse, create, edit frontmatter, profile, relationships. One-click `:::dm` insert for field-level visibility. An "Import .md" button on each tab classifies dropped markdown into ignored/wiki-only/placeable/published and produces a patch — see [Import wizard](#import-wizard) below. |
-| **Pins** | Map | Drop, drag, retype, recolor pin placements. Multi-select for bulk operations. |
-| **Regions** | Map | Draw polygon regions, color them, set per-region visibility. |
-| **Routes** | Map | Draw waypoint-based routes (foot/horse/ship/fly), with travel-time speed. |
-| **Fog** | Map | Paint reveals + draw fog (conceals) over a map; set a soft-edge width. When fog is enabled on a map, the player build redacts that map's image layers behind a feathered alpha mask, strips the fog geometry from the player atlas, and excludes any pins/routes/regions that fall in fog. The player viewer paints the map's ocean color behind the redacted image. |
-| **Sound** | Map | Draw sound areas over a map and attach a looping ambience to each; set volume and visibility. See [Ambient sound](#ambient-sound) below. |
-| **Publish** | System | Pre-flight dashboard: counts, warnings, last-publish diff, strict-build summary. |
-| **Player keys** | System | Generate, copy, and revoke per-character secret-unlock keys. |
-| **Sync from Obsidian** | System | Pick vault folders with tick boxes and pull in new/changed notes since the last sync; nothing auto-applies. |
+A thing stays hidden while the map it is on is hidden, while its note is, or while it is under fog. The
+panel says which.
 
-There is no Save tab — saving to disk is the persistent SaveStatus control in the toolbar (Ctrl+S), not a rail
-icon. Map layers (image uploads, opacity/zindex, scale, grid, ocean color) live in the **Map Details** panel,
-and batch map-layer import has its own wizard button there — both open from the ☰ menu, not the rail.
+## Publish
 
-### Save plugin (writes to disk)
+1. **Publish** builds the site of every campaign and checks it. This takes a minute or more.
+2. Read **What changes for players**. Is something there you didn't mean? **Back to editing**.
+3. Red means nothing was published. Each problem says what to change, most with a button that takes you there.
+4. **Commit and push for publishing** sends your atlas to GitHub. Open the pull request and merge it.
+5. Your public site follows by itself. A site with a sign-in goes online when you run
+   **Send a private site** on GitHub ([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md), part 10).
 
-Save writes your editor changes straight back to the vault on disk:
+## Notes from Obsidian
 
-- The save endpoint is `/__atlas/save` and is **on by default in `npm run dev`** via `scripts/vite-plugin-atlas-save.ts`.
-- It only writes inside `content/` and `public/atlas/assets/`. Anything outside the configured `contentRoot` is rejected.
-- It does **not** ship to production. The plugin is excluded from `npm run build`.
+**Sync** reads the folders you tick in your vault. **Check** lists what is new, changed or gone. Tick
+what you want and press **Sync**. **Undo this sync** takes it all back.
 
-### Save-conflict handling
+A note from your vault is changed in Obsidian, then synced again. In the atlas you still choose its place
+and which campaigns see it. **Paste notes** takes text or `.md` files, once; after that they are the
+atlas's own.
 
-If you edit a frontmatter field in Obsidian (or rebuild externally) while the editor is open, the editor's snapshot of canon is stale. Two layers of protection:
+Sync is off while the atlas's files are public on GitHub, because your vault's notes would be too. The
+panel says how to turn it on.
 
-1. **External rebuild banner.** The editor polls `atlas.json` every 30 seconds; if `publishedAt` changes (meaning a rebuild ran outside the editor), an orange banner appears: *"Canon rebuilt externally — Reload canon"*. Clicking **Reload canon** discards any cached project and refetches.
-2. **Intelligent merge on save.** When saving placements, the canonical save reads the entity's `.md` file from disk via `GET /__atlas/read?path=...` and merges only the per-map placements you actually edited. Placements on maps you didn't touch are preserved exactly. If Obsidian moved a placement on the *same* map you're editing, the editor wins — there's no per-placement diff UI yet.
+## A secret for one player
 
-For the safest workflow:
+1. In the settings of the world, open **Player keys**. Add the character, press **Save keys** and give the
+   player their key. Not in a public chat.
+2. In a note, under **Secrets for players**, choose **For one character**, or **Behind a
+   password**, which opens for anyone who knows it.
+3. Publish. The site holds only the locked text.
 
-- Save the editor's pending changes before doing major Obsidian frontmatter edits.
-- When the external-rebuild banner appears, reload before continuing.
-- Use git as the canonical undo.
+## Another campaign
 
-## Undo in the editor
+**Campaigns**, **New campaign**. Its players start with nothing, or with what another campaign sees. Each
+campaign has its own fog, and its own site if you
+[give it an address](PRIVATE-HOSTING.md).
 
-There is no in-editor undo/redo stack yet. The canonical undo is git:
+- Give it the name of the group, not of a world or place. No campaign's site may name another campaign,
+  so a shared name can stop you from publishing. The panel warns you.
+- Deleting a campaign doesn't take its site offline. Do that where the site is hosted.
 
-1. Find the file in `git status`.
-2. `git checkout content/<path>` to discard your latest save.
-3. Click **Reload canon** in the editor (the orange banner) to pick up the reverted file.
+## Another world
 
-Unsaved drafts (pins you've dragged but not clicked Save on) live in `localStorage` under `atlas-placement-overrides-v3`. Closing the tab keeps them; clearing browser data discards them. The yellow "unsaved changes" banner at the top of the editor surfaces this.
+**Add map**, **On the ocean**, and choose **A new world**. The name of the world, its calendar and the
+water around its maps are in its settings: click the ocean, then **Settings of** that world.
 
 ## Ambient sound
 
-The **Sound** tab (rail shortcut `S`) adds looping atmosphere to a map. Draw a sound area over part of the map — or attach one to an existing region — then pick a loop from the audio picker (it lists the files in `public/atlas/assets/audio/`), and set its volume and visibility. Three seamless starter loops ship: `wind-hollow`, `water-trickle`, and `cavern-drone`. Give an area a **player-visible** visibility and players hear it when they pan into that part of the map; keep it **DM-only** and it never reaches the player build. Save writes the sound areas into `world.yaml` alongside every other placement.
+**Sound** lets a sound play while players look at a part of a map. First put the file in the world's
+folder, in `_atlas/audio/`. Then pick it in the panel and click around the place, or choose an area that is
+there already. It starts hidden, like everything else.
 
-In the player viewer, a mute/volume control persists the visitor's preference. Because browsers block audio autoplay, ambience does not start on page load — it begins on the visitor's first interaction with the page (the viewer surfaces an "enable sound" control for that first gesture).
+With an `.ogg`, give a second file (`.m4a` or `.mp3`) for browsers that can't play it. Players hear nothing until they first click, and can always turn it off.
 
-## Import wizard
+## You made a mistake
 
-Import is not a rail tab. Each content tab (`/atlas/edit`) has its own "Import .md" button (also reachable
-from the command palette) for a folder of existing Obsidian markdown:
+- **Just now:** **Undo** (Ctrl+Z).
+- **Earlier today, or last week:** **Earlier versions**. The editor keeps your maps, pins, fog and notes
+  as they were, about every ten minutes while you work: every one for two days, then one a day for two
+  months, then one a month. The last seven texts of each file stay longer. **Saved** in the top bar opens
+  the list too. Pick a time, see what differs, tick what you want back and press **Bring back what is ticked**.
+  It says what your players would see because of it. You can undo that too.
+- **A deleted note** is also in the `archive` folder of its world.
 
-1. Drop the folder in via the "Import .md" button.
-2. Each file is classified:
-   - **Ignored** — under an excluded folder, or `publish: false`.
-   - **Wiki-only** — no `atlas.placements`, ships as a wiki entry but no pin.
-   - **Placeable** — has `atlas.placements` or legacy `atlas.x/y`.
-   - **Player-published** — visible to players.
-3. The wizard surfaces conflicts (duplicate titles, missing placements, frontmatter shape issues).
-4. The wizard produces a YAML patch for manual paste — it does not write to disk on its own. Commit the pasted change as a normal git commit; `git log` is the audit trail for what an import did. An **import-batch record** with a "remove this batch" rollback affordance is planned but not yet shipped — see `IMPORT_EXPORT.md`'s Import-batch tracking section.
+Earlier versions are on this computer only, and hold no pictures.
 
-## Rollback flow (production)
+### A copy of everything
 
-If a published build leaks DM content or breaks the player site:
+**Earlier versions** has **Make a full copy (zip)**; `npm run atlas:backup` does the same. The zip is in
+the `backups` folder and holds your pictures and sounds too. Make one before a big change, and keep one on
+another disk. It holds your secrets.
 
-1. **Identify** the offending commit: `git log --oneline -10`.
-2. **Revert** it: `git revert <sha>`. This creates a new commit that reverses the change — preferable to `git reset` for shared branches.
-3. **Push**: `git push`. GitHub Actions re-runs the publish workflow.
-4. **Verify** the deployment: visit the player site, hard-refresh, check the leaked content is gone.
+To use one, run `npm run atlas:restore`. It lists your copies and says what to type. It unpacks into a new
+folder, leaves your atlas alone, and tells you what to copy where.
 
-For an emergency offline-style rollback, you can also:
+### Back to the old editor
 
-1. `git checkout <last-known-good-sha> -- public/atlas/atlas.json public/atlas/search-index.json`
-2. `git commit -m "emergency rollback to <sha>"`
-3. `git push`
+Only if the new editor disappoints. Your edits come along. The two merges are in
+`git log --merges --first-parent`. Have no unsaved changes in git, and do it on a new branch.
 
-But this is fragile — the canon and the artifact diverge. Prefer `git revert`.
+1. `npm run atlas:backup`
+2. `git revert --no-edit -m 1 <merge that removed the old editor>`
+3. `npm run atlas:migrate-v2 -- --down --out ../v1-content`
+
+   It checks that players get the same as now. If it stops, it names the note, pin, area or picture and
+   says what to do: do that in the new editor and run it again. If it passes, read its warnings: they
+   list what the old editor can't hold, and the picture file names players will see. The new editor hid
+   those names. Pictures the old editor needs are put in `public/`. If a name gives something away:
+   delete `../v1-content` and that picture in `public/atlas/assets/`, give the picture another name in the
+   new editor, and run it again.
+
+4. `git revert --no-edit -m 1 <merge of the switch>`. It stops on a conflict in `world.yaml`; that is right.
+5. `mv content ../v2-content`, then `cp -r ../v1-content content`
+6. `git add -A content public/atlas/assets`, then `git revert --continue`
+7. `npm run atlas:build:player`, then commit `public/atlas`
+
+Don't publish before step 7: until then `public/atlas` holds what players could see before the switch,
+also what you have hidden since. Keep `../v2-content` until you are sure.
+
+## You published something you shouldn't have
+
+1. Make it **DM only** in the editor, and publish again. That is the normal way, and it takes some minutes.
+2. In a hurry, with a public site: on GitHub, **Settings**, **Pages**, **Unpublish site**. With a sign-in,
+   take the players off the list ([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md), part 10).
+3. To go back to the atlas as it was, open the merged pull request on GitHub and press **Revert**.
+
+What a player has already seen, they may still have. It also stays in the history of a public repository.
 
 ## Cache invalidation
 
-The published player site is a PWA. Returning players may have a cached `atlas.json`. After an emergency unreveal:
+The site works offline, so a player's browser keeps a copy. After you publish, players with the site open
+read **Atlas update available** and press **Refresh**. A player who is offline keeps the old copy until
+they are online again. You can't delete it from their device.
 
-- Vite's content-hashed asset URLs ensure JS / CSS bundles are cache-busted automatically.
-- `atlas.json` is fetched at runtime; on first PWA load after a deploy, the service worker fetches the new version. The next page load uses it.
-- For a guaranteed fresh load on returning clients, increment the PWA version in `vite.config.ts` (the `pwa` plugin config). This forces a service-worker update on next visit.
+## When something is wrong
 
-Players in offline mode will continue to see the cached version until they reconnect. There is no remote kill switch — by design.
+| What you see                          | What to do                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **Not saved**                         | The editor can't write. Is the window with `npm run dev` still open? Then press **Retry**.       |
+| **Changed on disk by something else** | Another program changed the same file. **Reload** takes that version, **Keep mine** takes yours. |
+| **The editor can't open the atlas**   | It names the file. Undo your last change to that file, or take the file from a full copy.        |
+| **This can't be published yet**       | Read the first problem, fix it and press **Check again**.                                        |
+| The site is still the old one         | Look at **Actions** on GitHub. A red run published nothing; the old site stays.                  |
 
-## Authoring discipline
+## Good habits
 
-Habits that prevent painful sessions:
-
-- **Run `npm run atlas:publish` before every push.** The publish chain is your safety net.
-- **Keep `_dm/` for unfinished schemes.** Anything that would embarrass you if a player saw it goes here.
-- **Use `:::dm` for paragraph-level DM notes inside an otherwise-published entry.** Reserve `%%` for inline DM remarks.
-- **Set `atlas.id` on first publish.** This makes renaming safe — wikilinks and placements key off the id, not the filename.
-- **Commit small.** One session-prep change per commit makes `git revert` painless.
-- **Don't hand-edit `public/atlas/atlas.json` or `.local-atlas/`.** They're generated. A `PreToolUse` hook blocks AI agents from doing this; humans get a confusing diff if they try.
-
-## When the player site is broken
-
-Diagnose in this order:
-
-1. Look at the latest GitHub Actions run. Did the publish workflow fail? Read the log — the safety scanners print actionable messages.
-2. Locally: `npm run atlas:publish`. Does it succeed? If not, the canon is broken — fix the source.
-3. Locally: `npm run test:ci`. Does the suite pass? A regression in build/scan logic shows up here.
-4. Compare `public/atlas/atlas.json` on the deployed site (open `https://yourusername.github.io/<repo>/atlas/atlas.json`) against your local build. If they differ, a deploy step is stale.
-
-If you can't fix it in <10 minutes, rollback (above) and investigate offline.
+- Publish before the session, not during it.
+- Look at **What changes for players** each time. It is the last look anyone takes.
+- Let the editor write the files in `_atlas`. Change notes that aren't from your vault in the editor or in
+  a text editor, not in both at once.
+- Never change anything in `dist`, `.atlas-campaigns` or `dist-campaigns`. They are made again each time.

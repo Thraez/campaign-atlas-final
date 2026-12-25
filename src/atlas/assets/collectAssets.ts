@@ -14,7 +14,7 @@ export interface CollectedAsset {
 
 /**
  * Walk a project for every image asset — entity `images[]` plus map
- * `layers[].src` — deduped by src, recording where each is used.
+ * `layers[].src` (and a player build's small copy of it) — deduped by src, recording where each is used.
  *
  * Pure and synchronous: the editor already holds `project` in memory, so this
  * is a live inventory feed for the Asset Manager with no rebuild required.
@@ -36,7 +36,10 @@ export function collectAssets(project: Pick<AtlasProject, "entities" | "maps">):
     for (const img of e.images ?? []) add(img, { kind: "entity", id: e.id });
   }
   for (const m of project.maps ?? []) {
-    for (const l of m.layers ?? []) add(l.src, { kind: "layer", id: l.id });
+    for (const l of m.layers ?? []) {
+      add(l.src, { kind: "layer", id: l.id });
+      add(l.small, { kind: "layer", id: l.id });
+    }
   }
   return [...bySrc.values()];
 }

@@ -31,15 +31,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readHosting } from "./atlas/hosting";
-import {
-  isVaultNote,
-  noteFingerprints,
-  readSyncMapSignals,
-  readVaultFingerprints,
-  SyncMapUnreadableError,
-  type SyncMapSignals,
-} from "./atlas/vaultContent";
-import { hashContent } from "../src/atlas/save/localFsSave";
+import { SyncMapUnreadableError, vaultNoteTest } from "./atlas/vaultContent";
 
 export interface RunOpts {
   /** The repo root: `.local-atlas/` is read from here. */
@@ -88,9 +80,9 @@ export async function run(opts: RunOpts): Promise<number> {
     return 0;
   }
 
-  let signals: SyncMapSignals;
+  let test: ReturnType<typeof vaultNoteTest>;
   try {
-    signals = readSyncMapSignals(root);
+    test = vaultNoteTest(root);
   } catch (e) {
     if (!(e instanceof SyncMapUnreadableError)) throw e;
     console.error(`check-vault-content: ${e.message}; can't tell synced files apart — failing`);
@@ -103,7 +95,7 @@ export async function run(opts: RunOpts): Promise<number> {
     return 0;
   }
 
-  const vault = readVaultFingerprints(root);
+  const { vault, fromVault } = test;
   if (vault.ok) {
     console.log(
       `check-vault-content: comparing against ${vault.notes} note(s) in the vault at ${vault.vaultRoot}`,
@@ -118,14 +110,7 @@ export async function run(opts: RunOpts): Promise<number> {
   for (const abs of markdown) {
     const raw = fs.readFileSync(abs, "utf8");
     const r = rel(abs);
-    const matchesVault = vault.ok && noteFingerprints(raw, r).some((p) => vault.prints.has(p));
-    if (
-      isVaultNote(raw, r, signals) ||
-      signals.hashes.has(await hashContent(raw)) ||
-      matchesVault
-    ) {
-      bad.push(r);
-    }
+    if (await fromVault(raw, r)) bad.push(r);
   }
   if (bad.length === 0 && symlinks.length === 0) {
     console.log("check-vault-content: nothing in content/ came from the vault — clean");

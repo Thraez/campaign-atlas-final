@@ -16,6 +16,8 @@ import path from "node:path";
 import { readNote } from "../../src/atlas/content/readNote";
 import { allSyncMapEntries, SyncMapFormatError } from "../../src/atlas/import/syncMap";
 import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
+import { hashContent } from "../../src/atlas/save/localFsSave";
+import { syncMapDamaged } from "./syncMapDamage";
 
 export interface SyncMapSignals {
   ids: Set<string>;
@@ -38,9 +40,7 @@ export function readSyncMapSignals(repoRoot: string): SyncMapSignals {
   try {
     map = JSON.parse(fs.readFileSync(mapPath, "utf8"));
   } catch (e) {
-    throw new SyncMapUnreadableError(
-      `.local-atlas/sync-map.json is not valid JSON (${(e as Error).message})`,
-    );
+    throw new SyncMapUnreadableError(syncMapDamaged(repoRoot, (e as Error).message));
   }
   let entries: ReturnType<typeof allSyncMapEntries>;
   try {
@@ -57,10 +57,21 @@ export function readSyncMapSignals(repoRoot: string): SyncMapSignals {
   return { ids, hashes };
 }
 
-/** True when the note carries Sync's marker or its id is in the sync map. */
+const MARKER_IN_TEXT = /\bsource["']?[ \t]*:[ \t]*["']?vault\b/;
+const IDS_IN_TEXT = /\bid["']?[ \t]*:[ \t]*["']?([^\s"',}]+)/g;
+
+/**
+ * True when the note carries Sync's marker or its id is in the sync map. In a
+ * note that can't be read, either one anywhere in its text counts: a git merge
+ * may stand in the frontmatter itself.
+ */
 export function isVaultNote(raw: string, relPath: string, signals: SyncMapSignals): boolean {
   const note = readNote(raw, relPath);
-  return hasVaultSourceMarker(note.atlas) || signals.ids.has(note.id);
+  if (hasVaultSourceMarker(note.atlas) || signals.ids.has(note.id)) return true;
+  if (note.parseError === undefined) return false;
+  return (
+    MARKER_IN_TEXT.test(raw) || [...raw.matchAll(IDS_IN_TEXT)].some(([, id]) => signals.ids.has(id))
+  );
 }
 
 // ── Vault fingerprints (scan only) ──────────────────────────────────────────
@@ -144,4 +155,22 @@ export function readVaultFingerprints(repoRoot: string): VaultFingerprints {
   };
   walk(vaultRoot);
   return { ok: true, vaultRoot, prints, notes };
+}
+
+/**
+ * Whether a note came from the vault, on every signal this computer has, for
+ * the scan of `content/` and for the commits a publish would send. Throws
+ * `SyncMapUnreadableError` when the sync map can't be read.
+ */
+export function vaultNoteTest(repoRoot: string): {
+  fromVault: (raw: string, relPath: string) => Promise<boolean>;
+  vault: VaultFingerprints;
+} {
+  const signals = readSyncMapSignals(repoRoot);
+  const vault = readVaultFingerprints(repoRoot);
+  const fromVault = async (raw: string, relPath: string) =>
+    isVaultNote(raw, relPath, signals) ||
+    signals.hashes.has(await hashContent(raw)) ||
+    (vault.ok && noteFingerprints(raw, relPath).some((p) => vault.prints.has(p)));
+  return { fromVault, vault };
 }

@@ -2,7 +2,7 @@
 import type { RouteMode } from "@/atlas/content/schema";
 import type { RouteFields as Fields } from "../model/commands";
 import { ROUTE_COLOR } from "../canvas/MapItems";
-import { Field, NumberField, SelectField, TextField } from "./fields";
+import { ColorInput, Field, NumberField, SelectField, TextField } from "./fields";
 
 const MODES: { value: RouteMode; label: string; perHour: Record<"mi" | "km", number> | null }[] = [
   { value: "foot", label: "On foot", perHour: { mi: 3, km: 5 } },
@@ -23,14 +23,22 @@ export function RouteFields({
   fields,
   unit,
   onChange,
+  onNamed,
 }: {
   fields: Fields;
   unit: string;
   onChange: (patch: Partial<Fields>) => boolean;
+  /** Enter in the name's field. */
+  onNamed?: (name: string) => void;
 }) {
   return (
     <div className="space-y-3">
-      <TextField label="Name" value={fields.name} onCommit={(name) => onChange({ name })} />
+      <TextField
+        label="Name"
+        value={fields.name}
+        onCommit={(name) => onChange({ name })}
+        onEnter={onNamed}
+      />
       <div className="grid grid-cols-2 gap-3">
         <SelectField
           label="Travel"
@@ -56,11 +64,21 @@ export function RouteFields({
           {(id) => (
             <ColorInput
               id={id}
-              value={fields.color ?? ROUTE_COLOR}
+              value={fields.color}
+              fallback={ROUTE_COLOR}
               onCommit={(color) => onChange({ color })}
             />
           )}
         </Field>
+        <div className="w-20">
+          <NumberField
+            label="Thickness"
+            value={fields.weight}
+            optional
+            placeholder="3"
+            onCommit={(weight) => onChange({ weight })}
+          />
+        </div>
         <label className="flex h-9 items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -72,30 +90,5 @@ export function RouteFields({
         </label>
       </div>
     </div>
-  );
-}
-
-/** A colour well that reports when it closes, not for every shade passed on the way. */
-function ColorInput({
-  id,
-  value,
-  onCommit,
-}: {
-  id: string;
-  value: string;
-  onCommit: (v: string) => void;
-}) {
-  return (
-    <input
-      key={value}
-      id={id}
-      type="color"
-      defaultValue={/^#[0-9a-f]{6}$/i.test(value) ? value : ROUTE_COLOR}
-      ref={(el) => {
-        // React's onChange is the browser's `input`; `change` fires once, at the end.
-        if (el) el.onchange = () => onCommit(el.value);
-      }}
-      className="h-9 w-14 cursor-pointer rounded-md border border-input bg-background p-1"
-    />
   );
 }

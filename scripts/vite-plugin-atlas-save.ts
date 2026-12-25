@@ -90,7 +90,14 @@ import {
 import { DEV_API_PATHS, DEV_API_PREFIX } from "./atlas/devRoutes";
 import { EDITOR_V2_ROUTES } from "./atlas/editor-routes";
 import { syncWritesAllowed } from "./atlas/hosting";
-import { readDmWorldIds, readRepoSyncMapFile, saveWorldSyncMap } from "./atlas/syncMapFile";
+import { serveDmMapImages } from "./atlas/dmMapImages";
+import { liveContentIsV2 } from "./atlas/liveContent";
+import {
+  checkSyncMapWritable,
+  readDmWorldIds,
+  readRepoSyncMapFile,
+  saveWorldSyncMap,
+} from "./atlas/syncMapFile";
 import {
   assertWorldId,
   readWorldSyncMap,
@@ -276,6 +283,8 @@ export interface DevRequestHeaders {
   host?: string;
   origin?: string;
   method?: string;
+  /** `Sec-Fetch-Site`: a browser sends it with every request, also where it leaves out Origin. */
+  fetchSite?: string;
 }
 
 const WRITE_METHODS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
@@ -288,9 +297,12 @@ const WRITE_METHODS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
  *   - For write methods, Origin must be present AND loopback.
  *   - For GET/HEAD, missing Origin is acceptable (address-bar navigation,
  *     same-origin <img>/<script>); if Origin is present it must be loopback.
+ *   - Never for another site's page, which can send a GET without Origin (an
+ *     <img>): the vault routes would open any path it names, a network one too.
  */
 export function isAllowedDevRequest(headers: DevRequestHeaders): boolean {
   if (!isLoopbackHostHeader(headers.host)) return false;
+  if (headers.fetchSite === "cross-site") return false;
   const method = (headers.method ?? "GET").toUpperCase();
   if (WRITE_METHODS.has(method)) {
     // Browser fetch/XHR always sends Origin on writes. Missing Origin =
@@ -633,11 +645,27 @@ function vaultNoteRefusal(
   };
 }
 
+/** The old editor's writes to the repo. It writes schema v1, and publishes `public/atlas/`. */
+const V1_WRITES: ReadonlySet<string> = new Set([
+  DEV_API_PATHS.save,
+  DEV_API_PATHS.vaultImageCopy,
+  DEV_API_PATHS.assetsImages,
+  DEV_API_PATHS.publishCheck,
+  DEV_API_PATHS.publishPush,
+]);
+const V2_CONTENT_REFUSAL = {
+  error: "ContentIsV2",
+  detail:
+    "This atlas has moved to the new editor. Open /atlas/edit again; nothing was saved from here.",
+};
+
 export async function handleSaveRequest(
   body: unknown,
   repoRoot: string,
   opts?: HandleSaveOpts,
 ): Promise<HandlerResult> {
+  // Also the command-line sync's way in (R-67).
+  if (liveContentIsV2(repoRoot)) return { status: 403, payload: V2_CONTENT_REFUSAL };
   if (!body || typeof body !== "object" || !Array.isArray((body as { files?: unknown }).files)) {
     return {
       status: 400,
@@ -1231,7 +1259,8 @@ export async function handleDeleteImageRequest(
 /**
  * Pure handler for GET /__atlas/vault-scan.
  * Recursively walks vaultRoot, returning all .md files (vault-relative POSIX
- * paths → UTF-8 contents). Files outside the root (via symlink) are skipped.
+ * paths → UTF-8 contents). Links are skipped: one inside the vault leads to a
+ * note the walk finds anyway, or round in circles; one out of it must not be read.
  * Returns 413-style error if the aggregate size of valid files exceeds 25 MB.
  * No write operations are performed — read-only.
  */
@@ -1296,30 +1325,6 @@ export async function handleVaultScanRequest(
     }
     for (const entry of entries) {
       const abs = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) {
-        let real: string;
-        try {
-          real = await fs.realpath(abs);
-        } catch {
-          continue;
-        }
-        // Symlink escape guard: resolved path must still be within vault root
-        if (!real.startsWith(rootResolved + path.sep)) continue;
-        let realStat: Awaited<ReturnType<typeof fs.stat>>;
-        try {
-          realStat = await fs.stat(real);
-        } catch {
-          continue;
-        }
-        if (realStat.isDirectory()) {
-          const r = await walk(real);
-          if (r) return r;
-        } else if (realStat.isFile()) {
-          const r = await processFile(real);
-          if (r) return r;
-        }
-        continue;
-      }
       if (entry.isDirectory()) {
         const r = await walk(abs);
         if (r) return r;
@@ -1341,6 +1346,8 @@ export async function handleVaultScanRequest(
 export interface VaultFolderSummary {
   name: string;
   noteCount: number;
+  /** How many of them a scan with this skip list would read. */
+  toRead: number;
 }
 
 /**
@@ -1351,6 +1358,7 @@ export interface VaultFolderSummary {
  */
 export async function handleVaultFoldersRequest(
   vaultRoot: string,
+  ignoreGlobs: string[] = [],
 ): Promise<
   { ok: true; folders: VaultFolderSummary[] } | { ok: false; status: number; error: string }
 > {
@@ -1362,28 +1370,32 @@ export async function handleVaultFoldersRequest(
   }
 
   const rootResolved = path.resolve(vaultRoot);
+  const isIgnored = makeIgnore(ignoreGlobs);
 
-  async function countMd(dir: string): Promise<number> {
-    let total = 0;
+  async function countMd(dir: string, count: Omit<VaultFolderSummary, "name">): Promise<void> {
     let entries;
     try {
       entries = await fs.readdir(dir, { withFileTypes: true });
     } catch {
-      return 0;
+      return;
     }
     for (const e of entries) {
       const abs = path.join(dir, e.name);
-      if (e.isDirectory()) total += await countMd(abs);
-      else if (e.name.endsWith(".md") && isReadableVaultPath(rootResolved, abs)) total += 1;
+      if (e.isDirectory()) await countMd(abs, count);
+      else if (e.name.endsWith(".md") && isReadableVaultPath(rootResolved, abs)) {
+        count.noteCount += 1;
+        if (!isIgnored(path.relative(rootResolved, abs).split(path.sep).join("/")))
+          count.toRead += 1;
+      }
     }
-    return total;
   }
 
   const folders: VaultFolderSummary[] = [];
   for (const e of await fs.readdir(rootResolved, { withFileTypes: true })) {
     if (!e.isDirectory()) continue;
-    const abs = path.join(rootResolved, e.name);
-    folders.push({ name: e.name, noteCount: await countMd(abs) });
+    const folder = { name: e.name, noteCount: 0, toRead: 0 };
+    await countMd(path.join(rootResolved, e.name), folder);
+    folders.push(folder);
   }
   folders.sort((a, b) => b.noteCount - a.noteCount);
   return { ok: true, folders };
@@ -1395,6 +1407,8 @@ const MAX_VAULT_IMAGE_BYTES = 6 * 1024 * 1024;
 export interface VaultImageCopyArgs {
   vaultRoot: string;
   candidateFolders: string[];
+  /** The DM's own skip list; a picture it matches is refused. */
+  ignoreGlobs?: string[];
   noteRelPath: string;
   rawSrc: string;
   entityId: string;
@@ -1431,7 +1445,7 @@ function isWithinVaultRoot(rootResolved: string, candidateAbs: string): boolean 
 }
 
 /** Build the vault-relative index of image files, honouring the read boundary. */
-async function indexVaultImages(rootResolved: string): Promise<string[]> {
+export async function indexVaultImages(rootResolved: string): Promise<string[]> {
   const out: string[] = [];
   async function walk(dir: string): Promise<void> {
     let entries;
@@ -1456,50 +1470,88 @@ async function indexVaultImages(rootResolved: string): Promise<string[]> {
   return out;
 }
 
+type VaultImageProblem = "not-found" | "outside-candidates" | "too-large" | "unreadable";
+
 /**
- * Copy one vault image into public/atlas/assets/images, stripped of metadata.
- * Reads the vault, never writes to it. Refuses anything outside the DM's
- * chosen folders — an embed can name a DM-only image.
+ * The file an embed names, when Sync may read it: in the DM's chosen folders,
+ * and exactly where the index saw it, so that no symlinked folder or file on
+ * the way leads outside the vault or into a folder of the DM's.
  */
-export async function handleVaultImageCopyRequest(
-  args: VaultImageCopyArgs,
-): Promise<VaultImageCopyResult> {
-  const rootResolved = path.resolve(args.vaultRoot);
-  const index = await indexVaultImages(rootResolved);
+export async function findVaultImage(
+  args: Pick<
+    VaultImageCopyArgs,
+    "vaultRoot" | "candidateFolders" | "ignoreGlobs" | "noteRelPath" | "rawSrc"
+  >,
+  index: string[],
+): Promise<
+  | { ok: true; relPath: string; abs: string; size: number; mtimeMs: number }
+  | { ok: false; reason: VaultImageProblem }
+> {
+  const root = path.resolve(args.vaultRoot);
   const resolved = resolveVaultImage(args.rawSrc, args.noteRelPath, index, args.candidateFolders);
   if (!resolved.ok) return { ok: false, reason: resolved.reason };
+  const { relPath } = resolved;
+  if (makeIgnore(args.ignoreGlobs ?? [])(relPath))
+    return { ok: false, reason: "outside-candidates" };
+  try {
+    const rootReal = await fs.realpath(root);
+    const abs = await fs.realpath(path.join(root, relPath));
+    if (abs !== path.join(rootReal, relPath)) return { ok: false, reason: "not-found" };
+    const { size, mtimeMs } = await fs.stat(abs);
+    if (size > MAX_VAULT_IMAGE_BYTES) return { ok: false, reason: "too-large" };
+    return { ok: true, relPath, abs, size, mtimeMs };
+  } catch {
+    return { ok: false, reason: "unreadable" };
+  }
+}
+
+/**
+ * One vault image as it may be published, stripped of metadata, with the name
+ * its note gives it. Reads only. Refuses anything outside the DM's chosen
+ * folders — an embed can name a DM-only image. `index` is
+ * `indexVaultImages`' list, for a caller with many images to read.
+ */
+export async function readVaultImage(
+  args: Omit<VaultImageCopyArgs, "publicDir">,
+  index?: string[],
+): Promise<{ ok: true; name: string; bytes: Buffer } | { ok: false; reason: VaultImageProblem }> {
+  index ??= await indexVaultImages(path.resolve(args.vaultRoot));
+  const found = await findVaultImage(args, index);
+  if (found.ok === false) return found;
 
   let bytes: Buffer;
   try {
-    // The real path must be exactly where the index saw it: no symlinked
-    // folder or file on the way can lead outside the vault or the DM's folders.
-    const rootReal = await fs.realpath(rootResolved);
-    const abs = await fs.realpath(path.join(rootResolved, resolved.relPath));
-    if (abs !== path.join(rootReal, resolved.relPath)) return { ok: false, reason: "not-found" };
-    const stat = await fs.stat(abs);
-    if (stat.size > MAX_VAULT_IMAGE_BYTES) return { ok: false, reason: "too-large" };
-    bytes = await fs.readFile(abs);
+    bytes = await fs.readFile(found.abs);
   } catch {
     return { ok: false, reason: "unreadable" };
   }
 
   // The format follows the shared policy, which `vaultImageTargetName` used to
   // pick the extension, so the bytes always match the filename.
-  const name = vaultImageTargetName(args.entityId, args.index, resolved.relPath);
-  const outDir = path.join(args.publicDir, "atlas", "assets", "images");
-  // The name derives from a note's id: it must stay a plain file in outDir.
-  if (path.dirname(path.resolve(outDir, name)) !== path.resolve(outDir)) {
-    return { ok: false, reason: "bad-target" };
-  }
-  let cleaned: Buffer;
+  const name = vaultImageTargetName(args.entityId, args.index, found.relPath);
   try {
-    cleaned = await cleanImageBytes(
+    bytes = await cleanImageBytes(
       bytes,
-      path.extname(resolved.relPath),
+      path.extname(found.relPath),
       `atlas/assets/images/${name}`,
     );
   } catch {
     return { ok: false, reason: "unreadable" };
+  }
+  return { ok: true, name, bytes };
+}
+
+/** Copy one vault image (`readVaultImage`) into public/atlas/assets/images. */
+export async function handleVaultImageCopyRequest(
+  args: VaultImageCopyArgs,
+): Promise<VaultImageCopyResult> {
+  const image = await readVaultImage(args);
+  if (image.ok === false) return image;
+  const { name, bytes: cleaned } = image;
+  const outDir = path.join(args.publicDir, "atlas", "assets", "images");
+  // The name derives from a note's id: it must stay a plain file in outDir.
+  if (path.dirname(path.resolve(outDir, name)) !== path.resolve(outDir)) {
+    return { ok: false, reason: "bad-target" };
   }
 
   // Never overwrite: the same bytes reuse the file (a re-sync), different
@@ -1598,6 +1650,7 @@ function isAllowedDevPeer(req: DevRequest): boolean {
       host: req.headers.host,
       origin: req.headers.origin,
       method: req.method,
+      fetchSite: req.headers["sec-fetch-site"]?.toString(),
     })
   );
 }
@@ -1696,7 +1749,9 @@ function localAtlasOverlay(urlPath: string): DevRoute["handle"] {
   return async ({ root }) => {
     const localPath = path.resolve(root, ".local-atlas", path.posix.basename(urlPath));
     try {
-      const text = await fs.readFile(localPath, "utf8");
+      const raw = await fs.readFile(localPath, "utf8");
+      const isV2Atlas = urlPath === "/atlas/atlas.json" && liveContentIsV2(root);
+      const text = isV2Atlas ? serveDmMapImages(raw) : raw;
       return { status: 200, text, headers: { "Cache-Control": "no-store" } };
     } catch {
       return { next: true };
@@ -1764,7 +1819,7 @@ export const DEV_ROUTES: readonly DevRoute[] = [
     },
   },
 
-  // GET /__atlas/vault-folders?vaultRoot=<abs>
+  // GET /__atlas/vault-folders?vaultRoot=<abs>&ignore=<entry>&ignore=...
   // Read-only folder-summary listing so the DM can pick folders before any note is read.
   {
     method: "GET",
@@ -1774,7 +1829,7 @@ export const DEV_ROUTES: readonly DevRoute[] = [
     handle: async ({ url }) => {
       const vaultRoot = url.searchParams.get("vaultRoot") ?? "";
       if (!vaultRoot) return { status: 400, json: { error: "MissingVaultRoot" } };
-      const result = await handleVaultFoldersRequest(vaultRoot);
+      const result = await handleVaultFoldersRequest(vaultRoot, url.searchParams.getAll("ignore"));
       return result.ok
         ? { status: 200, json: { folders: result.folders } }
         : { status: result.status, json: { error: result.error } };
@@ -1828,6 +1883,27 @@ export const DEV_ROUTES: readonly DevRoute[] = [
         return { status: 200, json: await readRepoSyncMapFile(root) };
       } catch (e) {
         return { status: 500, json: { error: "SyncMapUnreadable", detail: (e as Error).message } };
+      }
+    },
+  },
+
+  // GET /__atlas/local/sync-map/world?world=<id> — whether the POST below would
+  // take that world's map now; asked before a sync writes a note (R-49 item 3).
+  {
+    method: "GET",
+    path: DEV_API_PATHS.localSyncMapWorld,
+    takesBuildLock: false,
+    body: null,
+    handle: async ({ url, root }) => {
+      const worldId = url.searchParams.get("world") ?? "";
+      try {
+        await checkSyncMapWritable(root, worldId, await readDmWorldIds(root));
+        return { status: 200, json: { ok: true } };
+      } catch (e) {
+        return {
+          status: 409,
+          json: { error: "SyncMapNotWritable", detail: (e as Error).message },
+        };
       }
     },
   },
@@ -2049,6 +2125,11 @@ async function runRoute(
   res: DevResponse,
   next: () => void,
 ): Promise<void> {
+  if (route.method !== "GET" && V1_WRITES.has(route.path) && liveContentIsV2(root)) {
+    req.resume();
+    sendJson(res, 403, V2_CONTENT_REFUSAL);
+    return;
+  }
   if (route.takesBuildLock && !tryAcquireBuildLock()) {
     sendJson(res, 423, {
       error: "Locked",

@@ -254,6 +254,59 @@ describe("nextView: hysteresis", () => {
 });
 
 describe("nextView: rotation", () => {
+  it("goes into the map on top where two overlap, on the ocean and inside a map", () => {
+    const big = frame({ x: 0, y: 0, width: 400, height: 200 });
+    const lying = (roots: string[], children: string[]) =>
+      buildMapTree(
+        makeProject({
+          maps: [
+            m("a"),
+            m("b"),
+            ...children.map((id) =>
+              m(id, { parent: "a", frame: id === "big" ? big : frame(), enterZoom: 3 }),
+            ),
+          ],
+          ocean: {
+            width: 5000,
+            height: 4000,
+            sea: "default",
+            onOcean: roots.map((map) => ({ ...placeA, map, scale: map === "b" ? 1 : 2 })),
+          },
+        }),
+      );
+    // On the ocean `b` covers a quarter of `a`, round (1200, 1100).
+    const spot = cam([1200, 1100], 4);
+    expect(handoff(lying(["a", "b"], []), OCEAN, spot).view).toEqual(at("b"));
+    expect(handoff(lying(["b", "a"], []), OCEAN, spot).view).toEqual(at("a"));
+    const middle = cam([200, 100], 3.5);
+    expect(handoff(lying(["a"], ["big", "c"]), at("a"), middle).view).toEqual(at("c"));
+    expect(handoff(lying(["a"], ["c", "big"]), at("a"), middle).view).toEqual(at("big"));
+    // Beside the one on top, the one under it is entered as before.
+    const beside = cam([30, 20], 3.5);
+    expect(handoff(lying(["a"], ["big", "c"]), at("a"), beside).view).toEqual(at("big"));
+  });
+
+  it("waits for a small map on top, and does not go into the large one under it", () => {
+    const t = buildMapTree(
+      makeProject({
+        maps: [m("a"), m("b")],
+        ocean: {
+          width: 5000,
+          height: 4000,
+          sea: "default",
+          onOcean: [
+            { ...placeA, scale: 4 },
+            { ...placeA, map: "b", x: 1300, y: 1100, scale: 0.5 },
+          ],
+        },
+      }),
+    );
+    const zoom = enterZoom(t, t.byId.get("a")!, VP)! + 0.1;
+    expect(stays(t, OCEAN, cam([1400, 1150], zoom))).toBe(true);
+    expect(handoff(t, OCEAN, cam([1100, 1050], zoom)).view).toEqual(at("a"));
+    expect(handoff(t, OCEAN, cam([1400, 1150], 3.5)).view).toEqual(at("b"));
+  });
+
   it("enters a rotated frame by its outline, not its unrotated box", () => {
     // Turned 90 degrees about its centre (200, 100): it spans x 150..250, y 0..200.
     const t = tree({ c: { frame: frame({ rotation: 90 }) } });

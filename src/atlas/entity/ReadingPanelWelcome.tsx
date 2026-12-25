@@ -18,25 +18,27 @@ export function ReadingPanelWelcome({
   worldSummary,
   starters,
   onOpenEntity,
+  onSearch,
 }: {
   worldName: string;
   /** Optional one-paragraph hook for the world. */
   worldSummary?: string;
   starters: Entity[];
   onOpenEntity: (id: string) => void;
+  onSearch?: () => void;
 }) {
   return (
     <div className="flex-1 overflow-auto p-5" data-testid="reading-panel-welcome">
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Welcome</p>
+          <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">Welcome</p>
           <h2 className="font-display text-xl text-foreground">{worldName}</h2>
           {worldSummary && <p className="text-sm text-muted-foreground">{worldSummary}</p>}
         </div>
 
         {starters.length > 0 && (
           <div className="space-y-2 border-t border-border pt-3">
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
               Start anywhere
             </p>
             <ul className="space-y-1 list-none pl-0">
@@ -51,7 +53,7 @@ export function ReadingPanelWelcome({
                     >
                       <span className="text-sm font-medium">{e.title}</span>
                       {type && (
-                        <span className="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                        <span className="ml-2 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
                           {type}
                         </span>
                       )}
@@ -69,9 +71,15 @@ export function ReadingPanelWelcome({
         )}
 
         <p className="text-xs text-muted-foreground border-t border-border pt-3">
-          Or pick a pin on the map, or press{" "}
-          <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px]">/</kbd>{" "}
-          to search.
+          {starters.length > 0 ? "Or pick" : "Pick"} a pin on the map, or{" "}
+          <button
+            type="button"
+            onClick={onSearch}
+            className="text-primary underline-offset-2 hover:underline"
+          >
+            search the atlas
+          </button>
+          .
         </p>
       </div>
     </div>

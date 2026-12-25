@@ -50,9 +50,7 @@ superseded by the rebuild.
 
 ## 3. Small fixes without a ticket (write one before building)
 
-- Breadcrumb cut mid-word at 768 and 1024 px (found in round-2 Q-04).
 - v1 toolbar buttons only 21-23 px wide at 375 px.
-- Picker page looks unrelated to the atlas.
 - Leaflet's wheel zoom-out animation can show the clip edge briefly (round-2 Q-02, not fixed).
 - Sync follow-ups from R-14: R-49 is done (#178) except item 3, the notes-before-sync-map ordering
   (`SyncMapNotSavedError` without a DM build; finding and a proposal in R-49): a design call for
@@ -140,7 +138,7 @@ The plan is `docs/rebuild-2026-11/plan.md` (brought onto main 2026-12-03).
 
 - Phase 5, story on v2: region card and story panel, monument strip, people and Inside lists, route
   labels, deep links, Browse, Timeline, Credits, Landing (they still read `worlds[0]`).
-- Phase 6: E6-E8, E10 Sync, E11-E13, the parity list, cutover.
+- Phase 6: built on `phase6-all` (R-62..R-69); open: R-71..R-76, then the switch (R-67). See `State.md`.
 - Phase H, private hosting: H-01..H-04 (Cloudflare Pages, Access, repo private), ADR-0007. Blocks
   tidemarrow/01.
 - Tidemarrow (the main goal): tidemarrow/01 first real Sync, /02 Tidemarrow map, /03 remove the

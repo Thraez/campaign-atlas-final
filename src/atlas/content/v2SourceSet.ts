@@ -13,6 +13,7 @@
 import yaml from "js-yaml";
 import type { AtlasModel, ModelIssue } from "./atlasModel";
 import { WHOLE_FILE } from "./atlasModel";
+import { damageIn } from "./damagedText";
 import {
   validateAtlasFileV2,
   validateCampaignFileV2,
@@ -32,6 +33,7 @@ export const campaignFile = (id: string) => `_atlas/campaigns/${id}.yaml`;
 /** As `loadAtlasModel.ts` SAFE_ID: an id that may be a folder or file name. */
 const SAFE_ID = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?$/;
 const IMAGE_NAME = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?\.(png|jpg|jpeg|webp)$/;
+const AUDIO_NAME = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?\.(ogg|mp3|aac|m4a|wav)$/;
 
 /** `_atlas` is the atlas's own folder; the rest are folders the build never reads. */
 export function isSafeWorldId(id: string): boolean {
@@ -56,13 +58,20 @@ export function readSourcePath(path: string): SourcePath | null {
   return null;
 }
 
-/** `<world>/_atlas/images/<file>`: the world and file name, or null. */
-export function readMapImagePath(path: string): { world: string; file: string } | null {
+type AssetPath = { world: string; file: string };
+
+function readAssetPath(path: string, folder: string, name: RegExp): AssetPath | null {
   const parts = path.split("/");
-  if (parts.length !== 4 || parts[1] !== "_atlas" || parts[2] !== "images") return null;
-  if (!isSafeWorldId(parts[0]) || !IMAGE_NAME.test(parts[3])) return null;
+  if (parts.length !== 4 || parts[1] !== "_atlas" || parts[2] !== folder) return null;
+  if (!isSafeWorldId(parts[0]) || !name.test(parts[3])) return null;
   return { world: parts[0], file: parts[3] };
 }
+
+/** `<world>/_atlas/images/<file>`: the world and file name, or null. */
+export const readMapImagePath = (path: string) => readAssetPath(path, "images", IMAGE_NAME);
+
+/** `<world>/_atlas/audio/<file>`, the same way. */
+export const readAudioPath = (path: string) => readAssetPath(path, "audio", AUDIO_NAME);
 
 /** The parsed files, by id. */
 export interface SourceSet {
@@ -81,6 +90,12 @@ function readFile<T>(
   validate: (raw: unknown) => SchemaV2Result<T>,
   issues: ModelIssue[],
 ): T | undefined {
+  const damage = damageIn(text);
+  if (damage || !text.trim()) {
+    const message = damage ? `${damage.why} (${damage.line}:1)` : "the file is empty";
+    issues.push({ file: path, path: WHOLE_FILE, message });
+    return undefined;
+  }
   if (/^\s*```/m.test(text)) {
     issues.push({
       file: path,
@@ -101,6 +116,42 @@ function readFile<T>(
   if (r.ok) return r.value;
   for (const e of r.errors) issues.push({ file: path, path: e.path, message: e.message });
   return undefined;
+}
+
+/** One parsed source file. */
+export type SourceValue =
+  | { kind: "atlas"; file: AtlasFileV2 }
+  | { kind: "world"; file: WorldFileV2 }
+  | { kind: "campaign"; file: CampaignFileV2 };
+
+/** Parse one file by its own rules, without the ones that span files. */
+export function readSourceFile(
+  path: string,
+  text: string,
+): { ok: true; value: SourceValue } | { ok: false; issue: ModelIssue } {
+  const issues: ModelIssue[] = [];
+  const kind = readSourcePath(path)?.kind;
+  if (kind === "atlas") {
+    const file = readFile(path, text, validateAtlasFileV2, issues);
+    if (file) return { ok: true, value: { kind, file } };
+  } else if (kind === "world") {
+    const file = readFile(path, text, validateWorldFileV2, issues);
+    if (file) return { ok: true, value: { kind, file } };
+  } else if (kind === "campaign") {
+    const file = readFile(path, text, validateCampaignFileV2, issues);
+    if (file) return { ok: true, value: { kind, file } };
+  }
+  const issue = { file: path, path: WHOLE_FILE, message: "is not an atlas source file" };
+  return { ok: false, issue: issues[0] ?? issue };
+}
+
+/** One file by its own rules, or null when it can't be read. */
+export function parseSourceText(
+  path: string,
+  text: string,
+): AtlasFileV2 | WorldFileV2 | CampaignFileV2 | null {
+  const read = readSourceFile(path, text);
+  return read.ok ? read.value.file : null;
 }
 
 /** Parse and check a whole set of files. */

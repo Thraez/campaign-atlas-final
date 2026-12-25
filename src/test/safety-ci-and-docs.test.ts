@@ -49,7 +49,8 @@ describe(".github/workflows/publish-atlas.yml", () => {
     );
 
   it("the deploy waits on the safety scans, and a failed scan stops it", () => {
-    const scans = findStep((s) => /\bnpm run atlas:scan\b/.test(s.run ?? ""));
+    // `atlas:publish` builds and scans in one step (v2); the v1 steps scan apart.
+    const scans = findStep((s) => /\bnpm run atlas:(scan|publish)\b/.test(s.run ?? ""));
     const deploys = findStep((s) => (s.uses ?? "").startsWith("actions/deploy-pages"));
     const uploads = findStep((s) => (s.uses ?? "").startsWith("actions/upload-pages-artifact"));
     expect(scans).toHaveLength(1);
@@ -81,6 +82,7 @@ describe(".github/workflows/publish-atlas.yml", () => {
       scripts: Record<string, string>;
     };
     expect(pkg.scripts["atlas:scan"]).toMatch(/scripts\/atlas\/publish-orchestrator\.ts/);
+    expect(pkg.scripts["atlas:publish"]).toMatch(/^tsx scripts\/atlas\/publish\.ts$/);
   });
 });
 

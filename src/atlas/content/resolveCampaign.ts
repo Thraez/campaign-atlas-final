@@ -19,7 +19,9 @@
  *      a fogged strip between lit corners counts), nor a route with any part
  *      of its path under fog (`pathUnderFog`: every segment, so a fog gap
  *      between lit waypoints counts). Ride-on sound areas follow their region.
- *      Points are tested with `isLit` (`src/atlas/fog/effectiveLit.ts`).
+ *      Points are tested with `isLit` (`src/atlas/fog/effectiveLit.ts`). Only
+ *      the part on the map is tested, and the map's border counts as the map
+ *      just inside it; nothing on the map at all is under fog (`litOnMap`).
  *   4. A child map whose frame has any part of its area under its fogged
  *      parent's fog doesn't ship, with its subtree. Tested over the frame's
  *      whole area (`frameUnderFog`), not only its corners.
@@ -61,6 +63,7 @@
  * `warnings` and `staleEntries` name DM content: callers keep them out of
  * every player artifact.
  */
+import { vaultNameOf } from "./vaultFileName";
 import { isLit } from "../fog/effectiveLit";
 import {
   pathReachesPolygon,
@@ -208,13 +211,19 @@ export interface PinLocation {
   y: number;
 }
 
+/**
+ * The id every map's first layer gets from the editor. It tells nothing, and the word is in the player
+ * app itself: as a secret it would stop every publish while no map ships (R-77).
+ */
+export const FIRST_LAYER_ID = "base";
+
 /** Everything about this campaign that must not appear in its player output. */
 export interface MustNotShip {
   /** Ids of every world, map, region, route, sound area and note that doesn't ship. */
   ids: string[];
   /** Their names, titles and aliases. */
   names: string[];
-  /** Image paths (`src`, `tileSrc`, as written and normalised by `normalizePath`) of every layer of a map that doesn't ship; its layer ids are in `ids` unless a shipped map's layer uses the same id. */
+  /** Image paths (`src`, `tileSrc`, as written and normalised by `normalizePath`) of every layer of a map that doesn't ship; its layer ids are in `ids`, but not `FIRST_LAYER_ID` nor one a shipped map's layer uses. */
   paths: string[];
   /** Pins that don't ship, by location. */
   pinLocations: PinLocation[];
@@ -263,6 +272,12 @@ export interface CampaignResolution {
   badHidingRegions: { map: MapId; region: string }[];
   /** Shipped notes whose every pin is hidden, some by rule 9: the build warns. DM-only. */
   hiddenPinNotes: HiddenPinNote[];
+  /**
+   * Shipped notes that have pins, none of which ships, for any reason: players
+   * find them only by search or a link (rule 6). A linked area or a map of the
+   * note that ships is a place too, so such a note isn't here. DM-only.
+   */
+  searchOnlyNotes: NoteId[];
   /** DM-facing; never shipped. */
   warnings: string[];
 }
@@ -327,27 +342,73 @@ export function campaignFog(mapId: MapId, campaign: CampaignFileV2): FogOverlay 
   return { mapId, enabled: true, reveals, conceals, ...feather };
 }
 
-function pointUnderFog(p: unknown, fog: FogOverlay | null): boolean {
+/** A map's own size: fog is decided inside it. */
+export type FogMapSize = Pick<MapModel, "width" | "height">;
+
+/** How far inside the right and bottom border the fog is read, in map pixels. */
+const BORDER_STEP = 1e-6;
+
+/** On the map, its border included. False for a size or point that isn't finite. */
+function onMapRect(x: number, y: number, { width, height }: FogMapSize): boolean {
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return false;
+  return x >= 0 && y >= 0 && x <= width && y <= height;
+}
+
+/**
+ * `isLit` for a point on the map, border included. A reveal can't light its own
+ * right and bottom edges (`pointInPolygon` is half-open), and painted fog stops
+ * at the map's border, so there the fog just inside the border decides.
+ */
+function litOnMap(x: number, y: number, fog: FogOverlay, { width, height }: FogMapSize): boolean {
+  return isLit(x === width ? x - BORDER_STEP : x, y === height ? y - BORDER_STEP : y, fog);
+}
+
+/** True when a pin's point is under `fog`, or off a fogged map (fail closed). */
+export function pointUnderFog(p: unknown, fog: FogOverlay | null, size: FogMapSize): boolean {
   if (!fog) return false;
   if (!isFinitePoint(p)) return true;
-  return !isLit(p[0], p[1], fog);
+  if (!fog.enabled) return false;
+  return !onMapRect(p[0], p[1], size) || !litOnMap(p[0], p[1], fog, size);
 }
+
+/** The map's border as edges: where a shape is cut to the map. */
+const borderOf = ({ width, height }: FogMapSize): Segment[] =>
+  edgesOf([
+    [0, 0],
+    [width, 0],
+    [width, height],
+    [0, height],
+  ]);
 
 /**
  * True when any part of the path through `points` is under `fog`: its points,
  * and every segment between them. Exact, not sampled: along a segment lit-ness
  * only changes where it crosses a reveal or conceal edge, so the segment is cut
- * at every such crossing and the middle of each piece is tested. No points, or
- * a point that isn't a pair of finite numbers, on a fogged map counts as under
- * fog (fail closed).
+ * at every such crossing and the middle of each piece is tested. Pieces off the
+ * map aren't tested, but a path with no piece on the map counts as under fog.
+ * So do no points, and a point that isn't a pair of finite numbers (fail closed).
  */
-export function pathUnderFog(points: readonly unknown[] | undefined, fog: FogOverlay | null): boolean {
+export function pathUnderFog(
+  points: readonly unknown[] | undefined,
+  fog: FogOverlay | null,
+  size: FogMapSize,
+): boolean {
   if (!fog) return false;
   if (!points || points.length === 0) return true;
   if (!points.every(isFinitePoint)) return true;
-  const pts = points as Point[];
-  if (pts.some((p) => pointUnderFog(p, fog))) return true;
-  const edges: Segment[] = [];
+  return pathFog(points as Point[], fog, size) !== "lit";
+}
+
+/** How the part of a shape that is on the map lies under the fog; `none`: a polygon with no area. */
+type ShapeFog = "fogged" | "lit" | "off-map" | "none";
+
+function pathFog(pts: readonly Point[], fog: FogOverlay, size: FogMapSize): ShapeFog {
+  if (!fog.enabled) return "lit";
+  const onMap = pts.filter(([x, y]) => onMapRect(x, y, size));
+  if (onMap.some(([x, y]) => !litOnMap(x, y, fog, size))) return "fogged";
+  // One point touching the border from outside is not being on the map.
+  let reachesMap = onMap.length === pts.length;
+  const edges: Segment[] = borderOf(size);
   for (const poly of [...fog.reveals, ...(fog.conceals ?? [])]) {
     if (poly.length >= 3) edges.push(...edgesOf(poly));
   }
@@ -362,26 +423,39 @@ export function pathUnderFog(points: readonly unknown[] | undefined, fog: FogOve
     for (let k = 0; k + 1 < ts.length; k++) {
       if (ts[k + 1] - ts[k] <= EPS) continue;
       const t = (ts[k] + ts[k + 1]) / 2;
-      if (!isLit(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), fog)) return true;
+      const x = a[0] + t * (b[0] - a[0]);
+      const y = a[1] + t * (b[1] - a[1]);
+      if (!onMapRect(x, y, size)) continue;
+      reachesMap = true;
+      if (!litOnMap(x, y, fog, size)) return "fogged";
     }
   }
-  return false;
+  return reachesMap ? "lit" : "off-map";
 }
 
 /**
- * True when any part of the polygon `points` is under `fog`: its points, and
- * its whole area (`frameUnderFog`'s exact arrangement test, which holds for
- * any simple polygon, not only quads), and its outline (`pathUnderFog` of the
+ * True when any part of the polygon `points` on the map is under `fog`, or none
+ * of it is on the map. It tests its points, its whole area (`frameUnderFog`'s exact arrangement test, which holds for
+ * any simple polygon, not only quads), and its outline (`pathFog` of the
  * closed ring), so a zero-area or sliver polygon drawn across fog counts too.
  * No points, or a point that isn't a pair of finite numbers, on a fogged map
  * counts as under fog (fail closed).
  */
-export function areaUnderFog(points: readonly unknown[] | undefined, fog: FogOverlay | null): boolean {
+export function areaUnderFog(
+  points: readonly unknown[] | undefined,
+  fog: FogOverlay | null,
+  size: FogMapSize,
+): boolean {
   if (!fog) return false;
   if (!points || points.length === 0) return true;
   if (!points.every(isFinitePoint)) return true;
   const pts = points as Point[];
-  return frameUnderFog(pts, fog) || pathUnderFog([...pts, pts[0]], fog);
+  const faces = facesFog(pts, fog, size);
+  const outline = pathFog([...pts, pts[0]], fog, size);
+  if (faces === "fogged" || outline === "fogged") return true;
+  // A shape larger than the map has its whole outline off it, so the area
+  // says whether it is on the map; the outline does for one with no area.
+  return (faces === "none" ? outline : faces) !== "lit";
 }
 
 /**
@@ -416,18 +490,28 @@ type Segment = [Point, Point];
 const EPS = 1e-9;
 
 /**
- * True when any part of the convex quad `quad` is under `fog` (rule 4).
+ * True when any part of the convex quad `quad` on the map is under `fog`, or
+ * none of its area is on the map (rule 4).
+ */
+export function frameUnderFog(quad: readonly Point[], fog: FogOverlay | null, size: FogMapSize): boolean {
+  if (!fog?.enabled) return false;
+  return facesFog(quad, fog, size) !== "lit";
+}
+
+/**
+ * How a polygon's area lies under the fog.
  *
  * Exact over the area, not a sample: lit-ness only changes across a reveal or
  * conceal edge, so the quad is cut into vertical slabs at every vertex and
  * every crossing of two edges (no edges cross inside a slab), and each slab
  * into the trapezoids between the edges that span it. One test point inside
  * each trapezoid that lies in the quad covers every face of the arrangement.
- * The quad's corners are tested too.
+ * The quad's corners are tested too. The map's border is one more set of
+ * edges, and faces and corners past it are left out.
  */
-export function frameUnderFog(quad: readonly Point[], fog: FogOverlay | null): boolean {
-  if (!fog) return false;
-  if (quad.some((p) => pointUnderFog(p, fog))) return true;
+function facesFog(quad: readonly Point[], fog: FogOverlay, size: FogMapSize): ShapeFog {
+  if (!fog.enabled) return "lit";
+  if (quad.some(([x, y]) => onMapRect(x, y, size) && !litOnMap(x, y, fog, size))) return "fogged";
 
   const xs = quad.map((p) => p[0]);
   const ys = quad.map((p) => p[1]);
@@ -436,7 +520,8 @@ export function frameUnderFog(quad: readonly Point[], fog: FogOverlay | null): b
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
 
-  const segments: Segment[] = edgesOf(quad);
+  const segments: Segment[] = [...edgesOf(quad), ...borderOf(size)];
+  let found: ShapeFog = "none";
   for (const poly of [...fog.reveals, ...(fog.conceals ?? [])]) {
     if (poly.length < 3) continue; // pointInPolygon ignores these, so they can't change lit-ness
     for (const s of edgesOf(poly)) {
@@ -484,10 +569,15 @@ export function frameUnderFog(quad: readonly Point[], fog: FogOverlay | null): b
       if (y1 - y0 <= EPS) continue;
       const ym = (y0 + y1) / 2;
       if (!pointInPolygon(xm, ym, quad as Point[])) continue;
-      if (!isLit(xm, ym, fog)) return true;
+      if (!onMapRect(xm, ym, size)) {
+        if (found === "none") found = "off-map";
+        continue;
+      }
+      found = "lit";
+      if (!litOnMap(xm, ym, fog, size)) return "fogged";
     }
   }
-  return false;
+  return found;
 }
 
 function edgesOf(poly: readonly Point[]): Segment[] {
@@ -594,6 +684,12 @@ export function resolveCampaign(
   const worldFileById = new Map<WorldId, WorldModel>();
   for (const w of model.worlds) if (worldCounts.get(w.world.id) === 1) worldFileById.set(w.world.id, w);
   const noteIdCounts = countBy(notes.map(({ note }) => note.id));
+  const noteIdsByWorld = new Map<WorldId, Set<NoteId>>();
+  for (const { world, note } of notes) {
+    const ids = noteIdsByWorld.get(world);
+    if (ids) ids.add(note.id);
+    else noteIdsByWorld.set(world, new Set([note.id]));
+  }
 
   // Rule 9 for frames needs the parent's hiding regions; a region hides by a
   // hidden linked note, which needs note verdicts, world verdicts (rule 5)
@@ -665,7 +761,8 @@ export function resolveCampaign(
         const quads = map.frame ? frameQuads(map.frame) : null;
         if (!quads) return { ships: false, reason: "no-frame" };
         const parentFog = campaignFog(map.parent, campaign);
-        if (quads.some((q) => frameUnderFog(q, parentFog))) return { ships: false, reason: "frame-fogged" };
+        const parentMap = mapsById.get(map.parent)![0].map; // exactly one: checked above
+        if (quads.some((q) => frameUnderFog(q, parentFog, parentMap))) return { ships: false, reason: "frame-fogged" };
         if (frameHidden.has(entry)) return { ships: false, reason: "frame-in-hidden-region" };
       }
       return { ships: true, reason: "ships" };
@@ -711,7 +808,7 @@ export function resolveCampaign(
     for (const w of model.worlds) {
       if (!isRecord(w.notes)) continue;
       for (const key of Object.keys(w.notes)) {
-        const owned = notes.some((n) => n.world === w.world.id && n.note.id === key);
+        const owned = noteIdsByWorld.get(w.world.id)?.has(key) === true;
         if (owned && worldFileById.get(w.world.id) === w) continue;
         orphanEntries.push({ world: w.world.id, entry: key });
         warnings.push(`world "${w.world.id}": notes: entry "${key}" matches no note of that world`);
@@ -719,6 +816,7 @@ export function resolveCampaign(
       }
     }
     const orphanBlocks = (note: ResolverNote): boolean =>
+      orphansByKey.size > 0 &&
       [...new Set(orphanKeys(note.id).flatMap((k) => orphansByKey.get(k) ?? []))].some(
         (e) =>
           !isRecord(e) ||
@@ -770,7 +868,7 @@ export function resolveCampaign(
         if (!onMap) v = { ships: false, reason: "map-hidden" };
         else if (!shipsIn(r.visibility, campaignId)) v = { ships: false, reason: "visibility" };
         else if (r.entityId !== undefined && !noteIdShips(r.entityId)) v = { ships: false, reason: "link-hidden" };
-        else if (areaUnderFog(r.points, fog)) v = { ships: false, reason: "fogged" };
+        else if (areaUnderFog(r.points, fog, entry.map)) v = { ships: false, reason: "fogged" };
         else v = { ships: true, reason: "ships" };
         regionOwn.set(r, v);
         if (onMap && (v.reason === "visibility" || v.reason === "link-hidden")) {
@@ -837,6 +935,8 @@ export function resolveCampaign(
   const regionExempt = new Map<string, Set<string>>();
   /** Per note id: whether any pin ships, and the hiding regions that hid its pins (rule 9). */
   const pinsByNote = new Map<NoteId, { anyShips: boolean; hiddenBy: { map: MapId; region: string }[] }>();
+  /** Notes linked to an area that ships. */
+  const shownAreaNotes = new Set<NoteId>();
   const IN_HIDDEN: Verdict = { ships: false, reason: "in-hidden-region" };
 
   for (const entry of entries) {
@@ -852,7 +952,7 @@ export function resolveCampaign(
       if (!onMap) v = { ships: false, reason: "map-hidden" };
       else if (!shipsIn(pin.visibility, campaignId)) v = { ships: false, reason: "visibility" };
       else if (!noteIdShips(pin.note)) v = { ships: false, reason: "note-hidden" };
-      else if (pointUnderFog([pin.x, pin.y], fog)) v = { ships: false, reason: "fogged" };
+      else if (pointUnderFog([pin.x, pin.y], fog, map)) v = { ships: false, reason: "fogged" };
       else if ((hitBy = pointHiddenBy([pin.x, pin.y], hidingHere)).length > 0) v = IN_HIDDEN;
       else v = { ships: true, reason: "ships" };
       pinShips.push(v.ships);
@@ -870,15 +970,16 @@ export function resolveCampaign(
       if (v.ships && areaHiddenBy(r.points, hidingHere).length > 0) v = IN_HIDDEN;
       regionShips.set(r.id, (regionShips.get(r.id) ?? true) && v.ships);
       regions.push({ id: r.id, map: map.id, ...v });
+      if (v.ships && r.entityId !== undefined) shownAreaNotes.add(r.entityId);
       if (!v.ships && r.entityId !== undefined && noteIdShips(r.entityId)) {
-        const keys = regionExempt.get(regionKey(map.id, r.id)) ?? new Set<string>();
+        const keys = regionExempt.get(itemKey(map.id, r.id)) ?? new Set<string>();
         for (const n of notesById.get(r.entityId) ?? []) {
           for (const name of [n.note.id, n.note.title, ...(n.note.aliases ?? [])]) {
             const k = normalizeName(name);
             if (k) keys.add(k);
           }
         }
-        regionExempt.set(regionKey(map.id, r.id), keys);
+        regionExempt.set(itemKey(map.id, r.id), keys);
       }
     }
 
@@ -905,7 +1006,7 @@ export function resolveCampaign(
         }
         if (waypointHidden) v = { ships: false, reason: "waypoint-hidden" };
         else if (points.length < 2) v = { ships: false, reason: "no-geometry" };
-        else if (pathUnderFog(points, fog)) v = { ships: false, reason: "fogged" };
+        else if (pathUnderFog(points, fog, map)) v = { ships: false, reason: "fogged" };
         else if (pathHiddenBy(points, hidingHere).length > 0) v = IN_HIDDEN;
         else v = { ships: true, reason: "ships" };
       }
@@ -919,7 +1020,7 @@ export function resolveCampaign(
         v = regionShips.get(area.regionId) === true ? { ships: true, reason: "ships" } : { ships: false, reason: "region-hidden" };
       } else if (!shipsIn(area.visibility, campaignId)) v = { ships: false, reason: "visibility" };
       else if (!area.points || area.points.length === 0) v = { ships: false, reason: "no-geometry" };
-      else if (areaUnderFog(area.points, fog)) v = { ships: false, reason: "fogged" };
+      else if (areaUnderFog(area.points, fog, map)) v = { ships: false, reason: "fogged" };
       else if (areaHiddenBy(area.points, hidingHere).length > 0) v = IN_HIDDEN;
       else v = { ships: true, reason: "ships" };
       sound.push({ id: area.id, map: map.id, ...v });
@@ -936,12 +1037,23 @@ export function resolveCampaign(
     );
     hiddenPinNotes.push({ note, regions });
   }
+  // The same for any reason a pin is left out, unless the note is met on a map some other way.
+  const placesShown = new Set([
+    ...entries.flatMap((e) => (mapShips.get(e) === true ? [e.map.id] : [])),
+    ...shownAreaNotes,
+  ]);
+  const searchOnlyNotes = [...pinsByNote].flatMap(([note, seen]) =>
+    !seen.anyShips && !placesShown.has(note) && noteIdShips(note) ? [note] : [],
+  );
 
   // --- Must-not-ship and collisions (rule 8) --------------------------------
   // Items are matched by map and id; a duplicate id ships only if every copy does.
-  const allShip = (list: readonly ItemVerdict[], map: MapId, id: string) =>
-    list.filter((x) => x.map === map && x.id === id).every((x) => x.ships);
-  
+  const dropped = (list: readonly ItemVerdict[]) =>
+    new Set(list.filter((x) => !x.ships).map((x) => itemKey(x.map, x.id)));
+  const droppedRegions = dropped(regions);
+  const droppedRoutes = dropped(routes);
+  const droppedSound = dropped(sound);
+
   const shippedIndex = new Map<string, { kind: ResolvedKind; id: string }>();
   const addShipped = (kind: ResolvedKind, id: string, names: readonly (string | undefined)[]) => {
     for (const n of [id, ...names]) {
@@ -1000,17 +1112,17 @@ export function resolveCampaign(
       }
 
       for (const r of map.regions ?? []) {
-        if (onMap && allShip(regions, map.id, r.id)) addShipped("region", r.id, [r.name]);
-        else addHidden("region", r.id, [r.name], regionExempt.get(regionKey(map.id, r.id)));
+        if (onMap && !droppedRegions.has(itemKey(map.id, r.id))) addShipped("region", r.id, [r.name]);
+        else addHidden("region", r.id, [r.name], regionExempt.get(itemKey(map.id, r.id)));
       }
       for (const route of map.routes ?? []) {
-        if (onMap && allShip(routes, map.id, route.id)) addShipped("route", route.id, [route.name]);
+        if (onMap && !droppedRoutes.has(itemKey(map.id, route.id))) addShipped("route", route.id, [route.name]);
         else addHidden("route", route.id, [route.name]);
       }
       // A shipped sound area's id and name are rewritten in player output, so
       // only hidden ones count.
       for (const area of map.sound ?? []) {
-        if (!(onMap && allShip(sound, map.id, area.id))) addHidden("sound", area.id, [area.name]);
+        if (!(onMap && !droppedSound.has(itemKey(map.id, area.id)))) addHidden("sound", area.id, [area.name]);
       }
     }
   }
@@ -1027,7 +1139,7 @@ export function resolveCampaign(
   // A hidden map's layers: ids no shipped layer uses are secret; an image a
   // shipped layer also uses is a collision (the file ships anyway).
   for (const h of hiddenLayers) {
-    if (!shippedLayerIds.has(normalizeName(h.layer))) ids.add(h.layer);
+    if (h.layer !== FIRST_LAYER_ID && !shippedLayerIds.has(normalizeName(h.layer))) ids.add(h.layer);
     for (const key of h.paths) {
       const shippedMap = shippedLayerPaths.get(key);
       if (shippedMap === undefined) continue;
@@ -1041,6 +1153,15 @@ export function resolveCampaign(
     if (seenCollision.has(dedupe)) continue;
     seenCollision.add(dedupe);
     collisions.push({ name: c.value, hidden: c.hidden, shipped });
+  }
+  // A hidden note's Obsidian file name (R-79). Unlike a title it may be one a
+  // shipped item has: Obsidian allows "Corven.md" in a DM folder and a player one.
+  for (const list of notesById.values()) {
+    if (list.every((n) => n.ships)) continue;
+    for (const n of list) {
+      const name = vaultNameOf(n.note.atlas);
+      if (name !== undefined && !shippedIndex.has(normalizeName(name))) names.add(name);
+    }
   }
 
   return {
@@ -1064,6 +1185,7 @@ export function resolveCampaign(
     orphanEntries,
     badHidingRegions,
     hiddenPinNotes,
+    searchOnlyNotes,
     warnings,
   };
 }
@@ -1075,6 +1197,8 @@ export function resolveCampaign(
 /** How names compare for collisions and exemptions: Unicode-folded, trimmed, case-blind. */
 export function normalizeName(name: string | undefined): string {
   if (typeof name !== "string") return "";
+  // Already in that form, as most ids are: a third of the resolver's time went here.
+  if (/^[a-z0-9-]*$/.test(name)) return name;
   return name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
@@ -1093,8 +1217,8 @@ export function normalizePath(path: string): string {
     .toLowerCase();
 }
 
-function regionKey(map: MapId, region: string): string {
-  return `${map}\u0000${region}`;
+function itemKey(map: MapId, id: string): string {
+  return `${map}\u0000${id}`;
 }
 
 function countBy(values: readonly string[]): Map<string, number> {

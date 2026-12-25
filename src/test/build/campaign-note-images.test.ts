@@ -9,6 +9,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { runBuild } from "../../../scripts/build-atlas";
 import { linkDir } from "@/test/helpers/links";
+import { pngWithText } from "@/test/helpers/pngWithText";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const temps: string[] = [];
@@ -61,6 +62,37 @@ describe("note pictures per campaign (R-61)", () => {
     expect(Object.keys(quessaly.assetCredits)).toEqual([src]);
   });
 
+  it("a picture chosen in world.yaml comes first, and only where the note ships (R-63)", async () => {
+    const root = world();
+    const yaml = at(root, "_atlas/world.yaml");
+    const text = fs.readFileSync(yaml, "utf8");
+    const entry = "  the-lantern-arch:\n    visibility: { main: player, sandbox: player }";
+    await sharp({ create: { width: 5, height: 4, channels: 3, background: "#a1b2c3" } })
+      .png()
+      .toFile(at(root, "_atlas/images/chosen.png"));
+    fs.writeFileSync(
+      yaml,
+      text.replace(
+        entry,
+        "  the-lantern-arch:\n    picture: images/chosen.png\n    visibility: { main: player, sandbox: dm }",
+      ),
+    );
+    expect(await build(root, "main")).toMatchObject({ ok: true });
+    const atlas = JSON.parse(fs.readFileSync(path.join(store(root, "main"), "atlas.json"), "utf8"));
+    const arch = atlas.entities.find((e: { id: string }) => e.id === "the-lantern-arch");
+    expect(arch.images).toHaveLength(2);
+    const first = path.join(root, ".atlas-campaigns", "main", arch.images[0]);
+    expect(await sharp(first).metadata()).toMatchObject({ width: 5, height: 4 });
+    vi.restoreAllMocks();
+    // Its name may not be mentioned there either.
+    fs.writeFileSync(
+      at(root, "places/saltmeadow.md"),
+      "---\ntitle: Saltmeadow\natlas:\n  type: region\n  visibility: player\n---\nSheep.\n",
+    );
+    expect(await build(root, "sandbox")).toMatchObject({ ok: true });
+    expect(images(root, "sandbox")).toEqual([]);
+  });
+
   it("a note hidden from the campaign brings no picture and no credit", async () => {
     const root = world();
     const yaml = at(root, "_atlas/world.yaml");
@@ -81,6 +113,25 @@ describe("note pictures per campaign (R-61)", () => {
     expect(images(root, "sandbox")).toEqual([]);
     const atlas = fs.readFileSync(path.join(store(root, "sandbox"), "atlas.json"), "utf8");
     expect(atlas).not.toMatch(/Drawn for the test world|lantern-arch/);
+  });
+
+  it("text hidden in a picture or map file stays home; the pixels are the same", async () => {
+    const root = world();
+    for (const rel of [PICTURE, "_atlas/images/quessaly-world.png"]) {
+      const png = fs.readFileSync(at(root, rel));
+      fs.writeFileSync(at(root, rel), pngWithText(png, "the duke did it"));
+    }
+    const r = await build(root, "main");
+    expect(r, r.error).toMatchObject({ ok: true });
+    const assets = path.join(store(root, "main"), "assets");
+    const shipped = fs
+      .readdirSync(assets, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile() && f.name.endsWith(".png"))
+      .map((f) => fs.readFileSync(path.join(f.parentPath, f.name)));
+    expect(shipped.length).toBeGreaterThan(3);
+    expect(shipped.filter((b) => b.includes("the duke did it"))).toEqual([]);
+    const original = fs.readFileSync(path.join(ROOT, "content-next/quessaly", PICTURE));
+    expect(shipped.some((b) => b.equals(original))).toBe(true);
   });
 
   it("only a picture in the DM's own block stays home, and doesn't fail the build", async () => {
@@ -208,8 +259,6 @@ describe("what else could say too much (R-61)", () => {
 
   it("a campaign with one of two worlds doesn't show that there is another", async () => {
     const root = world();
-    const calendar = "calendar:\n  name: Tides\n  months: [{ name: Ebb, days: 30 }]\n";
-    fs.appendFileSync(at(root, "_atlas/world.yaml"), calendar);
     for (const [c, own] of [
       ["main", true],
       ["sandbox", false],
@@ -217,7 +266,7 @@ describe("what else could say too much (R-61)", () => {
       const r = await build(root, c);
       expect(r, r.error).toMatchObject({ ok: true });
       const atlas = atlasOf(root, c);
-      expect(atlas.calendar?.name).toBe("Tides");
+      expect(atlas.calendar?.name).toBe("Lamplight Reckoning");
       expect("calendar" in atlas.worlds[0], c).toBe(own);
     }
   });

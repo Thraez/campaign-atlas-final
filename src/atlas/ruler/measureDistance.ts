@@ -1,4 +1,5 @@
 import type { MapScale } from "@/atlas/content/schema";
+import { formatDistance, hasScale } from "@/atlas/map/geometry";
 
 export function measureDistance(
   p1: { x: number; y: number },
@@ -6,9 +7,6 @@ export function measureDistance(
   scale: MapScale | undefined,
 ): { distPx: number; label: string } {
   const distPx = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-  const label =
-    scale && scale.unitsPerPixel !== 0
-      ? `${(distPx * scale.unitsPerPixel).toFixed(1)} ${scale.unitLabel}`
-      : `${Math.round(distPx)} px`;
+  const label = hasScale(scale) ? formatDistance(distPx, scale) : `${Math.round(distPx)} px`;
   return { distPx, label };
 }

@@ -3,13 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { oceanFitBox } from "@/atlas/canvas/canvasGeometry";
 import { checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
 import { ApiError, type EditorApi, type FileWrite } from "@/editor/api";
 import * as c from "@/editor/model/commands";
+import { setWaypoint } from "@/editor/model/mapEdits";
+import { addLayer, replaceLayerImage } from "@/editor/model/layers";
 import { readNumber } from "@/editor/model/number";
 import { buildEditorTree } from "@/editor/model/tree";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { EditorStore } from "@/editor/store";
+import { editorNote } from "@/test/helpers/editorNote";
 
 const PATHS = [
   "_atlas/atlas.yaml",
@@ -34,6 +38,8 @@ function fakeServer() {
       files: [...disk].map(([p, text]) => ({ path: p, text, hash: hash(text) })),
     }),
     notes: async () => [],
+    note: async (p) => ({ path: p, text: "", hash: "" }),
+    images: async () => [],
     write: vi.fn(async (files: FileWrite[]) => {
       calls.push("write");
       const stale = files.filter((f) => {
@@ -57,12 +63,14 @@ function fakeServer() {
       for (const [p, t] of next) disk.set(p, t);
       return files.map((f) => ({ path: f.path, hash: f.text === null ? null : hash(f.text) }));
     }),
+    aside: async () => {},
     upload: async (world, file) => ({
       path: `${world}/_atlas/images/${file.name}`,
       src: `images/${file.name}`,
       hash: "img",
       width: 800,
       height: 400,
+      bytes: 1000,
     }),
     trash: async (i, restore) => {
       calls.push(`${restore ? "restore" : "trash"} ${i.path}`);
@@ -99,6 +107,32 @@ const newMap = (over: Partial<c.NewMap> = {}): c.NewMap => ({
   scale: { unitsPerPixel: 1, unitLabel: "mi" },
   where: { kind: "inside", parent: "skerrow-isles" },
   ...over,
+});
+
+describe("Keep mine when another window added a campaign", () => {
+  it("a campaign that starts hidden there still sees nothing of ours", async () => {
+    const other = new EditorStore(server.api, async () => "old-img");
+    await other.load();
+    other.run("Add", c.addCampaign("third", "Red Tide", null));
+    for (const m of ["skerrow-isles", "hookhaven"]) {
+      other.run("Find", c.setMapState("third", m, "open"));
+    }
+    await other.flush();
+    const seen = (campaign: string) => {
+      const v = campaignVerdicts(diskSet(), [], campaign);
+      return ["skerrow-isles", "hookhaven"].filter((m) => v.map(m) === null);
+    };
+    expect(seen("third")).toEqual([]);
+
+    store.run("Rename", c.updateMap("hookhaven", { name: "Hook" }));
+    await store.flush();
+    expect(ready().save.kind).toBe("conflict");
+    expect(await store.keepMine()).toBeNull();
+    expect(ready().save.kind).toBe("saved");
+    expect(diskSet().worlds.get("skerrow")!.maps[1].name).toBe("Hook");
+    expect(seen("third")).toEqual([]);
+    expect(seen("main")).toEqual(["skerrow-isles", "hookhaven"]);
+  });
 });
 
 describe("saving", () => {
@@ -204,8 +238,7 @@ describe("coming back to the window", () => {
 
   it("takes the notes as they are now, and leaves the rest alone when nothing changed", async () => {
     const before = ready().set;
-    const note = { id: "n", title: "N", aliases: [], type: "npc", world: "skerrow" };
-    server.api.notes = async () => [{ ...note, visibility: "player" }];
+    server.api.notes = async () => [editorNote({ id: "n", world: "skerrow" })];
     await store.refresh();
     expect(ready().notes).toHaveLength(1);
     expect(ready().set).toBe(before);
@@ -216,7 +249,14 @@ describe("coming back to the window", () => {
     expect(ready().notes).toHaveLength(1);
   });
 
+  /** So there is a step to undo, which what is on disk would take away. */
+  const change = async () => {
+    store.run("A", c.updateMap("hookhaven", { name: "A" }));
+    await store.flush();
+  };
+
   it("says a file changed on disk; Reload takes it", async () => {
+    await change();
     outside();
     await store.refresh();
     expect(ready().save).toEqual({ kind: "conflict", paths: [p] });
@@ -225,6 +265,7 @@ describe("coming back to the window", () => {
   });
 
   it("Keep mine puts our version back", async () => {
+    await change();
     outside();
     await store.refresh();
     expect(await store.keepMine()).toBeNull();
@@ -259,12 +300,12 @@ describe("maps", () => {
     expect(saved.frame!.width / saved.frame!.height).toBeCloseTo(2, 1);
     expect(campaignVerdicts(ready().set, [], "main").map("cove")).not.toBeNull();
 
-    store.undo();
+    void store.undo();
     await store.flush();
     expect(diskSet().worlds.get("skerrow")!.maps).toHaveLength(2);
     expect(server.calls.at(-1)).toBe("trash skerrow/_atlas/images/cove.png");
 
-    store.redo();
+    void store.redo();
     await store.flush();
     expect(server.calls.slice(-2)).toEqual(["restore skerrow/_atlas/images/cove.png", "write"]);
     expect(map("cove")).toBeDefined();
@@ -290,7 +331,7 @@ describe("maps", () => {
     await store.flush();
     expect(diskSet().atlas.worlds).toContain("farrow");
     expect(diskSet().atlas.onOcean.map((p) => p.map)).toContain("cove");
-    store.undo();
+    void store.undo();
     await store.flush();
     expect(server.disk.has("farrow/_atlas/world.yaml")).toBe(false);
     expect(ready().save.kind).toBe("saved");
@@ -306,7 +347,7 @@ describe("maps", () => {
       "skerrow-isles",
       "hookhaven",
     ]);
-    store.undo();
+    void store.undo();
     await store.flush();
     expect(ready().set).toBe(before);
     expect(diskSet()).toEqual(before);
@@ -332,6 +373,8 @@ describe("maps", () => {
     const without = buildEditorTree(ready().set, url, { omit: "skerrow-isles" });
     expect(without.byId.has("skerrow-isles")).toBe(false);
     expect(without.byId.has("hookhaven")).toBe(false);
+    // R-96: a map being placed is not drawn, yet the ocean still zooms out as far as it.
+    expect(oceanFitBox(without)).toEqual(oceanFitBox(tree));
   });
 });
 
@@ -419,8 +462,8 @@ describe("pins, routes and who sees them", () => {
   });
 
   it("adds a route with a free id and edits it", async () => {
-    const id = c.newRouteId(ready().set, "Gull Road");
-    expect(id).toBe("gull-road-2");
+    const id = c.newRouteId(ready().set);
+    expect(id).toBe("route-1");
     expect(store.run("R", c.addRoute("hookhaven", id, { name: "x" }, [[1, 1]]))).toMatch(
       /2 points/,
     );
@@ -431,7 +474,7 @@ describe("pins, routes and who sees them", () => {
         [2, 2],
       ]),
     );
-    store.run("R", c.moveWaypoint("hookhaven", id, 1, [9, 9]));
+    store.run("R", setWaypoint("hookhaven", id, 1, [9, 9]));
     store.run("R", c.updateRoute("hookhaven", id, { speed: undefined, color: "#ff0000" }));
     await store.flush();
     expect(ready().save.kind).toBe("saved");
@@ -462,5 +505,48 @@ describe("pins, routes and who sees them", () => {
     store.run("Open", c.setMapState("sandbox", "oskmark", "open"));
     store.run("Fog", c.setMapState("sandbox", "oskmark", "fogged"));
     expect(ready().set.campaigns.get("sandbox")!.maps.oskmark.reveals).toHaveLength(1);
+  });
+});
+
+describe("a map's pictures", () => {
+  const BASE = "quessaly/_atlas/images/oskmark.png";
+  const upload = (name: string) => store.upload("quessaly", { name } as File);
+
+  it("a replaced picture goes to the trash, and undo brings it back first", async () => {
+    const { width, height, layers } = map("oskmark")!;
+    const image = { ...(await upload("osk-sharp.png")), width: width * 3, height: height * 3 };
+    expect(store.run("Replace", replaceLayerImage("oskmark", layers[0].id, image))).toBeNull();
+    await store.flush();
+    expect(server.calls).toEqual(["write", `trash ${BASE}`]);
+    server.calls.length = 0;
+    store.undo();
+    await store.flush();
+    expect(server.calls).toEqual([
+      `restore ${BASE}`,
+      "write",
+      "trash quessaly/_atlas/images/osk-sharp.png",
+    ]);
+    expect(
+      diskSet()
+        .worlds.get("quessaly")!
+        .maps.find((m) => m.id === "oskmark"),
+    ).toEqual(map("oskmark"));
+  });
+
+  it("an added picture follows undo and redo", async () => {
+    const image = await upload("roads.png");
+    store.run("Add", addLayer("oskmark", "roads", image));
+    await store.flush();
+    store.undo();
+    await store.flush();
+    store.redo();
+    await store.flush();
+    expect(server.calls).toEqual([
+      "write",
+      "write",
+      `trash ${image.path}`,
+      `restore ${image.path}`,
+      "write",
+    ]);
   });
 });

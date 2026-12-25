@@ -1,10 +1,10 @@
 # docs/
 
-Focused docs for the campaign atlas. The root [README.md](../README.md) is the long design reference; this folder slices it into reader-friendly pieces.
+Docs for the campaign atlas. The root [README.md](../README.md) says what it is and where things are.
 
 ## Start here
 
-- [QUICK_START.md](QUICK_START.md) — clone, install, see the seed world, publish to GitHub Pages. ~10 minutes.
+- [QUICK_START.md](QUICK_START.md) — install, start an atlas, add a map, show it to players, publish.
 
 ## Concept
 
@@ -13,15 +13,16 @@ Focused docs for the campaign atlas. The root [README.md](../README.md) is the l
 
 ## Authoring and shipping
 
-- [WORKFLOWS.md](WORKFLOWS.md) — session-prep cycle, Creator Cockpit, save plugin, rollback flow, cache invalidation.
+- [WORKFLOWS.md](WORKFLOWS.md) — the DM's week: before and after a session, publishing, notes from Obsidian, secrets, mistakes, backups, taking something back.
 - [VISIBILITY_AND_PLAYER_SAFETY.md](VISIBILITY_AND_PLAYER_SAFETY.md) — visibility states, `%%` blocks, `:::dm` callouts, the safety scanners, rumor semantics.
 - [IMPORT_EXPORT.md](IMPORT_EXPORT.md) — Obsidian vault import, import-batch tracking, handouts, backups.
+- [PRIVATE-HOSTING.md](PRIVATE-HOSTING.md) — the owner's steps to put each campaign's site behind a sign-in and make the repo private.
 
 ## Reference
 
 - [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) — Obsidian feature support matrix, mobile/editor constraints, what's planned vs not.
 - [../CLAUDE.md](../CLAUDE.md) — hard rules for repo agents (humans should read too).
-- [../README.md](../README.md) — original long-form design doc. Source of truth for architecture details not yet pulled into focused docs.
+- [archive/README-old-editor.md](archive/README-old-editor.md) — the long README of the old editor and content format (schema v1). History, with the full frontmatter and `world.yaml` examples.
 
 ## Conventions
 

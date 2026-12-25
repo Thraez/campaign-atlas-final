@@ -1,142 +1,86 @@
-# Quick start: zero to published in 10 minutes
+# Quick start
 
-This is a linear setup path: clone, run dev, see the seed world, swap in your own world, publish to GitHub Pages. The full design rationale lives in [README.md](../README.md) — that's a reference, not a tutorial.
+From nothing to a site your players can open. No code, a few commands. Words like world, map, campaign
+and fog are explained in [GLOSSARY.md](../GLOSSARY.md).
 
-## Prerequisites
+> These pages describe the atlas after the switch to the new editor (ticket R-67). Until then
+> `/atlas/edit` opens the old editor, and the new one is at `/atlas/edit-next`, on a test world.
 
-- Node 20+ and npm (see [`.nvmrc`](../.nvmrc) for the exact version this repo targets).
-- A GitHub account (only required if you want to host the player site).
-- (Optional) Obsidian, for authoring canon. The vault is plain markdown — any editor works.
+## 1. Set it up once
 
-## 1. Clone and install (2 min)
+You need [Node](https://nodejs.org) (the version in `.nvmrc`) and [Git](https://git-scm.com), and an
+account on GitHub to put the site online. Then, in a terminal:
 
 ```bash
-git clone <your-fork-or-this-repo>
+git clone <the address of the repository>
 cd campaign-atlas-final
 npm install
 ```
 
-## 2. Run dev mode and open the editor (1 min)
+On Windows you can double-click `bin/install.cmd` in place of the last line.
+
+## 2. Open the editor
 
 ```bash
 npm run dev
 ```
 
-Open the URL printed by Vite (usually `http://localhost:5173`).
+Leave that window open and go to <http://127.0.0.1:8080/atlas/edit>. The editor is only on your own
+computer. The site your players get doesn't contain it.
 
-- `/atlas` — the player viewer (what your players will see).
-- `/atlas/edit` — the **Creator Cockpit**, the DM tool. This route only exists in `npm run dev`. The published player build physically excludes it (see `__INCLUDE_EDITOR__` in `vite.config.ts`).
+## 3. Start your atlas
 
-## 3. Try the seed world (1 min)
+- **There is an atlas already:** it opens. Go on with step 4.
+- **There is none yet:** the page says **Start your atlas**. Type the name of your campaign (one group
+  of players, like "Friday Table") and press **Start**. You get an empty ocean.
+- **You want to begin again:** stop the editor (Ctrl+C in its window) and run
+  `npm run atlas:new -- --name "Friday Table" --replace`. The old atlas moves to `backups/`; nothing is
+  deleted.
 
-A generic seed world ships under `examples/seed-world/`. To run the build against it, edit `atlas.config.json`:
+## 4. Add your first map
 
-```json
-{
-  "contentRoot": "examples",
-  "defaultWorld": "seed-world"
-}
-```
+1. Press **Add map** on the left and drop your picture in (PNG, JPEG, WebP or SVG).
+2. Give the map a name, and the world it is in. Say how wide it is, or leave that for later.
+3. Press **Add map**, drag it to its place on the ocean and press **Done**.
 
-Then run:
+A new map is hidden from players. So is everything else you make.
 
-```bash
-npm run atlas:build
-```
+## 5. Put something on it
 
-This writes `.local-atlas/atlas.json` — the full DM build (with secrets). Reload `/atlas` to see the seed map — it ships with a small generic placeholder layer (gradient + grid, no real geography) so the first build isn't empty ocean. Swap in your own image later (see `examples/seed-world/README.md`).
+1. Click the map to open it.
+2. Press **Place pin**, then **New note**. Write a title, say what it is about, and press **Write it,
+   then place it**.
+3. Click the spot on the map. The pin and its note are there.
 
-To produce a player-safe build (DM content stripped):
+There is no save button. The top of the screen says **Saved**. **Undo** takes back any step.
 
-```bash
-npm run atlas:build:player
-```
+## 6. Show it to your players
 
-This writes `public/atlas/atlas.json` — what the player site will serve.
+1. Pick the map. Under **Who sees it**, set it to **Players**, and to **Found** or **Found, with fog**.
+2. Pick the pin, and set it to **Players**.
+3. Open its note, set **The note itself** to **Players**, and choose the campaign below it.
 
-## 4. Swap in your world (5 min)
+To see what they see, choose **Seen by** and your campaign's name at the top. **Preview as players**
+builds their real site and shows it to you.
 
-1. Create a folder under `content/` for your world, e.g. `content/my-world/`.
-2. Inside, create `_atlas/world.yaml` (use `examples/seed-world/_atlas/world.yaml` as the template).
-3. Put your map image under `public/atlas/assets/maps/`.
-4. Reference it from `world.yaml`:
-   ```yaml
-   maps:
-     - id: my-world-overview
-       name: Overview
-       width: 4000
-       height: 3000
-       layers:
-         - id: overview
-           src: atlas/assets/maps/my-map.webp
-           x: 0
-           y: 0
-           width: 4000
-           height: 3000
-           opacity: 1
-           zIndex: 1
-   ```
-5. Update `atlas.config.json`:
-   ```json
-   { "contentRoot": "content", "defaultWorld": "my-world" }
-   ```
-6. Create your first entity at `content/my-world/settlements/Foo.md`:
-   ```markdown
-   ---
-   title: Foo
-   atlas:
-     type: settlement
-     visibility: player
-     placements:
-       - mapId: my-world-overview
-         x: 1500
-         y: 1200
-   ---
-   A red-stone trading post.
-   ```
-7. Re-run `npm run dev`. Click the pin.
+## 7. Put it online
 
-## 5. Publish to GitHub Pages (1 min, after setup)
+Once, on GitHub: **Settings**, **Pages**, and set **Source** to **GitHub Actions**.
 
-The workflow at `.github/workflows/publish-atlas.yml` runs on every push to `main`:
+Then, each time:
 
-1. Builds the strict player atlas.
-2. Runs all eight safety scanners plus the asset audit (`npm run atlas:scan`) — see [VISIBILITY_AND_PLAYER_SAFETY.md](VISIBILITY_AND_PLAYER_SAFETY.md#the-safety-scanners) for the full list.
-3. Deploys `dist/` to GitHub Pages.
+1. Press **Publish** in the editor. It lists what changes for your players and runs every safety check.
+2. When it says **Every check passed**, press **Commit and push for publishing**.
+3. Follow the link to GitHub, make the pull request and merge it. The site is live some minutes later,
+   at `https://<you>.github.io/<repository>/`.
 
-To enable: in your repo's Settings → Pages, set Source to "GitHub Actions". Push to `main`. Wait ~2 minutes.
+**Is your repository public? Then anyone can read its files on GitHub, your DM notes too.** The site
+hides them; the repository doesn't. For real secrets, make the repository private and use
+[a site with a sign-in](PRIVATE-HOSTING.md).
 
-If the workflow fails on a safety scanner, the build does not deploy — your players will not see leaked content.
+## Next
 
-## Daily workflow after setup
-
-```bash
-# Edit your canon in Obsidian (or any markdown editor).
-# Run the editor to drop pins, draw regions, etc.
-npm run dev
-
-# Before pushing, verify a clean strict build:
-npm run atlas:publish
-
-# All green? Commit and push.
-git add . && git commit -m "session prep" && git push
-```
-
-If `npm run atlas:publish` fails, fix the canon. **Never hand-edit `public/atlas/atlas.json`** — it's generated. A pre-tool hook blocks this for AI agents; humans should respect the same rule.
-
-If you changed source code (not just canon content), run the full merge gate before pushing:
-
-```bash
-npm run verify
-```
-
-This chains typecheck (app + `scripts/`) → lint → the sharded test suite, and stops at the first failing stage.
-
-## What to read next
-
-- [Visibility and player safety](VISIBILITY_AND_PLAYER_SAFETY.md) — how DM content is hidden from the public build.
-- [Workflows](WORKFLOWS.md) — session prep cycle, save plugin, save-conflict handling.
-- [Ambient sound](WORKFLOWS.md#ambient-sound) — add looping atmosphere that plays as players explore the map.
-- [Import / export](IMPORT_EXPORT.md) — bringing in an existing Obsidian vault, patches, backups.
-- [Known limitations](KNOWN_LIMITATIONS.md) — what's intentionally not supported.
-- [Non-goals](NON_GOALS.md) — what we have decided not to build.
+- [WORKFLOWS.md](WORKFLOWS.md): your week with the atlas, and what to do when something goes wrong.
+- [VISIBILITY_AND_PLAYER_SAFETY.md](VISIBILITY_AND_PLAYER_SAFETY.md): how secrets stay secret.
+- [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md): what it can't do.
+- [COMMANDS.md](../COMMANDS.md): every command.

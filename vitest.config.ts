@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react-swc";
 import os from "node:os";
 import path from "path";
+import { ShardsBySeconds } from "./scripts/dev/testWeights";
 
 /**
  * Workers at once: each holds a whole jsdom or build heap, so by memory and
@@ -18,20 +19,42 @@ export default defineConfig({
   // (src/App.tsx, src/pages/Landing.tsx, etc.) compiles under tests.
   // Tests run as if the editor build is enabled; per-test gate behavior is
   // exercised via runtime mocks of isDmToolsEnabled().
-  define: { __INCLUDE_EDITOR__: "true" },
+  define: {
+    __INCLUDE_EDITOR__: "true",
+    __LIVE_CONTENT_V2__: "false",
+    __CAMPAIGN_SITE__: "false",
+  },
   test: {
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
+    sequence: { sequencer: ShardsBySeconds },
     // Starting jsdom costs a file more than most of its tests do, so only
     // component tests get it. A `.test.ts` that needs a DOM (localStorage, a
     // hook) asks with `// @vitest-environment jsdom` on its first line.
     projects: [
       {
         extends: true,
+        // The sanitizer as browsers get it, working in the test's own page. Its entry for
+        // Node starts a second jsdom, a second or so for each file. The sanitizer's own
+        // tests run in Node; one of them starts Node itself, for the very files the build loads.
+        resolve: {
+          alias: {
+            "isomorphic-dompurify": path.resolve(
+              __dirname,
+              "node_modules/isomorphic-dompurify/dist/browser.mjs",
+            ),
+          },
+        },
         test: { name: "dom", environment: "jsdom", include: ["src/**/*.{test,spec}.tsx"] },
       },
       {
         extends: true,
+        // Loaded when first used: its own page takes over a second to start.
+        resolve: {
+          alias: {
+            "isomorphic-dompurify": path.resolve(__dirname, "src/test/helpers/lazySanitizer.ts"),
+          },
+        },
         test: {
           name: "node",
           environment: "node",

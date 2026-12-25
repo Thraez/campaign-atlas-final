@@ -126,6 +126,20 @@ registered in `DEV_ROUTES`, so the loopback gate, build lock and body cap apply 
 kept, the rest dumped by js-yaml in a fixed key order); `atlas.yaml` and campaign files the same
 way. See question 1.
 
+## Addendum: Notes are writable
+
+Status: proposed (2026-12-23), made provisionally by R-63.
+
+- `POST /__atlas/v2/write` takes notes (`<world>/<folder>/<id>.md`) beside the YAML files, with the
+  same base hash, build lock and all-or-nothing rule. The server refuses what the build's own note
+  parser refuses. A note Sync brought from the vault is never written.
+- `GET /__atlas/v2/note` reads one note, and `GET /__atlas/v2/images` lists a world's pictures.
+- The store keeps an opened note as text beside the source set, and an undo step holds both. Typing is
+  saved after a pause; leaving the box ends the step.
+- A note that can't be saved yet, such as one with an open `%%`, is held back. The rest is saved.
+- A deleted note moves to its world's `archive/` folder. A new note that is undone goes to the
+  editor's trash.
+
 ## Open for Isak
 
 1. **Comments in YAML files.** Recommended: today's way, keep only the leading comment block; other

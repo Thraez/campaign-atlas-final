@@ -1,0 +1,147 @@
+// @vitest-environment node
+/** R-67: once the live content is schema v2, the new editor owns it and the old one can't write. */
+import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createDevRouter,
+  DEV_ROUTES,
+  handleSaveRequest,
+} from "../../../scripts/vite-plugin-atlas-save";
+import { DEV_API_PATHS } from "../../../scripts/atlas/devRoutes";
+import { readEditorConfig } from "../../../scripts/atlas/editor-routes/contentRoot";
+import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
+import { childEnv } from "../../../scripts/atlas/editor-publish/child";
+import {
+  editorConfigFile,
+  liveContentIsV2,
+  TEST_WORLD_ENV,
+} from "../../../scripts/atlas/liveContent";
+import { runBuild } from "../../../scripts/build-atlas";
+import { parseAtlasProject } from "@/atlas/content/atlasGuard";
+import { normalizeAtlasAssetUrl } from "@/atlas/url";
+import { loadCampaignStores } from "../../../scripts/vite-plugin-campaign-stores";
+
+const REPO = process.cwd();
+let root: string;
+
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "live-content-")));
+  fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
+  fs.copyFileSync(
+    path.join(REPO, "atlas.next.config.json"),
+    path.join(root, "atlas.next.config.json"),
+  );
+  fs.mkdirSync(path.join(root, "content", "vale", "_atlas"), { recursive: true });
+  fs.writeFileSync(path.join(root, "content", "vale", "_atlas", "world.yaml"), "world: {}\n");
+  const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
+  fs.writeFileSync(
+    path.join(root, "atlas.config.json"),
+    JSON.stringify({ ...cfg, contentRoot: "content", outputDir: ".live-stores" }),
+  );
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+/** `content/` becomes v2: the test world's files under the live name. */
+function switchToV2() {
+  fs.rmSync(path.join(root, "content"), { recursive: true });
+  fs.cpSync(path.join(root, "content-next"), path.join(root, "content"), { recursive: true });
+}
+const save = {
+  files: [
+    { path: "content/vale/a.md", content: "---\ntitle: A\n---\n", kind: "entity-md", baseHash: "" },
+  ],
+};
+
+describe("before the switch (v1 content)", () => {
+  it("the new editor and its canvas read the test world", () => {
+    expect(liveContentIsV2(root)).toBe(false);
+    expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content-next"));
+    expect([...loadCampaignStores(root).values()][0]).toContain(".atlas-campaigns");
+  });
+
+  it("the old editor's save is not refused for it", async () => {
+    const r = await handleSaveRequest(save, root);
+    expect(r.payload).not.toMatchObject({ error: "ContentIsV2" });
+  });
+
+  it("a missing or broken live config leaves the test world in place", () => {
+    fs.writeFileSync(path.join(root, "atlas.config.json"), "{");
+    expect(editorConfigFile(root)).toBe("atlas.next.config.json");
+  });
+});
+
+describe("after the switch (v2 content)", () => {
+  beforeEach(switchToV2);
+
+  it("the new editor and its canvas read the live content", () => {
+    expect(liveContentIsV2(root)).toBe(true);
+    expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content"));
+    expect([...loadCampaignStores(root).values()][0]).toContain(".live-stores");
+  });
+
+  it("npm run dev:test-world opens the test world, and the old editor stays refused", async () => {
+    vi.stubEnv(TEST_WORLD_ENV, "1");
+    try {
+      expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content-next"));
+      expect(await handleSaveRequest(save, root)).toMatchObject({ status: 403 });
+      // What it starts for a publish or a preview is told its config, and not this.
+      expect(childEnv()).not.toHaveProperty(TEST_WORLD_ENV);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content"));
+  });
+
+  it("every write of the old editor is refused, and nothing is written", async () => {
+    expect(await handleSaveRequest(save, root)).toMatchObject({
+      status: 403,
+      payload: { error: "ContentIsV2" },
+    });
+    const router = createDevRouter(DEV_ROUTES, root);
+    const server = http.createServer((q, s) => router(q, s, () => s.end("next")));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      for (const [method, p] of [
+        ["POST", DEV_API_PATHS.save],
+        ["POST", DEV_API_PATHS.vaultImageCopy],
+        ["DELETE", DEV_API_PATHS.assetsImages],
+        ["POST", DEV_API_PATHS.publishCheck],
+        ["POST", DEV_API_PATHS.publishPush],
+      ] as const) {
+        const body = method === "POST" ? JSON.stringify(save) : undefined;
+        const res = await fetch(origin + p, { method, headers: { Origin: origin }, body });
+        expect(res.status, p).toBe(403);
+        expect(await res.json(), p).toMatchObject({ error: "ContentIsV2" });
+      }
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+    expect(fs.existsSync(path.join(root, "content", "vale"))).toBe(false);
+  });
+
+  it("the DM's /atlas shows the map images of the live content", async () => {
+    const built = await runBuild({ player: false, strict: false }, root);
+    expect(built, built.error).toMatchObject({ ok: true });
+    const router = createDevRouter([...DEV_ROUTES, ...EDITOR_V2_ROUTES], root);
+    const server = http.createServer((q, s) => router(q, s, () => s.end("next")));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const atlas = parseAtlasProject(await (await fetch(`${origin}/atlas/atlas.json`)).json());
+      const srcs = atlas.maps.flatMap((m) => m.layers.map((l) => l.src));
+      expect(srcs.length).toBeGreaterThan(2);
+      for (const src of srcs) {
+        const res = await fetch(normalizeAtlasAssetUrl(src, `${origin}/`));
+        expect(res.status, src).toBe(200);
+        expect(res.headers.get("content-type"), src).toMatch(/^image\//);
+      }
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  }, 60_000);
+});

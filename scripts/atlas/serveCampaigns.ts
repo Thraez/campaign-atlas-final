@@ -33,9 +33,9 @@ import type { AddressInfo } from "node:net";
 import { campaignArtifacts, LEGACY_OUTPUT } from "./scanRegistry.js";
 import { loadAtlasModel, type LoadAtlasModelConfig } from "./loadAtlasModel.js";
 import { listTextFiles } from "./playerArtifact.js";
-import { findSecretsInText, isReportableName } from "../check-derived-secrets.js";
-import { decodeForSearch } from "../check-campaign-isolation.js";
-import { stampGuard, stampProblem } from "./scansStamp.js";
+import { isReportableName } from "../check-derived-secrets.js";
+import { kindOf, textSearch } from "./secretSearch.js";
+import { contentDigest, contentProblem, stampGuard, stampProblem } from "./scansStamp.js";
 
 export const PUBLISH_COMMAND = "npm run atlas:publish:next";
 export const DEFAULT_PICKER_PORT = 4300;
@@ -113,7 +113,8 @@ function newestChange(dir: string, extra: string[]): { file: string; mtimeMs: nu
  * content lists has no site (or no `atlas/atlas.json` in it), a site dir (or
  * `dist-campaigns/`) is a link, or a file or directory under the content root,
  * or the config, is newer than a site's `atlas/atlas.json`, or a site has no
- * valid scans-passed stamp for what it holds now (R-42, `scansStamp.ts`). Throws a plain
+ * valid scans-passed stamp for what it holds now (R-42, `scansStamp.ts`), or
+ * was built from other content than is there now, whatever the dates say (R-88). Throws a plain
  * error when the config or content can't be loaded or isn't v2.
  */
 export function planServe({
@@ -145,6 +146,7 @@ export function planServe({
   if (!rootStat) refuse("dist-campaigns/ is missing");
   if (!rootStat!.isDirectory()) refuse("dist-campaigns/ is not a directory (a link?)");
   const newest = newestChange(contentDir, [configPath]);
+  const content = contentDigest(contentDir, configPath);
   const rel = (p: string) => path.relative(root, p).split(path.sep).join("/");
   return sites.map((site) => {
     const dirStat = fs.lstatSync(site.dir, { throwIfNoEntry: false });
@@ -161,6 +163,8 @@ export function planServe({
     // Newer than the content is not proof the scans passed on it (R-42).
     const unscanned = stampProblem(site.campaign, site.dir);
     if (unscanned) refuse(`${rel(site.dir)}: ${unscanned}`);
+    const other = contentProblem(site.dir, content);
+    if (other) refuse(`${rel(site.dir)} is stale: ${other}`);
     return {
       id: site.campaign,
       name: names.get(site.campaign) ?? site.campaign,
@@ -188,14 +192,10 @@ export function siteLeaks(site: ServedCampaign, all: ServedCampaign[]): string[]
   ];
   const { files, unreadable } = listTextFiles(site.siteDir, "serve");
   const out = unreadable.map((d) => `${d}: can't be read`);
+  const search = textSearch(secrets);
   for (const file of files) {
     const text = fs.readFileSync(file, "utf8");
-    const hits = new Set(
-      [
-        ...findSecretsInText(text, secrets),
-        ...findSecretsInText(decodeForSearch(text), secrets),
-      ].map((s) => s.name),
-    );
+    const hits = new Set(search(text, kindOf(file)).map((s) => s.name));
     for (const h of hits) out.push(`${file}: holds ${JSON.stringify(h)}`);
   }
   return out;
@@ -212,8 +212,8 @@ export function pickerHtml(campaigns: { name: string; port: number }[]): string 
   const items = campaigns
     .map(
       (c) =>
-        `<li><a href="http://127.0.0.1:${c.port}/">${escapeHtml(c.name)}</a>` +
-        ` <span class="port">127.0.0.1:${c.port}</span></li>`,
+        `<li><a href="http://127.0.0.1:${c.port}/">${escapeHtml(c.name)}` +
+        ` <span class="port">127.0.0.1:${c.port}</span></a></li>`,
     )
     .join("\n      ");
   return `<!doctype html>
@@ -225,13 +225,17 @@ export function pickerHtml(campaigns: { name: string; port: number }[]): string 
     <meta name="robots" content="noindex" />
     <title>Choose a campaign</title>
     <style>
-      body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 2rem 1rem; background: #f6f3ec; color: #2a2620; }
+      :root { color-scheme: dark; }
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 4rem 1rem; background: #0f1319; color: #e8eaed; }
       main { max-width: 32rem; margin: 0 auto; }
-      .note { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; background: #e9dfc8; font-size: 0.85rem; }
-      ul { list-style: none; padding: 0; }
+      h1 { font: 600 1.9rem/1.2 Cinzel, Georgia, serif; margin: 0.75rem 0 1.5rem; }
+      .note { display: inline-block; margin: 0; padding: 0.15rem 0.6rem; border: 1px solid #323a46; border-radius: 999px; color: #9aa4b2; font-size: 0.8rem; }
+      ul { list-style: none; padding: 0; margin: 0; }
       li { margin: 0.75rem 0; }
-      a { font-size: 1.2rem; color: #6b3d12; }
-      .port { color: #7a7064; font-size: 0.85rem; margin-left: 0.5rem; }
+      a { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border: 1px solid #323a46; border-radius: 8px; background: #171c24; color: #f5a623; font-size: 1.15rem; text-decoration: none; overflow-wrap: anywhere; }
+      a:hover { border-color: #f5a623; }
+      a:focus-visible { outline: 2px solid #f5a623; outline-offset: 2px; }
+      .port { flex: none; color: #9aa4b2; font-size: 0.8rem; }
     </style>
   </head>
   <body>
@@ -434,7 +438,8 @@ export function pickerHandler(html: string): Handler {
   });
 }
 
-function listen(handler: Handler, port: number): Promise<http.Server> {
+/** Serve `handler` on `127.0.0.1`; port 0 takes a free one. */
+export function listen(handler: Handler, port: number): Promise<http.Server> {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) =>
       handler(req, res, (server.address() as AddressInfo).port),

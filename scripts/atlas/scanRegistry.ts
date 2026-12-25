@@ -39,6 +39,7 @@ import { playerAtlasJsonPath, type ArtifactLayout } from "./playerArtifact.js";
 import { SAFE_ID, loadAtlasModel } from "./loadAtlasModel.js";
 import { STORE_DIR, campaignStoreDir, mustNotShipPath } from "./build/campaignStore.js";
 import { readPlayerImageRefs } from "./playerImageRefs.js";
+import { readPagesCampaign } from "./pagesSite.js";
 
 import { run as checkNoSecrets } from "../check-no-secrets.js";
 import { run as checkDerivedSecrets } from "../check-derived-secrets.js";
@@ -184,6 +185,8 @@ interface ScanConfig {
   exclude: string[];
   /** v2: the root of the campaign stores, as the build reads it (relative to the root). */
   outputDir?: unknown;
+  /** v2: the campaign whose site is published as `dist` (`pagesSite.ts`). */
+  pagesCampaign?: unknown;
 }
 
 /**
@@ -195,7 +198,9 @@ interface ScanConfig {
  *
  * A v2 run also scans `dist` and `public/atlas` (campaign `LEGACY_OUTPUT`):
  * the build still writes them and `publish-atlas.yml` deploys `dist`, so they
- * leave the list only when publish and deploy stop producing them (R-19).
+ * leave the list only when publish and deploy stop producing them (R-19): with
+ * `pagesCampaign` in the config, `dist` is a copy of that campaign's scanned
+ * site and `public/atlas` isn't built or deployed (R-67).
  *
  * Fails closed: a config or content root that can't be loaded throws, so a
  * publish can never run with no campaign dirs and report "all clean".
@@ -205,6 +210,7 @@ export function campaignArtifacts(ctx: ScanContext): CampaignArtifact[] {
   let campaigns: string[];
   let schemaVersion: 1 | 2;
   let outputDir: unknown;
+  let pages: string | null;
   try {
     const cfg = JSON.parse(fs.readFileSync(ctx.configPath, "utf8")) as ScanConfig;
     outputDir = cfg.outputDir;
@@ -215,6 +221,7 @@ export function campaignArtifacts(ctx: ScanContext): CampaignArtifact[] {
     );
     schemaVersion = loaded.model.schemaVersion;
     campaigns = loaded.model.campaigns.map((c) => c.id);
+    pages = readPagesCampaign(cfg, schemaVersion === 1 ? [] : campaigns);
   } catch (e) {
     throw new Error(
       `scan registry: the campaign list can't be loaded from ${where}, so no scan can run: ${(e as Error).message}`,
@@ -261,7 +268,7 @@ export function campaignArtifacts(ctx: ScanContext): CampaignArtifact[] {
       artifact(id, store, "store", mustNotShip),
     ];
   });
-  return [...shared(LEGACY_OUTPUT), ...perCampaign];
+  return pages === null ? [...shared(LEGACY_OUTPUT), ...perCampaign] : perCampaign;
 }
 
 /** The task scanning `a`: its player atlas.json is always required. */
@@ -387,6 +394,7 @@ export const SCANS: ScanEntry[] = [
             dir: a.dir,
             config: ctx.configPath,
             ...(a.layout === "store" ? { referencedBy: a.dir } : {}),
+            ...(a.mustNotShip ? { campaign: a.campaign } : {}),
           }),
         // The filename check matches secret names derived from content/.
         [file(ctx.configPath), dir(ctx.contentDir)],
@@ -416,9 +424,13 @@ export const SCANS: ScanEntry[] = [
   {
     id: "check-player-secrets",
     script: "check-player-secrets.ts",
-    tasks: (_ctx, arts) =>
-      perDir("check-player-secrets", arts, (a) =>
-        checkPlayerSecrets({ dir: a.dir, layout: a.layout }),
+    // The hidden texts and the player keys come from content/.
+    tasks: (ctx, arts) =>
+      perDir(
+        "check-player-secrets",
+        arts,
+        (a) => checkPlayerSecrets({ dir: a.dir, layout: a.layout, config: ctx.configPath }),
+        [file(ctx.configPath), dir(ctx.contentDir)],
       ),
   },
   {
@@ -478,9 +490,12 @@ export const SCANS: ScanEntry[] = [
 ];
 
 /** Every task, in publish mode: one whose artifact is missing or empty fails
- *  (MISSING_ARTIFACT_EXIT, the path named) without running its scan. */
-export function scanTasks(ctx: ScanContext): ScanTask[] {
-  const artifacts = campaignArtifacts(ctx);
+ *  (MISSING_ARTIFACT_EXIT, the path named) without running its scan. The
+ *  editor's player preview passes its own two `artifacts`, built elsewhere. */
+export function scanTasks(
+  ctx: ScanContext,
+  artifacts: CampaignArtifact[] = campaignArtifacts(ctx),
+): ScanTask[] {
   return SCANS.flatMap((s) =>
     s.tasks(ctx, artifacts).map((t) => ({
       ...t,

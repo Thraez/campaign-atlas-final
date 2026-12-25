@@ -5,12 +5,14 @@
  * and every asset reference in the content tree (markdown image syntax,
  * frontmatter `atlas.images`, and `world.yaml` `layers[].src`) and reports:
  *
- *   - oversize images    — > 1 MB warn, > 4 MB error
+ *   - oversize images    — > 1 MB warn, > 4 MB error; for a map's own picture
+ *                          (`assets/maps/`) > 4 MB warn, > 25 MB error
  *   - orphaned files     — exist on disk but referenced by no content (warn)
  *   - broken references  — referenced by content but missing on disk (info;
  *                          build-atlas.ts already errors on this case)
  *   - total payload size — > 40 MB warn, > 80 MB error, across every asset
- *                          combined (catches death-by-a-thousand-cuts bloat
+ *                          combined (map pictures apart, with a
+ *                          budget of their own; catches death-by-a-thousand-cuts bloat
  *                          that no single oversize check would flag)
  *
  * The point is to catch the slow-bloat failure modes before the player build
@@ -30,7 +32,7 @@
  * Exit codes:
  *   0   clean (or only warnings, unless --strict)
  *   1   bad invocation
- *   13  errors found (oversize > 4 MB hard cap, total payload > hard cap,
+ *   13  errors found (oversize > the hard cap, total payload > hard cap,
  *       or --strict with any warning)
  */
 import fs from "node:fs";
@@ -41,6 +43,12 @@ import {
   SIZE_ERROR_BYTES,
   TOTAL_BUDGET_WARN_BYTES,
   TOTAL_BUDGET_ERROR_BYTES,
+  MAP_SIZE_WARN_BYTES,
+  MAP_SIZE_ERROR_BYTES,
+  MAP_BUDGET_WARN_BYTES,
+  MAP_BUDGET_ERROR_BYTES,
+  HOST_FILE_LIMIT_BYTES,
+  isMapAsset,
   formatBytes,
 } from "../../src/atlas/assets/assetSize";
 import { extractEmbedImageRefs, isExternalUrl, normalizeRefPath } from "./assetRefs";
@@ -101,6 +109,10 @@ export interface SizeFinding {
   severity: "error" | "warning";
   refPath: string;
   size: number;
+  /** The threshold it passed. */
+  limit: number;
+  /** v2: the map that shows it, since its file name is only a hash. */
+  map?: string;
 }
 
 export interface OrphanFinding {
@@ -129,7 +141,9 @@ export interface AuditReport {
   oversize: SizeFinding[];
   orphans: OrphanFinding[];
   brokenRefs: BrokenRefFinding[];
+  /** Every asset but the map pictures. */
   totalBudget: TotalBudgetFinding;
+  mapBudget: TotalBudgetFinding;
   totals: {
     assetCount: number;
     totalBytes: number;
@@ -282,6 +296,8 @@ function isV2WorldDir(atlasDir: string): boolean {
 export function collectReferences(contentDir: string): AssetReference[] {
   const out: AssetReference[] = [];
   const { mdFiles, yamlFiles } = walkContent(contentDir);
+  /** Read once per world, not once per note: a big world.yaml takes a moment. */
+  const v2Worlds = new Map<string, boolean>();
   for (const file of mdFiles) {
     let text: string;
     try {
@@ -298,7 +314,8 @@ export function collectReferences(contentDir: string): AssetReference[] {
     // v2: a note's pictures are in its world's `_atlas/images/` (R-61).
     const world = path.relative(contentDir, file).split(path.sep)[0];
     const atlasDir = path.join(contentDir, world, "_atlas");
-    const v2 = isV2WorldDir(atlasDir);
+    const v2 = v2Worlds.get(atlasDir) ?? isV2WorldDir(atlasDir);
+    v2Worlds.set(atlasDir, v2);
     for (const r of raws) {
       const norm = normalizeRefPath(r);
       if (!norm) continue;
@@ -369,6 +386,36 @@ export interface AuditOptions {
   totalWarnBytes?: number;
   /** Override hard total-payload threshold (default TOTAL_BUDGET_ERROR_BYTES). */
   totalErrorBytes?: number;
+  /** The same two for the map pictures (defaults MAP_BUDGET_*_BYTES). */
+  mapWarnBytes?: number;
+  mapErrorBytes?: number;
+}
+
+const filesUnder = (dir: string): string[] =>
+  fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .flatMap((e) => (e.isFile() ? [path.join(e.parentPath, e.name)] : []));
+
+/** Which map shows each picture of a v2 store, by its path in the store's `atlas.json`. */
+function mapsByImage(storeDir: string): Map<string, string> {
+  const out = new Map<string, string>();
+  try {
+    const doc = JSON.parse(fs.readFileSync(path.join(storeDir, "atlas.json"), "utf8")) as {
+      maps?: { id: string; layers?: { src?: string }[] }[];
+    };
+    for (const m of doc.maps ?? []) {
+      for (const l of m.layers ?? []) if (l.src) out.set(normalizeRefPath(l.src) ?? l.src, m.id);
+    }
+  } catch {
+    // Only the message loses the map's name.
+  }
+  return out;
+}
+
+function budgetOf(totalBytes: number, warnBytes: number, errorBytes: number): TotalBudgetFinding {
+  const severity: TotalBudgetSeverity =
+    totalBytes > errorBytes ? "error" : totalBytes > warnBytes ? "warning" : "ok";
+  return { severity, totalBytes, warnBytes, errorBytes };
 }
 
 /**
@@ -395,12 +442,31 @@ export function auditAssets(opts: AuditOptions): AuditReport {
     (storeRefs !== null && isReferenced(path.relative(opts.storeDir!, a.absPath), storeRefs));
 
   const oversize: SizeFinding[] = [];
+  const shownBy = opts.storeDir ? mapsByImage(opts.storeDir) : null;
   for (const a of assets) {
-    if (a.size > errorBytes) {
-      oversize.push({ severity: "error", refPath: a.refPath, size: a.size });
-    } else if (a.size > warnBytes) {
-      oversize.push({ severity: "warning", refPath: a.refPath, size: a.size });
+    const isMap = isMapAsset(a.refPath);
+    const hard = isMap ? (opts.errorBytes ?? MAP_SIZE_ERROR_BYTES) : errorBytes;
+    const soft = isMap ? (opts.warnBytes ?? MAP_SIZE_WARN_BYTES) : warnBytes;
+    if (a.size <= soft && a.size <= hard) continue;
+    const over = a.size > hard;
+    const map = shownBy?.get(a.refPath);
+    oversize.push({
+      severity: over ? "error" : "warning",
+      refPath: a.refPath,
+      size: a.size,
+      limit: over ? hard : soft,
+      ...(map ? { map } : {}),
+    });
+  }
+
+  // Not a picture (a sound): only what the private host refuses.
+  for (const abs of opts.storeDir ? filesUnder(opts.storeDir) : []) {
+    const { size } = fs.statSync(abs);
+    if (ASSET_EXTENSIONS.has(path.extname(abs).toLowerCase()) || size <= HOST_FILE_LIMIT_BYTES) {
+      continue;
     }
+    const refPath = path.relative(opts.publicDir, abs).split(path.sep).join("/");
+    oversize.push({ severity: "error", refPath, size, limit: HOST_FILE_LIMIT_BYTES });
   }
 
   const orphans: OrphanFinding[] = [];
@@ -422,8 +488,7 @@ export function auditAssets(opts: AuditOptions): AuditReport {
   }
 
   const totalBytes = assets.reduce((acc, a) => acc + a.size, 0);
-  const totalBudgetSeverity: TotalBudgetSeverity =
-    totalBytes > totalErrorBytes ? "error" : totalBytes > totalWarnBytes ? "warning" : "ok";
+  const mapBytes = assets.reduce((acc, a) => acc + (isMapAsset(a.refPath) ? a.size : 0), 0);
 
   return {
     assets,
@@ -431,12 +496,12 @@ export function auditAssets(opts: AuditOptions): AuditReport {
     oversize,
     orphans,
     brokenRefs,
-    totalBudget: {
-      severity: totalBudgetSeverity,
-      totalBytes,
-      warnBytes: totalWarnBytes,
-      errorBytes: totalErrorBytes,
-    },
+    totalBudget: budgetOf(totalBytes - mapBytes, totalWarnBytes, totalErrorBytes),
+    mapBudget: budgetOf(
+      mapBytes,
+      opts.mapWarnBytes ?? MAP_BUDGET_WARN_BYTES,
+      opts.mapErrorBytes ?? MAP_BUDGET_ERROR_BYTES,
+    ),
     totals: {
       assetCount: assets.length,
       totalBytes,
@@ -525,16 +590,11 @@ export function run(opts: RunOpts): number {
   // Size findings: errors first, then warnings.
   const sizeErrors = report.oversize.filter((f) => f.severity === "error");
   const sizeWarns = report.oversize.filter((f) => f.severity === "warning");
-  for (const f of sizeErrors) {
-    console.error(
-      `  OVERSIZE (error)   ${f.refPath} :: ${formatBytes(f.size)} > ${formatBytes(SIZE_ERROR_BYTES)}`,
-    );
-  }
-  for (const f of sizeWarns) {
-    console.log(
-      `  OVERSIZE (warn)    ${f.refPath} :: ${formatBytes(f.size)} > ${formatBytes(SIZE_WARN_BYTES)}`,
-    );
-  }
+  const sizeText = (f: SizeFinding) =>
+    `${f.refPath} :: ${formatBytes(f.size)} > ${formatBytes(f.limit)}` +
+    (f.map ? ` :: map "${f.map}"` : "");
+  for (const f of sizeErrors) console.error(`  OVERSIZE (error)   ${sizeText(f)}`);
+  for (const f of sizeWarns) console.log(`  OVERSIZE (warn)    ${sizeText(f)}`);
 
   // Orphans: warn-only.
   for (const o of report.orphans) {
@@ -550,16 +610,14 @@ export function run(opts: RunOpts): number {
   }
 
   // Total payload budget: warns near the soft cap, fails past the hard cap.
-  const budget = report.totalBudget;
-  const budgetLine =
-    `  BUDGET             ${formatBytes(budget.totalBytes)} total ` +
-    `(warn > ${formatBytes(budget.warnBytes)}, fail > ${formatBytes(budget.errorBytes)})`;
-  if (budget.severity === "error") {
-    console.error(`${budgetLine} :: FAIL`);
-  } else if (budget.severity === "warning") {
-    console.log(`${budgetLine} :: WARN`);
-  } else {
-    console.log(`${budgetLine} :: PASS`);
+  const budgets = [report.totalBudget, report.mapBudget];
+  for (const budget of budgets) {
+    const line =
+      `  BUDGET             ${formatBytes(budget.totalBytes)} ` +
+      `${budget === report.mapBudget ? "of map pictures" : "total"} ` +
+      `(warn > ${formatBytes(budget.warnBytes)}, fail > ${formatBytes(budget.errorBytes)})`;
+    if (budget.severity === "error") console.error(`${line} :: FAIL`);
+    else console.log(`${line} :: ${budget.severity === "warning" ? "WARN" : "PASS"}`);
   }
 
   console.log(
@@ -568,13 +626,13 @@ export function run(opts: RunOpts): number {
       (report.totals.brokenRefCount > 0 ? `, ${report.totals.brokenRefCount} broken ref(s)` : ""),
   );
 
-  if (sizeErrors.length > 0 || budget.severity === "error") return 13;
+  if (sizeErrors.length > 0 || budgets.some((b) => b.severity === "error")) return 13;
   if (
     opts.strict &&
     (sizeWarns.length > 0 ||
       report.orphans.length > 0 ||
       report.brokenRefs.length > 0 ||
-      budget.severity === "warning")
+      budgets.some((b) => b.severity === "warning"))
   ) {
     console.error("atlas:audit-assets: --strict failed because warnings/info findings are present");
     return 13;
@@ -583,8 +641,9 @@ export function run(opts: RunOpts): number {
   return 0;
 }
 
-function main(): number {
-  const flags = parseFlags(process.argv.slice(2));
+/** The script as a function: its arguments in, its exit code out. */
+export function main(argv: string[]): number {
+  const flags = parseFlags(argv);
   if (flags.parseError) {
     console.error(`atlas:audit-assets: ${flags.parseError}`);
     console.error(
@@ -640,5 +699,5 @@ const invokedAsScript = (() => {
   return arg1.endsWith("audit-assets.ts") || arg1.endsWith("audit-assets.js");
 })();
 if (invokedAsScript) {
-  process.exit(main());
+  process.exit(main(process.argv.slice(2)));
 }

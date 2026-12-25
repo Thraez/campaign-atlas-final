@@ -1,11 +1,12 @@
 /**
  * The map tree (ADR-0006, E2): the ocean, the worlds, their maps nested as
- * they sit in each other, and the notes with no pin. Drag a map onto another
+ * they sit in each other, and the notes on no map. Drag a map onto another
  * to put it inside, or onto the ocean to take it out; the map's own settings
  * offer the same without dragging.
  */
-import { useState, type DragEvent, type ReactNode } from "react";
-import { EyeOff, Map as MapIcon, Waves } from "lucide-react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { EyeOff, FilePlus2, Globe, Map as MapIcon, Waves } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
@@ -19,24 +20,37 @@ export function MapTreePanel({
   here,
   verdicts,
   unplaced,
+  toUnplaced = false,
   onOpen,
   onNest,
   onToOcean,
   onPlaceNote,
+  onWorld,
+  onNewNote,
   onClose,
 }: {
   set: SourceSet;
   here: string | null;
   verdicts: Verdicts | null;
   unplaced: readonly EditorNote[];
+  /** Open at the notes on no map. */
+  toUnplaced?: boolean;
   /** null opens the ocean. */
   onOpen: (mapId: string | null) => void;
   onNest: (mapId: string, parentId: string) => void;
   onToOcean: (mapId: string) => void;
   onPlaceNote: (noteId: string) => void;
+  /** Open a world's settings. */
+  onWorld: (id: string) => void;
+  onNewNote: () => void;
   onClose: () => void;
 }) {
   const [over, setOver] = useState<string | null>(null);
+  const unplacedList = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // Focus scrolls it into view as well.
+    if (toUnplaced) unplacedList.current?.querySelector("button")?.focus();
+  }, [toUnplaced]);
   const drop = (key: string, act: (mapId: string) => void) => ({
     onDragOver: (e: DragEvent) => {
       if (!e.dataTransfer.types.includes(MIME)) return;
@@ -80,7 +94,7 @@ export function MapTreePanel({
                   {m.name}
                 </span>
                 {why && (
-                  <span title={why}>
+                  <span title={`Hidden. ${why}`}>
                     <EyeOff className="h-4 w-4 text-muted-foreground" aria-label="Hidden" />
                   </span>
                 )}
@@ -112,17 +126,22 @@ export function MapTreePanel({
           return (
             <Group key={id} title={w.world.name}>
               {w.maps.length > 0 ? branch(w.maps, undefined) : <Hint>No maps yet.</Hint>}
+              <button type="button" className={row(` ${id}`, false)} onClick={() => onWorld(id)}>
+                <Globe className="h-4 w-4 text-muted-foreground" aria-hidden />
+                World settings
+              </button>
             </Group>
           );
         })}
         <Hint>Drag a map onto another to put it inside.</Hint>
       </div>
       <Group
-        title={
-          unplaced.length === 1 ? "1 note with no place" : `${unplaced.length} notes with no place`
-        }
+        title={unplaced.length === 1 ? "1 note on no map" : `${unplaced.length} notes on no map`}
       >
-        <ul>
+        <Button size="sm" variant="secondary" className="w-full" onClick={onNewNote}>
+          <FilePlus2 /> New note
+        </Button>
+        <ul ref={unplacedList}>
           {unplaced.map((n) => (
             <li key={`${n.world}/${n.id}`}>
               <button

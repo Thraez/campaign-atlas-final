@@ -13,11 +13,13 @@
  *     The modal already prevents toggling them on, but defending here means
  *     a misuse can't widen the surface.
  */
-import { hashContent, type FileChange } from "@/atlas/save/localFsSave";
+import { hashContent, type FileChange } from "../save/localFsSave";
 import { parseFrontmatter, stringifyFrontmatter } from "./frontmatter";
 import { mergeImportFrontmatter } from "./mergeImportFrontmatter";
-import { readNote } from "@/atlas/content/readNote";
-import { rewriteFrontmatter } from "@/atlas/content/frontmatterRewrite";
+import { readNote } from "../content/readNote";
+import { rewriteFrontmatter } from "../content/frontmatterRewrite";
+import { VAULT_NAME_KEY, vaultNameToRecord } from "../content/vaultFileName";
+import { withoutVaultRecord } from "./vaultRecord";
 import { VAULT_SOURCE_KEY, VAULT_SOURCE_VALUE } from "./vaultSourceMarker";
 import { isHeldForOtherWorld, otherWorldMessage, type StagingRow } from "./stagingState";
 
@@ -38,11 +40,13 @@ export interface BuildImportChangesDeps {
    * `src/atlas/sync/sync.ts`).
    */
   readFile: (path: string) => Promise<string>;
+  /** Last change to a note's text before it is written (schema v2, `v2Note.ts`). */
+  finish?: (text: string) => string;
 }
 
 export async function buildImportChanges(
   rows: StagingRow[],
-  { readFile }: BuildImportChangesDeps,
+  { readFile, finish = (text) => text }: BuildImportChangesDeps,
 ): Promise<FileChange[]> {
   const eligible = rows.filter((r) => r.included && r.pathAllowed && !r.parseError);
   const otherWorld = eligible.find(isHeldForOtherWorld);
@@ -56,6 +60,16 @@ export async function buildImportChanges(
   if (eligible.length === 0) {
     throw new ImportCommitError("No rows selected for import");
   }
+  const ids = new Set<string>();
+  for (const { resolvedId, targetPath } of eligible) {
+    if (ids.has(resolvedId)) {
+      throw new ImportCommitError(
+        `${targetPath}: two ticked notes have the id "${resolvedId}"; tick only one`,
+        targetPath,
+      );
+    }
+    ids.add(resolvedId);
+  }
 
   const changes: FileChange[] = [];
   for (const row of eligible) {
@@ -63,6 +77,8 @@ export async function buildImportChanges(
     let content: string;
     // R-01: a note from a vault is stamped `atlas.source: vault`; dropped or pasted files aren't.
     const fromVault = row.vaultRelPath !== undefined;
+    // R-79: links in Obsidian name the file, so a file name the title doesn't say is kept.
+    const vaultName = fromVault ? vaultNameToRecord(row.vaultRelPath!, row.title) : undefined;
 
     if (row.rowKind === "update") {
       // Read fresh disk content at commit time (not stale staging-time snapshot).
@@ -89,8 +105,15 @@ export async function buildImportChanges(
       ) {
         (merged.data.atlas as Record<string, unknown>).visibility = row.resolvedVisibility;
       }
+      // An atlas note with no id of its own is named by its title, which may change here.
+      if (!disk.idFromFrontmatter) {
+        (merged.data.atlas as Record<string, unknown>).id = row.resolvedId;
+      }
       if (fromVault) {
-        (merged.data.atlas as Record<string, unknown>)[VAULT_SOURCE_KEY] = VAULT_SOURCE_VALUE;
+        const atlas = merged.data.atlas as Record<string, unknown>;
+        atlas[VAULT_SOURCE_KEY] = VAULT_SOURCE_VALUE;
+        if (vaultName === undefined) delete atlas[VAULT_NAME_KEY];
+        else atlas[VAULT_NAME_KEY] = vaultName;
       }
       // The vault's title is its filename, which the merge doesn't see.
       content = stringifyFrontmatter(merged.content, { title: row.title, ...merged.data });
@@ -102,17 +125,20 @@ export async function buildImportChanges(
       }
       // create/path-collision: the visibility Staging showed (the note's tag,
       // else the vault folder rule; see stagingState).
-      content = rewriteFrontmatter(row.rawContent, {
-        title: row.title,
-        id: row.resolvedId,
-        type: row.inferredType,
-        visibility: row.resolvedVisibility,
-        tagsAdd: row.inferredType ? [row.inferredType] : [],
-        ...(fromVault ? { source: VAULT_SOURCE_VALUE } : {}),
-      });
+      content = rewriteFrontmatter(
+        fromVault ? row.rawContent : withoutVaultRecord(row.rawContent),
+        {
+          title: row.title,
+          id: row.resolvedId,
+          type: row.inferredType,
+          visibility: row.resolvedVisibility,
+          tagsAdd: row.inferredType ? [row.inferredType] : [],
+          ...(fromVault ? { source: VAULT_SOURCE_VALUE, vaultName } : {}),
+        },
+      );
     }
 
-    changes.push({ path: row.targetPath, content, kind: "entity-md", baseHash });
+    changes.push({ path: row.targetPath, content: finish(content), kind: "entity-md", baseHash });
   }
   return changes;
 }

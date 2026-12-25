@@ -30,13 +30,54 @@ export const DEV_API_PATHS = {
 export const DEV_EDITOR_V2_PATHS = {
   source: "/__atlas/v2/source",
   notes: "/__atlas/v2/notes",
+  /** GET one note's whole text. Notes are written through `write`. */
+  note: "/__atlas/v2/note",
+  /** GET the names of a world's pictures. */
+  images: "/__atlas/v2/images",
   /** GET one map image, POST a new one. */
   image: "/__atlas/v2/image",
   imageTrash: "/__atlas/v2/image-trash",
   write: "/__atlas/v2/write",
+  /** POST the first campaign's name: an empty content folder becomes an atlas. */
+  start: "/__atlas/v2/start",
+  /** Sync and Paste notes (R-65): GET what is possible, POST the ticked notes. */
+  import: "/__atlas/v2/import",
+  importCheck: "/__atlas/v2/import/check",
+  importUndo: "/__atlas/v2/import/undo",
+  /** The player preview and Publish (E11, E12): each POST starts one job, `job` tells how it goes. */
+  preview: "/__atlas/v2/preview",
+  publishCheck: "/__atlas/v2/publish-check",
+  publishPush: "/__atlas/v2/publish-push",
+  /** GET the last finished publish check. */
+  publishReport: "/__atlas/v2/publish-report",
+  job: "/__atlas/v2/job",
+  jobStop: "/__atlas/v2/job-stop",
+  /** GET the names of a world's images and sounds. */
+  files: "/__atlas/v2/files",
+  /** GET one sound file. */
+  audio: "/__atlas/v2/audio",
+  /** GET a campaign's file as `main` holds it, and since when. */
+  published: "/__atlas/v2/published",
+  /** GET and POST a world's player keys, apart from the source files. */
+  keys: "/__atlas/v2/keys",
+  /** Earlier versions: GET the list, POST keeps the atlas as it is now. */
+  history: "/__atlas/v2/history",
+  /** GET what differs from one of them. */
+  historyVersion: "/__atlas/v2/history/version",
+  /** POST: the zip of `npm run atlas:backup`. */
+  fullCopy: "/__atlas/v2/full-copy",
+  /** POST what the DM has unsaved and gives up, to keep it as an earlier version. */
+  historyAside: "/__atlas/v2/history/aside",
+  /** Files that can't be read: GET which, and what can be put back; POST does it. */
+  rescue: "/__atlas/v2/rescue",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
   page: "/atlas/edit-next",
 } as const;
+
+/** The error code of a content folder that holds nothing yet: the editor offers to start an atlas. */
+export const NO_ATLAS_YET = "NoAtlasYet";
+/** The same, where the editor worked on an atlas before: it was moved or lost. */
+export const ATLAS_GONE = "AtlasGone";
 
 /**
  * The shared canvas's dev harness (R-31): the page and the read-only server of

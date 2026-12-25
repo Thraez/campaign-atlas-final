@@ -83,6 +83,14 @@ export function createDevEndpointPort(
     writeAtlasFiles: (changes, opts) =>
       saveAtlasPatchToLocalFs(changes, { fetchFn }, { rebuild: true, origin: opts?.origin }),
     loadSyncMap: async (worldId) => worldSyncMap(await loadSyncMapFile(), worldId),
+    async checkSyncMapWritable(worldId) {
+      const resp = await fetchFn(
+        `/__atlas/local/sync-map/world?world=${encodeURIComponent(worldId)}`,
+      );
+      if (resp.ok) return;
+      const body = (await resp.json().catch(() => ({}))) as { detail?: unknown };
+      throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${resp.status}`);
+    },
     // The dev server merges this world into the file under a lock (R-14).
     saveSyncMap: (worldId, map) => saveWorldSyncMap(worldId, map),
     async markSynced(at) {

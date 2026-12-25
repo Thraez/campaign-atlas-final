@@ -4,7 +4,11 @@ import React from "react";
 import type { MapPlacement, Entity } from "@/atlas/content/schema";
 
 // The last-rendered Marker's event handlers, so tests can fire Leaflet events.
-const handlers = vi.hoisted(() => ({ last: {} as Record<string, (e: unknown) => void> }));
+const handlers = vi.hoisted(() => ({
+  last: {} as Record<string, (e: unknown) => void>,
+  title: "",
+  html: "",
+}));
 
 // Custom Marker mock that exposes riseOnHover / riseOffset as data attributes
 // so tests can assert the props are forwarded by PlacementMarkers.
@@ -20,9 +24,13 @@ vi.mock("react-leaflet", async () => {
         riseOnHover?: boolean;
         riseOffset?: number;
         eventHandlers?: Record<string, (e: unknown) => void>;
+        title?: string;
+        icon?: { options: { html?: unknown } };
       }
-    >(function MarkerMock({ children, riseOnHover, riseOffset, eventHandlers }, ref) {
+    >(function MarkerMock({ children, riseOnHover, riseOffset, eventHandlers, title, icon }, ref) {
       handlers.last = eventHandlers ?? {};
+      handlers.title = title ?? "";
+      handlers.html = String(icon?.options.html ?? "");
       return (
         <div
           data-leaflet="Marker"
@@ -113,6 +121,60 @@ describe("Q8 — PlacementMarkers: riseOnHover on each Marker", () => {
     markers.forEach((m) => {
       expect(m.getAttribute("data-rise-on-hover")).toBe("true");
     });
+  });
+});
+
+describe("PlacementMarkers: a pin that opens a map (R-83)", () => {
+  const WAY: MapPlacement = { ...PLACEMENT, opensMapId: "cellar" };
+  function setup(nameOf: (id: string) => string | undefined, withWays = true) {
+    const onOpenEntity = vi.fn();
+    const enter = vi.fn();
+    const { container } = render(
+      <PlacementMarkers
+        dx={0}
+        H={1000}
+        placements={[WAY]}
+        entityById={new Map([["loc-1", ENTITY]])}
+        onOpenEntity={onOpenEntity}
+        visited={new Set()}
+        openId={null}
+        ways={withWays ? { nameOf, enter } : undefined}
+      />,
+    );
+    return { onOpenEntity, enter, container };
+  }
+  const press = (key: string) =>
+    handlers.last.keydown?.({
+      originalEvent: new KeyboardEvent("keydown", { key, cancelable: true }),
+    });
+
+  it("one click, Enter or Space enters the map, and its name says so", () => {
+    const { onOpenEntity, enter, container } = setup((id) =>
+      id === "cellar" ? "The Cellar" : undefined,
+    );
+    handlers.last.click({});
+    press("Enter");
+    press(" ");
+    press("x");
+    expect(enter.mock.calls).toEqual(Array(3).fill(["cellar", "loc-1"]));
+    expect(onOpenEntity).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Opens The Cellar");
+    expect(handlers.title).toBe("Loc One, Location, opens the map The Cellar");
+    expect(handlers.html).toContain("atlas-pin-opens");
+  });
+
+  it.each([
+    ["the atlas doesn't have the map", true],
+    ["nothing may be entered, as while measuring", false],
+  ])("is a plain pin when %s", (_why, withWays) => {
+    const { onOpenEntity, enter, container } = setup(() => undefined, withWays);
+    handlers.last.click({});
+    press("Enter");
+    expect(onOpenEntity.mock.calls).toEqual(Array(2).fill(["loc-1", false]));
+    expect(enter).not.toHaveBeenCalled();
+    expect(`${container.textContent} ${handlers.title} ${handlers.html}`).not.toMatch(
+      /opens|cellar/i,
+    );
   });
 });
 

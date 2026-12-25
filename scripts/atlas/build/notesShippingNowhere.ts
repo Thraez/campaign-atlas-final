@@ -31,15 +31,21 @@ export function notesShippingNowhere(
   const resolutions = model.campaigns.map(
     (c) => resolved.get(c.id) ?? resolveCampaign(model, notes, c.id),
   );
+  const byNote = resolutions.map((r) => {
+    const verdicts = new Map<string, CampaignResolution["notes"][number]>();
+    for (const v of r.notes) {
+      const key = `${v.world}\0${v.id}`;
+      // A note id shared by two notes has a verdict per note; any refusal counts.
+      if (verdicts.get(key)?.ships !== false) verdicts.set(key, v);
+    }
+    return { campaign: r.campaign, verdicts };
+  });
   const out: string[] = [];
   for (const n of notes) {
     if (n.note.isSecret) continue;
-    const verdicts = resolutions.map((r) => ({
+    const verdicts = byNote.map((r) => ({
       campaign: r.campaign,
-      // A note id shared by two notes has a verdict per note; any refusal counts.
-      verdict:
-        r.notes.find((v) => v.id === n.note.id && v.world === n.world && !v.ships) ??
-        r.notes.find((v) => v.id === n.note.id && v.world === n.world),
+      verdict: r.verdicts.get(`${n.world}\0${n.note.id}`),
     }));
     if (verdicts.some((v) => v.verdict?.ships === true)) continue;
     const why = verdicts

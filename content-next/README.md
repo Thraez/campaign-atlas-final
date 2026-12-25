@@ -51,10 +51,17 @@ Each case by name, and what the resolver decides for `main` / `sandbox`.
 | Second world whose every map is hidden from one campaign (rule 5)       | world `skerrow`; `hookhaven` is `open` in `sandbox` but its parent isn't; note `the-tide-warden`                                   | ships                                                                                  | world hidden (`no-map-ships`); `hookhaven` `parent-hidden`; note `world-hidden` |
 | Campaign with `notes: hidden` / `notes: vault`                          | `sandbox` / `main`; note `pellam-ferry` has no entry, `gilda-moth`'s entry names `main` only                                       | both ship                                                                              | both hidden (`not-named`)                                                       |
 
+Pin that opens a map (R-83): the pin of `the-lantern-arch` on `quessaly-world` opens
+`brindlecross`. In `main` it does; in `sandbox`, which doesn't get that map, it is a plain pin.
+
 Story cases (R-61), the same in both campaigns unless noted: region `saltmeadow` has a note; the
 monument `the-lantern-arch` (a picture and a credit) is pinned inside it; `odd-fennick` belongs to
 it by a `lives_in` relationship (ships in `main` only); note `oskmark` has the name of the map
 `oskmark` and so tells that map's story. Their links make a chain to follow.
+
+Timeline (R-69): both worlds have a calendar of their own and dated notes: `oskmark` (a year only),
+`pellam-ferry` (a year and a month) and `the-lantern-arch` in `quessaly`, `the-tide-warden` in
+`skerrow`. So `main` picks between two dated worlds and `sandbox` has one.
 
 Plain items, for the counts: region `saltmeadow` and route `gull-road` on `quessaly-world`,
 region `gannet-rock` on `skerrow-isles` (hidden in `sandbox` with its map).

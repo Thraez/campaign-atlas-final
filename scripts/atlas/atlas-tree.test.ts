@@ -15,6 +15,7 @@ import {
   type CampaignTree,
   type TreeMap,
 } from "./atlas-tree";
+import { liveContentIsV2 } from "./liveContent";
 import { loadAtlasModel } from "./loadAtlasModel";
 import { isVaultNote } from "./vaultContent";
 import { resolveCampaign } from "../../src/atlas/content/resolveCampaign";
@@ -308,7 +309,8 @@ describe("atlas:tree on content-next/", () => {
   });
 });
 
-describe("atlas:tree on content/ (v1)", () => {
+// Only while the live content is still v1; gone at retire (R-67).
+describe.skipIf(liveContentIsV2(REPO))("atlas:tree on content/ (v1)", () => {
   it("prints today's one map for main", () => {
     const { trees } = loadAtlasTree(path.join(REPO, "atlas.config.json"), REPO);
     expect(trees.map((t) => t.campaign)).toEqual(["main"]);

@@ -9,26 +9,29 @@
  * `loadAtlasModel`), so the migrated files say what the build already reads:
  *   - `_atlas/atlas.yaml`: the ocean (sized to hold every map side by side),
  *     the world, campaign `main`, one `onOcean` entry per map;
- *   - `<world>/_atlas/world.yaml` at v2: maps top-level with their layers
- *     unchanged, regions, routes, pins and sound under their map, world-level
+ *   - `<world>/_atlas/world.yaml` at v2: maps top-level with their layers,
+ *     regions, routes, pins and sound under their map, world-level
  *     settings, the world name written out;
- *   - `_atlas/campaigns/main.yaml`: every map open, or fogged with its v1 fog;
+ *   - `_atlas/campaigns/main.yaml`: named after the first world (the name
+ *     players read on the site today), every map open, or fogged with its v1 fog;
  *     `notes: vault` (ADR-0004 question 5);
  *   - notes: `atlas.placements` (and legacy `atlas.x`/`y`) removed as text;
- *   - map images and audio the world names under `public/` copied to
- *     `<world>/_atlas/<same path>`, so the v2 build finds them with every src
- *     unchanged (ADR-0003 question 3 moves them for real at cutover).
+ *   - map images, note pictures and audio under `public/` copied to the
+ *     world's `_atlas/images/` and `_atlas/audio/` without their metadata, and
+ *     every `src` and credit key rewritten to match (`worldAssets.ts`, R-67).
  * Visibility (`upVisibility`): a value that ships (`player`, `rumor`) becomes
  * `{ main: <value> }`; `hidden` stays `hidden`; anything else (`dm`, missing,
  * invalid) becomes `dm`. Maps get `{ main: player }` (v1 maps always ship).
  *
  * Down (v2 -> v1) refuses anything v1 can't say (more than one campaign or
- * world, a campaign other than `main`, a child map, a `notes:` block, a
- * campaign that reads notes `hidden`, a map that doesn't ship to `main`)
- * and otherwise writes the inverse, pins back into their notes.
+ * world, a campaign other than `main`, a child map, a campaign that reads
+ * notes `hidden`, a map that doesn't ship to `main`) and otherwise writes the
+ * inverse, pins back into their notes. What v2 hides and v1 can't say is hidden
+ * in v1 too, and listed (R-100).
  */
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import yaml from "js-yaml";
 import type {
   AtlasModel,
@@ -40,6 +43,7 @@ import type {
   AtlasFileV2,
   CampaignFileV2,
   MapV2,
+  NoteOverride,
   PinV2,
   RegionV2,
   RouteV2,
@@ -52,7 +56,14 @@ import {
   validateCampaignFileV2,
   validateWorldFileV2,
 } from "../../../src/atlas/content/schemaV2";
-import { V1_CAMPAIGN_ID, V1_CAMPAIGN_NAME, V1_ZOOM } from "../../../src/atlas/content/v1Model";
+import { V1_CAMPAIGN_ID, V1_ZOOM } from "../../../src/atlas/content/v1Model";
+import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
+import { parseFrontmatter, stringifyFrontmatter } from "../../../src/atlas/content/frontmatter";
+import {
+  redactSecretLinks,
+  type ProjectionContext,
+} from "../../../src/atlas/content/projectEntityForPlayer";
+import { resolveCampaign } from "../../../src/atlas/content/resolveCampaign";
 import { v1PinVisibility } from "../../../src/atlas/content/pinVisibility";
 import {
   isValidVisibility,
@@ -61,7 +72,18 @@ import {
 import { AtlasModelError, loadAtlasModel, type LoadAtlasModelConfig } from "../loadAtlasModel";
 import { DEFAULT_FOG_COLOR } from "../loadWorldConfig";
 import { parseNoteFields } from "../parseFrontmatter";
+import { isExternalUrl } from "../assetRefs";
+import { takeOutLinks } from "../takeOutNames";
 import { savedVaultPath } from "../vaultContent";
+import {
+  localAsset,
+  notePictures,
+  readPublicFile,
+  v1AssetPaths,
+  v2AssetPath,
+  withoutMetadata,
+  WorldAssets,
+} from "./worldAssets";
 import { addPlacements, hasPinFields, stripPinFields, type PlacementText } from "./notePins";
 
 /** The campaign v1 content is (ADR-0003 "Versions"). */
@@ -97,10 +119,12 @@ export interface MigrationPlan {
    */
   dropped: string[];
   /**
-   * Down only: the map images and audio the v1 tree reads from `public/`, by
-   * src, each checked equal to the v2 copy under `<world>/_atlas/`.
+   * Down only: the files the v1 tree reads from `public/`, by v1 src, each
+   * checked equal to the v2 copy under `<world>/_atlas/` (metadata aside).
    */
   publicAssets: Map<string, Buffer>;
+  /** Down only: those of `publicAssets` that `public/` doesn't have yet. */
+  toPublic: string[];
 }
 
 export interface MigrateOptions {
@@ -175,19 +199,6 @@ function validPolygon(points: unknown): boolean {
   return Array.isArray(points) && points.length >= 3 && points.every(isFinitePoint);
 }
 
-/** An asset path v1 reads from `public/` (not a URL, not absolute, no `..`). */
-function localAsset(src: string | undefined): string | null {
-  if (
-    !src ||
-    /^[a-z][a-z0-9+.-]*:/i.test(src) ||
-    src.startsWith("/") ||
-    src.split("/").includes("..")
-  ) {
-    return null;
-  }
-  return src;
-}
-
 /**
  * The comment and blank lines a YAML file starts with (its header), kept as
  * written, less any `yaml-language-server` line: it names the v1 schema, and
@@ -207,6 +218,10 @@ function leadingComments(text: string): { header: string; dropped: string[] } {
   }
   return { header: out.replace(/\s+$/, "") === "" ? "" : out, dropped };
 }
+
+/** A note's bytes read as text and written again would be other bytes. */
+const isLossy = (bytes: Buffer, raw: string) => !Buffer.from(raw, "utf8").equals(bytes);
+const NOT_UTF8 = "isn't saved as UTF-8 text; save it as UTF-8 in another program first";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -273,6 +288,7 @@ function uncarriedKeys(
     maps,
     regions,
     routes,
+    assetCredits,
     ...rest
   } = raw as Record<string, unknown>;
   const byMap = (list: unknown, mapId: unknown) =>
@@ -303,6 +319,12 @@ function uncarriedKeys(
     return moved;
   });
   missingKeys({ name, id }, written.world, "", out);
+  missingKeys(
+    isRecord(assetCredits) ? v2Credits(assetCredits) : assetCredits,
+    written.assetCredits,
+    "assetCredits",
+    out,
+  );
   missingKeys({ ...rest, maps: movedMaps }, written, "", out);
   // Regions and routes naming no map that exists are not carried either.
   const mapIds = new Set<unknown>(
@@ -319,6 +341,13 @@ function uncarriedKeys(
   return out;
 }
 
+/** A credit registry keyed by the v2 path of each file (a URL or unknown path keeps its key). */
+function v2Credits<T>(registry: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(registry).map(([src, credit]) => [v2AssetPath(src) ?? src, credit]),
+  );
+}
+
 /** Plan the v1 -> v2 migration of `opts.contentRoot`. Throws `MigrationRefused`. */
 export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
   const plan: MigrationPlan = {
@@ -330,6 +359,7 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
     summary: [],
     dropped: [],
     publicAssets: new Map(),
+    toPublic: [],
   };
   if (hasAtlasFile(opts.contentRoot)) {
     plan.alreadyDone = true;
@@ -366,13 +396,15 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
   }
 
   const tree = readTree(opts.contentRoot, refuse);
+  const read = new Map(notes.map((n) => [n.file, n]));
+  const contentRel = path.relative(opts.root, opts.contentRoot).replace(/\\/g, "/");
   const worldIds: string[] = [];
   const onOcean: AtlasFileV2["onOcean"] = [];
   let oceanWidth = 0;
   let oceanHeight = 0;
   const campaign: CampaignFileV2 = {
     id: MIGRATED_CAMPAIGN,
-    name: V1_CAMPAIGN_NAME,
+    name: model.worlds[0].world.name,
     notes: MIGRATED_NOTES_MODE,
     maps: {},
   };
@@ -382,7 +414,10 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
   for (const world of model.worlds) {
     worldIds.push(world.world.id);
     const maps: MapV2[] = [];
+    const inWorld = `${world.world.id}/_atlas`;
+    const assets = new WorldAssets(opts.publicDir, (rel) => tree.get(`${inWorld}/${rel}`));
     for (const m of world.maps) {
+      const onMap = `map "${m.id}"`;
       if (!m.scale) {
         refuse.push(
           `map "${m.id}" has no scale; v2 requires one, so add one to world.yaml first, e.g. scale: { unitsPerPixel: 0.5, unitLabel: mi }`,
@@ -423,11 +458,22 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
         if (!kept.has(a.id)) plan.dropped.push(`sound:${m.id}/${a.id ?? "?"}`);
       }
       // A ride-on area takes its region's verdict; one with no value keeps none.
-      const sound: SoundAreaV2[] = (m.sound ?? []).map((a) =>
-        a.regionId !== undefined && a.visibility === undefined
-          ? { ...a }
-          : { ...a, visibility: upVisibility(a.visibility) },
-      );
+      const sound: SoundAreaV2[] = (m.sound ?? []).map((a) => {
+        const bed = { ...a.bed, src: assets.audio(a.bed.src, onMap) };
+        if (bed.srcFallback) bed.srcFallback = assets.audio(bed.srcFallback, onMap);
+        return a.regionId !== undefined && a.visibility === undefined
+          ? { ...a, bed }
+          : { ...a, bed, visibility: upVisibility(a.visibility) };
+      });
+      const layers = m.layers.map((l) => {
+        if (l.tileSrc) {
+          refuse.push(
+            `${onMap} layer "${l.id}" has tiles (tileSrc); v2 doesn't publish tiled maps, ` +
+              `so remove tileSrc from world.yaml first`,
+          );
+        }
+        return { ...l, src: assets.layer(l.src, onMap) };
+      });
       maps.push(
         compact<MapV2>({
           id: m.id,
@@ -435,7 +481,7 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
           width: m.width,
           height: m.height,
           visibility: { [MIGRATED_CAMPAIGN]: "player" },
-          layers: m.layers,
+          layers,
           scale: m.scale,
           zoom: m.zoom ?? { ...V1_ZOOM },
           grid: m.grid,
@@ -461,31 +507,26 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
       counts.routes += routes.length;
       counts.pins += pins.length;
       counts.sound += sound.length;
-
-      // Images and audio v1 reads from public/, copied beside world.yaml.
-      const srcs = [
-        ...m.layers.flatMap((l) => [l.src, l.tileSrc]),
-        ...(m.sound ?? []).flatMap((a) => [a.bed.src, a.bed.srcFallback]),
-      ];
-      for (const src of new Set(srcs.map(localAsset))) {
-        if (!src) continue;
-        const from = opts.publicDir ? path.join(opts.publicDir, src) : null;
-        if (!from || !fs.existsSync(from) || !fs.statSync(from).isFile()) {
-          plan.warnings.push(`map "${m.id}": "${src}" is not in public/; not copied`);
-          continue;
-        }
-        const to = `${world.world.id}/_atlas/${src}`;
-        const bytes = fs.readFileSync(from);
-        const existing = tree.get(to);
-        if (existing?.equals(bytes)) continue;
-        if (existing) {
-          refuse.push(`${to} already exists in the content root; the migration won't overwrite it`);
-          continue;
-        }
-        plan.files.set(to, bytes);
-        plan.changed.push(to);
-        counts.assets++;
+    }
+    for (const [rel, bytes] of tree) {
+      if (!rel.endsWith(".md")) continue;
+      const note = read.get(contentRel ? `${contentRel}/${rel}` : rel);
+      if (note ? note.world === world.world.id : rel.startsWith(`${world.world.id}/`)) {
+        planNotePictures(rel, bytes.toString("utf8"), !!note && shipsInV1(note), assets);
       }
+    }
+    refuse.push(...assets.refuse);
+    plan.warnings.push(...assets.warnings);
+    for (const [rel, bytes] of assets.files) {
+      plan.files.set(`${inWorld}/${rel}`, bytes);
+      plan.changed.push(`${inWorld}/${rel}`);
+    }
+    counts.assets += assets.files.size;
+    const left = assets.leftBehind();
+    if (left.length > 0) {
+      plan.warnings.push(
+        `${left.length} file(s) in public/ that no map or note uses are not copied: ${left.join(", ")}`,
+      );
     }
 
     const worldFile: WorldFileV2 = compact<WorldFileV2>({
@@ -493,7 +534,7 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
       world: { id: world.world.id, name: world.world.name },
       calendar: world.calendar,
       credits: world.credits,
-      assetCredits: world.assetCredits,
+      assetCredits: world.assetCredits && v2Credits(world.assetCredits),
       import: world.import,
       water: world.water,
       maps,
@@ -558,9 +599,7 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
 
   // Notes: pins now live in world.yaml. Every note loses its pin fields, the
   // ones the build doesn't read too (v2 refuses a pin field on any note).
-  const read = new Map(notes.map((n) => [n.file, n]));
   let notesChanged = 0;
-  const contentRel = path.relative(opts.root, opts.contentRoot).replace(/\\/g, "/");
   for (const [rel, bytes] of tree) {
     if (plan.files.has(rel)) continue;
     if (!rel.endsWith(".md")) {
@@ -580,6 +619,10 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
       );
     } else {
       secretPinWarnings(note, rel, plan);
+    }
+    if (isLossy(bytes, raw)) {
+      refuse.push(`${rel} ${NOT_UTF8}`);
+      continue;
     }
     const edit = stripPinFields(raw);
     if (!edit.ok) {
@@ -607,6 +650,21 @@ export function planMigrateUp(opts: MigrateOptions): MigrationPlan {
     `files: ${plan.files.size} (${plan.changed.length} new or changed)`,
   );
   return plan;
+}
+
+/** Whether players get this note in v1: its own value, and not a secret note. */
+const shipsInV1 = (n: ModelNote) => !n.note.isSecret && SHIPS.has(n.note.visibility);
+
+/** Copy every picture a note names; refuse the ones v2 can't show players. */
+function planNotePictures(rel: string, raw: string, ships: boolean, assets: WorldAssets): void {
+  const { images, unsupported } = notePictures(raw);
+  for (const src of new Set(images)) assets.picture(src, rel, ships);
+  for (const src of new Set(unsupported)) {
+    (ships ? assets.refuse : assets.warnings).push(
+      `${rel}: picture "${src}" is written as Markdown or HTML; v2 shows only ![[name]] and ` +
+        `atlas.images, so change it in the vault first`,
+    );
+  }
 }
 
 /**
@@ -643,8 +701,183 @@ function downVisibility(v: VisibilityValue | undefined, where: string, refuse: s
   return v[MIGRATED_CAMPAIGN] ?? "dm";
 }
 
-/** Plan the v2 -> v1 down-migration of `opts.contentRoot`. Throws `MigrationRefused`. */
-export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
+/** Where `publicFiles` looks for a file, and whether it may be copied to `public/`. */
+interface Wanted {
+  /** The v1 paths it may have, likeliest first; default `v1AssetPaths`. */
+  paths?: string[];
+  /** Players don't see it: `public/` is no place for it, so it is only listed. */
+  dmOnly?: boolean;
+}
+
+/**
+ * v1 reads images and audio from `public/`: the v1 path of a v2 `src`, with
+ * the file there checked to be the v2 copy (metadata aside) and listed in
+ * `plan.publicAssets`. A picture only the world's folder has goes to
+ * `plan.toPublic` too (R-100). Without `where` (a credit's key) a missing file is fine.
+ */
+function publicFiles(
+  world: string,
+  tree: ReadonlyMap<string, Buffer>,
+  publicDir: string | undefined,
+  plan: MigrationPlan,
+  refuse: string[],
+) {
+  const bare = (bytes: Buffer, name: string) => {
+    const clean = withoutMetadata(bytes, name);
+    return clean.ok ? clean.bytes : bytes;
+  };
+  return (src: string, where?: string, wanted: Wanted = {}): string => {
+    const candidates = wanted.paths ?? v1AssetPaths(src);
+    const inAtlas = tree.get(`${world}/_atlas/${src}`);
+    let differs = false;
+    for (const rel of candidates) {
+      const inPublic = readPublicFile(publicDir, rel) ?? plan.publicAssets.get(rel);
+      if (!inPublic) continue;
+      if (!inAtlas || bare(inPublic, rel).equals(bare(inAtlas, src))) {
+        if (where) plan.publicAssets.set(rel, inPublic);
+        return rel;
+      }
+      differs = true;
+    }
+    if (!where || candidates.length === 0) return candidates[0] ?? src;
+    const [to] = candidates;
+    if (wanted.dmOnly) {
+      plan.warnings.push(
+        `${where}: "${src}" is for you only, so it is not copied to public/, where v1 looks; it stays in ${world}/_atlas/`,
+      );
+    } else if (differs) {
+      refuse.push(
+        `${where}: "${src}" differs between ${world}/_atlas/ and public/; v1 would show public/'s. Give the picture another name in the editor first`,
+      );
+    } else if (!inAtlas) {
+      plan.warnings.push(`${where}: "${src}" is in neither public/ nor the world's _atlas/`);
+    } else if (!src.startsWith("images/")) {
+      refuse.push(
+        `${where}: "${src}" is only under ${world}/_atlas/, not in public/; v1 reads public/. Copy it to public/${to} first`,
+      );
+    } else if (publicDir && fs.existsSync(path.join(publicDir, to))) {
+      refuse.push(
+        `${where}: public/${to} is there with other capital letters in its name; rename that file first`,
+      );
+    } else {
+      const clean = withoutMetadata(inAtlas, src);
+      if (clean.ok === false) refuse.push(`${where}: "${src}": ${clean.reason}`);
+      else {
+        plan.publicAssets.set(to, clean.bytes);
+        plan.toPublic.push(to);
+      }
+    }
+    return to;
+  };
+}
+
+/** What `--down` knows of a note besides its text. */
+interface DownNote {
+  /** Players get it in v2. */
+  ships: boolean;
+  entry: NoteOverride | undefined;
+  /** What the v2 build's links lead to; without it none is taken out, and v1's build refuses them. */
+  links: ProjectionContext | undefined;
+}
+
+/**
+ * A note's text as v1 needs it, pins aside (R-100): `dm` when v2 hides the note
+ * by its `notes:` entry, the entry's picture and every listed one under v1's
+ * path, and no link to something hidden where players read it.
+ */
+function downNoteText(
+  n: ModelNote,
+  raw: string,
+  { ships, entry, links }: DownNote,
+  publicPath: ReturnType<typeof publicFiles>,
+  plan: MigrationPlan,
+  refuse: string[],
+): string {
+  const { data, content } = parseFrontmatter(raw);
+  const atlas = isRecord(data.atlas) ? { ...data.atlas } : {};
+  const { shown } = notePictures(raw);
+
+  /** A picture's v1 path. An embed names a file, so v1 looks in one place only. */
+  const place = (src: string, embed: boolean): string => {
+    const rel = localAsset(src);
+    const to = rel && v2AssetPath(rel);
+    if (isExternalUrl(src) || !rel || !to) return src;
+    const known = v1AssetPaths(to);
+    const paths = embed || known.includes(rel) ? [rel] : known.reverse();
+    return publicPath(to, n.file, { paths, dmOnly: !ships || (embed && !shown.has(src)) });
+  };
+  const own = [atlas.images].flat().filter((x): x is string => typeof x === "string");
+  const picture = entry?.picture;
+  const listed = picture
+    ? [picture, ...own.filter((i) => v2AssetPath(i) !== v2AssetPath(picture))]
+    : own;
+  const images = [...new Set(listed)].map((src) => place(src, false));
+  for (const src of new Set(notePictures(raw).images)) if (!own.includes(src)) place(src, true);
+
+  let text = raw;
+  const hide = shipsInV1(n) && !ships;
+  if (hide || !isDeepStrictEqual(images, own)) {
+    if (images.length > 0) atlas.images = images;
+    if (hide) {
+      atlas.visibility = "dm";
+      plan.warnings.push(
+        `${n.file}: players don't get this note, by the choice made for it in v2; v1 has only the note's own setting, so the copy says "dm"`,
+      );
+    }
+    text = stringifyFrontmatter(content, { ...data, atlas });
+  }
+  if (entry?.belongsTo?.length) {
+    plan.warnings.push(
+      `${n.file}: belongs to the map(s) ${entry.belongsTo.join(", ")}; dropped (v1 can't say that)`,
+    );
+  }
+  if (ships && links) {
+    const taken = takeOutLinks(text, links, (l) => links.secretIds.has(l.resolvedId ?? ""));
+    for (const target of new Set(taken.targets)) {
+      if (text.includes(`![[${target}`)) {
+        refuse.push(
+          `${n.file}: shows "${target}", which players don't get, inside its text (![[${target}]]). Take that out of the note first`,
+        );
+      }
+      plan.warnings.push(
+        `${n.file}: the link to "${target}" is taken out of the copy ("…" stands there): players don't get what it names`,
+      );
+    }
+    text = taken.text;
+  }
+  // Writing properties ends the file with a line break; players' text must not change by it.
+  return text !== raw && !raw.endsWith("\n") ? text.replace(/\n$/, "") : text;
+}
+
+/**
+ * The credits of files players see, by v1 path. v1 ships every credit line with
+ * its file's name, so one for a file only the DM sees is left out (R-100).
+ */
+function downCredits(
+  credits: NonNullable<WorldModel["assetCredits"]>,
+  isShown: (src: string) => boolean,
+  publicPath: ReturnType<typeof publicFiles>,
+  plan: MigrationPlan,
+): NonNullable<WorldModel["assetCredits"]> {
+  return Object.fromEntries(
+    Object.entries(credits).flatMap(([src, credit]) => {
+      if (!isShown(src)) {
+        plan.warnings.push(
+          `the credit of "${src}" is left out: players don't see that file, and v1 would tell them its name`,
+        );
+        return [];
+      }
+      const used = v1AssetPaths(src).filter((p) => plan.publicAssets.has(p));
+      return (used.length > 0 ? used : [publicPath(src)]).map((p) => [p, credit] as const);
+    }),
+  );
+}
+
+/**
+ * Plan the v2 -> v1 down-migration of `opts.contentRoot`. Throws `MigrationRefused`.
+ * `links`: the v2 player build's (`planDown` in `checkMigration.ts` runs it).
+ */
+export function planMigrateDown(opts: MigrateOptions, links?: ProjectionContext): MigrationPlan {
   const plan: MigrationPlan = {
     direction: "down",
     alreadyDone: false,
@@ -654,6 +887,7 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
     summary: [],
     dropped: [],
     publicAssets: new Map(),
+    toPublic: [],
   };
   if (!hasAtlasFile(opts.contentRoot)) {
     plan.alreadyDone = true;
@@ -681,6 +915,10 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
     );
   }
   const tree = readTree(opts.contentRoot, refuse);
+  const resolved = campaign && resolveCampaign(model, notes, MIGRATED_CAMPAIGN);
+  const shipping = new Set(resolved?.notes.filter((v) => v.ships).map((v) => v.id));
+  /** Note texts changed for v1, by path in the content root. */
+  const edited = new Map<string, string>();
 
   const counts = { maps: 0, regions: 0, routes: 0, pins: 0, sound: 0, notes: 0 };
   const pinsByNote = new Map<string, PlacementText[]>();
@@ -699,16 +937,22 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
     refuse.push("no public/ folder given; v1 reads map images and audio from it");
 
   for (const world of model.worlds) {
-    if (world.notes !== undefined) {
-      refuse.push(
-        `world "${world.world.id}" has a notes: block; v1 has no per-campaign note entries`,
-      );
-    }
+    const publicPath = publicFiles(world.world.id, tree, opts.publicDir, plan, refuse);
     const v1Maps: Record<string, unknown>[] = [];
     const v1Regions: Record<string, unknown>[] = [];
     const v1Routes: Record<string, unknown>[] = [];
+    /** The v1 build stops on a link to something hidden in a name, and doesn't say where it is. */
+    const linksInName = (what: string, name: string | undefined) => {
+      if (!links || !name) return;
+      for (const l of redactSecretLinks(name, links).links) {
+        plan.warnings.push(
+          `${what}: its name has a link to "${l.target}", which players don't get. Take the link out first`,
+        );
+      }
+    };
     for (const m of world.maps) {
       const where = `map "${m.id}"`;
+      linksInName(where, m.name);
       if (m.parent !== undefined || m.frame !== undefined || m.enterZoom !== undefined) {
         refuse.push(`${where} sits inside another map (parent/frame/enterZoom); v1 maps are flat`);
       }
@@ -727,6 +971,11 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
       const areas = (m.sound ?? []).map((a) =>
         compact({
           ...a,
+          bed: compact({
+            ...a.bed,
+            src: publicPath(a.bed.src, where),
+            srcFallback: a.bed.srcFallback && publicPath(a.bed.srcFallback, where),
+          }),
           visibility:
             a.visibility === undefined
               ? undefined
@@ -752,7 +1001,11 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
           name: m.name,
           width: m.width,
           height: m.height,
-          layers: m.layers,
+          // A layer's name is the editor's own: v1 has none, and would ship it.
+          layers: m.layers.map(({ name: _name, ...l }) => ({
+            ...l,
+            src: publicPath(l.src, where),
+          })),
           scale: m.scale,
           grid: m.grid,
           oceanColor: m.oceanColor,
@@ -763,6 +1016,9 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
         }),
       );
       for (const r of m.regions ?? []) {
+        if (SHIPS.has(downVisibility(r.visibility, "", []))) {
+          linksInName(`${where} area "${r.id}"`, r.name);
+        }
         v1Regions.push(
           compact({
             ...r,
@@ -772,6 +1028,9 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
         );
       }
       for (const r of m.routes ?? []) {
+        if (SHIPS.has(downVisibility(r.visibility, "", []))) {
+          linksInName(`${where} route "${r.id}"`, r.name);
+        }
         v1Routes.push(
           compact({
             ...r,
@@ -782,61 +1041,85 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
       }
       for (const p of m.pins ?? []) {
         const pinWhere = `${where} pin of note "${p.note}"`;
+        const at = `(at ${p.x}, ${p.y})`;
         const value = downVisibility(p.visibility, pinWhere, refuse);
         const n = noteById.get(p.note);
         if (!n) {
           plan.warnings.push(`${pinWhere}: no such note; dropped (it never shipped)`);
           continue;
         }
-        const v1Value = v1PinVisibility(n.note.isSecret, n.note.visibility, undefined);
+        const noteShips = shipping.has(p.note);
+        const v1Value = v1PinVisibility(!noteShips, n.note.visibility, undefined);
         if (!SHIPS.has(value) || !isValidVisibility(value)) {
           if (SHIPS.has(v1Value)) {
             plan.warnings.push(
-              `${pinWhere} doesn't ship but its note does; dropped (v1 can't hide one pin)`,
+              `${pinWhere} doesn't ship but its note does; dropped (v1 can't hide one pin) ${at}`,
             );
             continue;
           }
+        } else if (!noteShips) {
+          plan.warnings.push(
+            `${pinWhere} is set to "${value}" but its note is hidden, so players don't get it in v2 or v1; ` +
+              `hide the pin too and this line goes away ${at}`,
+          );
         } else if (value !== v1Value) {
           refuse.push(
-            `${pinWhere} is "${value}" but v1 would show it as "${v1Value}" (its note's value)`,
+            `${pinWhere} is "${value}" but v1 would show it as "${v1Value}" (its note's value); ` +
+              `set the pin to "${v1Value}", or hide it, first ${at}`,
           );
           continue;
         }
+        if (p.opensMap !== undefined) {
+          plan.warnings.push(
+            `${pinWhere} opens the map "${p.opensMap}"; dropped (a v1 pin can't open a map)`,
+          );
+        }
+        if (noteShips) linksInName(`${pinWhere} ${at}`, p.label);
         const list = pinsByNote.get(n.file) ?? [];
         list.push(compact({ mapId: m.id, x: p.x, y: p.y, label: p.label, pin: p.pin }));
         pinsByNote.set(n.file, list);
         counts.pins++;
-      }
-      // v1 reads images and audio from public/: each must be there, the same bytes as the v2 copy.
-      const srcs = [
-        ...m.layers.flatMap((l) => [l.src, l.tileSrc]),
-        ...(m.sound ?? []).flatMap((a) => [a.bed.src, a.bed.srcFallback]),
-      ];
-      for (const src of new Set(srcs.map(localAsset))) {
-        if (!src || !opts.publicDir) continue;
-        const inAtlas = tree.get(`${world.world.id}/_atlas/${src}`);
-        const pub = path.join(opts.publicDir, src);
-        const inPublic =
-          fs.existsSync(pub) && fs.statSync(pub).isFile() ? fs.readFileSync(pub) : undefined;
-        if (!inPublic && inAtlas) {
-          refuse.push(
-            `${where}: "${src}" is only under ${world.world.id}/_atlas/, not in public/; v1 reads public/`,
-          );
-        } else if (inPublic && inAtlas && !inPublic.equals(inAtlas)) {
-          refuse.push(
-            `${where}: "${src}" differs between ${world.world.id}/_atlas/ and public/; v1 would show public/'s`,
-          );
-        } else if (!inPublic) {
-          plan.warnings.push(`${where}: "${src}" is in neither public/ nor the world's _atlas/`);
-        } else {
-          plan.publicAssets.set(src, inPublic);
-        }
       }
       counts.maps++;
       counts.regions += (m.regions ?? []).length;
       counts.routes += (m.routes ?? []).length;
       counts.sound += areas.length;
     }
+    // Before the credits: they go by the pictures v1 needs.
+    const shown = new Set(world.maps.flatMap((m) => m.layers.map((l) => l.src)));
+    for (const m of world.maps) {
+      for (const a of m.sound ?? []) {
+        if (!resolved?.sound.some((v) => v.map === m.id && v.id === a.id && v.ships)) continue;
+        for (const src of [a.bed.src, a.bed.srcFallback]) if (src) shown.add(src);
+      }
+    }
+    const playerTexts: string[] = [];
+    for (const n of notes.filter((x) => x.world === world.world.id)) {
+      const rel = path.relative(opts.contentRoot, path.join(opts.root, n.file)).replace(/\\/g, "/");
+      const bytes = tree.get(rel);
+      if (!bytes) continue;
+      const raw = bytes.toString("utf8");
+      const ships = shipping.has(n.note.id);
+      const entries = world.notes ?? {};
+      const entry = Object.hasOwn(entries, n.note.id) ? entries[n.note.id] : undefined;
+      if (n.note.parseError !== undefined) continue; // dm, and left as it is
+      const text = downNoteText(n, raw, { ships, entry, links }, publicPath, plan, refuse);
+      if (ships) {
+        const seen = notePictures(text).shown;
+        for (const src of seen) shown.add(v2AssetPath(src) ?? src);
+        playerTexts.push(stripDmBlocks(n.note.body).text);
+      }
+      if (text === raw) continue;
+      if (isLossy(bytes, raw)) refuse.push(`${rel} ${NOT_UTF8}`);
+      edited.set(rel, text);
+    }
+    for (const id of Object.keys(world.notes ?? {})) {
+      if (!noteById.has(id)) {
+        plan.warnings.push(`the choices for note "${id}" are dropped: there is no such note`);
+      }
+    }
+    const isShown = (src: string) =>
+      shown.has(src) || (isExternalUrl(src) && playerTexts.some((t) => t.includes(src)));
     const v1World = compact({
       schemaVersion: 1,
       name: world.world.name,
@@ -845,7 +1128,8 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
       routes: v1Routes.length > 0 ? v1Routes : undefined,
       calendar: world.calendar,
       credits: world.credits,
-      assetCredits: world.assetCredits,
+      assetCredits:
+        world.assetCredits && downCredits(world.assetCredits, isShown, publicPath, plan),
       import: world.import,
     });
     const rel = `${world.world.id}/_atlas/world.yaml`;
@@ -861,11 +1145,18 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
     const noteFile = contentRel ? `${contentRel}/${rel}` : rel;
     const pins = pinsByNote.get(noteFile);
     if (pins) consumed.add(noteFile);
+    const text = edited.get(rel);
     if (!pins) {
-      plan.files.set(rel, bytes);
+      plan.files.set(rel, text === undefined ? bytes : Buffer.from(text, "utf8"));
+      if (text !== undefined) plan.changed.push(rel);
       continue;
     }
-    const edit = addPlacements(bytes.toString("utf8"), pins);
+    const raw = bytes.toString("utf8");
+    if (isLossy(bytes, raw)) {
+      refuse.push(`${rel} ${NOT_UTF8}`);
+      continue;
+    }
+    const edit = addPlacements(text ?? raw, pins);
     if (!edit.ok) {
       refuse.push(`${rel}: ${edit.reason}`);
       continue;
@@ -886,6 +1177,9 @@ export function planMigrateDown(opts: MigrateOptions): MigrationPlan {
     `notes with pins written back: ${counts.notes}`,
     `files: ${plan.files.size} (${plan.changed.length} changed); v1 reads map images and audio from public/, not the world's _atlas/`,
   );
+  if (plan.toPublic.length > 0) {
+    plan.summary.push(`pictures v1 needs that public/ doesn't have: ${plan.toPublic.join(", ")}`);
+  }
   return plan;
 }
 
@@ -1017,6 +1311,15 @@ export function writeMigration(
       }
     }
     throw e;
+  }
+}
+
+/** Put the pictures v1 needs into `public/`. Never over a file that is there. */
+export function writeToPublic(plan: MigrationPlan, publicDir: string): void {
+  for (const rel of plan.toPublic) {
+    const to = path.join(publicDir, rel);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, plan.publicAssets.get(rel)!, { flag: "wx" });
   }
 }
 

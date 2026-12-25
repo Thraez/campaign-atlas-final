@@ -42,16 +42,20 @@ export interface FoundWikilink {
   inCode: boolean;
 }
 
-function resolveWikilink(rawTarget: string, rawDisplay: string | undefined, ctx: ResolveContext): ResolvedLink {
+export function resolveWikilink(rawTarget: string, rawDisplay: string | undefined, ctx: ResolveContext): ResolvedLink {
   const display = rawDisplay?.trim() || undefined;
-  const t = rawTarget.replace(/\\$/, "").trim();
+  const t = rawTarget.replace(/\\+$/, "").trim();
   // Heading (and block-ref) anchors: only the part before the first `#` is
   // used to resolve the note. `[[Note#Heading]]` resolves to Note (the
   // `#Heading`/`#^blockid` suffix is never used to scroll to a block —
   // explicit non-goal). `[[#Heading]]` (empty file part) is a same-note
   // anchor and is never resolved. A file name (`[[Note.md]]`) is the note.
   const hashIdx = t.indexOf("#");
-  const filePart = (hashIdx === -1 ? t : t.slice(0, hashIdx)).replace(/\.md$/i, "").trim();
+  // A path may have Windows's backslashes (R-81).
+  const filePart = (hashIdx === -1 ? t : t.slice(0, hashIdx))
+    .replace(/\\/g, "/")
+    .replace(/\.md$/i, "")
+    .trim();
   const isAnchor = hashIdx === 0;
   let resolved = filePart ? ctx.resolveByName(filePart) : undefined;
   // Brackets fallback: `[[[Note]]]`, `[[Note [old]]]` and a link starting in

@@ -48,9 +48,11 @@ The lord-mayor seems honorable.
 %% DM NOTE: He secretly funds the cult. %%
 ```
 
-In player builds: the `%% ... %%` is stripped from the body and from every shipping string (summary, aliases, tags, labels, region/route names, profile.player freeform fields).
+In player builds: the `%% ... %%` is stripped from the body and from every shipping string (summary, aliases, tags, labels, credits, type, region/route names, profile.player freeform fields). In schema v2 a world, campaign or calendar name and a scale unit may not hold one at all: the file is refused.
 
-If a `%%` is opened but never closed, the build fails with an error — an unclosed comment block can silently leak everything after it.
+An HTML comment (`<!-- ... -->`) is stripped the same way: no reader shows it, so a DM may take it for hidden. So are `<? ... ?>`, `<!NAME ... >` and Markdown's own comments, `[//]: # (...)` and `[comment]: <> (...)`, over more lines too: the closing bracket or quote must be the last thing on its line. The build stops when a hidden part isn't closed (a Markdown comment: before the next blank line), when two hidden parts overlap, and when `<!--`, `<?` or `<!NAME` without its end is shown as an example, in code too.
+
+If a `%%`, `<!--` or `<?` is opened but never closed, or a `%%` in code pairs with one outside it, the build fails with an error — an unclosed comment block can silently leak everything after it.
 
 ### 3. Field-level DM callouts (`:::dm ... :::`)
 
@@ -66,6 +68,12 @@ The cult of the Drowned Eye controls the dive co-op. Most divers don't know.
 
 The editor has a one-click button to wrap a selection in `:::dm ... :::`. In player builds the entire block is stripped — same guarantee as `%% ... %%`, just with a more legible authoring syntax for users who don't know Obsidian's comment notation.
 
+`::: dm`, `:::dm A title`, `> :::dm` and `::::dm` work too, and a callout inside the block doesn't end it. The closing line needs at least as many colons as the opening line. A block that never closes stops the build, and so does a closing line after it that closes nothing: the block may have ended too soon. In a summary, a label or another short text the publish scan stops both.
+
+### Files and the build's own words
+
+A sound file ships without its tags (title, artist, comment, cover), a picture without its metadata. An SVG map, or a sound file that can't be read, stops the build. A player `atlas.json` has no build report: warnings and counts are for the DM's build and the log.
+
 ### Cross-references
 
 If a player-visible entry contains a wikilink to a DM-only entity:
@@ -77,14 +85,15 @@ The mayor's chief advisor is [[Vampire Lord]].
 …the display text `Vampire Lord` would itself leak the secret name. The build catches this:
 
 - In standard player builds: the link is rendered as `…` (redacted) and the build warns.
-- In **strict** player builds (`atlas:build:player`): the build fails with exit 8.
+- In **strict** player builds (`atlas:build:player`): v1 content fails the build with exit 8. Schema v2 content only warns, because the whole link, text included, is already `…` (decided 2026-12-23); Publish lists each one. A relationship, area or route that names something hidden still fails (5, 6, 7), and so does a hidden name found anywhere in the output (12), the title, aliases and file name of each note behind a removed link included.
+- On v2, a link to a DM-only note that only the **vault** has still fails with exit 8 (R-81): this computer knows the name from `.local-atlas/vault-names.json`, but GitHub builds the site and doesn't. Sync takes such links out of the notes it writes. A synced note for players that Sync never checked fails the same way when it links to a note that isn't there. Both look at everything players get of the note: text, title, summary, tags, other names, credit, profile, ties and the teaser of a secret. Such a link in a name or label on a map fails too, on the computer with the list. Without the list, the build log says how many links it couldn't compare.
 - Redaction goes by the link's target only. Author-written text in a link to a shipped note (its display alias or heading, e.g. an alias that names a secret) is not redacted; only the name scan (`check-no-secrets`) covers it, and only for whole names.
 
 Similarly, player-visible **regions** and **routes** that reference DM-only entities fail strict builds (exits 6 and 7).
 
 The player build ships what the per-campaign resolver ([ADR-0004](adr/0004-per-campaign-visibility-and-outputs.md)) decides for campaign `main`, read through the v1 adapter: notes, pins, regions, routes and sound areas, fog included. A region or sound-only area with any part of its area under fog, or a route with any part of its path under fog, doesn't ship (fog between lit corners or waypoints counts). A DM-only item and a shipped one that share a name (rule 8) fail every player build, strict or not, with exit 10, naming both; an orphan `notes:` entry fails any player build with exit 11, naming world and key. A sound area with no id, or an id another area on its map shares, fails a strict player build with exit 22, and every player build drops all areas that id names (an area plays only on its own verdict). All three stay out of the shipped build report.
 
-A hidden region hides what is inside it or reaching into it (ADR-0004 rule 9). On a map that ships, a region hidden for its own sake (its visibility, or a linked note that doesn't ship) is a _hiding region_; one hidden only by fog or only by this rule is not. These don't ship, with reason `in-hidden-region`: a pin inside a hiding region or on its edge; a route with any point inside one, or any segment crossing into it, touching it or running along its edge; and a sound-only area or region that shares interior with one without wholly containing it. A child map whose frame does the same doesn't ship either (`frame-in-hidden-region`), and takes its whole subtree with it. "Wholly contains" means strictly inside, sharing no boundary, so an area identical to the hiding region hides. Hidden wins over a shipped region covering the same point. A hiding region with fewer than 3 finite points, or with no area, can't be tested (in v1, neither can a region the world loader drops, a repeated id or one short of 3 points, unless it is marked `visibility: player`): it hides everything on its map that this rule tests, and fails every player build with exit 12, naming map and region. A note whose every pin this rule hides still ships if its own visibility says so; the build warns, naming the note and the region. These messages stay out of the shipped build report too. `npm run atlas:tree` lists each shipped map's hidden items and why.
+A hidden region hides what is inside it or reaching into it (ADR-0004 rule 9). On a map that ships, a region hidden for its own sake (its visibility, or a linked note that doesn't ship) is a _hiding region_; one hidden only by fog or only by this rule is not. These don't ship, with reason `in-hidden-region`: a pin inside a hiding region or on its edge; a route with any point inside one, or any segment crossing into it, touching it or running along its edge; and a sound-only area or region that shares interior with one without wholly containing it. A child map whose frame does the same doesn't ship either (`frame-in-hidden-region`), and takes its whole subtree with it. "Wholly contains" means strictly inside, sharing no boundary, so an area identical to the hiding region hides. Hidden wins over a shipped region covering the same point. A hiding region with fewer than 3 finite points, or with no area, can't be tested (in v1, neither can a region the world loader drops, a repeated id or one short of 3 points, unless it is marked `visibility: player`): it hides everything on its map that this rule tests, and fails every player build with exit 12, naming map and region. The map's picture is not changed by it: what is drawn there stays visible, and covering that takes fog. A note whose every pin this rule hides still ships if its own visibility says so; the build warns, naming the note and the region. These messages stay out of the shipped build report too. `npm run atlas:tree` lists each shipped map's hidden items and why.
 
 ## Profiles and relationships
 
@@ -137,7 +146,7 @@ What each scanner catches:
 - **`check-artifact-shape`** (`npm run atlas:check-shape`) — validates the structure of `atlas.json`: no entity has visibility `dm`/`hidden`, no placement points at a missing entity, etc.
 - **`check-image-privacy`** (`npm run atlas:check-image-privacy`) — catches two image-specific leak vectors a text scan can't see: leftover EXIF/IPTC/XMP metadata on a shipped image, and a filename that itself contains a derived-secret name.
 - **`check-fog-safety`** (`npm run atlas:check-fog`) — re-derives the fog boundary from the source `world.yaml` and asserts the player artifacts don't leak it: the original (un-redacted) layer PNG, unstripped fog geometry, a player pin inside the fogged area or a region or route with any part of its area or path inside it (exit 15), a shipped sound-only area with any part of its area inside it (exit 21), or a redacted PNG that's still opaque at a fogged pixel. Since R-18 it is driven by the source, not the output: v1 and v2 load through `loadAtlasModel`, a map fogged in source that ships without its fog marker fails with 26, and on v2 every file in the output is hashed against the fogged maps' originals (13) and a frame-fogged child map (ADR-0004 rule 4) or its subtree must not appear (15). Rule 4 is read from source but with the resolver's own geometry (`frameQuads`, `frameUnderFog`), so it is not an independent re-derivation: a bug there would hide in both. A redacted layer with any colour at alpha 0 fails with 27 (stripping alpha would show the fogged image). In a publish run (`--publish`, set by the scan registry) a source that can't load is 17 even when the output has no fog map.
-- **`check-player-secrets`** — verifies no secret plaintext, passphrase, character key, or unstripped `{{secret:}}` marker reached the player artifacts. Runs only inside the orchestrator — there is no standalone `atlas:check-player-secrets` npm alias.
+- **`check-player-secrets`** — verifies no secret plaintext, passphrase, character key, or unstripped `{{secret:}}` marker reached the player artifacts. It looks for each line of a secret's hidden text of 24 letters or more and for each player key, as the content folder has them (R-72); shorter lines and passwords are not searched for, because players' own text may well hold them. Runs only inside the orchestrator — there is no standalone `atlas:check-player-secrets` npm alias.
 - **`check-player-files`** — fails when `dist/atlas/atlas.json` is missing from a built `dist/` or `dist/atlas/` holds any file outside the player allowlist (`scripts/atlas/playerFiles.ts`: the atlas JSON, a `revealed.json` that is exactly `{ "ids": [...] }` naming only notes of the `atlas.json` beside it, images anywhere under `atlas/` except `assets/audio/`, the hashed audio `atlas.json` references, and empty `.gitkeep` files; not the audio manifest, which only the editor reads, nor `.last-published.json`, a whole earlier atlas with since-hidden notes). Vite copies all of `public/atlas/` into `dist/`, so a DM file dropped there (a `world.yaml`, a note) would otherwise ship. The player build's prune plugin already removes such files; this scan fails closed if one gets through. Runs only inside the orchestrator.
 - **`check-vault-content`** (`npm run atlas:check-vault-content`, exit 19) — while `atlas.config.json` has `"hosting": "public"`, fails when `content/` holds a note from the DM's vault (Sync's `atlas.source: vault` marker, the sync map, or a hash match against this machine's vault) or any symlink. It doesn't look at maps, images or `world.yaml`. Details: [IMPORT_EXPORT.md](IMPORT_EXPORT.md), "Hosting guard".
 
@@ -195,7 +204,7 @@ and never inside it: `{campaign, ids, names, paths, pinLocations, otherCampaigns
 `check-derived-secrets` reads it (`--must-not-ship <file>`; the registry passes it for every v2
 campaign dir and requires the file, and an unreadable file fails closed) and fails with 12 on any
 of its ids or names as a whole word, or any of its paths (compared with `normalizePath` on both
-sides). `check-fog-safety` reads a v2 campaign's fog from the campaign file. The build bakes it (R-18): each layer of a map fogged in the campaign is redacted into `assets/maps/<sha256-16>.fog.png` and the fog stripped to its marker. Redaction premultiplies: colour is scaled by the fog mask, so fog is RGB 0 and the feather carries only scaled colour (v1 uses the same `redactLayer`). A layer it can't bake (external, tiled, rotated, unreadable), or a copy of a fogged map's original in the store (the same bytes, or the same decoded pixels at the same size), fails the build, writing nothing. Limit: an open map in the same campaign using a lossy re-encode, crop or resize of a fogged map's image is not caught by the build or by the scan's 13, which matches bytes only; don't reuse a fogged map's image for another map. A child map whose frame is under fog ships nothing to that campaign, with its subtree. `audit-assets`
+sides). `check-fog-safety` reads a v2 campaign's fog from the campaign file. The build bakes it (R-18): each layer of a map fogged in the campaign is redacted into `assets/maps/<sha256-16>.fog.png` and the fog stripped to its marker. Redaction premultiplies: colour is scaled by the fog mask, so fog is RGB 0 and the feather carries only scaled colour (v1 uses the same `redactLayer`). A big picture of a map without a parent also ships a small copy for the ocean (`layer.small`, R-91), made from the redacted picture and redacted again at its own size; the scan's 13, 16, 17 and 27 read it like the whole picture. A layer it can't bake (external, tiled, rotated, unreadable), or a copy of a fogged map's original in the store (the same bytes, or the same decoded pixels at the same size), fails the build, writing nothing. Limit: an open map in the same campaign using a lossy re-encode, crop or resize of a fogged map's image is not caught by the build or by the scan's 13, which matches bytes only; don't reuse a fogged map's image for another map. A child map whose frame is under fog ships nothing to that campaign, with its subtree. `audit-assets`
 requires `assets/` only when the store's `atlas.json` names a file there. The registry finds the
 stores under the config's `outputDir`, where the build writes them.
 
@@ -261,7 +270,7 @@ structural checks cover them. The scan has eight planted-fault variants in
 
 A note body that links a hidden item (a hidden map or world, or any must-not-ship id or name, as
 in `[[Hookhaven]]`) has that link redacted to `…`, as a link to a hidden note is, and the link
-counts as a cross-reference leak: a `--strict` build fails with exit 8.
+counts as a cross-reference leak, which v2 builds warn about.
 
 A v2 note's pictures (`images:` and `![[name.png]]`) come from its world's `_atlas/images/` folder
 and are copied into the campaign's store as `assets/images/<hash>.<ext>` (R-61,
@@ -282,6 +291,8 @@ Folders listed under `exclude` in `atlas.config.json` (default: `_drafts`, `_dm`
 - Files in those folders never enter the build pipeline.
 - Their titles, ids, and aliases are loaded into the cross-reference index _only_ to catch wikilinks from public entries — but they ship nothing.
 
+The name scans (`check-derived-secrets`, `check-image-privacy`) count those titles, ids and aliases as secret. One exception, decided per v2 campaign: a name of a note in `<world>/archive/` is let through where a note that ships to that campaign has the same title or id, so a deleted note can be written again. Its other names, and everything in `_dm`, `_drafts` and `deprecated`, stay secret. Test: `src/test/build/archived-note-twin.test.ts`.
+
 This means `_dm/Secret-Prep.md` and `_drafts/Wip.md` are safe to keep alongside published content.
 
 ## Rumor semantics
@@ -301,7 +312,7 @@ If you want player-visible-but-treat-as-fact, use `visibility: player`. If you w
 - DM-visibility entities and their content do not ship.
 - DM-visibility profile/relationship data does not ship.
 - `%%` blocks and `:::dm` callouts do not ship in any shipping string.
-- Wikilinks from public entries to DM entities are redacted; strict builds fail.
+- Wikilinks from public entries to DM entities are redacted; strict v1 builds fail, v2 builds warn.
 - Player-visible regions/routes referencing DM entities fail strict builds.
 - Map names, region names, route names, and labels are `%%`-stripped.
 - Stripped DM warnings in player builds have secret names scrubbed.

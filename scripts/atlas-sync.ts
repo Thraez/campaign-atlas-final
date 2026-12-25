@@ -20,6 +20,11 @@
  * `--write` refuses while `atlas.config.json` `hosting` is not "private"
  * (R-01: the repo is public; see H-04). `--dry-run` always works.
  *
+ * On schema v2 content all of this runs through `atlas/syncV2Cli.ts` instead,
+ * by the editor's own rules (R-73): no DM build is needed, atlas.config.json
+ * must say "private", and the editor can undo the run. The rest of this file
+ * is for v1 content.
+ *
  * Needs the DM build (`npm run atlas:build`, `.local-atlas/atlas.json`) to
  * tell an update from a create, as the editor does. `--write` does not
  * rebuild: run `npm run atlas:build` afterwards.
@@ -37,6 +42,8 @@ import type { SyncSettings } from "../src/atlas/sync/useSyncSettings";
 import type { SyncSource } from "../src/atlas/sync/vaultPort";
 import { createFsVaultPort, readLocalAtlasJson } from "./atlas/fsVaultPort";
 import { syncWritesAllowed } from "./atlas/hosting";
+import { liveContentIsV2 } from "./atlas/liveContent";
+import { runSyncV2 } from "./atlas/syncV2Cli";
 import { HostingPublicError } from "../src/atlas/sync/hosting";
 
 export interface SyncCliArgs {
@@ -124,6 +131,7 @@ export function formatCounts(counts: FolderCounts[]): string {
  * `--write`) any note that needs a person to look at it.
  */
 export async function runSyncCli(args: SyncCliArgs): Promise<string> {
+  if (liveContentIsV2(args.repoRoot)) return runSyncV2(args);
   // R-01: a real sync is refused while the repo is public; the port refuses too.
   if (args.mode === "write" && !syncWritesAllowed(args.repoRoot)) throw new HostingPublicError();
   const project = await readLocalAtlasJson<AtlasProject | null>(args.repoRoot, "atlas.json", null);

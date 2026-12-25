@@ -20,6 +20,7 @@ import {
   scanArtifactForSecrets,
   secretsFromMustNotShip,
 } from "../../scripts/check-derived-secrets";
+import { findSecretsInText } from "../../scripts/atlas/secretSearch";
 
 const ROOT = path.resolve(__dirname, "../..");
 const FIXTURE_CONFIG = path.resolve(__dirname, "fixtures/atlas-build/atlas.config.json");
@@ -314,6 +315,26 @@ describe("scanArtifactForSecrets", () => {
     expect(hit!.match.field).toBe("title");
   });
 
+  // In JSON a line break is written `\\n`, and that n stood right before the name (R-88).
+  it.each([
+    ["after a line break", "Beware of\nSecret Lair"],
+    ["after a tab", "Beware of\tSecret Lair"],
+    ["over two lines", "Beware of the Secret\nLair"],
+    ["with a hard space", "the Secret&nbsp;Lair"],
+    ["with a tag in it", "the <em>Secret</em> <b>La</b>ir"],
+  ])("finds a name %s", (label, summary) => {
+    const dir = path.join(tmpRoot, label);
+    fs.mkdirSync(dir, { recursive: true });
+    const entity = { id: "x", title: "x", summary, aliases: ["Lair of no Secret"] };
+    fs.writeFileSync(path.join(dir, "atlas.json"), JSON.stringify({ entities: [entity] }));
+    const secret = { name: "Secret Lair", source: "x.md", field: "title" as const };
+    const names = (s: object) =>
+      scanArtifactForSecrets(dir, [{ ...secret, ...s }]).hits.map((h) => h.match.name);
+    expect(names({})).toEqual(["Secret Lair"]);
+    expect(names({ textOnly: true })).toEqual(["Secret Lair"]);
+    expect(names({ name: "Secret Lairs" })).toEqual([]);
+  });
+
   it("clean artifact passes", () => {
     const dir = path.join(tmpRoot, "clean");
     fs.mkdirSync(dir, { recursive: true });
@@ -464,6 +485,39 @@ describe("must-not-ship file (R-17)", () => {
       JSON.stringify({ campaign: { id: "sandbox" }, name: "Tallowford" }),
     );
     expect(run({ dir: store, config: FIXTURE_CONFIG, mustNotShip: file })).toBe(0);
+  });
+});
+
+describe("the word check before each name's pattern (R-68)", () => {
+  /** What the pattern alone finds: the word check must never drop one of these. */
+  const caseBlind = (a: string, b: string) => new RegExp(`^${a}$`, "iu").test(b);
+  const found = (name: string, text: string) =>
+    findSecretsInText(text, [{ name, field: "name", kind: "note", source: "test" } as never])
+      .length > 0;
+
+  it("folds case as the pattern does, for every letter with a case", () => {
+    const kin = new Map<string, string[]>();
+    for (let c = 0; c < 0x1e944; c++) {
+      if (c >= 0xd800 && c < 0xe000) continue;
+      const ch = String.fromCodePoint(c);
+      const forms = [ch.toLowerCase(), ch.toUpperCase(), ch.toUpperCase().toLowerCase()];
+      for (const f of forms)
+        if (f !== ch && caseBlind(ch, f)) kin.set(ch, [...(kin.get(ch) ?? []), f]);
+    }
+    expect(kin.size).toBeGreaterThan(2000);
+    const missed = [...kin].flatMap(([a, list]) =>
+      list.filter(
+        (b) => /^[\p{L}\p{N}]$/u.test(a.normalize("NFC")) && !found(`q${a}q`, `x q${b}q y`),
+      ),
+    );
+    expect(missed).toEqual([]);
+  });
+
+  it("still finds names with several words, marks and no letters at all", () => {
+    expect(found("Straße des Königs", "die STRASSE, die STRAẞE DES KÖNIGS!")).toBe(true);
+    expect(found("O'Dell-Marr", "by o'dell-marr.")).toBe(true);
+    expect(found("???", "who is ??? here")).toBe(true);
+    expect(found("Marr", "Marrow")).toBe(false);
   });
 });
 

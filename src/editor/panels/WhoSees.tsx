@@ -14,13 +14,14 @@ const LEVELS: { value: EntityVisibility; label: string }[] = [
   { value: "rumor", label: "Players, as a rumour" },
   { value: "dm", label: "DM only" },
 ];
-const STATES: { value: MapState; label: string }[] = [
+export const MAP_STATE_OPTIONS: { value: MapState; label: string }[] = [
   { value: "unknown", label: "Not found yet" },
   { value: "open", label: "Found" },
   { value: "fogged", label: "Found, with fog" },
 ];
 
 export function WhoSees({
+  title = "Who sees it",
   set,
   visibility,
   whyHidden,
@@ -28,6 +29,7 @@ export function WhoSees({
   onVisibility,
   onMapState,
 }: {
+  title?: string;
   set: SourceSet;
   visibility: VisibilityValue | undefined;
   /** For a campaign: why its players don't get this, or null when they do. */
@@ -38,7 +40,7 @@ export function WhoSees({
   onMapState?: (campaign: string, s: MapState) => void;
 }) {
   return (
-    <Group title="Who sees it">
+    <Group title={title}>
       <ul className="space-y-3">
         {set.atlas.campaigns.map((id) => {
           const campaign = set.campaigns.get(id);
@@ -75,13 +77,7 @@ export function WhoSees({
                     value={state}
                     onChange={(e) => onMapState?.(id, e.target.value as MapState)}
                   >
-                    {/* Fog can't be drawn here yet, so it is only offered where it is on. */}
-                    {STATES.filter(
-                      (s) =>
-                        s.value !== "fogged" ||
-                        state === "fogged" ||
-                        (campaign?.maps[mapId!]?.reveals?.length ?? 0) > 0,
-                    ).map((s) => (
+                    {MAP_STATE_OPTIONS.map((s) => (
                       <option key={s.value} value={s.value}>
                         {s.label}
                       </option>
@@ -89,7 +85,7 @@ export function WhoSees({
                   </select>
                 )}
               </div>
-              {why && <p className="text-xs text-primary">Still hidden: {why}</p>}
+              {why && <p className="text-xs text-primary">Still hidden. {why}</p>}
             </li>
           );
         })}

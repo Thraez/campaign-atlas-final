@@ -3,13 +3,30 @@
  * `AtlasProject` with every map, whatever its visibility, and the map tree
  * built from it. The editor is the DM's tool, so nothing is filtered here.
  */
-import type { AtlasProject, MapDocument } from "@/atlas/content/schema";
+import type { AtlasProject, MapDocument, MapLayer } from "@/atlas/content/schema";
+import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { placementCorners } from "@/atlas/canvas/canvasGeometry";
 import { buildMapTree, type MapTree } from "@/atlas/ocean/mapTree";
 import { allMaps } from "./commands";
 
 /** A layer's path under the content root. */
 export const layerPath = (world: string, src: string) => `${world}/_atlas/${src}`;
+
+/** A map's pictures as the canvas and the small map draw them. */
+export const drawnLayers = (
+  world: string,
+  map: MapV2,
+  imageUrl: (path: string) => string,
+  strength = 1,
+): MapLayer[] =>
+  map.layers.map(({ name: _name, ...l }, i) => ({
+    ...l,
+    tileSrc: undefined,
+    src: imageUrl(layerPath(world, l.src)),
+    opacity: (l.opacity ?? 1) * strength,
+    zIndex: l.zIndex ?? i + 1,
+  }));
 
 export function buildEditorTree(
   set: SourceSet,
@@ -17,11 +34,17 @@ export function buildEditorTree(
   opts: {
     /** Leave this map (and what is inside it) out: Align draws it itself. */
     omit?: string;
+    /** Leave one picture of a map out: it is drawn with handles instead. */
+    omitLayer?: { mapId: string; layerId: string };
+    /** Draw this map without its pictures. */
+    noPictures?: string;
     /** Draw this map faded and marked: the chosen campaign can't see it. */
     hidden?: (mapId: string) => boolean;
+    /** Mark this map but don't fade it: no campaign sees it, while everything is shown. */
+    unseen?: (mapId: string) => boolean;
   } = {},
 ): MapTree {
-  const { omit, hidden } = opts;
+  const { omit, omitLayer, noPictures, hidden, unseen } = opts;
   const maps = allMaps(set)
     .filter(({ map }) => map.id !== omit)
     .map(({ world, map }): MapDocument => {
@@ -29,16 +52,15 @@ export function buildEditorTree(
       const faded = !!hidden?.(map.id);
       return {
         ...rest,
-        name: faded ? `${map.name} (hidden)` : map.name,
+        name: faded || unseen?.(map.id) ? `${map.name} (hidden)` : map.name,
         worldId: world,
         water: set.worlds.get(world)?.water,
-        layers: map.layers.map((l, i) => ({
-          ...l,
-          tileSrc: undefined,
-          src: imageUrl(layerPath(world, l.src)),
-          opacity: (l.opacity ?? 1) * (faded ? 0.4 : 1),
-          zIndex: l.zIndex ?? i,
-        })),
+        layers:
+          map.id === noPictures
+            ? []
+            : drawnLayers(world, map, imageUrl, faded ? 0.4 : 1).filter(
+                (l) => map.id !== omitLayer?.mapId || l.id !== omitLayer.layerId,
+              ),
       } as MapDocument;
     });
   const project: AtlasProject = {
@@ -54,5 +76,11 @@ export function buildEditorTree(
     placements: [],
     assets: [],
   };
-  return buildMapTree(project);
+  const tree = buildMapTree(project);
+  // The map being placed is drawn with handles, not here, but still belongs to the
+  // ocean's fit: without it the floor rose and zoomed past it and its handles (R-96).
+  const left = set.atlas.onOcean.find((p) => p.map === omit);
+  const map = left && allMaps(set).find(({ map }) => map.id === omit)?.map;
+  if (tree.ocean && left && map) tree.ocean.keepInView = placementCorners(left, map);
+  return tree;
 }

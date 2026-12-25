@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { SYNC_MAP_BEFORE, syncMapDamaged } from "./syncMapDamage";
 import {
   isLegacySyncMap,
   legacySyncMapWorld,
@@ -54,7 +55,7 @@ export async function readRepoSyncMapFile(repoRoot: string): Promise<SyncMapFile
   try {
     raw = JSON.parse(text);
   } catch (e) {
-    throw new Error(`.local-atlas/sync-map.json is not valid JSON: ${(e as Error).message}`);
+    throw new Error(syncMapDamaged(repoRoot, (e as Error).message));
   }
   // Only an old flat map needs the DM build, to learn which world it belongs to.
   const legacyWorld = isLegacySyncMap(raw)
@@ -164,6 +165,30 @@ async function withSyncMapFileLock<T>(repoRoot: string, fn: () => Promise<T>): P
 }
 
 /**
+ * Throws when `saveWorldSyncMap` for `worldId` would fail for a reason that is
+ * there already: a map that can't be read, or a lock another sync holds.
+ * `worlds` (null: no build) must list the world. Writes nothing (R-49 item 3).
+ */
+export async function checkSyncMapWritable(
+  repoRoot: string,
+  worldId: string,
+  worlds: readonly string[] | null,
+): Promise<void> {
+  if (!worlds?.includes(worldId)) {
+    throw new Error(
+      `"${worldId}" is not a world in the DM build (${worlds?.join(", ") || "no build"})`,
+    );
+  }
+  await readRepoSyncMapFile(repoRoot);
+  const lock = await fs
+    .stat(path.join(repoRoot, ".local-atlas", "sync-map.json.lock"))
+    .catch(() => null);
+  if (lock && Date.now() - lock.mtimeMs <= LOCK_STALE_MS) {
+    throw new Error("another sync is running; try again in a moment");
+  }
+}
+
+/**
  * Replaces one world's map in the repo's sync-map file and writes it back,
  * keeping every other world and top-level field (R-14). The whole
  * read-merge-write runs under a lock, so two saves for different worlds,
@@ -180,7 +205,10 @@ export async function saveWorldSyncMap(
       const next = withWorldSyncMap(await readRepoSyncMapFile(repoRoot), worldId, map);
       const target = path.join(repoRoot, ".local-atlas", "sync-map.json");
       const tmp = `${target}.${process.pid}.tmp`;
-      await fs.writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
+      await fs.writeFile(tmp, JSON.stringify(next, null, 2), { encoding: "utf8", flush: true });
+      // It could be read just now, so it is a way back when this one gets damaged.
+      const before = path.join(repoRoot, ".local-atlas", SYNC_MAP_BEFORE);
+      await fs.copyFile(target, before).catch(() => undefined);
       await fs.rename(tmp, target);
     });
   const result = inProcess.then(run, run);

@@ -81,3 +81,6 @@ writing notes whenever vault rows will be recorded, and refuses with "nothing wa
 race left (the build removed between the probe and the save) stays covered by
 `SyncMapNotSavedError`, which now reads as a warning (item 2). Worth it only if the case shows up
 in use: today it needs the DM build file to vanish under a running editor.
+
+**Built in R-65 (2026-12-23)** as proposed: `VaultPort.checkSyncMapWritable`,
+`GET /__atlas/local/sync-map/world` and `SyncMapNotWritableError`. Isak's call is still welcome.

@@ -190,3 +190,34 @@ describe("check-player-secrets on the source store (public/atlas)", () => {
     expect(run({ dir })).not.toBe(0);
   });
 });
+
+describe("a hidden line in the players' text (R-88)", () => {
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "cps-lines-"));
+  });
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each(["", "Known for:\n", "Known for:\t"])("is found after %j", (before) => {
+    const put = (rel: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), text);
+    };
+    const line = "The miller &amp; his wife poisoned the old well";
+    put("atlas.config.json", JSON.stringify({ contentRoot: "content" }));
+    put(
+      "content/vale/miller.md",
+      `---\ntitle: Miller\natlas:\n  visibility: player\n  secrets:\n    - id: well\n      lockType: password\n      password: grain\n      reveal: "${line}"\n---\nA miller.\n`,
+    );
+    const config = path.join(root, "atlas.config.json");
+    const ship = (summary: string) => {
+      put("out/atlas.json", JSON.stringify({ entities: [{ id: "miller", summary }] }));
+      put("out/search-index.json", "[]");
+      return run({ dir: path.join(root, "out"), config });
+    };
+    expect(ship(`${before}A miller of the vale.`)).toBe(0);
+    expect(ship(before + line)).toBe(13);
+  });
+});

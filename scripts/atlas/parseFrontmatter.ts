@@ -265,7 +265,7 @@ function parseProfile(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function parseSecrets(
+export function parseSecrets(
   v: unknown,
   sourcePath: string,
   warnings: string[],

@@ -7,6 +7,7 @@
  * Imports stay relative: the build runs this file under `tsx` from any
  * working directory, where the `@/` alias may not resolve.
  */
+import { looseNameKey } from "./looseNameKey";
 import { markdownToHtml } from "./markdownCore";
 import type { Entity, EntityVisibility, ExcludedNoteName } from "./schema";
 import {
@@ -71,23 +72,21 @@ export interface ProjectionContext {
   resolveByBasename: (basename: string) => string | undefined;
   /** Entity id → visibility, for filterRelationshipsForPlayer. */
   entityVisibility: Map<string, EntityVisibility>;
+  /**
+   * Rendered HTML -> the same, sanitized. A build of several campaigns shares
+   * one: most bodies are the same in each, and sanitizing is its slowest step.
+   */
+  sanitized?: Map<string, string>;
 }
 
-/** A name with case, dashes, underscores and runs of spaces folded away. */
-export function looseNameKey(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[-_\s]+/g, " ")
-    .trim();
-}
+export { looseNameKey };
 
 /**
  * Title + alias → id index used to resolve wikilinks. Exact (case-insensitive)
  * names win; otherwise the name with dashes, underscores and spaces folded
  * together (code-retro 06), where one owner wins outright and among several a
  * secret one wins so the link is redacted (fail closed). Basename lookups
- * (Q49) refuse a name owned by more than one entity.
+ * (Q49) refuse a name owned by more than one entity, unless one is secret.
  */
 class NameIndex {
   private readonly exact = new Map<string, string>();
@@ -103,20 +102,27 @@ class NameIndex {
     addOwner(this.looseOwners, looseNameKey(name), id);
   }
 
-  private resolveLoose(n: string): string | undefined {
-    const owners = this.looseOwners.get(looseNameKey(n));
-    if (!owners || owners.size === 0) return undefined;
+  /** A name for `id`, unless some note has that name. */
+  registerFree(name: string, id: string): void {
+    if (name && !this.looseOwners.has(looseNameKey(name))) this.register(name, id);
+  }
+
+  private onlyOrSecret(owners: ReadonlySet<string>): string | undefined {
     if (owners.size === 1) return [...owners][0];
     return [...owners].find((id) => this.secretIds.has(id));
+  }
+
+  private resolveLoose(n: string): string | undefined {
+    const owners = this.looseOwners.get(looseNameKey(n));
+    return owners && this.onlyOrSecret(owners);
   }
 
   resolveByName = (n: string): string | undefined =>
     this.exact.get(n.trim().toLowerCase()) ?? this.resolveLoose(n);
 
   resolveByBasename = (n: string): string | undefined => {
-    const key = n.trim().toLowerCase();
-    if ((this.owners.get(key)?.size ?? 0) > 1) return undefined;
-    return this.exact.get(key) ?? this.resolveLoose(n);
+    const owners = this.owners.get(n.trim().toLowerCase());
+    return owners ? this.onlyOrSecret(owners) : this.resolveLoose(n);
   };
 }
 
@@ -139,15 +145,22 @@ export interface ProjectionNote {
   isSecret: boolean;
 }
 
+/** The secret id of an excluded note that shares its id with a parsed one; no note id has a space. */
+export const excludedTwinId = (id: string) => `(excluded) ${id}`;
+
 /**
  * The one way to build a projection context, used by the build and the
  * editor preview alike. `notes` are every parsed note; `excluded` are the
  * folder-excluded notes (`_dm/`, `_drafts/`, ...) known only by name, which
  * are always secret. Names register in that order, so an excluded note that
  * shares a name with a shipped one wins the exact match and its links redact.
+ * A secret note answers to its id too: that is often its file's name, or the
+ * name it had before (R-79). An excluded one with an empty title has no other.
+ * An excluded note may have the id of a parsed one (deleted, then written
+ * again): the names no other note has are secret, under `excludedTwinId`.
  */
 export function createProjectionContext(
-  notes: Iterable<ProjectionNote>,
+  notes: readonly ProjectionNote[],
   excluded: Iterable<ExcludedNoteName> = [],
 ): ProjectionContext {
   const secretIds = new Set<string>();
@@ -162,12 +175,23 @@ export function createProjectionContext(
     names.register(n.title, n.id);
     for (const a of n.aliases ?? []) names.register(a, n.id);
   }
+  // A title with a DM block in it answers to the words outside the block too.
+  for (const n of notes) names.registerFree(stripDmFromShippingString(n.title) ?? "", n.id);
+  const twins: ExcludedNoteName[] = [];
   for (const n of excluded) {
-    if (!n.title || seen.has(n.id)) continue;
-    seen.add(n.id);
+    if (seen.has(n.id)) {
+      twins.push(n);
+      continue;
+    }
     secretIds.add(n.id);
-    names.register(n.title, n.id);
+    if (n.title) names.register(n.title, n.id);
     for (const a of n.aliases ?? []) names.register(a, n.id);
+  }
+  for (const id of secretIds) names.registerFree(id, id);
+  for (const n of twins) {
+    const id = excludedTwinId(n.id);
+    secretIds.add(id);
+    for (const name of [n.title, ...(n.aliases ?? []), n.id]) names.registerFree(name, id);
   }
   return {
     secretIds,
@@ -236,6 +260,11 @@ function redactSecretLinkSpans(
   return { text: out + text.slice(from), links: redacted };
 }
 
+/** A name, label or other short text with "…" for each link to a secret note. */
+export function redactSecretLinks(text: string, ctx: ProjectionContext) {
+  return redactSecretLinkSpans(text, ctx, "all");
+}
+
 function isSecretId(ctx: ProjectionContext, id: string | undefined): id is string {
   return id !== undefined && ctx.secretIds.has(id);
 }
@@ -256,8 +285,8 @@ export function projectEntityForPlayer(entity: Entity, ctx: ProjectionContext): 
 /**
  * Project one entity for players. `entity.body` is the authored markdown
  * (DM blocks and secret markers may still be in it). Secret markers render as
- * sealed-box placeholders only for ids in `entity.secrets`; the build projects
- * before its encrypt pass, so player builds drop every marker.
+ * sealed-box placeholders only for ids in `entity.secrets`, which the
+ * build fills first with the secrets it could lock; every other marker is dropped.
  */
 export function projectEntityWithReport(
   entity: Entity,
@@ -296,6 +325,7 @@ export function projectEntityWithReport(
   const redacted = redactSecretLinkSpans(body, ctx, "all");
   body = redacted.text;
   const redactedLinks = redacted.links;
+  const shippedLinks = links.filter((l) => !isSecretId(ctx, l.resolvedId));
   for (const l of links) {
     if (isSecretId(ctx, l.resolvedId)) {
       l.resolvedId = undefined;
@@ -308,19 +338,27 @@ export function projectEntityWithReport(
   // 4. Render bodyHtml; broken links render as plain display text.
   const html = markdownToHtml(tokenized);
   const linked = renderLinkTokens(html, links, { hideBroken: true });
-  const bodyHtml = sanitizeAtlasHtml(linked);
+  const bodyHtml = ctx.sanitized?.get(linked) ?? sanitizeAtlasHtml(linked);
+  ctx.sanitized?.set(linked, bodyHtml);
 
   // 5. Shipping-string scrubs + meta-tag scrub + alias dedup
-  const strip = (s: string | undefined) => stripDmFromShippingString(s);
-  const stripArr = (arr: string[]) =>
-    arr.map((x) => stripDmFromShippingString(x) ?? "").filter((x) => x.length > 0);
+  // (a link to a secret note is redacted and listed as in the body).
+  function strip(s: string): string;
+  function strip(s: string | undefined): string | undefined;
+  function strip(s: string | undefined): string | undefined {
+    if (typeof s !== "string") return s;
+    const { text, links: found } = redactSecretLinks(stripDmFromShippingString(s) ?? "", ctx);
+    redactedLinks.push(...found);
+    return text;
+  }
+  const stripArr = (arr: string[]) => arr.map((x) => strip(x)).filter((x) => x.length > 0);
   const scrubTags = (arr: string[]) => arr.filter((t) => !META_TAGS.has(t.toLowerCase()));
   const dedupAliases = (arr: string[], t: string) => {
     const tl = t.toLowerCase();
     return arr.filter((a) => a.trim().toLowerCase() !== tl);
   };
 
-  const title = strip(entity.title) ?? entity.title;
+  const title = strip(entity.title);
 
   // 6. Relationships filtered for player via the canonical shared implementation.
   // filterRelationshipsForPlayer enforces both r.visibility and target entity visibility.
@@ -332,9 +370,9 @@ export function projectEntityWithReport(
       entityVisibility: ctx.entityVisibility,
     });
     const kept = relReport.kept.map((r) => {
-      const out = { ...r };
-      if (out.label) out.label = stripDmFromShippingString(out.label);
-      if (out.description) out.description = stripDmFromShippingString(out.description);
+      const out = { ...r, type: strip(r.type) || r.type };
+      if (out.label) out.label = strip(out.label);
+      if (out.description) out.description = strip(out.description);
       return out;
     });
     relationships = kept.length > 0 ? kept : undefined;
@@ -344,17 +382,9 @@ export function projectEntityWithReport(
   const compacted = compactProfile(entity.profile);
   if (compacted?.player) {
     const pp = compacted.player;
-    if (pp.known_for) pp.known_for = stripDmFromShippingString(pp.known_for);
-    if (pp.visible_traits) {
-      pp.visible_traits = pp.visible_traits
-        .map((s) => stripDmFromShippingString(s) ?? "")
-        .filter((s) => s.length > 0);
-    }
-    if (pp.rumors) {
-      pp.rumors = pp.rumors
-        .map((s) => stripDmFromShippingString(s) ?? "")
-        .filter((s) => s.length > 0);
-    }
+    if (pp.known_for) pp.known_for = strip(pp.known_for);
+    if (pp.visible_traits) pp.visible_traits = stripArr(pp.visible_traits);
+    if (pp.rumors) pp.rumors = stripArr(pp.rumors);
   }
 
   const projected: Entity = {
@@ -364,13 +394,20 @@ export function projectEntityWithReport(
     tags: scrubTags(stripArr(entity.tags ?? [])),
     summary: strip(entity.summary),
     race: strip(entity.race),
+    type: strip(entity.type) || "note",
+    canon: strip(entity.canon) as Entity["canon"],
+    credit: strip(entity.credit),
     body,
     bodyHtml,
     frontmatter: {},
     sourcePath: "",
-    links,
+    // Without the redacted ones: an empty entry each would count them for players.
+    links: shippedLinks,
     profile: stripDmProfile(compacted),
     relationships,
+    ...(entity.secrets
+      ? { secrets: entity.secrets.map((x) => (x.teaser ? { ...x, teaser: strip(x.teaser) } : x)) }
+      : {}),
   };
   if (entity.dateLabel !== undefined) projected.dateLabel = strip(entity.dateLabel);
 

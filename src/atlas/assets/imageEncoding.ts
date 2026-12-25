@@ -46,6 +46,15 @@ export const MAX_IMAGE_WIDTH = 1600;
 export const MAP_WEBP_OPTIONS = { lossless: true } as const;
 
 /**
+ * The small copy of a world map, for the ocean view (R-91): its longest side in
+ * pixels. A picture no longer than this has no copy, and the player's map loads
+ * the whole picture once it is shown larger than this. So the copy may be lossy:
+ * nobody reads a map from it, and it is not the map's picture anywhere else.
+ */
+export const SMALL_MAP_SIDE = 2048;
+export const SMALL_MAP_WEBP_OPTIONS = { quality: WEBP_QUALITY } as const;
+
+/**
  * Whether `maps:optimize` turns a map of this format into a lossless WebP twin.
  *
  * Only PNG, the one lossless source format WebP can hold exactly (8-bit;

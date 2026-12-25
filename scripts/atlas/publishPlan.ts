@@ -20,10 +20,15 @@
  * removes `dist-campaigns/`, old stamps with it, so a failed or partial
  * publish leaves none.
  *
+ * With `pagesCampaign` in a v2 config (R-67) there is no plain site build:
+ * `dist/` is removed first and, after the stamps, written as a copy of that
+ * campaign's site (`pagesSite.ts`).
+ *
  * The campaigns and their dirs come from the scan registry's
  * `campaignArtifacts`, so the publish builds exactly the dirs the scans read.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import {
   LEGACY_OUTPUT,
@@ -32,9 +37,16 @@ import {
   type ScanContext,
   type ScanTask,
 } from "./scanRegistry.js";
-import { digestSite, stampSites, type SiteDigests, type StampEntry } from "./scansStamp.js";
+import {
+  contentDigest,
+  digestSite,
+  stampSites,
+  type SiteDigests,
+  type StampEntry,
+} from "./scansStamp.js";
 import { CAMPAIGN_PUBLIC_DIR_ENV } from "./campaignSitePublicDir.js";
 import { STORE_DIR } from "./build/campaignStore.js";
+import { writePagesSite, type PagesStep } from "./pagesSite.js";
 
 export const DEFAULT_CONFIG = "atlas.config.json";
 
@@ -54,6 +66,19 @@ export interface PublishStep {
   stamp?: StampEntry[];
   /** With `stamp`: where to list the scans again at stamp time. */
   scanContext?: ScanContext;
+  /** Copy this stamped site to the folder GitHub Pages serves (R-67). Planned only after the stamps. */
+  pages?: PagesStep;
+}
+
+/** Node's arguments for a step's `run`: no `npx` and no shell, so no stray process on Windows. */
+export function toolArgv(run: readonly string[], root: string): string[] {
+  const [tool, script, ...rest] = run;
+  if (tool === "tsx") return ["--import", "tsx", path.join(root, script), ...rest];
+  if (tool === "vite") {
+    const pkg = createRequire(path.join(root, "package.json")).resolve("vite/package.json");
+    return [path.join(path.dirname(pkg), "bin", "vite.js"), script, ...rest];
+  }
+  throw new Error(`publish: unknown tool ${tool}`);
 }
 
 /** The labels of the scans the orchestrator runs on `campaign`'s site. */
@@ -94,7 +119,10 @@ export function publishPlan({
   configPath: string;
   scratchDir: string;
 }): PublishStep[] {
-  const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")) as { contentRoot: string };
+  const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")) as {
+    contentRoot: string;
+    pagesCampaign?: string;
+  };
   const contentDir = path.resolve(path.dirname(configPath), cfg.contentRoot);
   const artifacts = campaignArtifacts({ root, configPath, contentDir });
   const configArg = posix(path.relative(root, configPath));
@@ -167,13 +195,25 @@ export function publishPlan({
       },
     ];
   });
+  // The registry checked it: a campaign of this content, so one of `sites`.
+  const pagesSite = sites.find((s) => s.campaign === cfg.pagesCampaign);
+  const dist = path.join(root, "dist");
   return [
     { label: "clean dist-campaigns", clean: sitesRoot },
+    ...(pagesSite ? [{ label: "clean dist", clean: dist }] : []),
     playerBuild,
-    legacySite,
+    ...(pagesSite ? [] : [legacySite]),
     ...perCampaign,
     { ...scans, digest: sites.map((s) => s.dir) },
     stamp,
+    ...(pagesSite
+      ? [
+          {
+            label: `pages site (dist) from ${pagesSite.label}`,
+            pages: { campaign: pagesSite.campaign, siteDir: pagesSite.dir, dest: dist },
+          },
+        ]
+      : []),
   ];
 }
 
@@ -181,30 +221,38 @@ export function publishPlan({
  * Run `plan` in order; 0 when every step passed, else the failed step's exit
  * code. `spawn` runs a step's `run` (with its `env`) and returns its exit
  * status. A step with `digest` hashes those sites first; the stamp step
- * writes stamps only for sites whose hashes still match (`stampSites`), and
- * only when the scans the registry lists now are the planned ones. Throws
- * when staging or stamping fails.
+ * writes stamps only for sites whose hashes still match (`stampSites`), with
+ * the hash the content had before the first step (`contentDigest`), and
+ * only when the scans the registry lists now are the planned ones. Rejects
+ * when staging or stamping fails, or when `onStep` throws (the editor's
+ * Publish screen stops a run that way).
  */
-export function runPlan(
+export async function runPlan(
   plan: PublishStep[],
   {
     spawn,
     stage = stageCampaignPublicDir,
     log = console,
+    onStep,
   }: {
-    spawn: (step: PublishStep) => number;
+    spawn: (step: PublishStep) => number | Promise<number>;
     stage?: typeof stageCampaignPublicDir;
     log?: Pick<Console, "log" | "error">;
+    /** Told each step as it starts. */
+    onStep?: (step: PublishStep) => void;
   },
-): number {
+): Promise<number> {
   const before = new Map<string, SiteDigests>();
+  const from = plan.find((s) => s.stamp)?.scanContext;
+  const content = from && contentDigest(from.contentDir, from.configPath);
   for (const step of plan) {
+    onStep?.(step);
     log.log(`\npublish: ${step.label}`);
     if (step.clean) fs.rmSync(step.clean, { recursive: true, force: true });
     if (step.stage) stage(step.stage);
     for (const dir of step.digest ?? []) before.set(dir, digestSite(dir));
     if (step.run) {
-      const status = spawn(step);
+      const status = await spawn(step);
       if (status !== 0) {
         log.error(`publish: ${step.label} failed (exit ${status})`);
         return status || 1;
@@ -217,9 +265,11 @@ export function runPlan(
         entries: step.stamp,
         before,
         scansNow: (campaign) => scanLabelsFor(tasks, campaign),
+        content,
       });
       for (const f of files) log.log(`publish: stamped ${f}`);
     }
+    if (step.pages) writePagesSite(step.pages);
   }
   return 0;
 }

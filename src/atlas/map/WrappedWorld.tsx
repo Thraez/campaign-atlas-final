@@ -11,11 +11,16 @@
  * PLAYER-SAFE: the player bundle imports this file. Import nothing editor-only.
  */
 import { memo, useMemo, type ReactNode } from "react";
+import type { LeafletEvent, Path } from "leaflet";
 import { Popup, Polyline } from "react-leaflet";
 import type { Entity, MapDocument, MapPlacement, Region } from "@/atlas/content/schema";
 import { gridLines } from "./geometry";
+import { isPressKey, nameShape } from "./shapeKeys";
 import { RegionShape, RouteShape } from "./featureShapes";
-import { PlacementMarkers } from "./PlacementMarkers";
+import { DEFAULT_REGION_FILL_OPACITY } from "./featureStyle";
+import { routeTooltipLines } from "./featureStyle";
+import { stackBySize } from "./stackBySize";
+import { PlacementMarkers, type PinWays } from "./PlacementMarkers";
 import { MapImageLayers } from "./MapImageLayers";
 
 export interface WrappedWorldProps {
@@ -39,6 +44,7 @@ export interface WrappedWorldProps {
   showImageLayers?: boolean;
   /** Extra popup content for a region with no note of its own: who and what is in it. */
   regionStory?: (region: Region) => ReactNode;
+  ways?: PinWays;
 }
 
 export const WrappedWorld = memo(function WrappedWorld({
@@ -56,6 +62,7 @@ export const WrappedWorld = memo(function WrappedWorld({
   rulerActive,
   showImageLayers = true,
   regionStory,
+  ways,
 }: WrappedWorldProps) {
   const H = map.height;
   const shapes = useMemo(
@@ -68,20 +75,47 @@ export const WrappedWorld = memo(function WrappedWorld({
           // Peek only for an entity the loaded atlas holds; anything else keeps
           // the name-only tooltip.
           const peekId = ent && onPinPeek && peekEnabled ? ent.id : undefined;
+          const add = (e: LeafletEvent) => {
+            const shape = e.target as Path;
+            nameShape(shape, `${region.name}, area`);
+            const path = shape.getElement?.();
+            if (!path) return;
+            stackBySize(path, region.points);
+            // What the region lights up to under the mouse: always more than its own fill.
+            const fill = region.fillOpacity ?? DEFAULT_REGION_FILL_OPACITY;
+            (path as SVGElement).style.setProperty(
+              "--atlas-region-hover-fill",
+              String(Math.min(1, fill + 0.17)),
+            );
+          };
           return (
             <RegionShape
               key={`${region.id}-${dx}`}
               region={region}
               entityType={ent?.type}
               positions={region.points.map(([x, y]) => [H - y, x + dx] as [number, number])}
+              className="atlas-region"
               hideTooltip={peekId !== undefined && !rulerActive}
               eventHandlers={
                 rulerActive
-                  ? undefined
+                  ? { add }
                   : {
-                      ...(region.entityId
-                        ? { click: () => onOpenEntity(region.entityId!, false) }
-                        : {}),
+                      add,
+                      ...(ent
+                        ? {
+                            click: () => onOpenEntity(ent.id, false),
+                            keydown: (e) => {
+                              if (isPressKey(e)) onOpenEntity(ent.id, false);
+                            },
+                          }
+                        : {
+                            // The popup says the name from here on.
+                            popupopen: (e) => (e.target as Path).closeTooltip(),
+                            // Leaflet's own Escape works from the map only.
+                            keydown: (e) => {
+                              if (e.originalEvent.key === "Escape") (e.target as Path).closePopup();
+                            },
+                          }),
                       ...(peekId
                         ? {
                             mouseover: (e) => onPinPeek?.(peekId, e.originalEvent as MouseEvent),
@@ -91,11 +125,14 @@ export const WrappedWorld = memo(function WrappedWorld({
                     }
               }
             >
-              <Popup>
-                <div className="text-sm font-medium">{region.name}</div>
-                {ent?.summary && <div className="text-xs opacity-70">{ent.summary}</div>}
-                {!ent && regionStory?.(region)}
-              </Popup>
+              {/* A region with a note opens its story instead, and one press on the ruler
+                  measures. */}
+              {!ent && !rulerActive && (
+                <Popup>
+                  <div className="text-sm font-medium">{region.name}</div>
+                  {regionStory?.(region)}
+                </Popup>
+              )}
             </RegionShape>
           );
         })}
@@ -103,6 +140,7 @@ export const WrappedWorld = memo(function WrappedWorld({
         {(map.routes ?? []).map((route) => {
           const points = route.resolvedPoints ?? [];
           if (points.length < 2) return null;
+          const { name, detail } = routeTooltipLines(route, points, map.scale);
           return (
             <RouteShape
               key={`${route.id}-${dx}`}
@@ -110,6 +148,10 @@ export const WrappedWorld = memo(function WrappedWorld({
               points={points}
               positions={points.map(([x, y]) => [H - y, x + dx] as [number, number])}
               scale={map.scale}
+              eventHandlers={{
+                add: (e) =>
+                  nameShape(e.target as Path, detail ? `${name}, ${detail}` : name, "img"),
+              }}
             />
           );
         })}
@@ -155,6 +197,7 @@ export const WrappedWorld = memo(function WrappedWorld({
       <PlacementMarkers
         dx={dx}
         H={H}
+        wrapWidth={map.wrapX ? map.width : 0}
         placements={placements}
         entityById={entityById}
         onOpenEntity={onOpenEntity}
@@ -162,6 +205,7 @@ export const WrappedWorld = memo(function WrappedWorld({
         openId={openId}
         onPinPeek={onPinPeek}
         onPinPeekLeave={onPinPeekLeave}
+        ways={ways}
       />
     </>
   );

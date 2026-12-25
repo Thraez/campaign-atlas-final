@@ -3,7 +3,8 @@
  *
  * Two rules, both required:
  *   1. the image must exist in the index;
- *   2. it must sit inside a folder the DM chose.
+ *   2. it must sit inside a folder the DM chose, and never in one Sync skips
+ *      (`IGNORED_FOLDERS`: the DM-only ones), whatever was chosen.
  *
  * Rule 2 is a secrecy rule, not a tidiness rule: an embed can name an image
  * living in a DM-only folder, and copying that out would publish it. Refusal
@@ -11,6 +12,7 @@
  */
 import { shouldConvertToWebp, webpTargetName } from "../assets/imageEncoding";
 import { slugify } from "../content/slugify";
+import { isIgnoredPath } from "./inferType";
 
 export type VaultImageResolution =
   { ok: true; relPath: string } | { ok: false; reason: "not-found" | "outside-candidates" };
@@ -29,18 +31,15 @@ export function resolveVaultImage(
   const src = rawSrc.trim();
   if (!src || src.includes("..")) return { ok: false, reason: "not-found" };
 
-  let hit: string | undefined;
-  if (src.includes("/")) {
-    // Relative to the note's folder first, then vault-root-relative.
-    const noteDir = noteRelPath.split("/").slice(0, -1).join("/");
-    const candidates = [noteDir ? `${noteDir}/${src}` : src, src];
-    hit = vaultFileIndex.find((p) => candidates.includes(p));
-  } else {
-    hit = vaultFileIndex.find((p) => (p.split("/").pop() ?? p) === src);
-  }
+  // Relative to the note's folder first, then vault-root-relative, then a bare
+  // name anywhere: two pictures can share a name, one of them for the DM.
+  const noteDir = noteRelPath.split("/").slice(0, -1).join("/");
+  let hit = [noteDir ? `${noteDir}/${src}` : src, src].find((p) => vaultFileIndex.includes(p));
+  if (!hit && !src.includes("/")) hit = vaultFileIndex.find((p) => p.split("/").pop() === src);
 
   if (!hit) return { ok: false, reason: "not-found" };
-  if (!inCandidates(hit, candidateFolders)) return { ok: false, reason: "outside-candidates" };
+  if (!inCandidates(hit, candidateFolders) || isIgnoredPath(hit))
+    return { ok: false, reason: "outside-candidates" };
   return { ok: true, relPath: hit };
 }
 
@@ -64,11 +63,16 @@ export function vaultImageTargetName(entityId: string, index: number, sourceName
  * Swap Obsidian image embeds for plain markdown images.
  * An embed with no entry in `copied` was refused or skipped; it is removed
  * rather than left as a broken link or a hint that something exists.
+ * `show` writes a copied image's target as markdown.
  */
-export function rewriteEmbeds(body: string, copied: Record<string, string>): string {
+export function rewriteEmbeds(
+  body: string,
+  copied: Record<string, string>,
+  show: (target: string) => string = (target) => `![](${target})`,
+): string {
   return body.replace(/!\[\[([^\]]+)\]\]/g, (_match, inner: string) => {
     const src = String(inner).split("|")[0].trim();
-    const target = copied[src];
-    return target ? `![](${target})` : "";
+    const target = Object.hasOwn(copied, src) ? copied[src] : undefined;
+    return target ? show(target) : "";
   });
 }

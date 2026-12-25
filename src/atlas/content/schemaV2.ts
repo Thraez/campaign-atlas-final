@@ -109,6 +109,8 @@ export interface LayerV2 {
   zIndex?: number;
   rotation?: number;
   tileSrc?: string;
+  /** What the DM calls it in the editor. Never built into any output. */
+  name?: string;
 }
 
 export interface ZoomRangeV2 {
@@ -160,6 +162,8 @@ export interface RouteV2 {
  * `label` and `pin` are v1's per-placement label and pin style, unchanged
  * (ADR-0003 addendum "Pin label and style"): the label replaces the note's
  * title on the map; the style overrides the note type's preset.
+ * `opensMap` makes the pin a way into another map (ADR-0003 addendum "Pins that
+ * open a map"). A campaign that doesn't get that map gets a plain pin.
  */
 export interface PinV2 {
   note: NoteId;
@@ -167,6 +171,7 @@ export interface PinV2 {
   y: number;
   visibility?: VisibilityValue;
   label?: string;
+  opensMap?: MapId;
   pin?: PinPlacementStyle;
 }
 
@@ -229,6 +234,11 @@ export interface NoteOverride {
   basedOn?: WrittenVisibility;
   /** Map ids the note belongs to. */
   belongsTo?: MapId[];
+  /**
+   * A picture in the world's `_atlas/` folder (`images/x.png`), shown before
+   * the note's own: how a note synced from the vault gets one (R-63).
+   */
+  picture?: string;
 }
 
 /** `<contentRoot>/<world>/_atlas/world.yaml`. */
@@ -319,7 +329,8 @@ const GRID_KINDS: readonly GridKind[] = ["square", "hex"];
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
 // The fields each object may have. Anything else is an "unknown field" error.
-const KEYS = {
+// A new one needs a marker in src/test/helpers/markerWorld.ts.
+export const KEYS = {
   atlas: ["schemaVersion", "ocean", "worlds", "campaigns", "onOcean"],
   ocean: ["width", "height", "sea"],
   onOcean: ["map", "x", "y", "scale", "rotation"],
@@ -356,7 +367,7 @@ const KEYS = {
     "pins",
     "sound",
   ],
-  layer: ["id", "src", "x", "y", "width", "height", "opacity", "zIndex", "rotation", "tileSrc"],
+  layer: ["id", "src", "x", "y", "width", "height", "opacity", "zIndex", "rotation", "tileSrc", "name"],
   scale: ["unitsPerPixel", "unitLabel"],
   zoom: ["min", "max"],
   grid: ["kind", "size", "color", "enabled"],
@@ -376,11 +387,11 @@ const KEYS = {
     "visibility",
   ],
   waypoint: ["entityId"],
-  pin: ["note", "x", "y", "visibility", "label", "pin"],
+  pin: ["note", "x", "y", "visibility", "label", "opensMap", "pin"],
   pinStyle: ["preset", "color", "icon", "shape", "labelMode", "labelMinZoom", "priority"],
   soundArea: ["id", "regionId", "points", "visibility", "name", "bed"],
   bed: ["src", "srcFallback", "gain"],
-  noteOverride: ["visibility", "basedOn", "belongsTo"],
+  noteOverride: ["visibility", "basedOn", "belongsTo", "picture"],
   calendar: ["name", "epochName", "daysPerWeek", "months"],
   month: ["name", "days"],
   credits: ["badges", "page"],
@@ -463,6 +474,15 @@ class Reader {
     if (v === undefined) return required ? this.fail(p, "is required") : undefined;
     if (typeof v !== "string") return this.fail(p, `must be a string, got ${describe(v)}`);
     if (required && v.trim() === "") return this.fail(p, "must not be empty");
+    return v;
+  }
+
+  /** Text that ships as written (a world's, campaign's or calendar's name): no DM markup in it. */
+  plain(o: Obj, key: string, path: string, required: boolean): string | undefined {
+    const v = this.text(o, key, path, required);
+    if (v !== undefined && findDmMarkup(v)) {
+      return this.fail(join(path, key), "must not hold DM text: players see it as written");
+    }
     return v;
   }
 
@@ -646,6 +666,7 @@ function readLayer(r: Reader, v: unknown, p: string): LayerV2 | undefined {
       zIndex: r.num(o, "zIndex", p, false),
       rotation: r.num(o, "rotation", p, false),
       tileSrc: r.text(o, "tileSrc", p, false),
+      name: r.text(o, "name", p, false),
     }),
   );
 }
@@ -657,7 +678,7 @@ function readScale(r: Reader, o: Obj, p: string): MapScale | undefined {
   const before = r.errors.length;
   return r.okSince(before, {
     unitsPerPixel: r.num(s, "unitsPerPixel", sp, true, "positive") as number,
-    unitLabel: r.text(s, "unitLabel", sp, true) as string,
+    unitLabel: r.plain(s, "unitLabel", sp, true) as string,
   });
 }
 
@@ -790,6 +811,7 @@ function readPin(r: Reader, v: unknown, p: string): PinV2 | undefined {
       y: r.num(o, "y", p, true) as number,
       visibility: r.visibility(o, "visibility", p, false),
       label,
+      opensMap: r.id(o, "opensMap", p, false),
       pin: readPinStyle(r, o, p),
     }),
   );
@@ -906,10 +928,16 @@ function readMap(r: Reader, v: unknown, p: string): MapV2 | undefined {
   );
 }
 
+const NOTE_PICTURE = /^images\/[^/\\:]+\.(png|jpe?g|webp)$/i;
+
 function readNoteOverride(r: Reader, v: unknown, p: string): NoteOverride | undefined {
   const o = r.obj(v, p, KEYS.noteOverride);
   if (!o) return undefined;
   const before = r.errors.length;
+  const picture = r.text(o, "picture", p, false);
+  if (picture !== undefined && !NOTE_PICTURE.test(picture)) {
+    r.fail(join(p, "picture"), "must be a PNG, JPEG or WebP file in images/");
+  }
   return r.okSince(
     before,
     compact<NoteOverride>({
@@ -917,6 +945,7 @@ function readNoteOverride(r: Reader, v: unknown, p: string): NoteOverride | unde
       // A string kept as written, like any visibility; missing is allowed (rule 6 makes it `dm`).
       basedOn: r.text(o, "basedOn", p, false),
       belongsTo: r.list(o, "belongsTo", p, false, (x, xp) => r.idValue(x, xp)),
+      picture,
     }),
   );
 }
@@ -928,15 +957,15 @@ function readCalendar(r: Reader, v: unknown, p: string): WorldCalendar | undefin
   return r.okSince(
     before,
     compact<WorldCalendar>({
-      name: r.text(o, "name", p, false),
-      epochName: r.text(o, "epochName", p, false),
+      name: r.plain(o, "name", p, false),
+      epochName: r.plain(o, "epochName", p, false),
       daysPerWeek: r.num(o, "daysPerWeek", p, false, "positive"),
       months: r.list(o, "months", p, true, (x, xp) => {
         const m = r.obj(x, xp, KEYS.month);
         if (!m) return undefined;
         const b = r.errors.length;
         return r.okSince(b, {
-          name: r.text(m, "name", xp, true) as string,
+          name: r.plain(m, "name", xp, true) as string,
           days: r.num(m, "days", xp, true, "positive") as number,
         });
       }) as WorldCalendar["months"],
@@ -1004,7 +1033,7 @@ export function validateWorldFileV2(raw: unknown): SchemaV2Result<WorldFileV2> {
   const w = r.sub(o, "world", ROOT, true, KEYS.worldBlock);
   const file = compact<WorldFileV2>({
     schemaVersion: schemaVersion as 2,
-    world: (w && { id: r.id(w, "id", "world", true), name: r.text(w, "name", "world", true) }) as WorldFileV2["world"],
+    world: (w && { id: r.id(w, "id", "world", true), name: r.plain(w, "name", "world", true) }) as WorldFileV2["world"],
     calendar: optional(o, "calendar", (v, p) => readCalendar(r, v, p)),
     credits: optional(o, "credits", (v, p) => readCredits(r, v, p)),
     assetCredits: optional(o, "assetCredits", (v, p) => r.record(v, p, (x, xp) => readAssetCredit(r, x, xp))),
@@ -1049,7 +1078,7 @@ export function validateCampaignFileV2(raw: unknown): SchemaV2Result<CampaignFil
 
   const file: CampaignFileV2 = {
     id: r.id(o, "id", ROOT, true) as string,
-    name: r.text(o, "name", ROOT, true) as string,
+    name: r.plain(o, "name", ROOT, true) as string,
     maps: (o.maps === undefined
       ? Object.create(null)
       : r.record(o.maps, "maps", (x, xp) => readCampaignMap(r, x, xp))) as CampaignFileV2["maps"],

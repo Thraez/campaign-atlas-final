@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Key, Copy, Check, Trash2, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { saveAtlasPatchToLocalFs, hashContent, ConflictError } from "@/atlas/save/localFsSave";
@@ -51,14 +51,42 @@ type Status =
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Where the panel reads and writes the file; the new editor has its own route. */
+export interface CharacterKeysIo {
+  /** The file's text, or null when it doesn't exist yet. */
+  read(): Promise<string | null>;
+  /** Throws `ConflictError` when the file isn't the one `baseHash` names. */
+  write(text: string, baseHash: string | null): Promise<void>;
+}
+
+const localFsIo = (keysPath: string): CharacterKeysIo => ({
+  read: () => readKeysFile(keysPath),
+  write: async (content, baseHash) => {
+    await saveAtlasPatchToLocalFs([{ path: keysPath, content, kind: "world-yaml", baseHash }]);
+  },
+});
+
+/** Rows that aren't saved, with the file they were changed from. */
+export interface UnsavedKeys {
+  rows: CharacterKeyEntry[];
+  from: CharacterKeyEntry[];
+}
+
 interface Props {
   /** The content folder as the save endpoint names it (`content`). */
   contentRoot: string;
   world: string;
+  /** Has to be the same object from render to render. */
+  io?: CharacterKeysIo;
+  /** Left unsaved when the panel closed before: they are put back in. */
+  unsaved?: UnsavedKeys;
+  /** Each change to what isn't saved; null when all of it is. Has to be the same function. */
+  onUnsaved?: (left: UnsavedKeys | null) => void;
 }
 
-export function CharacterKeysPanel({ contentRoot, world }: Props) {
+export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved }: Props) {
   const keysPath = characterKeysPath(contentRoot, world);
+  const file = useMemo(() => io ?? localFsIo(keysPath), [io, keysPath]);
   const [rows, setRows] = useState<CharacterKeyEntry[]>([]);
   const [baseHash, setBaseHash] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
@@ -68,14 +96,28 @@ export function CharacterKeysPanel({ contentRoot, world }: Props) {
   // The file as last read or saved: the base a conflict merges against.
   const diskRef = useRef<CharacterKeyEntry[]>([]);
 
+  // The rows a read of the file must not lose, with the file they were changed
+  // from: those left from before, then those on screen (Retry).
+  const mineRef = useRef(unsaved);
+  const fileRef = useRef(file);
+
   const load = useCallback(async () => {
+    const show = (now: CharacterKeyEntry[]) => {
+      const mine = mineRef.current;
+      const rows = mine ? rebaseCharacterKeys(mine.from, mine.rows, now).rows : now;
+      diskRef.current = now;
+      mineRef.current = { rows, from: now };
+      setRows(rows);
+    };
+    // Another world's rows are not for this file.
+    if (fileRef.current !== file) mineRef.current = undefined;
+    fileRef.current = file;
     setStatus({ kind: "loading" });
     try {
-      const text = await readKeysFile(keysPath);
+      const text = await file.read();
       if (text === null) {
-        setRows([]);
+        show([]);
         setBaseHash(null);
-        diskRef.current = [];
         setStatus({ kind: "ready" });
         return;
       }
@@ -84,9 +126,9 @@ export function CharacterKeysPanel({ contentRoot, world }: Props) {
         setStatus({ kind: "load-failed", reason: parsed.error });
         return;
       }
-      setRows(parsed.entries);
-      setBaseHash(await hashContent(text));
-      diskRef.current = parsed.entries;
+      const hash = await hashContent(text);
+      show(parsed.entries);
+      setBaseHash(hash);
       setStatus(
         parsed.unsupported.length > 0
           ? { kind: "unsupported", names: parsed.unsupported, conflict: null }
@@ -95,11 +137,20 @@ export function CharacterKeysPanel({ contentRoot, world }: Props) {
     } catch (e) {
       setStatus({ kind: "load-failed", reason: errorText(e) });
     }
-  }, [keysPath]);
+  }, [file]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const read = status.kind !== "loading" && status.kind !== "load-failed";
+  useEffect(() => {
+    if (!read || saving) return;
+    const from = diskRef.current;
+    mineRef.current = { rows, from };
+    const same = serializeCharacterKeys(rows) === serializeCharacterKeys(from);
+    onUnsaved?.(same ? null : { rows, from });
+  }, [read, saving, rows, onUnsaved]);
 
   const generate = (): string =>
     Array.from(crypto.getRandomValues(new Uint8Array(10)))
@@ -110,14 +161,7 @@ export function CharacterKeysPanel({ contentRoot, world }: Props) {
     const content = serializeCharacterKeys(next);
     setSaving(true);
     try {
-      await saveAtlasPatchToLocalFs([
-        {
-          path: keysPath,
-          content,
-          kind: "world-yaml",
-          baseHash,
-        },
-      ]);
+      await file.write(content, baseHash);
       const h = await hashContent(content);
       setBaseHash(h);
       const saved = parseCharacterKeys(content);
@@ -143,7 +187,7 @@ export function CharacterKeysPanel({ contentRoot, world }: Props) {
       setStatus({ kind: "conflict", notice: { kind: "unreadable", reason } });
     let text: string | null;
     try {
-      text = await readKeysFile(keysPath);
+      text = await file.read();
     } catch (e) {
       unreadable(errorText(e));
       return;
@@ -207,9 +251,9 @@ export function CharacterKeysPanel({ contentRoot, world }: Props) {
         <div className="text-xs font-medium flex items-center gap-1.5">
           <Key className="h-3.5 w-3.5" /> Character Keys
         </div>
-        <div className="text-[10px] text-muted-foreground">
-          Each player gets one key for their character. Share it privately out-of-band. If they lose
-          it, come back here — the same key is always shown again.
+        <div className="text-xs text-muted-foreground">
+          Each player gets one key for their character. Send it to them alone, in a private message.
+          If they lose it, it is still here.
         </div>
       </div>
 
@@ -232,8 +276,8 @@ export function CharacterKeysPanel({ contentRoot, world }: Props) {
       {status.kind !== "load-failed" && (
         <div className="flex-1 overflow-auto p-3 space-y-3">
           {rows.length === 0 && (
-            <div className="text-[10px] text-muted-foreground py-2">
-              No characters yet — add one below.
+            <div className="text-xs text-muted-foreground py-2">
+              No characters yet. Add one below.
             </div>
           )}
           {rows.map((row, i) => (
@@ -281,7 +325,7 @@ export function CharacterKeysPanel({ contentRoot, world }: Props) {
                   type="button"
                   onClick={() => regenerateKey(i)}
                   className="h-6 px-1.5 rounded border border-border hover:bg-accent flex items-center gap-1 text-[10px] text-muted-foreground"
-                  title="Generate a new key — player must be re-told the new key"
+                  title="Make a new key. The old one stops working, so tell the player the new one."
                   aria-label="Regenerate key"
                 >
                   <RefreshCw className="h-3 w-3" />

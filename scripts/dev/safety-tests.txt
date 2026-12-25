@@ -1,0 +1,60 @@
+# The tests that hold what players may see. `npm run test:safety` runs them once a few
+# branches are joined (docs/agents/testing.md).
+# One path a line. Goal: about a minute. Publishing with git and the letter tests run in the full run only.
+
+# Who gets what
+src/atlas/content/resolveCampaign.test.ts
+src/test/content/projectEntityForPlayer.test.ts
+src/test/content/projectEntityForPlayer-gaps.test.ts
+src/test/content/projectEntityForPlayer-strict.test.ts
+src/test/safety-fortress.test.ts
+
+# The build
+src/test/v2/build-v2.test.ts
+src/test/build/hidden-markers.test.ts
+src/test/build/campaign-stores.test.ts
+src/test/build/hidden-link-names.test.ts
+src/test/build/vault-names.test.ts
+src/test/build/campaign-fog.test.ts
+src/test/build/note-secrets-v2.test.ts
+scripts/atlas/migrate/migrateDown.test.ts
+src/test/player-build-report-leak.test.ts
+src/test/atlas-player-trust-gate.test.ts
+src/test/frontmatter-fail-closed.test.ts
+
+# The scans
+src/test/v2/scans-v2.test.ts
+scripts/atlas/scanRegistry.test.ts
+scripts/atlas/scansStamp.test.ts
+src/test/sentinel-scan.test.ts
+src/test/artifact-shape.test.ts
+src/test/campaign-isolation-scan.test.ts
+src/test/fog/check-fog-safety.test.ts
+src/test/check-image-privacy.test.ts
+src/test/secrets/check-player-secrets.test.ts
+src/test/playerFiles.test.ts
+scripts/atlas/publishPlan.test.ts
+
+# Fog and secrets
+src/test/fog/redactBuild.test.ts
+src/test/fog/redactFogMap.test.ts
+src/test/fog/fog-conceals.test.ts
+src/test/secrets/secrets-fortress.test.ts
+
+# Text
+src/test/content/dmMarkup.test.ts
+src/test/content/callout-secrecy.test.ts
+src/test/content/projectEntityForPlayer-token-redaction.test.ts
+src/test/atlas-sanitize-html.test.ts
+src/test/sanitize-in-page.test.tsx
+src/test/visibility-single-source.test.ts
+
+# The edges: Sync, uploads, the dev server, what a player page may import
+src/test/sync/sync-secrecy-invariant.test.ts
+src/test/sync/hosting-guard.test.ts
+src/test/editor/editor-upload-metadata.test.ts
+src/test/atlas-dev-routes.test.ts
+src/test/atlas-dev-request-guard.test.ts
+src/test/atlas-dm-tools-gate.test.tsx
+src/test/build/player-import-graph.test.ts
+src/test/safety-ci-and-docs.test.ts

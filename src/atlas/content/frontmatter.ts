@@ -26,6 +26,26 @@ export interface ParsedFrontmatter {
 /** A clean fence line: `---` plus optional spaces or tabs. */
 const CLEAN_FENCE_RE = /^---[ \t]*$/;
 
+/** Nothing to see before a fence, and a property on the first line with text after it. */
+const FENCE_AFTER_NOTHING_RE =
+  /^[\s\u200B\u2060\uFEFF]+---[ \t]*\r?\n(?:[ \t]*\r?\n)*[ \t]*["']?[\w-]+["']?[ \t]*:(?:\s|$)/;
+
+/** Between two fences, the property that says who may see a note. */
+const SAYS_WHO_SEES_IT_RE =
+  /^[ \t]*["']?(?:atlas|visibility)["']?[ \t]*:(?:[ \t]*$|[ \t]*\{|[ \t]*["']?(?:dm|hidden|player|rumor)\b)/im;
+
+/**
+ * Properties that don't start on the first line. Obsidian and gray-matter read them as text, so a
+ * `visibility: dm` in them would count for nothing (R-97).
+ */
+function propertiesTooLow(text: string): boolean {
+  if (FENCE_AFTER_NOTHING_RE.test(text)) return true;
+  if (!text.includes("---")) return false;
+  const blocks = text.split(/^---[ \t]*\r?$/m);
+  // The first is before any fence, the last after all of them.
+  return blocks.slice(1, -1).some((b) => SAYS_WHO_SEES_IT_RE.test(b));
+}
+
 /**
  * Parse a string with optional YAML frontmatter. Returns the parsed data
  * (or `{}` if there's no frontmatter / the YAML is empty) and the body
@@ -43,7 +63,8 @@ const CLEAN_FENCE_RE = /^---[ \t]*$/;
  *   - the first later line starting with `---` must also be clean, else it
  *     throws (reading past `---x: 1` could pick up keys gray-matter never
  *     saw, such as a stray `atlas.visibility: player`);
- *   - an opening fence with no closing fence throws.
+ *   - an opening fence with no closing fence throws;
+ *   - so do properties that start lower than the first line: the DM meant them.
  *
  * Throws on malformed YAML or a malformed fence — callers that need
  * tolerance should wrap. `readNote` turns a throw into `dm`, and the build
@@ -52,7 +73,14 @@ const CLEAN_FENCE_RE = /^---[ \t]*$/;
 export function parseFrontmatter(raw: string): ParsedFrontmatter {
   // Strip a leading BOM so `---` matches at column 0.
   const stripped = raw.replace(/^\uFEFF/, "");
-  if (!stripped.startsWith("---")) return { data: {}, content: stripped };
+  if (!stripped.startsWith("---")) {
+    if (propertiesTooLow(stripped)) {
+      throw new Error(
+        'the properties don\'t start on the first line of the file. Take out what stands above their first "---"',
+      );
+    }
+    return { data: {}, content: stripped };
+  }
 
   const firstNl = stripped.indexOf("\n");
   const firstLine = (firstNl === -1 ? stripped : stripped.slice(0, firstNl)).replace(/\r$/, "");

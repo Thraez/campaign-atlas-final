@@ -5,11 +5,14 @@ import {
   useRef,
   useState,
   useCallback,
+  type MouseEvent as ReactMouseEvent,
   type MutableRefObject,
 } from "react";
 import { MapContainer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { hasCredits } from "@/atlas/content/hasCredits";
+import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import { loadAtlasContent, loadSearchIndex, type SearchIndexEntry } from "@/atlas/content/loader";
 import { AtlasLoadState } from "@/atlas/content/AtlasLoadState";
 import { logger } from "@/lib/logger";
@@ -23,7 +26,6 @@ import type {
   Region,
 } from "@/atlas/content/schema";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
   Search,
   ArrowLeft,
@@ -56,15 +58,21 @@ import { creditOverlayBottomPx } from "@/atlas/noticeDockLayout";
 import { setOfflineMap, type OfflineMap } from "@/pwa";
 import { isDmToolsEnabled } from "@/atlas/dmTools";
 import { SearchPalette } from "@/atlas/search/SearchPalette";
+import { mapEntries } from "@/atlas/search/mapEntries";
+import { currentEntries } from "@/atlas/search/currentEntries";
 import { EntityPanel } from "@/atlas/entity/EntityPanel";
+import { StorySheet } from "@/atlas/entity/StorySheet";
+import { liftBy, sheetHeightPx, type SheetSize } from "@/atlas/entity/storySheetSizes";
 import { ReadingPanelWelcome } from "@/atlas/entity/ReadingPanelWelcome";
 import { pickStarters } from "@/atlas/entity/pickStarters";
-import { insideOf, insideOfRegion, mapsOfNote, noteOfMap, spotsOf } from "@/atlas/story/inside";
-import { InsideBrief, insideBriefHeight } from "@/atlas/story/InsideLists";
+import { insideOf, insideOfRegion, mapsToEnter, noteOfMap, spotsOf } from "@/atlas/story/inside";
+import { InsideLists, insideBriefHeight } from "@/atlas/story/InsideLists";
+import { whereIs } from "@/atlas/story/whereIs";
 import { atlasName } from "@/atlas/content/atlasName";
 import { MapCreditOverlay, activeMapCredits } from "@/atlas/map/MapCreditOverlay";
 import { useHasDesktopAside } from "@/hooks/use-has-desktop-aside";
-import { usePhoneBar } from "@/hooks/use-phone-bar";
+import { useLowScreen, usePhoneBar } from "@/hooks/use-phone-bar";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { CalmModeToggle } from "@/atlas/CalmModeToggle";
 import { PhoneBarTools } from "@/atlas/PhoneBarTools";
@@ -76,14 +84,16 @@ import { serializeDeepLink, parseDeepLink } from "@/atlas/deepLink";
 import { resolveDeepLink } from "@/atlas/resolveDeepLink";
 import { pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
 import { WrappedWorld } from "@/atlas/map/WrappedWorld";
+import type { PinWays } from "@/atlas/map/PlacementMarkers";
 import { atlasToLatLng } from "@/atlas/map/coords";
+import { hasScale } from "@/atlas/map/geometry";
 import { whenMapHasSize } from "@/atlas/map/whenMapHasSize";
 import { useVisitedPlaces } from "@/atlas/visited/useVisitedPlaces";
 import { selectWanderTarget } from "@/atlas/wander/selectWanderTarget";
 import { discoveryMeter } from "@/atlas/wander/discoveryMeter";
 import { WanderControl } from "@/atlas/wander/WanderControl";
 import { createPortal } from "react-dom";
-import { HoverPeekCard } from "@/atlas/peek/HoverPeekCard";
+import { HoverPeekCard, PEEK_OPENS_HEIGHT } from "@/atlas/peek/HoverPeekCard";
 import { usePeekController } from "@/atlas/peek/usePeekController";
 import { resolvePeekEntityId } from "@/atlas/peek/resolvePeekEntityId";
 import { FlatCRS } from "@/atlas/map/flatCRS";
@@ -93,7 +103,7 @@ import type { TreeView } from "@/atlas/ocean/zoomHandoff";
 import { MapBreadcrumb } from "@/atlas/map/MapBreadcrumb";
 import { creditsForView } from "@/atlas/map/viewCredits";
 
-import { PinLegend } from "@/atlas/pins/PinLegend";
+import { PinLegend, PinLegendList } from "@/atlas/pins/PinLegend";
 import { FitMapOnOpen } from "@/atlas/map/FitMapOnOpen";
 
 function MapController({
@@ -232,12 +242,42 @@ const NOT_FOUND_NOTICE = "Not found in this campaign";
 const PICKER_PORT = 4300;
 const isLocalHost = (h: string) => h === "localhost" || h === "127.0.0.1";
 
+const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad|od)/.test(navigator.platform);
+
+/** Where the keyboard goes when a story closes: its pin, else the map. */
+const mapFocusTarget = () =>
+  document.querySelector<HTMLElement>("#atlas-main .atlas-viewer-pin--active") ??
+  document.querySelector<HTMLElement>("#atlas-main .leaflet-container");
+
 /** Zoom to keep when flying within the view on screen (as v1's flyTo does). */
 const keepZoom = (vc: { zoom: number } | null) => Math.max(vc?.zoom ?? -1, -1);
 
 /** A fly target (a point in the view's own pixels) as a canvas camera. */
 function cameraAt(t: FlyTarget, fallbackZoom: number): CanvasCameraState {
   return { center: [t.x, t.y], zoom: t.zoom ?? fallbackZoom };
+}
+
+/** The camera moved so that its centre shows above a story sheet of this height. */
+const lifted = (c: CanvasCameraState, size: SheetSize): CanvasCameraState => ({
+  ...c,
+  center: [c.center[0], c.center[1] + liftBy(size, window.innerHeight, c.zoom)],
+});
+
+/** Room a pin keeps above the sheet that opens for it. */
+const SHEET_GAP_PX = 48;
+
+/**
+ * v2, on a phone: the camera to go to when a sheet of this height would cover
+ * the story's spot, or null when it is in the clear.
+ */
+function clearOfSheet(size: SheetSize, spot: Point, vc: { x: number; y: number; zoom: number }) {
+  const height = document.getElementById("atlas-main")?.clientHeight ?? 0;
+  if (height === 0) return null;
+  const scale = 2 ** vc.zoom;
+  const at = height / 2 + (spot[1] - vc.y) * scale;
+  const over = at - (height - sheetHeightPx(size, window.innerHeight) - SHEET_GAP_PX);
+  if (over <= 0) return null;
+  return { center: [vc.x, vc.y + over / scale], zoom: vc.zoom } as CanvasCameraState;
 }
 
 /**
@@ -297,19 +337,27 @@ export default function AtlasViewer() {
   // sit in a dead zone where neither the aside nor the sheet is mounted.
   const hasDesktopAside = useHasDesktopAside();
   const phoneBarQuery = usePhoneBar();
+  const lowScreen = useLowScreen();
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  /** How tall the story stands below the desktop width (R-78). */
+  const [sheetSize, setSheetSize] = useState<SheetSize>("half");
   const [showGrid, setShowGrid] = useState<boolean | null>(null); // null = use map default
-  const [rulerActive, setRulerActive] = useState(false);
+  const [rulerOn, setRulerActive] = useState(false);
   // Aside expanded/collapsed state, persisted across reloads so a DM who
   // prefers the full-width map keeps it that way.
   const [asideExpanded, setAsideExpanded] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     return window.localStorage.getItem("atlas.viewer.asidePinned") !== "false";
   });
+  const toggleAside = (expanded: boolean) => {
+    setAsideExpanded(expanded);
+    window.localStorage.setItem("atlas.viewer.asidePinned", String(expanded));
+  };
+  // A story opened while the panel is collapsed would show nowhere: bring the
+  // panel back for it, and leave the saved choice as it is.
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem("atlas.viewer.asidePinned", String(asideExpanded));
-  }, [asideExpanded]);
+    if (openId) setAsideExpanded(true);
+  }, [openId]);
 
   const [viewCenter, setViewCenter] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const viewCenterRef = useRef<{ x: number; y: number; zoom: number } | null>(null);
@@ -383,6 +431,7 @@ export default function AtlasViewer() {
       setActiveMapId(r.mapId);
       setOpenId(r.openId);
       setMobilePanelOpen(r.openSheet);
+      if (r.openSheet) setSheetSize("half");
       if (!tree.ocean) {
         if (r.fly) setFlyTarget(r.fly);
         return;
@@ -390,7 +439,9 @@ export default function AtlasViewer() {
       // v2: the camera is the canvas's. Same view and no point named: leave it where it is.
       const sameView = r.mapId === currentMapId;
       if (r.fly) {
-        const cam = cameraAt(r.fly, sameView ? keepZoom(viewCenterRef.current) : 0);
+        const at = cameraAt(r.fly, sameView ? keepZoom(viewCenterRef.current) : 0);
+        // A centre in the link is where the map was, sheet and all: keep it.
+        const cam = r.openSheet && !link.center ? lifted(at, "half") : at;
         setCamera(cam);
         handleViewChange(cam.center[0], cam.center[1], cam.zoom);
       } else if (!sameView || missing) {
@@ -454,15 +505,28 @@ export default function AtlasViewer() {
     [data, activeMapId],
   );
   const isV2 = !!data?.tree.ocean;
+  // The ocean and a map with no scale have nothing to measure by: the ruler waits.
+  const canMeasure = hasScale(activeMap?.scale);
+  const rulerActive = rulerOn && canMeasure;
+  usePageTitle(data ? (activeMap?.name ?? (isV2 ? "Ocean" : undefined)) : undefined);
   // R-38: v2 on a phone: breadcrumb and search on one bar, the rest in the menu.
   const phoneBar = isV2 && phoneBarQuery;
   const view: TreeView = activeMap ? { kind: "map", mapId: activeMap.id } : { kind: "ocean" };
   // The offline menu and banner describe what is stored for this map.
   const offlineMap: OfflineMap | null = useMemo(() => {
-    if (!activeMap) return null;
-    const layerSrcs = activeMap.layers.map((l) => l.src);
-    return { key: [activeMap.id, ...layerSrcs].join("\n"), layerSrcs };
-  }, [activeMap]);
+    // On the ocean, the maps that lie on it are on screen.
+    const maps = activeMap
+      ? [activeMap]
+      : data?.tree.ocean
+        ? data.tree.roots.map((r) => r.map)
+        : [];
+    if (maps.length === 0) return null;
+    // The ocean shows the small copies; a map its whole pictures, with their copies under them.
+    const layerSrcs = maps.flatMap((m) =>
+      m.layers.flatMap((l) => (!l.small ? [l.src] : activeMap ? [l.src, l.small] : [l.small])),
+    );
+    return { key: [activeMap?.id ?? "", ...layerSrcs].join("\n"), layerSrcs };
+  }, [activeMap, data]);
   useEffect(() => setOfflineMap(offlineMap), [offlineMap]);
   const placementsOnMap: MapPlacement[] = useMemo(
     () =>
@@ -499,11 +563,7 @@ export default function AtlasViewer() {
     const e = openId ? entityById.get(openId) : undefined;
     return data && e ? insideOf(data.project, e) : undefined;
   }, [data, entityById, openId]);
-  const showCredits =
-    worldCredits?.page !== false &&
-    ((data?.project.entities.some((e) => e.credit) ||
-      (isV2 && Object.keys(worldAssetCredits ?? {}).length > 0)) ??
-      false);
+  const showCredits = !!data && hasCredits(data.project);
   /** Layer credits in the corner above the minimap; the notice dock clears them. */
   const mapCreditCount = activeMapCredits(activeMap, worldAssetCredits, worldCredits).length;
 
@@ -511,12 +571,17 @@ export default function AtlasViewer() {
 
   const pointerFine =
     typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches;
+  /** The note whose card is up for a map: one line, not what is inside, so the map stays in view. */
+  const [mapCard, setMapCard] = useState<string | null>(null);
   const peekExtraHeight = useCallback(
     (id: string) => {
+      if (id === mapCard) return 0;
       const e = entityById.get(id);
-      return data && e ? insideBriefHeight(insideOf(data.project, e)) : 0;
+      const opens = placementsOnMap.some((p) => p.entityId === id && p.opensMapId);
+      const line = opens ? PEEK_OPENS_HEIGHT : 0;
+      return data && e ? insideBriefHeight(insideOf(data.project, e)) + line : 0;
     },
-    [data, entityById],
+    [data, entityById, mapCard, placementsOnMap],
   );
   const peekCtl = usePeekController({ pointerFine, extraHeight: peekExtraHeight });
 
@@ -535,8 +600,23 @@ export default function AtlasViewer() {
       width: 1,
       height: 1,
     } as DOMRect;
+    setMapCard(null);
     peekEnterRef.current(id, r);
   }, []);
+  /** The story card of a map on the ocean or in this one (ux-flows p1). Without a story: only its name. */
+  const { onTriggerLeave: onPeekLeave } = peekCtl;
+  const onFrameHover = useCallback(
+    (mapId: string | null, ev?: MouseEvent) => {
+      if (!mapId || !ev) return onPeekLeave();
+      if (!data || rulerActive) return;
+      const map = data.tree.byId.get(mapId)?.map;
+      const about = map && noteOfMap(data.project, map);
+      if (!about?.summary) return;
+      onPinPeek(about.id, ev);
+      setMapCard(about.id);
+    },
+    [data, rulerActive, onPinPeek, onPeekLeave],
+  );
   // Turning the ruler on unbinds region handlers mid-hover, so no mouseout comes.
   const { dismiss: dismissPeek } = peekCtl;
   useEffect(() => {
@@ -549,7 +629,7 @@ export default function AtlasViewer() {
    * panning and zooming inside a view only replace it (the sync effect above).
    */
   const goView = useCallback(
-    (next: TreeView, cam: CanvasCamera | "memory", push: boolean) => {
+    (next: TreeView, cam: CanvasCamera | "memory", push: boolean, entityId = openId) => {
       const mapId = next.kind === "map" ? next.mapId : null;
       const c = cam === "memory" ? (viewMemory.current.get(viewKeyOf(mapId)) ?? "fit") : cam;
       const vc = c === "fit" ? null : { x: c.center[0], y: c.center[1], zoom: c.zoom };
@@ -558,7 +638,7 @@ export default function AtlasViewer() {
           serializeDeepLink({
             campaign: data ? campaignOf(data) : null,
             mapId,
-            entityId: openId,
+            entityId,
             center: vc ? { x: vc.x, y: vc.y } : null,
             zoom: vc?.zoom ?? null,
           }),
@@ -604,28 +684,43 @@ export default function AtlasViewer() {
       }
       if (!data.tree.byId.has(p.mapId)) return;
       const same = activeMapIdRef.current === p.mapId;
-      const cam = cameraAt(
+      const at = cameraAt(
         { x: p.x, y: p.y, height: m.height },
         same ? keepZoom(viewCenterRef.current) : 0,
       );
+      const cam = hasDesktopAside ? at : lifted(at, "peek");
       // A spot on the map already in view is a pan: replace. Another map is a step: push.
       goView({ kind: "map", mapId: p.mapId }, cam, push && !same);
     },
-    [data, goView, setActiveMapId],
+    [data, goView, setActiveMapId, hasDesktopAside],
   );
 
+  /**
+   * Open a story. `fly` goes to its spot on the map in view; without it (a pin,
+   * an area, Wander) the map stays and a phone shows only the strip.
+   * `findMap`: a spot on another map is gone to as well (search, which looks
+   * through the whole atlas). `inSheet`: asked for inside the open story, which
+   * keeps its height.
+   */
   const openEntity = useCallback(
-    (id: string, fly = true) => {
+    (id: string, fly = true, { findMap = false, inSheet = false } = {}) => {
       const activeId = activeMapIdRef.current;
+      const size: SheetSize = inSheet ? sheetSize : fly ? "half" : "peek";
+      const lift = (c: CanvasCameraState) => (hasDesktopAside ? c : lifted(c, size));
+      const spots = data ? spotsOf(data.project) : [];
+      const elsewhere =
+        findMap &&
+        spots.some((p) => p.entityId === id) &&
+        !spots.some((p) => p.entityId === id && p.mapId === activeId);
       // Same rule as a URL naming this map and entity with no center: stay on
       // the active map and fly to the entity's placement there, if it has one.
-      // v2 on the ocean: the entity's map (a child map too; no cross-map fly yet).
+      // v2 on the ocean, or `elsewhere`: the entity's own map.
       const ocean = data?.tree.ocean;
       const r =
         data && (activeId || ocean)
           ? resolveDeepLink(
-              { mapId: activeId, entityId: id, center: null, zoom: null },
-              { maps: data.project.maps, placements: spotsOf(data.project) },
+              { mapId: elsewhere ? null : activeId, entityId: id, center: null, zoom: null },
+              { maps: data.project.maps, placements: spots },
               {
                 currentMapId: activeId,
                 defaultMapId: activeId,
@@ -634,8 +729,8 @@ export default function AtlasViewer() {
               },
             )
           : null;
-      const switching = !!ocean && !!r && r.mapId !== activeId;
-      const cam = switching && fly && r?.fly ? cameraAt(r.fly, 0) : null;
+      const switching = !!r && r.mapId !== activeId;
+      const cam = switching && ocean && fly && r.fly ? lift(cameraAt(r.fly, 0)) : null;
       // Push a history entry so Back returns to the previous entity (or no-entity state)
       const vc = switching ? null : viewCenterRef.current;
       pushViewerSearch(
@@ -650,40 +745,78 @@ export default function AtlasViewer() {
       shownSearchRef.current = window.location.search;
       setNotFound(false);
       setOpenId(id);
-      // Only open the bottom sheet on viewports where the desktop aside
-      // isn't rendered; otherwise the Radix overlay covers the screen
-      // while the panel is the user-visible target (the gray-screen bug).
-      if (!hasDesktopAside) setMobilePanelOpen(true);
-      if (switching) {
+      // The story is opening: its small card has done its work.
+      dismissPeek();
+      // Only where the desktop aside isn't rendered.
+      if (!hasDesktopAside) {
+        setSheetSize(size);
+        setMobilePanelOpen(true);
+      }
+      if (switching && ocean) {
         goView({ kind: "map", mapId: r.mapId! }, cam ?? "fit", false);
-      } else if (fly && r?.fly) {
-        if (ocean) {
-          setCamera(cameraAt(r.fly, keepZoom(viewCenterRef.current)));
-        } else {
-          setFlyTarget(r.fly);
-        }
+        return;
+      }
+      if (switching) setActiveMapId(r.mapId);
+      if (!r?.fly) return;
+      if (!ocean) {
+        if (fly) setFlyTarget(r.fly);
+      } else if (fly) {
+        setCamera(lift(cameraAt(r.fly, keepZoom(viewCenterRef.current))));
+      } else if (!hasDesktopAside && viewCenterRef.current) {
+        const clear = clearOfSheet("peek", [r.fly.x, r.fly.y], viewCenterRef.current);
+        if (clear) setCamera(clear);
       }
     },
-    [data, hasDesktopAside, goView],
+    [data, hasDesktopAside, goView, dismissPeek, setActiveMapId, sheetSize],
+  );
+  const openFromSheet = useCallback(
+    (id: string) => openEntity(id, true, { inSheet: true }),
+    [openEntity],
   );
 
   const enterMap = useCallback(
     (id: string) => {
       if (isV2) goView({ kind: "map", mapId: id }, "fit", true);
       else setActiveMapId(id);
-      setMobilePanelOpen(false);
+      // An open story steps aside for the map.
+      setSheetSize("peek");
     },
     [isV2, goView, setActiveMapId],
   );
+  /** A pin that opens a map: one step into it, with the pin's story beside it (on a phone, its strip). */
+  const pinWays = useMemo<PinWays | undefined>(
+    () =>
+      // Pins, like frames, take no one away while measuring.
+      data && !rulerActive
+        ? {
+            nameOf: (mapId) => data.tree.byId.get(mapId)?.map.name,
+            enter: (mapId, entityId) => {
+              goView({ kind: "map", mapId }, "fit", true, entityId);
+              setOpenId(entityId);
+              dismissPeek();
+              if (!hasDesktopAside) {
+                setSheetSize("peek");
+                setMobilePanelOpen(true);
+              }
+            },
+          }
+        : undefined,
+    [data, rulerActive, goView, dismissPeek, hasDesktopAside],
+  );
+  /** The maps the open story leads to, besides the one in view. */
+  const mapsOf = (e: Entity | null) =>
+    data && e ? mapsToEnter(data.project, e).filter((m) => m.id !== activeMapId) : undefined;
   const regionStory = useCallback(
     (region: Region) =>
       data && activeMap ? (
-        <InsideBrief
+        <InsideLists
+          compact
           inside={insideOfRegion(data.project, activeMap, region)}
           onOpenEntity={openEntity}
+          onEnterMap={enterMap}
         />
       ) : null,
-    [data, activeMap, openEntity],
+    [data, activeMap, openEntity, enterMap],
   );
 
   // "Discovered" = an entity panel opened by ANY means (click, search, wander,
@@ -724,14 +857,18 @@ export default function AtlasViewer() {
   }, [wanderEmpty]);
 
   // Intercept wikilink clicks inside rendered HTML
-  const panelRef = useRef<HTMLDivElement>(null);
+  // State, not a ref: the bottom sheet mounts its content after this component's
+  // effects have run, and the links in it need the listeners all the same.
+  const [panelEl, setPanelEl] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const el = panelRef.current;
+    const el = panelEl;
     if (!el) return;
     const handler = (e: MouseEvent) => {
       const target = (e.target as HTMLElement).closest<HTMLAnchorElement>("a.atlas-wikilink");
       if (!target) return;
-      if (!pointerFine) {
+      // A finger can't hover, so beside the map the first tap shows the card. Over
+      // the sheet the card can't be tapped, so there a link just opens.
+      if (!pointerFine && hasDesktopAside) {
         e.preventDefault();
         const id = resolvePeekEntityId(target);
         if (id) {
@@ -743,7 +880,8 @@ export default function AtlasViewer() {
       const id = target.getAttribute("data-entity-id");
       if (!id) return;
       e.preventDefault();
-      openEntity(id);
+      if (hasDesktopAside) openEntity(id);
+      else openFromSheet(id);
     };
     const over = (e: MouseEvent) => {
       const a = (e.target as HTMLElement).closest<HTMLElement>("a.atlas-wikilink");
@@ -767,7 +905,29 @@ export default function AtlasViewer() {
       el.removeEventListener("mouseout", out);
       el.removeEventListener("mousemove", move);
     };
-  }, [openEntity, openId, pointerFine, peekCtl]);
+  }, [panelEl, openEntity, openFromSheet, pointerFine, hasDesktopAside, peekCtl]);
+
+  const whereOf = useCallback(
+    (id: string) => (data ? whereIs(data.project, { id }) : null),
+    [data],
+  );
+  const imageOf = useCallback((id: string) => entityById.get(id)?.images[0], [entityById]);
+  const searchMaps = useMemo(
+    () =>
+      data
+        ? mapEntries(
+            data.project,
+            (id) => !data.tree.ocean || data.tree.byId.has(id),
+            activeMap?.id ?? null,
+          )
+        : [],
+    [data, activeMap],
+  );
+
+  const searchList = useMemo(
+    () => searchIndex && currentEntries(searchIndex, entityById),
+    [searchIndex, entityById],
+  );
 
   // Fetch the search index on first search-open, not at mount. The ref guards
   // against re-fetching on every reopen (searchOpen flips false/true a lot).
@@ -783,6 +943,16 @@ export default function AtlasViewer() {
         setSearchIndex([]);
       });
   }, [searchOpen]);
+
+  // Closing the panel or the sheet takes its buttons away: the focus goes back to
+  // the map. The sheet hands it over once it has gone (`onCloseAutoFocus`).
+  const sheetReturnRef = useRef<HTMLElement | null>(null);
+  const closePanel = useCallback(() => {
+    if (document.activeElement?.closest("aside")) {
+      mapFocusTarget()?.focus({ preventScroll: true });
+    }
+    setOpenId(null);
+  }, []);
 
   // Cmd/Ctrl-K opens search
   useEffect(() => {
@@ -802,29 +972,29 @@ export default function AtlasViewer() {
         // Desktop entity panel is a plain <aside>, not a Radix Sheet, so it
         // gets no built-in Escape-to-close. The mobile Sheet already closes
         // on Escape on its own (Radix Dialog), so only handle this here.
-        if (hasDesktopAside && openId !== null) {
-          setOpenId(null);
-        }
+        if (hasDesktopAside && openId !== null) closePanel();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [peekCtl, searchOpen, hasDesktopAside, openId]);
+  }, [peekCtl, searchOpen, hasDesktopAside, openId, closePanel]);
 
   if (error || !data) {
     return (
       <AtlasLoadState
         error={error}
         loading={!data}
-        backHref="/"
+        backHref={__CAMPAIGN_SITE__ ? null : "/"}
         backLabel="Back to home"
         loadingLabel="Loading atlas…"
         onRetry={retryLoad}
         extraHint={
-          <p className="text-xs text-muted-foreground">
-            Run <code className="px-1.5 py-0.5 rounded bg-muted">npm run atlas:build</code> to
-            generate <code>public/atlas/atlas.json</code>.
-          </p>
+          __INCLUDE_EDITOR__ && (
+            <p className="text-xs text-muted-foreground">
+              Run <code className="px-1.5 py-0.5 rounded bg-muted">npm run atlas:build</code> to
+              generate <code>public/atlas/atlas.json</code>.
+            </p>
+          )
         }
       />
     );
@@ -870,17 +1040,41 @@ export default function AtlasViewer() {
     );
   }
 
-  const openEntity_ = openId ? (entityById.get(openId) ?? null) : null;
-  // Closing the sheet (its X, Escape, a tap outside, a swipe) closes the entity too, so the
-  // URL sync above drops `entity=` (a replace, no Back entry) and a reload doesn't reopen it
-  // (R-48). "Show on map" only hides the sheet: the pin stays selected.
-  const closeSheet = () => {
+  // A campaign site's home is the ocean, on this very page: show it here, as one Back
+  // step. A click that opens a new tab keeps its link.
+  const goHome = (e: ReactMouseEvent) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    goView({ kind: "ocean" }, "fit", activeMapId !== null || openId !== null);
     setMobilePanelOpen(false);
     setOpenId(null);
   };
+  const openEntity_ = openId ? (entityById.get(openId) ?? null) : null;
+  // Closing the sheet (its X, Escape, a tap outside, a swipe) closes the entity too, so the
+  // URL sync above drops `entity=` (a replace, no Back entry) and a reload doesn't reopen it
+  // (R-48). "Show on map" only folds the sheet to its strip: the pin stays selected.
+  const closeSheet = () => {
+    sheetReturnRef.current = mapFocusTarget();
+    setMobilePanelOpen(false);
+    setOpenId(null);
+  };
+  const resizeSheet = (size: SheetSize) => {
+    setSheetSize(size);
+    const vc = viewCenterRef.current;
+    const spot = openPlacements.find((p) => p.mapId === activeMap?.id);
+    if (size !== "half" || !isV2 || !vc || !spot) return;
+    const clear = clearOfSheet("half", [spot.x, spot.y], vc);
+    if (clear) setCamera(clear);
+  };
   const hasChildFrames =
     !!activeMap && (data.tree.byId.get(activeMap.id)?.children.length ?? 0) > 0;
-  const showLegend = isV2 && (!activeMap || hasChildFrames);
+  // An open story covers the bottom of the map: what stands there would only show in pieces.
+  const sheetOpen = !hasDesktopAside && mobilePanelOpen && !!openEntity_;
+  // No room for it on a phone (ux-flows p7), on its side or not.
+  const showMinimap = !phoneBar && !lowScreen && !sheetOpen;
+  const minimapHeight = activeMap && showMinimap ? minimapHeightFor(activeMap) : null;
+  // While measuring, a tap on a map's frame is a point, and the hint would be wrong.
+  const showLegend = isV2 && !rulerActive && (!activeMap || hasChildFrames);
   const openPlacements = openEntity_
     ? spotsOf(data.project).filter((p) => p.entityId === openEntity_.id)
     : [];
@@ -916,12 +1110,13 @@ export default function AtlasViewer() {
           rulerActive={rulerActive}
           showImageLayers={!isV2}
           regionStory={regionStory}
+          ways={pinWays}
         />
       ))}
 
       {/* (markers, layers, regions, routes, fog, grid handled inside WrappedWorld) */}
 
-      <AtlasMinimap map={activeMap} layers={activeMap.layers} />
+      {showMinimap && <AtlasMinimap map={activeMap} layers={activeMap.layers} />}
     </>
   ) : null;
 
@@ -932,11 +1127,12 @@ export default function AtlasViewer() {
           Skip to map
         </a>
         <header
-          className={`atlas-toolbar flex items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border ${isV2 ? (phoneBar ? "flex-nowrap" : "flex-wrap md:flex-nowrap") : ""}`}
+          className={`atlas-toolbar flex items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border ${isV2 ? "flex-wrap" : ""}`}
         >
           <AtlasNavMenu
             publishedAt={data.project.publishedAt}
             showCredits={showCredits}
+            showTimeline={hasDatedEntries(data.project)}
             worldName={titleName}
             tools={
               phoneBar
@@ -952,8 +1148,11 @@ export default function AtlasViewer() {
                           : undefined
                       }
                       rulerActive={rulerActive}
-                      onToggleRuler={() => setRulerActive((v) => !v)}
+                      onToggleRuler={canMeasure ? () => setRulerActive((v) => !v) : undefined}
                       close={close}
+                      legend={
+                        <PinLegendList placements={placementsOnMap} entityById={entityById} />
+                      }
                     />
                   )
                 : undefined
@@ -964,8 +1163,9 @@ export default function AtlasViewer() {
               the campaign name is the link's accessible name and tooltip (and
               the menu drawer's title). */}
           <Link
-            to="/"
-            className={`font-display text-lg text-primary hover:opacity-80 flex items-center gap-2 min-w-0 ${phoneBar ? "min-h-10 min-w-10 justify-center" : ""}`}
+            to={__CAMPAIGN_SITE__ ? "/atlas" : "/"}
+            onClick={__CAMPAIGN_SITE__ ? goHome : undefined}
+            className={`font-display text-lg text-primary hover:opacity-80 flex shrink-0 items-center gap-2 min-w-0 ${phoneBar ? "min-h-10 min-w-10 justify-center" : ""}`}
             aria-label={
               isV2
                 ? phoneBar && data.project.campaign
@@ -983,7 +1183,7 @@ export default function AtlasViewer() {
             <CampaignChip name={data.project.campaign.name} />
           )}
           {isV2 ? (
-            <div className="min-w-0 flex-1 md:pl-3">
+            <div className="min-w-0 flex-1 basis-28 md:pl-3">
               <MapBreadcrumb
                 tree={data.tree}
                 view={view}
@@ -1037,9 +1237,15 @@ export default function AtlasViewer() {
             <Button
               variant={rulerActive ? "secondary" : "ghost"}
               size="sm"
-              className="atlas-touch-target"
+              // Off, it still takes the pointer: its tooltip says why.
+              className="atlas-touch-target disabled:pointer-events-auto disabled:hover:bg-transparent disabled:hover:text-inherit"
               onClick={() => setRulerActive((v) => !v)}
-              title="Measure distance (click two points)"
+              disabled={!canMeasure}
+              title={
+                activeMap && !canMeasure
+                  ? "This map has no scale to measure by"
+                  : "Measure distance (click two points)"
+              }
               aria-label="Toggle distance ruler"
               aria-pressed={rulerActive}
             >
@@ -1056,9 +1262,11 @@ export default function AtlasViewer() {
           >
             <Search className="h-4 w-4" aria-hidden="true" />
             {!phoneBar && <span className="hidden sm:inline">Search</span>}
-            <kbd className="hidden md:inline text-[10px] px-1.5 py-0.5 rounded bg-muted border border-border">
-              ⌘K
-            </kbd>
+            {!phoneBar && (
+              <kbd className="hidden md:inline lg:hidden xl:inline text-[0.625rem] px-1.5 py-0.5 rounded bg-muted border border-border">
+                {isMac ? "⌘K" : "Ctrl K"}
+              </kbd>
+            )}
           </Button>
           <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
             <Link to="/atlas/browse" title="Browse all entries">
@@ -1066,23 +1274,25 @@ export default function AtlasViewer() {
               Browse
             </Link>
           </Button>
-          <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
-            <Link to="/atlas/timeline" title="Timeline of dated entries">
-              <CalendarClock className="h-4 w-4 mr-1" aria-hidden="true" />
-              Timeline
-            </Link>
-          </Button>
+          {hasDatedEntries(data.project) && (
+            <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
+              <Link to="/atlas/timeline" title="Timeline of dated entries">
+                <CalendarClock className="h-4 w-4 mr-1" aria-hidden="true" />
+                Timeline
+              </Link>
+            </Button>
+          )}
           <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
             <Link to="/atlas/secrets" title="Your character's secrets">
               <KeyRound className="h-4 w-4 mr-1" aria-hidden="true" />
-              Secrets
+              <span className="sr-only xl:not-sr-only">Secrets</span>
             </Link>
           </Button>
           {showCredits && (
             <Button asChild variant="ghost" size="sm" className="hidden lg:inline-flex">
               <Link to="/atlas/credits" title="Image credits">
                 <Star className="h-4 w-4 mr-1" aria-hidden="true" />
-                Credits
+                <span className="sr-only xl:not-sr-only">Credits</span>
               </Link>
             </Button>
           )}
@@ -1094,7 +1304,7 @@ export default function AtlasViewer() {
             </Button>
           )}
           {!phoneBar && <OfflineMenu />}
-          <span className="hidden lg:block text-[11px] text-muted-foreground ml-2">
+          <span className="hidden xl:block text-[0.6875rem] text-muted-foreground ml-2">
             Updated {new Date(data.project.publishedAt).toLocaleDateString()}
           </span>
         </header>
@@ -1107,7 +1317,7 @@ export default function AtlasViewer() {
             <span>{NOT_FOUND_NOTICE}</span>
             <button
               type="button"
-              className="underline hover:text-foreground"
+              className="atlas-phone-target underline hover:text-foreground"
               onClick={() => setNotFound(false)}
             >
               Dismiss
@@ -1120,7 +1330,7 @@ export default function AtlasViewer() {
             id="atlas-main"
             // isolate: everything floating on the map stacks inside it, so no
             // map overlay can rise above the toolbar, a toast or a scrim.
-            className="flex-1 relative min-h-0 isolate"
+            className={`flex-1 relative min-h-0 isolate ${rulerActive ? "atlas-ruler" : ""}`}
             // Puts the ruler hint right under "Done measuring" (index.css, Q-03).
             data-ruler-done={phoneBar && rulerActive ? "" : undefined}
             aria-label={`Interactive map: ${activeMap?.name ?? "Ocean"}. Use arrow keys to pan, plus and minus to zoom.`}
@@ -1143,7 +1353,9 @@ export default function AtlasViewer() {
                 glide={glide}
                 className={rulerActive ? "atlas-ruler" : ""}
                 onCameraChange={onCanvasCamera}
-                onEnterMap={onCanvasEnterMap}
+                // A click on a frame while measuring is a measuring point.
+                onEnterMap={rulerActive ? undefined : onCanvasEnterMap}
+                onFrameHover={onFrameHover}
                 onViewChange={onCanvasViewChange}
               >
                 {mapLayers}
@@ -1151,7 +1363,7 @@ export default function AtlasViewer() {
             )}
             {showLegend && (
               <div className="atlas-canvas-legend pointer-events-none absolute z-map-control rounded border border-border bg-background/85 px-2 py-1 text-xs text-muted-foreground">
-                <span aria-hidden="true">▭</span> map: zoom in or click
+                <span aria-hidden="true">▭</span> map: zoom in or {pointerFine ? "click" : "tap"}
               </div>
             )}
             {!isV2 && activeMap && (
@@ -1211,25 +1423,27 @@ export default function AtlasViewer() {
                   map={activeMap}
                   assetCredits={worldAssetCredits}
                   credits={worldCredits}
-                  clearanceBottomPx={creditOverlayBottomPx(minimapHeightFor(activeMap))}
+                  clearanceBottomPx={creditOverlayBottomPx(minimapHeight)}
                 />
 
-                {/* Pin legend — top-right map corner, collapsed by default */}
-                <PinLegend placements={placementsOnMap} entityById={entityById} />
+                {/* Pin legend: top-right map corner, collapsed by default; on a phone in the menu */}
+                {!phoneBar && <PinLegend placements={placementsOnMap} entityById={entityById} />}
               </>
             )}
 
             {/* Wander button + discovery meter — bottom-left map overlay */}
-            <WanderControl
-              discovered={meter.discovered}
-              total={meter.total}
-              canWander={meter.discovered < meter.total}
-              onWander={wander}
-            />
+            {!sheetOpen && (
+              <WanderControl
+                discovered={meter.discovered}
+                total={meter.total}
+                canWander={meter.discovered < meter.total}
+                onWander={wander}
+              />
+            )}
 
             {/* Notices: one stack above the bottom row, top to bottom. */}
             <MapNoticeDock
-              minimapHeight={activeMap ? minimapHeightFor(activeMap) : null}
+              minimapHeight={minimapHeight}
               creditCount={activeMap ? mapCreditCount : 0}
               scaleBar={!!activeMap && !!scaleBar}
             >
@@ -1237,7 +1451,7 @@ export default function AtlasViewer() {
               <UpdateNotice />
               {wanderEmpty && (
                 <div className="atlas-wander-note atlas-notice self-start max-w-xs rounded-lg border bg-background/95 px-3 py-2 text-xs text-muted-foreground">
-                  You've explored everything you can reach — travel onward to uncover more.
+                  You've explored everything you can reach. Travel onward to uncover more.
                 </div>
               )}
               {activeMap && (
@@ -1251,7 +1465,7 @@ export default function AtlasViewer() {
             </MapNoticeDock>
 
             {/* Scale bar: bottom-center; above Wander on a phone (Q-03) */}
-            {activeMap && scaleBar && (
+            {activeMap && scaleBar && !sheetOpen && (
               <div
                 className="atlas-scale-bar absolute z-map-control pointer-events-none select-none"
                 role="note"
@@ -1263,7 +1477,7 @@ export default function AtlasViewer() {
                     style={{ width: `${scaleBar.barWidth}px` }}
                     aria-hidden="true"
                   />
-                  <span className="text-[10px] text-muted-foreground leading-none">
+                  <span className="text-[0.625rem] text-muted-foreground leading-none">
                     {scaleBar.label}
                   </span>
                 </div>
@@ -1297,20 +1511,20 @@ export default function AtlasViewer() {
             <aside className="hidden lg:flex w-[400px] border-l border-border bg-card flex-col relative">
               <button
                 type="button"
-                onClick={() => setAsideExpanded(false)}
-                className="absolute top-2 -left-3 z-10 h-6 w-6 rounded-full bg-card border border-border shadow-sm flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                onClick={() => toggleAside(false)}
+                className="absolute top-2 -left-3 z-20 h-6 w-6 rounded-full bg-card border border-border shadow-sm flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                 aria-label="Collapse side panel"
                 title="Collapse side panel"
               >
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <EntityPanel
-                ref={panelRef}
+                ref={setPanelEl}
                 entity={openEntity_}
                 placements={openPlacements}
                 entityById={entityById}
                 onOpenEntity={openEntity}
-                onClose={() => setOpenId(null)}
+                onClose={closePanel}
                 onShowOnMap={(p) => showPlacement(p, true)}
                 onPeek={(id, rect) => peekCtl.onTriggerEnter(id, rect)}
                 onPeekLeave={peekCtl.onTriggerLeave}
@@ -1321,13 +1535,16 @@ export default function AtlasViewer() {
                     worldName={titleName}
                     starters={starterEntries}
                     onOpenEntity={openEntity}
+                    onSearch={() => setSearchOpen(true)}
                   />
                 }
                 credits={worldCredits}
                 assetCredits={worldAssetCredits}
                 siteName={siteName}
                 inside={insideOpen}
-                ownMaps={openEntity_ ? mapsOfNote(data.project, openEntity_) : undefined}
+                ownMaps={mapsOf(openEntity_)}
+                where={openEntity_ && whereIs(data.project, openEntity_)}
+                maps={data.project.maps}
                 onEnterMap={enterMap}
               />
             </aside>
@@ -1335,7 +1552,7 @@ export default function AtlasViewer() {
             <aside className="hidden lg:flex w-7 border-l border-border bg-card items-start justify-center pt-2">
               <button
                 type="button"
-                onClick={() => setAsideExpanded(true)}
+                onClick={() => toggleAside(true)}
                 className="h-6 w-6 rounded-full bg-card border border-border shadow-sm flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                 aria-label="Expand side panel"
                 title="Expand side panel"
@@ -1346,53 +1563,69 @@ export default function AtlasViewer() {
           )}
         </div>
 
-        {/* Entity bottom sheet — used at every viewport below the desktop aside
-          breakpoint (1024px), including tablets. The Sheet (and its Radix
-          overlay) only mounts here, so on desktop nothing dims the screen. */}
+        {/* The story's bottom sheet, at every width below the desktop aside's
+          (1024px), tablets too. The map stays free to use above it. */}
         {!hasDesktopAside && (
-          <Sheet
-            open={mobilePanelOpen && !!openEntity_}
-            onOpenChange={(open) => (open ? setMobilePanelOpen(true) : closeSheet())}
+          <StorySheet
+            entity={mobilePanelOpen ? openEntity_ : null}
+            where={openEntity_ && whereIs(data.project, openEntity_)}
+            size={sheetSize}
+            onSize={resizeSheet}
+            onClose={closeSheet}
+            keepOpen={searchOpen || !!peekCtl.peek}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              (sheetReturnRef.current ?? mapFocusTarget())?.focus({ preventScroll: true });
+              sheetReturnRef.current = null;
+            }}
           >
-            <SheetContent side="bottom" className="h-[80vh] p-0 [&>button]:hidden">
-              <SheetTitle className="sr-only">{openEntity_?.title ?? ""}</SheetTitle>
-              <SheetDescription className="sr-only">Entity details</SheetDescription>
-              <EntityPanel
-                ref={panelRef}
-                entity={openEntity_}
-                placements={openPlacements}
-                entityById={entityById}
-                onOpenEntity={openEntity}
-                onClose={closeSheet}
-                onShowOnMap={(p) => {
-                  showPlacement(p, true);
-                  setMobilePanelOpen(false);
-                }}
-                onPeek={(id, rect) => peekCtl.onTriggerEnter(id, rect)}
-                onPeekLeave={peekCtl.onTriggerLeave}
-                credits={worldCredits}
-                assetCredits={worldAssetCredits}
-                siteName={siteName}
-                inside={insideOpen}
-                ownMaps={openEntity_ ? mapsOfNote(data.project, openEntity_) : undefined}
-                onEnterMap={enterMap}
-              />
-            </SheetContent>
-          </Sheet>
+            <EntityPanel
+              ref={setPanelEl}
+              entity={openEntity_}
+              placements={openPlacements}
+              entityById={entityById}
+              onOpenEntity={openFromSheet}
+              onClose={closeSheet}
+              onShowOnMap={(p) => {
+                showPlacement(p, true);
+                setSheetSize("peek");
+              }}
+              onPeek={(id, rect) => peekCtl.onTriggerEnter(id, rect)}
+              onPeekLeave={peekCtl.onTriggerLeave}
+              credits={worldCredits}
+              assetCredits={worldAssetCredits}
+              siteName={siteName}
+              inside={insideOpen}
+              ownMaps={mapsOf(openEntity_)}
+              where={openEntity_ && whereIs(data.project, openEntity_)}
+              maps={data.project.maps}
+              onEnterMap={enterMap}
+            />
+          </StorySheet>
         )}
 
         {/* Search palette */}
         {searchOpen &&
-          (searchIndex ? (
+          (searchList ? (
             <SearchPalette
+              showTimeline={hasDatedEntries(data.project)}
               query={query}
               setQuery={setQuery}
-              index={searchIndex}
+              index={searchList}
               placements={isV2 && !activeMap ? data.project.placements : placementsOnMap}
-              onPick={(id, fly) => {
+              onMap={!!activeMap}
+              whereOf={whereOf}
+              imageOf={imageOf}
+              maps={searchMaps}
+              onPick={(id) => {
                 setSearchOpen(false);
                 setQuery("");
-                openEntity(id, fly);
+                openEntity(id, true, { findMap: true });
+              }}
+              onPickMap={(id) => {
+                setSearchOpen(false);
+                setQuery("");
+                enterMap(id);
               }}
               onClose={() => setSearchOpen(false)}
             />
@@ -1446,11 +1679,20 @@ export default function AtlasViewer() {
                     if (m) setFlyTarget({ x: pl.x, y: pl.y, height: m.height });
                   }
                 }}
-                inside={insideOf(data.project, entityById.get(peekCtl.peek.entityId)!)}
+                inside={
+                  peekCtl.peek.entityId === mapCard
+                    ? undefined
+                    : insideOf(data.project, entityById.get(peekCtl.peek.entityId)!)
+                }
                 onOpenEntity={(id) => {
                   peekCtl.dismiss();
                   openEntity(id);
                 }}
+                opens={placementsOnMap.flatMap((p) =>
+                  p.entityId === peekCtl.peek!.entityId && p.opensMapId
+                    ? (data.tree.byId.get(p.opensMapId)?.map.name ?? [])
+                    : [],
+                )}
                 onMouseEnter={peekCtl.onCardEnter}
                 onMouseLeave={peekCtl.onCardLeave}
               />

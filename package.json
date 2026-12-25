@@ -9,6 +9,7 @@
   "scripts": {
     "predev": "tsx scripts/ensure-dm-atlas.ts",
     "dev": "vite",
+    "dev:test-world": "tsx scripts/atlas/dev-test-world.ts",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "build:player": "vite build --mode production",
@@ -26,8 +27,10 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:ci": "tsx scripts/dev/run-sharded-tests.ts",
+    "test:safety": "sh scripts/dev/safety-tests.sh",
     "test:shard": "tsx scripts/dev/run-sharded-tests.ts --shard",
     "test:changed": "tsx scripts/dev/run-sharded-tests.ts --changed",
+    "atlas:new": "tsx scripts/atlas/new-atlas.ts",
     "atlas:build": "tsx scripts/build-atlas.ts",
     "atlas:migrate-v2": "tsx scripts/atlas/migrate-v2.ts",
     "atlas:build:player": "tsx scripts/build-atlas.ts --player --strict",
@@ -37,6 +40,7 @@
     "atlas:publish": "tsx scripts/atlas/publish.ts",
     "atlas:publish:next": "tsx scripts/atlas/publish.ts --config atlas.next.config.json",
     "atlas:serve:next": "tsx scripts/atlas/serve-next.ts",
+    "atlas:deploy": "tsx scripts/atlas/deploy.ts",
     "atlas:publish:integrity-smoke": "tsx scripts/atlas/publish-integrity-smoke.ts",
     "atlas:check-secrets": "tsx scripts/check-no-secrets.ts",
     "atlas:check-derived": "tsx scripts/check-derived-secrets.ts",
@@ -56,7 +60,8 @@
     "prepare": "simple-git-hooks"
   },
   "simple-git-hooks": {
-    "pre-commit": "sh scripts/pre-commit.sh"
+    "pre-commit": "sh scripts/pre-commit.sh",
+    "pre-merge-commit": "[ ! -f scripts/pre-merge-commit.sh ] || sh scripts/pre-merge-commit.sh"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.14",
@@ -73,6 +78,7 @@
     "@radix-ui/react-tooltip": "^1.2.7",
     "@types/leaflet": "^1.9.21",
     "class-variance-authority": "^0.7.1",
+    "clipper-lib": "^6.4.2",
     "clsx": "^2.1.1",
     "gray-matter": "^4.0.3",
     "isomorphic-dompurify": "^3.12.0",
@@ -95,6 +101,7 @@
     "@eslint/js": "^9.32.0",
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.0.0",
+    "@types/clipper-lib": "^6.4.0",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.16.5",
     "@types/picomatch": "^4.0.3",

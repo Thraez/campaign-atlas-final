@@ -1,5 +1,5 @@
 import type { Map } from "leaflet";
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import { useMap } from "react-leaflet";
 import type { Point } from "../content/schema";
 import { whenMapHasSize } from "../map/whenMapHasSize";
@@ -15,6 +15,12 @@ export const OCEAN_ZOOM_OUT_MARGIN = 0;
 
 /** The canvas's floor for maps; the ocean raises it (`AtlasCanvas` `minZoom`). */
 export const CANVAS_MIN_ZOOM = -6;
+
+/**
+ * The closest zoom on the ocean and on a map with no `zoom.max` of its own
+ * (`ViewZoomCeiling`), and the closest a map can ask to be entered at.
+ */
+export const CANVAS_MAX_ZOOM = 4;
 
 /** Zooms this close count as the same (the floor and a fit computed from it). */
 const SAME_ZOOM = 1e-6;
@@ -78,6 +84,9 @@ function setFloor(map: Map, min: number) {
  *   re-fits: new floor, fit centre, no animation, even after a drag at the
  *   floor. Elsewhere the zoom is only raised to a floor that rose above it,
  *   and the slide that follows is a jump too.
+ * - The fit itself changes under an open ocean (the editor moved a map, R-96):
+ *   a camera below the new floor re-fits, as raising only the zoom about the old
+ *   centre could leave every map off screen. Any other camera stays put.
  * These are the canvas's own moves: they clear the user-input flag (`armed`),
  * so they never hand off.
  *
@@ -109,8 +118,11 @@ export function OceanZoomLimit({
   const map = useMap();
   const cx = fitCenter?.[0];
   const cy = fitCenter?.[1];
+  /** The view whose floor was set last. The same one again: only its fit changed. */
+  const floorFor = useRef<string | null>(null);
   useEffect(() => {
     if (!ocean) {
+      floorFor.current = null;
       setFloor(map, CANVAS_MIN_ZOOM);
       return;
     }
@@ -141,10 +153,12 @@ export function OceanZoomLimit({
       const min = oceanMinZoom(size, fitWidth, fitHeight);
       if (min === null) return;
       const wasAtFloor = atFloor();
+      const fitChanged = floor === null && floorFor.current === viewKey;
       floor = min;
+      floorFor.current = viewKey;
       resizing = true;
       try {
-        if (wasAtFloor && centre) {
+        if (centre && (wasAtFloor || (fitChanged && map.getZoom() < min))) {
           // The fit stays the fit across a resize, even after a drag at the floor.
           map.options.minZoom = min;
           map.fire("zoomlevelschange");

@@ -23,6 +23,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { runBuild } from "../../../scripts/build-atlas";
 import { planMapImages } from "../../../scripts/atlas/build/campaignStore";
+import { tinyOgg } from "@/test/helpers/tinyOgg";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 
 const ROOT = path.resolve(__dirname, "../../..");
@@ -168,10 +169,7 @@ async function cityWorld(): Promise<string> {
     .png()
     .toFile(content(root, "quessaly/_atlas/images/tallowford-vaults.png"));
   // Bytes no other sound has, so the store can be searched for them.
-  const bells = Buffer.concat([
-    fs.readFileSync(content(root, "quessaly/_atlas/audio/reed-whisper.ogg")),
-    Buffer.from("tallow-bells-r18"),
-  ]);
+  const bells = tinyOgg("tallow-bells-r18");
   fs.writeFileSync(content(root, "quessaly/_atlas/audio/tallow-bells.ogg"), bells);
   return root;
 }
@@ -404,6 +402,62 @@ describe("R-18: fog baked per campaign", () => {
       expect(open.code).toBe(0);
       expect(open.calls.flat().some((a) => a instanceof Error)).toBe(false);
     });
+  });
+});
+
+describe("fog on every map of the tree", () => {
+  it("bakes each map's own fog into its own picture, and hides what is under it", async () => {
+    const root = await cityWorld();
+    // In main every map gets fog over its right tenth; Gilda's pin moves under it.
+    const yaml = content(root, "_atlas/campaigns/main.yaml");
+    const worlds = ["quessaly", "skerrow"].map((w) => content(root, `${w}/_atlas/world.yaml`));
+    const sizes = worlds.flatMap((f) =>
+      [
+        ...fs
+          .readFileSync(f, "utf8")
+          .matchAll(/^ {2}- id: (\S+)\n.*\n {4}width: (\d+)\n {4}height: (\d+)/gm),
+      ].map(([, id, w, h]) => ({ id, w: Number(w), h: Number(h) })),
+    );
+    let text = fs.readFileSync(yaml, "utf8");
+    for (const { id, w, h } of sizes) {
+      const lit = `[[[0, 0], [${w * 0.9}, 0], [${w * 0.9}, ${h}], [0, ${h}]]]`;
+      const from = `  ${id}:\n    state: open\n`;
+      expect(text).toContain(from);
+      text = text.replace(from, `  ${id}:\n    state: fogged\n    reveals: ${lit}\n`);
+    }
+    fs.writeFileSync(yaml, text);
+    edit(root, "quessaly/_atlas/world.yaml", "gilda-moth, x: 200", "gilda-moth, x: 390");
+    silence();
+    const r = await runBuild({ player: true, strict: true, campaign: "main" }, root);
+    vi.restoreAllMocks();
+    expect(r, r.error).toMatchObject({ ok: true });
+
+    const store = storeOf(root, "main");
+    const atlas = readAtlas(store);
+    expect(atlas.maps.map((m) => m.id).sort()).toEqual([
+      "brindlecross",
+      "hookhaven",
+      "oskmark",
+      "quessaly-world",
+      "skerrow-isles",
+      "tallowford",
+      "tallowford-vaults",
+    ]);
+    for (const m of atlas.maps) {
+      const { data, info } = await sharp(fs.readFileSync(fileOf(store, m.layers[0].src)))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const alpha = (x: number, y: number) =>
+        data[(Math.floor(y * info.height) * info.width + Math.floor(x * info.width)) * 4 + 3];
+      for (const y of [0.05, 0.5, 0.95]) {
+        expect([alpha(0.92, y), alpha(0.98, y)], m.id).toEqual([0, 0]);
+        expect([alpha(0.1, y), alpha(0.6, y)], m.id).toEqual([255, 255]);
+      }
+    }
+    const pins = atlas.placements.map((p) => p.entityId);
+    expect(pins).not.toContain("gilda-moth");
+    expect(pins).toEqual(expect.arrayContaining(["pellam-ferry", "the-tide-warden"]));
   });
 });
 

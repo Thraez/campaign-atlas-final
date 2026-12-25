@@ -8,9 +8,11 @@ import {
   PRECACHE_GLOB_PATTERNS,
   precacheShippedOnlyPlugin,
 } from "./scripts/pwaPrecache";
+import { SIGN_IN_NAVIGATION, SIGN_IN_PRECACHE, storableStatuses } from "./scripts/pwaSignIn";
 import { atlasSavePlugin } from "./scripts/vite-plugin-atlas-save";
 import { campaignStoresPlugin } from "./scripts/vite-plugin-campaign-stores";
 import { prunePlayerFilesPlugin } from "./scripts/vite-plugin-prune-player-files";
+import { newEditorOwnsLive } from "./scripts/atlas/liveContent";
 import { sitePublicDir } from "./scripts/atlas/campaignSitePublicDir";
 import {
   brandIndexHtml,
@@ -22,6 +24,8 @@ import {
   ATLAS_DATA_CACHE,
   ATLAS_HTML_CACHE,
   EXTERNAL_IMAGES_CACHE,
+  FONT_CSS_CACHE,
+  FONT_FILES_CACHE,
 } from "./src/pwaCacheNames";
 
 // https://vitejs.dev/config/
@@ -41,7 +45,13 @@ export default defineConfig(({ mode }) => {
     // For GitHub Pages project sites, set ATLAS_BASE=/<repo>/ at build time.
     // Defaults to "/" for local dev and Lovable preview.
     base: process.env.ATLAS_BASE || "/",
-    define: { __INCLUDE_EDITOR__: JSON.stringify(includeEditor) },
+    define: {
+      __INCLUDE_EDITOR__: JSON.stringify(includeEditor),
+      // /atlas/edit opens the new editor once content/ is schema v2 (R-67).
+      __LIVE_CONTENT_V2__: JSON.stringify(newEditorOwnsLive(__dirname)),
+      // A v2 campaign's player site opens on the ocean, not on a menu page (R-79).
+      __CAMPAIGN_SITE__: JSON.stringify(siteName !== null),
+    },
     // public/, or a campaign site's staged public dir (R-19, atlas:publish with a
     // v2 config): the app's static files and that campaign's store only. Refused
     // in an editor build. See scripts/atlas/campaignSitePublicDir.ts.
@@ -63,7 +73,13 @@ export default defineConfig(({ mode }) => {
       // Build output. On Windows a watched folder can't be renamed, so watching it
       // makes a v2 publish fail while the editor is open; a new site page in
       // dist-campaigns would reload the editor and drop its undo steps.
-      watch: { ignored: ["**/.atlas-campaigns/**", "**/dist-campaigns/**"] },
+      watch: {
+        ignored: [
+          "**/.atlas-campaigns/**",
+          "**/dist-campaigns/**",
+          "**/.local-atlas/player-preview/**",
+        ],
+      },
       hmr: {
         overlay: false,
       },
@@ -91,6 +107,8 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: "prompt",
         injectRegister: null, // we register manually in src/main.tsx
+        // A campaign site's manifest is behind a sign-in: ask for it with the cookie.
+        useCredentials: siteName !== null,
         devOptions: { enabled: false },
         includeAssets: [
           "icons/icon-192.png",
@@ -131,9 +149,12 @@ export default defineConfig(({ mode }) => {
           // OAuth-style callbacks must always hit the network.
           navigateFallbackDenylist: [/^\/~oauth/, /^\/auth/],
           cleanupOutdatedCaches: true,
+          ...(siteName ? SIGN_IN_PRECACHE : {}),
           // Allow caching the larger published atlas.json safely.
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           runtimeCaching: [
+            // First match wins, so a campaign site never reaches the next rule.
+            ...(siteName ? [SIGN_IN_NAVIGATION] : []),
             // HTML navigations: network-first so users see new builds.
             {
               urlPattern: ({ request }) => request.mode === "navigate",
@@ -148,13 +169,14 @@ export default defineConfig(({ mode }) => {
             {
               urlPattern: ({ url }) =>
                 url.pathname.endsWith("/atlas/atlas.json") ||
-                url.pathname.endsWith("/atlas/search-index.json"),
+                url.pathname.endsWith("/atlas/search-index.json") ||
+                url.pathname.endsWith("/atlas/revealed.json"),
               handler: "NetworkFirst",
               options: {
                 cacheName: ATLAS_DATA_CACHE,
                 networkTimeoutSeconds: 4,
-                expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 30 },
-                cacheableResponse: { statuses: [0, 200] },
+                expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: storableStatuses(siteName !== null, [0, 200]) },
               },
             },
             // Local atlas assets (maps/images/icons/audio committed to /public/atlas/assets).
@@ -165,8 +187,9 @@ export default defineConfig(({ mode }) => {
               handler: "CacheFirst",
               options: {
                 cacheName: ATLAS_ASSETS_CACHE,
-                expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 60 },
-                cacheableResponse: { statuses: [0, 200, 206] },
+                // Room for a whole saved atlas ("Save the whole atlas"): the oldest go first.
+                expiration: { maxEntries: 2000, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: storableStatuses(siteName !== null, [0, 200, 206]) },
                 rangeRequests: true,
               },
             },
@@ -174,13 +197,13 @@ export default defineConfig(({ mode }) => {
             {
               urlPattern: ({ url }) => url.origin === "https://fonts.googleapis.com",
               handler: "StaleWhileRevalidate",
-              options: { cacheName: "google-fonts-css" },
+              options: { cacheName: FONT_CSS_CACHE },
             },
             {
               urlPattern: ({ url }) => url.origin === "https://fonts.gstatic.com",
               handler: "CacheFirst",
               options: {
-                cacheName: "google-fonts-files",
+                cacheName: FONT_FILES_CACHE,
                 expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
                 cacheableResponse: { statuses: [0, 200] },
               },

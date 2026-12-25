@@ -79,9 +79,10 @@ export function padBox(b: Box, fraction: number): Box {
 
 /** The box around every top-level map on the ocean, with no margin. */
 export function oceanPlacedBox(tree: MapTree): Box | null {
-  return boxOf(
-    tree.roots.flatMap((n) => (n.placement ? placementCorners(n.placement, n.map) : [])),
-  );
+  return boxOf([
+    ...tree.roots.flatMap((n) => (n.placement ? placementCorners(n.placement, n.map) : [])),
+    ...(tree.ocean?.keepInView ?? []),
+  ]);
 }
 
 /**
@@ -105,6 +106,8 @@ export interface OceanMapSvg {
   layers: {
     id: string;
     src: string;
+    /** The small copy of `src`, for a map shown small. */
+    small?: string;
     x: number;
     y: number;
     w: number;
@@ -128,6 +131,7 @@ export function oceanMapSvg(node: MapTreeNode): OceanMapSvg | null {
       .map((l) => ({
         id: l.id,
         src: l.src,
+        ...(l.small ? { small: l.small } : {}),
         x: p.x + l.x * s,
         y: p.y + l.y * s,
         w: l.width * s,

@@ -1,26 +1,34 @@
-/** Add map (ADR-0006, E3): an image, where it goes, its name and its size in the world. */
+/**
+ * Add map (ADR-0006, E3): an image, where it goes, its name and its size in the
+ * world. Several images make several maps in one step, and an SVG is drawn as
+ * a PNG first (R-71).
+ */
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus } from "lucide-react";
+import { ImagePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { bigMapWords, pictureSize } from "../model/bigPicture";
 import { allMaps } from "../model/commands";
 import { readNumber } from "../model/number";
 import { NO_SCALE, UNITS } from "../model/scale";
-import type { MapScale } from "@/atlas/content/schema";
-import { Field, Group, Hint, Panel, Problem, selectOf, SelectField } from "./fields";
+import { DEFAULT_SVG_SIDE, isSvg, MAX_SVG_SIDE, svgToPng } from "../model/svgMap";
+import type { AddMapsRequest } from "../uploadMaps";
+import { BigPicture } from "./BigPicture";
+import {
+  Field,
+  Group,
+  Hint,
+  NumberField,
+  Panel,
+  Problem,
+  PublicWarning,
+  selectOf,
+  SelectField,
+} from "./fields";
 
-export interface AddMapRequest {
-  file: File;
-  name: string;
-  /** Units across the whole map, or null to set it later. */
-  scaleFor: (imageWidth: number) => MapScale;
-  where:
-    | { kind: "inside"; parent: string }
-    | { kind: "ocean"; world: { id: string } | { newName: string } };
-}
-
-const ACCEPT = "image/png,image/jpeg,image/webp";
+const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml";
+const MIN_SVG_SIDE = 256;
 const NEW = " new";
 
 const nameOf = (file: File) => {
@@ -30,6 +38,16 @@ const nameOf = (file: File) => {
     .trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
+
+const bigOnes = async (files: readonly File[]): Promise<string[][]> => {
+  const all = await Promise.all(files.map(async (f) => bigMapWords(f.name, await pictureSize(f))));
+  return all.filter((words) => words.length > 0);
+};
+
+interface Chosen {
+  file: File;
+  name: string;
+}
 
 export function AddMapPanel({
   set,
@@ -43,12 +61,12 @@ export function AddMapPanel({
   here: string | null;
   isPublic: boolean;
   /** Resolves to why it failed, or null. */
-  onAdd: (r: AddMapRequest) => Promise<string | null>;
+  onAdd: (r: AddMapsRequest) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const [file, setFile] = useState<File | null>(null);
+  const [chosen, setChosen] = useState<Chosen[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
-  const [name, setName] = useState("");
+  const [svgSide, setSvgSide] = useState(DEFAULT_SVG_SIDE);
   const [parent, setParent] = useState(here ?? "");
   const [world, setWorld] = useState(set.atlas.worlds[0] ?? NEW);
   const [worldName, setWorldName] = useState("");
@@ -57,39 +75,82 @@ export function AddMapPanel({
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** What the DM has been told about very big files, one entry each. */
+  const [big, setBig] = useState<string[][]>([]);
   const picker = useRef<HTMLInputElement>(null);
 
+  const [first] = chosen;
+  const many = chosen.length > 1;
+  const file = first?.file;
+  const svgs = chosen.some((c) => isSvg(c.file));
+
   useEffect(() => {
-    if (!file) return;
+    if (!file) return setPreview(null);
     const url = URL.createObjectURL(file);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const take = (f: File | undefined) => {
-    if (!f) return;
-    if (!ACCEPT.split(",").includes(f.type)) {
-      setProblem("A map has to be a PNG, JPEG or WebP image.");
+  // Told as soon as they are chosen. An SVG has no size of its own: `submit` looks at what is drawn.
+  useEffect(() => {
+    let live = true;
+    void bigOnes(chosen.filter((c) => !isSvg(c.file)).map((c) => c.file)).then(
+      (b) => live && setBig(b),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- typing a name keeps the files
+  }, [chosen.length, file, svgSide]);
+
+  const take = (list: FileList | null) => {
+    const files = [...(list ?? [])];
+    if (files.length === 0) return;
+    const wrong = files.find((f) => !ACCEPT.split(",").includes(f.type));
+    if (wrong) {
+      setProblem(`${wrong.name} can't be a map. Use PNG, JPEG, WebP or SVG images.`);
       return;
     }
     setProblem(null);
-    setFile(f);
-    if (!name.trim()) setName(nameOf(f));
+    // A better file for the one map being added keeps the name already typed.
+    const kept = files.length === 1 && chosen.length === 1 ? chosen[0].name.trim() : "";
+    setChosen(files.map((f) => ({ file: f, name: kept || nameOf(f) })));
   };
+  const rename = (i: number, name: string) =>
+    setChosen((all) => all.map((c, j) => (j === i ? { ...c, name } : c)));
 
   const submit = async () => {
-    if (!file) return setProblem("Choose an image first.");
-    if (!name.trim()) return setProblem("Give the map a name.");
-    const across = width.trim() === "" ? null : readNumber(width);
+    if (chosen.length === 0) return setProblem("Choose an image first.");
+    if (chosen.some((c) => !c.name.trim())) {
+      return setProblem(many ? "Give every map a name." : "Give the map a name.");
+    }
+    const across = many || width.trim() === "" ? null : readNumber(width);
     if (across !== null && !(across > 0)) return setProblem("The width must be a number above 0.");
     if (parent === "" && world === NEW && !worldName.trim()) {
       return setProblem("Give the new world a name.");
     }
     setProblem(null);
     setBusy(true);
+    const maps: Chosen[] = [];
+    for (const c of chosen) {
+      try {
+        const image = isSvg(c.file) ? await svgToPng(c.file, svgSide) : c.file;
+        maps.push({ file: image, name: c.name.trim() });
+      } catch (e) {
+        setBusy(false);
+        setProblem(`${c.file.name}: ${e instanceof Error ? e.message : String(e)}`);
+        return;
+      }
+    }
+    const told = new Set(big.map((words) => words[0]));
+    const now = await bigOnes(maps.map((m) => m.file));
+    if (now.some((words) => !told.has(words[0]))) {
+      setBusy(false);
+      setBig(now);
+      return;
+    }
     const failed = await onAdd({
-      file,
-      name: name.trim(),
+      maps,
       scaleFor: (px) =>
         across === null ? NO_SCALE : { unitsPerPixel: across / px, unitLabel: unit },
       where: parent
@@ -113,11 +174,7 @@ export function AddMapPanel({
           void submit();
         }}
       >
-        {isPublic && (
-          <p className="rounded border border-primary/50 bg-primary/10 p-2 text-xs">
-            This test world is public: use invented maps only.
-          </p>
-        )}
+        {isPublic && <PublicWarning />}
         <button
           type="button"
           onClick={() => picker.current?.click()}
@@ -129,7 +186,7 @@ export function AddMapPanel({
           onDrop={(e) => {
             e.preventDefault();
             setOver(false);
-            take(e.dataTransfer.files[0]);
+            take(e.dataTransfer.files);
           }}
           className={`flex min-h-36 w-full flex-col items-center justify-center gap-2 overflow-hidden rounded-md border border-dashed p-3 text-muted-foreground hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${over ? "border-primary bg-primary/10" : ""}`}
         >
@@ -139,24 +196,84 @@ export function AddMapPanel({
             <ImagePlus className="h-7 w-7" aria-hidden />
           )}
           <span className="max-w-full truncate text-xs">
-            {file ? file.name : "Drop a map image here, or click to choose one"}
+            {many
+              ? `${chosen.length} images`
+              : file
+                ? file.name
+                : "Drop map images here, or click to choose"}
           </span>
         </button>
         <input
           ref={picker}
           type="file"
           accept={ACCEPT}
+          multiple
           className="hidden"
           aria-label="Map image"
-          onChange={(e) => take(e.target.files?.[0])}
+          onChange={(e) => {
+            take(e.target.files);
+            // The same files can be chosen again.
+            e.target.value = "";
+          }}
         />
-        <Field label="Name">
-          {(id) => (
-            <Input id={id} className="h-9" value={name} onChange={(e) => setName(e.target.value)} />
-          )}
-        </Field>
+        {many ? (
+          <Group title="Their names">
+            <ul className="space-y-1">
+              {chosen.map((c, i) => (
+                <li key={i} className="flex items-center gap-1">
+                  <Input
+                    aria-label={`Name of ${c.file.name}`}
+                    className="h-9"
+                    value={c.name}
+                    onChange={(e) => rename(i, e.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 shrink-0"
+                    aria-label={`Leave out ${c.file.name}`}
+                    onClick={() => setChosen((all) => all.filter((_, j) => j !== i))}
+                  >
+                    <X />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </Group>
+        ) : (
+          <Field label="Name">
+            {(id) => (
+              <Input
+                id={id}
+                className="h-9"
+                disabled={!first}
+                placeholder={first ? undefined : "Choose an image first"}
+                value={first?.name ?? ""}
+                onChange={(e) => rename(0, e.target.value)}
+              />
+            )}
+          </Field>
+        )}
+        {svgs && (
+          <div className="space-y-1">
+            <NumberField
+              label="Longest side of an SVG, in pixels"
+              value={svgSide}
+              onCommit={(v) => {
+                if (v === undefined || v < MIN_SVG_SIDE || v > MAX_SVG_SIDE) return false;
+                setSvgSide(Math.round(v));
+                return true;
+              }}
+            />
+            <Hint>
+              An SVG is drawn as a PNG of this size, from {MIN_SVG_SIDE} to {MAX_SVG_SIDE}. Only the
+              picture is kept: hidden layers and anything else in the file stay out.
+            </Hint>
+          </div>
+        )}
         <SelectField
-          label="Where does it go?"
+          label={many ? "Where do they go?" : "Where does it go?"}
           value={parent}
           onChange={setParent}
           options={[
@@ -189,34 +306,52 @@ export function AddMapPanel({
             )}
           </>
         )}
-        <Group title="How wide is the whole map?">
-          <div className="flex gap-2">
-            <Input
-              aria-label="Width of the whole map"
-              className="h-9"
-              inputMode="decimal"
-              placeholder="Set later"
-              value={width}
-              onChange={(e) => setWidth(e.target.value)}
-            />
-            <select
-              aria-label="Unit"
-              className={selectOf("w-28")}
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
-            >
-              {UNITS.map((u) => (
-                <option key={u}>{u}</option>
-              ))}
-            </select>
-          </div>
-          <Hint>Used for distances and travel times.</Hint>
-        </Group>
+        {many ? (
+          <Hint>Set how wide each one is in its own settings, for distances.</Hint>
+        ) : (
+          <Group title="How wide is the whole map?">
+            <div className="flex gap-2">
+              <Input
+                aria-label="Width of the whole map"
+                className="h-9"
+                inputMode="decimal"
+                placeholder="Set later"
+                value={width}
+                onChange={(e) => setWidth(e.target.value)}
+              />
+              <select
+                aria-label="Unit"
+                className={selectOf("w-28")}
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+              >
+                {UNITS.map((u) => (
+                  <option key={u}>{u}</option>
+                ))}
+              </select>
+            </div>
+            <Hint>Used for distances and travel times.</Hint>
+          </Group>
+        )}
+        {big.map((words) => (
+          <BigPicture key={words[0]} words={words} />
+        ))}
         {problem && <Problem>{problem}</Problem>}
         <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Adding the map" : "Add map"}
+          {many
+            ? busy
+              ? "Adding the maps"
+              : `Add ${chosen.length} maps`
+            : busy
+              ? "Adding the map"
+              : "Add map"}
+          {!busy && big.length > 0 && " anyway"}
         </Button>
-        <Hint>It starts hidden from players. You place it next.</Hint>
+        <Hint>
+          {many
+            ? "They start hidden from players, side by side. You place each one next."
+            : "It starts hidden from players. You place it next."}
+        </Hint>
       </form>
     </Panel>
   );

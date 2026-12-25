@@ -1,0 +1,90 @@
+# Send one campaign's site to its private address on Cloudflare Pages (H-01).
+#
+# Starts only when somebody clicks "Run workflow", and does nothing until the
+# owner adds the repository variable PRIVATE_HOSTING with the value "on".
+# The steps for the owner are in docs/PRIVATE-HOSTING.md.
+#
+# Needed in Settings > Secrets and variables > Actions:
+#   Secrets:   CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN
+#   Variables: PRIVATE_HOSTING = on
+#
+# The site is built, scanned and sent in this one job, so what is sent is what
+# the scans passed on. Only the last step sees the token.
+
+name: Send a private site
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        required: true
+        type: choice
+        default: check
+        options:
+          - check
+          - placeholder
+          - closed
+          - send
+      campaign:
+        description: "The campaign's id, as in atlas.sites.json"
+        required: true
+        type: string
+      config:
+        description: "Which world: the real one, or the invented test world"
+        required: true
+        type: choice
+        default: atlas.config.json
+        options:
+          - atlas.config.json
+          - atlas.next.config.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-private
+  cancel-in-progress: false
+
+jobs:
+  site:
+    if: ${{ vars.PRIVATE_HOSTING == 'on' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # "hosting": "private" lets real vault content in, so the repo must be private too (H-04).
+      - name: Refuse private content in a public repo
+        env:
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          hosting=$(node -p 'JSON.parse(require("fs").readFileSync("atlas.config.json","utf8")).hosting')
+          if [ "$hosting" = "private" ] && [ "$REPO_PRIVATE" != "true" ]; then
+            echo "::error::atlas.config.json has \"hosting\": \"private\" but this repo is public. Make the repo private first."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Builds every campaign, runs every scan, and stamps the sites only when all pass.
+      - name: Build and scan
+        if: ${{ inputs.action == 'check' || inputs.action == 'send' }}
+        env:
+          CONFIG: ${{ inputs.config }}
+        run: npm run atlas:publish -- --config "$CONFIG"
+
+      - name: Run the chosen action
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACTION: ${{ inputs.action }}
+          CAMPAIGN: ${{ inputs.campaign }}
+          CONFIG: ${{ inputs.config }}
+        run: npm run atlas:deploy -- "$ACTION" --campaign "$CAMPAIGN" --config "$CONFIG"

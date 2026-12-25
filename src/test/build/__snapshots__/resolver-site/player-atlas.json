@@ -215,11 +215,6 @@
           "display": "Harbor",
           "resolvedId": "harbor",
           "broken": false
-        },
-        {
-          "target": "",
-          "display": "…",
-          "broken": true
         }
       ],
       "backlinks": [
@@ -240,7 +235,7 @@
       "tags": [],
       "images": [],
       "body": "\n# Vault Keeper\n\nKeeps the vault. \n",
-      "bodyHtml": "<h1>Vault Keeper</h1>\n<p>Keeps the vault. </p>\n",
+      "bodyHtml": "<h1>Vault Keeper</h1>\n<p>Keeps the vault. <span class=\"atlas-secret-block\" data-secret-id=\"hidden-door\"></span></p>\n",
       "frontmatter": {},
       "sourcePath": "",
       "links": [],
@@ -406,20 +401,5 @@
       "visibility": "player"
     }
   ],
-  "assets": [],
-  "buildReport": {
-    "scanned": 7,
-    "included": 6,
-    "excluded": 1,
-    "warnings": [
-      "1 world.yaml warning hidden in the player build; run `npm run atlas:build` (DM build) to see them"
-    ],
-    "brokenLinks": 1,
-    "unresolvedLinks": 1,
-    "duplicateSlugs": 0,
-    "strippedDmBlocks": 0,
-    "localAssets": 0,
-    "externalAssets": 0,
-    "missingAssets": 0
-  }
+  "assets": []
 }

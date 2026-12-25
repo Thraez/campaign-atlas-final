@@ -8,6 +8,8 @@
  * rather than left implicit.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { renderEntityMarkdown } from "@/atlas/content/renderEntityMarkdown";
+import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
 
 /**
  * `registerServiceWorker()` wires event-driven cache-state notifications
@@ -119,6 +121,18 @@ describe("shouldEnableServiceWorker()", () => {
     setInIframe(true);
     const { shouldEnableServiceWorker } = await loadPwa();
     expect(shouldEnableServiceWorker()).toBe(false);
+  });
+
+  it("disabled in the DM's preview, also in a tab of its own (R-99)", async () => {
+    const served = vi.spyOn(performance, "getEntriesByType");
+    const page = (name: string) =>
+      served.mockReturnValue([{ serverTiming: [{ name }] }] as unknown as PerformanceEntryList);
+    const { shouldEnableServiceWorker } = await loadPwa();
+    page("atlas-preview");
+    expect(shouldEnableServiceWorker()).toBe(false);
+    page("cache");
+    expect(shouldEnableServiceWorker()).toBe(true);
+    served.mockRestore();
   });
 
   it("disabled when reading window.top throws (cross-origin iframe) — treated as iframed", async () => {
@@ -460,7 +474,7 @@ describe("offline coverage", () => {
     expect(await getOfflineCoverage(WORLD_LAYERS)).toBe("notes");
   });
 
-  it("is 'notes-and-map' after saving this map, fetched past the HTTP cache", async () => {
+  it("is 'notes-and-map' after saving this map, checked with the server", async () => {
     const fake = installFakeCaches();
     fake.precacheShell();
     const { getOfflineCoverage, saveForOffline } = await loadPwa();
@@ -468,10 +482,16 @@ describe("offline coverage", () => {
     const result = await saveForOffline(WORLD_LAYERS);
 
     expect(result).toEqual({ ok: true });
-    expect(fake.stored("atlas-data")).toEqual(["/atlas/atlas.json", "/atlas/search-index.json"]);
+    expect(fake.stored("atlas-data")).toEqual([
+      "/atlas/atlas.json",
+      "/atlas/revealed.json",
+      "/atlas/search-index.json",
+    ]);
     // Layer URLs go through the shared asset-URL helper: one leading slash.
     expect(fake.stored("atlas-assets")).toEqual(WORLD_URLS);
-    expect(fake.fetches.every((f) => f.init?.cache === "reload")).toBe(true);
+    expect(
+      fake.fetches.filter((f) => f.url.startsWith("/")).every((f) => f.init?.cache === "no-cache"),
+    ).toBe(true);
     expect(await getOfflineCoverage(WORLD_LAYERS)).toBe("notes-and-map");
   });
 
@@ -570,6 +590,146 @@ describe("offline coverage", () => {
   });
 });
 
+/** "Save the whole atlas": every file the stored atlas.json names. */
+describe("saving the whole atlas", () => {
+  const ATLAS = JSON.stringify({
+    maps: [{ layers: [{ src: "atlas/assets/maps/world-1.webp" }] }],
+    entities: [
+      {
+        bodyHtml: '<img src="/atlas/assets/images/inn.png"><a href="https://x.test/a.png">x</a>',
+        images: ["atlas/assets/images/inn.png"],
+      },
+    ],
+    soundscape: { src: "atlas/assets/audio/rain.ogg" },
+  });
+  const ALL = [
+    "/atlas/assets/audio/rain.ogg",
+    "/atlas/assets/images/inn.png",
+    "/atlas/assets/maps/world-1.webp",
+  ];
+  /** The same atlas with the names a v2 build gives: a hash of the content. */
+  const hashed = (text: string) =>
+    text
+      .replaceAll("rain.ogg", "0123abcd.ogg")
+      .replaceAll("inn.png", `${"ab12".repeat(16)}.png`)
+      .replaceAll("world-1.webp", "0123456789abcdef.fog.png");
+  const HASHED = ALL.map(hashed);
+  /** Answers like the real Cache API: atlas.json has a text, stored files have full URLs. */
+  function installAtlas(failing: string[] = [], atlas = ATLAS) {
+    const fake = installFakeCaches(failing);
+    fake.precacheShell();
+    const plain = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const res = (await plain(url, init)) as unknown as Record<string, unknown>;
+        if (url === "/atlas/atlas.json") res.body = { text: async () => atlas };
+        return { ...res, headers: new Headers({ "content-length": "1000" }) };
+      }),
+    );
+    window.location.href = `${ORIGIN}/`;
+    return fake;
+  }
+
+  beforeEach(() => setWorker("controlling"));
+
+  it("finds every map, picture and sound once, and nothing from another site", async () => {
+    const { assetUrlsIn } = await loadPwa();
+    expect(assetUrlsIn(ATLAS).sort()).toEqual(ALL);
+  });
+
+  it("takes a file name whole, and writes it as the cache does", async () => {
+    const { assetUrlsIn } = await loadPwa();
+    const atlas = JSON.stringify({
+      images: ["atlas/assets/maps/old town (north).webp", "/atlas/assets/a.webp"],
+      bodyHtml: '<img src="/atlas/assets/b.webp"> and atlas/assets/ in words',
+    });
+    expect(assetUrlsIn(atlas)).toEqual([
+      "/atlas/assets/maps/old%20town%20(north).webp",
+      "/atlas/assets/a.webp",
+      "/atlas/assets/b.webp",
+    ]);
+  });
+
+  it("reads a picture inside a story by its full name, as the build wrote it", async () => {
+    const { assetUrlsIn } = await loadPwa();
+    const names = ["map(1).png", "Mira's.png", "a&b.png", "Old Map.png|300"];
+    const body = names.map((n) => `![[${n}]]`).join("\n\n");
+    const bodyHtml = sanitizeAtlasHtml(renderEntityMarkdown(body, { showDmNotes: false }));
+    expect(assetUrlsIn(JSON.stringify({ entities: [{ body, bodyHtml }] }))).toEqual([
+      "/atlas/assets/images/map(1).png",
+      "/atlas/assets/images/Mira's.png",
+      "/atlas/assets/images/a&b.png",
+      "/atlas/assets/images/Old%20Map.png",
+    ]);
+  });
+
+  it("asks for nothing the page doesn't show: raw text, or a picture on another site", async () => {
+    const { assetUrlsIn } = await loadPwa();
+    const entity = {
+      body: "`![x](atlas/assets/images/example.png)`",
+      bodyHtml: '<img src="https://x.test/atlas/assets/images/theirs.png">',
+    };
+    expect(assetUrlsIn(JSON.stringify({ entities: [entity] }))).toEqual([]);
+  });
+
+  it("stores them all, tells how far it is, and then says so", async () => {
+    const fake = installAtlas();
+    const { saveWholeAtlas, getOfflineCoverage } = await loadPwa();
+    const steps: string[] = [];
+    const result = await saveWholeAtlas((p) => steps.push(`${p.done}/${p.total} ${p.bytes}`));
+    expect(result).toEqual({ ok: true });
+    expect(steps).toEqual(["0/3 0", "1/3 1000", "2/3 2000", "3/3 3000"]);
+    expect(fake.stored("atlas-assets")).toEqual(ALL);
+    expect(await getOfflineCoverage(["atlas/assets/maps/world-1.webp"])).toBe("everything");
+  });
+
+  it("keeps what came in when a file fails, and the next try fetches only the rest", async () => {
+    const failing = [HASHED[2]];
+    const fake = installAtlas(failing, hashed(ATLAS));
+    const { saveWholeAtlas } = await loadPwa();
+    expect(await saveWholeAtlas()).toEqual({ ok: false, reason: "failed" });
+    const failing0 = [...failing];
+    failing.length = 0;
+    // The others came in all the same.
+    const before = fake.stored("atlas-assets");
+    expect(before).toEqual(HASHED.filter((u) => !failing0.includes(u)));
+    fake.fetches.length = 0;
+    expect(await saveWholeAtlas()).toEqual({ ok: true });
+    const again = fake.fetches.map((f) => f.url).filter((u) => u.includes("/assets/"));
+    expect(again.filter((u) => before.includes(u))).toEqual([]);
+    expect(fake.stored("atlas-assets")).toEqual(HASHED);
+  });
+
+  it("doesn't call a newer atlas saved, which the service worker stored since (R-88)", async () => {
+    const fake = installAtlas();
+    const { saveWholeAtlas, getOfflineCoverage } = await loadPwa();
+    await saveWholeAtlas();
+    const world = ["atlas/assets/maps/world-1.webp"];
+    expect(await getOfflineCoverage(world)).toBe("everything");
+    // On screen already, while the older atlas.json is still the stored one.
+    expect(await getOfflineCoverage(["atlas/assets/maps/new.webp"])).toBe("notes");
+    const atlas = JSON.parse(ATLAS);
+    atlas.maps.push({ layers: [{ src: "atlas/assets/maps/new.webp" }] });
+    const newer = JSON.stringify(atlas);
+    fake.store.get("atlas-data")!.set("/atlas/atlas.json", { text: async () => newer });
+    expect(await getOfflineCoverage(world)).toBe("notes-and-map");
+    expect(await getOfflineCoverage(["atlas/assets/maps/new.webp"])).toBe("notes");
+  });
+
+  it("asks again for a stored file whose name doesn't change with its content (R-88)", async () => {
+    const fake = installAtlas();
+    const { saveWholeAtlas } = await loadPwa();
+    const map = "/atlas/assets/maps/world-1.webp";
+    await saveWholeAtlas();
+    const old = fake.store.get("atlas-assets")!.get(map);
+    expect(await saveWholeAtlas()).toEqual({ ok: true });
+    expect(fake.store.get("atlas-assets")!.get(map)).not.toBe(old);
+    const asked = fake.fetches.filter((f) => f.url === map).map((f) => f.init);
+    expect(asked).toEqual([{ cache: "no-cache" }, { cache: "no-cache" }]);
+  });
+});
+
 /** One read of the caches, shared by the menu and the offline banner. */
 describe("offline store", () => {
   beforeEach(() => {
@@ -615,7 +775,7 @@ describe("offline store", () => {
     pwa.setOfflineMap({ key: "world", layerSrcs: WORLD_LAYERS });
     await vi.waitFor(() => expect(pwa.getOfflineCoverageSnapshot()).toBe("notes"));
 
-    expect(await pwa.saveCurrentMapForOffline()).toEqual({ ok: true });
+    expect(await pwa.saveForOffline(WORLD_LAYERS)).toEqual({ ok: true });
     await vi.waitFor(() => expect(pwa.getOfflineCoverageSnapshot()).toBe("notes-and-map"));
 
     await pwa.clearOfflineCache();

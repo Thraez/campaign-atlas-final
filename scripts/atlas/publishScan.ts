@@ -41,7 +41,8 @@ export const MSG: Record<PublishScanReason["scan"], string> = {
     "A file that isn't part of the player site (such as a world.yaml or a note) would have been published. Publishing is blocked.",
   "check-vault-content":
     "A note synced from the Obsidian vault is in the atlas content while the repo is public. Publishing is blocked until hosting is private (H-04).",
-  "audit-assets": "An image is larger than the 4 MB limit and must be optimized before publishing.",
+  "audit-assets":
+    "A file is too big to publish: a map's picture or a sound may be 25 MB, any other picture 4 MB. Make it smaller, then try again.",
 };
 
 /** A task whose artifact is missing or empty (R-03): nothing was checked. */
@@ -138,7 +139,7 @@ function reasonsForFailure(task: ScanTask, ctx: ScanContext): PublishScanReason[
     structured = reasonsFromNoSecrets(scanDir(dir), target);
   } else if (task.scan === "check-derived-secrets") {
     structured = reasonsFromDerived(
-      scanArtifactForSecrets(dir, deriveSecretsFromVault(ctx.configPath)),
+      scanArtifactForSecrets(dir, deriveSecretsFromVault(ctx.configPath, task.campaign)),
       target,
     );
   } else if (task.scan === "check-artifact-shape") {

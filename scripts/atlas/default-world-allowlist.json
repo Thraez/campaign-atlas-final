@@ -4,6 +4,7 @@
     "scripts/atlas/atlas-tree.ts": 3,
     "scripts/atlas/audit-assets.ts": 1,
     "scripts/atlas/loadAtlasModel.ts": 4,
+    "scripts/atlas/migrate/migrateV2.ts": 1,
     "scripts/atlas/publish-integrity-smoke.ts": 1,
     "scripts/atlas/scanRegistry.ts": 3,
     "scripts/build-atlas.ts": 4,

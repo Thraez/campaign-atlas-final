@@ -21,6 +21,7 @@ import {
   EDITOR_OWNED_KEYS,
   WorldYamlUnreadableError,
 } from "@/atlas/yaml/buildFullWorldYaml";
+import { liveContentIsV2 } from "../../scripts/atlas/liveContent";
 import { loadWorldConfig, resolveCredits } from "../../scripts/atlas/loadWorldConfig";
 import type { FogOverlay, MapDocument, Region, Route, WorldCalendar } from "@/atlas/content/schema";
 
@@ -612,31 +613,35 @@ describe("buildFullWorldYaml — keeps keys the editor doesn't model", () => {
     expect(parsed.regions).toBeUndefined();
   });
 
-  it("round-trips the real world.yaml: same top-level keys and the same import: value", () => {
-    const contentRoot = path.resolve(__dirname, "../../content");
-    const worldId = "astrath-deeprealm";
-    const raw = fs.readFileSync(path.join(contentRoot, worldId, "_atlas", "world.yaml"), "utf8");
-    const before = loadWorldConfig(contentRoot, worldId)!;
-    // Save an unchanged map: feed the loader's own projection back in, the
-    // way the editor feeds atlas.json's.
-    const out = buildFullWorldYaml({
-      maps: before.maps,
-      schemaVersion: before.schemaVersion,
-      name: before.name,
-      calendar: before.calendar,
-      credits: before.credits,
-      assetCredits: before.assetCredits,
-      existing: raw,
-    });
-    const rawParsed = yaml.load(raw) as Record<string, unknown>;
-    const outParsed = yaml.load(out) as Record<string, unknown>;
-    expect(Object.keys(outParsed)).toEqual(Object.keys(rawParsed));
-    expect(rawParsed.import).toBeDefined();
-    expect(outParsed.import).toEqual(rawParsed.import);
-    const after = loadEmitted(out)!;
-    expect(after.importConfig).toEqual(before.importConfig);
-    expect(after.maps.map((m) => m.id)).toEqual(before.maps.map((m) => m.id));
-  });
+  // Only while the live content is still v1; gone at retire (R-67).
+  it.skipIf(liveContentIsV2(path.resolve(__dirname, "../..")))(
+    "round-trips the real world.yaml: same top-level keys and the same import: value",
+    () => {
+      const contentRoot = path.resolve(__dirname, "../../content");
+      const worldId = "astrath-deeprealm";
+      const raw = fs.readFileSync(path.join(contentRoot, worldId, "_atlas", "world.yaml"), "utf8");
+      const before = loadWorldConfig(contentRoot, worldId)!;
+      // Save an unchanged map: feed the loader's own projection back in, the
+      // way the editor feeds atlas.json's.
+      const out = buildFullWorldYaml({
+        maps: before.maps,
+        schemaVersion: before.schemaVersion,
+        name: before.name,
+        calendar: before.calendar,
+        credits: before.credits,
+        assetCredits: before.assetCredits,
+        existing: raw,
+      });
+      const rawParsed = yaml.load(raw) as Record<string, unknown>;
+      const outParsed = yaml.load(out) as Record<string, unknown>;
+      expect(Object.keys(outParsed)).toEqual(Object.keys(rawParsed));
+      expect(rawParsed.import).toBeDefined();
+      expect(outParsed.import).toEqual(rawParsed.import);
+      const after = loadEmitted(out)!;
+      expect(after.importConfig).toEqual(before.importConfig);
+      expect(after.maps.map((m) => m.id)).toEqual(before.maps.map((m) => m.id));
+    },
+  );
 });
 
 // R-02: a world.yaml item with no `visibility` loads as dm (ADR-0001 addendum),

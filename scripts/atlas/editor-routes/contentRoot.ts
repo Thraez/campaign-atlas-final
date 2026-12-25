@@ -2,16 +2,17 @@
  * What every new-editor route (ADR-0005) needs from disk: the v2 content root,
  * its source files, and safe absolute paths inside it.
  *
- * The routes read `atlas.next.config.json` and refuse a content root that isn't
- * schema v2, so before cutover the new editor can't write `content/`.
+ * The routes read the config `editorConfigFile` names and refuse a content root
+ * that isn't schema v2, so before cutover the new editor can't write `content/`.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ATLAS_FILE, campaignFile, worldFile } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRouteReply } from "../../vite-plugin-atlas-save";
-
-export const EDITOR_CONFIG = "atlas.next.config.json";
+import { ATLAS_GONE, NO_ATLAS_YET } from "../devRoutes";
+import { hadAtlas } from "../editor-history/place";
+import { editorConfigFile, realEntries } from "../liveContent";
 
 /** A refusal with its HTTP reply; `editorReply` sends it. */
 export class EditorRouteError extends Error {
@@ -38,27 +39,64 @@ export interface EditorConfig {
   /** Absolute, symlinks resolved. */
   contentRoot: string;
   hosting: "public" | "private";
+  /** The campaign whose site is the one online (`pagesSite.ts`). */
+  pagesCampaign?: string;
   include: string[];
   exclude: string[];
 }
 
-export function readEditorConfig(root: string): EditorConfig {
-  const file = path.join(root, EDITOR_CONFIG);
+/** The config the editor works on and its content folder, whether or not that holds an atlas. */
+export function readContentFolder(
+  root: string,
+  name = editorConfigFile(root),
+): {
+  raw: Record<string, unknown>;
+  contentRoot: string;
+} {
+  const file = path.join(root, name);
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
   } catch {
-    throw new EditorRouteError(409, "NoConfig", `${EDITOR_CONFIG} can't be read`);
+    throw new EditorRouteError(409, "NoConfig", `${name} can't be read`);
   }
   const contentRoot = path.resolve(root, String(raw.contentRoot ?? ""));
   if (!contentRoot.startsWith(path.resolve(root) + path.sep)) {
     throw new EditorRouteError(409, "NoConfig", "contentRoot must be a folder in the repo");
   }
+  return { raw, contentRoot };
+}
+
+/** "npcs", "npcs and places", "npcs, places and 4 more". */
+export function listNames(names: readonly string[]): string {
+  const shown = names.length > 3 ? names.slice(0, 2) : names;
+  const last = names.length > 3 ? `${names.length - 2} more` : shown[shown.length - 1];
+  const first = names.length > 3 ? shown : shown.slice(0, -1);
+  return first.length > 0 ? `${first.join(", ")} and ${last}` : last;
+}
+
+/** `file`: another config than the one the editor works with. */
+export function readEditorConfig(root: string, file?: string): EditorConfig {
+  const { raw, contentRoot } = readContentFolder(root, file);
   if (!fs.existsSync(path.join(contentRoot, ATLAS_FILE))) {
+    const found = realEntries(contentRoot);
+    if (found.length === 0) {
+      if (hadAtlas(root, contentRoot)) {
+        throw new EditorRouteError(
+          409,
+          ATLAS_GONE,
+          `Your atlas isn't in the folder "${String(raw.contentRoot)}" any more: the folder is empty or gone. ` +
+            `If you moved it, put it back. If it is lost, "npm run atlas:restore" shows your backups.`,
+        );
+      }
+      throw new EditorRouteError(409, NO_ATLAS_YET, "There is no atlas here yet.");
+    }
     throw new EditorRouteError(
       409,
       "NotSchemaV2",
-      `${String(raw.contentRoot)} has no ${ATLAS_FILE}; the new editor needs schema v2 content`,
+      `The folder "${String(raw.contentRoot)}" has files in it, but no atlas this editor can open. ` +
+        `It holds ${listNames(found)}. To start a new atlas here, move them out first. ` +
+        `(Missing: ${ATLAS_FILE})`,
     );
   }
   const list = (v: unknown) =>
@@ -67,6 +105,7 @@ export function readEditorConfig(root: string): EditorConfig {
     contentRoot: fs.realpathSync(contentRoot),
     // Fail closed: anything but "private" counts as public.
     hosting: raw.hosting === "private" ? "private" : "public",
+    ...(typeof raw.pagesCampaign === "string" && { pagesCampaign: raw.pagesCampaign }),
     include: list(raw.include),
     exclude: list(raw.exclude),
   };

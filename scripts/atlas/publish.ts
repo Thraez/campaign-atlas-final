@@ -7,6 +7,8 @@
  *
  * Fails closed: the first step that fails (a campaign's player build, its
  * site build, staging, any scan) stops the publish with a non-zero exit.
+ * v2: first what `publishStart.ts` does: "Recently revealed" in the content
+ * folder is brought up to date, and put back when the publish fails.
  * v2: after every scan passed, each campaign site gets its scans-passed
  * stamp (R-42), the proof `atlas:serve:next` requires.
  * Local only: no workflow runs the v2 form (`publish-atlas.yml` runs the v1
@@ -16,22 +18,16 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createRequire } from "node:module";
-import { parsePublishArgs, publishPlan, runPlan, type PublishStep } from "./publishPlan.js";
+import {
+  parsePublishArgs,
+  publishPlan,
+  runPlan,
+  toolArgv,
+  type PublishStep,
+} from "./publishPlan.js";
+import { startPublish } from "./publishStart.js";
 
-const require = createRequire(import.meta.url);
-
-function argvFor(run: string[], root: string): string[] {
-  const [tool, ...rest] = run;
-  if (tool === "tsx") return ["--import", "tsx", path.join(root, rest[0]), ...rest.slice(1)];
-  if (tool === "vite") {
-    const pkg = require.resolve("vite/package.json");
-    return [path.join(path.dirname(pkg), "bin", "vite.js"), ...rest];
-  }
-  throw new Error(`publish: unknown tool ${tool}`);
-}
-
-function main(): number {
+async function main(): Promise<number> {
   const root = process.cwd();
   let configPath: string;
   try {
@@ -44,6 +40,7 @@ function main(): number {
     console.error(`publish: config not found at ${configPath}`);
     return 1;
   }
+  let putBack = () => {};
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-publish-"));
   try {
     const plan = publishPlan({ root, configPath, scratchDir: scratch });
@@ -53,7 +50,7 @@ function main(): number {
         if (v === undefined) delete env[k];
         else env[k] = v;
       }
-      const res = spawnSync(process.execPath, argvFor(step.run!, root), {
+      const res = spawnSync(process.execPath, toolArgv(step.run!, root), {
         cwd: root,
         env,
         stdio: "inherit",
@@ -61,16 +58,25 @@ function main(): number {
       if (res.status === null) console.error(`publish: ${step.label} killed by ${res.signal}`);
       return res.status ?? 1;
     };
-    const code = runPlan(plan, { spawn });
+    // Only v2 content has a site for each campaign.
+    if (plan.some((s) => s.stage)) {
+      const start = await startPublish(root, configPath);
+      for (const why of start.stop) console.error(`publish: ${why}`);
+      if (start.stop.length > 0) return 13;
+      putBack = start.putBack;
+    }
+    const code = await runPlan(plan, { spawn });
     if (code !== 0) return code;
+    putBack = () => {};
     console.log(`\npublish: done (${path.relative(root, configPath)})`);
     return 0;
   } catch (e) {
     console.error(`publish: ${(e as Error).message}`);
     return 1;
   } finally {
+    putBack();
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-process.exit(main());
+main().then((code) => process.exit(code));

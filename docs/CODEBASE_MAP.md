@@ -12,7 +12,7 @@
 >
 > **This is a map, not the source of truth.** Code wins on conflict. If a path or
 > export here is wrong, fix the code first, then fix this line. Design rationale
-> lives in [`README.md`](../README.md); build contracts live in the `scripts/`
+> lives in [`docs/adr/`](adr/); build contracts live in the `scripts/`
 > scan scripts.
 >
 > _Last verified: 2026-07-09 against branch `fix/audit-cleanup` (tip `020261b8`)._
@@ -213,7 +213,7 @@ Leaflet map + searchable entities + detail panels + deep-linkable viewport.
 | `src/atlas/map/whenMapHasSize.ts`    | Runs a fly/setView/fitBounds once the map has a size (a hidden map projects to NaN); player-safe                                           | `whenMapHasSize`                                                                         |
 | `src/atlas/entity/EntityPanel.tsx`   | Entity detail (desktop aside / mobile sheet), notes, handout export                                                                        | `EntityPanel`, `NotesPanel`                                                              |
 | `src/atlas/pins/presets.ts`          | Entity-type → pin visual preset registry                                                                                                   | `PIN_PRESETS`, `PinPreset`                                                               |
-| `src/atlas/pins/labelVisibility.ts`  | Zoom-dependent label thresholding                                                                                                          | `shouldShowLabel`                                                                        |
+| `src/atlas/pins/labelLayout.ts`      | Which pin names stand on the map: they give way to each other, the most important first                                                    | `placeLabels`                                                                            |
 
 **Entry:** page load fetches `atlas.json` + `search-index.json`, parses the deep-link
 URL; `MapContainer` (react-leaflet) with flat CRS; Cmd/Ctrl-K opens search.
@@ -348,6 +348,8 @@ must wrap the tree (it's mounted at `App.tsx` root).
 **Traps (the ones that cost time):**
 
 - **Always shard.** `npm run test:ci` runs `--shard=N/4` for N=1..4 (`scripts/dev/run-sharded-tests.ts`).
+  `scripts/dev/testWeights.ts` deals the files by how long they take, starts the slow ones first and
+  names a file far over its time at the end of a run.
   Bisect to the offending _file_ before blaming memory. A shard can exit 1 on a
   `Timeout calling "onTaskUpdate"` RPC flake with all tests green — re-run it alone.
 - `typecheck` **must** pass `-p tsconfig.app.json`; bare `tsc` resolves the solution root
@@ -366,6 +368,7 @@ must wrap the tree (it's mounted at `App.tsx` root).
 | Command                                                                               | Does                                                                                  | Writes to                    |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------- |
 | `npm run dev`                                                                         | Full editor + local save endpoint                                                     | —                            |
+| `npm run dev:test-world`                                                              | The same, with the new editor on the invented test world                              | —                            |
 | `npm run build`                                                                       | Player-safe production build (tree-shakes editor)                                     | `dist/`                      |
 | `npm run atlas:build`                                                                 | Build DM atlas                                                                        | `.local-atlas/` (gitignored) |
 | `npm run atlas:build:player`                                                          | Strict player atlas                                                                   | **`public/atlas/`** ⚠️       |

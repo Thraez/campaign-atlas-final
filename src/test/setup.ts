@@ -10,6 +10,8 @@ global.ResizeObserver = class ResizeObserver {
 if (typeof window !== "undefined") {
   await import("@testing-library/jest-dom/vitest");
   const { configure } = await import("@testing-library/dom");
+  const { rememberStyles } = await import("./helpers/styleMemo");
+  rememberStyles();
   // Mounting the whole editor can take several seconds when every worker is busy.
   // A wait ends as soon as its condition holds, so this only slows real failures.
   configure({ asyncUtilTimeout: 15_000 });

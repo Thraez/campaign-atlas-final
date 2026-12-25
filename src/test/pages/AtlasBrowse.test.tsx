@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import AtlasBrowse from "@/pages/AtlasBrowse";
+import AtlasBrowse, { ONE_LIST_MAX } from "@/pages/AtlasBrowse";
+import { saveNote, _resetNotesForTests } from "@/atlas/notes/playerNotes";
 import { loadAtlasContent } from "@/atlas/content/loader";
 import type { AtlasProject, Entity } from "@/atlas/content/schema";
 
@@ -53,6 +54,15 @@ function renderBrowse(initialUrl: string, project: AtlasProject) {
   );
 }
 
+/** Enough entries (all under Z) for a section per letter and the jump rail. */
+const makeBigProject = (entities: Entity[]) =>
+  makeProject([
+    ...entities,
+    ...Array.from({ length: ONE_LIST_MAX }, (_, i) =>
+      makeEntity({ id: `z${i}`, title: `Zeal ${i}` }),
+    ),
+  ]);
+
 describe("AtlasBrowse — A–Z jump rail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -61,7 +71,7 @@ describe("AtlasBrowse — A–Z jump rail", () => {
   });
 
   it("renders an enabled button for letters that have entries", async () => {
-    const project = makeProject([
+    const project = makeBigProject([
       makeEntity({ id: "tideshore", title: "Tideshore", type: "location" }),
     ]);
     renderBrowse("/atlas/browse", project);
@@ -72,7 +82,7 @@ describe("AtlasBrowse — A–Z jump rail", () => {
   });
 
   it("renders a disabled button for letters that have no entries", async () => {
-    const project = makeProject([
+    const project = makeBigProject([
       makeEntity({ id: "tideshore", title: "Tideshore", type: "location" }),
     ]);
     renderBrowse("/atlas/browse", project);
@@ -85,7 +95,7 @@ describe("AtlasBrowse — A–Z jump rail", () => {
   it("clicking an active letter calls scrollIntoView on the matching section", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    const project = makeProject([
+    const project = makeBigProject([
       makeEntity({ id: "tideshore", title: "Tideshore", type: "location" }),
     ]);
     renderBrowse("/atlas/browse", project);
@@ -95,7 +105,7 @@ describe("AtlasBrowse — A–Z jump rail", () => {
   });
 
   it("renders the # bucket as active when entries start with non-letters", async () => {
-    const project = makeProject([
+    const project = makeBigProject([
       makeEntity({ id: "area51", title: "1st Legion", type: "faction" }),
     ]);
     renderBrowse("/atlas/browse", project);
@@ -108,12 +118,29 @@ describe("AtlasBrowse — A–Z jump rail", () => {
   });
 
   it("sections carry the expected id attributes", async () => {
-    const project = makeProject([
+    const project = makeBigProject([
       makeEntity({ id: "tideshore", title: "Tideshore", type: "location" }),
     ]);
     renderBrowse("/atlas/browse", project);
     await screen.findByText("Tideshore");
     expect(document.getElementById("section-T")).not.toBeNull();
+  });
+});
+
+describe("AtlasBrowse: places (R-78)", () => {
+  it("shows where an entry is and finds it by that place", async () => {
+    const project = {
+      ...makeProject([
+        makeEntity({ id: "gilda", title: "Gilda", type: "npc" }),
+        makeEntity({ id: "tideshore", title: "Tideshore" }),
+      ]),
+      maps: [{ id: "town", name: "Brindlecross" }],
+      placements: [{ id: "p", entityId: "gilda", mapId: "town", x: 1, y: 1 }],
+    } as unknown as AtlasProject;
+    renderBrowse("/atlas/browse?q=person+brindlecross", project);
+    expect(await screen.findByText("Gilda")).toBeInTheDocument();
+    expect(screen.getByText("Brindlecross")).toBeInTheDocument();
+    expect(screen.queryByText("Tideshore")).not.toBeInTheDocument();
   });
 });
 
@@ -128,7 +155,7 @@ describe("AtlasBrowse — URL filter state", () => {
       makeEntity({ id: "goblin", title: "Goblin Cave", type: "location" }),
     ]);
     renderBrowse("/atlas/browse?q=Tide", project);
-    const input = await screen.findByPlaceholderText("Filter…");
+    const input = await screen.findByPlaceholderText("Search entries…");
     expect((input as HTMLInputElement).value).toBe("Tide");
     expect(screen.getByText("Tideshore")).toBeTruthy();
     expect(screen.queryByText("Goblin Cave")).toBeNull();
@@ -140,7 +167,7 @@ describe("AtlasBrowse — URL filter state", () => {
       makeEntity({ id: "goblin", title: "Goblin Cave", type: "location" }),
     ]);
     renderBrowse("/atlas/browse", project);
-    const input = await screen.findByPlaceholderText("Filter…");
+    const input = await screen.findByPlaceholderText("Search entries…");
     fireEvent.change(input, { target: { value: "Goblin" } });
     expect((input as HTMLInputElement).value).toBe("Goblin");
     expect(screen.getByText("Goblin Cave")).toBeTruthy();
@@ -240,7 +267,7 @@ describe("AtlasBrowse — N121: empty state blames the right cause", () => {
   it("blames the filter, not the tag, when the tag has entries but the text query hides them", async () => {
     const project = makeProject([makeEntity({ id: "e1", title: "Alpha", tags: ["goblin"] })]);
     renderFacet("tag", "goblin", "/atlas/tag/goblin?q=nomatch", project);
-    expect(await screen.findByText(/No entries match your filters/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing found for/)).toBeInTheDocument();
     expect(screen.queryByText(/No entries tagged/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /clear filters/i }));
@@ -257,7 +284,7 @@ describe("AtlasBrowse — N121: empty state blames the right cause", () => {
   it("blames the filter, not the type, when the type has entries but the text query hides them", async () => {
     const project = makeProject([makeEntity({ id: "e1", title: "Alpha", type: "npc" })]);
     renderFacet("type", "npc", "/atlas/type/npc?q=nomatch", project);
-    expect(await screen.findByText(/No entries match your filters/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing found for/)).toBeInTheDocument();
     expect(screen.queryByText(/No entries of type/)).toBeNull();
   });
 });
@@ -292,12 +319,18 @@ describe("AtlasBrowse — N124: Timeline link in the toolbar", () => {
   });
 
   it("renders a Timeline link alongside the Map link", async () => {
-    renderBrowse("/atlas/browse", makeProject([makeEntity()]));
+    renderBrowse("/atlas/browse", makeProject([makeEntity({ dateValue: 1 })]));
     await screen.findByText("Tideshore");
     const timelineLink = screen.getByRole("link", { name: "Timeline" });
     expect(timelineLink).toHaveAttribute("href", "/atlas/timeline");
     const mapLink = screen.getByRole("link", { name: /Map/ });
     expect(mapLink).toHaveAttribute("href", "/atlas");
+  });
+
+  it("leaves the Timeline link out when nothing has a date", async () => {
+    renderBrowse("/atlas/browse", makeProject([makeEntity()]));
+    await screen.findByText("Tideshore");
+    expect(screen.queryByRole("link", { name: "Timeline" })).toBeNull();
   });
 });
 
@@ -320,5 +353,79 @@ describe("AtlasBrowse — type chips", () => {
     expect(all.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(all);
     expect(all.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("AtlasBrowse — a small atlas is one list", () => {
+  it("puts each letter beside its first entry, with no jump rail", async () => {
+    renderBrowse(
+      "/atlas/browse",
+      makeProject([
+        makeEntity({ id: "a", title: "Arch" }),
+        makeEntity({ id: "b", title: "Anvil" }),
+        makeEntity({ id: "c", title: "Cove" }),
+      ]),
+    );
+    await screen.findByText("Arch");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "A",
+      "C",
+    ]);
+    expect(screen.queryByRole("navigation", { name: "Jump to letter" })).toBeNull();
+  });
+
+  it("introduces an entry with no summary by its note's first sentence", async () => {
+    renderBrowse(
+      "/atlas/browse",
+      makeProject([
+        makeEntity({
+          summary: undefined,
+          body: "# Tideshore\n\nA town on [[Low Rock|the rock]]. It floods.",
+        }),
+      ]),
+    );
+    expect(await screen.findByText("A town on the rock.")).toBeTruthy();
+  });
+});
+
+describe("AtlasBrowse — my notes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetNotesForTests();
+  });
+
+  const project = () =>
+    makeProject([
+      makeEntity({ id: "tideshore", title: "Tideshore" }),
+      makeEntity({ id: "mira", title: "Mira", type: "npc" }),
+      makeEntity({ id: "cove", title: "Cove" }),
+    ]);
+
+  it("shows only what I wrote on, the last written first, with my words", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
+    saveNote("tideshore", "Owes us a boat.");
+    vi.setSystemTime(new Date("2026-01-02T10:00:00Z"));
+    saveNote("mira", "Do not trust.");
+    vi.useRealTimers();
+    renderBrowse("/atlas/browse?mine=1", project());
+    await screen.findByText("Owes us a boat.");
+    const titles = Array.from(
+      document.querySelectorAll('a[href*="entity="]'),
+      (a) => a.textContent,
+    );
+    expect(titles).toEqual(["Mira", "Tideshore"]);
+    fireEvent.change(screen.getByLabelText("Search entries"), { target: { value: "boat" } });
+    expect(screen.queryByText("Mira")).toBeNull();
+    expect(screen.getByText("Tideshore")).toBeTruthy();
+  });
+
+  it("says nothing of a note whose entry the atlas no longer has", async () => {
+    saveNote("the-gone-one", "I wrote this.");
+    const { container } = renderBrowse("/atlas/browse?mine=1", project());
+    await screen.findByText("Your notes gather here");
+    expect(container.textContent).not.toMatch(/gone|I wrote this/);
+    fireEvent.click(screen.getByRole("button", { name: "Pick an entry" }));
+    expect(await screen.findByText("Cove")).toBeTruthy();
   });
 });

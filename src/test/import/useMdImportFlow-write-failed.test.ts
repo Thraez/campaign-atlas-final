@@ -40,6 +40,8 @@ function fakeVaultScan() {
       };
     }
     if (url.startsWith("/__atlas/read?path=")) return new Response("not found", { status: 404 });
+    // R-49: Sync asks whether the sync map can be saved before it writes.
+    if (url.startsWith("/__atlas/local/sync-map/world?")) return { ok: true };
     throw new Error(`unexpected fetch to ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);

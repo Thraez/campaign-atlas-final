@@ -11,19 +11,27 @@
  *   - visibility (ADR-0001): a valid `atlas.visibility`; an invalid one is
  *     `dm` with a warning; with none, the legacy `atlas.publish: true` means
  *     `player`; anything else is `dm`. A top-level `visibility:` isn't read.
- *   - secret: not player-visible, or `atlas.publish: false`.
+ *   - secret: not player-visible, or an `atlas.publish` that isn't `true`.
  *   - title: frontmatter `title` (trimmed); else the filename with dashes
  *     and underscores read as spaces, each word capitalised ("isle-de-marque"
  *     and "Isle de Marque" both give "Isle De Marque"). The build's rule.
- *   - aliases: `atlas.aliases`, else a flat `aliases:`; strings only.
- *   - id: a non-empty `atlas.id`, else the slug of the title.
+ *   - aliases: `atlas.aliases`, else a flat `aliases:`; strings only. A secret
+ *     note has both: Obsidian links by the flat ones (`everyAlias`).
+ *   - id: a non-empty `atlas.id`, else the slug of the title without its DM
+ *     markup: ids ship.
  *   - type: `atlas.type`, else a flat top-level `type:` (trimmed); undefined
  *     if the note names none. Callers apply their own fallback.
  *   - malformed YAML never throws: the note comes back with `parseError`,
  *     empty data, a filename title, and `dm` (fail closed).
+ *   - a text an unfinished git merge or a stopped computer left
+ *     (`damagedText.ts`) has a `parseError` and is `dm` too, whatever it says.
+ *     Its frontmatter is still given when it can be read: the guards need the
+ *     vault marker, the id and the names in it.
  */
+import { damageIn } from "./damagedText";
 import { parseFrontmatter } from "./frontmatter";
 import type { EntityVisibility } from "./schema";
+import { stripDmFromShippingString } from "./dmMarkup";
 import { isValidVisibility, noteIsSecret } from "./visibility";
 import { slugify } from "./slugify";
 
@@ -53,20 +61,37 @@ export interface Note {
   /** Must never reach players. */
   isSecret: boolean;
   warnings: string[];
-  /** Set when the frontmatter YAML is malformed. */
+  /** Set when the frontmatter YAML is malformed, or the text is damaged. */
   parseError?: string;
 }
+
+/**
+ * A line in the text that says, as a property would, that players may not see the note: a template
+ * pasted under the properties, a fence that smart punctuation turned into a dash, curly quotes. The
+ * whole line must say it, so "Visibility: hidden in fog" is only a sentence.
+ */
+const HIDDEN_MARK_IN_TEXT =
+  /^[ \t]*["'“”‘’]?(?:atlas\.|atlas[ \t]*:[ \t]*\{[^\n]*?)?(?:visibility["'“”‘’]?[ \t]*::?[ \t]*[["'“”‘’ \t]*(?:dm|hidden)|publish["'“”‘’]?[ \t]*::?[ \t]*["'“”‘’]?(?:false|no))["'“”‘’\]} \t]*(?:,[^\n]*\})?(?:[ \t]#[^\n]*)?\r?$/im;
+
+/** Curly quotes are letters to YAML, so this is some other property. */
+const CURLY_KEY = /^[ \t]*[“”‘’](?:atlas|visibility|publish)[“”‘’]?[ \t]*:/im;
 
 export function readNote(raw: string, relPath: string): Note {
   let data: Record<string, unknown> = {};
   let body: string;
-  let parseError: string | undefined;
+  const damage = damageIn(raw);
+  let parseError = damage ? `${damage.why} (${damage.line}:1)` : undefined;
   try {
     const parsed = parseFrontmatter(raw);
     data = parsed.data;
     body = parsed.content;
   } catch (e) {
-    parseError = e instanceof Error ? e.message : String(e);
+    // A YAML error counts from the line after the opening `---`.
+    const why = (e instanceof Error ? e.message : String(e)).split("\n")[0];
+    parseError ??= why.replace(
+      /\((\d+):(\d+)\)$/,
+      (_m, l: string, c: string) => `(${Number(l) + 1}:${c})`,
+    );
     body = raw;
   }
   const atlas = isRecord(data.atlas) ? data.atlas : {};
@@ -88,15 +113,32 @@ export function readNote(raw: string, relPath: string): Note {
     visibility = "player";
     visibilityTagged = true;
   }
+  if (!(visibilityTagged && noteIsSecret(visibility, atlas))) {
+    const mark = HIDDEN_MARK_IN_TEXT.exec(body);
+    const curly = CURLY_KEY.exec(raw);
+    if (curly) {
+      const line = raw.slice(0, curly.index).split("\n").length;
+      parseError ??= `the quotes in "${curly[0].trim()}" are curly ones, so it doesn't count. Take them out (${line}:1)`;
+    } else if (mark) {
+      const line = raw.slice(0, raw.length - body.length + mark.index).split("\n").length;
+      parseError ??= `its text says "${mark[0].trim()}", which counts only in the properties at the top. Move it there, or take it out (${line}:1)`;
+    }
+  }
+  if (parseError !== undefined) visibility = "dm";
   const isSecret = noteIsSecret(visibility, atlas);
+  if (atlas.publish !== undefined && typeof atlas.publish !== "boolean") {
+    warnings.push(
+      `${relPath}: atlas.publish is neither true nor false, so the note is kept from players`,
+    );
+  }
 
   const title = noteTitle(relPath, data.title);
   const idFromFrontmatter = typeof atlas.id === "string" && atlas.id.length > 0;
-  const id = idFromFrontmatter ? (atlas.id as string) : slugify(title);
+  const id = idFromFrontmatter ? (atlas.id as string) : slugify(stripDmFromShippingString(title) ?? "");
   const type = [atlas.type, data.type]
     .find((t): t is string => typeof t === "string" && t.trim().length > 0)
     ?.trim();
-  const aliases = stringList(atlas.aliases ?? data.aliases);
+  const aliases = isSecret ? everyAlias({ atlas, data }) : stringList(atlas.aliases ?? data.aliases);
 
   return {
     relPath,
@@ -114,6 +156,11 @@ export function readNote(raw: string, relPath: string): Note {
     warnings,
     ...(parseError !== undefined ? { parseError } : {}),
   };
+}
+
+/** Every other name a link may lead to the note by, for one players must not know about. */
+export function everyAlias({ atlas, data }: Pick<Note, "atlas" | "data">): string[] {
+  return [...new Set([...stringList(atlas.aliases), ...stringList(data.aliases)])];
 }
 
 function noteTitle(relPath: string, fmTitle: unknown): string {

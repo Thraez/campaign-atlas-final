@@ -203,7 +203,7 @@ describe("player build: rule-8 name collisions", () => {
     expect(report.failure?.exitCode).toBe(10);
     expect(report.failure?.message).toContain('note "vampire-lord"');
     expect(report.warnings.some((w) => w.includes('note "vampire-lord"'))).toBe(true);
-    expect(JSON.stringify(project.buildReport)).not.toContain("vampire-lord");
+    expect(project).not.toHaveProperty("buildReport");
   });
 
   it("don't affect the DM build", async () => {
@@ -267,7 +267,7 @@ describe("player build: rule 9, hidden regions (R-11e)", () => {
         expect(report.failure?.exitCode).toBe(12);
         expect(report.failure?.message).toContain('map "m1"');
         expect(report.failure?.message).toContain('hidden region "drowned-crypt"');
-        expect(JSON.stringify(project.buildReport)).not.toContain("drowned-crypt");
+        expect(project).not.toHaveProperty("buildReport");
         // It hides what might lie inside it: everything rule 9 tests on its map.
         expect(project.placements).toEqual([]);
       },
@@ -397,8 +397,7 @@ describe("player build: rule 9, hidden regions (R-11e)", () => {
           } else {
             expect(report.failure).toBeUndefined();
           }
-          expect(JSON.stringify(project.buildReport)).not.toContain("Drowned");
-          expect(JSON.stringify(project.buildReport)).not.toContain("was dropped");
+          expect(project).not.toHaveProperty("buildReport");
         }
         expect((await build(vault(world, harbor), false, true)).report.failure).toBeUndefined();
       },
@@ -427,7 +426,7 @@ describe("player build: rule 9, hidden regions (R-11e)", () => {
       expect(warning).toContain('region "drowned-crypt"');
       expect(warning).toContain('map "m1"');
       expect(report.hiddenPinNotes).toEqual([warning]);
-      expect(JSON.stringify(project.buildReport)).not.toContain("drowned-crypt");
+      expect(project).not.toHaveProperty("buildReport");
       expect(JSON.stringify(project)).not.toContain("Drowned Crypt");
     });
 

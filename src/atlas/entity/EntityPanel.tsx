@@ -9,7 +9,16 @@ import {
 } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { MapPin, X, Link2, Check, Printer, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Map as MapIcon,
+  MapPin,
+  X,
+  Link2,
+  Check,
+  Printer,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +36,7 @@ import { downloadBlob } from "@/lib/download";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
 import { printEntityHandout } from "@/atlas/printHandout";
 import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
-import { copyToClipboard } from "@/lib/clipboard";
+import { shareLink } from "@/lib/shareLink";
 import type {
   AssetCredit,
   CreditsConfig,
@@ -75,23 +84,33 @@ export interface EntityPanelProps {
   inside?: Inside;
   /** The maps this entry is the story of. */
   ownMaps?: MapDocument[];
-  /** Open one of `ownMaps`, or a map listed under "Inside". */
+  /** Where the entry is, in words (`whereIs`). */
+  where?: string | null;
+  /** The maps in this atlas, to name the ones the entry is on or filed under. */
+  maps?: MapDocument[];
+  /** Open one of `ownMaps`, or a map listed under "Inside" or "Found in". */
   onEnterMap?: (mapId: string) => void;
 }
 
-function CopyLinkButton() {
+function CopyLinkButton({ title }: { title: string }) {
   const [copied, setCopied] = useState(false);
   const handle = useCallback(async () => {
-    const ok = await copyToClipboard(window.location.href);
-    if (ok) {
+    const result = await shareLink({ title, url: window.location.href });
+    if (result === "copied") {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } else {
+    } else if (result === "failed") {
       toast.error("Could not copy link");
     }
-  }, []);
+  }, [title]);
   return (
-    <Button variant="ghost" size="icon" onClick={handle} title="Copy share link">
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={handle}
+      title="Copy share link"
+      aria-label={copied ? "Link copied" : "Copy share link"}
+    >
       {copied ? <Check className="h-4 w-4 text-green-500" /> : <Link2 className="h-4 w-4" />}
     </Button>
   );
@@ -177,18 +196,18 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
   );
 
   return (
-    <div className="pt-3 border-t border-border">
+    <div className="pt-3 border-t border-border print:hidden">
       <button
         type="button"
-        className="flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
+        className="atlas-phone-target flex w-full items-center justify-between text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
         <span>
           My notes{" "}
           {savedAt && (
-            <span className="normal-case text-[10px] text-muted-foreground/70 ml-1">
-              — saved {formatRelative(savedAt)}
+            <span className="normal-case text-[0.625rem] ml-1">
+              · saved {formatRelative(savedAt)}
             </span>
           )}
         </span>
@@ -205,7 +224,7 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
             aria-label={`Private notes for ${entityTitle}`}
           />
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-[0.625rem] text-muted-foreground">
               Stored locally in this browser. Never uploaded.
             </p>
             <div className="flex gap-1.5">
@@ -213,17 +232,17 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
                 size="sm"
                 variant="ghost"
                 onClick={handleExport}
-                title="Export all your notes as JSON"
+                title="Save all your notes, of every story, to a file"
               >
-                Export
+                Save all notes
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => importInputRef.current?.click()}
-                title="Import notes from JSON"
+                title="Bring back notes from a saved file"
               >
-                Import
+                Load notes
               </Button>
               <input
                 ref={importInputRef}
@@ -265,7 +284,7 @@ function ImageThumb({ src, alt, onClick }: { src: string; alt: string; onClick: 
         src={src}
         alt={alt}
         className="h-24 w-24 object-cover block"
-        fallbackClassName="h-24 w-24 flex items-center justify-center text-[10px] text-muted-foreground text-center px-1.5 leading-tight bg-muted/30"
+        fallbackClassName="h-24 w-24 flex items-center justify-center text-[0.625rem] text-muted-foreground text-center px-1.5 leading-tight bg-muted/30"
         loading="lazy"
       />
     </button>
@@ -281,7 +300,7 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
     <div className="atlas-player-profile space-y-2 pt-1" data-testid="player-profile-block">
       {hasKnownFor && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             Known for
           </span>
           <p className="mt-0.5">{profile.known_for}</p>
@@ -289,7 +308,7 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
       )}
       {hasTraits && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
             Visible traits
           </span>
           <ul className="mt-0.5 list-disc list-inside space-y-0.5">
@@ -301,7 +320,9 @@ function PlayerProfileBlock({ profile }: { profile: PlayerProfile }) {
       )}
       {hasRumors && (
         <div className="text-sm">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Rumors</span>
+          <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+            Rumors
+          </span>
           <ul className="mt-0.5 list-disc list-inside space-y-0.5">
             {profile.rumors!.map((r, i) => (
               <li key={i}>{r}</li>
@@ -330,6 +351,8 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
     emptyState,
     inside,
     ownMaps,
+    where,
+    maps,
     onEnterMap,
   },
   ref,
@@ -338,6 +361,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
   const [tocOpen, setTocOpen] = useState(true);
   const bodyRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
 
   const tocItems = useMemo(() => buildToc(entity?.body ?? ""), [entity?.body]);
 
@@ -384,7 +408,11 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
       `[data-anchor-id="${CSS.escape(anchorId)}"]`,
     );
     if (!viewport || !heading) return;
-    const delta = heading.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+    const header = headerRef.current;
+    const covered =
+      header && getComputedStyle(header).position === "sticky" ? header.offsetHeight : 0;
+    const delta =
+      heading.getBoundingClientRect().top - viewport.getBoundingClientRect().top - covered;
     viewport.scrollTop += delta;
   }, []);
 
@@ -455,6 +483,20 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
     );
   }
 
+  // The DM can file an entry under a map without giving it a spot there.
+  const filedUnder = (maps ?? []).filter(
+    (m) => entity.inMapIds?.includes(m.id) && !placements.some((p) => p.mapId === m.id),
+  );
+  /** Several spots each say their map; two on one map are counted. */
+  const spotLabel = (p: MapPlacement) => {
+    const name = maps?.find((m) => m.id === p.mapId)?.name;
+    if (placements.length < 2 || !name) return "Show on map";
+    const same = placements.filter((o) => o.mapId === p.mapId);
+    return same.length < 2
+      ? `Show on ${name}`
+      : `Show on ${name} (${same.indexOf(p) + 1} of ${same.length})`;
+  };
+
   const imageUrl = (src: string) => normalizeAtlasAssetUrl(src);
   const lightboxSrc = lightboxIndex !== null ? entity.images[lightboxIndex] : null;
   const lightboxUrl = lightboxSrc ? imageUrl(lightboxSrc) : null;
@@ -463,65 +505,81 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
     : null;
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-border">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            {(() => {
-              const typeLabel = playerTypeLabel(entity.type);
-              // The formatted date, the same one the Timeline lists the event by.
-              const kicker = [typeLabel, entity.race, entity.dateLabel].filter(Boolean).join(" · ");
-              return kicker ? (
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  {kicker}
-                </div>
-              ) : null;
-            })()}
-            {entity.visibility === "rumor" && (
-              <Badge
-                variant="outline"
-                className="text-[9px] uppercase tracking-wider border-amber-500/40 text-amber-500 px-1.5 py-0 h-4"
-                title="Rumored — players have heard of this, but it is not confirmed canon."
-              >
-                Rumored — uncertain
-              </Badge>
+    <div className="flex flex-col h-full" data-print-story>
+      {/* Radix lays its content out as a table, which grows past the panel with large text. */}
+      <ScrollArea
+        ref={scrollAreaRef}
+        className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block"
+      >
+        {/* Stays in view, except where it would take most of a low screen (a phone with
+          very large text, or on its side): there it scrolls away with the story. */}
+        <div
+          ref={headerRef}
+          className="sticky top-0 z-10 flex flex-wrap items-start justify-between gap-x-2 border-b border-border bg-card px-4 py-3 [@media(max-height:30em)]:static"
+        >
+          <div className="min-w-0 flex-1 basis-40">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              {(() => {
+                const typeLabel = playerTypeLabel(entity.type);
+                // The formatted date, the same one the Timeline lists the event by.
+                const kicker = [typeLabel, entity.race, entity.dateLabel]
+                  .filter(Boolean)
+                  .join(" · ");
+                return kicker ? (
+                  <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+                    {kicker}
+                  </div>
+                ) : null;
+              })()}
+              {entity.visibility === "rumor" && (
+                <Badge
+                  variant="outline"
+                  className="text-[0.5625rem] uppercase tracking-wider whitespace-nowrap border-amber-500/40 text-amber-500 px-1.5 py-0 h-4"
+                  title="Heard of, but not confirmed"
+                >
+                  Rumored
+                </Badge>
+              )}
+            </div>
+            <h2 className="font-display text-xl text-foreground break-words">{entity.title}</h2>
+            {entity.aliases.length > 0 && (
+              <div className="text-xs text-muted-foreground mt-0.5">
+                aka {entity.aliases.join(", ")}
+              </div>
+            )}
+            {where && (
+              <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0 break-words">{where}</span>
+              </div>
             )}
           </div>
-          <h2 className="font-display text-xl text-foreground truncate">{entity.title}</h2>
-          {entity.aliases.length > 0 && (
-            <div className="text-xs text-muted-foreground mt-0.5">
-              aka {entity.aliases.join(", ")}
-            </div>
-          )}
-        </div>
-        <div className="flex items-center">
-          {readerAffordances && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() =>
-                printEntityHandout(entity, entityById, assetCredits, credits, siteName)
-              }
-              title="Download as printable handout (PDF)"
-              aria-label="Download handout as PDF"
-            >
-              <Printer className="h-4 w-4" aria-hidden="true" />
+          <div className="flex items-center print:hidden">
+            {readerAffordances && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() =>
+                  printEntityHandout(entity, entityById, assetCredits, credits, siteName, where)
+                }
+                title="Print, or save as a PDF"
+                aria-label="Print or save as PDF"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            )}
+            <CopyLinkButton title={entity.title} />
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close panel">
+              <X className="h-4 w-4" aria-hidden="true" />
             </Button>
-          )}
-          <CopyLinkButton />
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close panel">
-            <X className="h-4 w-4" aria-hidden="true" />
-          </Button>
+          </div>
         </div>
-      </div>
-
-      <ScrollArea ref={scrollAreaRef} className="flex-1">
         <div className="p-4 space-y-4">
           {tocItems.length >= 2 && (
-            <nav aria-label="On this page" data-testid="on-this-page">
+            <nav aria-label="On this page" data-testid="on-this-page" className="print:hidden">
               <button
                 type="button"
-                className="flex w-full items-center justify-between text-[10px] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
+                className="atlas-phone-target flex w-full items-center justify-between text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground transition"
                 onClick={() => setTocOpen((v) => !v)}
                 aria-expanded={tocOpen}
               >
@@ -534,7 +592,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                     <li key={item.id}>
                       <button
                         type="button"
-                        className="text-xs text-left text-muted-foreground hover:text-foreground hover:underline transition w-full truncate"
+                        className="atlas-phone-target text-xs text-left text-muted-foreground hover:text-foreground hover:underline transition w-full truncate"
                         onClick={() => scrollToAnchorById(item.id)}
                       >
                         {item.text}
@@ -547,7 +605,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
           )}
 
           {entity.summary && (
-            <p className="text-sm italic text-muted-foreground border-l-2 border-primary pl-3">
+            <p className="font-prose text-base italic leading-snug text-muted-foreground border-l-2 border-primary pl-3">
               {entity.summary}
             </p>
           )}
@@ -555,7 +613,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
           {entity.profile?.player && <PlayerProfileBlock profile={entity.profile.player} />}
 
           {entity.images.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="atlas-thin-scroll flex gap-2 overflow-x-auto pb-1">
               {entity.images.map((src, i) => {
                 const imgCredit = resolveImageCredit(src, assetCredits, entity.credit);
                 return (
@@ -581,7 +639,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
           {/* Actions sit after the prose so the summary flows straight into the
               body — this button used to split the read in two. */}
           {placements.length + (onEnterMap ? (ownMaps?.length ?? 0) : 0) > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 print:hidden">
               {placements.map((p) => (
                 <Button
                   key={p.id}
@@ -590,7 +648,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                   className="gap-1"
                   onClick={() => onShowOnMap(p)}
                 >
-                  <MapPin className="h-3.5 w-3.5" /> Show on map
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> {spotLabel(p)}
                 </Button>
               ))}
               {onEnterMap &&
@@ -602,9 +660,29 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                     className="gap-1"
                     onClick={() => onEnterMap(m.id)}
                   >
-                    <MapPin className="h-3.5 w-3.5" /> Open the map
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />{" "}
+                    {ownMaps.length > 1 || m.name !== entity.title
+                      ? `Open the map ${m.name}`
+                      : "Open the map"}
                   </Button>
                 ))}
+            </div>
+          )}
+
+          {onEnterMap && filedUnder.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Found in</span>
+              {filedUnder.map((m) => (
+                <Button
+                  key={m.id}
+                  size="sm"
+                  variant="secondary"
+                  className="gap-1"
+                  onClick={() => onEnterMap(m.id)}
+                >
+                  <MapIcon className="h-3.5 w-3.5" aria-hidden="true" /> {m.name}
+                </Button>
+              ))}
             </div>
           )}
 
@@ -617,7 +695,11 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
           {entity.tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-2">
               {entity.tags.map((t) => (
-                <Link key={t} to={`/atlas/tag/${encodeURIComponent(t)}`}>
+                <Link
+                  key={t}
+                  to={`/atlas/tag/${encodeURIComponent(t)}`}
+                  className="atlas-phone-target inline-flex items-center"
+                >
                   <Badge variant="outline" className="hover:bg-accent cursor-pointer">
                     #{t}
                   </Badge>
@@ -628,7 +710,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
 
           {entity.backlinks.filter((b) => !connectionTargetIds.has(b.id)).length > 0 && (
             <div className="pt-3 border-t border-border">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+              <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-2">
                 Mentioned in
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -637,7 +719,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                   .map((b) => (
                     <button
                       key={b.id}
-                      className="text-xs px-2 py-1 rounded bg-muted hover:bg-accent transition"
+                      className="atlas-phone-target text-xs px-2 py-1 max-md:px-3 rounded bg-muted hover:bg-accent transition"
                       onClick={() => onOpenEntity(b.id)}
                       onMouseEnter={(e) => onPeek?.(b.id, e.currentTarget.getBoundingClientRect())}
                       onMouseLeave={() => onPeekLeave?.()}
@@ -653,7 +735,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
 
           {connectionGroups.length > 0 && (
             <div className="pt-3 border-t border-border" data-testid="connections-section">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
+              <div className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-2">
                 Connections
               </div>
               <div className="flex flex-col gap-1">
@@ -665,7 +747,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                       return (
                         <span key={`${r.entity}-${i}`} className="inline-flex items-center gap-1">
                           <button
-                            className="hover:underline truncate text-left"
+                            className="atlas-phone-target hover:underline truncate text-left"
                             onClick={() => onOpenEntity(r.entity)}
                             onMouseEnter={(e) =>
                               onPeek?.(r.entity, e.currentTarget.getBoundingClientRect())
@@ -683,7 +765,9 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                             )}
                           </button>
                           {r.visibility === "dm" && (
-                            <span className="text-[10px] text-muted-foreground shrink-0">(DM)</span>
+                            <span className="text-[0.625rem] text-muted-foreground shrink-0">
+                              (DM)
+                            </span>
                           )}
                         </span>
                       );
@@ -735,7 +819,7 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                     <ChevronRight className="h-5 w-5" />
                   </button>
                   <div
-                    className="absolute top-2 right-2 text-xs text-white/80 bg-black/50 px-2 py-0.5 rounded"
+                    className="absolute top-2 left-2 text-xs text-white/80 bg-black/50 px-2 py-0.5 rounded"
                     aria-label={`Image ${lightboxIndex + 1} of ${imageCount}`}
                     data-testid="lightbox-counter"
                   >

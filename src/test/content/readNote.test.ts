@@ -3,6 +3,7 @@
  * out (code-retro 06). The build, Staging, the merge and the safety scans all
  * call it, so these rules are the rules everywhere.
  */
+import { quickest } from "@/test/helpers/quickest";
 import { describe, it, expect } from "vitest";
 import { readNote } from "@/atlas/content/readNote";
 import { noteIsSecret } from "@/atlas/content/visibility";
@@ -106,10 +107,23 @@ describe("noteIsSecret, the one secret-note rule (arch-08)", () => {
     { visibility: "hidden", atlas: {}, secret: true },
     { visibility: "player", atlas: { publish: false }, secret: true },
     { visibility: "rumor", atlas: { publish: false }, secret: true },
+    { visibility: "player", atlas: { publish: "no" }, secret: true },
+    { visibility: "player", atlas: { publish: "false" }, secret: true },
+    { visibility: "player", atlas: { publish: null }, secret: true },
     { visibility: "player", atlas: undefined, secret: false },
     { visibility: "player", atlas: "publish: false", secret: false },
   ] as const)("$visibility with atlas $atlas: secret $secret", ({ visibility, atlas, secret }) => {
     expect(noteIsSecret(visibility, atlas)).toBe(secret);
+  });
+
+  it("a publish that isn't true or false hides the note and says so", () => {
+    const n = readNote(fm("atlas:\n  visibility: player\n  publish: no"), "x.md");
+    expect(n.isSecret).toBe(true);
+    expect(n.warnings).toEqual([expect.stringMatching(/x\.md: atlas\.publish is neither/)]);
+  });
+
+  it("an id never holds a title's DM block", () => {
+    expect(readNote("---\ntitle: Old Mill %%the thieves' den%%\n---\n", "x.md").id).toBe("old-mill");
   });
 
   it("readNote's isSecret is the predicate's answer", () => {
@@ -123,7 +137,10 @@ describe("readNote aliases", () => {
   it("atlas.aliases, else a flat aliases:, strings only", () => {
     expect(readNote(fm("atlas:\n  aliases: [Kell, 3]"), "a.md").aliases).toEqual(["Kell"]);
     expect(readNote(fm("aliases: Kell"), "a.md").aliases).toEqual(["Kell"]);
-    expect(readNote(fm("aliases: [a]\natlas:\n  aliases: [b]"), "a.md").aliases).toEqual(["b"]);
+    const both = (v: string) => fm(`aliases: [a]\natlas:\n  visibility: ${v}\n  aliases: [b]`);
+    expect(readNote(both("player"), "a.md").aliases).toEqual(["b"]);
+    // A secret note answers to both, so that a link by either is redacted (R-81).
+    expect(readNote(both("dm"), "a.md").aliases).toEqual(["b", "a"]);
     expect(readNote(fm("title: X"), "a.md").aliases).toEqual([]);
   });
 });
@@ -206,5 +223,35 @@ describe("readNote body and data", () => {
 
   it("an atlas block that isn't a mapping reads as empty", () => {
     expect(readNote(fm("atlas: nope"), "a.md").atlas).toEqual({});
+  });
+});
+
+describe("a hidden mark in the text", () => {
+  const open = "---\natlas:\n  visibility: player\n---\n";
+  it("keeps the note from players and names the line", () => {
+    const note = readNote(`${open}One.\n\nvisibility: dm\n`, "a.md");
+    expect(note).toMatchObject({ visibility: "dm", isSecret: true });
+    expect(note.parseError).toMatch(/visibility: dm.*\(7:1\)$/);
+  });
+
+  it.each([
+    "Visibility: hidden in fog\n",
+    "Warning: deep water.\n",
+    "The visibility: dm says it is low.\n",
+    "visibility: dmitri\n",
+    "Publish: no later than the feast.\n",
+    "- visibility: dm\n",
+  ])("an ordinary line is no mark: %j", (text) => {
+    expect(readNote(open + text, "a.md")).toMatchObject({ visibility: "player", isSecret: false });
+  });
+
+  it("says nothing of a note that is hidden already", () => {
+    const note = readNote("---\natlas:\n  visibility: dm\n---\nvisibility: dm\n", "a.md");
+    expect(note.parseError).toBeUndefined();
+  });
+
+  it("reads a long line at once", () => {
+    const text = `atlas: {${" visibility".repeat(100_000)}\n${"visibility: dm ".repeat(50_000)}x\n`;
+    expect(quickest(400, () => readNote(open + text, "a.md"))).toBeLessThan(400);
   });
 });

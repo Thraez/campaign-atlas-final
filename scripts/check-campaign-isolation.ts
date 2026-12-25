@@ -29,7 +29,7 @@
  *   - every note's `world` and every map's `worldId` is a world in `worlds`
  *     (ADR-0004 rule 5), every map has a `worldId`, every map a map's
  *     `parent`, a world's `defaultMapId`, an ocean placement or a pin names
- *     is in `maps`, every pin's entity is in `entities`, and every
+ *     (the map it is on, the map it opens) is in `maps`, every pin's entity is in `entities`, and every
  *     search-index id is an atlas entity;
  *   - the must-not-ship file equals the set resolved from the content
  *     (`mustNotShipDiff`; a stale or edited file can't vouch for the
@@ -49,7 +49,8 @@
  * characters removed, so `Hook<em>haven</em>`, `Hook&shy;haven` and
  * `Gloomharbour%20Vault` are hits). Shorter or common names (and other
  * campaigns' ids: `main` is in every bundle) are checked by structure only;
- * the report gives both counts.
+ * the report gives both counts. A sound file's own tags (a title, a comment)
+ * are searched too: the store copies sound files as they are.
  *
  * Assets (exit 25):
  *   - a store (`.atlas-campaigns/<id>/atlas/`): holds `atlas.json`,
@@ -59,6 +60,9 @@
  *   - a built site (`dist-campaigns/<id>/`): its `atlas/` dir holds exactly
  *     the files of its store (R-19 runs this). Vite's own `assets/` bundle is
  *     judged by the text search only.
+ *
+ * And in both, no note picture (`assets/images/`) is the image of a map this
+ * campaign doesn't get, by its bytes. The build also compares pixels.
  *
  * v2 per-campaign outputs only: v1 content has no must-not-ship file.
  *
@@ -84,14 +88,18 @@ import { loadAtlasModel, type LoadAtlasModelConfig } from "./atlas/loadAtlasMode
 import { listTextFiles, type ArtifactLayout } from "./atlas/playerArtifact";
 import { readPlayerImageRefs } from "./atlas/playerImageRefs";
 import { STORE_DIR, readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
+import { stripAudioMetadata } from "./atlas/audioMetadata";
+import { stripImageMetadata } from "./atlas/pngMetadata";
+import { REVEALED_FILE, revealedFindings } from "./atlas/revealed";
 import { siteIdentityFindings } from "./atlas/campaignSiteBranding";
+import { foreignCampaignRefs, isReportableName, mustNotShipSecrets } from "./check-derived-secrets";
 import {
+  decodeForSearch,
   findSecretsInText,
-  foreignCampaignRefs,
-  isReportableName,
-  mustNotShipSecrets,
+  kindOf,
+  textSearch,
   type SecretEntry,
-} from "./check-derived-secrets";
+} from "./atlas/secretSearch";
 import {
   normalizePath,
   resolveCampaign,
@@ -289,22 +297,40 @@ const list = (v: unknown) =>
  * A placement of a dropped pin's note at that pin's location (its map, x and y
  * within `PIN_EPSILON`): the dropped pin shipping. Another note's placement at
  * the same spot carries nothing of that pin and passes. A pin location without
- * a note (a malformed file) matches any note: fail closed.
+ * a note (a malformed file) matches any note: fail closed. The pins are looked
+ * up by map and note, not searched for each placement (R-91); of several at one
+ * spot the first in the file is named.
  */
-function pinLocationFindings(json: unknown, pins: MustNotShipFile["pinLocations"]): string[] {
+export function pinLocationFindings(
+  json: unknown,
+  pins: MustNotShipFile["pinLocations"],
+): string[] {
   const top = (json ?? {}) as Record<string, unknown>;
   const out: string[] = [];
+  type Listed = { pin: PinLocation; nth: number };
+  const byMap = new Map<unknown, { ofNote: Map<string, Listed[]>; ofAny: Listed[] }>();
+  pins.forEach((pin, nth) => {
+    const on = byMap.get(pin.map) ?? { ofNote: new Map<string, Listed[]>(), ofAny: [] };
+    byMap.set(pin.map, on);
+    if (typeof pin.note !== "string") {
+      on.ofAny.push({ pin, nth });
+      return;
+    }
+    const note = norm(pin.note);
+    const same = on.ofNote.get(note);
+    if (same) same.push({ pin, nth });
+    else on.ofNote.set(note, [{ pin, nth }]);
+  });
   list(top.placements).forEach((p, i) => {
-    const hit = pins.find(
-      (l) =>
-        p.mapId === l.map &&
-        (typeof l.note !== "string" ||
-          (typeof p.entityId === "string" && norm(p.entityId) === norm(l.note))) &&
-        typeof p.x === "number" &&
-        typeof p.y === "number" &&
-        Math.abs(p.x - l.x) <= PIN_EPSILON &&
-        Math.abs(p.y - l.y) <= PIN_EPSILON,
-    );
+    const { x, y } = p;
+    const on = byMap.get(p.mapId);
+    if (!on || typeof x !== "number" || typeof y !== "number") return;
+    const ofNote = typeof p.entityId === "string" ? on.ofNote.get(norm(p.entityId)) : undefined;
+    const hit = [...(ofNote ?? []), ...on.ofAny]
+      .sort((a, b) => a.nth - b.nth)
+      .find(
+        ({ pin }) => Math.abs(x - pin.x) <= PIN_EPSILON && Math.abs(y - pin.y) <= PIN_EPSILON,
+      )?.pin;
     if (hit) {
       out.push(
         `placements[${i}]: note "${hit.note}" at the location of a pin that doesn't ship (map "${hit.map}", ${hit.x}, ${hit.y})`,
@@ -354,6 +380,7 @@ function referenceFindings(json: unknown): string[] {
   const entities = new Set(list(top.entities).map((e) => e.id));
   list(top.placements).forEach((p, i) => {
     need(maps, p.mapId, "map", `placements[${i}].mapId`);
+    need(maps, p.opensMapId, "map", `placements[${i}].opensMapId`);
     if (typeof p.entityId !== "string") out.push(`placements[${i}].entityId: missing`);
     else need(entities, p.entityId, "entity", `placements[${i}].entityId`);
   });
@@ -363,120 +390,6 @@ function referenceFindings(json: unknown): string[] {
 // ---------------------------------------------------------------------------
 // Text
 // ---------------------------------------------------------------------------
-
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-  shy: "",
-  zwsp: "",
-  zwj: "",
-  zwnj: "",
-  ZeroWidthSpace: "",
-};
-
-/** Phrasing tags: removed with no gap (`Hook<em>haven</em>` reads `Hookhaven`). Any other tag is a word break. */
-const INLINE_TAGS = new Set(
-  "a abbr b bdi bdo cite code data del dfn em i ins kbd mark q s samp small span strong sub sup time u var wbr font".split(
-    " ",
-  ),
-);
-
-const fromCode = (n: number) => {
-  try {
-    return String.fromCodePoint(n);
-  } catch {
-    return "";
-  }
-};
-
-function decodeOnce(text: string, stripTags: boolean): string {
-  const decoded = text
-    // JSON and JS escapes.
-    .replace(/\\u\{([0-9a-f]{1,6})\}/gi, (_, h: string) => fromCode(parseInt(h, 16)))
-    .replace(/\\u([0-9a-f]{4})/gi, (_, h: string) => fromCode(parseInt(h, 16)))
-    .replace(/\\x([0-9a-f]{2})/gi, (_, h: string) => fromCode(parseInt(h, 16)))
-    .replace(/\\[nrt]/g, " ")
-    .replace(/\\\//g, "/")
-    // HTML entities.
-    .replace(/&#x([0-9a-f]+);?/gi, (_, h: string) => fromCode(parseInt(h, 16)))
-    .replace(/&#(\d+);?/g, (_, d: string) => fromCode(parseInt(d, 10)))
-    .replace(
-      /&([a-z]+);/gi,
-      (m, n: string) => NAMED_ENTITIES[n] ?? NAMED_ENTITIES[n.toLowerCase()] ?? m,
-    )
-    // Percent-encoding, a run at a time (one bad run leaves only itself).
-    .replace(/(?:%[0-9a-f]{2})+/gi, (m) => {
-      try {
-        return decodeURIComponent(m);
-      } catch {
-        return m;
-      }
-    })
-    // Invisible characters; a non-breaking space and any whitespace run as one space.
-    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
-    .replace(/[\s\u00A0]+/g, " ")
-    // One Unicode form (NFC): a decomposed accented letter reads as the composed one.
-    .normalize("NFC");
-  if (!stripTags) return decoded;
-  // Markup: an inline tag goes with no gap, any other is a word break.
-  return decoded.replace(/<\\?\/?([a-z][a-z0-9]*)\b[^<>]*>/gi, (_, tag: string) =>
-    INLINE_TAGS.has(tag.toLowerCase()) ? "" : " ",
-  );
-}
-
-/**
- * `text` as a reader sees it, for the name search: escapes, entities and
- * percent-encoding decoded (repeatedly, for double encoding), invisible
- * characters removed, whitespace runs as one space, and (unless
- * `stripTags` is false, which keeps attribute values such as a link's
- * `href`) markup removed.
- */
-export function decodeForSearch(text: string, stripTags = true): string {
-  let cur = text;
-  for (let i = 0; i < 4; i++) {
-    const next = decodeOnce(cur, stripTags);
-    if (next === cur) break;
-    cur = next;
-  }
-  return cur;
-}
-
-/** The string values (and keys) of a JSON text, each decoded, kept apart. */
-function jsonStrings(text: string): string | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const out: string[] = [];
-  const walk = (v: unknown) => {
-    if (typeof v === "string") out.push(decodeForSearch(v, false), decodeForSearch(v));
-    else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") {
-      for (const [k, child] of Object.entries(v)) {
-        out.push(decodeForSearch(k));
-        walk(child);
-      }
-    }
-  };
-  walk(parsed);
-  return out.join("\n\u0001\n");
-}
-
-/** The text entries found in one file's text, as written and decoded. */
-export function textFindings(text: string, secrets: SecretEntry[], isJson: boolean): SecretEntry[] {
-  const variants = [text, decodeForSearch(text, false), decodeForSearch(text)];
-  if (isJson) {
-    const s = jsonStrings(text);
-    if (s !== null) variants.push(s);
-  }
-  return [...new Set(variants.flatMap((v) => findSecretsInText(v, secrets)))];
-}
 
 // ---------------------------------------------------------------------------
 // Assets
@@ -512,7 +425,8 @@ export function storeAssetFindings(storeDir: string): string[] {
   }
   const have = new Set(files);
   for (const f of files) {
-    if (!(PLAYER_JSON as readonly string[]).includes(f) && !refs.has(f)) {
+    // `revealed.json` is checked against atlas.json, as `run` does with it.
+    if (!(PLAYER_JSON as readonly string[]).includes(f) && f !== REVEALED_FILE && !refs.has(f)) {
       out.push(`${f}: in the store, referenced by nothing`);
     }
   }
@@ -567,6 +481,8 @@ interface Content {
   campaigns: AtlasCampaign[];
   /** The resolver's must-not-ship set for a campaign, as the build writes it. */
   mustNotShip: (campaign: string) => MustNotShip;
+  /** The image files of the maps a campaign doesn't get. */
+  hiddenMapImages: (campaign: string) => string[];
 }
 
 /** The content the config names. Throws when it can't load or is v1. */
@@ -580,7 +496,50 @@ function loadContent(configPath: string): Content {
   return {
     campaigns: loaded.model.campaigns.map((c) => ({ id: c.id, name: c.name })),
     mustNotShip: (id) => resolveCampaign(loaded.model, loaded.notes, id).mustNotShip,
+    hiddenMapImages: (id) => {
+      const hidden = new Set(
+        resolveCampaign(loaded.model, loaded.notes, id)
+          .maps.filter((m) => !m.ships)
+          .map((m) => m.id),
+      );
+      return loaded.model.worlds.flatMap((w) =>
+        w.maps
+          .filter((m) => hidden.has(m.id))
+          .flatMap((m) => m.layers.flatMap((l) => (l.src ? [l.src] : [])))
+          .map((src) => path.join(root, cfg.contentRoot, w.world.id, "_atlas", src))
+          .filter((f) => fs.existsSync(f)),
+      );
+    },
   };
+}
+
+const audioFiles = (dir: string) =>
+  fs.existsSync(dir) ? listFiles(dir).files.map((f) => path.join(dir, f)) : [];
+
+/** Sound files in an atlas dir that still say something besides their sound: a title, an artist, a comment. */
+export function soundTagFindings(atlasDir: string): string[] {
+  return audioFiles(path.join(atlasDir, "assets", "audio")).flatMap((f) => {
+    const bytes = fs.readFileSync(f);
+    const stripped = stripAudioMetadata(bytes);
+    if (stripped.ok && stripped.bytes.equals(bytes)) return [];
+    const why = stripped.ok ? "it has tags that players could read" : stripped.reason;
+    return [`assets/audio/${path.basename(f)}: ${why}`];
+  });
+}
+
+/** Note pictures in an atlas dir that are the image of a hidden map, byte for byte (metadata aside). */
+export function hiddenImageFindings(atlasDir: string, hiddenImages: readonly string[]): string[] {
+  const dir = path.join(atlasDir, "assets", "images");
+  if (!fs.existsSync(dir) || hiddenImages.length === 0) return [];
+  const imageData = (file: string) => {
+    const bytes = fs.readFileSync(file);
+    const stripped = stripImageMetadata(bytes);
+    return (stripped?.ok ? stripped.bytes : bytes).toString("base64");
+  };
+  const hidden = new Set(hiddenImages.map(imageData));
+  return listFiles(dir)
+    .files.filter((f) => hidden.has(imageData(path.join(dir, f))))
+    .map((f) => `assets/images/${f}: the image of a map hidden from this campaign`);
 }
 
 const pinKey = (p: PinLocation) => `${p.map} #${p.index} ${p.note} (${p.x}, ${p.y})`;
@@ -706,16 +665,44 @@ export function run(opts: RunOpts): number {
   if ("atlas.json" in parsed && "search-index.json" in parsed) {
     structural.push(...indexFindings(parsed["atlas.json"], parsed["search-index.json"]));
   }
-  if (layout === "built-site") structural.push(...siteIdentityFindings(dir, campaign.name));
+  // Naming no note but this atlas's own, it names nothing hidden or of another campaign.
+  if (fs.existsSync(path.join(atlasDir, REVEALED_FILE))) {
+    try {
+      const revealed = JSON.parse(fs.readFileSync(path.join(atlasDir, REVEALED_FILE), "utf8"));
+      structural.push(...revealedFindings(revealed, parsed["atlas.json"]));
+    } catch (e) {
+      structural.push(`${REVEALED_FILE}: not valid JSON (${(e as Error).message})`);
+    }
+  }
+  if (layout === "built-site") {
+    // The base the site was built with: `atlas:publish` runs both with one environment.
+    const base = process.env.ATLAS_BASE || "/";
+    structural.push(...siteIdentityFindings(dir, campaign.name, base));
+  }
 
   // Text.
   const { text: secrets, structuralOnly } = isolationSecrets(m);
   const listing = listTextFiles(dir, SCAN);
   const textHits: string[] = listing.unreadable.map((d) => `${d}: can't be read, so not searched`);
+  const search = textSearch(secrets);
   for (const file of listing.files) {
     const body = fs.readFileSync(file, "utf8");
-    for (const s of textFindings(body, secrets, file.endsWith(".json"))) {
+    for (const s of search(body, kindOf(file))) {
       textHits.push(`${path.relative(dir, file)}: "${s.name}" (${s.field})`);
+    }
+  }
+
+  for (const f of audioFiles(path.join(atlasDir, "assets", "audio"))) {
+    const bytes = fs.readFileSync(f);
+    // Ogg and MP3 tags are UTF-8, Latin-1 or UTF-16, at any byte offset.
+    const read = [
+      bytes.toString("utf8"),
+      bytes.toString("latin1"),
+      bytes.toString("utf16le"),
+      bytes.subarray(1).toString("utf16le"),
+    ].join("\n");
+    for (const s of findSecretsInText(read, secrets)) {
+      textHits.push(`${path.relative(dir, f)}: "${s.name}" (${s.field}) in the sound file's tags`);
     }
   }
 
@@ -724,6 +711,8 @@ export function run(opts: RunOpts): number {
   try {
     assets =
       layout === "built-site" ? siteAssetFindings(atlasDir, storeDir) : storeAssetFindings(dir);
+    assets.push(...soundTagFindings(atlasDir));
+    assets.push(...hiddenImageFindings(atlasDir, content.hiddenMapImages(campaign.id)));
   } catch (e) {
     assets = [`can't list the files: ${(e as Error).message}`];
   }

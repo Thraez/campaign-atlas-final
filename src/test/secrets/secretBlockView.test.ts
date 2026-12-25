@@ -69,7 +69,7 @@ it("password lock — renders sealed box with passphrase input and submit button
   const h = makeHost();
   mountSecretBlock(h, makeSecret({ lockType: "password" }));
   expect(h.querySelector(".atlas-secret-sealed")).not.toBeNull();
-  expect(h.querySelector('input[aria-label="Secret passphrase"]')).not.toBeNull();
+  expect(h.querySelector('input[aria-label="Password for this secret"]')).not.toBeNull();
   expect(h.querySelector('button[type="submit"]')).not.toBeNull();
 });
 
@@ -99,6 +99,30 @@ it("password form submit — correct passphrase reveals content and calls markUn
   await vi.waitFor(() => h.querySelector(".atlas-secret-open") !== null);
   expect(mockReveal).toHaveBeenCalledWith(s, "open sesame");
   expect(mockMarkUnlocked).toHaveBeenCalledWith("treas");
+});
+
+it("password form submit — the keyboard goes to what was opened", async () => {
+  mockReveal.mockResolvedValue("<p>the secret</p>");
+  const h = makeHost();
+  mountSecretBlock(h, makeSecret({ lockType: "password" }));
+  const input = h.querySelector<HTMLInputElement>(".atlas-secret-input")!;
+  expect(input.placeholder).toBe("Password");
+  h.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("the secret"));
+});
+
+it("password form submit — the keyboard stays with a player who has moved on", async () => {
+  let opened = (_html: string) => {};
+  mockReveal.mockReturnValue(new Promise((r) => (opened = r)));
+  const h = makeHost();
+  mountSecretBlock(h, makeSecret({ lockType: "password" }));
+  h.querySelector("input")!.focus();
+  h.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  const notes = document.body.appendChild(document.createElement("textarea"));
+  notes.focus();
+  opened("<p>the secret</p>");
+  await vi.waitFor(() => expect(h.querySelector(".atlas-secret-open")).not.toBeNull());
+  expect(document.activeElement).toBe(notes);
 });
 
 it("password form submit — wrong passphrase shows 'The seal holds firm.'", async () => {

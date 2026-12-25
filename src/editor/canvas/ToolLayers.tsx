@@ -1,10 +1,14 @@
-/** The click tools: Place pin, and Draw route's line while it is drawn. */
-import { useEffect, useState } from "react";
-import { Marker, Polyline, useMapEvents } from "react-leaflet";
+/** The click tools: Place pin, and a line or shape while it is drawn. */
+import { useEffect, useRef, useState } from "react";
+import { Marker, Polygon, Polyline, useMapEvents } from "react-leaflet";
+import type { LeafletMouseEvent } from "leaflet";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { Point } from "@/atlas/content/schema";
+import type { Stop } from "../model/mapEdits";
 import { POINT_ICON } from "./handleIcon";
-import { ROUTE_COLOR } from "./MapItems";
+import { ROUTE_COLOR } from "./RouteItem";
+import { stopNear } from "./stopNear";
+import { say } from "../shell/say";
 
 /** Whether a point is on a map of this size. */
 const onMap = (p: Point, size: { width: number; height: number }) =>
@@ -19,6 +23,43 @@ function useCrosshair() {
   }, [map]);
 }
 
+/**
+ * For the keyboard: while the map has the focus a cross marks the middle of the
+ * screen, the arrows move the map under it, and `key` does there what a click does.
+ */
+function useMiddle(
+  key: "Enter" | " ",
+  size: { width: number; height: number },
+  onPick: (p: Point) => void,
+) {
+  const map = useMapEvents({});
+  const pick = useRef<(p: Point) => void>(onPick);
+  useEffect(() => {
+    pick.current = (p) => {
+      if (onMap(p, size)) onPick(p);
+      else say("The cross isn't on the map. Move the map with the arrow keys.");
+    };
+  });
+  const { height } = size;
+  useEffect(() => {
+    const el = map.getContainer();
+    const cross = document.createElement("div");
+    cross.className = "editor-cross";
+    cross.setAttribute("aria-hidden", "true");
+    el.append(cross);
+    const press = (e: KeyboardEvent) => {
+      if (e.key !== key || e.target !== el || e.repeat) return;
+      e.preventDefault();
+      pick.current(fromLatLng(height, map.getCenter()));
+    };
+    el.addEventListener("keydown", press);
+    return () => {
+      cross.remove();
+      el.removeEventListener("keydown", press);
+    };
+  }, [map, key, height]);
+}
+
 export function ClickLayer({
   size,
   onPick,
@@ -27,6 +68,7 @@ export function ClickLayer({
   onPick: (p: Point) => void;
 }) {
   useCrosshair();
+  useMiddle("Enter", size, onPick);
   useMapEvents({
     click: (e) => {
       const p = fromLatLng(size.height, e.latlng);
@@ -42,34 +84,49 @@ export function EmptyClickLayer({ onClick }: { onClick: () => void }) {
   return null;
 }
 
-export function DrawRouteLayer({
+/** Click points along a line, or with `closed` around a shape. */
+export function DrawPointsLayer({
   size,
   points,
-  color,
-  dashed,
+  color = ROUTE_COLOR,
+  dashed = false,
+  closed = false,
+  stops,
   onPoints,
   onFinish,
 }: {
   size: { width: number; height: number };
   points: Point[];
-  color: string | undefined;
-  dashed: boolean;
+  color?: string;
+  dashed?: boolean;
+  closed?: boolean;
+  /** Pins the line can stop at: a click on one puts the point right on it. */
+  stops?: readonly Stop[];
   onPoints: (p: Point[]) => void;
   onFinish: () => void;
 }) {
   useCrosshair();
   const [pointer, setPointer] = useState<Point | null>(null);
   const at = (p: Point) => toLatLng(size.height, p);
+  const snap = (e: LeafletMouseEvent): Point =>
+    (stops && stopNear(map, size.height, stops, e.containerPoint)?.at) ??
+    fromLatLng(size.height, e.latlng);
   const map = useMapEvents({
     click: (e) => {
-      const p = fromLatLng(size.height, e.latlng);
+      const p = snap(e);
       const last = points.at(-1);
       // A double click is two clicks on one spot, then the finish.
-      const same = last && map.latLngToContainerPoint(at(last)).distanceTo(e.containerPoint) < 4;
-      if (onMap(p, size) && !same) onPoints([...points, p]);
+      const here = map.latLngToContainerPoint(at(p));
+      const gap = (q: Point) => map.latLngToContainerPoint(at(q)).distanceTo(here);
+      if (closed && points.length > 2 && gap(points[0]) < 10) return onFinish();
+      if (onMap(p, size) && !(last && gap(last) < 4)) onPoints([...points, p]);
     },
     dblclick: onFinish,
-    mousemove: (e) => setPointer(fromLatLng(size.height, e.latlng)),
+    mousemove: (e) => setPointer(snap(e)),
+  });
+  useMiddle(" ", size, (p) => {
+    const stop = stops && stopNear(map, size.height, stops, map.latLngToContainerPoint(at(p)));
+    onPoints([...points, stop?.at ?? p]);
   });
   useEffect(() => {
     map.doubleClickZoom.disable();
@@ -77,9 +134,16 @@ export function DrawRouteLayer({
       map.doubleClickZoom.enable();
     };
   }, [map]);
-  const style = { color: color ?? ROUTE_COLOR, weight: 3, dashArray: dashed ? "8 6" : undefined };
+  const style = { color, weight: 3, dashArray: dashed ? "8 6" : undefined };
   return (
     <>
+      {closed && (
+        <Polygon
+          positions={(pointer ? [...points, pointer] : points).map(at)}
+          interactive={false}
+          pathOptions={{ stroke: false, fillColor: color, fillOpacity: 0.2 }}
+        />
+      )}
       <Polyline
         key={String(dashed)}
         positions={points.map(at)}
@@ -90,7 +154,7 @@ export function DrawRouteLayer({
         <Polyline
           positions={[at(points[points.length - 1]), at(pointer)]}
           interactive={false}
-          pathOptions={{ color: ROUTE_COLOR, weight: 2, opacity: 0.6, dashArray: "3 6" }}
+          pathOptions={{ color, weight: 2, opacity: 0.6, dashArray: "3 6" }}
         />
       )}
       {points.map((p, i) => (

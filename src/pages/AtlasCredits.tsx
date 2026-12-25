@@ -1,12 +1,13 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import type { AtlasProject, Entity } from "@/atlas/content/schema";
 import { useAtlasContent } from "@/atlas/content/useAtlasContent";
 import { AtlasLoadState } from "@/atlas/content/AtlasLoadState";
-import { AtlasNavMenu } from "@/atlas/AtlasNavMenu";
+import { PageHeader } from "@/atlas/shell/PageHeader";
 import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { entityHref } from "@/atlas/deepLink";
+import { usePageTitle } from "@/hooks/use-page-title";
 import { isPlayerVisible } from "@/atlas/content/visibility";
 import { creditsForView } from "@/atlas/map/viewCredits";
 
@@ -83,6 +84,7 @@ function buildCreditRows(project: AtlasProject | null): CreditRow[] {
 
 export default function AtlasCredits() {
   const { project, error } = useAtlasContent();
+  usePageTitle("Credits");
 
   const rows = useMemo(() => buildCreditRows(project), [project]);
 
@@ -95,18 +97,12 @@ export default function AtlasCredits() {
       <a href="#credits-main" className="skip-to-main">
         Skip to content
       </a>
-      <AtlasNavMenu publishedAt={project.publishedAt} />
-      <main id="credits-main" className="flex-1 max-w-2xl mx-auto w-full px-4 py-8">
-        <div className="flex items-center gap-2 mb-6">
-          <Link
-            to="/"
-            className="text-muted-foreground hover:text-foreground transition-colors"
-            aria-label="Back to atlas"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <h1 className="text-2xl font-display">Image Credits</h1>
-        </div>
+      <PageHeader project={project} title="Credits" page="credits" />
+      <main id="credits-main" className="flex-1 max-w-2xl mx-auto w-full px-4 md:px-6 py-8">
+        <h2 className="font-display text-2xl">Who drew this world</h2>
+        <p className="mt-1 mb-6 font-prose text-base text-muted-foreground">
+          The people behind the maps and pictures.
+        </p>
 
         {rows.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground text-sm text-center">
@@ -114,30 +110,27 @@ export default function AtlasCredits() {
             <p>No image credits have been added to this atlas yet.</p>
           </div>
         ) : (
-          <ul className="space-y-3" role="list">
+          <ul className="divide-y divide-border/60">
             {rows.map((row) => (
-              <li
-                key={row.key}
-                className="flex items-start gap-3 py-2 border-b border-border/50 last:border-0"
-              >
-                <div className="flex-1 min-w-0">
+              <li key={row.key} className="py-3">
+                <p className="break-words font-prose text-base">{row.credit}</p>
+                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
                   {row.href ? (
                     <Link
                       to={row.href}
-                      className="font-medium text-foreground hover:text-primary transition-colors text-sm"
+                      className="atlas-phone-target inline-flex items-center text-foreground underline decoration-border underline-offset-4 hover:text-primary"
                     >
                       {row.title}
                     </Link>
                   ) : (
-                    <span className="font-medium text-foreground text-sm">{row.title}</span>
+                    <span className="text-foreground">{row.title}</span>
                   )}
                   {row.typeLabel && (
-                    <span className="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <span className="text-[0.625rem] uppercase tracking-wider">
                       {row.typeLabel}
                     </span>
                   )}
-                  <p className="text-xs text-muted-foreground mt-0.5 break-words">{row.credit}</p>
-                </div>
+                </p>
               </li>
             ))}
           </ul>

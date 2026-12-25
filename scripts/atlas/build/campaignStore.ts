@@ -28,8 +28,12 @@ import type {
   MapDocument,
   MapLayer,
 } from "../../../src/atlas/content/schema";
+import { stripImageMetadata } from "../pngMetadata";
 import { redactLayer } from "../redactFogMap";
+import { REVEALED_FILE } from "../revealed";
 import type { MustNotShip } from "../../../src/atlas/content/resolveCampaign";
+import { renameHeld } from "./renameHeld";
+import { smallMapCopy } from "./smallMap";
 
 /** The store's dir name under a campaign's dir. */
 export const STORE_DIR = "atlas";
@@ -93,7 +97,8 @@ const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
 /**
  * Map layers with their images copied into the store: each local `src`
  * (relative to its world's `_atlas/`) becomes `atlas/assets/maps/<sha256>.<ext>`,
- * the bytes copied as they are (maps stay lossless). A layer whose image is
+ * its image data copied as it is (maps stay lossless) and its metadata left
+ * out (`stripImageMetadata`). A layer whose image is
  * outside `_atlas/`, unreadable, or tiled (`tileSrc`, not published per
  * campaign yet) is an error: the store must hold every file its atlas names.
  * External URLs are left as written.
@@ -105,6 +110,9 @@ const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
  * layer that can't be baked (external, tiled, rotated, unreadable) is an
  * error, and so is any store file whose bytes are a fogged layer's original
  * (an open map sharing the image would ship it): fail closed.
+ *
+ * R-91: a map with no parent lies on the ocean, so its big pictures also get a
+ * small copy (`layer.small`), made from the file that ships and named the same way.
  */
 export async function planMapImages(
   maps: MapDocument[],
@@ -120,6 +128,22 @@ export async function planMapImages(
     const fog = m.fog?.enabled ? m.fog : undefined;
     const dir = assetDirOf(m.worldId);
     const layers: MapLayer[] = [];
+    /** Puts a layer's picture in the store, with its small copy. */
+    const ship = async (layer: MapLayer, bytes: Buffer, ext: string) => {
+      const put = (b: Buffer, name: string) => {
+        const rel = `${MAPS_DIR}/${hashName(b, name, 16)}`;
+        files.set(rel, b);
+        return `${STORE_DIR}/${rel}`;
+      };
+      const src = put(bytes, ext);
+      onCopied?.(m.worldId, layer.src, src);
+      const small = m.parent ? null : await smallMapCopy(bytes, fog && { fog, map: m, layer });
+      layers.push({
+        ...layer,
+        src,
+        ...(small ? { small: put(small, fog ? ext : "small.webp") } : {}),
+      });
+    };
     for (const layer of m.layers ?? []) {
       const where = `map "${m.id}" layer "${layer.id}"`;
       if (layer.tileSrc) {
@@ -147,10 +171,15 @@ export async function planMapImages(
         continue;
       }
       if (!fog) {
-        const rel = `${MAPS_DIR}/${hashName(bytes, layer.src, 16)}`;
-        files.set(rel, bytes);
-        onCopied?.(m.worldId, layer.src, `${STORE_DIR}/${rel}`);
-        layers.push({ ...layer, src: `${STORE_DIR}/${rel}` });
+        const stripped = stripImageMetadata(bytes);
+        if (!stripped?.ok) {
+          // An SVG can hold comments and hidden layers; nothing here takes them out.
+          const why = stripped?.reason ?? "it must be a PNG, JPEG or WebP picture";
+          errors.push(`${where}: image "${layer.src}" can't ship: ${why}`);
+          layers.push(layer);
+          continue;
+        }
+        await ship(layer, stripped.bytes, layer.src);
         continue;
       }
       fogged.push({ map: m.id, bytes });
@@ -162,10 +191,7 @@ export async function planMapImages(
         layers.push(layer);
         continue;
       }
-      const rel = `${MAPS_DIR}/${hashName(baked, ".fog.png", 16)}`;
-      files.set(rel, baked);
-      onCopied?.(m.worldId, layer.src, `${STORE_DIR}/${rel}`);
-      layers.push({ ...layer, src: `${STORE_DIR}/${rel}` });
+      await ship(layer, baked, ".fog.png");
     }
     const next = m.layers ? { ...m, layers } : { ...m };
     if (fog) next.fog = { mapId: m.id, enabled: true } as FogOverlay;
@@ -249,6 +275,8 @@ export function storeAudioFile(files: StoreFiles, copyPath: string, bytes: Buffe
 export interface CampaignStore {
   atlasJson: string;
   searchIndexJson: string;
+  /** `revealed.json` (R-73); null when nothing is new to its players. */
+  revealedJson: string | null;
   files: StoreFiles;
   mustNotShip: MustNotShipFile;
 }
@@ -390,8 +418,8 @@ export function writeCampaignStores(
     const final = path.join(root, campaign);
     const old = path.join(root, `.old-${campaign}-${tag}`);
     const had = fs.existsSync(final);
-    if (had) fs.renameSync(final, old);
-    fs.renameSync(tmp, final);
+    if (had) renameHeld(final, old);
+    renameHeld(tmp, final);
     if (had) fs.rmSync(old, { recursive: true, force: true });
   }
   if (prune) {
@@ -447,4 +475,7 @@ function writeStoreInto(storeDir: string, store: CampaignStore): void {
   }
   fs.writeFileSync(path.join(storeDir, "atlas.json"), store.atlasJson);
   fs.writeFileSync(path.join(storeDir, "search-index.json"), store.searchIndexJson);
+  if (store.revealedJson !== null) {
+    fs.writeFileSync(path.join(storeDir, REVEALED_FILE), store.revealedJson);
+  }
 }

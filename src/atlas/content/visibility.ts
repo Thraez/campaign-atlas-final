@@ -43,8 +43,9 @@ export function isPlayerVisible(v: EntityVisibility): boolean {
 
 /**
  * The one secret-note rule (arch-08): a note must never reach players when its
- * visibility doesn't ship (`dm`, `hidden`) or its `atlas:` block says
- * `publish: false`. `readNote`, `entityIsSecret` (the editor preview) and the
+ * visibility doesn't ship (`dm`, `hidden`) or its `atlas:` block has a
+ * `publish` that isn't exactly `true`: `false`, and also `no`, `"false"` or an
+ * empty value, which YAML doesn't read as false. `readNote`, `entityIsSecret` (the editor preview) and the
  * per-campaign resolver all ask this. `atlas` is the note's `atlas:` block as
  * read (anything; a non-mapping has no `publish`). Lives here, not in
  * `readNote.ts`, so player code can use it without pulling in the YAML parser.
@@ -54,7 +55,7 @@ export function noteIsSecret(visibility: EntityVisibility, atlas: unknown): bool
     typeof atlas === "object" && atlas !== null && !Array.isArray(atlas)
       ? (atlas as Record<string, unknown>).publish
       : undefined;
-  return !isPlayerVisible(visibility) || publish === false;
+  return !isPlayerVisible(visibility) || (publish !== undefined && publish !== true);
 }
 
 /** True when `v` must never reach players (DM-only: `dm` | `hidden`). */

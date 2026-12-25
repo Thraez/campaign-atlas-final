@@ -44,7 +44,11 @@ export interface AudioPlan {
 export function planAudioAssets(
   areas: SoundArea[],
   publicDir: string,
-  opts: { prune?: boolean } = {},
+  opts: {
+    prune?: boolean;
+    /** The bytes to ship for a file; null keeps it out. */
+    clean?: (src: string, bytes: Buffer) => Buffer | null;
+  } = {},
 ): AudioPlan {
   const outDir = path.join(publicDir, AUDIO_OUT_DIR);
   const plan: AudioPlan = {
@@ -63,7 +67,9 @@ export function planAudioAssets(
     if (/^https?:\/\//i.test(src)) continue;
     const srcAbs = path.join(publicDir, src);
     if (!fs.existsSync(srcAbs)) continue;
-    const content = fs.readFileSync(srcAbs);
+    const authored = fs.readFileSync(srcAbs);
+    const content = opts.clean ? opts.clean(src, authored) : authored;
+    if (!content) continue;
     const hash = crypto.createHash("sha256").update(content).digest("hex").slice(0, 8);
     const hashedName = `${hash}${path.extname(src)}`;
     if (!plan.keep.has(hashedName)) {
