@@ -32,7 +32,7 @@ import {
   ImportCommitError,
 } from "../../../src/atlas/import/buildImportChanges";
 import { updateStagingRow, type StagingRow } from "../../../src/atlas/import/stagingState";
-import { moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
+import { hasLocalEdits, moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
 import { unknownDmMarks } from "../../../src/atlas/import/unknownDmMarks";
 import { cleanV2Note } from "../../../src/atlas/import/v2Note";
 import { isUnchecked, linksOutOf } from "../../../src/atlas/import/vaultRecord";
@@ -334,6 +334,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       goneLines,
       dmNamesBeside,
       vaultNames.open,
+      unread.length > 0,
     );
     return {
       ...planned,
@@ -569,6 +570,8 @@ async function finishPlan(
   dmNamesBeside: (notes: Note[]) => string[],
   /** The names of the vault's other notes. */
   openNames: readonly string[] = [],
+  /** Some note in the vault couldn't be read: a gone one may be there under another name. */
+  someUnread = false,
 ): Promise<Planned> {
   const { files, engine, worldId } = atlas;
   const taken = new Set(files.map((f) => f.contentPath.toLowerCase()));
@@ -677,7 +680,11 @@ async function finishPlan(
           pictureChanged: row.pictureChanged,
           warning: row.parseError ?? row.frontmatterWarning,
           canTick,
-          ticked: canTick && hold === undefined && (onlyMoved || row.included),
+          // A note the vault now hides is ticked: the row says so (`hidesAgain`).
+          ticked:
+            canTick &&
+            (hold === undefined || hold === "vault-more-secret") &&
+            (onlyMoved || row.included),
         },
         hashOf(row.rawContent),
         byPath.get(file)?.raw,
@@ -686,10 +693,30 @@ async function finishPlan(
     });
   }
 
+  // The vault took it away, so the atlas does too (R-118). Many at once may be a vault that
+  // has not finished downloading: then nothing is ticked, and the DM looks.
+  const known = gone.size + [...rows.values()].filter((r) => r.rowKind === "update").length;
+  const manyGone = gone.size >= 3 && gone.size * 4 > known;
+  // It may be there under a new name. That costs nothing but its places on the maps.
+  const maybeRenamed =
+    someUnread ||
+    [...rows.values()].some((r) => r.parseError !== undefined || r.rowKind !== "update");
+  const syncMap = gone.size > 0 ? await atlas.port.loadSyncMap(worldId) : {};
+  const syncedHere = gone.size > 0 ? await atlas.port.storedSyncMap() : {};
   for (const [key, g] of gone) {
     const file = byPath.get(fromLogical(g.path));
     if (!file) continue;
     const note = readNote(file.raw, file.relPath);
+    const uses = usesOf(atlas.world, g.id);
+    const goneWhy = hasLocalEdits(syncMap, g.vaultRelPath, await hashContent(file.raw))
+      ? "edited"
+      : manyGone
+        ? "many"
+        : maybeRenamed && uses > 0
+          ? "renamed"
+          : !Object.hasOwn(syncedHere, g.vaultRelPath)
+            ? "other-computer"
+            : undefined;
     lines.push(
       stamped(
         {
@@ -701,9 +728,10 @@ async function finishPlan(
           path: file.contentPath,
           from: g.vaultRelPath,
           visibility: visibilityOf(note),
-          uses: usesOf(atlas.world, g.id),
+          uses,
+          goneWhy,
           canTick: true,
-          ticked: false,
+          ticked: goneWhy === undefined,
         },
         "gone",
         file.raw,

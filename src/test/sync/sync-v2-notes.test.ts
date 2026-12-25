@@ -282,7 +282,7 @@ describe("another computer", () => {
     expect(lines).toMatchObject([
       { key: TIDES, hold: "local-edits", ticked: false },
       { what: "rename", renamedFrom: PIP, id: "pip-sorrel" },
-      { key: `gone:${QUAY}`, what: "gone", ticked: false },
+      { key: `gone:${QUAY}`, what: "gone", ticked: false, goneWhy: "other-computer" },
     ]);
   });
 

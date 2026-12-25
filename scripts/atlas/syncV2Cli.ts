@@ -115,7 +115,7 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
   ];
   if (!write) return out.join("\n");
 
-  const picks = lines.filter((l) => l.ticked && !needsLook(l));
+  const picks = lines.filter((l) => l.ticked && l.what !== "gone" && !needsLook(l));
   // As the panel's check does: the build needs them, though there is nothing to write.
   if (vaultNames) saveVaultNames(root, req.world, vaultNames, { seenBefore });
   if (picks.length === 0) return [...out, "Nothing to write."].join("\n");
