@@ -93,6 +93,14 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Why Save keys did nothing: a name is missing, or there twice. */
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** The row whose name gets the keyboard next. */
+  const [toName, setToName] = useState<{ row: number } | null>(null);
+  useEffect(() => {
+    if (toName) list.current?.querySelectorAll("input")[toName.row]?.focus();
+  }, [toName]);
   // The file as last read or saved: the base a conflict merges against.
   const diskRef = useRef<CharacterKeyEntry[]>([]);
 
@@ -158,6 +166,19 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
       .join("");
 
   const persist = async (next: CharacterKeyEntry[]) => {
+    // The file can't hold a row without a name, or two with one: its key would never work.
+    const names = next.map((r) => r.name.trim());
+    const wrong = names.findIndex((n, i) => !n || names.indexOf(n) !== i);
+    if (wrong >= 0) {
+      setNameProblem(
+        names[wrong]
+          ? `Two characters are called ${names[wrong]}. Give each a name of its own, then press Save keys.`
+          : "Give every character a name, then press Save keys.",
+      );
+      setToName({ row: wrong });
+      return;
+    }
+    setNameProblem(null);
     const content = serializeCharacterKeys(next);
     setSaving(true);
     try {
@@ -211,7 +232,10 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
     );
   };
 
-  const addRow = () => setRows((r) => [...r, { name: "", key: generate() }]);
+  const addRow = () => {
+    setRows((r) => [...r, { name: "", key: generate() }]);
+    setToName({ row: rows.length });
+  };
 
   const updateName = (i: number, name: string) =>
     setRows((r) => r.map((row, idx) => (idx === i ? { ...row, name } : row)));
@@ -274,7 +298,7 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
       )}
 
       {status.kind !== "load-failed" && (
-        <div className="flex-1 overflow-auto p-3 space-y-3">
+        <div ref={list} className="flex-1 overflow-auto p-3 space-y-3">
           {rows.length === 0 && (
             <div className="text-xs text-muted-foreground py-2">
               No characters yet. Add one below.
@@ -344,7 +368,12 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
         </div>
       )}
 
-      <div className="p-3 border-t border-border">
+      <div className="p-3 border-t border-border space-y-2">
+        {nameProblem && (
+          <p role="alert" className="rounded border border-amber-500/60 p-2 text-xs">
+            {nameProblem}
+          </p>
+        )}
         <button
           type="button"
           disabled={saving || saveBlocked}

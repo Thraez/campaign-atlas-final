@@ -69,6 +69,18 @@ describe("typing in a note", () => {
     expect(noteBody(text(HASKEL)!)).toBe("Hello there");
   });
 
+  it("starts a new undo step after a pause", () => {
+    vi.useFakeTimers();
+    type(HASKEL, "One");
+    vi.advanceTimersByTime(4000);
+    type(HASKEL, "One two");
+    vi.useRealTimers();
+    store.undo();
+    expect(noteBody(text(HASKEL)!)).toBe("One");
+    store.undo();
+    expect(ready().undo).toBeNull();
+  });
+
   it("keeps the text when something else is changed or undone meanwhile", () => {
     type(HASKEL, "Typed");
     expect(store.run("Rename", c.updateMap("oskmark", { name: "Osk" }))).toBeNull();

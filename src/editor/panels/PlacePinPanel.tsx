@@ -9,6 +9,7 @@ import { WhichMap } from "./WhichMapPanel";
 
 export function PlacePinPanel({
   set,
+  world,
   notes,
   mapName,
   placed,
@@ -22,6 +23,8 @@ export function PlacePinPanel({
   onClose,
 }: {
   set: SourceSet;
+  /** The world of the map on screen: its notes come first. */
+  world: string | null;
   notes: readonly EditorNote[];
   /** null: the ocean is on screen, which holds no pins. */
   mapName: string | null;
@@ -63,8 +66,7 @@ export function PlacePinPanel({
       )}
       {title && (
         <Hint>
-          With the keyboard: press Tab until the map has a cross, move the map under it with the
-          arrows, then press Enter.
+          With the keyboard: move the map under the cross with the arrows, then press Enter.
         </Hint>
       )}
       <NoteFinder
@@ -73,6 +75,8 @@ export function PlacePinPanel({
         autoFocus={!picked}
         notes={notes}
         placed={placed}
+        world={world}
+        worldName={(id) => set.worlds.get(id)?.world.name ?? id}
         picked={picked}
         onPick={(n) => onPick(n.id)}
         onNew={onNew}

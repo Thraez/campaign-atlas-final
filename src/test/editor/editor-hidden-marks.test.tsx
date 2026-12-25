@@ -4,7 +4,13 @@ import { render } from "@testing-library/react";
 import { MapContainer } from "react-leaflet";
 import { expect, it } from "vitest";
 import { MapItems } from "@/editor/canvas/MapItems";
-import { findMap, setMapState, setVisibility, updateRegion } from "@/editor/model/commands";
+import {
+  allMaps,
+  findMap,
+  setMapState,
+  setVisibility,
+  updateRegion,
+} from "@/editor/model/commands";
 import { campaignVerdicts, hiddenFromCount, type Verdicts } from "@/editor/model/verdicts";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { runCommand, TEST_NOTES, testSet } from "../helpers/editorSet";
@@ -47,6 +53,7 @@ function draw(set: SourceSet, mapId: string, campaign: string | null) {
   const seen = {
     striped: areas.filter((p) => p.getAttribute("fill")?.includes("hatch")).length,
     dashed: areas.filter((p) => p.getAttribute("stroke-dasharray") === "6 5").length,
+    stripedLines: container.querySelectorAll(".editor-route-hidden").length,
     ringed: container.querySelectorAll(".editor-pin-unseen").length,
     faded: container.querySelectorAll(".editor-pin-hidden").length,
   };
@@ -69,6 +76,17 @@ it("an area looks hidden only when no campaign sees it; one some see has a dashe
 
   const none = runCommand(half, setVisibility(area, "main", "dm"));
   expect(draw(none, "quessaly-world", null)).toMatchObject({ striped: 1, dashed: 1 });
+});
+
+it("a route no campaign sees has stripes, and one some see has none", () => {
+  const set = testSet();
+  const [m] = allMaps(set).filter((x) => x.map.routes?.length);
+  const at = { kind: "route", mapId: m.map.id, routeId: m.map.routes![0].id } as const;
+  const marks = (s: typeof set) => draw(s, m.map.id, null).stripedLines;
+  const [a, b] = (["dm", "player"] as const).map((v) =>
+    runCommand(runCommand(set, setVisibility(at, "main", v)), setVisibility(at, "sandbox", v)),
+  );
+  expect(marks(a)).toBeGreaterThan(marks(b));
 });
 
 it("a pin has the ring only when no campaign sees it, and fades for the one that doesn't", () => {

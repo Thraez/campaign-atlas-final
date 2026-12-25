@@ -210,7 +210,17 @@ describe("what stays hidden, and why", () => {
     expect(await why("sandbox", "haskel-thimbleby")).toMatch(/under fog/);
     expect(await why("main", "haskel-thimbleby")).toMatch(/see it already/);
     run(c.setMapState("main", O, "unknown"));
-    expect(await why("main", "marra-quillon")).toMatch(/map is hidden/);
+    expect(await why("main", "marra-quillon")).toMatch(
+      /^Oskmark is hidden from .*Show Oskmark first\.$/,
+    );
+  });
+
+  it("names the hidden map around this one, to show that first", async () => {
+    run(c.setVisibility({ kind: "map", mapId: "quessaly-world" }, "main", "dm"));
+    const p = await plan("main", [pinOf("marra-quillon", O)], [], O);
+    expect(p.shows).toEqual([]);
+    expect(p.stays[0].first?.id).toBe("quessaly-world");
+    expect(p.stays[0].why).toMatch(/, the map around Oskmark, is hidden from .* first\.$/);
   });
 
   it("a note whose DM only part isn't closed, or with an out-of-date choice", async () => {

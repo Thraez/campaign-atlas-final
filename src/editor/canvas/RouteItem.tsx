@@ -15,6 +15,7 @@ import { MIDPOINT_ICON, POINT_ICON, STOP_ICON } from "./handleIcon";
 import { stopNear } from "./stopNear";
 
 export const ROUTE_COLOR = "#e8b04a";
+const HIDDEN_COLOR = "#f4ead2";
 
 export interface RouteEdits {
   set: (routeId: string, index: number, w: WaypointV2) => void;
@@ -89,6 +90,21 @@ export function RouteItem({
 
   return (
     <>
+      {/* Stripes across it, as on a hidden area. */}
+      {hidden && (
+        <Polyline
+          positions={line}
+          interactive={false}
+          className="editor-route-hidden"
+          pathOptions={{
+            color: HIDDEN_COLOR,
+            weight: (r.weight ?? 3) + 8,
+            opacity: faded ? 0.5 : 0.9,
+            dashArray: "2 8",
+            lineCap: "butt",
+          }}
+        />
+      )}
       <Polyline
         positions={line}
         interactive={false}
