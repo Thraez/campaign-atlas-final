@@ -1,13 +1,13 @@
 # R-117 Nine decisions for Isak
 
-Status: ready-for-human (waits for Isak)
+Status: done (all nine answered, 2026-12-25)
 Blocked by: none
 Size: S (the answers; what each one costs to build stands with it)
 Branch: `decisions` (a suggestion)
 Model: Opus
 
-**To answer:** write the numbers and a letter, like "1 b, 2 a". "All as recommended" is also an answer.
-**1, 2 and 4 are answered** (Isak, 2026-12-25). The rest as recommended: **3 b, 5 a, 6 b, 7 b, 8 b, 9 a.** Small is under a day, middle one to three, large more
+**Answered by Isak, 2026-12-25: 1 a, 2 a, 3 b, 4 b, 5 a, 6 b, 7 b, 8 b, 9 a.** To build: 2 and 4 in R-118, 3 in R-121, 6 in R-119,
+8 in R-120. Small is under a day, middle one to three, large more
 (guesses). Dates are from [`RELEASE.md`](../../../RELEASE.md). 2 and 4 are built in [R-118](R-118-sync-by-folder-and-hidden-parts.md), before the first real Sync.
 
 ## Why it matters
@@ -44,7 +44,8 @@ Each of these changes what players can see, or what the DM has to do. Until ther
 - **b. Yes, but only with fewer colours, still as a PNG.** The small copy is made like that already. Players may see slightly
   rougher colours. What is under the fog is wiped again afterwards, and the scans check it.
 - **c. Yes, as WebP or JPEG.** Probably the smallest. But WebP put colour under the fog when R-108 tried it.
-- **Recommended: b,** after Isak has looked at one real map both ways. Never c. How much b saves on a full picture is not
+- **Answered: b, once Isak has seen both pictures** (Isak, 2026-12-25: "all as recommended"). See [R-121](R-121-smaller-fog-pictures.md).
+- **Why:** b, after Isak has looked at one real map both ways. Never c. How much b saves on a full picture is not
   measured. The small copy went from 2.2 to 0.6 MB, and from 7.8 to 1.5 MB.
 - **Cost:** small to middle.
 
@@ -63,7 +64,8 @@ Each of these changes what players can see, or what the DM has to do. Until ther
   vault. Players see it only where they see the note. The second is a label for the DM, and is never built into a site.
 - **a. Yes to both.** Nothing changes on screen. The two addenda become "accepted".
 - **b. No to one or both.** It is taken out again, and the DM loses that field.
-- **Recommended: a.** Neither shows players something new by itself.
+- **Answered: a, for the two named here** (Isak, 2026-12-25: "all as recommended"). The third addendum (R-83) stays "proposed".
+- **Why:** neither shows players something new by itself.
 - **Cost:** none for a, small for b. A third addendum, pins that open a map (R-83), is also still "proposed". Say "5 a, all three"
   to accept it too.
 
@@ -74,7 +76,8 @@ Each of these changes what players can see, or what the DM has to do. Until ther
 - **a. Stay as strict.** Safe, but in the way during a session.
 - **b. Stay as strict, and add a button "Hide the note too"** next to that message in the Fog panel.
 - **c. Let it through** when the note belongs to the map. Players can then read the name of a place they haven't found.
-- **Recommended: b.** The rule keeps its promise, and the way out is one click.
+- **Answered: b** (Isak, 2026-12-25: "all as recommended"). See [R-119](R-119-hide-the-note-too.md).
+- **Why:** the rule keeps its promise, and the way out is one click.
 - **Cost:** small for b, middle for c, because the scans would need an exception.
 
 ## 7. A "we moved" page at the old address, once the site is private? By 22 January
@@ -83,7 +86,8 @@ Each of these changes what players can see, or what the DM has to do. Until ther
 - **a. Yes.** One empty page: "The atlas has moved. Ask your DM for the new address." No link, no names. It needs a public
   place of its own, since the atlas's repository becomes private. The guide's check for a 404 has to change with it.
 - **b. No.** The DM sends players the new address, with the text that is in the guide.
-- **Recommended: b.** It is one group, and they get a message anyway. Nothing public is left to look after.
+- **Answered: b, no page** (Isak, 2026-12-25: "all as recommended").
+- **Why:** it is one group, and they get a message anyway. Nothing public is left to look after.
 - **Cost:** none for b. Small for a, plus some clicks for Isak.
 
 ## 8. Should the installed app update itself, or ask first? By 21 February
@@ -92,7 +96,8 @@ Each of these changes what players can see, or what the DM has to do. Until ther
 - **a. Ask, as now.** A player who keeps pressing "Later" can stay on an old version for a while.
 - **b. By itself when the app is opened, ask while somebody is reading.** Nobody loses their place.
 - **c. Always by itself.** The page may reload in the middle of a sentence.
-- **Recommended: b.** Players get what the DM changed, also when something was taken away.
+- **Answered: b** (Isak, 2026-12-25: "all as recommended"). See [R-120](R-120-updates-by-itself.md).
+- **Why:** players get what the DM changed, also when something was taken away.
 - **Cost:** small. It needs a try on a real iPhone and a real Android phone.
 
 ## 9. What may GitHub do on a schedule, by itself? By 22 January
@@ -103,7 +108,8 @@ Each of these changes what players can see, or what the DM has to do. Until ther
 - **a. Keep the Monday check, and nothing else on a schedule.** A few minutes each month (a guess).
 - **b. Only by hand.** Costs nothing, and is easily forgotten.
 - **c. Remove it.** Then the local check has to do it.
-- **Recommended: a,** and keep the tests at publishing until the switch. After it, **send** builds and scans but doesn't run
+- **Answered: a** (Isak, 2026-12-25: "all as recommended").
+- **How:** keep the Monday check, and keep the tests at publishing until the switch. After it, **send** builds and scans but doesn't run
   the tests. They run on the DM's computer before a merge.
 - **Cost:** none.
 

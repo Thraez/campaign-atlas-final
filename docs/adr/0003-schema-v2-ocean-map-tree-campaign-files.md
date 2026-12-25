@@ -127,7 +127,7 @@ ships both. The first v2 schema had neither, so the migration refused (or, with
 
 ## Addendum: A note's picture in `world.yaml`
 
-Status: proposed (2026-12-23), made provisionally by R-63.
+Status: accepted (2026-12-25); made provisionally by R-63 on 2026-12-23.
 
 A `notes:` entry takes an optional `picture`: a PNG, JPEG or WebP file in the world's `_atlas/images/`
 (`images/x.png`). The build puts it before the note's own pictures. The editor can't write a note that
@@ -136,7 +136,7 @@ ships only where the note ships, under the rules for note pictures (R-61).
 
 ## Addendum: A picture's name in `world.yaml`
 
-Status: proposed (2026-12-23), made provisionally by R-71.
+Status: accepted (2026-12-25); made provisionally by R-71 on 2026-12-23.
 
 A map's layer takes an optional `name`: what the DM calls the picture in the editor. No build puts it
 in any output, for players or for the DM. `atlas:migrate-v2` drops it on the way down, as v1 has no
@@ -175,3 +175,4 @@ view one click, tap or Enter on the pin goes to that map, with the pin's note be
 - 2026-12-23: addendum "A note's picture in `world.yaml`" proposed (R-63).
 - 2026-12-23: addendum "A picture's name in `world.yaml`" proposed (R-71).
 - 2026-12-24: addendum "Pins that open a map" proposed (R-83).
+- 2026-12-25: Isak accepted the addenda "A note's picture" and "A picture's name" (R-117, question 5).

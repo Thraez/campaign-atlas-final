@@ -30,6 +30,8 @@ export interface Verdicts {
   searchOnly: (id: string) => boolean;
   /** Hidden things that share a name with something this campaign sees. Publishing stops on them. */
   collisions: NameCollision[];
+  /** Every id and name the build keeps out of what these players get. */
+  mustNotShip: string[];
   /**
    * Whether an area hides what is inside it (rule 9): only when it is hidden
    * for its own sake. One under fog, or inside another hidden area, does not.
@@ -104,6 +106,7 @@ function resolveVerdicts(set: SourceSet, notes: readonly EditorNote[], campaign:
     note: (id) => words(`note ${id}`),
     searchOnly: (id) => searchOnly.has(id),
     collisions: r.collisions,
+    mustNotShip: [...r.mustNotShip.names, ...r.mustNotShip.ids],
     hides: (map, id) =>
       r.regions.some((v) => v.map === map && v.id === id && HIDES.includes(v.reason)),
     clashes: (id) => [

@@ -140,7 +140,10 @@ Fog hides pins, not notes. A note set to **Players** can still be found by searc
 such notes under **Still under fog**. Set them to **DM only** if players shouldn't read them yet.
 
 A map under fog can have the same name as a note these players see. The panel then says that publishing stops,
-and what to do.
+and what to do. **Hide the note too** sets that note to **DM only** for this campaign, and **Undo** takes it
+back. An area linked to the note is then hidden too, with the maps and pins inside it: the panel names what else
+goes. When hiding the note is not enough, for example because another note or a map still says the name, there is
+no button and the panel says where to look.
 
 ## Hide an area
 
@@ -327,7 +330,9 @@ A public site is at `https://<your GitHub name>.github.io/<repository name>/`. O
 phone too. Then send the link, with [the players' page](PLAYER_GUIDE.md) if you like. With a sign-in, send the address of that campaign's site.
 
 Players need no account for a public site. It works on a phone, and offline after the first visit. After
-you publish again, a player with the site open sees **Atlas update available** and presses **Refresh**.
+you publish again, a player gets the new version by itself when they next open the atlas. One who is already
+reading is asked, **The atlas has changed. Refresh to see it.**, and stays on their page until they press
+**Refresh**.
 
 ## Your first session
 

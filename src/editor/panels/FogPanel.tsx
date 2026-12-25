@@ -29,6 +29,7 @@ export function FogPanel({
   points,
   underFog,
   clashes = [],
+  clashHelp,
   stillFound,
   isPublic,
   pinName,
@@ -58,6 +59,8 @@ export function FogPanel({
   underFog: string[];
   /** Names that both something these players get and something hidden from them have. */
   clashes?: readonly string[];
+  /** The buttons that settle them, or what to do instead. */
+  clashHelp?: ReactNode;
   /** What it says of the notes under fog, when these players can still read some. */
   stillFound: ReactNode;
   isPublic: boolean;
@@ -125,6 +128,7 @@ export function FogPanel({
           both, or rename one.
         </Problem>
       )}
+      {campaign && clashes.length > 0 && clashHelp}
       {campaign && fog?.state !== "fogged" && (
         <>
           <Hint>
