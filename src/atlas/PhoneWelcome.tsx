@@ -5,7 +5,7 @@ import { getStorage } from "@/lib/safeStorage";
 const KEY = "atlas:phone-welcome-closed";
 
 /**
- * A new player's first words on a phone, where the reading panel's welcome
+ * A new player's first words on a phone or a tablet (below 1024 px), where the reading panel's welcome
  * (ReadingPanelWelcome) has no room. The viewer shows it on the ocean until a
  * place has been read; closed once, it stays closed on this device.
  */

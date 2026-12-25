@@ -8,7 +8,7 @@ For the DM and the players. The number is at the foot of the atlas's menu. Raise
 - The atlas opens on an ocean with every map on it. Zoom or tap to go in, and on to a map inside that map.
 - Each campaign has its own site: its own pins, notes, areas and fog.
 - A new editor: maps, pins, areas, routes, fog, sounds, notes, sync from Obsidian, publishing and going back.
-- On a phone a new player gets a welcome and a first place to go.
+- On a phone or a tablet a new player gets a welcome and a first place to go.
 - When a page doesn't load, it says so, offers to try again, and tries by itself once the connection is back.
 
 Next: 1.0, see `docs/RELEASE.md`.
