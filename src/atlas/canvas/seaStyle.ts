@@ -20,6 +20,9 @@ export function seaStyleName(sea: unknown): SeaStyleName {
     : "default";
 }
 
-export function seaStyle(sea: unknown): SeaStyle {
-  return SEA_STYLES[seaStyleName(sea)];
+/** `color`: the sea's own colour, when the atlas has one (R-122). Only plain hex goes into CSS. */
+export function seaStyle(sea: unknown, color?: unknown): SeaStyle {
+  const style = SEA_STYLES[seaStyleName(sea)];
+  if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return style;
+  return { ...style, oceanColor: color };
 }

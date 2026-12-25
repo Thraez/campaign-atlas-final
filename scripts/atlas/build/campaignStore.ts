@@ -32,6 +32,7 @@ import { stripImageMetadata } from "../pngMetadata";
 import { redactLayer } from "../redactFogMap";
 import { REVEALED_FILE } from "../revealed";
 import type { MustNotShip } from "../../../src/atlas/content/resolveCampaign";
+import type { MapBlender } from "./blendMaps";
 import { renameHeld } from "./renameHeld";
 import { smallMapCopy } from "./smallMap";
 
@@ -113,6 +114,11 @@ const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
  *
  * R-91: a map with no parent lies on the ocean, so its big pictures also get a
  * small copy (`layer.small`), made from the file that ships and named the same way.
+ *
+ * R-122: a picture with a blend recipe ships blended (`blender`), made from the
+ * file that would have shipped, so after the fog. The checks on fogged originals
+ * then look at the picture before the blending too: its pixels are new, and what
+ * it shows is not.
  */
 export async function planMapImages(
   maps: MapDocument[],
@@ -121,6 +127,7 @@ export async function planMapImages(
   errors: string[],
   /** Told each image's world, authored path and shipped path. */
   onCopied?: (worldId: string, src: string, shipped: string) => void,
+  blender?: MapBlender,
 ): Promise<MapDocument[]> {
   type Fogged = { map: string; bytes: Buffer };
   const fogged: Fogged[] = [];
@@ -129,27 +136,51 @@ export async function planMapImages(
    * the same (their fog is cleared): another map may still hide what that picture shows.
    */
   const redacted = new Map<string, Set<Fogged>>();
+  /** Each open picture that was blended, by the name it ships under: what it was before. */
+  const unblended: [string, Buffer][] = [];
   const out: MapDocument[] = [];
   for (const m of maps) {
     const fog = m.fog?.enabled ? m.fog : undefined;
     const dir = assetDirOf(m.worldId);
     const layers: MapLayer[] = [];
     /** Puts a layer's picture in the store, with its small copy. */
-    const ship = async (layer: MapLayer, bytes: Buffer, ext: string, original?: Fogged) => {
+    const ship = async (layer: MapLayer, whole: Buffer, name: string, original?: Fogged) => {
+      const recipe = blender?.recipeOf(m.id, layer.id);
+      let blend: Awaited<ReturnType<MapBlender["picture"]>> | undefined;
+      try {
+        blend = recipe && (await blender?.picture(whole, recipe, !!fog));
+      } catch (e) {
+        errors.push(
+          `map "${m.id}" layer "${layer.id}": image "${layer.src}" can't be blended into the sea: ${(e as Error).message}`,
+        );
+        layers.push(layer);
+        return;
+      }
+      const bytes = blend?.bytes ?? whole;
+      const ext = blend?.name ?? name;
       const put = (b: Buffer, name: string) => {
-        const rel = `${MAPS_DIR}/${hashName(b, name, 16)}`;
-        files.set(rel, b);
+        const src = storeMapPicture(files, b, name);
+        const rel = src.slice(STORE_DIR.length + 1);
         if (original) redacted.set(rel, (redacted.get(rel) ?? new Set()).add(original));
-        return `${STORE_DIR}/${rel}`;
+        return src;
       };
       const src = put(bytes, ext);
       onCopied?.(m.worldId, layer.src, src);
-      const small = m.parent ? null : await smallMapCopy(bytes, fog && { fog, map: m, layer });
-      layers.push({
+      if (blend && !original) unblended.push([src.slice(STORE_DIR.length + 1), whole]);
+      const under = fog && { fog, map: m, layer };
+      const small = m.parent
+        ? null
+        : blend
+          ? await blender!.small(bytes, under)
+          : await smallMapCopy(bytes, under);
+      const next: MapLayer = {
         ...layer,
         src,
         ...(small ? { small: put(small, fog ? ext : "small.webp") } : {}),
-      });
+        ...(blend ? { blended: true } : {}),
+      };
+      if (blend) blender!.ships(next, blend.sea);
+      layers.push(next);
     };
     for (const layer of m.layers ?? []) {
       const where = `map "${m.id}" layer "${layer.id}"`;
@@ -205,8 +236,9 @@ export async function planMapImages(
     if (fog) next.fog = { mapId: m.id, enabled: true } as FogOverlay;
     out.push(next);
   }
+  const pictures = [...files, ...unblended];
   for (const original of fogged) {
-    for (const [rel, held] of files) {
+    for (const [rel, held] of pictures) {
       if (held.equals(original.bytes) && !redacted.get(rel)?.has(original)) {
         errors.push(
           `map "${original.map}": its unfogged image would ship as "${rel}" (fogged in this campaign)`,
@@ -232,7 +264,7 @@ export async function planMapImages(
     if (print) prints.set(key, { originals: [original], print }); // unreadable: redactLayer already failed
   }
   const sizes = new Set([...prints.values()].map(({ print }) => `${print.width}x${print.height}`));
-  for (const [rel, held] of files) {
+  for (const [rel, held] of pictures) {
     const own = redacted.get(rel);
     if (own && fogged.every((original) => own.has(original))) continue; // nothing else to compare
     const same = sha256(held); // byte matches: above
@@ -275,6 +307,13 @@ export async function fingerprint(bytes: Buffer): Promise<Fingerprint | null> {
   } catch {
     return null;
   }
+}
+
+/** Puts a map picture in the store under its hash; gives its address in `atlas.json`. */
+export function storeMapPicture(files: StoreFiles, bytes: Buffer, name: string): string {
+  const rel = `${MAPS_DIR}/${hashName(bytes, name, 16)}`;
+  files.set(rel, bytes);
+  return `${STORE_DIR}/${rel}`;
 }
 
 /** `<sha256 prefix><ext>`, the extension lower-cased (`.fog.png` kept whole). */

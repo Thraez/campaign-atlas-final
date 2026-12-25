@@ -11,7 +11,15 @@
 // testing both pivots.
 
 import { frameQuads } from "../content/resolveCampaign";
-import type { AtlasProject, MapDocument, MapFrame, OceanPlacement, Point } from "../content/schema";
+import type {
+  AtlasOcean,
+  AtlasProject,
+  MapDocument,
+  MapFrame,
+  OceanPlacement,
+  Point,
+  SeaTint,
+} from "../content/schema";
 
 /** A map's pixel size: all the geometry needs of a child or a top-level map. */
 export type MapSize = Pick<MapDocument, "width" | "height">;
@@ -20,6 +28,9 @@ export interface MapTreeOcean {
   width: number;
   height: number;
   sea: string;
+  /** Player builds: the base colour of the sea, and its colours round the blended maps (R-122). */
+  color?: string;
+  tint?: SeaTint;
   /** Spots the ocean's fit counts besides the maps. The editor's, for a map it is placing. */
   keepInView?: Point[];
 }
@@ -166,14 +177,16 @@ export function buildMapTree(project: AtlasProject): MapTree {
   }
 
   return {
-    ocean: project.ocean
-      ? { width: project.ocean.width, height: project.ocean.height, sea: project.ocean.sea }
-      : null,
+    ocean: project.ocean ? treeOcean(project.ocean) : null,
     roots,
     byId,
     dropped,
     warnings,
   };
+}
+
+function treeOcean({ width, height, sea, color, tint }: AtlasOcean): MapTreeOcean {
+  return { width, height, sea, ...(color && { color }), ...(tint && { tint }) };
 }
 
 /** The chain ocean (v2 only) > top-level map > ... > the map. Empty for an id not in the tree. */

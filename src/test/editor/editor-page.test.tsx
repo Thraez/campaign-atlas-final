@@ -68,6 +68,14 @@ const find = async (name: string) => {
     fireEvent.keyDown(box, { key: "Enter" });
   });
 };
+const findToPlace = async (name: string) => {
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  const box = await screen.findByRole("combobox", { name: /^Find a map/ });
+  fireEvent.change(box, { target: { value: name } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(`^Place ${name}`) }));
+  });
+};
 const panel = (name: string | RegExp) => screen.findByRole("region", { name });
 
 it("Find opens a map, a placed note's pin, and a note that has none", async () => {
@@ -76,7 +84,11 @@ it("Find opens a map, a placed note's pin, and a note that has none", async () =
   await find("the-lantern-arch");
   await panel("the-lantern-arch");
   screen.getByText("Look");
+  // One on no map opens to read, and "Place" is a second entry.
   await find("odd-fennick");
+  await panel("odd-fennick");
+  expect(screen.queryByText(/^Click .* where/)).toBeNull();
+  await findToPlace("odd-fennick");
   screen.getByText(/^Click .* where odd-fennick is\.$/);
 });
 
@@ -219,7 +231,7 @@ it("the question which map goes away with its task, or with Escape", async () =>
 });
 
 it("Place pin asks which map on the ocean, and keeps the note already picked", async () => {
-  await find("odd-fennick");
+  await findToPlace("odd-fennick");
   const asks = await panel("Place odd-fennick");
   fireEvent.click(within(asks).getByRole("button", { name: "Tallowford" }));
   await screen.findByText("Click Tallowford where odd-fennick is.");

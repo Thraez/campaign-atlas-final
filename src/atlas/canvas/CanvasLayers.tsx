@@ -25,11 +25,18 @@
  * when the map is on screen larger than the copy. In the map view the copy
  * stands in until the whole picture is there.
  *
+ * Blended maps (R-122): their pictures run over into the sea, so there is no
+ * chart paper and no outline round them (`isBlended`). The outline is still
+ * there to take the click and the hover, which the name shows. Under all the
+ * pictures of a view lies one small picture of the sea's colour (`SeaTintPicture`).
+ * All of it comes finished from the build: the browser only stacks pictures.
+ *
  * PLAYER-SAFE: the player viewer will mount this (R-33). Import nothing
  * editor- or viewer-only.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Polygon, SVGOverlay, Tooltip, useMap } from "react-leaflet";
+import { createPortal } from "react-dom";
+import { ImageOverlay, Polygon, SVGOverlay, Tooltip, useMap } from "react-leaflet";
 import type L from "leaflet";
 import type { PathOptions } from "leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
@@ -37,17 +44,19 @@ import type { MapTreeNode } from "../ocean/mapTree";
 import { MapImageLayers } from "../map/MapImageLayers";
 import { isPressKey, nameShape } from "../map/shapeKeys";
 import { normalizeAtlasAssetUrl } from "../url";
-import type { MapLayer, Point } from "../content/schema";
+import type { MapLayer, Point, SeaTint } from "../content/schema";
 import { SMALL_MAP_SIDE } from "../assets/imageEncoding";
 import {
   boxBounds,
   childFrame,
+  isBlended,
   oceanMapSvg,
   placementCorners,
   toLatLng,
   type OceanMapSvg,
 } from "./canvasGeometry";
 import { PICTURE_FADE_MS, PICTURE_START_CLASS, showLoadedPicture } from "./pictureReveal";
+import { useMapReveal, type RevealRequest } from "./useMapReveal";
 
 /** Leaflet pane for the canvas's own images: below every vector and marker a caller adds. */
 export const CANVAS_IMAGE_PANE = "tilePane";
@@ -73,6 +82,11 @@ const OCEAN_IDLE: PathOptions = {
   fillOpacity: 0,
 };
 const OCEAN_HOVER: PathOptions = { ...OCEAN_IDLE, opacity: 0.85, weight: 2, fillOpacity: 0.06 };
+/** A blended map has no edge: its outline is there for the click, and shows for the keyboard only. */
+const BLENDED: PathOptions = {
+  ...OCEAN_IDLE,
+  className: "atlas-canvas-frame atlas-canvas-frame--blended",
+};
 const FRAME_IDLE: PathOptions = {
   className: "atlas-canvas-frame atlas-canvas-frame--child",
   color: "#f4ead2",
@@ -234,7 +248,12 @@ function Outline({
         mouseout: () => setHovered(null),
       }}
     >
-      <Tooltip permanent direction="center" className={LABEL_CLASS} opacity={1}>
+      <Tooltip
+        permanent
+        direction="center"
+        className={idle === BLENDED ? `${LABEL_CLASS} ${LABEL_CLASS}--blended` : LABEL_CLASS}
+        opacity={1}
+      >
         {name}
       </Tooltip>
     </Polygon>
@@ -253,14 +272,15 @@ type PictureElement = Element | null | undefined;
  * id: the first to load counts, and a copy that fails is not told. A new
  * `resetKey` (another set of pictures) counts again those that are still on the
  * map: a picture that stays has loaded already and won't say so twice (R-67).
+ * `covered`: the paper lies over the pictures (R-115), so they show under it at once.
  */
-function usePictureReveal(total: number, resetKey: string) {
+function usePictureReveal(total: number, resetKey: string, covered = false) {
   const motion = !useReduceMotion();
   // Read when a picture loads, outside React's render.
   const motionRef = useRef(motion);
   useLayoutEffect(() => {
-    motionRef.current = motion;
-  }, [motion]);
+    motionRef.current = motion && !covered;
+  }, [motion, covered]);
   const seen = useRef(new WeakSet<Element>());
   /** Each settled picture element: its picture's id, and whether it loaded. */
   const settled = useRef(new Map<Element, { id: string; ok: boolean }>());
@@ -376,6 +396,8 @@ const orderOf = (nodes: MapTreeNode[]) => nodes.map((n) => n.map.id).join(" ");
 
 /** The level Leaflet's own styles give every overlay of this kind. */
 const LOWEST = 200;
+/** Under a map's chart paper, which lies at 0. */
+const UNDER_ALL = -1;
 
 /**
  * True once the map is in view and larger on screen than its small copies have
@@ -454,6 +476,39 @@ function OceanPicture({
   );
 }
 
+/**
+ * The sea's colour round the blended maps of a view, under everything else on
+ * the canvas. It fades in like any picture; without it the sea is its base colour.
+ */
+export function SeaTintPicture({ tint, viewHeight }: { tint: SeaTint; viewHeight: number }) {
+  const motion = useRef(true);
+  const reduceMotion = useReduceMotion();
+  useLayoutEffect(() => {
+    motion.current = !reduceMotion;
+  }, [reduceMotion]);
+  const { src, x, y, width, height } = tint;
+  const box = { minX: x, minY: y, maxX: x + width, maxY: y + height };
+  const handlers = useMemo<L.LeafletEventHandlerFnMap>(
+    () => ({
+      load: (e) => {
+        const el = (e.target as L.ImageOverlay).getElement();
+        if (el) showLoadedPicture(el, () => motion.current);
+      },
+    }),
+    [],
+  );
+  return (
+    <ImageOverlay
+      url={normalizeAtlasAssetUrl(src)}
+      bounds={boxBounds(viewHeight, box)}
+      pane={CANVAS_IMAGE_PANE}
+      zIndex={UNDER_ALL}
+      className={PICTURE_START_CLASS}
+      eventHandlers={handlers}
+    />
+  );
+}
+
 /** One top-level map on the ocean: its paper, pictures and outline. */
 function OceanMap({
   node,
@@ -483,6 +538,7 @@ function OceanMap({
   const p = node.placement;
   const corners = placementCorners(p, node.map);
   const id = node.map.id;
+  const blended = isBlended(node.map);
   return (
     <>
       <SVGOverlay
@@ -506,14 +562,16 @@ function OceanMap({
             svg.rotation ? `rotate(${svg.rotation} ${svg.centre[0]} ${svg.centre[1]})` : undefined
           }
         >
-          <PaperSheet
-            x={p.x}
-            y={p.y}
-            w={node.map.width * p.scale}
-            h={node.map.height * p.scale}
-            done={done}
-            motion={motion}
-          />
+          {!blended && (
+            <PaperSheet
+              x={p.x}
+              y={p.y}
+              w={node.map.width * p.scale}
+              h={node.map.height * p.scale}
+              done={done}
+              motion={motion}
+            />
+          )}
           {svg.layers.map((l) => (
             <OceanPicture key={l.id} layer={l} whole={whole} onLoad={onLoad} onError={onError} />
           ))}
@@ -524,8 +582,8 @@ function OceanMap({
         id={id}
         name={node.map.name}
         positions={corners.map((pt) => toLatLng(oceanHeight, pt))}
-        idle={OCEAN_IDLE}
-        hover={OCEAN_HOVER}
+        idle={blended ? BLENDED : OCEAN_IDLE}
+        hover={blended ? BLENDED : OCEAN_HOVER}
         hovered={hovered}
         setHovered={setHovered}
         onEnterMap={onEnterMap}
@@ -562,27 +620,71 @@ export function OceanMaps({
   );
 }
 
+const NO_REVEAL: RevealRequest = { byZoom: false };
+
 /**
  * A map's own pictures in the map view, drawn as the viewer draws them
- * (`MapImageLayers`), each copy (`wrapX`) on its chart paper until loaded.
+ * (`MapImageLayers`), each copy (`wrapX`) on its chart paper until loaded. The
+ * first time a player enters the map, the paper lies over the pictures instead
+ * and fades once they are in, and the map's name shows (`useMapReveal`). A blended
+ * map has no paper: then its pictures fade in, together with the colour of its sea.
  */
-export function MapPictures({ node }: { node: MapTreeNode }) {
+export function MapPictures({
+  node,
+  reveal = NO_REVEAL,
+}: {
+  node: MapTreeNode;
+  reveal?: RevealRequest;
+}) {
   const { map } = node;
+  const leaflet = useMap();
+  const { phase, picturesIn } = useMapReveal(map.id, reveal);
+  const running = phase === "running";
+  const covered = !reveal.byZoom && (running || phase === "waiting");
   const offsets = map.wrapX ? [-map.width, 0, map.width] : [0];
+  const blended = isBlended(map);
   const pictureKey = `${map.id}|${offsets.join()}|${map.layers.map((l) => l.id).join()}`;
   const { motion, done, onLoad, onError } = usePictureReveal(
     map.layers.length * offsets.length,
     pictureKey,
+    covered,
   );
+  useEffect(() => {
+    if (done) picturesIn();
+  }, [done, picturesIn]);
   const layers = useMemo(() => [...map.layers].sort((a, b) => a.zIndex - b.zIndex), [map.layers]);
+  const papers = useRef(new Set<Element>());
   const paperHandlers = useMemo<L.LeafletEventHandlerFnMap>(
-    // Under the pictures, whatever order Leaflet added them in.
-    () => ({ add: (e) => (e.target as L.SVGOverlay).bringToBack() }),
+    () => ({
+      add: (e) => {
+        const paper = e.target as L.SVGOverlay;
+        // Under the pictures, whatever order Leaflet added them in.
+        paper.bringToBack();
+        const el = paper.getElement();
+        if (el) papers.current.add(el);
+      },
+    }),
     [],
   );
+  // On the elements, as Leaflet sets an overlay's class once. After the papers' own
+  // effects, which add them to the map.
+  useEffect(() => {
+    for (const el of papers.current) {
+      el.classList.toggle("is-cover", covered);
+      el.classList.toggle("is-lifting", covered && running);
+    }
+  }, [covered, running]);
+  // A blended map has no paper: it rises out of the sea, all its pictures as one.
+  useEffect(() => {
+    if (!blended || !covered) return;
+    const el = leaflet.getContainer();
+    const name = running ? "is-map-rising" : "is-map-waiting";
+    el.classList.add(name);
+    return () => el.classList.remove(name);
+  }, [blended, covered, running, leaflet]);
   return (
     <>
-      {offsets.map((dx) => (
+      {(blended ? [] : offsets).map((dx) => (
         <SVGOverlay
           key={`paper-${dx}`}
           bounds={boxBounds(map.height, {
@@ -602,9 +704,25 @@ export function MapPictures({ node }: { node: MapTreeNode }) {
           pane={CANVAS_IMAGE_PANE}
           eventHandlers={paperHandlers}
         >
-          <PaperSheet x={0} y={0} w={map.width} h={map.height} done={done} motion={motion} />
+          <PaperSheet
+            x={0}
+            y={0}
+            w={map.width}
+            h={map.height}
+            done={done && !covered}
+            // Gone at once after a reveal: eased, it would come back for a moment.
+            motion={motion && phase !== "over"}
+          />
         </SVGOverlay>
       ))}
+      {running &&
+        createPortal(
+          // The canvas's label already names the map for a screen reader.
+          <div className="atlas-reveal-name" aria-hidden="true">
+            {map.name}
+          </div>,
+          leaflet.getContainer(),
+        )}
       {offsets.map((dx) =>
         layers.map((l) => (
           <MapPicture

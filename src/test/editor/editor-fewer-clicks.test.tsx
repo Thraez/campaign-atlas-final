@@ -398,7 +398,7 @@ it("the fog panel says at once when a map under fog stops publishing by its name
   expect(screen.queryByText(/Publishing stops/)).toBeNull();
   // Oskmark is a map on this one, and a note these players have.
   press("Put fog on it");
-  await screen.findByText(/called "oskmark"/);
+  await screen.findByText(/called "Oskmark"/);
   press("Undo: Change whether it is found");
   await waitFor(() => expect(screen.queryByText(/Publishing stops/)).toBeNull());
 });

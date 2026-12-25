@@ -59,7 +59,7 @@ export async function markerWorld(root: string): Promise<void> {
     "content/_atlas/atlas.yaml",
     `# ${M("yamlcommentatlas")}
 schemaVersion: 2
-ocean: { width: 3000, height: 2000, sea: default }
+ocean: { width: 3000, height: 2000, sea: default, color: auto, reach: 0.51234, texture: 0.41234 }
 worlds: [vale, farisle, ${M("hiddenworldid")}]
 campaigns: [alpha, bravo]
 onOcean:
@@ -113,7 +113,7 @@ maps:
   const base = (
     img: string,
     name = "",
-  ) => `layers: [{ id: base, src: images/${img}.png, x: 0, y: 0, width: 400, height: 300${name ? `, name: ${name}` : ""} }]
+  ) => `layers: [{ id: base, src: images/${img}.png, x: 0, y: 0, width: 400, height: 300${name ? `, name: ${name}, blend: { engine: 1, trim: 0.05234, leaveOut: [[[0.1,0.1],[0.21234,0.1],[0.2,0.2]]], fade: 0.07234, coast: 0.51235, glow: 0.61234, land: auto }` : ""} }]
     scale: { unitsPerPixel: 1, unitLabel: mi }
     zoom: { min: -1, max: 4 }`;
   const stuff = (p: string, from: Who[]) => `regions:
