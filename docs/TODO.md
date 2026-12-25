@@ -39,7 +39,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-Nothing: the release round of 25 December (0.9.0, R-105 to R-111) is in `main`.
+R-112, the Publish screen in plain words: built on `plain-words`, waits for the next gate.
 
 ## 3. Next
 
