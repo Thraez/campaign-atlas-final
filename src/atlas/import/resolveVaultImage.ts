@@ -22,21 +22,30 @@ function inCandidates(relPath: string, candidateFolders: string[]): boolean {
   return candidateFolders.some((f) => relPath === f || relPath.startsWith(`${f}/`));
 }
 
+/** The files an embed can mean, the first one first: more than one only for a bare name. */
+export function vaultImageHits(
+  rawSrc: string,
+  noteRelPath: string,
+  vaultFileIndex: readonly string[],
+): string[] {
+  const src = rawSrc.trim();
+  if (!src || src.includes("..")) return [];
+
+  // Relative to the note's folder first, then vault-root-relative, then a bare
+  // name anywhere: two pictures can share a name, one of them for the DM.
+  const noteDir = noteRelPath.split("/").slice(0, -1).join("/");
+  const hit = [noteDir ? `${noteDir}/${src}` : src, src].find((p) => vaultFileIndex.includes(p));
+  if (hit) return [hit];
+  return src.includes("/") ? [] : vaultFileIndex.filter((p) => p.split("/").pop() === src);
+}
+
 export function resolveVaultImage(
   rawSrc: string,
   noteRelPath: string,
   vaultFileIndex: string[],
   candidateFolders: string[],
 ): VaultImageResolution {
-  const src = rawSrc.trim();
-  if (!src || src.includes("..")) return { ok: false, reason: "not-found" };
-
-  // Relative to the note's folder first, then vault-root-relative, then a bare
-  // name anywhere: two pictures can share a name, one of them for the DM.
-  const noteDir = noteRelPath.split("/").slice(0, -1).join("/");
-  let hit = [noteDir ? `${noteDir}/${src}` : src, src].find((p) => vaultFileIndex.includes(p));
-  if (!hit && !src.includes("/")) hit = vaultFileIndex.find((p) => p.split("/").pop() === src);
-
+  const [hit] = vaultImageHits(rawSrc, noteRelPath, vaultFileIndex);
   if (!hit) return { ok: false, reason: "not-found" };
   if (!inCandidates(hit, candidateFolders) || isIgnoredPath(hit))
     return { ok: false, reason: "outside-candidates" };

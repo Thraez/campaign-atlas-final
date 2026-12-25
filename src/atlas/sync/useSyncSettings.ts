@@ -2,6 +2,8 @@ import { readSyncMapFile, type SyncMap, type SyncMapFile } from "@/atlas/import/
 
 export interface SyncSettings {
   vaultPath?: string;
+  /** The world that vault goes to. */
+  world?: string;
   /** Top-level vault folders the DM draws from. Empty/absent = the whole vault. */
   candidateFolders?: string[];
   ignoreGlobs?: string[];

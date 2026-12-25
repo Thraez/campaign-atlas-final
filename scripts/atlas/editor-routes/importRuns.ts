@@ -114,7 +114,10 @@ export async function applyImport(
     syncMap: writes.syncMap,
   };
   // Before any note: a synced note may link to one of these names. Undo keeps them.
-  if (writes.vaultNames) saveVaultNames(root, about.world, writes.vaultNames);
+  if (writes.vaultNames) {
+    const { why, vaultChoices: choices } = writes;
+    saveVaultNames(root, about.world, writes.vaultNames, { why, choices });
+  }
   // The way back first: nothing is written that couldn't be undone.
   saveRun(root, run);
   try {

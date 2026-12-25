@@ -8,6 +8,7 @@ import {
   parseCharacterKeys,
 } from "../../../src/atlas/secrets/characterKeysFile";
 import type { Content } from "./content";
+import { partCharacters } from "./hiddenParts";
 
 /** The characters of a world that have a key. Never the keys. */
 function charactersOf(contentRoot: string, world: string): string[] {
@@ -23,14 +24,18 @@ export function secretWarnings(c: Content): Finding[] {
   return c.known.flatMap((k): Finding[] => {
     if (k.target.kind !== "note" || k.shipsTo.size === 0) return [];
     const { note: id } = k.target;
-    const { world, note } = byId.get(id)!;
+    const known = byId.get(id)!;
+    const { world, note } = known;
     const raw = fs.readFileSync(path.resolve(c.root, k.file), "utf8");
     const all = noteSecrets(raw);
-    if (all.length === 0) return [];
+    const inParts = partCharacters(c, known);
+    if (all.length === 0 && inParts.length === 0) return [];
     const characters = charactersOf(c.cfg.contentRoot, world);
     const at = { file: k.file, target: k.target };
     const kept = all.filter((s) => s.lock === "character" && !secretProblem(s, all, characters));
-    const names = [...new Set(kept.map((s) => s.who))].join(", ");
+    const reading = inParts.filter((who) => characters.includes(who));
+    const names = [...new Set([...kept.map((s) => s.who), ...reading])].join(", ");
+    const noKey = inParts.filter((who) => !characters.includes(who));
     const onlyHere: Finding[] = names
       ? [
           {
@@ -53,6 +58,11 @@ export function secretWarnings(c: Content): Finding[] {
       }
       return [];
     });
-    return [...onlyHere, ...problems];
+    const leftOut = noKey.map((who): Finding => ({
+      message: `A hidden part of ${note.title} for ${who} is left out of the player site.`,
+      detail: `${who} has no player key yet, so nobody could open it.`,
+      ...at,
+    }));
+    return [...onlyHere, ...problems, ...leftOut];
   });
 }

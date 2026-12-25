@@ -59,7 +59,9 @@ import {
   type SyncMap,
 } from "../import/syncMap";
 import { withVaultRecord } from "../import/vaultRecord";
+import type { FolderRule } from "../import/vaultFolders";
 import { hasVaultSourceMarker } from "../import/vaultSourceMarker";
+import { stripDmBlocks } from "../content/dmMarkup";
 import { cleanV2Note } from "../import/v2Note";
 import { readNote } from "../content/readNote";
 import { ConflictError, hashContent } from "../save/localFsSave";
@@ -104,6 +106,10 @@ export interface SyncWorld {
    * world's own note folders, which may be written beside the import ones.
    */
   v2?: {
+    /** Who gets the notes of each vault folder, as the world has it saved (R-118). */
+    folderRule: FolderRule;
+    /** Whether a note has settings of its own in world.yaml. */
+    hasSettings: (id: string) => boolean;
     hasPicture: (file: string) => boolean;
     folders: readonly string[];
     /** Takes the names of DM-only vault notes out of a text that is written (R-81). */
@@ -295,6 +301,8 @@ export function stagingContext(world: SyncWorld, syncMap?: SyncMap): StagingCont
     existingById: world.existingById,
     existingPaths: new Set(world.existingById.values()),
     typeFromVaultFolder: world.v2 !== undefined,
+    folderRule: world.v2?.folderRule,
+    hasSettings: world.v2?.hasSettings,
     entityMeta: world.entityMeta,
     idsInOtherWorlds: world.idsInOtherWorlds,
     syncMap,
@@ -317,9 +325,12 @@ export async function planSync(
   const ignored = makeIgnore(source.ignoreGlobs);
   const scanned = (p: string) =>
     !ignored(p) &&
+    !source.skips?.(p) &&
     (source.candidateFolders.length === 0 ||
       source.candidateFolders.some((f) => p === f || p.startsWith(`${f}/`)));
   const left = (p: string) => !Object.hasOwn(files, p) && scanned(p);
+  // Out of the vault for sure, though the scan wouldn't have seen it.
+  const goneUnseen = (p: string) => !Object.hasOwn(files, p) && source.isThere?.(p) === false;
   const moves: [from: string, to: string][] = [];
   const inputs: (RawImportFile & { vaultRelPath: string; vaultHash: string })[] = [];
   for (const [relPath, raw] of Object.entries(files)) {
@@ -329,7 +340,7 @@ export async function planSync(
     inputs.push({ filename, raw, vaultRelPath: relPath, vaultState, vaultHash });
   }
   // Which note each new path was. The ones that kept their filename choose first.
-  const free = (p: string) => left(p) && !moves.some(([from]) => from === p);
+  const free = (p: string) => (left(p) || goneUnseen(p)) && !moves.some(([from]) => from === p);
   let fresh = inputs.filter((i) => i.vaultState === "new");
   const follow = (ok: (from: string, to: string) => boolean) => {
     fresh = fresh.filter((i) => {
@@ -393,7 +404,10 @@ export async function planSync(
   const staged = buildStagingRows(inputs, stagingContext(world, syncMap));
   const rows: StagingRow[] = [];
   for (const row of staged) {
-    const held = await holdWrittenHere(port, world, await holdLocalEdits(port, syncMap, row));
+    const other = source.isThere && noteItReplaces(syncMap, files, row);
+    const held = other
+      ? await holdOtherNote(port, syncMap, row, other)
+      : await holdWrittenHere(port, world, await holdLocalEdits(port, syncMap, row));
     const renamedFrom = cameFrom.get(row.vaultRelPath ?? "");
     const needsReview =
       renamedFrom !== undefined && row.vaultState === "changed" && guessed.has(row.vaultRelPath!)
@@ -404,6 +418,7 @@ export async function planSync(
       ...(renamedFrom === undefined ? {} : { renamedFrom }),
       ...(needsReview ? { needsReview, included: false } : {}),
       ...(redrawn.has(row.vaultRelPath ?? "") ? { pictureChanged: true } : {}),
+      hadPictures: await hadPictures(port, world, row),
     });
   }
 
@@ -417,8 +432,36 @@ export async function planSync(
   return { source, rows, counts: countByFolder(rows), moves, gone };
 }
 
+/** See `StagingRow.hadPictures`. */
+async function hadPictures(
+  port: VaultPort,
+  world: SyncWorld,
+  row: StagingRow,
+): Promise<string[] | undefined> {
+  const was = world.entityMeta?.get(row.resolvedId)?.visibility;
+  const at = world.existingById.get(row.resolvedId);
+  if (!world.v2 || was === undefined || at === undefined) return undefined;
+  if (imageEmbeds(row.rawContent).length === 0) return undefined;
+  const text = await port.readAtlasFile(at);
+  if (text === null) return undefined;
+  const { body } = readNote(text, at);
+  if (!mayReachPlayers(world.v2, row)) return imageEmbeds(body);
+  // With settings of its own nobody knows here which players have it.
+  if (!isPlayerVisible(was) || world.v2.hasSettings(row.resolvedId)) return undefined;
+  const open = stripDmBlocks(body);
+  return open.unbalanced ? undefined : imageEmbeds(open.text);
+}
+
+/** Players may get the note as this row writes it; one with settings of its own may show to some. */
+export const mayReachPlayers = (
+  v2: SyncWorld["v2"],
+  row: Pick<StagingRow, "resolvedId" | "resolvedVisibility">,
+): boolean =>
+  isPlayerVisible(row.resolvedVisibility as EntityVisibility) ||
+  v2?.hasSettings(row.resolvedId) === true;
+
 /** The pictures a note embeds, as written there. */
-const imageEmbeds = (raw: string) =>
+export const imageEmbeds = (raw: string) =>
   [...raw.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) => m[1].split("|")[0].trim());
 
 /** A link's target or a file's path as a bare name: `03_Entities/Mr.Vane.md#Past` is `mr.vane`. */
@@ -444,6 +487,7 @@ const noteEmbedsAsLinks = (raw: string, notes: ReadonlySet<string>) =>
 function whyLeft(picture: string, reason = "not-found"): LeftOutPicture["why"] {
   if (reason === "too-large" || reason === "unreadable") return reason;
   if (reason === "outside-candidates") return "folder";
+  if (reason === "several" || reason === "unsure") return reason;
   if (reason === "unsupported" || !/\.(png|jpe?g|webp)$/i.test(picture)) return "kind";
   return reason === "write-failed" ? "unreadable" : "missing";
 }
@@ -454,10 +498,17 @@ async function pictureHashes(
   { vaultRoot, candidateFolders }: SyncSource,
   noteRelPath: string,
   raw: string,
+  had?: readonly string[],
 ): Promise<Record<string, string>> {
   const out: [string, string][] = [];
   for (const rawSrc of port.hashVaultImage ? new Set(imageEmbeds(raw)) : []) {
-    const hash = await port.hashVaultImage!({ vaultRoot, candidateFolders, noteRelPath, rawSrc });
+    const hash = await port.hashVaultImage!({
+      vaultRoot,
+      candidateFolders,
+      noteRelPath,
+      rawSrc,
+      had,
+    });
     if (hash !== null) out.push([rawSrc, hash]);
   }
   return Object.fromEntries(out);
@@ -514,6 +565,7 @@ async function holdWrittenHere(
     ...row,
     localEdits: true,
     needsReview: row.needsReview ?? { reason: "written-here" },
+    staysHidden: undefined,
     included: false,
   };
 }
@@ -531,6 +583,42 @@ export async function planFiles(
   return rows;
 }
 
+/** The path the atlas's note was last synced from, when that is another note than this row's. */
+function noteItReplaces(
+  syncMap: SyncMap,
+  files: Readonly<Record<string, string>>,
+  row: StagingRow,
+): string | undefined {
+  const mine = row.vaultRelPath!;
+  if (row.rowKind !== "update" || syncMap[mine]?.id === row.resolvedId) return undefined;
+  // Two notes the scan did read are held as `same-id` already.
+  return Object.keys(syncMap).find(
+    (p) => p !== mine && syncMap[p].id === row.resolvedId && !Object.hasOwn(files, p),
+  );
+}
+
+/**
+ * Another note with the atlas note's name never replaces it by itself. A reason about who sees it
+ * stays: it decides the visibility that is written.
+ */
+async function holdOtherNote(
+  port: VaultPort,
+  syncMap: SyncMap,
+  row: StagingRow,
+  other: string,
+): Promise<StagingRow> {
+  const now = await port.readAtlasFile(row.targetPath).catch(() => null);
+  const edited = now === null || hasLocalEdits(syncMap, other, await hashContent(now));
+  return {
+    ...row,
+    takesPlaceOf: other,
+    needsReview: row.needsReview ?? { reason: "same-id" },
+    ...(edited && { localEdits: true }),
+    staysHidden: undefined,
+    included: false,
+  };
+}
+
 /**
  * A changed update would overwrite the atlas copy: if the DM edited it since
  * the last sync, hold it. A row held already keeps its reason: a secrecy one
@@ -543,20 +631,34 @@ async function holdLocalEdits(
   row: StagingRow,
 ): Promise<StagingRow> {
   // A note that was only moved to a DM folder is written too, over what was edited here.
-  const written = row.vaultState === "changed" || row.needsReview?.reason === "vault-more-secret";
+  const written =
+    row.vaultState === "changed" ||
+    row.needsReview?.reason === "vault-more-secret" ||
+    row.follows === true;
   if (row.rowKind !== "update" || !written || !row.vaultRelPath) return row;
   let diskRaw: string | null;
   try {
     diskRaw = await port.readAtlasFile(row.targetPath);
   } catch {
-    return row; // can't verify: don't block the DM on a read failure
+    // Can't verify: don't block the DM on a read failure, but show players nothing by it.
+    if (!row.follows) return row;
+    const { follows: _, ...held } = row;
+    return { ...held, needsReview: { reason: "secrecy-increase" }, included: false };
   }
   if (diskRaw === null) return row;
   if (!hasLocalEdits(syncMap, row.vaultRelPath, await hashContent(diskRaw))) return row;
+  // Edited here, so who sees it may have been chosen too: the folder doesn't show it by itself.
+  const needsReview = row.follows
+    ? { reason: "secrecy-increase" as const }
+    : (row.needsReview ?? { reason: "local-edits" as const });
+  const vaultWins =
+    needsReview.reason === "secrecy-increase" || needsReview.reason === "vault-more-secret";
   return {
     ...row,
+    follows: undefined,
+    gave: vaultWins ? row.gave : undefined,
     localEdits: true,
-    needsReview: row.needsReview ?? { reason: "local-edits" },
+    needsReview,
     included: false,
   };
 }
@@ -724,6 +826,8 @@ export async function commitSync(
         rawSrc,
         entityId: row.resolvedId,
         index,
+        ...(v2 && { forPlayers: mayReachPlayers(v2, row) }),
+        ...(v2 && { had: row.hadPictures }),
       });
       if (result.ok) copied[rawSrc] = result.target;
       else {
@@ -741,7 +845,8 @@ export async function commitSync(
   const pictures = new Map<string, Record<string, string>>();
   if (source) {
     for (const r of vaultRows) {
-      pictures.set(r.targetPath, await pictureHashes(port, source, r.vaultRelPath!, r.rawContent));
+      const { targetPath, vaultRelPath, rawContent, hadPictures: had } = r;
+      pictures.set(targetPath, await pictureHashes(port, source, vaultRelPath!, rawContent, had));
     }
   }
   const vaultType = (r: StagingRow) => r.vaultType ?? r.inferredType;
@@ -759,6 +864,7 @@ export async function commitSync(
           type: vaultType(r),
           ...(Object.keys(seen).length > 0 ? { pictures: seen } : {}),
           ...(r.vaultAsks ? { asks: r.vaultAsks } : {}),
+          ...(r.gave ? { gave: r.gave } : {}),
           ...(r.linksOut === undefined ? {} : { linksOut: r.linksOut }),
         });
         return { ...c, content };
@@ -788,7 +894,14 @@ export async function commitSync(
         syncedFileHash,
         pictures.get(r.targetPath),
         r.vaultAsks,
+        r.gave,
       );
+      // One vault note to an atlas note: with two, both would write it in turns (R-118).
+      if (v2) {
+        syncMap = Object.fromEntries(
+          Object.entries(syncMap).filter(([p, e]) => p === r.vaultRelPath || e.id !== r.resolvedId),
+        );
+      }
     }
     try {
       await port.saveSyncMap(world.worldId, syncMap);

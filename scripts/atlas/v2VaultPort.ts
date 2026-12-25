@@ -15,6 +15,9 @@ import { withVaultRecords } from "../../src/atlas/import/vaultRecord";
 import { ConflictError } from "../../src/atlas/save/localFsSave";
 import { HostingPublicError } from "../../src/atlas/sync/hosting";
 import { makeIgnore } from "../../src/atlas/import/ignoreRules";
+import { vaultImageHits } from "../../src/atlas/import/resolveVaultImage";
+import type { PictureFolder } from "../../src/atlas/import/vaultFolders";
+import type { UnsurePicture } from "../../src/atlas/sync/importLine";
 import {
   VaultScanError,
   type VaultImageCopyRequest,
@@ -52,12 +55,20 @@ export interface StagedImport {
   syncMap: SyncMap | null;
 }
 
+type PictureRequest = Omit<VaultImageCopyRequest, "entityId" | "index">;
+
+type Picked =
+  | { ok: true; relPath: string }
+  | { ok: false; reason: "not-found" | "outside-candidates" | UnsurePicture["why"]; at: string[] };
+
 export interface V2VaultPort extends VaultPort {
   staged: StagedImport;
   /** The world's sync map as this computer has it, without what the notes say themselves. */
   storedSyncMap(): Promise<SyncMap>;
   /** Notes the last scan left out: too large, or they can't be opened (R-106). */
   unread(): string[];
+  /** Why a picture in a note for players may be the DM's own; null when it isn't, or can't come in anyway. */
+  unsurePicture(req: PictureRequest): Promise<UnsurePicture | null>;
   /** Whether the world's `_atlas/images/` has this picture, staged ones too. */
   hasPicture(file: string): boolean;
 }
@@ -79,12 +90,53 @@ export function createV2VaultPort(opts: {
   const pictures = new Set(listFiles(insideRoot(contentRoot, imageDir)));
   let unread: string[] = [];
   let vaultImages: Promise<string[]> | undefined;
-  // What the DM skips is skipped for pictures too: a note may embed one from there.
-  let skipped: (relPath: string) => boolean = () => false;
+  let folderOf: (relPath: string) => PictureFolder = () => "players";
+  // Obsidian itself doesn't see what is in a folder like `.trash`.
   const imagesOf = (vaultRoot: string) =>
     (vaultImages ??= indexVaultImages(path.resolve(vaultRoot)).then((all) =>
-      all.filter((p) => !skipped(p)),
+      all.filter((p) => !/(^|\/)\./.test(p)),
     ));
+
+  /** The atlas's copy of a picture has another name, and may have another format: its bytes tell. */
+  const isInAtlas = async (req: PictureRequest, relPath: string): Promise<boolean> => {
+    const image = await readVaultImage({ ...req, rawSrc: relPath, entityId: "x", index: 0 }, [
+      relPath,
+    ]);
+    return (
+      image.ok &&
+      req.had!.some(
+        (file) =>
+          pictures.has(file) &&
+          readBytes(insideRoot(contentRoot, `${imageDir}/${file}`))?.equals(image.bytes),
+      )
+    );
+  };
+
+  /**
+   * The picture an embed means. It is looked up in the whole vault and refused afterwards: a
+   * picture that is left out must never make room for another one with its name (R-118).
+   */
+  const pick = async (req: PictureRequest): Promise<Picked> => {
+    const hits = vaultImageHits(req.rawSrc, req.noteRelPath, await imagesOf(req.vaultRoot));
+    if (hits.length === 0) return { ok: false, reason: "not-found", at: [] };
+    // The one that is in the atlas's note already gives nothing away.
+    if (hits.length > 1 || folderOf(hits[0]) === "unsure") {
+      for (const relPath of req.had?.length ? hits : []) {
+        if (folderOf(relPath) !== "skip" && (await isInAtlas(req, relPath))) {
+          return { ok: true, relPath };
+        }
+      }
+    }
+    if (req.forPlayers && hits.length > 1 && hits.some((p) => folderOf(p) !== "players")) {
+      return { ok: false, reason: "several", at: hits };
+    }
+    const mine = (p: string) => ["players", "dm"].includes(folderOf(p));
+    // In a note for the DM alone any of them will do.
+    const relPath = (req.forPlayers ? undefined : hits.find(mine)) ?? hits[0];
+    if (mine(relPath)) return { ok: true, relPath };
+    const reason = folderOf(relPath) === "unsure" ? "unsure" : "outside-candidates";
+    return { ok: false, reason, at: [relPath] };
+  };
   const storedSyncMap = async () => worldSyncMap(await readRepoSyncMapFile(root), world);
 
   const read = (rel: string): string | null => {
@@ -100,11 +152,15 @@ export function createV2VaultPort(opts: {
       PICTURE.test(file) && (pictures.has(file) || staged.images.has(`${imageDir}/${file}`)),
 
     async scanVault(source) {
-      skipped = makeIgnore(source.ignoreGlobs);
+      const ignored = makeIgnore(source.ignoreGlobs);
+      // What the DM skips is skipped for pictures too: a note may embed one from there.
+      folderOf = (relPath) =>
+        ignored(relPath) ? "skip" : (source.pictureFolder?.(relPath) ?? "players");
       const r = await handleVaultScanRequest(
         source.vaultRoot,
         source.ignoreGlobs,
         source.candidateFolders,
+        source.skips,
       );
       if (r.ok === false) throw new VaultScanError(r.status, r.error);
       unread = r.unread;
@@ -113,7 +169,9 @@ export function createV2VaultPort(opts: {
 
     async copyVaultImage(req) {
       if (!v2SyncAllowed(root)) throw new HostingPublicError();
-      const image = await readVaultImage(req, await imagesOf(req.vaultRoot));
+      const picked = await pick(req);
+      if (picked.ok === false) return { ok: false, reason: picked.reason };
+      const image = await readVaultImage({ ...req, rawSrc: picked.relPath }, [picked.relPath]);
       if (image.ok === false) return image;
       if (!PICTURE.test(image.name)) return { ok: false, reason: "unsupported" };
       // Never overwrite: the same bytes reuse the file, others take the next name.
@@ -127,7 +185,24 @@ export function createV2VaultPort(opts: {
       return { ok: false, reason: "write-failed" };
     },
 
-    hashVaultImage: async (req) => hashVaultImage(req, await imagesOf(req.vaultRoot)),
+    // Read as if for players: which picture a note for the DM has is no reason to write it again.
+    async hashVaultImage(req) {
+      const picked = await pick({ ...req, forPlayers: true });
+      return picked.ok ? hashVaultImage(req, picked.relPath) : null;
+    },
+
+    async unsurePicture(req) {
+      if (!PICTURE.test(req.rawSrc)) return null;
+      const picked = await pick({ ...req, forPlayers: true });
+      if (picked.ok || (picked.reason !== "several" && picked.reason !== "unsure")) return null;
+      const forPlayers = picked.at.find((p) => folderOf(p) === "players");
+      return {
+        picture: req.rawSrc,
+        why: picked.reason,
+        at: picked.at,
+        ...(forPlayers !== undefined && { forPlayers }),
+      };
+    },
 
     async readAtlasFile(p) {
       return read(fromLogical(p));
@@ -174,11 +249,8 @@ function listFiles(dir: string): string[] {
 /** Picture hashes by file, size and time: a check reads each one of them once. */
 const hashes = new Map<string, { of: string; hash: string }>();
 
-async function hashVaultImage(
-  req: Omit<VaultImageCopyRequest, "entityId" | "index">,
-  index: string[],
-): Promise<string | null> {
-  const found = await findVaultImage(req, index);
+async function hashVaultImage(req: PictureRequest, relPath: string): Promise<string | null> {
+  const found = await findVaultImage({ ...req, rawSrc: relPath }, [relPath]);
   if (found.ok === false || !PICTURE.test(found.relPath)) return null;
   const of = `${found.size} ${found.mtimeMs}`;
   const known = hashes.get(found.abs);

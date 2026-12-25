@@ -40,9 +40,10 @@ the DM: the H-04 block is the only guard for map uploads.
 
 **On schema v2 content** `npm run atlas:sync` runs by the rules of the new editor's Sync panel (R-73,
 `scripts/atlas/syncV2Cli.ts`). `--world <id>` is always needed. `--dry-run` lists every note with its file, type and who would see it.
+It reads by the world's saved folder choices; without any, everything is DM only and it says so.
 `--write` needs no DM build, leaves notes that are gone from the vault alone, stops on one the vault now hides, writes only
 what else the panel ticks by itself, and can be undone from the
-panel ("Undo it"). A note edited on both sides stops the run (`--skip-held` leaves it out); one that
+panel ("Undo this sync"). A note edited on both sides stops the run (`--skip-held` leaves it out); one that
 would show players something new always does.
 
 **What a v2 note remembers (R-73).** Sync also writes `atlas.vault` in each v2 note: the vault path, a
@@ -137,9 +138,63 @@ folders ticked. Saved sync
 settings and `sync-map.json` also key on vault folder names and note paths.
 
 The same file holds the visibility rule for new notes (`PLAYER_VAULT_FOLDERS`): an untagged note from
-`01_Lore` or `02_Regions` arrives as `player`, from anywhere else as `dm`. A note's own tag wins. An
-update keeps the atlas's visibility unless the vault now hides a note it showed before (R-118), or the DM approves showing it to more people in the Sync panel,
-which shows exactly the visibility it will write.
+`01_Lore` or `02_Regions` arrives as `player`, from anywhere else as `dm`. A note's own tag wins. That is schema v1, and what
+the Sync panel starts with on v2. An update keeps the atlas's visibility unless the vault now hides a note it
+showed before, its folder is for players now (below), or the DM approves showing it to more people in the
+Sync panel, which shows exactly the visibility it will write.
+
+### Who gets a vault folder's notes (v2, R-118)
+
+`vaultFolders` in a world's `world.yaml` holds the DM's choice per vault folder: `players`, `dm` or `skip` (not
+read). `src/atlas/import/vaultFolders.ts` makes one rule of it, for Sync, `atlas:sync` and the list of hidden
+names (`vaultNames.ts`), so the three can't differ:
+
+- the closest folder with a choice decides. No choice in any folder above, a value that means nothing or a
+  missing setting: DM only. While a hidden folder is gone, whatever hid it, it may have another name: then a new folder
+  inside one for players is DM only too, unless it has a choice itself (below). Two spellings of one folder: the one that shows least;
+- the ignore list above always wins, and a file in no folder isn't read;
+- the names of notes in a skipped folder still count as hidden. Pictures in a folder that is skipped, or that
+  nobody chose for, aren't copied;
+- `vault-names.json` notes the choices it was made with (`madeWith`). With other choices in `world.yaml` the player build, the publish check
+  and the scan for hidden names stop until a **Check** that is known to have seen the whole vault;
+- while `hosting` is `public` the panel doesn't write the choices, since folder names would be public. It sends them along
+  with **Check** instead (`vault.sees`), and the server uses that only then.
+
+**What each Check saw** is kept in `.local-atlas/vault-memory.json` (`scripts/atlas/vaultMemory.ts`): every folder and whether it was hidden, every
+file, and the names of every note. A folder counts as hidden when its choice, the ignore list or a built-in name hides it or a file in it. Two things follow:
+
+- a hidden folder that is gone stays remembered until the DM presses **Forget** and says who gets the new ones (`vault.forget`). Until then a new folder inside one for players is DM only;
+- a vault is whole when no hidden note of before is missing, by its path or its names, and everything could be opened. If one is
+  missing, its names stay on the list, and a changed choice keeps the publish stopped until the note is back or the DM says that this is the whole vault
+  (`vault.whole`). A folder with fewer than half of the notes is another vault, and nothing of it is remembered. With a list of names but no memory, the DM is asked once.
+
+If that file is damaged, Sync stops and says so.
+
+**A note follows its folder to players** only when Sync itself made it DM only, for its folder. The sync map
+and `atlas.vault` remember that as `gave`. The note must also be unedited and have no entry under `notes:`. Anything else stays
+hidden, and the list says so. **Losing players** needs less: a note that was edited here, is in a skipped folder or can't be read gets only
+`atlas.visibility: dm`, and keeps its text (`hideOnly`).
+
+What the DM unticks is kept in `.local-atlas/sync-left-out.json`, by the note's text and who would see it, so it comes back ticked when
+either changes. If that file is damaged, Sync stops and says so.
+
+A tie, area or route stop that players see and that points at a hidden or missing note stops the strict build (exit 5, 6
+and 7). The plan names these before the sync (`stopsPublish`). A pin or a link doesn't stop it.
+
+### Hidden parts that players get (v2, R-118)
+
+`hiddenParts` in a world's `world.yaml` holds what the DM ticked in the list of hidden parts:
+`{ <note id>: { <fingerprint>: everyone | { for: <character> } } }`. The note and the vault aren't changed.
+
+- `src/atlas/content/hiddenParts.ts` finds the `%%` parts and decides who gets one (`shownTo`). The build, the scan, the
+  preview, Publish and the list all ask it. When it isn't sure, the answer is nobody.
+- The fingerprint is made of the note's id and the exact text (SHA-256, 40 characters). Other text or another note: no tick.
+- For everyone, the build takes the two marks off before it strips. For one character, it puts a locked secret there
+  (R-105). All later rules (links, names, DM-only words) then apply as to any text.
+- `check-player-secrets` looks for the text of every part that wasn't shown to everyone. A line under 24 characters is looked for only
+  in the text of its own note.
+- A short text can be guessed from its fingerprint. While `hosting` is `public`, `check-vault-content` therefore fails (exit 19)
+  unless the note beside it, not from the vault, holds that same text in the open. A part for one character always fails there.
 
 ### Two notes with the same title
 

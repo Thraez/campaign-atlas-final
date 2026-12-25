@@ -34,13 +34,17 @@ import {
   excludedTwinId,
   looseNameKey,
   projectEntityWithReport,
+  redactPartLinks,
   redactSecretLinks,
   type ProjectionContext,
   type ProjectionReport,
 } from "../src/atlas/content/projectEntityForPlayer";
+import { withShownParts } from "../src/atlas/content/hiddenParts";
 import { everyAlias, type Note } from "../src/atlas/content/readNote";
 import { vaultNameOf, vaultNameTargets } from "../src/atlas/content/vaultFileName";
 import { unknownVaultNames, worldsWithoutVaultNames } from "./atlas/vaultNames";
+import { hasVaultSourceMarker } from "../src/atlas/import/vaultSourceMarker";
+import { readHosting } from "./atlas/hosting";
 import { isUnchecked } from "../src/atlas/import/vaultRecord";
 import { isAttachment } from "../src/atlas/content/attachment";
 import { linksIn, linksLeftIn } from "./atlas/noteLinks";
@@ -1083,6 +1087,7 @@ export async function buildAtlas(
   const dmVaultNames = res
     ? unknownVaultNames(
         path.dirname(configPath),
+        contentDir,
         [...scan.notes, ...scan.excluded],
         () => shippedNames,
       )
@@ -1130,6 +1135,31 @@ export async function buildAtlas(
     );
   }
 
+  // The `%%` parts the DM shows players (R-118) lose their marks here, before anything is stripped.
+  const partChoices = new Map(v2 ? model.worlds.map((w) => [w.world.id, w.hiddenParts]) : []);
+  const isPublic = readHosting(ROOT, configPath) === "public";
+  const withParts = ({ parsed, rel }: AllParsed): AllParsed["parsed"] => {
+    const fromVault = hasVaultSourceMarker(parsed.note.atlas);
+    const { body, locked } = withShownParts(
+      parsed.note,
+      partChoices.get(noteWorld.get(rel) ?? ""),
+      isPublic,
+      (text, to) =>
+        redactPartLinks(text, projectionCtx, {
+          fromVault,
+          locked: to !== "everyone",
+          isVaultName: (id) => id.startsWith(VAULT_ITEM_ID),
+        }),
+    );
+    if (body === parsed.note.body) return parsed;
+    const secrets = [...(parsed.atlas.secrets ?? []), ...locked];
+    return {
+      ...parsed,
+      body,
+      atlas: { ...parsed.atlas, ...(secrets.length > 0 && { secrets }) },
+    };
+  };
+
   // PASS 2: build the DM-side entity for every note that ships (secrets
   // drop out of player builds here).
   let crossRefLeaks = 0;
@@ -1139,6 +1169,7 @@ export async function buildAtlas(
       visibilityExcluded += 1;
       continue;
     }
+    if (flags.player) item.parsed = withParts(item);
     // Entities carry the world of their folder; `atlas.world` can't move one.
     const world = noteWorld.get(item.rel) ?? "";
     const written = item.parsed.atlas.world;

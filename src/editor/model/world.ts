@@ -6,6 +6,7 @@ import type {
   WaterConfig,
   WorldCalendar,
 } from "@/atlas/content/schema";
+import type { VaultFolders } from "@/atlas/import/vaultFolders";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { CommandError, findMap, withWorld, type Command } from "./commands";
 
@@ -69,6 +70,12 @@ export const setWater =
   (world: string, patch: WaterConfig): Command =>
   (set) =>
     withWorld(set, world, (w) => ({ ...w, water: { ...w.water, ...patch } }));
+
+/** Who gets the notes of each vault folder, in Sync. */
+export const setVaultFolders =
+  (world: string, vaultFolders: VaultFolders): Command =>
+  (set) =>
+    withWorld(set, world, (w) => ({ ...w, vaultFolders }));
 
 export const setCredits =
   (world: string, patch: CreditsConfig): Command =>

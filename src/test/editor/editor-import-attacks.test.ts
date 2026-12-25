@@ -16,6 +16,7 @@ import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { DEV_API_PATHS, DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
 import type { ImportCheck, ImportLine } from "@/atlas/sync/importLine";
 import { linkDir } from "../helpers/links";
+import { chooseFolders } from "../helpers/vaultFolders";
 
 let tmp: string;
 let root: string;
@@ -42,6 +43,7 @@ beforeEach(async () => {
   fs.mkdirSync(root);
   fs.mkdirSync(vault);
   fs.cpSync(path.join(REPO, "content-next"), disk(""), { recursive: true });
+  chooseFolders(disk(""));
   for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
     const cfg = JSON.parse(fs.readFileSync(path.join(REPO, f), "utf8"));
     fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));

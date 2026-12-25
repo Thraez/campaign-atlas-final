@@ -17,6 +17,10 @@ const IN_TEXT = [
   /^[ \t>]*#{1,6}[ \t]+(?:dm|gm)(?:['’]s)?(?:[ \t-]+(?:only|notes?|info|secrets?|eyes only))?[ \t]*:?(?:[ \t]*\([^)\n]*\))?[ \t]*\r?$/gim,
 ];
 
+/** Those in a text, as written. */
+export const dmMarksIn = (text: string): string[] =>
+  IN_TEXT.flatMap((re) => [...text.matchAll(re)].map((m) => m[0].trim()));
+
 /** Those in what players would get of the note, as written, one each. */
 export function unknownDmMarks(note: Note): string[] {
   if (note.isSecret) return [];
@@ -25,10 +29,5 @@ export function unknownDmMarks(note: Note): string[] {
     .flatMap(normaliseTags)
     .flatMap((t) => t.split(","))
     .map((t) => t.trim());
-  return [
-    ...new Set([
-      ...tags.filter((t) => TAG.test(t)),
-      ...IN_TEXT.flatMap((re) => [...text.matchAll(re)].map((m) => m[0].trim())),
-    ]),
-  ];
+  return [...new Set([...tags.filter((t) => TAG.test(t)), ...dmMarksIn(text)])];
 }

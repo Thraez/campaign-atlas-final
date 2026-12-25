@@ -6,21 +6,23 @@
  *
  * Nobody looks at the list, so it writes only what the panel ticks by itself.
  * A note a person has to look at stops the run (`--skip-held` leaves it out),
- * and one that would show players something they don't get now always does. A
- * note that is gone from the vault is named and left alone.
+ * and one that would show players something they don't get now always does. So
+ * does one that takes a note from players: nobody would see it go. A note that is
+ * gone from the vault is named and left alone, and so is what the DM unticked in
+ * the panel. Who gets which folder is the choice saved with the world (R-118).
  */
 import type { ImportLine, ImportRequest } from "../../src/atlas/sync/importLine";
 import { HostingPublicError } from "../../src/atlas/sync/hosting";
 import type { SyncSettings } from "../../src/atlas/sync/useSyncSettings";
+import { losesPlayers } from "../../src/atlas/sync/lineEffects";
 import { isPlayerVisible, isValidVisibility } from "../../src/atlas/content/visibility";
-import { lineReasons, resultText, whoText } from "../../src/editor/panels/importWords";
+import { lineReasons, resultText, unsureText, whoText } from "../../src/editor/panels/importWords";
 import type { SyncCliArgs } from "../atlas-sync";
 import { readEditorConfig, readSourceFiles } from "./editor-routes/contentRoot";
-import { planImport, planWrites } from "./editor-routes/importPlan";
+import { planImport, planWrites, rememberVault } from "./editor-routes/importPlan";
 import { applyImport } from "./editor-routes/importRuns";
 import { readLocalAtlasJson } from "./fsVaultPort";
 import { v2SyncAllowed } from "./v2VaultPort";
-import { saveVaultNames } from "./vaultNames";
 
 const PUBLIC =
   "Sync is off: this atlas's files are public, so notes from your vault stay out. " +
@@ -36,6 +38,8 @@ const lowersSecrecy = (l: ImportLine) =>
 /** Somebody has to look at it before it is written. */
 const needsLook = (l: ImportLine) =>
   l.what !== "gone" &&
+  // Left out in the panel, after a look. One that hides a note is still said.
+  !(l.leftOut && !losesPlayers(l)) &&
   (!l.canTick || l.hold !== undefined || l.localEdits === true || lowersSecrecy(l));
 
 function worldOf(root: string, wanted: string | undefined): string {
@@ -81,7 +85,8 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
   const write = args.mode === "write";
   if (write && !v2SyncAllowed(root)) throw new HostingPublicError(PUBLIC);
   const saved = await readLocalAtlasJson<SyncSettings>(root, "editor-settings.json", {});
-  const folders = args.folders ?? saved.candidateFolders ?? [];
+  // All of them: the world's own choice says which aren't read.
+  const folders = args.folders ?? [];
   const req: ImportRequest = {
     world: worldOf(root, args.worldId),
     vault: {
@@ -90,7 +95,8 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
       ignore: args.ignoreGlobs ?? saved.ignoreGlobs ?? [],
     },
   };
-  const { check, vaultNames, seenBefore } = await planImport(root, req);
+  const planned = await planImport(root, req);
+  const { check, atlas } = planned;
   const { lines } = check;
 
   const held = lines.filter(needsLook);
@@ -109,6 +115,13 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
   const out = [
     `${write ? "Sync" : "Dry run"}: ${args.vaultRoot} (${scope}) into ${req.world}.` +
       (write ? "" : " Nothing written."),
+    ...(atlas.vaultFolders === undefined
+      ? [
+          "",
+          "Nobody chose yet who gets which folder, so every note counts as DM only unless it says itself. Choose it in the editor's Sync.",
+        ]
+      : []),
+    ...(check.lostFolders ? ["", unsureText(check.lostFolders, check.unsureFolders ?? [])] : []),
     ...describeAll(lines),
     "",
     `${check.unchanged} unchanged.`,
@@ -117,14 +130,18 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
 
   const picks = lines.filter((l) => l.ticked && l.what !== "gone" && !needsLook(l));
   // As the panel's check does: the build needs them, though there is nothing to write.
-  if (vaultNames) saveVaultNames(root, req.world, vaultNames, { seenBefore });
+  const notWhole = rememberVault(root, planned);
+  if (notWhole?.stops)
+    out.push(
+      `You can't publish until this is right. ${notWhole.why}${notWhole.canSay ? " That button is in the editor's Sync." : ""}`,
+    );
   if (picks.length === 0) return [...out, "Nothing to write."].join("\n");
   const writes = await planWrites(root, req, picks);
   await applyImport(root, writes, { world: req.world, kind: "sync" });
   const count = (what: ImportLine["what"]) => picks.filter((l) => l.what === what).length;
   out.push(
     `Done: ${resultText({ created: count("new"), updated: count("update"), renamed: count("rename"), removed: 0 })}. ` +
-      `To take it back, open Sync in the editor and choose "Undo it".`,
+      `To take it back, open Sync in the editor and choose "Undo this sync".`,
   );
   if (writes.skippedImages > 0) out.push(`${writes.skippedImages} picture(s) left out.`);
   if (writes.stale.length > 0) {
