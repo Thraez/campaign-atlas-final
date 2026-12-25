@@ -553,6 +553,62 @@ describe("Sync", () => {
       await act(async () => void (await store.saveFirst()));
     });
 
+    describe("a folder that gets another name while the panel is open", () => {
+      const PLOTS = "01_Lore/Plots";
+      const vaultHas = (...inside: string[]) =>
+        api.vaultFolders.mockImplementation(async () => [
+          { name: "01_Lore", noteCount: 2, toRead: 2, inside, all: inside },
+        ]);
+      beforeEach(async () => {
+        store.run("x", setVaultFolders("quessaly", { "01_Lore": "players", [PLOTS]: "dm" }));
+        vaultHas(PLOTS);
+        open();
+        await typeVault();
+        vaultHas("01_Lore/Schemes");
+        check = { ...check, lostFolders: [PLOTS], unsureFolders: ["01_Lore/Schemes"] };
+        await press("Check");
+        await screen.findByRole("button", { name: `Forget ${PLOTS}` });
+      });
+      afterEach(async () => {
+        await act(async () => void (await store.saveFirst()));
+      });
+
+      it("has a row after Check, and the old name can be forgotten", async () => {
+        await press(`Forget ${PLOTS}`);
+        await waitFor(() => expect(api.check).toHaveBeenCalledTimes(2));
+        expect(savedFolders()).toEqual({ "01_Lore": "players" });
+        await waitFor(() => expect(who("01_Lore/Schemes")).toHaveDisplayValue("DM only for now"));
+        expect(screen.queryByRole("combobox", { name: PLOTS })).toBeNull();
+      });
+
+      it("keeps its choice when it has its old name again before Forget", async () => {
+        vaultHas(PLOTS);
+        await press(`Forget ${PLOTS}`);
+        await waitFor(() => expect(api.check).toHaveBeenCalledTimes(2));
+        expect(savedFolders()).toEqual({ "01_Lore": "players", [PLOTS]: "dm" });
+      });
+
+      it("keeps its choice when the vault is empty for a while", async () => {
+        vaultHas(PLOTS);
+        api.vaultFolders.mockResolvedValueOnce([]);
+        await press(`Forget ${PLOTS}`);
+        await screen.findByText(/no folders to read in there/);
+        expect(savedFolders()).toHaveProperty([PLOTS], "dm");
+        expect(api.check).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("can check again after the vault was empty for a while", async () => {
+      open();
+      await typeVault();
+      api.vaultFolders.mockResolvedValueOnce([]);
+      await press("Check");
+      expect(await screen.findByText(/no folders to read in there/)).toBeInTheDocument();
+      await press("Check");
+      await waitFor(() => expect(screen.queryByText(/no folders to read in there/)).toBeNull());
+      await act(async () => void (await store.saveFirst()));
+    });
+
     it("says what is missing from the vault, and lets the DM say that this is all of it", async () => {
       const notWhole = { why: "The last check didn't find Plans/Raid.md.", stops: true, canSay: true }; // prettier-ignore
       check = { ...check, notWhole };

@@ -201,7 +201,7 @@ export interface VaultLook {
 /**
  * Whether this is the whole vault the last check saw, and what to remember of it.
  * `rule`: who gets each folder now. `hadNames`: there is a list of hidden names already.
- * `isWhole`: the DM says so.
+ * `isWhole`: the DM says so. `followed`: the notes that Sync found under another name.
  */
 export function lookAtVault(
   memory: VaultMemory | null,
@@ -209,7 +209,12 @@ export function lookAtVault(
   rules: VaultRules,
   now: VaultNow,
   found: VaultNames,
-  { rule, hadNames, isWhole }: { rule: FolderRule; hadNames: boolean; isWhole: boolean },
+  {
+    rule,
+    hadNames,
+    isWhole,
+    followed,
+  }: { rule: FolderRule; hadNames: boolean; isWhole: boolean; followed: readonly string[] },
 ): VaultLook {
   const seen = new Map(Object.entries(found.notes));
   // An empty folder is nobody's whole vault.
@@ -222,7 +227,12 @@ export function lookAtVault(
     ([p, n]) => !there.has(folderKey(p)) && !n.names.every((name) => names.has(looseNameKey(name))),
   );
   // Another vault, or one that hardly started to download: it says nothing about this one.
-  const isOther = gone.length * 2 > before.length;
+  // Only what the last check saw counts: every old name stays in `notes`, so those add up.
+  const last = keysOf(memory?.files ?? []);
+  const known = keysOf(followed);
+  const wasThere = before.filter(([p]) => last.has(folderKey(p)));
+  const left = gone.filter(([p]) => last.has(folderKey(p)) && !known.has(folderKey(p)));
+  const isOther = left.length * 2 > wasThere.length;
   const hidden = gone.filter(([p, n]) => n.hidden || rule(p) !== "players");
   const missing = isOther ? gone : hidden;
   const unsure = !said && (memory ? memory.unsure === true : hadNames);
@@ -234,8 +244,6 @@ export function lookAtVault(
         ? "unsure"
         : null;
   const goneNames = hidden.flatMap(([, n]) => n.names);
-  if (isOther) return { memory, why, goneNames };
-
   const asChosen = vaultFolderRule(rules.saved);
   const byNow = vaultFolderRule(rules.saved, now);
   const partly = new Set(
@@ -249,6 +257,14 @@ export function lookAtVault(
         : partly.has(folderKey(f))
           ? "hidden"
           : "players";
+  if (isOther && memory) {
+    // It may still be this one, so what it hides is remembered too. That only hides more.
+    const hiding = vault.folders
+      .map((f) => [f, was(f)] as const)
+      .filter(([, w]) => w !== "players");
+    const folders = { ...memory.folders, ...Object.fromEntries(hiding) };
+    return { memory: { ...memory, folders }, why, goneNames };
+  }
   const old = new Map(before);
   return {
     why,

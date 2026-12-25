@@ -357,6 +357,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       rule: hides,
       hadNames: hasVaultNames(root, req.world),
       isWhole: req.vault.whole === true,
+      followed: first.rows.flatMap((r) => r.renamedFrom ?? []),
     });
     const open = new Set(found.open.map(looseNameKey));
     const goneNames = look.goneNames.filter((n) => !open.has(looseNameKey(n)));

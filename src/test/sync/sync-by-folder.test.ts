@@ -342,6 +342,55 @@ describe("a hidden folder that is still there, or was never chosen for", () => {
     }
   });
 
+  describe("counts as lost too after most notes of a young vault got another name", () => {
+    const req = () => request({ ignore: ["Secrets"] });
+    const synced = async () => {
+      const c = await check(req());
+      await sync(undefined, req());
+      return c;
+    };
+    /** Hidden folders made after the names changed, one of which gets another name. */
+    const renameSecrets = async () => {
+      inVault("01_Lore/North/Secrets/Pact.md", "Signed at night.\n");
+      inVault("01_Lore/South/Secrets/Plan.md", "Zorvane pays the guard.\n");
+      expect((await check(req())).lines).toEqual([]);
+      move("01_Lore/South/Secrets", "01_Lore/South/Later");
+      const c = await check(req());
+      expect(c.lines.find((l) => l.id === "plan")).toMatchObject({ visibility: "dm" });
+      expect(c).toMatchObject({ lostFolders: ["01_Lore/South/Secrets"], unsureFolders: ["01_Lore/South/Later"] }); // prettier-ignore
+      await sync(undefined, req());
+      expect(await shipped()).not.toContain("Zorvane");
+    };
+    beforeEach(async () => {
+      fs.rmSync(path.join(vault, OATH));
+      inVault("01_Lore/Untitled.md", "A ford in the river.\n");
+      inVault("01_Lore/Untitled 1.md", "The mill grinds rye.\n");
+      await synced();
+    });
+
+    it("that Sync followed, time and again", async () => {
+      let [ford, mill] = ["Untitled", "Untitled 1"];
+      for (const n of ["", " Two", " Three"]) {
+        move(`01_Lore/${ford}.md`, `01_Lore/Ford${n}.md`);
+        move(`01_Lore/${mill}.md`, `01_Lore/Mill${n}.md`);
+        [ford, mill] = [`Ford${n}`, `Mill${n}`];
+        const c = await synced();
+        expect(c.lines.map((l) => l.what)).toEqual(["rename", "rename"]);
+        expect(c.notWhole).toBeUndefined();
+      }
+      await renameSecrets();
+    });
+
+    it("and another text, so that it may be another vault", async () => {
+      fs.rmSync(path.join(vault, "01_Lore/Untitled.md"));
+      fs.rmSync(path.join(vault, "01_Lore/Untitled 1.md"));
+      inVault("01_Lore/Ford.md", "Shallow in summer.\n");
+      inVault("01_Lore/Mill.md", "It burned down.\n");
+      expect((await synced()).notWhole).toMatchObject({ canSay: true });
+      await renameSecrets();
+    });
+  });
+
   it("stops the check when what it remembers is damaged", async () => {
     await check();
     fs.writeFileSync(path.join(root, VAULT_MEMORY_FILE), "{");

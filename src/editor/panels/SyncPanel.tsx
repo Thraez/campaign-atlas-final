@@ -92,7 +92,8 @@ export function SyncPanel({
   const [emptyVault, setEmptyVault] = useState(false);
   const listFolders = async (path: string, ignore: readonly string[] = []) => {
     const found = (await api.vaultFolders(path, ignore)).filter((f) => !isIgnoredPath(f.name));
-    setFolders(found);
+    // An empty one keeps the rows, so that Check can look again.
+    if (found.length > 0) setFolders(found);
     setEmptyVault(found.length === 0);
     return found;
   };
@@ -199,6 +200,8 @@ export function SyncPanel({
         await store.saveFirst();
       }
       await remembering.current;
+      // A folder may have got another name since the panel opened.
+      const inVault = await listFolders(vault, settings.ignoreGlobs);
       const req: ImportRequest = {
         world,
         vault: {
@@ -215,20 +218,24 @@ export function SyncPanel({
       const next = {
         ...settings,
         vaultPath: vault,
-        candidateFolders: foldersToRead(folders, sees),
+        candidateFolders: foldersToRead(inVault, sees),
       };
       setSettings(next);
       await saveSettings(next);
     });
 
   /** The DM looked: this hidden folder is really gone. */
-  const forgetFolder = (folder: string) => {
-    const next = withoutLost(choices, folder, folders.flatMap((f) => [f.name, ...f.all])); // prettier-ignore
-    const changed = Object.keys(next).length < Object.keys(choices).length;
-    const failed = changed ? saveFolders(`Forget ${folder}`, next) : null;
-    if (failed) setProblem(failed);
-    else void check({ forget: [folder] }, next);
-  };
+  const forgetFolder = (folder: string) =>
+    during("Checking", async () => {
+      // As it is now: one that is back under its old name keeps its choice.
+      const inVault = await listFolders(vault, settings.ignoreGlobs);
+      if (inVault.length === 0) return; // Not there for now: it says nothing of what is gone.
+      const next = withoutLost(choices, folder, inVault.flatMap((f) => [f.name, ...f.all])); // prettier-ignore
+      const changed = Object.keys(next).length < Object.keys(choices).length;
+      const failed = changed ? saveFolders(`Forget ${folder}`, next) : null;
+      if (failed) throw new Error(failed);
+      await check({ forget: [folder] }, next);
+    });
 
   const sync = () =>
     during("Syncing", async () => {
@@ -305,7 +312,7 @@ export function SyncPanel({
             lostHiding={list?.check.lostFolders}
             disabled={status === null}
             onChange={chooseFolder}
-            onForget={forgetFolder}
+            onForget={(folder) => void forgetFolder(folder)}
           />
         )}
         {folders.length > 0 && world && !canSave && (

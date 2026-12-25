@@ -100,7 +100,18 @@ The cause of most: the atlas guessed what was in the vault before from other rec
   **This is my whole vault**. Names of missing notes stay hidden.
 - **An old world** starts a folder on DM only because of a note that was hidden for its folder, not because nothing is known. A folder that notes came from never starts on Don't read.
 
+### Corrected after the fourth review (two findings, both real)
+
+- **A young vault where most notes got another name** was taken for another vault, at every later Check, so hidden folders made since then
+  were not remembered, and one that got another name went to players. A rename that Sync follows no longer counts as a missing note, and only
+  notes the last Check saw count. When it may still be another vault, its hidden folders are remembered as well: that only hides more.
+- **Forget** did nothing for a folder that got another name while the panel was open. Check and **Forget** now read the vault's folders again.
+  A folder that is back under its old name keeps its choice.
+
 ### Provisional calls (for Isak's look)
+
+- After a Check of a wrong vault folder, the hidden folders in there count as gone in the right one. The panel says so only when there is a
+  new folder inside one for players, and **Forget** ends it.
 
 - The name of a DM note that you delete or rename stays hidden until you press **This is my whole vault**. The panel says so at each Check, and
   it stops a publish only after a change of folders.
@@ -135,6 +146,7 @@ The cause of most: the atlas guessed what was in the vault before from other rec
   stopped publish check.
 - Done: the second review and its corrections, with tests. Not looked at in the browser: the line for a picture and **Forget** for Never read.
 - Done: the third review and its corrections, with tests. Not looked at in the browser: **Forget** and **This is my whole vault**.
+- Done: the fourth review and its corrections, with tests. Not looked at in the browser.
 - Left: the whole test suite and the gate (the orchestrator runs them). Not tried in the browser, only by tests: **Undo this sync** and the
   warning that a tie, area or route stops the publish, since Sync can't write while the atlas is public.
 - Next: a review of part 2 (below).
