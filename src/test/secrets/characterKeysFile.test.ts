@@ -116,6 +116,7 @@ describe("the keys as one value for GitHub (R-105)", () => {
     '{"vale":{"Ada":{"sleutel-7c1e":1}}}',
     '{"vale":{"Ada":12345}}',
     '{"vale":{"Ada":""}}',
+    '{"vale":{"Ada":" sleutel-7c1e"}}',
   ])("refuses value %#, and shows no part of it", (value) => {
     let said: unknown;
     try {
