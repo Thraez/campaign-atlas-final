@@ -133,6 +133,15 @@ export function SoundSettingsProvider({
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [engine, prefs.muted, calmMode]);
 
+  // A phone call shown as a banner stops the sound but never hides the page, so
+  // nothing above runs after it. The next tap does it; while playing it does nothing.
+  useEffect(() => {
+    if (prefs.muted || calmMode) return undefined;
+    const onTap = () => void engine.resume();
+    document.addEventListener("pointerup", onTap);
+    return () => document.removeEventListener("pointerup", onTap);
+  }, [engine, prefs.muted, calmMode]);
+
   // Explicit enable from the invite button. If Web Audio can't start at all,
   // roll soundEnabled back to false. If the context stays suspended, keep
   // soundEnabled on: audioUnlocked stays false, so the resume invite shows.

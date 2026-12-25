@@ -108,7 +108,7 @@ export default function Landing() {
   const published = formatPublished(world?.publishedAt ?? null);
 
   return (
-    <div className="min-h-screen w-full bg-background text-foreground">
+    <div className="atlas-page min-h-screen w-full bg-background text-foreground">
       <header className="border-b border-border">
         <div className="max-w-5xl mx-auto px-6 py-5 flex items-center gap-3">
           <Compass className="h-6 w-6 text-primary shrink-0" aria-hidden />

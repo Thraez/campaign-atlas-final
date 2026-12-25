@@ -18,4 +18,5 @@ picture and a sound file are refused.
 - The other player's half: the table in part 8 of [PRIVATE-HOSTING.md](../../../PRIVATE-HOSTING.md), with the
   test world's `main` and `sandbox` and two email addresses. Write the result here.
 - The phone check in the same step: sound, "Add to Home Screen", the site with the network off, and a
-  sign-in that ran out (it must ask again, not show the old atlas).
+  sign-in that ran out (it must ask again, not show the old atlas). On an iPhone also: the sound after a phone
+  call, pinching the map, and typing a note with the keyboard open (R-113).

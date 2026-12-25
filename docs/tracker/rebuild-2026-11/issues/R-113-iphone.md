@@ -17,11 +17,16 @@ it worked. An iPhone's screen edges can't be tried there, so Edge pretended to h
   (`.atlas-page` in `src/index.css`), and so do the menu and a story opened to its full height.
 - **The bottom row behind Safari's bar.** Pages were as high as the screen without that bar. They now follow what can
   be seen.
-- **My notes zoomed the page.** An iPhone zooms in on a box with small letters. The box has normal letters on a phone.
+- **My notes zoomed the page.** An iPhone zooms in on a box with small letters. That box, and the one
+  for a secret's password, have normal letters on a phone.
 - **No sound after a phone call.** Safari calls that state "interrupted", and the sound was only started again after
-  "suspended".
+  "suspended". It now starts again when the page comes back, or at the next tap.
 - A touch screen no longer shows "Ctrl K".
+
+Safari's engine on Windows drops a site's saved files at every reload, also for an empty test page. So the saved atlas
+could only be tried without a network in Firefox and Edge, where it opens.
 
 ## Still to try on a real iPhone
 
-Sound, pinching, adding to the home screen, the sign-in, and typing with the keyboard open. H-02 has them.
+Sound (also after a phone call), pinching, adding to the home screen, opening the saved atlas with no network, the
+sign-in, and typing with the keyboard open. H-02 has them.

@@ -1278,7 +1278,7 @@ export default function AtlasViewer() {
             <Search className="h-4 w-4" aria-hidden="true" />
             {!phoneBar && <span className="hidden sm:inline">Search</span>}
             {!phoneBar && (
-              <kbd className="hidden [@media(pointer:fine)]:md:inline lg:hidden [@media(pointer:fine)]:xl:inline text-[0.625rem] px-1.5 py-0.5 rounded bg-muted border border-border">
+              <kbd className="hidden md:inline lg:hidden xl:inline [@media(pointer:coarse)]:hidden text-[0.625rem] px-1.5 py-0.5 rounded bg-muted border border-border">
                 {isMac ? "⌘K" : "Ctrl K"}
               </kbd>
             )}
