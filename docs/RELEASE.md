@@ -1,0 +1,72 @@
+# Release plan
+
+Proposed 2026-12-25 by the Atlas owner session; the dates and the cuts are Isak's to change. What "working"
+means is in [`GOALS.md`](GOALS.md); the order of daily work is in [`TODO.md`](TODO.md), which follows this file.
+
+- **MVP, target 10 January 2027:** a first session at the table with the real world. The site is private, one
+  campaign's players sign in, and the real notes and the Tidemarrow map are in it.
+- **Release 1.0, target 31 January 2027:** the atlas has held up in at least two sessions, the old editor is gone,
+  and nothing on a player's screen looks unfinished.
+
+Both dates hang on the owner's part of private hosting being done by 3 January. Each day later moves both a day.
+
+Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
+
+## Must
+
+| What                                                                  | Ticket           | Team          | MVP | 1.0 |
+| --------------------------------------------------------------------- | ---------------- | ------------- | --- | --- |
+| Follow-ups of the switch: names with odd spacing, state documents     | R-102, R-103     | Safety        | 5   | 5   |
+| Private hosting: accounts, sign-in, test as a player, repo private    | H-02, H-03, H-04 | Hosting       | 5   | 5   |
+| First real Sync of four vault folders, looked over before it is saved | tidemarrow/01    | Content       | 5   | 5   |
+| Tidemarrow map with its 16 pins                                       | tidemarrow/02    | Content       | 5   | 5   |
+| Try on real phones: iPhone and Android, sound, offline, sign-in       | H-02             | Player polish | 5   | 5   |
+| Remove the sample content                                             | tidemarrow/03    | Content       | 4   | 5   |
+| The world's name, in the site, the icon's label and the addresses     | audit-2026-10/05 | Content       | 3   | 5   |
+| Remove the old editor, once the new one is trusted                    | R-70 step 1      | Editor        | 1   | 5   |
+| Fix what the first sessions show                                      | new, after MVP   | Editor        | 0   | 5   |
+
+## Should
+
+| What                                                                 | Ticket         | Team          | MVP | 1.0 |
+| -------------------------------------------------------------------- | -------------- | ------------- | --- | --- |
+| Secrets for one character on a site GitHub builds, or off the screen | new            | Safety        | 3   | 4   |
+| Release polish round (list below)                                    | new            | Player polish | 2   | 4   |
+| A backup put back once, for real, with the owner watching            | new            | Safety        | 3   | 4   |
+| Package updates                                                      | R-95           | Tooling       | 2   | 4   |
+| What GitHub may spend on checks (private repos have a monthly limit) | agent-retro/03 | Tooling       | 3   | 3   |
+
+## Could
+
+| What                                                   | Ticket            | Team          | MVP | 1.0 |
+| ------------------------------------------------------ | ----------------- | ------------- | --- | --- |
+| Take out the old content format's code                 | R-70 steps 2 to 4 | Tooling       | 0   | 2   |
+| Links that stay valid when a note is renamed           | R-80 part 1       | Integrations  | 1   | 3   |
+| A map reveals itself the first time a player enters it | not yet           | Player polish | 0   | 2   |
+| Pins that group together past about 200 on a map       | not yet           | Player polish | 0   | 2   |
+
+## Won't, for 1.0
+
+- Data file, embedding and connectors for other apps (R-80 parts 2 to 4): first a real app that needs them.
+- Tiles for huge maps (ADR-0008), unless a real map is slow on a phone.
+- Vite 8 with Vitest 5, story tours.
+- The editor on Linux (Isak, 2026-12-25). GitHub publishes from Linux, so the tests do have to pass there.
+- One client for reading and saving (eval-2026-10/39) and the old editor's player lens (arch-2026-11/03): both go
+  away with the old editor. Close them then.
+
+## Release polish round
+
+1. The first ten seconds of a new player: what they see, what they may do, on a phone and on a computer.
+2. A link sent in a chat shows a name and a picture. Today it has no picture.
+3. Every empty, loading, offline and error screen says what happened and what to do.
+4. Speed on a middling phone with the real maps, measured.
+5. Keyboard, zoomed text and a screen reader, on the player site.
+6. One page for players: how to sign in, save it to the phone, keep notes.
+7. A version number and a short list of what is new.
+
+## Order
+
+1. Now to 3 January: safety follow-ups, package updates; the owner's hosting steps; the name.
+2. 3 to 10 January: the switch to private, the first Sync, the Tidemarrow map, phones. MVP.
+3. 10 to 24 January: two sessions, fixes from them, the polish round, then the old editor goes.
+4. 24 to 31 January: only fixes. A last safety review and full gate, then 1.0.

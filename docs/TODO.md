@@ -1,7 +1,7 @@
 # Atlas todo list
 
 One list of everything open, kept by the Atlas owner session. This file owns the order of work; tickets are
-in `docs/tracker/`, and `State.md` says where things stand. Updated 2026-12-25. Older lists: git history.
+in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and `State.md` where things stand. Updated 2026-12-25. Older lists: git history.
 
 ## 1. Waits for the owner
 
