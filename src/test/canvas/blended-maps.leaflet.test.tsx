@@ -73,15 +73,17 @@ it("the ocean: its colour, the tint under every map, and no paper or edge round 
   expect(d.sea.style.background).toBe("rgb(22, 33, 38)");
   expect(d.tints).toHaveLength(1);
   expect(d.tints[0].getAttribute("src")).toContain("sea-ocean.webp");
-  const levels = d.all("[data-canvas-map]").map((s) => Number(s.style.zIndex));
-  expect(Number(d.tints[0].style.zIndex)).toBeLessThan(Math.min(0, ...levels));
+  const maps = d.all("[data-canvas-map]");
+  const after = Node.DOCUMENT_POSITION_FOLLOWING;
+  // The scene's elements are stacked as they come: the sea's colour first.
+  for (const m of maps) expect(d.tints[0].compareDocumentPosition(m) & after).toBeTruthy();
   const paper = (id: string) => d.all(`[data-canvas-map="${id}"] .atlas-chart-paper`).length;
   expect([paper("north"), paper("south"), paper("plain")]).toEqual([0, 0, 1]);
   expect(d.all(".atlas-canvas-frame--blended")).toHaveLength(2);
   expect(d.all(".atlas-canvas-frame--ocean")).toHaveLength(1);
   // Both pictures of the two that overlap are there, the later one on top.
-  expect(levels).toEqual([...levels].sort((a, b) => a - b));
-  expect(d.all("[data-canvas-map] image")).toHaveLength(3);
+  expect(maps.map((m) => m.dataset.canvasMap)).toEqual(["north", "south", "plain"]);
+  expect(d.all("[data-canvas-map] img")).toHaveLength(3);
 });
 
 it("a blended map still has its name, and answers hover and click", async () => {
@@ -99,17 +101,17 @@ it("a blended map still has its name, and answers hover and click", async () => 
   expect(d.onEnterMap).toHaveBeenCalledWith("south");
 });
 
-it("inside a blended map: its own sea and no paper; inside another as before", async () => {
+it("inside a map on the ocean: still the one sea, and no paper round a blended one", async () => {
+  // One canvas (R-123): going into a map changes neither the sea's colour nor its tint.
   const d = await draw({ kind: "map", mapId: "north" });
-  expect(d.sea.style.background).toBe("rgb(17, 34, 51)");
+  expect(d.sea.style.background).toBe("rgb(22, 33, 38)");
   expect(d.tints.map((t) => t.getAttribute("src"))).toEqual([
-    expect.stringContaining("sea-north.webp"),
+    expect.stringContaining("sea-ocean.webp"),
   ]);
-  expect(d.all(".atlas-chart-paper")).toHaveLength(0);
+  expect(d.all('[data-canvas-map="north"] .atlas-chart-paper')).toHaveLength(0);
   cleanup();
   const plain = await draw({ kind: "map", mapId: "plain" });
-  expect(plain.tints).toHaveLength(0);
-  expect(plain.all(".atlas-chart-paper")).toHaveLength(1);
+  expect(plain.all('[data-canvas-map="plain"] .atlas-chart-paper')).toHaveLength(1);
 });
 
 it("the tint fades in when it has loaded, like any picture", async () => {
@@ -137,15 +139,15 @@ it("rises out of the sea the first time a player enters it, and a tap ends that 
     <AtlasCanvas tree={tree} view={{ kind: "map", mapId: "north" }} camera="fit" seenMaps={seen} />,
   );
   await act(async () => {});
-  const leaflet = container.querySelector(".leaflet-container")!.classList;
-  expect(leaflet.contains("is-map-waiting")).toBe(true);
+  const rising = container.querySelector('[data-canvas-map="north"]')!.classList;
+  expect(rising.contains("is-map-waiting")).toBe(true);
   await act(async () => {
     fireEvent.load([...container.querySelectorAll("img")].find((i) => i.src.endsWith("north.webp") && !i.src.includes("sea-"))!); // prettier-ignore
   });
-  expect(leaflet.contains("is-map-waiting")).toBe(false);
-  expect(leaflet.contains("is-map-rising")).toBe(true);
+  expect(rising.contains("is-map-waiting")).toBe(false);
+  expect(rising.contains("is-map-rising")).toBe(true);
   expect(container.querySelector(".atlas-reveal-name")!.textContent).toBe("north");
   fireEvent.pointerDown(window);
-  expect(leaflet.contains("is-map-rising")).toBe(false);
+  expect(rising.contains("is-map-rising")).toBe(false);
   expect([...seen]).toEqual(["north"]);
 });
