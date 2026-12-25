@@ -1137,7 +1137,7 @@ export default function AtlasViewer() {
 
   return (
     <SoundSettingsProvider>
-      <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
+      <div className="atlas-page h-screen w-screen flex flex-col bg-background overflow-hidden">
         <a href="#atlas-main" className="skip-to-main">
           Skip to map
         </a>
@@ -1278,7 +1278,7 @@ export default function AtlasViewer() {
             <Search className="h-4 w-4" aria-hidden="true" />
             {!phoneBar && <span className="hidden sm:inline">Search</span>}
             {!phoneBar && (
-              <kbd className="hidden md:inline lg:hidden xl:inline text-[0.625rem] px-1.5 py-0.5 rounded bg-muted border border-border">
+              <kbd className="hidden md:inline lg:hidden xl:inline [@media(pointer:coarse)]:hidden text-[0.625rem] px-1.5 py-0.5 rounded bg-muted border border-border">
                 {isMac ? "⌘K" : "Ctrl K"}
               </kbd>
             )}

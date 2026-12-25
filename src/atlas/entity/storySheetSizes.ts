@@ -15,8 +15,15 @@ function rem(n: number): number {
   return n * ((root && parseFloat(getComputedStyle(root).fontSize)) || 16);
 }
 
+/** What the clock and the camera take at the top (index.css); 0 on most screens. */
+function screenTop(): number {
+  if (typeof document === "undefined") return 0;
+  const top = getComputedStyle(document.documentElement).getPropertyValue("--atlas-screen-top");
+  return parseFloat(top) || 0;
+}
+
 export function sheetHeightPx(size: SheetSize, screenHeight: number): number {
-  const full = screenHeight - rem(2.5);
+  const full = screenHeight - rem(2.5) - screenTop();
   if (size === "peek") return rem(8.25);
   if (size === "half") return Math.max(screenHeight * 0.52, Math.min(rem(18), full));
   return full;

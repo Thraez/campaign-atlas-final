@@ -27,6 +27,16 @@ describe("the story sheet's heights", () => {
     expect(sizeAfterDrag("half", -250, H)).toBe("peek");
     expect(sizeAfterDrag("full", 60, H)).toBe("full");
   });
+  it("a full sheet stays under the clock and the camera of a phone (R-113)", () => {
+    const root = document.documentElement;
+    const before = sheetHeightPx("full", H);
+    root.style.setProperty("--atlas-screen-top", "59px");
+    try {
+      expect(sheetHeightPx("full", H)).toBe(before - 59);
+    } finally {
+      root.style.removeProperty("--atlas-screen-top");
+    }
+  });
   it("only the strip is dragged away", () => {
     expect(sizeAfterDrag("peek", -60, H)).toBeNull();
     expect(sizeAfterDrag("half", -60, H)).toBe("peek");

@@ -167,7 +167,7 @@ export function OfflineStatus() {
     <div
       role="status"
       aria-live="polite"
-      className="flex shrink-0 items-center justify-center gap-2 border-b border-border bg-card px-3 py-1.5 text-xs text-muted-foreground lg:fixed lg:left-1/2 lg:top-14 lg:z-toast lg:w-max lg:-translate-x-1/2 lg:rounded-full lg:border lg:shadow"
+      className="flex shrink-0 items-center justify-center gap-2 border-b border-border bg-card px-3 py-1.5 text-xs text-muted-foreground lg:fixed lg:left-1/2 lg:top-[calc(3.5rem+var(--atlas-screen-top,0px))] lg:z-toast lg:w-max lg:-translate-x-1/2 lg:rounded-full lg:border lg:shadow"
     >
       <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {text.banner}

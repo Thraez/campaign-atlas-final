@@ -80,7 +80,8 @@ export class AudioEngine {
   }
 
   async resume(): Promise<void> {
-    if (this.ctx && this.ctx.state === "suspended") await this.ctx.resume();
+    // Not only "suspended": an iPhone says "interrupted" after a phone call.
+    if (this.ctx && !this.running && this.ctx.state !== "closed") await this.ctx.resume();
   }
 
   async suspend(): Promise<void> {

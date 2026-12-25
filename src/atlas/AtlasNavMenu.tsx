@@ -78,7 +78,7 @@ export function AtlasNavMenu({
           <Menu className="h-5 w-5" aria-hidden="true" />
         </Button>
       </SheetTrigger>
-      <SheetContent side="left" className="w-72 p-0 flex flex-col overflow-y-auto">
+      <SheetContent side="left" className="atlas-menu-sheet w-72 p-0 flex flex-col overflow-y-auto">
         <SheetHeader className="px-4 py-3 border-b border-border text-left">
           <SheetTitle className="flex items-center gap-2 font-display text-lg text-primary">
             <Compass className="h-5 w-5" aria-hidden="true" /> {worldName ?? "Atlas"}
