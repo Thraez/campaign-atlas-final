@@ -42,11 +42,12 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div
           role="alert"
-          className="h-screen w-screen flex flex-col items-center justify-center gap-4 bg-background text-foreground px-6 text-center"
+          className="min-h-screen w-full flex flex-col items-center justify-center gap-4 bg-background text-foreground px-6 text-center"
         >
-          <h1 className="text-lg font-semibold">Something went wrong displaying this</h1>
+          <h1 className="font-display text-2xl text-primary">Something went wrong on this page</h1>
           <p className="text-sm text-muted-foreground">
-            An unexpected error occurred. Your data is safe — try reloading the page.
+            Your saved notes are safe. Reload the page, and if that doesn't help, go back to the
+            map.
           </p>
           <div className="flex gap-3">
             <button
@@ -56,7 +57,8 @@ export class ErrorBoundary extends Component<Props, State> {
               Reload
             </button>
             <a
-              href="/atlas"
+              // A full page load, not a router link: it starts afresh. Under the site's own folder.
+              href={`${import.meta.env.BASE_URL.replace(/\/+$/, "")}/atlas`}
               className="text-sm px-4 py-2 rounded-md border border-border hover:bg-accent"
             >
               Back to the atlas

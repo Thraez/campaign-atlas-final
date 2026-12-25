@@ -53,6 +53,7 @@ import { SoundscapeLayer } from "@/atlas/sound/SoundscapeLayer";
 import { SoundControl } from "@/atlas/sound/SoundControl";
 import { OfflineMenu, OfflineStatus, UpdateNotice } from "@/atlas/OfflineStatus";
 import { MapNoticeDock } from "@/atlas/MapNoticeDock";
+import { PhoneWelcome } from "@/atlas/PhoneWelcome";
 import { ViewToggleNotice } from "@/atlas/ViewToggleNotice";
 import { creditOverlayBottomPx } from "@/atlas/noticeDockLayout";
 import { setOfflineMap, type OfflineMap } from "@/pwa";
@@ -236,7 +237,9 @@ const oceanOption = (tree: MapTree) =>
 const campaignOf = (d: ViewerState) => (d.tree.ocean ? (d.project.campaign?.id ?? null) : null);
 
 /** The one notice a link into another campaign, or to something this output lacks, gets. Fixed text. */
-const NOT_FOUND_NOTICE = "Not found in this campaign";
+// The same words for a hidden thing and one that never was: it must not tell them apart.
+const NOT_FOUND_NOTICE =
+  "That link leads to something this atlas doesn't show. Here is the map instead.";
 
 /** The local picker (R-34), on its default port. Only offered on a local host. */
 const PICKER_PORT = 4300;
@@ -1305,7 +1308,10 @@ export default function AtlasViewer() {
           )}
           {!phoneBar && <OfflineMenu />}
           <span className="hidden xl:block text-[0.6875rem] text-muted-foreground ml-2">
-            Updated {new Date(data.project.publishedAt).toLocaleDateString()}
+            Updated{" "}
+            {new Date(data.project.publishedAt).toLocaleDateString(undefined, {
+              dateStyle: "medium",
+            })}
           </span>
         </header>
         <OfflineStatus />
@@ -1449,6 +1455,11 @@ export default function AtlasViewer() {
             >
               <ViewToggleNotice rulerActive={rulerActive} />
               <UpdateNotice />
+              {!hasDesktopAside &&
+                !activeMap &&
+                !mobilePanelOpen &&
+                visited.size === 0 &&
+                meter.total > 0 && <PhoneWelcome name={titleName} onStart={wander} />}
               {wanderEmpty && (
                 <div className="atlas-wander-note atlas-notice self-start max-w-xs rounded-lg border bg-background/95 px-3 py-2 text-xs text-muted-foreground">
                   You've explored everything you can reach. Travel onward to uncover more.

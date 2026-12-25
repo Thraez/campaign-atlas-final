@@ -108,7 +108,9 @@ export function AtlasNavMenu({
             {footer}
             {publishedAt && (
               <div className="text-[0.6875rem] text-muted-foreground">
-                Updated {new Date(publishedAt).toLocaleDateString()}
+                Updated{" "}
+                {new Date(publishedAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
+                {" · "}Atlas {__APP_VERSION__}
               </div>
             )}
           </div>

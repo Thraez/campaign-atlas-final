@@ -27,12 +27,14 @@ import { normalizeAtlasAssetUrl } from "@/atlas/url";
 interface YearGroup {
   key: string;
   label: string;
+  /** The year as the entries' own dates write it. */
+  date?: string;
   entries: Entity[];
 }
 
 export default function AtlasTimeline() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { project, error } = useAtlasContent();
+  const { project, error, retry } = useAtlasContent();
   usePageTitle("Timeline");
 
   const { q: query, type: activeType, world: worldParam } = parseBrowseFilterParams(searchParams);
@@ -108,7 +110,12 @@ export default function AtlasTimeline() {
     const epoch = calendar?.epochName ? ` ${calendar.epochName}` : "";
     const years: YearGroup[] = Array.from(byYear.entries())
       .sort(([a], [b]) => a - b)
-      .map(([year, entries]) => ({ key: String(year), label: `${year}${epoch}`, entries }));
+      .map(([year, entries]) => ({
+        key: String(year), // A bare number says nothing to a new player; an epoch name does.
+        label: epoch ? `${year}${epoch}` : `Year ${year}`,
+        date: `${year}${epoch}`,
+        entries,
+      }));
     return undated.entries.length > 0 ? [...years, undated] : years;
   }, [dated, query, activeType, calendar]);
 
@@ -117,7 +124,7 @@ export default function AtlasTimeline() {
       <AtlasLoadState
         error={error}
         loading={!project}
-        errorTitle="Timeline unavailable"
+        onRetry={retry}
         loadingLabel="Loading timeline…"
       />
     );
@@ -252,7 +259,7 @@ export default function AtlasTimeline() {
                     </h2>
                     <ol className="ml-[5px] mt-2 space-y-1 border-l-2 border-border pl-3 sm:pl-5">
                       {g.entries.map((e) => {
-                        const date = shortDate(e.dateLabel, g.label);
+                        const date = shortDate(e.dateLabel, g.date ?? g.label);
                         const lead = leadLine(e);
                         return (
                           <li key={e.id}>

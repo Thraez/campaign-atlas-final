@@ -40,12 +40,13 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 The order and the dates are in [`RELEASE.md`](RELEASE.md).
 
-1. Private hosting (H-02, H-03, H-04), with the owner.
-2. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
-3. A first session at the table with the real atlas, then what it shows.
-4. The release polish round.
-5. R-70 steps 2 to 4, after its step 1 is merged.
-6. R-80, integrations.
+1. The release polish round, on `release-polish`.
+2. Secrets for one character on a site GitHub builds, or off the screen.
+3. Private hosting (H-02, H-03, H-04), once the owner has done the steps; by about 22 January.
+4. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
+5. A first session at the table with the real atlas, then what it shows.
+6. R-70 steps 2 to 4, after its step 1 is merged.
+7. R-80, integrations.
 
 ## 4. Small fixes without a ticket (write one before building)
 

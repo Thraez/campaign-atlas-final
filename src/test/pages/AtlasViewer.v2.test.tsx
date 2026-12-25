@@ -680,7 +680,7 @@ describe("AtlasViewer, v2 output", () => {
   // R-35: links name their campaign. `c` is a check; a link that names something this output
   // lacks must look the same whatever the reason (another campaign, DM-only, never existed).
   describe("campaign links (c=)", () => {
-    const NOTICE = "Not found in this campaign";
+    const NOTICE = "That link leads to something this atlas doesn't show. Here is the map instead.";
     const search = () => new URLSearchParams(window.location.search);
     const notices = () =>
       screen.queryAllByRole("status").filter((n) => n.textContent!.includes(NOTICE));

@@ -83,13 +83,13 @@ function buildCreditRows(project: AtlasProject | null): CreditRow[] {
 }
 
 export default function AtlasCredits() {
-  const { project, error } = useAtlasContent();
+  const { project, error, retry } = useAtlasContent();
   usePageTitle("Credits");
 
   const rows = useMemo(() => buildCreditRows(project), [project]);
 
   if (error || !project) {
-    return <AtlasLoadState error={error} loading={!project} />;
+    return <AtlasLoadState error={error} loading={!project} onRetry={retry} />;
   }
 
   return (

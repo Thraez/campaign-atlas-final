@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import { readFileSync } from "node:fs";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
@@ -51,6 +52,10 @@ export default defineConfig(({ mode }) => {
       __LIVE_CONTENT_V2__: JSON.stringify(newEditorOwnsLive(__dirname)),
       // A v2 campaign's player site opens on the ocean, not on a menu page (R-79).
       __CAMPAIGN_SITE__: JSON.stringify(siteName !== null),
+      // Shown at the foot of the menu; what changed is in CHANGELOG.md.
+      __APP_VERSION__: JSON.stringify(
+        JSON.parse(readFileSync(path.join(__dirname, "package.json"), "utf8")).version,
+      ),
     },
     // public/, or a campaign site's staged public dir (R-19, atlas:publish with a
     // v2 config): the app's static files and that campaign's store only. Refused

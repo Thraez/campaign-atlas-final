@@ -145,11 +145,11 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
 }
 
 export default function CharacterSecretsPage() {
-  const { project, error } = useAtlasContent();
+  const { project, error, retry } = useAtlasContent();
   usePageTitle("Your secrets");
 
   if (error || !project) {
-    return <AtlasLoadState error={error} loading={!project} />;
+    return <AtlasLoadState error={error} loading={!project} onRetry={retry} />;
   }
 
   return (
