@@ -175,6 +175,9 @@ describe("the first Sync", () => {
       { note: "Low Quay", picture: "huge.png", why: "too-large" },
       { note: "Low Quay", picture: "secret-map.png", why: "missing" },
       { note: "Low Quay", picture: "sheet.pdf", why: "kind" },
+      { note: "Low Quay", picture: "VEIL-throne.heic", why: "kind" },
+      { note: "Low Quay", picture: "VEIL-plan.excalidraw", why: "kind" },
+      { note: "Low Quay", picture: "VEIL-plan.excalidraw.md", why: "kind" },
     ]);
     expect(read("farholm/lore/rumours-of-the-pact.md")).toMatch(/^\[\[Low Quay#The harbour\]\]$/m);
     // The same picture twice in a note is one file.

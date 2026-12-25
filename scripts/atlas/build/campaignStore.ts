@@ -216,7 +216,7 @@ export async function planMapImages(
   }
   // The same pixels under other bytes (a lossless re-encode) are the same
   // leak. A lossy re-encode, a crop or a resize is not caught: see
-  // docs/VISIBILITY_AND_PLAYER_SAFETY.md, "Fog per campaign".
+  // docs/VISIBILITY_AND_PLAYER_SAFETY.md, "One store per campaign".
   // Only a fingerprint of each decoded image is kept (size and a hash of its
   // RGBA), never the pixels: one decode per distinct fogged original, one
   // per candidate whose header size matches one of them.

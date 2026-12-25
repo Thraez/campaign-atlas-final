@@ -21,7 +21,8 @@ Part 1 of R-80. Players paste links to a note or a map in their chats. After a r
 ## What was built
 
 - `formerIds`: under `atlas:` in a note, beside `id` on a map in `world.yaml`. Sync writes it when the vault gives a
-  note another id, with the ones the old note had, and later Syncs keep it.
+  note another id, with the ones the old note had, and later Syncs keep it. Not when the old note is still in the vault, when the atlas
+  has the new id already (another note took the file's name), or when players couldn't see the old one.
 - The build gives each note and map that ships a mark of its former ids (`former` in `atlas.json`): 200,000 rounds of
   PBKDF2, another mark in each campaign. The viewer works out the mark of an id it doesn't know, only then, and puts
   today's id in the address.
@@ -39,4 +40,6 @@ Part 1 of R-80. Players paste links to a note or a map in their chats. After a r
 
 ## Not done
 
+- A note deleted from the vault, whose file name another new note takes before the same Sync, still passes its id on
+  when players could see it. The file name is all there is to go by.
 - Nothing links the old and new note when a vault note was renamed and changed before one Sync. The DM adds the id.

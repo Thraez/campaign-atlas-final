@@ -18,4 +18,4 @@ Status: in-review
   same bytes and with other bytes. All three failed before the change.
 
 A partly cleared copy of a shared picture is still not caught, as with crops and resizes
-(`docs/VISIBILITY_AND_PLAYER_SAFETY.md`, "Fog per campaign").
+(`docs/VISIBILITY_AND_PLAYER_SAFETY.md`, "One store per campaign").

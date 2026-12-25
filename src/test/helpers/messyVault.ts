@@ -63,7 +63,7 @@ const NOTES: Record<string, string> = {
 
   // Names.
   "02_Regions/Coast/Low Quay.md":
-    "---\naliases: [The Quay]\ntags: [settlement]\n---\nOPEN-quay.\n\n## The harbour\n\nOPEN-harbour. ![[harbour.png]] ![[harbour.png|300]] ![[missing.png]] ![[huge.png]] ![[secret-map.png]] ![[sheet.pdf]]\n",
+    "---\naliases: [The Quay]\ntags: [settlement]\n---\nOPEN-quay.\n\n## The harbour\n\nOPEN-harbour. ![[harbour.png]] ![[harbour.png|300]] ![[missing.png]] ![[huge.png]] ![[secret-map.png]] ![[sheet.pdf]] ![[VEIL-throne.heic]] ![[VEIL-plan.excalidraw|300]] ![[VEIL-plan.excalidraw.md]]\n",
   "02_Regions/Coast/Côte d'Été.md": "OPEN-accent.\n",
   "02_Regions/Coast/Wren\u2019s Rest.md": "OPEN-curly.\n",
   "02_Regions/Inland/Wren's Rest.md": "OPEN-straight.\n",

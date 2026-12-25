@@ -151,8 +151,8 @@ describe("the shape scan", () => {
 
 describe("Sync", () => {
   const PIP = "03_Entities/NPCs/Pip Sorrel.md";
-  const inVault = (text: string) => {
-    const file = path.join(tmp, "vault", PIP);
+  const inVault = (text: string, name = "Pip Sorrel") => {
+    const file = path.join(tmp, "vault", path.dirname(PIP), `${name}.md`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
   };
@@ -181,6 +181,40 @@ describe("Sync", () => {
     await sync();
     expect(note("pip-of-low-quay").body).toContain("tar");
     expect(formerIdsOf(note("pip-of-low-quay").atlas)).toEqual(["pip-sorrel", "pip"]);
+  });
+
+  const as = (id: string, body: string, visibility = "player") =>
+    `---\natlas:\n  id: ${id}\n  visibility: ${visibility}\n---\n${body}\n`;
+
+  it("doesn't take a new note for the old one because it has its file name", async () => {
+    inVault(as("pip-one", "Sells rope."));
+    await sync();
+    // The first note goes to another file, and another note gets the name it had.
+    inVault(as("pip-one", "Sells rope and tar."), "Pip Senior");
+    inVault(as("pip-two", "A cat."));
+    await sync();
+    expect(note("pip-one").body).toContain("tar");
+    expect(formerIdsOf(note("pip-two").atlas)).toEqual([]);
+  });
+
+  it("doesn't when the vault's file becomes a note the atlas has already", async () => {
+    inVault(as("pip-one", "Sells rope."));
+    inVault(as("pip-two", "A cat."), "Cat");
+    await sync();
+    fs.rmSync(path.join(tmp, "vault", path.dirname(PIP), "Cat.md"));
+    inVault(as("pip-two", "A cat with a bell."));
+    await sync();
+    expect(note("pip-two").body).toContain("bell");
+    expect(formerIdsOf(note("pip-two").atlas)).toEqual([]);
+  });
+
+  it("never writes the id of a note players couldn't see: they had no link to it", async () => {
+    inVault(as("the-betrayer", "Sold the town.", "dm"));
+    await sync();
+    inVault(as("inn-keeper", "Pours ale."));
+    await sync();
+    expect(note("inn-keeper").body).toContain("ale");
+    expect(formerIdsOf(note("inn-keeper").atlas)).toEqual([]);
   });
 
   it("keeps the id when only the file has another name", async () => {

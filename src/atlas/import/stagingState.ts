@@ -429,10 +429,27 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
 }
 
 export function buildStagingRows(inputs: RawImportFile[], ctx: StagingContext): StagingRow[] {
-  return holdSameIds(
-    inputs.map((i) => buildStagingRow(i, ctx)),
-    ctx,
-  );
+  const rows = inputs.map((i) => buildStagingRow(i, ctx));
+  return holdSameIds(withoutOtherNotes(rows, ctx), ctx);
+}
+
+/**
+ * `was` rests on the vault file's name, which another note may have taken. It goes when the old
+ * note is still in the vault, when the new id is a note the atlas has, and when players couldn't
+ * see the old note: they had no link to it, and its id may be a secret (R-107).
+ */
+function withoutOtherNotes(rows: StagingRow[], ctx: StagingContext): StagingRow[] {
+  const inVault = new Set(rows.map((r) => r.resolvedId));
+  return rows.map((r) => {
+    if (!r.was) return r;
+    const old = ctx.entityMeta?.get(r.was.id);
+    const same =
+      !inVault.has(r.was.id) &&
+      !ctx.existingById.has(r.resolvedId) &&
+      old !== undefined &&
+      isPlayerVisible(old.visibility);
+    return same ? r : { ...r, was: undefined };
+  });
 }
 
 /**

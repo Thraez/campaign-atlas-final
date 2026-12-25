@@ -411,11 +411,22 @@ export async function planSync(
 const imageEmbeds = (raw: string) =>
   [...raw.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) => m[1].split("|")[0].trim());
 
-/** `![[Low Quay#Harbour]]` as `[[Low Quay#Harbour]]`; an embed of a file stays as it is. */
-const noteEmbedsAsLinks = (raw: string) =>
-  raw.replace(/!(\[\[([^\]]+)\]\])/g, (whole, link: string, inner: string) =>
-    isAttachment(inner.split("|")[0]) ? whole : link,
-  );
+/** A link's target or a file's path as a bare name: `03_Entities/Mr.Vane.md#Past` is `mr.vane`. */
+const bareName = (target: string) =>
+  target.split("#")[0].split("/").pop()!.trim().replace(/\.md$/i, "").toLowerCase();
+
+/**
+ * `![[Low Quay#Harbour]]` as `[[Low Quay#Harbour]]`. An embed of a file stays as it is, to be copied
+ * or taken out: a link would show players the file's name. What ends like a file is one, unless a
+ * note in the vault has that name ("Mr.Vane").
+ */
+const noteEmbedsAsLinks = (raw: string, notes: ReadonlySet<string>) =>
+  raw.replace(/!(\[\[([^\]]+)\]\])/g, (whole, link: string, inner: string) => {
+    const target = inner.split("|")[0].replace(/\\$/, "");
+    const name = bareName(target);
+    const file = isAttachment(target) || (/\.[a-z0-9]{1,12}$/.test(name) && !notes.has(name));
+    return file ? whole : link;
+  });
 
 /** Why a picture stays out, from what the port said; it finds only pictures. */
 function whyLeft(picture: string, reason = "not-found"): LeftOutPicture["why"] {
@@ -668,13 +679,19 @@ export async function commitSync(
 
   const leftOut: LeftOutPicture[] = [];
   const rowsForCommit: StagingRow[] = [];
+  const noteNames = new Set(
+    rows.flatMap((r) => [
+      r.title.toLowerCase(),
+      ...(r.vaultRelPath ? [bareName(r.vaultRelPath)] : []),
+    ]),
+  );
   for (const row of rows) {
     if (!row.included || !row.vaultRelPath || !source) {
       rowsForCommit.push(row);
       continue;
     }
     // The atlas doesn't show one note inside another: a link to it stays (R-106).
-    const rawContent = v2 ? noteEmbedsAsLinks(row.rawContent) : row.rawContent;
+    const rawContent = v2 ? noteEmbedsAsLinks(row.rawContent, noteNames) : row.rawContent;
     const embeds = imageEmbeds(rawContent);
     if (embeds.length === 0) {
       rowsForCommit.push(rawContent === row.rawContent ? row : { ...row, rawContent });

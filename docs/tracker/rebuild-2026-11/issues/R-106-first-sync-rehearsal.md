@@ -21,7 +21,8 @@ seconds.
   `02_Regions` such a note came in ticked, for players. Now it isn't ticked, and the list says why.
 - **A note over 1 MB, or one that can't be opened, was left out without a word.** Check names it.
 - **Pictures left out were only counted.** They are named, with the note and the reason.
-- **A note embedded in another (`![[Low Quay]]`) vanished** and was counted as a picture. It stays as a link.
+- **A note embedded in another (`![[Low Quay]]`) vanished** and was counted as a picture. It stays as a link. A file of
+  a kind the atlas can't show (.heic, .excalidraw) is taken out and named, so that players don't read its name.
 - **Two notes with one name** looked the same in the list. Each says where it is and how to have both. Once one is
   in, the other says that ticking it takes that one's place.
 - **A note that can't be read** says on which line and why. A name with no letter from A to Z said "It has no name".
