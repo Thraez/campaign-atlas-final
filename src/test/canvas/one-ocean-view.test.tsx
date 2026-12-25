@@ -188,6 +188,8 @@ type View = import("@/atlas/canvas/AtlasCanvas").CanvasView;
 
 // ocean 3000x2000; isle 600x400 at (200,300) scale 1, a second isle 300x200
 // at (1400,900): the fit box spans both plus the 8 % margin.
+const { mapFloor } = await import("@/atlas/canvas/zoomAnchor");
+
 const tree = buildMapTree({
   schemaVersion: 2,
   maps: [
@@ -694,9 +696,11 @@ describe("one ocean view (Q-01)", () => {
     expectOnFit();
   });
 
-  it("a map view has no ocean floor and never slides", () => {
+  it("a map view has the ocean's floor in its own zoom, and never slides", () => {
     mount(ISLE, "fit");
-    expect(fake.options.minZoom).toBe(-6);
+    const floor = mapFloor(tree, tree.byId.get("isle")!, fake.size);
+    expect(floor).toBeGreaterThan(-6);
+    expect(fake.options.minZoom).toBeCloseTo(floor, 9);
     userZoom([100, 100], -3);
     idle();
     expect(fake.panTo).not.toHaveBeenCalled();

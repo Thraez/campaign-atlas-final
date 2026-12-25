@@ -316,7 +316,7 @@ describe("nextView: rotation", () => {
     expect(r.view).toEqual(at("c"));
     expect(stays(t, at("a"), cam([120, 100], 3))).toBe(true); // in the box, outside the turn
     // Same ground: back to the parent lands on the same parent point.
-    const back = handoff(t, r.view, cam(r.camera.center, -0.1));
+    const back = handoff(t, r.view, cam(r.camera.center, -0.5));
     expect(back.camera.center[0]).toBeCloseTo(200, 9);
     expect(back.camera.center[1]).toBeCloseTo(20, 9);
   });
