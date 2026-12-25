@@ -34,10 +34,13 @@ describe("which earlier versions stay", () => {
   });
 
   it("the same ones stay whether it is done every time or once", () => {
-    const times = Array.from({ length: 300 }, (_, i) => new Date(2026, 0, 1, i * 11));
-    let kept: Date[] = [];
-    for (const t of times) kept = left([...kept, t], t);
-    expect(kept).toEqual(left(times, times.at(-1)!));
+    // From every hour of the day: a day at the edge of the 60 must go over whole.
+    for (let start = 0; start < 24; start++) {
+      const times = Array.from({ length: 300 }, (_, i) => new Date(2026, 0, 1, start + i * 11));
+      let kept: Date[] = [];
+      for (const t of times) kept = left([...kept, t], t);
+      expect(kept).toEqual(left(times, times.at(-1)!));
+    }
   });
 
   it("one from the future, from a wrong clock, stays", () => {

@@ -63,6 +63,24 @@ function readWrites(body: unknown, cfg: EditorConfig): FileWrite[] {
   });
 }
 
+/**
+ * Whether a file that is not there would share its place with another one, or its world's folder with
+ * another world's, but for the letter case. Windows and macOS see one file there. Linux sees
+ * two, and the atlas could then not be opened on the others.
+ */
+function nameIsTaken(contentRoot: string, rel: string): boolean {
+  const abs = insideRoot(contentRoot, rel);
+  if (fs.existsSync(abs)) return true;
+  const inOtherLetters = (dir: string, name: string) => {
+    const there = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    return !there.includes(name) && there.some((n) => n.toLowerCase() === name.toLowerCase());
+  };
+  return (
+    inOtherLetters(contentRoot, rel.split("/")[0]) ||
+    inOtherLetters(path.dirname(abs), path.basename(abs))
+  );
+}
+
 export async function handleWrite(root: string, body: unknown): Promise<DevRouteReply> {
   const cfg = readEditorConfig(root);
   const { contentRoot } = cfg;
@@ -83,8 +101,7 @@ export async function handleWrite(root: string, body: unknown): Promise<DevRoute
 
   const stale = writes.filter((w) => {
     const current = now.get(w.path);
-    // Windows and macOS: another file's name, in other letters.
-    if (current === undefined && fs.existsSync(insideRoot(contentRoot, w.path))) return true;
+    if (current === undefined && nameIsTaken(contentRoot, w.path)) return true;
     return (current === undefined ? null : hashOf(current)) !== w.baseHash;
   });
   if (stale.length > 0) {
