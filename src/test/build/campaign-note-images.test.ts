@@ -30,6 +30,13 @@ function world(): string {
 const at = (root: string, rel: string) => path.join(root, "content", "quessaly", rel);
 const ARCH = "places/the-lantern-arch.md";
 const PICTURE = "_atlas/images/the-lantern-arch.png";
+/** The same picture with a wrong checksum on its pixels: a header sharp reads, pixels it refuses. */
+function damage(file: string): void {
+  const png = fs.readFileSync(file);
+  const idat = png.indexOf("IDAT");
+  png[idat + 4 + png.readUInt32BE(idat - 4)] ^= 0xff;
+  fs.writeFileSync(file, png);
+}
 async function build(root: string, campaign: string) {
   for (const m of ["log", "warn", "error"] as const) {
     vi.spyOn(console, m).mockImplementation(() => {});
@@ -171,6 +178,14 @@ describe("note pictures per campaign (R-61)", () => {
         fs.writeFileSync(at(r, PICTURE), again);
       },
     ],
+    ["a damaged picture", (r) => damage(at(r, PICTURE))],
+    [
+      "a damaged copy of a hidden map's image",
+      (r) => {
+        fs.copyFileSync(at(r, "_atlas/images/mirefold.png"), at(r, PICTURE));
+        damage(at(r, PICTURE));
+      },
+    ],
     [
       "a linked folder that leads out",
       (r) => {
@@ -188,6 +203,18 @@ describe("note pictures per campaign (R-61)", () => {
     const r = await build(root, "main");
     expect(r.ok).toBe(false);
     expect(fs.existsSync(path.join(root, ".atlas-campaigns"))).toBe(false);
+  });
+
+  it("refuses to go on when a hidden map's image is damaged, and doesn't name the map", async () => {
+    const root = world();
+    damage(at(root, "_atlas/images/mirefold.png"));
+    const r = await build(root, "main");
+    expect(r.ok).toBe(false);
+    const said = JSON.stringify(
+      [console.log, console.warn, console.error].map((f) => vi.mocked(f).mock.calls),
+    );
+    expect(said).toContain("a map hidden from this campaign has a damaged picture");
+    expect(said).not.toMatch(/mirefold/i);
   });
 
   it("refuses the original of a map fogged in the campaign", async () => {

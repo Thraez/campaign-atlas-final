@@ -227,7 +227,11 @@ export async function planMapImages(
       .catch(() => null); // not an image (audio)
     if (!meta || !sizes.has(`${meta.width}x${meta.height}`)) continue;
     const print = await fingerprint(held);
-    if (!print) continue;
+    if (!print) {
+      // It has a fogged image's size and can't be compared with it: never let it pass unseen.
+      errors.push(`"${rel}" is damaged, so it can't be checked against the fogged maps`);
+      continue;
+    }
     for (const { map, print: p } of prints.values()) {
       if (p.width === print.width && p.height === print.height && p.rgba === print.rgba) {
         errors.push(

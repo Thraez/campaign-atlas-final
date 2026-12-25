@@ -103,6 +103,8 @@ export async function planNoteImages(
       const stripped = stripImageMetadata(bytes);
       if (stripped?.ok !== true) return fail(`can't ship: ${stripped?.reason ?? "unknown format"}`);
       bytes = stripped.bytes;
+      // Undecodable pixels can't be compared with a hidden map's (refuseHiddenMapImages).
+      if (!(await fingerprint(bytes))) return fail("is damaged: save it again in an image program");
       const name = hashName(bytes, rel, 16);
       files.set(`${IMAGES_DIR}/${name}`, bytes);
       addShippedImage(renamed, world, rel, `${STORE_DIR}/${IMAGES_DIR}/${name}`);
@@ -135,7 +137,8 @@ export async function planNoteImages(
 /**
  * An error for every note picture in `files` that is the image of a map this
  * campaign doesn't get, by its bytes or its pixels: the note would show what
- * the map's visibility hides.
+ * the map's visibility hides. A picture that can't be decoded can't be compared,
+ * so it is an error too, never a pass.
  */
 export async function refuseHiddenMapImages(
   hiddenMaps: MapDocument[],
@@ -146,6 +149,7 @@ export async function refuseHiddenMapImages(
   const pictures = [...files].filter(([rel]) => rel.startsWith(`${IMAGES_DIR}/`));
   if (pictures.length === 0) return;
   const prints = new Set<string>();
+  let unreadable = false;
   const key = (p: { width: number; height: number; rgba: string }) =>
     `${p.width}x${p.height}:${p.rgba}`;
   for (const m of hiddenMaps) {
@@ -155,12 +159,20 @@ export async function refuseHiddenMapImages(
       if (!abs || !fs.existsSync(abs)) continue;
       const print = await fingerprint(fs.readFileSync(abs));
       if (print) prints.add(key(print));
+      else unreadable = true;
     }
+  }
+  if (unreadable) {
+    errors.push(
+      "a map hidden from this campaign has a damaged picture, so the note pictures can't be checked against it: save that map's picture again in an image program",
+    );
   }
   if (prints.size === 0) return;
   for (const [rel, bytes] of pictures) {
     const print = await fingerprint(bytes);
-    if (print && prints.has(key(print))) {
+    if (!print) {
+      errors.push(`note picture "${rel}" is damaged, so it can't be checked`);
+    } else if (prints.has(key(print))) {
       // Names no map: the message reaches the console of a player build.
       errors.push(`note picture "${rel}" is the image of a map hidden from this campaign`);
     }
