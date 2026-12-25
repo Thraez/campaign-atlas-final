@@ -230,6 +230,9 @@ too. **Check** still works. The panel says how to turn Sync on: make the reposit
 5. Press **Sync** with the number of notes. **Undo this sync** takes it back.
 6. Press **Place them** to put the new notes on a map.
 
+To hide a part of a note, put `%%` before and after it. `#dm-only` or a `[!dm]` callout hides nothing here: Sync
+asks you to look at such a note first.
+
 A note from your vault is changed in Obsidian and synced again. Sync never changes your vault. Its place and
 which campaigns see it stay yours to choose here.
 

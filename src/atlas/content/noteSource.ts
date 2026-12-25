@@ -64,7 +64,7 @@ export function unreadableNote(note: Note): string | null {
     return empty ? "The file is empty." : null;
   }
   const [, why, line] = /^(.*?)(?: ?\((\d+):\d+\))?$/s.exec(note.parseError)!;
-  return `${line ? `Line ${line}: ` : ""}the text can't be read. ${why[0].toUpperCase()}${why.slice(1)}.`;
+  return `${line ? `Line ${line}: the` : "The"} text can't be read. ${why[0].toUpperCase()}${why.slice(1)}.`;
 }
 
 /** One note as the editor lists it. */

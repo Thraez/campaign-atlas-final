@@ -13,6 +13,8 @@ export type HoldReason =
   | "no-name"
   /** The atlas file isn't in a folder notes may be written to. */
   | "bad-folder"
+  /** `dmMarks`: players would read what stands there (R-106). */
+  | "dm-mark"
   /** `lostNames`: they may be DM only (R-81). */
   | "names-missing"
   /** Another note already has the file name. */
@@ -48,7 +50,7 @@ export interface ImportLine {
   stale?: boolean;
   /** Pins, regions and routes that use the note, for one that is gone. */
   uses?: number;
-  /** With `wont-build`: what is wrong, for the DM. */
+  /** With `wont-build` or `unreadable`: what is wrong, for the DM. */
   problem?: string;
   /** Links in a note for players to notes they don't get, as written. */
   hiddenLinks?: string[];
@@ -57,6 +59,8 @@ export interface ImportLine {
    * no note in the vault: one may be that name, its note not on this computer yet.
    */
   lostNames?: string[];
+  /** Marks like `#dm-only` in a note for players: they hide nothing in the atlas (R-106). */
+  dmMarks?: string[];
   /** The text may be as it was, but a picture in it is new or redrawn. */
   pictureChanged?: boolean;
   /** The note's text without its settings: here now, if it is here, and as ticking leaves it. */
@@ -78,6 +82,8 @@ export interface ImportCheck {
    * one. They aren't listed as gone then.
    */
   otherVault?: true;
+  /** Notes in the ticked folders that weren't read: too large, or they can't be opened. */
+  unread?: string[];
   /** Folders a pasted note can go to. */
   folders: string[];
 }
@@ -108,6 +114,15 @@ export interface ImportRequest {
 
 export type ImportPick = Pick<ImportLine, "key" | "stamp">;
 
+/** A picture a note shows in the vault, but not in the atlas. */
+export interface LeftOutPicture {
+  /** The note's title. */
+  note: string;
+  /** As the note writes it. */
+  picture: string;
+  why: "missing" | "too-large" | "kind" | "folder" | "unreadable";
+}
+
 export interface ImportRunSummary {
   id: string;
   at: string;
@@ -125,6 +140,8 @@ export interface ImportResult {
   renamed: number;
   removed: number;
   skippedImages: number;
+  /** Which ones, and why. */
+  leftOut?: LeftOutPicture[];
   /** Notes whose own "who sees this" in the editor no longer counts. */
   stale: { id: string; title: string }[];
 }
