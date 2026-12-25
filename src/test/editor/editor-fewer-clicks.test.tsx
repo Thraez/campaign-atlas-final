@@ -64,6 +64,14 @@ const clickMap = async (x: number, y: number) => {
   await act(async () => layer.props.onPick([x, y]));
 };
 
+/** Draw these points, with the tool that waits for them. */
+const draw = async (points: [number, number][]) => {
+  const layer = Children.toArray(drawn.children).find(
+    (el) => isValidElement<{ onPoints?: unknown }>(el) && el.props.onPoints,
+  ) as { props: { onPoints: (p: [number, number][]) => void } };
+  await act(async () => layer.props.onPoints(points));
+};
+
 it("shows ticked people to one campaign, after saying what that shows, as one undo step", async () => {
   note("ada", "Ada Quill", "", "Seen. %%The thief.%%");
   note("bo", "Bo Tansy");
@@ -239,4 +247,107 @@ it("a deep map's trail folds in the middle, and still leads to each map", async 
   fireEvent.click(screen.getByRole("menuitem", { name: "Oskmark" }));
   await panel("Oskmark");
   expect(screen.queryByRole("button", { name: "The maps in between" })).toBeNull();
+});
+
+it("a new note is ready to be typed in, and Ctrl+Z there still takes the note back", async () => {
+  await open();
+  press("Write note");
+  fireEvent.click(await screen.findByRole("button", { name: "New note" }));
+  await panel("New note");
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Old Brannoch" } });
+  const write = screen.getByRole("button", { name: /^Write it/ });
+  write.focus();
+  fireEvent.click(write);
+  await panel("Old Brannoch");
+  const text = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Text" });
+  await waitFor(() => expect(document.activeElement).toBe(text()));
+  // Nothing typed yet: the key is for the atlas, not for the empty box.
+  await act(async () => {
+    fireEvent.keyDown(text(), { key: "z", ctrlKey: true });
+  });
+  await waitFor(() => screen.getByRole("button", { name: "Redo: Write note" }));
+});
+
+it("Ctrl+Z in a note's text that was typed in is for that text", async () => {
+  await open();
+  press("Write note");
+  fireEvent.click(await screen.findByRole("button", { name: "New note" }));
+  await panel("New note");
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Old Brannoch" } });
+  press(/^Write it/);
+  await panel("Old Brannoch");
+  const text = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Text" });
+  fireEvent.change(text, { target: { value: "Toll" } });
+  fireEvent.change(text, { target: { value: "" } });
+  await act(async () => {
+    fireEvent.keyDown(text, { key: "z", ctrlKey: true });
+  });
+  await panel("Old Brannoch");
+});
+
+it("asks for the name of a finished area or route in its field", async () => {
+  await open();
+  await find("Oskmark");
+  for (const [task, finish] of [
+    ["Hide area", "Finish area"],
+    ["Draw route", "Finish route"],
+  ]) {
+    press(task);
+    await panel(task);
+    await draw([
+      [10, 10],
+      [60, 10],
+      [60, 60],
+    ]);
+    press(finish);
+    const name = screen.getByLabelText("Name");
+    expect(document.activeElement).toBe(name);
+    fireEvent.change(name, { target: { value: `The ${task}` } });
+    await act(async () => {
+      fireEvent.keyDown(name, { key: "Enter" });
+    });
+    await panel(`The ${task}`);
+  }
+});
+
+it("shows one hidden pin with its note from its own settings, to the chosen campaign only", async () => {
+  note("ada", "Ada Quill");
+  await open();
+  await find("Oskmark");
+  press("Place pin");
+  fireEvent.click(await screen.findByRole("button", { name: /^Ada Quill/ }));
+  await clickMap(30, 100);
+  press("Settings of this pin");
+  await panel("Ada Quill");
+  screen.getByRole("button", { name: "Show to Sandbox…" });
+  fireEvent.change(screen.getByLabelText("Show what a campaign can see"), {
+    target: { value: "main" },
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Show to Sandbox…" })).toBeNull(),
+  );
+  const dialog = await showDialog("Lantern Road");
+  within(dialog).getByText(/Nothing changes for Sandbox/);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Show 1 to Lantern Road" }));
+  await screen.findByRole("button", { name: "Undo: Show 1 to Lantern Road" });
+  // They have it now, so there is nothing left to show them.
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Show to Lantern Road…" })).toBeNull(),
+  );
+});
+
+it("the fog panel says at once when a map under fog stops publishing by its name", async () => {
+  await open();
+  fireEvent.change(screen.getByLabelText("Show what a campaign can see"), {
+    target: { value: "sandbox" },
+  });
+  await find("Quessaly");
+  press("Fog");
+  await panel("Fog");
+  expect(screen.queryByText(/Publishing stops/)).toBeNull();
+  // Oskmark is a map on this one, and a note these players have.
+  press("Put fog on it");
+  await screen.findByText(/called "oskmark"/);
+  press("Undo: Change whether it is found");
+  await waitFor(() => expect(screen.queryByText(/Publishing stops/)).toBeNull());
 });

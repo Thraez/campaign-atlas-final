@@ -89,7 +89,7 @@ import { panelFromLink } from "./shell/panelLink";
 import { NarrowScreen } from "./shell/NarrowScreen";
 import { useNarrow } from "./shell/useNarrow";
 import { ConfirmDelete } from "./shell/ConfirmDelete";
-import { DETAILS_ID, focusDetailsIfLost } from "./shell/focusBack";
+import { DETAILS_ID, focusDetailsIfLost, focusField } from "./shell/focusBack";
 import { Finder, type FinderEntry } from "./shell/Finder";
 import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { MapKey } from "./shell/MapKey";
@@ -613,7 +613,7 @@ function Editor({
       drawn();
       setTool(null);
       setPicked({ kind: "route", mapId: here.id, routeId: id });
-    }
+    } else if (!fields.name.trim()) focusField("Name");
   };
 
   const allBut = (some: ReadonlySet<string>) =>
@@ -628,7 +628,7 @@ function Editor({
       drawn();
       setTool(null);
       setPicked({ kind: "region", mapId: here.id, regionId: id });
-    }
+    } else if (!name.trim()) focusField("Name");
   };
 
   const finishSound = () => {
@@ -1151,6 +1151,7 @@ function Editor({
           unseen={verdicts && !unfound(verdicts, here.id) ? verdicts.map(here.id) : null}
           tool={tool}
           points={tool.points.length}
+          clashes={[...new Set(verdicts?.collisions.map((c) => c.name))]}
           underFog={verdicts ? underFog(set, here, verdicts, (i) => pinName(here, i)) : []}
           stillFound={
             verdicts && (
@@ -1331,6 +1332,7 @@ function Editor({
         set={set}
         notes={notes}
         verdictsFor={verdictsFor}
+        campaign={campaign}
         selection={picked ?? (viewId ? { kind: "map", mapId: viewId } : null)}
         actions={{
           run,
@@ -1341,6 +1343,8 @@ function Editor({
           select: setPicked,
           edits: mapEdits,
           list: () => setTool({ kind: "onMap" }),
+          show: (mapId, pin, to) =>
+            setShowing({ mapId, pins: [pin], campaign: to, done: () => {} }),
           remove,
         }}
         noteView={noteView}

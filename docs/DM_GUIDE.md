@@ -98,6 +98,9 @@ them its name.
 
 Nothing is shown until you say so, and there are up to three places to say it.
 
+**The quickest way for a pin and its note:** pick the pin and press **Show to** with your campaign's name. A window
+says first what they will get. Nothing changes for your other campaigns.
+
 **The map.** Pick it (click an empty part of it). Under **Who sees it**, choose your campaign's row:
 
 1. Set the first box to **Players**, or **Players, as a rumour** (they are told it isn't certain).
@@ -135,6 +138,9 @@ Fog hides parts of the map picture. Each campaign has its own.
 
 Fog hides pins, not notes. A note set to **Players** can still be found by search or a link. The panel names
 such notes under **Still under fog**. Set them to **DM only** if players shouldn't read them yet.
+
+A map under fog can have the same name as a note these players see. The panel then says that publishing stops,
+and what to do.
 
 ## Hide an area
 

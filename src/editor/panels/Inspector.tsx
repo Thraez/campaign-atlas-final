@@ -1,8 +1,8 @@
 /** The inspector (ADR-0006, E9): what is picked, or the map on screen. */
-import { Copy, Globe, List, Trash2 } from "lucide-react";
+import { Copy, Eye, Globe, List, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EntityVisibility } from "@/atlas/content/schema";
-import type { MapState, MapV2, RegionV2 } from "@/atlas/content/schemaV2";
+import type { MapState, MapV2, PinV2, RegionV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import {
   DEFAULT_REGION_FILL_OPACITY,
@@ -38,7 +38,7 @@ import { FirstSteps } from "./FirstSteps";
 import { PinLook } from "./PinLook";
 import { PinOpensMap } from "./PinOpensMap";
 import { MapSettings } from "./MapSettings";
-import { typeName, type NoteActions, type NoteView } from "./noteUi";
+import { campaignName, typeName, type NoteActions, type NoteView } from "./noteUi";
 import { PlaceNote } from "./PlaceNote";
 import { RouteFields } from "./RouteFields";
 import { RoutePoints, RouteWords } from "./RoutePoints";
@@ -59,6 +59,8 @@ export interface InspectorActions {
   edits: MapEdits;
   /** Open the list of what is on the map in view. */
   list: () => void;
+  /** Ask to show a pin and its note to a campaign's players. */
+  show: (mapId: string, pin: PinV2, campaign: string) => void;
   /** Delete what is picked, asking first where it takes other things with it. */
   remove: (s: Selection) => void;
 }
@@ -69,6 +71,8 @@ interface Props {
   set: SourceSet;
   notes: ReadonlyMap<string, EditorNote>;
   verdictsFor: (campaign: string) => Verdicts;
+  /** The campaign chosen at the top, or "". */
+  campaign: string;
   actions: InspectorActions;
   noteView: NoteView;
   noteActions: NoteActions;
@@ -358,6 +362,7 @@ function PinInspector({
   set,
   notes,
   verdictsFor,
+  campaign,
   actions,
   noteView,
   noteActions,
@@ -368,6 +373,9 @@ function PinInspector({
   const pin = map.pins![index];
   const note = notes.get(pin.note);
   const at = { kind: "pin", mapId: map.id, index } as const;
+  const showTo = (campaign ? [campaign] : set.atlas.campaigns).filter(
+    (c) => note && verdictsFor(c).pin(map.id, index) !== null,
+  );
   return (
     <Panel title={note?.title ?? pin.note} onClose={() => actions.select(null)}>
       <Hint>
@@ -386,6 +394,17 @@ function PinInspector({
           if (made) noteActions.edit(made.path);
         }}
       />
+      {showTo.map((c) => (
+        <Button
+          key={c}
+          variant="secondary"
+          className="w-full"
+          title="The pin and its note. You see first what players will get"
+          onClick={() => actions.show(map.id, pin, c)}
+        >
+          <Eye /> <span className="truncate">Show to {campaignName(set, c)}…</span>
+        </Button>
+      ))}
       <TextField
         key={`${map.id}-${index}`}
         label="Name on the map"

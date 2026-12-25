@@ -12,6 +12,13 @@ export function focusDetailsIfLost() {
   });
 }
 
+/** The keyboard in a field of the panel on the right, by its label: what was asked for goes there. */
+export function focusField(label: string) {
+  const panel = document.getElementById(DETAILS_ID);
+  const named = [...(panel?.querySelectorAll("label") ?? [])].find((l) => l.textContent === label);
+  named?.control?.focus();
+}
+
 /**
  * For the `onCloseAutoFocus` of a dialog that has no trigger of its own: Radix
  * gives the focus back to a trigger only, so without this it is lost. `from` is

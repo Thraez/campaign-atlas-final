@@ -28,6 +28,7 @@ export function FogPanel({
   tool,
   points,
   underFog,
+  clashes = [],
   stillFound,
   isPublic,
   pinName,
@@ -55,6 +56,8 @@ export function FogPanel({
   points: number;
   /** Names of what this campaign would see here if it weren't under fog. */
   underFog: string[];
+  /** Names that both something these players get and something hidden from them have. */
+  clashes?: readonly string[];
   /** What it says of the notes under fog, when these players can still read some. */
   stillFound: ReactNode;
   isPublic: boolean;
@@ -113,6 +116,13 @@ export function FogPanel({
         <Problem>
           Players don't get this map yet, whatever you reveal. {unseen} Close Fog to see the map's
           settings.
+        </Problem>
+      )}
+      {campaign && clashes.length > 0 && (
+        <Problem>
+          {campaign.name} gets something called {clashes.map((n) => `"${n}"`).join(" and ")}, and
+          something hidden from them has the same name. Publishing stops until you show both, hide
+          both, or rename one.
         </Problem>
       )}
       {campaign && fog?.state !== "fogged" && (
