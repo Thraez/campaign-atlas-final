@@ -324,7 +324,7 @@ describe("the name of something hidden in the plain text of a note for players",
     inVault(OATH, "Sworn at the ford. Zorvane Kell held the rope.\n");
     expect((await lineOf("the-oath"))!.hiddenNames).toEqual(["Zorvane Kell"]);
     expect(words(await lineOf("the-oath"))).toMatch(
-      /"Zorvane Kell", which players don't get.*can't publish/,
+      /"Zorvane Kell"\. You can't publish while that name is hidden/,
     );
     await sync();
     const r = await build();

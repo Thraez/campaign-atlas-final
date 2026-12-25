@@ -15,7 +15,7 @@ import { knownByTarget, type Content } from "./content";
 const choicesIn = (c: Content, world: string): unknown =>
   c.loaded.model.worlds.find((w) => w.world.id === world)?.hiddenParts;
 
-const isPublic = (c: Content) => readHosting(c.root, c.configPath) === "public";
+export const isPublic = (c: Content) => readHosting(c.root, c.configPath) === "public";
 
 /** The text of a note as its players get it: what they are shown without its marks, the rest gone. */
 export const playersText = (c: Content, { world, note }: Pick<ModelNote, "world" | "note">) =>

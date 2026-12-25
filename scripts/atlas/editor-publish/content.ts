@@ -269,8 +269,8 @@ function whereIs(c: Content, k: Known): Pick<Finding, "file" | "line" | "target"
   return { file: k.file, line, target: k.target };
 }
 
-/** The line of a note its players read that says `name`. */
-function lineSaying(c: Content, k: Known, name: string): number | undefined {
+/** The line of a note its players read that says `name`. `plain`: outside a link, if there is one. */
+function lineSaying(c: Content, k: Known, name: string, plain: boolean): number | undefined {
   const raw = readText(c.root, k.file);
   const said = (l: string) => l.toLowerCase().includes(name.toLowerCase());
   // Not a line inside a DM block that players don't get.
@@ -279,20 +279,25 @@ function lineSaying(c: Content, k: Known, name: string): number | undefined {
   // Its properties too: a summary can give a name away.
   const texts = [stripDmBlocks(raw).text, note ? playersText(c, note) : ""];
   const open = new Set(texts.flatMap((t) => t.split("\n")));
-  const at = raw
-    .split("\n")
-    .findIndex((l) => said(l) && (open.has(l) || open.has(l.replaceAll("%%", ""))));
+  const lines = raw.split("\n");
+  const isRead = (l: string) => said(l) && (open.has(l) || open.has(l.replaceAll("%%", "")));
+  const outside = plain
+    ? lines.findIndex((l) => isRead(l) && said(l.replace(/\[\[.*?\]\]/g, "")))
+    : -1;
+  const at = outside >= 0 ? outside : lines.findIndex(isRead);
   return at < 0 ? undefined : at + 1;
 }
 
 /**
  * What a line of a build or a scan is about: the place players would read the
  * hidden name it quotes, else the thing it names, else the file it names.
+ * `sayers`: the only notes whose players read that name, when that is known.
  */
 export function locate(
   c: Content,
   text: string,
   campaign?: string,
+  sayers?: ReadonlySet<string>,
 ): Pick<Finding, "file" | "line" | "target"> {
   const marks = [...text.matchAll(/(?:\b(map|region|route|note|entity) )?"([^"]+)"/g)];
   const quoted = marks.map((m) => m[2]);
@@ -305,12 +310,14 @@ export function locate(
   });
   const inFile = c.known.filter((k) => text.includes(k.file));
   // The one the message names first, then every other note players get.
-  const readers = [...named, ...c.known].filter((k) => k.target.kind === "note" && ships(k));
+  const maySay = ({ target }: Known) =>
+    target.kind === "note" && (!sayers || sayers.has(target.note));
+  const readers = [...named, ...c.known].filter((k) => maySay(k) && ships(k));
   const isShipped = (q: string) => named.some((k) => ships(k) && k.names.some((n) => same(n, q)));
   for (const q of quoted) {
     if (q.length < 3 || isShipped(q)) continue;
     for (const k of readers) {
-      const line = lineSaying(c, k, q);
+      const line = lineSaying(c, k, q, sayers !== undefined);
       if (line !== undefined) return { file: k.file, line, target: k.target };
     }
     const label = c.known.find(

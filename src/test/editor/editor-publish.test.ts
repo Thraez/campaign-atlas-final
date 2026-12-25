@@ -781,6 +781,26 @@ describe("what a failure is about", () => {
     expect(scan.message).toMatch(/^The note Oskmark says "The Ninth Lantern"\./);
   });
 
+  it("doesn't blame a note that only links to the hidden one: players read … there (R-118)", () => {
+    const said = [
+      'campaign main: Player build: campaign "main" would ship 1 name(s) or path(s) it hides. Failing build.',
+      '  atlas.json: title "The Ninth Lantern"',
+      "Nothing written.",
+    ];
+    const find = () => explainBuild(readContent(root), 12, said)[0];
+    edit("quessaly/places/mossbeck-well.md", (t) => `${t}\nSee [[The Ninth Lantern]].\n`);
+    const nobody = find();
+    expect(nobody.message).toBe("The name of something hidden would reach players.");
+    expect(nobody.target).not.toEqual({ kind: "note", note: "mossbeck-well" });
+    const oskmark = "quessaly/places/oskmark.md";
+    edit(oskmark, (t) => `${t}\nBy [[The Ninth Lantern]].\nIt hangs in The Ninth Lantern.\n`);
+    const found = find();
+    expect(found.message).toMatch(/^The note Oskmark says "The Ninth Lantern"\./);
+    expect(found.target).toEqual({ kind: "note", note: "oskmark" });
+    const lines = fs.readFileSync(disk(oskmark), "utf8").split("\n");
+    expect(found.line).toBe(lines.indexOf("It hangs in The Ninth Lantern.") + 1);
+  });
+
   it("finds the note whose summary says a hidden name (R-118)", () => {
     const summary = "  summary: A friend of The Ninth Lantern.";
     edit("quessaly/npcs/haskel-thimbleby.md", (t) =>

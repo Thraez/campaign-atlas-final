@@ -31,7 +31,7 @@ const GROUPS: { title: string; has: (l: ImportLine) => boolean }[] = [
     has: (l) => losesPlayers(l) && !l.ticked && (l.leftOut === true || l.what !== "gone"),
   },
   { title: "Look at these first", has: (l) => l.hold !== undefined && !l.ticked },
-  { title: "You can't publish with these yet", has: (l) => l.hiddenNames !== undefined },
+  { title: "Look at the names in these", has: (l) => l.hiddenNames !== undefined },
   { title: "New for players", has: (l) => l.what === "new" && isShown(l.visibility) },
   { title: "New, for you only", has: (l) => l.what === "new" },
   { title: "Changed", has: (l) => l.what === "update" },
@@ -65,8 +65,10 @@ export function ImportList({
     for (const l of mine) left.delete(l);
     return { title, lines: mine };
   }).filter((g) => g.lines.length > 0);
+  // Was DM only, would go to players, and isn't ticked by itself: only its own tick shows it.
+  const waits = (l: ImportLine) => l.was !== undefined && gainsPlayers(l) && !l.ticked;
   // Ticking everything never decides a note that has to be looked at, or removes one.
-  const plain = lines.filter((l) => l.canTick && !l.hold && l.what !== "gone");
+  const plain = lines.filter((l) => l.canTick && !l.hold && l.what !== "gone" && !waits(l));
   const overwrites = lines.filter(isOverwrite);
   // Said once when it is the same for many notes.
   const guessed = kind === "sync" ? lines.filter((l) => l.typeGuessed) : [];

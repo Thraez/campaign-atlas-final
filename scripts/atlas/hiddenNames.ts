@@ -155,17 +155,19 @@ export interface AtlasThen {
 /**
  * For each of these notes the hidden names that its players would read in its text and properties:
  * a publish stops on each. A link to something hidden is none, since they get "…" for it. A note in
- * `asked` that no player gets yet is read as if they did.
+ * `asked` that no player gets yet is read as if they did. `only`: the players of that campaign.
  */
 export function namesSaidToPlayers(
   atlas: AtlasThen,
   asked: readonly ModelNote[],
+  only?: string,
 ): Map<Note, string[]> {
   const { notes, excluded, dmNames, isPublic } = atlas;
   const { campaigns } = atlas.model;
   const model = atlas.model as AtlasModel;
   const out = new Map<Note, string[]>();
   for (const { id: campaign } of asked.length > 0 ? campaigns : []) {
+    if (only !== undefined && campaign !== only) continue;
     const r = resolveCampaign(model, notes, campaign);
     // As the build decides: an id ships only when every note with that id does.
     const kept = new Set(r.notes.flatMap((v) => (v.ships ? [] : [v.id])));

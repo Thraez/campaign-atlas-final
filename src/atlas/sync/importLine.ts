@@ -67,7 +67,10 @@ export interface ImportLine {
    * players. Nobody chose that for it, so it isn't ticked by itself.
    */
   folderAbove?: string;
-  /** Names of something hidden that players would read in it. A publish stops on each. */
+  /**
+   * Names in it of what is hidden from players when only what is ticked by itself is synced. A
+   * publish stops on each that is still hidden then.
+   */
   hiddenNames?: string[];
   /** Its folder is for players, but it stays DM only: the DM may have chosen that. */
   staysHidden?: boolean;

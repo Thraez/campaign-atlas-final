@@ -709,9 +709,11 @@ describe("Sync", () => {
     await press("Check");
     const box = await screen.findByLabelText(/Pip Sorrel/);
     expect(box.closest("li")).toHaveTextContent(
-      /It says "Zorvane Kell", which players don't get\. You can't publish until you change that in Obsidian/,
+      /It says "Zorvane Kell"\. You can't publish while that name is hidden from players\. Change the sentence in Obsidian/,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(/After this you can't publish: Pip Sorrel/);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Pip Sorrel says a name that may be hidden from players\. You can't publish while it is/,
+    );
     fireEvent.click(box);
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -726,6 +728,46 @@ describe("Sync", () => {
     expect(screen.getAllByRole("checkbox")[0]).toBe(eda);
     expect(eda).not.toBeChecked();
     expect(eda.closest("li")).toHaveTextContent(/It was DM only\. Its new folder goes by 01_Lore/);
+  });
+
+  it("Tick all leaves a note that was DM only to its own tick (R-118)", async () => {
+    const moved = { what: "update", was: "dm", visibility: "player", ticked: false } as const;
+    check.lines = [
+      line({ key: "a", title: "Bel", ticked: false }),
+      line({ key: "b", title: "Cor", ticked: false }),
+      line({ key: "c", title: "Dun", ...moved, folderAbove: "01_Lore" }),
+      line({ key: "d", title: "Eda", ...moved, leftOut: true }),
+      line({ key: "e", title: "Fen", ...moved, ticked: true }),
+    ];
+    open();
+    await typeVault();
+    await press("Check");
+    await screen.findByLabelText(/Bel/);
+    for (let i = 0; i < 2; i++) {
+      await press("Tick all");
+      for (const t of [/Bel/, /Cor/, /Fen/]) expect(screen.getByLabelText(t)).toBeChecked();
+      for (const t of [/Dun/, /Eda/]) expect(screen.getByLabelText(t)).not.toBeChecked();
+    }
+    fireEvent.click(screen.getByLabelText(/Dun/));
+    expect(screen.getByLabelText(/Dun/)).toBeChecked();
+  });
+
+  it("says that a name can stop the publish when the DM's own tick hides its note (R-118)", async () => {
+    check.lines = [
+      line({ key: "a", title: "Grey Duke", what: "update", was: "dm", visibility: "player" }),
+      line({ key: "b", title: "Bel" }),
+    ];
+    open();
+    await typeVault();
+    await press("Check");
+    const duke = await screen.findByLabelText(/Grey Duke/);
+    expect(screen.queryByText(/can stop the publish/)).toBeNull();
+    fireEvent.click(duke);
+    expect(
+      screen.getByText(
+        "Players won't get Grey Duke. A note for players that says that name can stop the publish.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("says what players get and lose before it is saved, and follows the ticks (R-118)", async () => {
@@ -815,6 +857,27 @@ describe("Sync", () => {
       await screen.findByText("Undone. The sync of 1 note is taken back."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Undo that one too" })).toBeInTheDocument();
+  });
+
+  it("takes 'Undone' away after Redo, and the sync that came back is the last again", async () => {
+    saved.settings = { vaultPath: "/vault" };
+    await store.importNotes("Sync 1 note", { world: "quessaly", drafts: [] }, []);
+    status = { canSync: true, last: run };
+    open();
+    await screen.findByText("Last sync");
+    status = {
+      canSync: true,
+      last: { ...run, id: "0-a", at: "2026-12-22T10:00:00.000Z", count: 3 },
+    };
+    await press("Undo this sync");
+    await screen.findByText("The sync before that");
+    await act(async () => void (await store.redo()));
+    expect(screen.queryByText(/^Undone/)).toBeNull();
+    expect(screen.getByText("Last sync")).toBeInTheDocument();
+    expect(screen.getByText(/^1 note, /)).toBeInTheDocument();
+    await press("Undo this sync");
+    await waitFor(() => expect(api.undo).toHaveBeenLastCalledWith("1-a", true));
+    await screen.findByText("Undone. The sync of 1 note is taken back.");
   });
 
   it("remembers which world the vault goes to", async () => {

@@ -289,8 +289,8 @@ new name. Press **Forget** only if you deleted it. If notes would go to players 
 
 A note that was DM only and moves into a folder you never chose for stands first in the list, without a tick. Tick it if players may read it.
 
-If a note for players says the name of something hidden, the list says which name. Players would read it, so you can't publish until
-you change that in Obsidian and sync again. **Hidden parts** says the same beside a part you ticked.
+If a note for players says the name of something hidden, the list says which name. You can't publish while that name is hidden:
+change the sentence in Obsidian and sync again, or let players see what has that name. **Hidden parts** says the same beside a part you ticked.
 
 After you change who gets a folder, press **Check** before you publish: Publish asks for it. If notes that only you have are missing
 then, Sync names them. Wait until your vault has finished downloading and check again. If you deleted or renamed them, press **Yes, it's gone**

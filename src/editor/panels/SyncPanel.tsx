@@ -86,6 +86,8 @@ export function SyncPanel({
   } | null>(null);
   /** The sync that was just taken back here. */
   const [undone, setUndone] = useState<ImportRunSummary | null>(null);
+  /** Every sync taken back here: Redo can bring one back, and then it is the last again. */
+  const [takenBack, setTakenBack] = useState<ImportRunSummary[]>([]);
   const [question, setQuestion] = useState<ForgetQuestion | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -308,13 +310,17 @@ export function SyncPanel({
       if (failed) throw new Error(failed);
       forget();
       setUndone(run);
+      setTakenBack((t) => [...t, run]);
       setOutcomes((n) => n + 1);
       setStatus(await api.status());
     });
 
   const lines = list?.check.lines ?? [];
   const summary = syncSummary(lines, ticked);
-  const last = status?.last;
+  const last = [...(status?.last ? [status.last] : []), ...takenBack]
+    .filter((r) => !store.importUndone(r.id))
+    .reduce<ImportRunSummary | null>((a, r) => (a && a.at >= r.at ? a : r), null);
+  const isUndone = undone !== null && store.importUndone(undone.id);
   const { lostFolders, unsureFolders = [], notWhole, looseNotes } = list?.check ?? {};
   // Ticked parts of these notes whose text the sync changed.
   const lostParts =
@@ -404,12 +410,13 @@ export function SyncPanel({
             {summary.kept && <p className="text-xs">{summary.kept}</p>}
             {summary.stops && <Problem>{summary.stops}</Problem>}
             {summary.says && <Problem>{summary.says}</Problem>}
+            {summary.hid && <p className="text-xs">{summary.hid}</p>}
           </div>
         )}
         {list && !list.check.otherVault && !list.check.unread && lines.length === 0 && (
           <p role="status">Nothing to do. Your vault and the atlas say the same.</p>
         )}
-        {undone && (
+        {undone && isUndone && (
           <p role="status">Undone. The sync of {notesCount(undone.count)} is taken back.</p>
         )}
         {list?.check.otherVault && (
@@ -513,8 +520,8 @@ export function SyncPanel({
           you tick it again in Hidden parts.
         </p>
       )}
-      {!done && !list && last?.kind === "sync" && !store.importUndone(last.id) && (
-        <Group title={undone ? "The sync before that" : "Last sync"}>
+      {!done && !list && last?.kind === "sync" && (
+        <Group title={isUndone ? "The sync before that" : "Last sync"}>
           <p>
             {notesCount(last.count)}, {new Date(last.at).toLocaleString()}
           </p>
@@ -524,7 +531,7 @@ export function SyncPanel({
             disabled={busy !== null}
             onClick={() => void undo(last)}
           >
-            {undone ? "Undo that one too" : "Undo this sync"}
+            {isUndone ? "Undo that one too" : "Undo this sync"}
           </Button>
         </Group>
       )}

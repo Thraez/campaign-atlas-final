@@ -142,7 +142,8 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
   }
   if (line.hiddenNames) {
     out.push(
-      `It says ${quoted(line.hiddenNames)}, which players don't get. You can't publish until you change that${kind === "sync" ? " in Obsidian and sync again" : ""}.`,
+      // The ticks can still change who gets what has the name, so this holds either way.
+      `It says ${quoted(line.hiddenNames)}. You can't publish while ${line.hiddenNames.length === 1 ? "that name" : "one of those names"} is hidden from players. Change the sentence${kind === "sync" ? " in Obsidian and sync again" : ""}, or let players see what has that name.`,
     );
   }
   if (line.takesPlaceOf) {
@@ -238,6 +239,14 @@ export function syncSummary(lines: readonly ImportLine[], ticked: ReadonlySet<st
     .map((l) => l.title);
   const stops = on.filter((l) => l.stopsPublish).map((l) => l.title);
   const says = on.filter((l) => l.hiddenNames).map((l) => l.title);
+  // Hidden by the DM's own tick or untick, which the server didn't count on for `hiddenNames`.
+  const hid = lines
+    .filter((l) =>
+      ticked.has(l.key)
+        ? !l.ticked && losesPlayers(l)
+        : l.ticked && l.was !== undefined && gainsPlayers(l),
+    )
+    .map((l) => l.title);
   const mine = on.filter(
     (l) => l.what !== "gone" && !losesPlayers(l) && !isShown(l.visibility),
   ).length;
@@ -249,11 +258,16 @@ export function syncSummary(lines: readonly ImportLine[], ticked: ReadonlySet<st
       (mine > 0 ? ` ${mine} for you only.` : ""),
     /** The same, beside the button. */
     short: `For players: ${gets} new, ${loses} taken away.`,
-    /** Notes that give a hidden name away. */
+    /** Notes that may give a hidden name away. */
     says:
       says.length === 0
         ? null
-        : `After this you can't publish: ${some(says)} ${says.length === 1 ? "says" : "say"} the name of something hidden. The list says which name.`,
+        : `${some(says)} ${says.length === 1 ? "says" : "say"} a name that may be hidden from players. You can't publish while it is. The list says which name.`,
+    /** What players don't get by the DM's own choice here: its name may be in a note they do get. */
+    hid:
+      hid.length === 0
+        ? null
+        : `Players won't get ${some(hid)}. A note for players that says ${hid.length === 1 ? "that name" : "one of those names"} can stop the publish.`,
     /** Notes players keep though the vault hides them or has them no more. */
     kept:
       kept.length === 0
