@@ -224,7 +224,8 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
             onChange={(e) => setText(e.target.value)}
             placeholder="Write what you want to remember."
             rows={6}
-            className="text-sm"
+            // Under 16px an iPhone zooms the page in when you tap the box.
+            className="text-base lg:text-sm"
             aria-label={`Private notes for ${entityTitle}`}
           />
           <div className="flex items-center justify-between gap-2 flex-wrap">

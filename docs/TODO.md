@@ -38,7 +38,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-Nothing: everything up to R-112 is in `main`.
+Nothing: everything up to R-112 is in `main`. In work: R-113, the site on an iPhone (`safari-check`).
 
 ## 3. Next
 
