@@ -18,6 +18,7 @@ import {
 } from "./publishPlan";
 import { CAMPAIGN_PUBLIC_DIR_ENV, sitePublicDir } from "./campaignSitePublicDir";
 import { contentDigest, contentProblem, stampPathFor, stampProblem } from "./scansStamp";
+import { CHARACTER_KEYS_VARIABLE } from "../../src/atlas/secrets/characterKeysFile";
 import { linkDir } from "../../src/test/helpers/links";
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -96,7 +97,10 @@ describe("publishPlan: v1 content", () => {
     expect(plan.some((s) => s.stage || s.clean)).toBe(false);
     // The site build sees no campaign public dir, whatever the caller's env holds.
     const site = plan.find((s) => s.run?.[0] === "vite")!;
-    expect(site.env).toEqual({ [CAMPAIGN_PUBLIC_DIR_ENV]: undefined });
+    expect(site.env).toEqual({
+      [CAMPAIGN_PUBLIC_DIR_ENV]: undefined,
+      [CHARACTER_KEYS_VARIABLE]: undefined,
+    });
   });
 });
 
@@ -131,6 +135,8 @@ describe("publishPlan: v2 content", () => {
       expect(plan[build].env).toEqual({
         [CAMPAIGN_PUBLIC_DIR_ENV]: stage.dest,
         INCLUDE_EDITOR: undefined,
+        // Its page is made from the locked text: the players' keys stay out (R-105).
+        [CHARACTER_KEYS_VARIABLE]: undefined,
       });
     }
     // The legacy site build sees no campaign public dir.

@@ -32,8 +32,8 @@ The plan is `docs/rebuild-2026-11/plan.md` (ADR-0002); the tickets are in `docs/
 
 ## Known gaps
 
-- A secret for one character doesn't reach a site that GitHub builds: the players' keys stay on the DM's
-  computer. Password secrets work. See `docs/KNOWN_LIMITATIONS.md`.
+- A secret for one character reaches a site that GitHub builds only once the owner has put the players' keys on
+  GitHub (R-105, steps in `docs/DM_GUIDE.md`).
 - A public GitHub Pages site holds one campaign (`pagesCampaign`). Others need private hosting.
 - Package warnings left: 6, all in tools for tests and the build (R-95).
 - Not tried: a real iPhone, Safari, a screen reader, a real vault end to end.

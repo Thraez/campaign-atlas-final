@@ -58,7 +58,13 @@ import {
 } from "./atlas/validateAsset";
 import { parseAtlasDate } from "./atlas/calendarDate";
 import { buildEntitySecrets } from "./atlas/buildSecrets";
-import { characterKeysPath, parseCharacterKeys } from "../src/atlas/secrets/characterKeysFile";
+import {
+  CHARACTER_KEYS_VARIABLE,
+  characterKeysPath,
+  GithubKeysError,
+  parseCharacterKeys,
+  parseGithubKeys,
+} from "../src/atlas/secrets/characterKeysFile";
 import { PLAYER_VISIBLE_VISIBILITY, linkLeaksToPlayers, linkTargetLabel } from "./atlas/visibility";
 import { redactLayer, FogRedactionError } from "./atlas/redactFogMap";
 import { filterSoundscapeForPlayer } from "./atlas/filterSoundscape";
@@ -819,6 +825,16 @@ export async function buildAtlas(
   const cfg = loadConfig(configPath);
   const contentDir = path.resolve(path.dirname(configPath), cfg.contentRoot);
 
+  // GitHub has no keys files: there the keys come from a secret (R-105).
+  let githubKeys: ReturnType<typeof parseGithubKeys>;
+  try {
+    githubKeys = parseGithubKeys(process.env[CHARACTER_KEYS_VARIABLE]);
+  } catch (e) {
+    if (!(e instanceof GithubKeysError)) throw e;
+    console.error(`\n✗ ${e.message}\n`);
+    throw new BuildError(1, e.message);
+  }
+
   // One content-folder scan, shared with the derived-secrets scan: `files`
   // are the notes the build reads, `scan.excluded` the ones it only knows by
   // name (`_dm/`, `_drafts/`, ...).
@@ -896,6 +912,13 @@ export async function buildAtlas(
   for (const [world, keys] of charKeysByWorld) {
     for (const name of keys.keys()) keyedIn.set(name, [...(keyedIn.get(name) ?? []), world]);
   }
+  // A world without its own file takes the keys GitHub gave. They stay out of
+  // `keyedIn`, whose warning quotes names: the variable is never quoted.
+  sources.forEach((w, i) => {
+    const given = githubKeys.get(w.id);
+    if (!given || fs.existsSync(keysPaths[i]!)) return;
+    charKeysByWorld.set(w.id, new Map(given.map((e) => [e.name, e.key])));
+  });
   for (const [name, worlds] of keyedIn) {
     if (worlds.length < 2) continue;
     const line = `character key "${name}" is set in worlds ${worlds.map((x) => `"${x}"`).join(", ")} — each world's secrets use its own key`;

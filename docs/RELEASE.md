@@ -31,7 +31,7 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 
 | What                                                                 | Ticket         | Team          | MVP | 1.0 |
 | -------------------------------------------------------------------- | -------------- | ------------- | --- | --- |
-| Secrets for one character on a site GitHub builds, or off the screen | new            | Safety        | 3   | 4   |
+| Secrets for one character on a site GitHub builds, or off the screen | R-105          | Safety        | 3   | 4   |
 | Release polish round (list below)                                    | new            | Player polish | 2   | 4   |
 | A backup put back once, for real, with the owner watching            | new            | Safety        | 3   | 4   |
 | Package updates                                                      | R-95           | Tooling       | 2   | 4   |

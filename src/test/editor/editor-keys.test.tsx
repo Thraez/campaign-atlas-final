@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "sonner";
+import { parseGithubKeys } from "@/atlas/secrets/characterKeysFile";
 import { KeysPanel, keysUnsaved } from "@/editor/panels/KeysPanel";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -17,7 +19,7 @@ it("saves a new key, and merges when the file changed meanwhile", async () => {
     disk = posts.at(-1)!.text;
     return Response.json({ ok: true });
   });
-  render(<KeysPanel world="quessaly" name="Quessaly" onClose={() => {}} />);
+  render(<KeysPanel world="quessaly" name="Quessaly" worlds={[]} onClose={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: /Add character/ }));
   fireEvent.change(screen.getByLabelText("Character name"), { target: { value: "Nib" } });
   fireEvent.click(screen.getByRole("button", { name: "Save keys" }));
@@ -39,7 +41,8 @@ it("keeps what wasn't saved when the panel closes, says so, and puts it back ove
     disk = (JSON.parse(init.body as string) as { text: string }).text;
     return Response.json({ ok: true });
   });
-  const open = () => render(<KeysPanel world="skerrow" name="Skerrow" onClose={() => {}} />);
+  const open = () =>
+    render(<KeysPanel world="skerrow" name="Skerrow" worlds={[]} onClose={() => {}} />);
   const first = open();
   fireEvent.click(await screen.findByRole("button", { name: /Add character/ }));
   fireEvent.change(screen.getAllByLabelText("Character name").at(-1)!, {
@@ -72,7 +75,7 @@ it("Retry keeps the rows that aren't saved, after a save or from the start (R-88
       ? Response.json({ error: "Conflict", detail: "the keys changed" }, { status: 409 })
       : Response.json({ text: disk }),
   );
-  render(<KeysPanel world="tarn" name="Tarn" onClose={() => {}} />);
+  render(<KeysPanel world="tarn" name="Tarn" worlds={[]} onClose={() => {}} />);
   const names = () =>
     screen.getAllByLabelText<HTMLInputElement>("Character name").map((e) => e.value);
   const add = (name: string) => {
@@ -93,4 +96,60 @@ it("Retry keeps the rows that aren't saved, after a save or from the start (R-88
   expect(screen.getByText("new")).toBeInTheDocument();
   expect(keysUnsaved()).toBe(true);
   expect(screen.getByRole("button", { name: "Save keys" })).toBeEnabled();
+});
+
+describe("Copy for GitHub (R-105)", () => {
+  const worlds = [
+    { id: "moor", name: "Moor" },
+    { id: "fen", name: "Fen" },
+  ];
+  const setUp = (files: Record<string, string | null>) => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json({ text: files[new URL(url, "http://x").searchParams.get("world")!] }),
+    );
+    render(
+      <>
+        <Toaster />
+        <KeysPanel world="moor" name="Moor" worlds={worlds} onClose={() => {}} />
+      </>,
+    );
+    return writeText;
+  };
+  const button = () => screen.findByRole("button", { name: "Copy for GitHub" });
+
+  it("copies the saved keys of every world, as the build reads them", async () => {
+    const writeText = setUp({ moor: "Nib: 0123\n", fen: "Ada: invented-key\n" });
+    fireEvent.click(await button());
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(parseGithubKeys(writeText.mock.calls[0][0])).toEqual(
+      new Map([
+        ["moor", [{ name: "Nib", key: "0123" }]],
+        ["fen", [{ name: "Ada", key: "invented-key" }]],
+      ]),
+    );
+  });
+
+  it("copies nothing when a world's keys can't be read, and names the world only", async () => {
+    const writeText = setUp({ moor: "Nib: one\n", fen: "Ada: *invented-key\n" });
+    fireEvent.click(await button());
+    const said = await screen.findByText(/Nothing was copied.*Fen/);
+    expect(said.textContent).not.toContain("invented-key");
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("copies nothing when there is no key", async () => {
+    const writeText = setUp({ moor: null, fen: null });
+    fireEvent.click(await button());
+    await screen.findByText(/There are no saved keys/);
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("waits until the keys are saved", async () => {
+    setUp({ moor: "Nib: one\n", fen: null });
+    fireEvent.click(await screen.findByRole("button", { name: "Regenerate key" }));
+    await waitFor(async () => expect(await button()).toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Remove character" }));
+  });
 });
