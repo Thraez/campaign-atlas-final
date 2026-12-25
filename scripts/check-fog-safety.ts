@@ -66,6 +66,9 @@
  *   26  FOG-MARKER-MISSING a map fogged in source ships without `fog.enabled`
  *   27  COLOUR-UNDER-FOG a redacted layer keeps colour (RGB ≠ 0) at alpha 0
  *
+ * A picture blended into the sea (R-122) is read as it ships by 16 and 27, like any other. Its
+ * bytes are new, so 13 looks at the source picture it was made from instead.
+ *
  * 13, 16, 17 and 27 read the small copy of a layer (R-91) as they read the whole picture.
  */
 import crypto from "node:crypto";
@@ -114,6 +117,8 @@ interface PlayerLayer {
   src: string;
   /** The small copy of `src` for the ocean view (R-91). */
   small?: string;
+  /** Blended into the sea by the build (R-122): its bytes are no source picture's. */
+  blended?: boolean;
   x: number;
   y: number;
   width: number;
@@ -165,6 +170,8 @@ interface SourceFog {
   fogs: Map<string, FogOverlay>;
   /** The size of every source map: fog is decided inside it, as the resolver does. */
   sizes: Map<string, FogMapSize>;
+  /** v2: the source picture of a layer; null when the source has no such layer. */
+  pictureOf: (mapId: string, layerId: string) => string | null;
   /** Source-relative path to each fogged map's layer images (v2: to compare bytes). */
   foggedImages: Array<{ map: string; file: string }>;
   /** v2: maps whose frame is under the parent's fog, and their subtrees (rule 4). */
@@ -253,6 +260,11 @@ function loadSourceFog(
     v2,
     fogs,
     sizes,
+    pictureOf: (mapId, layerId) => {
+      const on = maps.find(({ map }) => map.id === mapId);
+      const src = on?.map.layers.find((l) => l.id === layerId)?.src;
+      return on && src ? path.resolve(on.assetDir, src) : null;
+    },
     foggedImages: v2 ? imagesOf(new Set(fogs.keys())) : [],
     fogHidden,
     fogHiddenImages: imagesOf(fogHidden),
@@ -526,6 +538,22 @@ export async function run(opts: RunOpts): Promise<number> {
         }
       }
     };
+    // A blended picture is worked out anew: look for what it was made from.
+    for (const m of outputMaps) {
+      if (m.fog?.enabled) continue; // redacted before it was blended: 16 and 27 read it
+      for (const l of m.layers ?? []) {
+        if (!l.blended) continue;
+        const from = source.pictureOf(m.id, l.id);
+        if (from && fs.existsSync(from))
+          shipped.set(sha256(fs.readFileSync(from)), path.join(targetAbs, l.src)); // prettier-ignore
+        else {
+          findings.push({
+            code: 17,
+            message: `map "${m.id}" layer "${l.id}" is blended, but its source picture can't be read`,
+          });
+        }
+      }
+    }
     check(source.foggedImages, "fogged in this campaign");
     check(source.fogHiddenImages, "its frame is under the parent's fog");
   }

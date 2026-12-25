@@ -485,8 +485,13 @@ path.leaflet-interactive:focus-visible {
   fill-opacity: 0.06;
   filter: drop-shadow(0 0 3px rgba(244, 234, 210, 0.45));
 }
+/* A map blended into the sea has no edge: only its name answers (R-122). */
+.atlas-canvas .atlas-canvas-frame--blended {
+  stroke-opacity: 0;
+  fill-opacity: 0;
+}
 .atlas-canvas .atlas-canvas-frame:focus-visible,
-.atlas-canvas .atlas-canvas-frame.is-pressed {
+.atlas-canvas .atlas-canvas-frame.is-pressed:not(.atlas-canvas-frame--blended) {
   stroke: var(--atlas-frame-press);
   fill: var(--atlas-frame-press);
   stroke-width: 3px;
@@ -531,6 +536,14 @@ path.leaflet-interactive:focus-visible {
 }
 .atlas-canvas .atlas-canvas-label.is-hover {
   color: #fff6dc;
+}
+/* The name alone says that a blended map can be opened (R-122). */
+.atlas-canvas .atlas-canvas-label--blended.is-hover {
+  color: var(--atlas-frame-press);
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.95),
+    0 0 6px rgba(0, 0, 0, 0.75),
+    0 0 12px rgba(242, 196, 109, 0.6);
 }
 .atlas-canvas .atlas-canvas-label.is-pressed {
   color: var(--atlas-frame-press);
@@ -586,6 +599,79 @@ path.leaflet-interactive:focus-visible {
   transition:
     opacity 150ms ease-out 250ms,
     visibility 0s linear 400ms;
+}
+
+/* A map's first visit (R-115, src/atlas/canvas/useMapReveal.ts, which has the same times): its
+   paper lies over the pictures and fades, and its name comes and goes. Opacity only. */
+.atlas-canvas .is-cover {
+  z-index: 2 !important; /* over the pictures (Leaflet gives them 1), inside their own pane */
+}
+.atlas-canvas .is-lifting {
+  animation: atlas-reveal-paper 900ms linear both;
+}
+@keyframes atlas-reveal-paper {
+  to {
+    opacity: 0;
+  }
+}
+/* A blended map (R-122) has no paper, so its pictures and its sea's colour fade in instead. */
+.is-map-waiting .atlas-canvas-picture {
+  opacity: 0 !important;
+}
+.is-map-rising .atlas-canvas-picture {
+  animation: atlas-reveal-pictures 900ms linear both;
+}
+@keyframes atlas-reveal-pictures {
+  from {
+    opacity: 0;
+  }
+}
+/* Clear of the buttons in the top corners and of what stands at the bottom: on a phone
+   under the zoom and reset buttons, else between the corners. */
+.atlas-canvas .atlas-reveal-name {
+  position: absolute;
+  z-index: 1;
+  top: 10rem;
+  left: 1rem;
+  right: 1rem;
+  text-align: center;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.75rem;
+  line-height: 1.25;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f8f1df;
+  text-shadow:
+    0 0 3px #000,
+    0 0 10px #000c,
+    0 0 24px #000a,
+    0 2px 3px #000;
+  opacity: 0;
+  animation: atlas-reveal-name 2200ms linear;
+}
+@media (min-width: 768px) {
+  .atlas-canvas .atlas-reveal-name {
+    top: max(11%, 3rem);
+    left: 4.5rem;
+    right: 4.5rem;
+    font-size: 2.5rem;
+  }
+}
+@keyframes atlas-reveal-name {
+  0%,
+  11.36% {
+    opacity: 0; /* 250 ms */
+  }
+  25%,
+  81.82% {
+    opacity: 1; /* 550 to 1800 ms */
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 /* Atlas viewer: rendered markdown link styling */

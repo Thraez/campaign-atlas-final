@@ -1,10 +1,35 @@
 # R-115 A map reveals itself the first time
 
-Status: ready-for-human (Isak must see a mock and agree first)
-Blocked by: Isak's yes to the mock
+Status: done (PR #201, 2026-12-25); not tried on a real phone
+Blocked by: nothing
 Size: S (mock), then M
 Branch: `map-reveal`
 Model: Opus
+
+## Built (2026-12-25)
+
+- **The list:** `src/atlas/visited/seenMaps.ts`, key `atlas-maps-seen-v1`, per campaign, in memory where storage is blocked.
+- **The moment:** `src/atlas/canvas/useMapReveal.ts` holds the timing, the skip and calm mode. `MapPictures` in
+  `CanvasLayers.tsx` draws it, the looks are in `src/index.css`. `AtlasCanvas` reveals only with its `seenMaps` prop,
+  which `AtlasViewer.tsx` gives it, so every way in has it and the editor has none.
+- **The paper fades, not the pictures** (differs from step 3). The chart paper lies over the pictures until all are in,
+  then fades in 0.9 s. It looks the same as the mock, and several pictures or a small copy need nothing extra to fade as one.
+  A picture without a small copy shows once decoded, as before. `PICTURE_FADE_MS` is untouched.
+- **Zooming in:** the name comes 0.3 s after the last input. Input before that is part of the zoom and doesn't skip.
+
+Seen in headless Chrome on a player build of the made-up atlas, with bigger pictures (one of 6000x4000, one map with three
+pictures): a click on the ocean, a frame, a pin, search, a link, zooming in; Back and Forward, a reload; a slow connection;
+calm mode before and halfway; the device's less motion; five kinds of skip, each doing its own job; 390x844, 844x390 and
+1440x900, with a story strip open. Under fog only paper and sea, at eight moments of the fade, on phone and computer.
+
+With the processor slowed 4 times the fade kept drawing, with a longest stop of about 0.08 s on the biggest map. The same map
+opened as before, without the reveal, stops as long or longer. That is a computer without its graphics card, not a phone.
+
+Open:
+
+- Look at it on a real, middling phone.
+- The small overview map in the corner (computer only) shows the whole map while the big one still fades in, as it always has.
+- A link opened in a background tab may play the moment before the player looks.
 
 ## Why
 
@@ -74,6 +99,8 @@ a new reveal when fog is lifted later.
 ## Steps
 
 1. A throwaway mock of A and B on the made-up atlas, for phone and computer. Isak picks. Stop here until then.
+   The mock is ready: `docs/tracker/rebuild-2026-11/assets/R-115-mock.html` (open it in a browser; invented map).
+   It shows Cinzel only if the computer has it installed, else Georgia, because the file loads nothing from outside.
 2. The seen list, beside `visitedPlaces.ts`, with its tests.
 3. The longer fade in `pictureReveal.ts`, asked for by the canvas, with the skip. A map can have several pictures, and
    some show a small copy first: they must fade as one. `PICTURE_FADE_MS` also times other steps in `CanvasLayers.tsx`.

@@ -78,6 +78,7 @@ export default defineConfig(({ mode }) => {
       watch: {
         ignored: [
           "**/.atlas-campaigns/**",
+          "**/.atlas-cache/**",
           "**/dist-campaigns/**",
           "**/.local-atlas/player-preview/**",
         ],

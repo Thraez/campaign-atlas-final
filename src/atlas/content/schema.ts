@@ -104,6 +104,8 @@ export interface MapDocument {
   fog?: FogOverlay;
   scale?: MapScale;
   grid?: GridOverlay;
+  /** Player builds: the colour of the sea round this map's blended pictures (R-122). */
+  tint?: SeaTint;
   oceanColor?: string;
   water?: WaterConfig;
   soundscape?: SoundscapeConfig;
@@ -149,7 +151,25 @@ export interface AtlasOcean {
   width: number;
   height: number;
   sea: string;
+  /** The sea far from every map, when it isn't the style's own (R-122). */
+  color?: string;
+  /** Player builds: `color` is the mean of the maps' own sea, not the DM's choice. */
+  colorFromMaps?: true;
+  tint?: SeaTint;
   onOcean: OceanPlacement[];
+}
+
+/**
+ * Player builds: the sea's colour round the blended maps (R-122), one small
+ * picture laid under them, in the canvas's own pixels. Clear where the sea has
+ * its base colour, so it may reach past the canvas.
+ */
+export interface SeaTint {
+  src: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface WaterConfig {
@@ -255,6 +275,8 @@ export interface MapLayer {
   src: string;
   /** Player builds: a small copy of `src` for the ocean view, when it has one (R-91). */
   small?: string;
+  /** Player builds: this picture runs over into the sea, so it has no edge to show (R-122). */
+  blended?: boolean;
   x: number;
   y: number;
   width: number;

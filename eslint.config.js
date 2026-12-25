@@ -27,6 +27,7 @@ export default tseslint.config(
       "dist",
       "dist-campaigns",
       ".atlas-campaigns",
+      ".atlas-cache",
       ".claude/**",
       "dist-ssr",
       ".local-atlas",

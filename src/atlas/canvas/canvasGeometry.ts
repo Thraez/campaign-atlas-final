@@ -48,6 +48,13 @@ export function boxBounds(viewHeight: number, b: Box): [LatLngTuple, LatLngTuple
   ];
 }
 
+/**
+ * Whether a map's pictures run over into the sea (R-122): then nothing draws
+ * its rectangle, neither an outline nor paper.
+ */
+export const isBlended = (map: Pick<MapDocument, "layers">): boolean =>
+  map.layers.some((l) => l.blended === true);
+
 /** A top-level map's four corners on the ocean (TL, TR, BR, BL), turned about its centre. */
 export function placementCorners(
   placement: OceanPlacement,

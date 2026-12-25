@@ -13,6 +13,9 @@
  * through the paper. A picture that arrives after the ghost has gone (a slow
  * load past the ghost's wait) fades in as usual.
  *
+ * The first time a player enters a map (R-115, `useMapReveal.ts`) its paper lies
+ * over the pictures instead, and is what fades: they show at once under it.
+ *
  * The classes are set on the element directly, not through React: Leaflet
  * creates an image overlay's `<img>` and sets its class once.
  *

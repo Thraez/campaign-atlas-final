@@ -82,6 +82,19 @@ function validOcean(v: unknown): boolean {
   );
 }
 
+function validTint(v: unknown): boolean {
+  return (
+    isRecord(v) &&
+    typeof v.src === "string" &&
+    isNum(v.x) &&
+    isNum(v.y) &&
+    isNum(v.width) &&
+    v.width > 0 &&
+    isNum(v.height) &&
+    v.height > 0
+  );
+}
+
 function validPlacement(v: unknown): boolean {
   return (
     isRecord(v) &&
@@ -113,7 +126,7 @@ function validZoom(v: unknown): boolean {
 
 /**
  * Type-check the optional schema v2 output fields (ocean, campaign, and each
- * map's parent, frame, enterZoom, zoom). A malformed one is dropped, not fatal: the
+ * map's parent, frame, enterZoom, zoom, tint). A malformed one is dropped, not fatal: the
  * map tree then leaves out whatever depended on it (fail closed). Edits the
  * freshly parsed payload in place; a well-formed payload is untouched.
  */
@@ -121,7 +134,9 @@ function dropMalformedV2Fields(obj: Record<string, unknown>): void {
   if (obj.ocean !== undefined) {
     if (!validOcean(obj.ocean)) delete obj.ocean;
     else {
-      const ocean = obj.ocean as { onOcean: unknown[] };
+      const ocean = obj.ocean as { onOcean: unknown[]; color?: unknown; tint?: unknown };
+      if (ocean.color !== undefined && typeof ocean.color !== "string") delete ocean.color;
+      if (ocean.tint !== undefined && !validTint(ocean.tint)) delete ocean.tint;
       if (!ocean.onOcean.every(validPlacement)) ocean.onOcean = ocean.onOcean.filter(validPlacement);
     }
   }
@@ -137,6 +152,7 @@ function dropMalformedV2Fields(obj: Record<string, unknown>): void {
     if (m.frame !== undefined && !validFrame(m.frame)) delete m.frame;
     if (m.enterZoom !== undefined && !isNum(m.enterZoom)) delete m.enterZoom;
     if (m.zoom !== undefined && !validZoom(m.zoom)) delete m.zoom;
+    if (m.tint !== undefined && !validTint(m.tint)) delete m.tint;
   }
 }
 
