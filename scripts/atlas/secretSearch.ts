@@ -6,8 +6,20 @@
  * `textFindings` looks at a text as written and as a reader sees it: a name
  * after a line break, a tab or a tag is found too. In a JSON file a line break
  * is written `\n`, and that `n` stands right before the next word.
+ *
+ * Imports nothing: the editor's page searches with it too (R-118).
  */
-import { comparable } from "./archivedNames";
+/**
+ * Text and names are compared in one form: NFC, so a decomposed `é` matches,
+ * and plain quotes and hyphens, since a phone or Word types `’` and `–` where
+ * the hidden note's title has `'` and `-`.
+ */
+export const comparable = (s: string) =>
+  s
+    .normalize("NFC")
+    .replace(/[\u2018\u2019\u201B\u02BC]/g, "'")
+    .replace(/[\u201C\u201D\u201F]/g, '"')
+    .replace(/[\u2010-\u2015]/g, "-");
 
 export interface SecretEntry {
   /** The literal string that must not appear. */
@@ -104,6 +116,13 @@ export function isReportableName(name: string): boolean {
   if (GENERIC_NAMES.has(trimmed.toLowerCase())) return false;
   return true;
 }
+
+/** Names to look for, without those that say too little. */
+export const secretNames = (
+  names: readonly string[],
+  source: string,
+  field: SecretEntry["field"] = "title",
+): SecretEntry[] => names.filter(isReportableName).map((name) => ({ name, source, field }));
 
 /**
  * A name as written, and as a reader sees it: the text is searched that way too, so a name

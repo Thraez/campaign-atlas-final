@@ -66,6 +66,7 @@ import {
   isReadableLocalAtlasPath,
 } from "../src/atlas/save/sourcePathAllowlist";
 import { makeIgnore } from "../src/atlas/import/ignoreRules";
+import { isIgnoredPath } from "../src/atlas/import/inferType";
 import { resolveVaultImage, vaultImageTargetName } from "../src/atlas/import/resolveVaultImage";
 import {
   normalizeFormat,
@@ -1270,6 +1271,7 @@ export async function handleVaultScanRequest(
   vaultRoot: string,
   ignoreGlobs: string[],
   includeFolders: string[] = [],
+  skips: (relPath: string) => boolean = () => false,
 ): Promise<
   | { ok: true; files: Record<string, string>; unread: string[] }
   | { ok: false; status: number; error: string }
@@ -1300,7 +1302,7 @@ export async function handleVaultScanRequest(
   ): Promise<{ ok: false; status: number; error: string } | null> {
     const relPosix = path.relative(rootResolved, absPath).split(path.sep).join("/");
     if (!isReadableVaultPath(rootResolved, absPath)) return null;
-    if (isIgnored(relPosix)) return null;
+    if (isIgnored(relPosix) || skips(relPosix)) return null;
     if (!inScope(relPosix)) return null;
     let size: number;
     try {
@@ -1357,6 +1359,10 @@ export interface VaultFolderSummary {
   noteCount: number;
   /** How many of them a scan with this skip list would read. */
   toRead: number;
+  /** The folders inside it with notes, at any depth, by their path in the vault. */
+  inside: string[];
+  /** All of them, also without notes. */
+  all: string[];
 }
 
 /**
@@ -1390,8 +1396,17 @@ export async function handleVaultFoldersRequest(
     }
     for (const e of entries) {
       const abs = path.join(dir, e.name);
-      if (e.isDirectory()) await countMd(abs, count);
-      else if (e.name.endsWith(".md") && isReadableVaultPath(rootResolved, abs)) {
+      if (e.isDirectory()) {
+        const rel = path.relative(rootResolved, abs).split(path.sep).join("/");
+        const before = count.noteCount;
+        const at = count.inside.length;
+        count.all.push(rel);
+        await countMd(abs, count);
+        // One that Sync never reads can't be chosen, and one without notes has nothing to choose.
+        if (count.noteCount > before && !e.name.startsWith(".") && !isIgnoredPath(rel)) {
+          count.inside.splice(at, 0, rel);
+        }
+      } else if (e.name.endsWith(".md") && isReadableVaultPath(rootResolved, abs)) {
         count.noteCount += 1;
         if (!isIgnored(path.relative(rootResolved, abs).split(path.sep).join("/")))
           count.toRead += 1;
@@ -1402,7 +1417,13 @@ export async function handleVaultFoldersRequest(
   const folders: VaultFolderSummary[] = [];
   for (const e of await fs.readdir(rootResolved, { withFileTypes: true })) {
     if (!e.isDirectory()) continue;
-    const folder = { name: e.name, noteCount: 0, toRead: 0 };
+    const folder: VaultFolderSummary = {
+      name: e.name,
+      noteCount: 0,
+      toRead: 0,
+      inside: [],
+      all: [],
+    };
     await countMd(path.join(rootResolved, e.name), folder);
     folders.push(folder);
   }

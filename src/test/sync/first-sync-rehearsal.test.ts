@@ -88,6 +88,7 @@ beforeAll(async () => {
     disk(WORLD),
     `schemaVersion: 2
 world: { id: farholm, name: Farholm }
+vaultFolders: { 01_Lore: players, 02_Regions: players, 03_Entities: dm, 04_Factions: dm }
 maps:
   - id: farholm-coast
     name: Farholm Coast
@@ -173,7 +174,7 @@ describe("the first Sync", () => {
     expect(synced.leftOut).toEqual([
       { note: "Low Quay", picture: "missing.png", why: "missing" },
       { note: "Low Quay", picture: "huge.png", why: "too-large" },
-      { note: "Low Quay", picture: "secret-map.png", why: "missing" },
+      { note: "Low Quay", picture: "secret-map.png", why: "folder" },
       { note: "Low Quay", picture: "sheet.pdf", why: "kind" },
       { note: "Low Quay", picture: "VEIL-throne.heic", why: "kind" },
       { note: "Low Quay", picture: "VEIL-plan.excalidraw", why: "kind" },

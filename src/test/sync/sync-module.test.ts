@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { planSync, commitSync, countByFolder, type SyncWorld } from "@/atlas/sync/sync";
 import { createMemoryVaultPort } from "../helpers/memoryVaultPort";
+import { vaultFolderRule } from "@/atlas/import/vaultFolders";
 import type { SyncSource } from "@/atlas/sync/vaultPort";
 import { ConflictError, hashContent } from "@/atlas/save/localFsSave";
 import type { ImportFolderConfig } from "@/atlas/content/schema";
@@ -66,6 +67,40 @@ describe("planSync", () => {
     const plan = await planSync(port, world(), source(["03_Entities"]));
     expect(plan.rows.map((r) => r.vaultRelPath)).toEqual(["03_Entities/corven.md"]);
     expect(plan.rows[0].filename).toBe("corven.md");
+  });
+
+  it("doesn't show a moved note to players when its file here can't be read (R-118)", async () => {
+    const text = "He lies.\n";
+    const file = "content/w/npcs/pip.md";
+    const port = createMemoryVaultPort({
+      notes: { "01_Lore/Pip.md": text },
+      atlas: { [file]: "---\natlas: { visibility: dm }\n---\nHe lies.\n" },
+      syncMap: {
+        "03_Entities/Pip.md": {
+          id: "pip",
+          baseType: "lore",
+          approvedHash: await hashContent(text),
+          vaultAsks: "folder:dm",
+          gave: "dm",
+        },
+      },
+    });
+    const into: SyncWorld = {
+      ...world({ pip: file }),
+      entityMeta: new Map([["pip", { type: "lore", visibility: "dm" }]]) as never,
+      v2: {
+        folderRule: vaultFolderRule({ "01_Lore": "players" }),
+        hasSettings: () => false,
+        hasPicture: () => false,
+        folders: [],
+      },
+    };
+    const row = async () => (await planSync(port, into, source())).rows[0];
+    expect(await row()).toMatchObject({ follows: true, included: true });
+    port.readAtlasFile = () => Promise.reject(new Error("EBUSY"));
+    const held = await row();
+    expect(held).toMatchObject({ needsReview: { reason: "secrecy-increase" }, included: false });
+    expect(held.follows).toBeUndefined();
   });
 
   it("refuses to plan without the DM build", async () => {

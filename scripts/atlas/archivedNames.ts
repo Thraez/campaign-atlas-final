@@ -7,18 +7,7 @@
 import path from "node:path";
 import type { Note } from "../../src/atlas/content/readNote";
 import { contentFilter, type ContentRules } from "../../src/atlas/content/scanContentFolder";
-
-/**
- * Text and names are compared in one form: NFC, so a decomposed `é` matches,
- * and plain quotes and hyphens, since a phone or Word types `’` and `–` where
- * the hidden note's title has `'` and `-`.
- */
-export const comparable = (s: string) =>
-  s
-    .normalize("NFC")
-    .replace(/[\u2018\u2019\u201B\u02BC]/g, "'")
-    .replace(/[\u201C\u201D\u201F]/g, '"')
-    .replace(/[\u2010-\u2015]/g, "-");
+import { comparable } from "./secretSearch";
 
 /** The form two names are the same in: the one the scan compares them in, any run of spaces as one. */
 export const nameKey = (name: string) => comparable(name.trim()).replace(/\s+/g, " ").toLowerCase();

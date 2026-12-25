@@ -3,6 +3,7 @@
  * dev-server routes say to each other. Types only, so both sides can import it.
  */
 import type { StagingRow } from "../import/stagingState";
+import type { SyncedFolders } from "../import/vaultFolders";
 
 /** Why a line isn't ticked for the DM, or can't be. */
 export type HoldReason =
@@ -15,6 +16,8 @@ export type HoldReason =
   | "bad-folder"
   /** `dmMarks`: players would read what stands there (R-106). */
   | "dm-mark"
+  /** `unsurePictures`: they may not be for players (R-118). */
+  | "picture-unsure"
   /** `lostNames`: they may be DM only (R-81). */
   | "names-missing"
   /** Another note already has the file name. */
@@ -40,18 +43,43 @@ export interface ImportLine {
   hold?: HoldReason;
   /** With `id-in-other-world`: that world. */
   otherWorld?: string;
+  /** The atlas's note came from this other one in the vault, which wasn't read. Ticking replaces it. */
+  takesPlaceOf?: string;
   /** The atlas copy was written or edited in the atlas: ticking replaces it. */
   localEdits?: boolean;
   /** Who will see the note afterwards. */
   visibility: string;
-  /** Who sees it now, for a note the atlas has. */
+  /** Who sees it now, for a note the atlas has. For one that is gone and archived it is the same. */
   was?: string;
   /** The note's own "who sees this" in the editor was set for another visibility. */
   stale?: boolean;
   /** Pins, regions and routes that use the note, for one that is gone. */
   uses?: number;
   /** Why a note that is gone from the vault isn't ticked by itself. */
-  goneWhy?: "edited" | "many" | "renamed" | "other-computer";
+  goneWhy?: "edited" | "many" | "renamed" | "other-computer" | "settings";
+  /**
+   * Players lose the note, and that is all ticking does: the text and the settings here stay
+   * (R-118). It says why nothing else is written.
+   */
+  hideOnly?: "edited" | "settings" | "not-read" | "unreadable";
+  /**
+   * It was DM only for its folder, and moved into one that only goes by this folder, which is for
+   * players. Nobody chose that for it, so it isn't ticked by itself.
+   */
+  folderAbove?: string;
+  /**
+   * Names in it of what is hidden from players when only what is ticked by itself is synced. A
+   * publish stops on each that is still hidden then.
+   */
+  hiddenNames?: string[];
+  /** Its folder is for players, but it stays DM only: the DM may have chosen that. */
+  staysHidden?: boolean;
+  /** What players see that points at this note. The atlas can't be published until it is changed. */
+  stopsPublish?: string[];
+  /** The DM unticked this at an earlier sync, and the note is as it was then. */
+  leftOut?: boolean;
+  /** What remembers that a line was unticked: the note, what is done to it and the vault's text. */
+  mark?: string;
   /** With `wont-build` or `unreadable`: what is wrong, for the DM. */
   problem?: string;
   /** Links in a note for players to notes they don't get, as written. */
@@ -63,6 +91,8 @@ export interface ImportLine {
   lostNames?: string[];
   /** Marks like `#dm-only` in a note for players: they hide nothing in the atlas (R-106). */
   dmMarks?: string[];
+  /** Pictures in a note for players that may be the DM's own: ticked, the note comes in without them. */
+  unsurePictures?: UnsurePicture[];
   /** The text may be as it was, but a picture in it is new or redrawn. */
   pictureChanged?: boolean;
   /** The note's text without its settings: here now, if it is here, and as ticking leaves it. */
@@ -71,8 +101,19 @@ export interface ImportLine {
   canTick: boolean;
   /** Ticked when the list opens. */
   ticked: boolean;
-  /** Fingerprint of everything above and both files: Sync refuses a line that changed. */
+  /** Fingerprint of what the line does and both files: Sync refuses a line that changed. */
   stamp: string;
+}
+
+export interface UnsurePicture {
+  /** As the note writes it. */
+  picture: string;
+  /** `several`: more than one has that name, and not all are in a folder for players. `unsure`: see `ImportCheck.unsureFolders`. */
+  why: "several" | "unsure";
+  /** Where they are in the vault. */
+  at: string[];
+  /** The one of them that is in a folder for players, if there is one. */
+  forPlayers?: string;
 }
 
 export interface ImportCheck {
@@ -86,6 +127,23 @@ export interface ImportCheck {
   otherVault?: true;
   /** Notes in the ticked folders that weren't read: too large, or they can't be opened. */
   unread?: string[];
+  /**
+   * Hidden folders, or entries under Never read, that the vault has no more: renamed, moved or
+   * deleted (R-118). Only said while there are `unsureFolders`.
+   */
+  lostFolders?: string[];
+  /** New folders for players by the one they are in, but DM only while something above is lost. */
+  unsureFolders?: string[];
+  /** How many notes in there would go by a folder for players. */
+  unsureNotes?: number;
+  /** Notes that are in no folder of the vault, so they aren't read. */
+  looseNotes?: string[];
+  /**
+   * This may not be the whole vault: why, and what to do. `stops`: the atlas can't be published
+   * until that is known. `canSay`: the DM can say that it is all of it. `deleted`: the few
+   * notes that are gone while the rest is there, when that is why.
+   */
+  notWhole?: { why: string; stops: boolean; canSay: boolean; deleted?: string[] };
   /** Folders a pasted note can go to. */
   folders: string[];
 }
@@ -108,7 +166,20 @@ export interface NoteDraft extends NoteChoice {
 /** `vault` for Sync, `drafts` for Paste notes: one of them. */
 export interface ImportRequest {
   world: string;
-  vault?: { root: string; folders: string[]; ignore: string[] };
+  vault?: {
+    root: string;
+    folders: string[];
+    ignore: string[];
+    /**
+     * Who gets the notes of each folder, only while the atlas is public and the choice can't be
+     * saved with the world. Else the saved one counts (`WorldFileV2.vaultFolders`).
+     */
+    sees?: unknown;
+    /** What the DM pressed Forget for, of `ImportCheck.lostFolders`. */
+    forget?: string[];
+    /** The DM says that this is the whole vault. */
+    whole?: boolean;
+  };
   /** With `vault`: what the DM chose for its new notes, by vault path. */
   choices?: Record<string, NoteChoice>;
   drafts?: NoteDraft[];
@@ -122,7 +193,7 @@ export interface LeftOutPicture {
   note: string;
   /** As the note writes it. */
   picture: string;
-  why: "missing" | "too-large" | "kind" | "folder" | "unreadable";
+  why: "missing" | "too-large" | "kind" | "folder" | "unreadable" | UnsurePicture["why"];
 }
 
 export interface ImportRunSummary {
@@ -141,6 +212,8 @@ export interface ImportResult {
   updated: number;
   renamed: number;
   removed: number;
+  /** Notes that only lost their players. */
+  hidden?: number;
   skippedImages: number;
   /** Which ones, and why. */
   leftOut?: LeftOutPicture[];
@@ -152,4 +225,9 @@ export interface ImportStatus {
   /** False while hosting is public: Sync can check, not write (R-01). */
   canSync: boolean;
   last: ImportRunSummary | null;
+  /**
+   * For each world where nobody chose yet who gets which vault folder: what its synced notes
+   * remember of the top folders they came from.
+   */
+  syncedFolders?: Record<string, SyncedFolders>;
 }

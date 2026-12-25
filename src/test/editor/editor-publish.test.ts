@@ -40,6 +40,7 @@ import { playerResolution } from "../../../scripts/atlas/playerResolution";
 import { startPublish } from "../../../scripts/atlas/publishStart";
 import { stampPathFor } from "../../../scripts/atlas/scansStamp";
 import { bareOf, publishedRepo } from "../helpers/publishedRepo";
+import { hiddenParts } from "@/atlas/content/hiddenParts";
 import type { Job, JobKind } from "@/editor/publish/types";
 
 const REPO = process.cwd();
@@ -141,6 +142,15 @@ const check = (
 ) => finish("check", (c) => runCheck(c, root, { run, stage: () => {}, published }));
 
 describe("the publish check", () => {
+  it("stops before it builds when the hidden names were listed by other folder choices (R-118)", async () => {
+    put(".local-atlas/vault-names.json", JSON.stringify({ version: 1, worlds: { quessaly: [] }, madeWith: { quessaly: '[["lore","players"]]' } })); // prettier-ignore
+    const { ran, run } = fakeRun();
+    const job = await check(run);
+    expect(job.state).toBe("failed");
+    expect(job.findings).toMatchObject([{ message: expect.stringMatching(/for Quessaly.*Open Sync and press Check/) }]); // prettier-ignore
+    expect(ran).toEqual([]);
+  });
+
   it("runs the whole chain in order, stamps the sites and is green", async () => {
     const { ran, run } = fakeRun();
     const job = await check(run);
@@ -727,7 +737,8 @@ describe("what a failure is about", () => {
     ]);
     expect(found).toEqual([
       {
-        message: "The name of something hidden would reach players.",
+        message:
+          'The note Oskmark says "The Ninth Lantern". Players don\'t get that note. Change the sentence, or show them that note.',
         detail: 'atlas.json: title "The Ninth Lantern"',
         campaign: "Lantern Road",
         file: "content-next/quessaly/places/oskmark.md",
@@ -735,6 +746,72 @@ describe("what a failure is about", () => {
         target: { kind: "note", note: "oskmark" },
       },
     ]);
+  });
+
+  it("says where to change it: in Obsidian for a synced note, or a tick in Hidden parts (R-118)", () => {
+    const lines = (campaign: string) => [
+      `campaign ${campaign}: Player build: campaign "${campaign}" would ship 1 name(s) or path(s) it hides. Failing build.`,
+      '  atlas.json: title "The Ninth Lantern"',
+      "Nothing written.",
+    ];
+    const say = () => explainBuild(readContent(root), 12, lines("main"))[0].message;
+    const part = "It hangs in The Ninth Lantern.";
+    const oskmark = "quessaly/places/oskmark.md";
+    edit(oskmark, (t) => `${t}\n%%${part}%%\n`);
+    const { notes } = readContent(root).loaded;
+    const note = notes.find((n) => n.note.id === "oskmark")!.note;
+    const { print } = hiddenParts(note).at(-1)!;
+    edit("quessaly/_atlas/world.yaml", (t) =>
+      t.replace(/^maps:/m, `hiddenParts: { oskmark: { ${print}: everyone } }\nmaps:`),
+    );
+    expect(say()).toMatch(
+      /^A hidden part you ticked in Oskmark says "The Ninth Lantern"\. Players don't get that note\. Take the tick off in Hidden parts, or change/,
+    );
+    edit(oskmark, (t) => `${t.replace(`%%${part}%%`, part)}`);
+    expect(say()).toMatch(/^The note Oskmark says "The Ninth Lantern"\..*Change the sentence, or/);
+    edit(oskmark, (t) => t.replace(/^atlas:\n/m, "atlas:\n  source: vault\n")); // prettier-ignore
+    expect(say()).toMatch(/Change the sentence in Obsidian and sync again, or/);
+    const [scan] = explainScan(readContent(root), {
+      label: "l",
+      scan: "check-derived-secrets",
+      campaign: "main",
+      code: 12,
+      lines: ['  DERIVED LEAK dist/a.json  :: "The Ninth Lantern" (title of x.md)'],
+    });
+    expect(scan.message).toMatch(/^The note Oskmark says "The Ninth Lantern"\./);
+  });
+
+  it("doesn't blame a note that only links to the hidden one: players read … there (R-118)", () => {
+    const said = [
+      'campaign main: Player build: campaign "main" would ship 1 name(s) or path(s) it hides. Failing build.',
+      '  atlas.json: title "The Ninth Lantern"',
+      "Nothing written.",
+    ];
+    const find = () => explainBuild(readContent(root), 12, said)[0];
+    edit("quessaly/places/mossbeck-well.md", (t) => `${t}\nSee [[The Ninth Lantern]].\n`);
+    const nobody = find();
+    expect(nobody.message).toBe("The name of something hidden would reach players.");
+    expect(nobody.target).not.toEqual({ kind: "note", note: "mossbeck-well" });
+    const oskmark = "quessaly/places/oskmark.md";
+    edit(oskmark, (t) => `${t}\nBy [[The Ninth Lantern]].\nIt hangs in The Ninth Lantern.\n`);
+    const found = find();
+    expect(found.message).toMatch(/^The note Oskmark says "The Ninth Lantern"\./);
+    expect(found.target).toEqual({ kind: "note", note: "oskmark" });
+    const lines = fs.readFileSync(disk(oskmark), "utf8").split("\n");
+    expect(found.line).toBe(lines.indexOf("It hangs in The Ninth Lantern.") + 1);
+  });
+
+  it("finds the note whose summary says a hidden name (R-118)", () => {
+    const summary = "  summary: A friend of The Ninth Lantern.";
+    edit("quessaly/npcs/haskel-thimbleby.md", (t) =>
+      t.replace(/^( {2}summary:.*\n)?( {2}visibility:)/m, `${summary}\n$2`),
+    );
+    const lines = fs.readFileSync(disk("quessaly/npcs/haskel-thimbleby.md"), "utf8").split("\n");
+    expect(locate(readContent(root), '  atlas.json: title "The Ninth Lantern"', "main")).toEqual({
+      file: "content-next/quessaly/npcs/haskel-thimbleby.md",
+      line: lines.indexOf(summary) + 1,
+      target: { kind: "note", note: "haskel-thimbleby" },
+    });
   });
 
   it("says why the hidden one of two things with one name is hidden (R-87)", () => {

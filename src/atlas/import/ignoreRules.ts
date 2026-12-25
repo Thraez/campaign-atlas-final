@@ -1,4 +1,5 @@
 import picomatch from "picomatch";
+import { isAttachment } from "../content/attachment";
 import { isIgnoredPath } from "./inferType";
 
 const isPattern = (entry: string) => /[*?[\]{}!]/.test(entry);
@@ -7,6 +8,34 @@ const isPattern = (entry: string) => /[*?[\]{}!]/.test(entry);
 function isNamed(path: string, name: string): boolean {
   const p = `/${path}/`;
   return p.includes(`/${name}/`) || p.endsWith(`/${name}.md/`);
+}
+
+const plainName = (entry: string) =>
+  entry
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^\/+|\/+$/g, "")
+    .toLowerCase();
+
+/**
+ * The folder an entry names: a plain name, or what stands before `/**`. Null for another
+ * pattern and for a file. A plain name can be a note's too: only the vault knows.
+ */
+function folderNamed(entry: string): string | null {
+  const name = plainName(entry.replace(/^(\*\*\/)+/, "").replace(/\/\*.*$/, ""));
+  return !name || isPattern(name) || name.endsWith(".md") || isAttachment(name) ? null : name;
+}
+
+/**
+ * The entries that name a folder and match nothing in the vault now: it may be there under
+ * another name (R-118). `paths`: every folder and file in it.
+ */
+export function lostSkips(entries: readonly string[], paths: readonly string[]): string[] {
+  const lower = paths.map((p) => p.toLowerCase());
+  return entries.filter((e) => {
+    const name = folderNamed(e);
+    return name !== null && !lower.some((p) => isNamed(p, name));
+  });
 }
 
 /**
@@ -21,13 +50,7 @@ export function makeIgnore(entries: string[]): (relPath: string) => boolean {
   const globs = entries.filter(isPattern);
   const names = entries
     .filter((e) => !isPattern(e))
-    .map((e) =>
-      e
-        .trim()
-        .replace(/\\/g, "/")
-        .replace(/^\/+|\/+$/g, "")
-        .toLowerCase(),
-    )
+    .map(plainName)
     .filter(Boolean);
   const match = picomatch(globs.length ? globs : ["__never__"], { nocase: true, dot: true });
   return (relPath) =>
