@@ -91,6 +91,7 @@ it("a blended map still has its name, and answers hover and click", async () => 
   expect(outline.getAttribute("aria-label")).toBe("Open the map south");
   fireEvent.mouseOver(outline);
   expect(label.classList.contains("is-hover")).toBe(true);
+  expect(label.classList.contains("atlas-canvas-label--blended")).toBe(true);
   // Leaflet's own look stays without a line, on hover too.
   expect(outline.getAttribute("stroke-opacity")).toBe("0");
   expect(outline.getAttribute("fill-opacity")).toBe("0");

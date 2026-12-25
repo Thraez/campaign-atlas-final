@@ -120,14 +120,15 @@ function eachPiece(
   const n = width * height;
   const done = new Uint8Array(n);
   const queue = new Int32Array(n);
+  let size = 0;
+  const add = (i: number) => {
+    if (!marked[i] || done[i]) return;
+    done[i] = 1;
+    queue[size++] = i;
+  };
   for (let start = 0; start < n; start++) {
     if (!marked[start] || done[start]) continue;
-    let size = 0;
-    const add = (i: number) => {
-      if (!marked[i] || done[i]) return;
-      done[i] = 1;
-      queue[size++] = i;
-    };
+    size = 0;
     add(start);
     for (let q = 0; q < size; q++) {
       const i = queue[q];

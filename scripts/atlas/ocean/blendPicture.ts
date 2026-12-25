@@ -50,20 +50,21 @@ export function applyBlend(picture: Pixels, plan: BlendPlan): void {
   const cols = positions(width, plan.width);
   const rows = positions(height, plan.height);
   const w = plan.width;
+  const between: Between = { tl: 0, tr: 0, bl: 0, br: 0, fx: 0, fy: 0 };
   for (let y = 0, p = 0; y < height; y++) {
     const top = rows.at[y] * w;
     const bottom = rows.next[y] * w;
     const fy = rows.part[y];
     for (let x = 0; x < width; x++, p += 4) {
-      const l = cols.at[x];
-      const r = cols.next[x];
-      const fx = cols.part[x];
-      const read = (a: Float32Array) =>
-        (a[top + l] * (1 - fx) + a[top + r] * fx) * (1 - fy) +
-        (a[bottom + l] * (1 - fx) + a[bottom + r] * fx) * fy;
+      between.tl = top + cols.at[x];
+      between.tr = top + cols.next[x];
+      between.bl = bottom + cols.at[x];
+      between.br = bottom + cols.next[x];
+      between.fx = cols.part[x];
+      between.fy = fy;
       const own = data[p + 3] / 255;
-      const alpha = read(plan.alpha) * own;
-      const light = (1 - alpha) * read(plan.glow) * own;
+      const alpha = read(plan.alpha, between) * own;
+      const light = (1 - alpha) * read(plan.glow, between) * own;
       const both = alpha + light;
       const a = Math.round(both * 255);
       if (a === 0) {
@@ -78,6 +79,20 @@ export function applyBlend(picture: Pixels, plan: BlendPlan): void {
       data[p + 3] = a;
     }
   }
+}
+
+/** The four numbers a spot lies between, and how far it is to the right and the lower ones. */
+interface Between {
+  tl: number;
+  tr: number;
+  bl: number;
+  br: number;
+  fx: number;
+  fy: number;
+}
+
+function read(a: Float32Array, { tl, tr, bl, br, fx, fy }: Between): number {
+  return (a[tl] * (1 - fx) + a[tr] * fx) * (1 - fy) + (a[bl] * (1 - fx) + a[br] * fx) * fy;
 }
 
 /** For each of `size` pixels, the two of `from` it lies between and how far it is to the second. */

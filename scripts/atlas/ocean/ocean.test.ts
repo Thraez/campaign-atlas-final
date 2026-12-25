@@ -230,6 +230,9 @@ describe("seaTint", () => {
     const none = { data: new Uint8Array(16), width: 2, height: 2 };
     expect(seaTint([], seaRecipe({ color: "#112233" }))).toBeNull();
     expect(seaTint([place(none, 0, 0)], seaRecipe({}))).toBeNull();
+    // Nor does such a picture, all under fog perhaps, show in the others' sea.
+    const alone = seaTint([place(plan.sea, 0, 0)], seaRecipe({}));
+    expect(seaTint([place(plan.sea, 0, 0), place(none, 5000, 900, 90, 60)], seaRecipe({}))).toEqual(alone); // prettier-ignore
     expect(seaTint([place(none, 0, 0)], seaRecipe({ color: "#112233" }))).toEqual({
       color: [17, 34, 51],
       picture: null,

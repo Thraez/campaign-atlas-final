@@ -79,10 +79,13 @@ const FLOWS = [
 /** The base colour's weight against the flows. */
 const BASE = 0.004;
 
-export function seaTint(placed: PlacedSea[], recipe: SeaRecipe): Tint | null {
-  if (placed.length === 0) return null;
+export function seaTint(pictures: PlacedSea[], recipe: SeaRecipe): Tint | null {
+  if (pictures.length === 0) return null;
+  // A picture with no sea to show (all land, or all under fog) must not move anything either.
+  const placed = pictures.filter(({ sea }) => sea.data.some((v, i) => i % 4 === 3 && v > 0));
   const color = recipe.color ?? meanColor(placed);
   if (!color) return null;
+  if (placed.length === 0) return { color, picture: null };
 
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   let sizes = 0;

@@ -246,7 +246,12 @@ function Outline({
         mouseout: () => setHovered(null),
       }}
     >
-      <Tooltip permanent direction="center" className={LABEL_CLASS} opacity={1}>
+      <Tooltip
+        permanent
+        direction="center"
+        className={idle === BLENDED ? `${LABEL_CLASS} ${LABEL_CLASS}--blended` : LABEL_CLASS}
+        opacity={1}
+      >
         {name}
       </Tooltip>
     </Polygon>
