@@ -23,7 +23,7 @@ export function PhoneWelcome({ name, onStart }: { name: string; onStart: () => v
   return (
     <section
       aria-label="Welcome"
-      className="atlas-notice w-full max-w-sm space-y-3 rounded-lg border bg-background/95 p-4 shadow-md"
+      className="atlas-notice max-h-[45vh] w-full max-w-sm space-y-3 overflow-y-auto rounded-lg border bg-background/95 p-4 shadow-md"
     >
       <div className="space-y-1">
         <h2 className="font-display text-lg text-primary">{name}</h2>
@@ -32,7 +32,11 @@ export function PhoneWelcome({ name, onStart }: { name: string; onStart: () => v
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button className="atlas-phone-target" size="sm" onClick={onStart}>
+        <Button
+          className="atlas-phone-target h-auto max-w-full whitespace-normal"
+          size="sm"
+          onClick={onStart}
+        >
           Take me somewhere
         </Button>
         <Button className="atlas-phone-target" size="sm" variant="secondary" onClick={close}>
