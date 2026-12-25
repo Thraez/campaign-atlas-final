@@ -17,9 +17,8 @@ Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sou
 
 Decisions:
 
-- Secrets for one character: GitHub builds don't have the players' keys, so those secrets are left out.
-  Recommended: a ticket that gives the build the keys in a safe way (a GitHub secret), or takes "For one
-  character" off the screen until then.
+- Secrets for one character: to have them on the site, put the players' keys on GitHub once
+  (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
 - Updates that install themselves, or keep "ask first".
 - What scheduled GitHub Actions may still spend (agent-retro/03).

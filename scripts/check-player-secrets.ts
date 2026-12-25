@@ -6,7 +6,8 @@
  *   - an unstripped `{{secret:id}}` marker in any text file under the dir,
  *     the player JSON included.
  *   - with `config`: a line of a secret's hidden text, or a player key, as
- *     written in the content folder, anywhere in a text file. Lines under
+ *     written in the content folder (a key also as `ATLAS_CHARACTER_KEYS`
+ *     gives it, R-105), anywhere in a text file. Lines under
  *     24 letters and passwords aren't searched for: a password is often the
  *     answer to a riddle, and so a word the players' text holds. What is found
  *     is named by note and secret, never quoted.
@@ -19,12 +20,20 @@
  *   0   clean, or no `<dir>` at all
  *   13  leak found, or something that cannot be checked: atlas.json or
  *       search-index.json not valid JSON, a built site (`layout: "built-site"`)
- *       with no `atlas/atlas.json`, a file or dir that cannot be read
+ *       with no `atlas/atlas.json`, a file or dir that cannot be read, an
+ *       `ATLAS_CHARACTER_KEYS` that cannot be read
  */
 import fs from "node:fs";
 import path from "node:path";
 import { hasSecretMarker } from "../src/atlas/content/dmMarkup";
-import { characterKeysPath, parseCharacterKeys } from "../src/atlas/secrets/characterKeysFile";
+import {
+  CHARACTER_KEYS_VARIABLE,
+  characterKeysPath,
+  GithubKeysError,
+  parseCharacterKeys,
+  parseGithubKeys,
+  type CharacterKeyEntry,
+} from "../src/atlas/secrets/characterKeysFile";
 import { readNote } from "../src/atlas/content/readNote";
 import { parseSecrets } from "./atlas/parseFrontmatter";
 import { readContentFiles } from "./atlas/readContentFiles";
@@ -89,17 +98,23 @@ function keysFilesOf(contentDir: string, world: string): string[] {
     .flatMap((dir) => named(dir, path.basename(file)));
 }
 
-/** Every player key of the content folder, as a text to look for. */
+/** Every player key of the content folder and of `ATLAS_CHARACTER_KEYS`, as a text to look for. */
 export function playerKeys(contentDir: string): SecretEntry[] {
   const out: SecretEntry[] = [];
+  const lookFor = (entries: CharacterKeyEntry[], source: string) => {
+    for (const { key } of entries) {
+      if (key.length >= MIN_KEY) out.push({ name: key, source, field: "title" });
+    }
+  };
+  // Also of a world with its own file: a key is a key. The world isn't named, as the value isn't quoted.
+  for (const given of parseGithubKeys(process.env[CHARACTER_KEYS_VARIABLE]).values()) {
+    lookFor(given, `the player keys in ${CHARACTER_KEYS_VARIABLE}`);
+  }
   const worlds = fs.readdirSync(contentDir, { withFileTypes: true }).filter((d) => d.isDirectory());
   for (const { name: world } of worlds) {
     for (const file of keysFilesOf(contentDir, world)) {
       const keys = parseCharacterKeys(fs.readFileSync(file, "utf8"));
-      for (const { key } of keys.ok ? keys.entries : []) {
-        const source = `the player keys of ${world}`;
-        if (key.length >= MIN_KEY) out.push({ name: key, source, field: "title" });
-      }
+      if (keys.ok) lookFor(keys.entries, `the player keys of ${world}`);
     }
   }
   return out;
@@ -152,7 +167,13 @@ export function run(opts: RunOpts): number {
 
   // Every text file, the player JSON included, for unstripped markers. What
   // cannot be read cannot be certified.
-  const hidden = opts.config ? hiddenTexts(opts.config) : [];
+  let hidden: SecretEntry[] = [];
+  try {
+    if (opts.config) hidden = hiddenTexts(opts.config);
+  } catch (err) {
+    if (!(err instanceof GithubKeysError)) throw err;
+    allHits.push(err.message);
+  }
   const search = textSearch(hidden);
   const { files, unreadable } = listTextFiles(dir, "check-player-secrets");
   for (const d of unreadable) allHits.push(`${d}: dir could not be read`);

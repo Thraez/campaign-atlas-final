@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import yaml from "js-yaml";
-import { parseCharacterKeys, serializeCharacterKeys } from "@/atlas/secrets/characterKeysFile";
+import {
+  githubKeysValue,
+  GithubKeysError,
+  parseCharacterKeys,
+  parseGithubKeys,
+  serializeCharacterKeys,
+} from "@/atlas/secrets/characterKeysFile";
 
 describe("character-keys.yaml parser (eval-2026-10/36)", () => {
   it("keeps every key, scalars as the text the DM typed", () => {
@@ -69,5 +75,58 @@ describe("character-keys.yaml parser (eval-2026-10/36)", () => {
       ],
       unsupported: [],
     });
+  });
+});
+
+describe("the keys as one value for GitHub (R-105)", () => {
+  it("reads back every world's names and keys, on one line", () => {
+    const value = githubKeysValue(
+      new Map([
+        ["vale", [{ name: 'Ada "the Quill"', key: "0123" }]],
+        [
+          "tarn",
+          [
+            { name: "Nib", key: "a: b" },
+            { name: "No key", key: "" },
+          ],
+        ],
+        ["empty", []],
+      ]),
+    );
+    expect(value).not.toContain("\n");
+    expect(parseGithubKeys(value)).toEqual(
+      new Map([
+        ["vale", [{ name: 'Ada "the Quill"', key: "0123" }]],
+        ["tarn", [{ name: "Nib", key: "a: b" }]],
+      ]),
+    );
+  });
+
+  it("nothing given is no keys", () => {
+    for (const v of [undefined, "", " \n"]) expect(parseGithubKeys(v)).toEqual(new Map());
+  });
+
+  it.each([
+    "sleutel-7c1e",
+    '{"vale":{"Ada":"sleutel-7c1e"}',
+    '["sleutel-7c1e"]',
+    "null",
+    '{"vale":"sleutel-7c1e"}',
+    '{"vale":["sleutel-7c1e"]}',
+    '{"vale":{"Ada":{"sleutel-7c1e":1}}}',
+    '{"vale":{"Ada":12345}}',
+    '{"vale":{"Ada":""}}',
+  ])("refuses value %#, and shows no part of it", (value) => {
+    let said: unknown;
+    try {
+      parseGithubKeys(value);
+    } catch (e) {
+      said = e;
+    }
+    expect(said).toBeInstanceOf(GithubKeysError);
+    const { message, cause } = said as Error;
+    expect(message).toContain("ATLAS_CHARACTER_KEYS");
+    expect(message).not.toMatch(/sleutel|vale|Ada|12345/);
+    expect(cause).toBeUndefined();
   });
 });

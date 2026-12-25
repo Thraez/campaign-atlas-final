@@ -66,10 +66,13 @@ nothing else._
    | `CLOUDFLARE_API_TOKEN`  | the key from point 2 |
 
 5. On the **Variables** tab add `PRIVATE_HOSTING` with the value `on`.
+6. Only if you use secrets **For one character**: on the **Secrets** tab also add `ATLAS_CHARACTER_KEYS`. Its
+   value comes from the editor: **Player keys**, **Copy for GitHub**. Without it those secrets are left out of
+   the site. Replace it after each change of a key, then **send** again.
 
 Never put the key in a file, a chat or a message.
 
-**It worked if** both names are in the list of secrets. GitHub never shows their values again.
+**It worked if** the names are in the list of secrets. GitHub never shows their values again.
 **To go back:** delete the variable (the workflow then does nothing), and delete the key in Cloudflare.
 
 ## 4. Choose the addresses

@@ -190,18 +190,34 @@ type them.
 
 ## Keep a secret for one character
 
-**This does not work yet on a site that GitHub builds.** The players' keys stay on your computer, so GitHub
-can't lock the text, and leaves it out of the site. **Publish** tells you this under **Worth a look**. You
-see it in **Preview as players**. Until that changes, use a password and tell it to that one player. The text
-is in your files either way, so in a public repository anyone can read it there.
+The players' site holds the text locked. Only that character's key opens it.
 
-To set one up all the same:
+**While the repository is public, anyone can read the hidden text in its files on GitHub.** The keys don't
+change that. Make the repository private before you use this for a real secret
+([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md)).
 
 1. Open a map of the world. In its panel press **Settings of the world**, then **Player keys**.
 2. Press **Add character**, type the name, and press **Save keys**.
 3. In the note, press **For one character** and choose the name.
 
 Keys are saved on this computer only, and in your full copies. Send a key to its player alone.
+
+**Then give GitHub the keys.** GitHub builds the site, and without the keys it leaves these secrets out.
+
+1. In **Player keys**, open **For a site that GitHub builds** and press **Copy for GitHub**. It copies the
+   saved keys of every world.
+2. On GitHub open the repository, then **Settings > Secrets and variables > Actions**.
+3. Press **New repository secret**. Type the name `ATLAS_CHARACTER_KEYS`, paste, and press **Add secret**.
+4. Publish.
+
+- **After you add, change or remove a key**, copy again, replace the secret on GitHub, and publish. Until then
+  the site keeps the old key.
+- **Publish** reminds you under **Worth a look**. It can't see whether GitHub has the keys, so it says this
+  even when they are there. To be sure, open the secret on the real site with the key.
+- **Paste the text nowhere else.** Whoever has it can open every one of these secrets. GitHub never shows it
+  again.
+- **To stop:** delete the secret on GitHub and publish. The site then leaves these texts out again.
+- **The build is red and names `ATLAS_CHARACTER_KEYS`:** something else was pasted. Copy again and replace it.
 
 ## Add another campaign
 
