@@ -26,6 +26,8 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Vitest 4's restoreAllMocks leaves a vi.fn()'s calls: one test's must not count in the next.
+    clearMocks: true,
     // Named, since vitest prints less when an AI runs it: run-sharded-tests.ts reads these lines.
     reporters: ["default"],
     setupFiles: ["./src/test/setup.ts"],
