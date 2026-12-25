@@ -15,7 +15,7 @@ picture and a sound file are refused.
 
 ## Left for the owner
 
-- The other player's half: the table in step 8 of [PRIVATE-HOSTING.md](../../../PRIVATE-HOSTING.md), with the
+- The other player's half: the table in part 8 of [PRIVATE-HOSTING.md](../../../PRIVATE-HOSTING.md), with the
   test world's `main` and `sandbox` and two email addresses. Write the result here.
 - The phone check in the same step: sound, "Add to Home Screen", the site with the network off, and a
   sign-in that ran out (it must ask again, not show the old atlas).
