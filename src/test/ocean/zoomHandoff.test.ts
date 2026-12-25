@@ -159,7 +159,9 @@ describe("nextView: leaving", () => {
       childToParent(frame(), { width: 400, height: 200 }, [200, 100]),
     );
 
-    expect(leaveZoom(t, t.byId.get("a")!, VP)).toBe(-3);
+    // zoom.min is -3, but a map is left 1.5 levels below its usual leave zoom (0.5) at the latest.
+    expect(leaveZoom(t, t.byId.get("a")!, VP)).toBe(-1);
+    expect(stays(t, at("a"), cam([300, 150], -1))).toBe(true);
     const out = handoff(t, at("a"), cam([300, 150], -3.5));
     expect(out.view).toEqual(OCEAN);
     expect(out.camera.zoom).toBeCloseTo(-4.5, 12);
@@ -392,6 +394,20 @@ describe("nextView: a click enter, direction and zoom limits (R-32 review)", () 
     expect(nextView(t, at("c"), low, VP, { direction: "in" }).kind).toBe("stay");
   });
 
+  it("a zoom in beside the map goes to what lies there: the parent, or the map beside it (R-123)", () => {
+    const t = tree();
+    const zoomIn = { direction: "in" } as const;
+    // Just left of c, on a's own ground.
+    const out = nextView(t, at("c"), cam([-20, 100], 1.5), VP, zoomIn);
+    expect(out.kind === "handoff" && out.view).toEqual(at("a"));
+    // From c over the sea beside a: the ocean.
+    const sea = nextView(t, at("c"), cam([-900, 100], 1.5), VP, zoomIn);
+    expect(sea.kind === "handoff" && sea.view).toEqual(OCEAN);
+    // A map without an ocean has nothing round it.
+    const v1 = buildMapTree(makeProject({ maps: [m("solo")] }));
+    expect(nextView(v1, at("solo"), cam([-20, 100], 1.5), VP, zoomIn).kind).toBe("stay");
+  });
+
   it("the canvas's zoom limits: an enter past the max zoom is lowered to it", () => {
     const t = tree({ c: { enterZoom: 6 } });
     const c = t.byId.get("c")!;
@@ -404,11 +420,11 @@ describe("nextView: a click enter, direction and zoom limits (R-32 review)", () 
   it("the canvas's zoom limits: a leave below the min zoom is raised just above it", () => {
     const t = tree({ c: { zoom: { min: -9, max: 3 } } });
     const c = t.byId.get("c")!;
-    expect(leaveZoom(t, c, VP)).toBe(-9);
-    const lifted = leaveZoom(t, c, VP, { minZoom: -6 });
-    expect(lifted).toBeGreaterThan(-6);
-    expect(lifted).toBeLessThan(-5.99);
-    expect(nextView(t, at("c"), cam([200, 100], -6), VP, { minZoom: -6 }).kind).toBe("handoff");
+    expect(leaveZoom(t, c, VP)).toBe(-1);
+    const lifted = leaveZoom(t, c, VP, { minZoom: -0.5 });
+    expect(lifted).toBeGreaterThan(-0.5);
+    expect(lifted).toBeLessThan(-0.49);
+    expect(nextView(t, at("c"), cam([200, 100], -0.5), VP, { minZoom: -0.5 }).kind).toBe("handoff");
     // A map that can't be left stays unleavable.
     const v1 = buildMapTree(makeProject({ maps: [m("solo")] }));
     expect(leaveZoom(v1, v1.byId.get("solo")!, VP, { minZoom: -6 })).toBe(-Infinity);

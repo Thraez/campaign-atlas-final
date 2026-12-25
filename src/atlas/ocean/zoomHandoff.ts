@@ -22,6 +22,7 @@
 //   zoom drops below its leave zoom: `zoom.min`, or its fitted zoom when it has
 //   none, lowered where needed so every way in lands at least M above it:
 //     leave = min(zoom.min ?? fit, fit - M, enter landing - M)
+//   and never more than LEAVE_ROOM below the last two.
 //   where "enter landing" is the map's enter zoom moved into its own zoom.
 //   The fitted zoom covers a click enter, which lands fitted; it is also never
 //   above the fill-rule landing.
@@ -29,7 +30,8 @@
 //   leave lands more than M below the enter zoom, so neither can flip back
 //   until the user zooms M the other way. M is half a zoom level.
 // - Direction: a zoom in only enters, a zoom out only leaves (when the caller
-//   says which way the zoom went).
+//   says which way the zoom went). One exception (R-123): a zoom in beside the map,
+//   on what lies round it, goes to the parent, and from there into a map beside it.
 // - Zoom limits: an enter zoom is lowered to the canvas's max zoom and a leave
 //   zoom raised just above its min zoom, so every map can be entered and left.
 //   A handed-over zoom outside the limits is clamped by the canvas; the centre
@@ -46,6 +48,7 @@ import {
   oceanToMap,
   oceanZoomOffset,
   parentToChild,
+  worldTurn,
   zoomOffset,
   type MapSize,
   type MapTree,
@@ -92,6 +95,9 @@ export type HandoffResult =
 /** The hysteresis band, in zoom levels (log2): half a level. */
 export const HANDOFF_MARGIN = 0.5;
 
+/** How far below its usual leave zoom a map's own `zoom.min` can keep it: past that it is a stamp. */
+const LEAVE_ROOM = 1.5;
+
 /** Enough for any real tree's depth, twice over; a guard, never reached in practice. */
 const MAX_STEPS = 32;
 
@@ -102,6 +108,15 @@ const finite = (n: unknown): n is number => typeof n === "number" && Number.isFi
 /** The zoom that fits a `w` x `h` area whole in the viewport. */
 function fitZoom(w: number, h: number, vp: Viewport): number {
   return Math.log2(Math.min(vp.width / w, vp.height / h));
+}
+
+/** The zoom that fits a whole map in the viewport, as it lies in the world: turned or not. */
+export function mapFitZoom(tree: MapTree, node: MapTreeNode, vp: Viewport): number {
+  const { width: w, height: h } = node.map;
+  const turn = (worldTurn(tree, node) * Math.PI) / 180;
+  if (!turn) return fitZoom(w, h, vp);
+  const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+  return fitZoom(w * cos + h * sin, w * sin + h * cos, vp);
 }
 
 /** The zoom at which a `w` x `h` area's shorter side spans the viewport's shorter side. */
@@ -148,7 +163,7 @@ export function enterZoom(
   if (parent) {
     // Both ways into the parent: a zoom entry, and a click entry (fitted).
     const landing = landingZoom(tree, parent, vp, opts);
-    const fit = fitZoom(parent.map.width, parent.map.height, vp);
+    const fit = mapFitZoom(tree, parent, vp);
     z = Math.max(z, Math.max(landing ?? fit, fit) + HANDOFF_MARGIN);
   }
   return finite(opts.maxZoom) ? Math.min(z, opts.maxZoom) : z;
@@ -180,15 +195,21 @@ export function leaveZoom(
   const off = offsetOf(node);
   const enter = enterZoom(tree, node, vp, opts);
   if (off === null || enter === null) return -Infinity;
-  const fit = fitZoom(node.map.width, node.map.height, vp);
+  const fit = mapFitZoom(tree, node, vp);
   const z = node.map.zoom;
-  const authored = z && finite(z.min) ? z.min : fit;
-  const leave = Math.min(authored, fit - HANDOFF_MARGIN, enter + off - HANDOFF_MARGIN);
+  const last = Math.min(fit, enter + off) - HANDOFF_MARGIN;
+  const leave = z && finite(z.min) ? Math.max(Math.min(z.min, last), last - LEAVE_ROOM) : last;
   return finite(opts.minZoom) ? Math.max(leave, opts.minZoom + LIMIT_EPSILON) : leave;
 }
 
 function inside(size: MapSize, p: Point): boolean {
   return p[0] >= 0 && p[1] >= 0 && p[0] <= size.width && p[1] <= size.height;
+}
+
+/** Whether a map's ground, with the copies beside it when it wraps, holds the point. */
+function onMap(map: MapTreeNode["map"], p: Point): boolean {
+  const w = map.width;
+  return inside(map, map.wrapX && p[0] >= -w && p[0] <= 2 * w ? [((p[0] % w) + w) % w, p[1]] : p);
 }
 
 type Step = { view: TreeView; camera: ViewCamera };
@@ -227,14 +248,17 @@ function step(
   opts: HandoffOptions,
 ): Step | null {
   const canEnter = opts.direction !== "out";
-  const canLeave = opts.direction !== "in";
   if (view.kind === "ocean") {
     if (!tree.ocean || !canEnter) return null;
     return enterTop(tree, tree.roots, camera, vp, opts);
   }
   const node = tree.byId.get(view.mapId);
   if (!node) return null;
-  if (canLeave && camera.zoom < leaveZoom(tree, node, vp, opts)) {
+  const leaves =
+    opts.direction === "in"
+      ? (node.parentId !== null || !!tree.ocean) && !onMap(node.map, camera.center)
+      : camera.zoom < leaveZoom(tree, node, vp, opts);
+  if (leaves) {
     const off = offsetOf(node)!;
     const zoom = camera.zoom - off;
     if (node.parentId !== null) {

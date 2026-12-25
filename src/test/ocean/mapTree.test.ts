@@ -266,7 +266,7 @@ describe("frame geometry", () => {
     }
   });
 
-  it("round trip with a non-uniform scale (aspect mismatch)", () => {
+  it("round trip in a frame of another shape (aspect mismatch)", () => {
     const f = frame({ width: 200, height: 120, rotation: 20 });
     for (const p of POINTS) close(parentToChild(f, child, childToParent(f, child, p)), p);
   });
@@ -290,12 +290,15 @@ describe("frame geometry", () => {
     expect(frameOutline(frame({ width: 0 }))).toBeNull();
   });
 
-  it("zoomOffset: log2 of the frame width over the child width", () => {
+  it("zoomOffset: log2 of the child's scale in its frame", () => {
     expect(zoomOffset(child, frame({ width: 200 }))).toBeCloseTo(-1);
-    expect(zoomOffset(child, frame({ width: 800 }))).toBeCloseTo(1);
-    expect(zoomOffset(child, frame({ width: 400 }))).toBeCloseTo(0);
-    // aspect mismatch: width ratio still wins
-    expect(zoomOffset(child, frame({ width: 200, height: 999 }))).toBeCloseTo(-1);
+    expect(zoomOffset(child, frame({ width: 800, height: 400 }))).toBeCloseTo(1);
+    expect(zoomOffset(child, frame({ width: 400, height: 200 }))).toBeCloseTo(0);
+    // Another shape than the child's: as large as fits, centred.
+    const tall = frame({ width: 200, height: 999, rotation: 0 });
+    expect(zoomOffset(child, tall)).toBeCloseTo(-1);
+    close(childToParent(tall, child, [200, 100]), [tall.x + 100, tall.y + 499.5]);
+    close(childToParent(tall, child, [0, 0]), [tall.x, tall.y + 449.5]);
   });
 
   it("zoomOffset agrees with the point maths: 1 child px = 2^offset parent px inverse", () => {
