@@ -137,7 +137,8 @@ export function SoundSettingsProvider({
   // nothing above runs after it. The next tap does it; while playing it does nothing.
   useEffect(() => {
     if (prefs.muted || calmMode) return undefined;
-    const onTap = () => void engine.resume();
+    // The phone may refuse. Then the next tap tries again.
+    const onTap = () => void engine.resume().catch(() => undefined);
     document.addEventListener("pointerup", onTap);
     return () => document.removeEventListener("pointerup", onTap);
   }, [engine, prefs.muted, calmMode]);

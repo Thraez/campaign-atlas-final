@@ -237,6 +237,9 @@ describe("SoundSettingsProvider", () => {
       const resume = vi.spyOn(engines[0], "resume");
       fireEvent.pointerUp(document.body);
       expect(resume).toHaveBeenCalledTimes(1);
+      // A refusal is left at that: an unhandled one would fail this run.
+      resume.mockRejectedValueOnce(new Error("not allowed"));
+      fireEvent.pointerUp(document.body);
       act(() => mute(true));
       resume.mockClear();
       fireEvent.pointerUp(document.body);
