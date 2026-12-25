@@ -1137,7 +1137,6 @@ export default function AtlasViewer() {
         <a href="#atlas-main" className="skip-to-main">
           Skip to map
         </a>
-        <h1 className="sr-only">{titleName}</h1>
         <header
           className={`atlas-toolbar flex items-center gap-2 px-3 md:px-4 py-2.5 border-b border-border ${isV2 ? "flex-wrap" : ""}`}
         >
@@ -1350,6 +1349,7 @@ export default function AtlasViewer() {
             data-ruler-done={phoneBar && rulerActive ? "" : undefined}
             aria-label={`Interactive map: ${activeMap?.name ?? "Ocean"}. Use arrow keys to pan, plus and minus to zoom.`}
           >
+            <h1 className="sr-only">{titleName}</h1>
             {phoneBar && rulerActive && (
               <Button
                 variant="secondary"
