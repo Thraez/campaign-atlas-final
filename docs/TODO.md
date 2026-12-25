@@ -32,7 +32,10 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-Nothing big. Waiting for the owner's eye: R-115 (map reveal, A or B) and R-121 (fogged maps: 256 colours, or sharp but packed tighter). Everything up to R-120 is in `main`.
+R-122, one sea: maps blend into the ocean. Part 1 (engine, build, player's canvas) is built on `ocean-blend` and waits for
+the gate and the review. Then the editor's preview and sliders, the ocean's water, and the recipes for the real maps.
+
+Waiting for the owner's eye: R-115 (map reveal, A or B) and R-121 (fogged maps: 256 colours, or sharp but packed tighter). Everything up to R-120 is in `main`.
 
 ## 3. Next
 

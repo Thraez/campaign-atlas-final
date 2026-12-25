@@ -64,6 +64,21 @@ that holds several continents today needs no moving.
 **Results are kept** under a key made of the picture's hash, its recipe and the engine's number, so an unchanged map
 costs nothing in the next build.
 
+## Decided while building part 1
+
+- **A tint for every canvas with a blended picture**, not only with several. It is clear where the base colour is alone,
+  and the base colour goes out beside it as `ocean.color` or the map's `oceanColor`. A map's own `oceanColor` wins.
+- **The light along the coast is baked into the picture**, in one fixed colour. `trim` and `fade` are parts of the
+  longest side, and `leaveOut` holds polygons.
+- **`land: auto` is a fixed number**, the same for all pictures.
+- **A fogged picture stays PNG.** The fog scan reads `.fog.png`, and that rule was not loosened.
+- **The edge of fog is not a coast.** It gets no rough line and no light, and the noise is seeded from the picture as it
+  ships, after fog.
+- **A picture with no sea to show changes nothing** in the tint, not even its size.
+- **A new look needs a new engine number.** Kept results are keyed on it, so a changed engine with the old number would
+  give old pictures.
+- **Memory:** the engine works at 1536 px at most, but the lossless encoder needs about 1.5 GB for a picture of 8192 px.
+
 ## Player safety
 
 - The engine runs per campaign, after fog, on the redacted picture and only on maps and pictures that ship to that
@@ -71,8 +86,7 @@ costs nothing in the next build.
 - So a hidden map or land under fog can't show through a coast line, a glow or a tint. A build test proves it: the output
   with a hidden map is byte for byte the output without it, and changing pixels under fog changes nothing that ships.
 - The recipe itself does not ship. The fog scan reads the finished, blended files.
-- A picture with fog stays PNG as today, or loses nothing by WebP that the fog scan can't read: decided in the build
-  ticket, by the scan.
+- A picture with fog stays PNG as today.
 
 ## Not chosen
 
