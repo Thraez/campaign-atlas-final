@@ -5,6 +5,7 @@
  * the result, so what an import writes is what the build accepts.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -284,6 +285,79 @@ describe("Sync", () => {
     await sync();
     expect(read("quessaly/lore/old-barn.md")).toMatch(/title: Red Barn[\s\S]*id: old-barn/);
     expect(syncMap()).not.toHaveProperty(["03_Entities/Old Barn.md"]);
+  });
+
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "core.autocrlf=false", "-c", "user.name=t", "-c", "user.email=t@t", ...args],
+      { cwd: root },
+    );
+  const publish = () => {
+    git("init", "-q");
+    git("add", "content-next");
+    git("commit", "-q", "--no-verify", "-m", "published");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+  };
+  const BARN = "01_Lore/Old Barn.md";
+  const RED = "01_Lore/Red Barn.md";
+  const rename = () => fs.renameSync(path.join(vault, BARN), path.join(vault, RED));
+
+  it("gives a renamed note that was never published an id of its new name", async () => {
+    publish();
+    inVault(BARN, "Leans to the left.\n");
+    await sync();
+    const before = snapshot();
+    rename();
+    const c = await check();
+    expect(line(c, RED)).toMatchObject({ what: "rename", title: "Red Barn" });
+    expect(line(c, RED)).not.toHaveProperty("keepsId");
+    const { run } = await sync();
+    const { notes } = builds();
+    expect(notes.find((n) => n.note.title === "Red Barn")!.note.id).toBe("red-barn");
+    expect(notes.some((n) => n.note.id === "old-barn")).toBe(false);
+    expect(read("quessaly/lore/old-barn.md")).not.toMatch(/formerIds|id: old-barn/);
+    expect(syncMap()[RED].id).toBe("red-barn");
+    expect((await check()).lines).toEqual([]);
+    await undo(run.id);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("says why a renamed note keeps the id of its old name", async () => {
+    inVault(BARN, "Leans to the left.\n");
+    await sync();
+    const world = read(WORLD);
+    // Published: players may have a link to it.
+    publish();
+    rename();
+    expect(line(await check(), RED)).toMatchObject({ id: "old-barn", keepsId: "online" });
+    // Only something in the atlas points at it.
+    git("rm", "-q", "--cached", "content-next/quessaly/lore/old-barn.md");
+    git("commit", "-q", "--no-verify", "-m", "not published");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    fs.writeFileSync(disk(WORLD), world.replace(/note: [\w-]+/, "note: old-barn"));
+    expect(line(await check(), RED)).toMatchObject({ keepsId: "used" });
+    await sync();
+    expect(read("quessaly/lore/old-barn.md")).toContain("id: old-barn");
+  });
+
+  it("keeps the kind of a note that moves to a folder that says none, and says when it changes", async () => {
+    inVault("People/Tobin.md", "Mends nets.\n");
+    await sync();
+    const move = (from: string, to: string) => {
+      fs.mkdirSync(path.join(vault, to), { recursive: true });
+      fs.renameSync(path.join(vault, from, "Tobin.md"), path.join(vault, to, "Tobin.md"));
+    };
+    move("People", "Table Stuff");
+    let c = await check();
+    for (const l of c.lines) expect(l).toMatchObject({ type: "person" });
+    await sync();
+    expect(builds().notes.find((n) => n.note.id === "tobin")!.note.type).toBe("person");
+    move("Table Stuff", "Places");
+    expect((await check()).lines).toMatchObject([{ what: "rename", type: "person" }]);
+    inVault("Places/Tobin.md", "Mends sails.\n");
+    c = await check();
+    expect(c.lines).toMatchObject([{ type: "location", wasType: "person" }]);
   });
 
   it("takes a note that is gone from the vault to the archive folder, ticked by itself (R-118)", async () => {

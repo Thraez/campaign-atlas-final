@@ -32,6 +32,8 @@ export interface ImportLine {
   title: string;
   id: string;
   type: string;
+  /** The kind of note it is now, when ticking changes that. */
+  wasType?: string;
   /** Nothing in the note or its vault folder says the type. */
   typeGuessed?: boolean;
   /** The atlas file, from the content root. */
@@ -40,6 +42,8 @@ export interface ImportLine {
   from?: string;
   /** The vault path at the last sync, when the note has moved. */
   renamedFrom?: string;
+  /** The note has a new name, but its web address keeps the old one (`newAddress.ts`): why. */
+  keepsId?: StagingRow["keepsId"];
   hold?: HoldReason;
   /** With `id-in-other-world`: that world. */
   otherWorld?: string;

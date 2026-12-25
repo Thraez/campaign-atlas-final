@@ -283,7 +283,8 @@ too. **Check** still works. The panel says how to turn Sync on: make the reposit
 
 1. Press **Sync**.
 2. Type the **Vault folder on this computer** and choose **Goes to the world**. The atlas remembers both.
-3. Under **Who gets the notes of each folder**, choose **Players**, **DM only** or **Don't read**. **Folders inside**
+3. Under **Who gets the notes of each folder**, choose **Players**, **DM only** or **Don't read**. They start on **DM only**, but
+   `01_Lore` and `02_Regions` start on **Players**. **Folders inside**
    lets a folder deeper down have its own. The atlas remembers it, so you do this once. Press **Check**.
 4. Read the list. For each note you can **Read the text**, or change the type, who sees it or the folder.
    The first line says what it does, such as "3 new for players, 1 taken away. 5 for you only."
@@ -326,6 +327,9 @@ list says so before you sync, and what to change.
 To hide a part of a note, put `%%` before and after it. You can show it later with
 [Hidden parts](#show-a-hidden-part-to-players). `#dm-only` or a `[!dm]` callout hides nothing here: Sync
 asks you to look at such a note first. **Paste notes**, the note itself and **Publish** warn you too.
+
+When you rename a note in Obsidian, its web address gets the new name too, unless it was published before or your maps use it.
+The list then says that the address keeps the old name. Players can find it there, so change it if the old name gives something away.
 
 A note from your vault is changed in Obsidian and synced again. Sync never changes your vault. Its place and
 which campaigns see it stay yours to choose here.

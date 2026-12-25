@@ -37,9 +37,6 @@ import { notesCount, notReadText, saysHiddenText, some, syncSummary } from "./im
 import { SkipList } from "./SkipList";
 import { foldersToRead, LostFolders, VaultFolderList, type ForgetQuestion } from "./VaultFolders";
 
-/** Read the first time: the vault's own folders for the world (docs/GOALS.md). */
-const USUAL = ["01_lore", "02_regions", "03_entities", "04_factions"];
-
 /** As the world's file has it. Damaged: no choice at all, so every folder is DM only. */
 const asChoices = (saved: unknown): VaultFolders =>
   typeof saved === "object" && saved !== null && !Array.isArray(saved)
@@ -83,6 +80,7 @@ export function SyncPanel({
     /** Those that were new. */
     added: ReadonlySet<string>;
     notTicked: string[];
+    forPlayers?: string;
   } | null>(null);
   /** The sync that was just taken back here. */
   const [undone, setUndone] = useState<ImportRunSummary | null>(null);
@@ -148,7 +146,7 @@ export function SyncPanel({
   const { candidateFolders: ticks } = settings;
   const first = firstFolderChoices(
     folders.map((f) => f.name),
-    (n) => (ticks?.length ? ticks.includes(n) : USUAL.includes(n.toLowerCase())),
+    (n) => !ticks?.length || ticks.includes(n),
     status?.syncedFolders?.[world],
   );
   const choices = (canSave ? null : draft) ?? (saved === undefined ? first : asChoices(saved));
@@ -299,6 +297,7 @@ export function SyncPanel({
         notTicked: list.check.lines
           .filter((l) => !ticked.has(l.key) && !l.leftOut)
           .map((l) => l.title || l.key),
+        forPlayers: summary.changes,
       });
       setOutcomes((n) => n + 1);
       setStatus((s) => s && { ...s, last: result.run });
@@ -512,6 +511,7 @@ export function SyncPanel({
           result={done.result}
           unplaced={unplaced.filter((n) => done.added.has(n.id))}
           notTicked={done.notTicked}
+          forPlayers={done.forPlayers}
           undoLabel="Undo this sync"
           busy={busy !== null}
           onPlace={onPlace}

@@ -214,6 +214,7 @@ export function ImportDone({
   result,
   unplaced,
   notTicked = [],
+  forPlayers,
   undoLabel,
   busy,
   onPlace,
@@ -224,6 +225,8 @@ export function ImportDone({
   unplaced: readonly EditorNote[];
   /** The titles of what was in the list and wasn't ticked. */
   notTicked?: readonly string[];
+  /** What a Sync did to what players have, in the words of the list. */
+  forPlayers?: string;
   undoLabel: string;
   busy: boolean;
   onPlace: () => void;
@@ -234,6 +237,7 @@ export function ImportDone({
       <p role="status">
         {resultText(result)}.
         {notTicked.length > 0 && ` ${notTicked.length} left out: ${some(notTicked)}.`}
+        {forPlayers && ` ${forPlayers}`}
       </p>
       {result.skippedImages > 0 && (
         <Hint>

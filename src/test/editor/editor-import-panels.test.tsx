@@ -213,7 +213,8 @@ describe("Sync", () => {
     expect(api.vaultFolders).toHaveBeenCalledWith("C:\\Invented vault", []);
     expect(who("01_Lore")).toHaveValue("players");
     expect(who("03_Entities")).toHaveValue("dm");
-    expect(who("Sketches")).toHaveValue("skip");
+    // Read, but for the DM only, as the text below the list says.
+    expect(who("Sketches")).toHaveValue("dm");
     expect(screen.queryByLabelText(/10_DMNotes/)).toBeNull();
 
     await press("Check");
@@ -444,7 +445,7 @@ describe("Sync", () => {
       });
       await press("Check");
       await screen.findByLabelText(/Pip Sorrel/);
-      expect(savedFolders()).toEqual({ "03_Entities": "dm", "01_Lore": "players", Sketches: "skip" }); // prettier-ignore
+      expect(savedFolders()).toEqual({ "03_Entities": "dm", "01_Lore": "players", Sketches: "dm" }); // prettier-ignore
       expect(api.check.mock.calls[0][0].vault).not.toHaveProperty("sees");
     });
 
@@ -820,6 +821,8 @@ describe("Sync", () => {
       ["quessaly", { on: [], off: ["m-d"] }],
       ["quessaly", { on: [], off: ["m-a"] }],
     ]);
+    await press("Sync 3 notes");
+    expect(await screen.findByText(/For players: 1 new, 1 taken away\.$/)).toBeInTheDocument();
   });
 
   it("shows first what was left out before and players still have (R-118)", async () => {
