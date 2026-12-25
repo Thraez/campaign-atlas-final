@@ -1,7 +1,7 @@
 # Atlas todo list
 
 One list of everything open, kept by the Atlas owner session. This file owns the order of work; tickets are
-in `docs/tracker/`, and `State.md` says where things stand. Updated 2026-12-25. Older lists: git history.
+in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and `State.md` where things stand. Updated 2026-12-25. Older lists: git history.
 
 ## 1. Waits for the owner
 
@@ -34,7 +34,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-- R-102 (names that differ only in letter case) and R-103 (hidden names with odd spacing), on `after-switch`.
+- R-104 (a picture named `.fog.png` skips one check). Small.
 
 ## 3. Next
 

@@ -1,6 +1,6 @@
 # R-102 Names that differ only in letter case
 
-Status: in-review
+Status: done
 Blocked by: none
 Size: S
 Branch: `after-switch`
