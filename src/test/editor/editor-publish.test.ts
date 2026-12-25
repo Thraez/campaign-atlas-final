@@ -758,7 +758,12 @@ describe("a secret for one character", () => {
     );
     fs.mkdirSync(disk("quessaly/_dm"), { recursive: true });
     fs.writeFileSync(disk("quessaly/_dm/character-keys.yaml"), "Gilda: a-key-of-her-own\n");
-    const [found] = publishWarnings(readContent(root)).filter((f) => /secret/.test(f.message));
+    const [open, found] = publishWarnings(readContent(root)).filter((f) =>
+      /secret/.test(f.message),
+    );
+    expect(open.message).toMatch(
+      /^This atlas is public: anyone can read the secret in Plain Stone on GitHub\.$/,
+    );
     expect(found.message).toMatch(/^Plain Stone has a secret for Gilda\./);
     expect(found.message).toMatch(/can't see whether/);
     expect(found.detail).toMatch(/Copy for GitHub/);

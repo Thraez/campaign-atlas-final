@@ -20,6 +20,12 @@ const TYPE_LABELS: Record<string, string> = {
   note: "",
 };
 
+/** One kind for all types that players see under the same name: they are one filter. */
+export function typeGroup(type: string): string {
+  const lower = type.toLowerCase();
+  return lower === "person" ? "npc" : lower;
+}
+
 export function playerTypeLabel(type: string | undefined): string {
   if (!type) return "";
   const lower = type.toLowerCase();

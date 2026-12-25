@@ -45,6 +45,8 @@ const asChoices = (saved: unknown): VaultFolders =>
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+const OPENING = "Opening your vault";
+
 export function SyncPanel({
   store,
   worlds,
@@ -112,8 +114,11 @@ export function SyncPanel({
   };
 
   const [emptyVault, setEmptyVault] = useState(false);
+  /** The vault folder last asked for: one typed later wins. */
+  const asked = useRef("");
   const listFolders = async (path: string, ignore: readonly string[] = []) => {
     const found = (await api.vaultFolders(path, ignore)).filter((f) => !isIgnoredPath(f.name));
+    if (asked.current !== path) return found;
     // An empty one keeps the rows, so that Check can look again.
     if (found.length > 0) setFolders(found);
     setEmptyVault(found.length === 0);
@@ -121,6 +126,7 @@ export function SyncPanel({
   };
 
   const openVault = async (path: string, { ignoreGlobs }: Pick<SyncSettings, "ignoreGlobs">) => {
+    asked.current = path;
     setVault(path);
     setFolders([]);
     setEmptyVault(false);
@@ -128,7 +134,7 @@ export function SyncPanel({
   };
 
   useEffect(() => {
-    void during("Opening your vault", async () => {
+    void during(OPENING, async () => {
       const [now, saved] = await Promise.all([api.status(), loadSettings()]);
       setStatus(now);
       setSettings(saved);
@@ -342,7 +348,11 @@ export function SyncPanel({
           </p>
         </div>
       )}
-      <fieldset disabled={busy !== null} className="min-w-0 space-y-4">
+      {/* Tab goes on from the vault's field while the vault opens. */}
+      <fieldset
+        disabled={busy !== null && (busy !== OPENING || status === null)}
+        className="min-w-0 space-y-4"
+      >
         <TextField
           label="Vault folder on this computer"
           value={vault}
@@ -351,9 +361,7 @@ export function SyncPanel({
             const path = v.trim().replace(/^"(.*)"$/, "$1");
             forget();
             if (path)
-              void during("Opening your vault", () =>
-                openVault(path, { ignoreGlobs: settings.ignoreGlobs }),
-              );
+              void during(OPENING, () => openVault(path, { ignoreGlobs: settings.ignoreGlobs }));
             return true;
           }}
         />

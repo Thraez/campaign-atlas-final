@@ -91,8 +91,16 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
     };
     add("area", regions);
     add("route", routes);
-    if (soundscape) {
-      out.set(`sound ${m.id}`, { what: "sound", name: on, value: JSON.stringify(soundscape) });
+    const { areas, ...rest } = (soundscape ?? {}) as Item;
+    const places = new Map(list(regions).map((r) => [r.id, text(r.name)]));
+    for (const s of list(areas)) {
+      const { src } = (s.bed ?? {}) as Item;
+      const file = text(src).split("/").at(-1);
+      const name = text(s.name) || places.get(text(s.regionId)) || file || text(s.id);
+      out.set(`sound ${m.id} ${s.id}`, { what: "sound", name, on, value: JSON.stringify(s) });
+    }
+    if (Object.keys(rest).length > 0) {
+      out.set(`sound ${m.id}`, { what: "sound", name: "volume", on, value: JSON.stringify(rest) });
     }
   }
   const seen = new Map<string, number>();

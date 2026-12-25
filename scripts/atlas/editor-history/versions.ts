@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { readNote } from "../../../src/atlas/content/readNote";
 import { readNotePath } from "../../../src/atlas/content/noteSource";
 import { contentFilter } from "../../../src/atlas/content/scanContentFolder";
 import type { AtlasFileV2 } from "../../../src/atlas/content/schemaV2";
@@ -65,6 +66,8 @@ interface Version {
   campaigns?: string[];
   /** Only in a part: what the DM gave up with Reload. It was never saved. */
   unsaved?: true;
+  /** Kept because two texts of these files met: the DM took one, and this is the other. */
+  conflict?: string[];
 }
 
 export interface VersionSummary {
@@ -74,6 +77,8 @@ export interface VersionSummary {
   differs: number;
   /** It holds some of the files only. */
   part: boolean;
+  /** Kept when the DM chose between two texts: the names of what they were of. */
+  conflict?: string[];
 }
 
 export interface VersionFile {
@@ -219,7 +224,12 @@ function keepText(dir: string, text: string): string {
 }
 
 /** Keep the atlas as it is on disk now. */
-export async function keepVersion(root: string, cfg: EditorConfig, now = new Date()) {
+export async function keepVersion(
+  root: string,
+  cfg: EditorConfig,
+  now = new Date(),
+  conflict: readonly string[] = [],
+) {
   const dir = historyDir(root, cfg);
   fs.mkdirSync(versionsDir(dir), { recursive: true });
   fs.mkdirSync(path.join(dir, "texts"), { recursive: true });
@@ -228,7 +238,8 @@ export async function keepVersion(root: string, cfg: EditorConfig, now = new Dat
   const pictures = await hashPictures(dir, cfg.contentRoot);
   const files: Version["files"] = {};
   for (const [p, text] of texts) files[p] = keepText(dir, text);
-  const version: Version = { at: now.toISOString(), files, unreadable, pictures };
+  const met = conflict.length > 0 && { conflict: [...conflict] };
+  const version: Version = { at: now.toISOString(), files, unreadable, pictures, ...met };
   // Last, so a version never names a text that isn't there.
   writeWhole(versionFile(dir, idOf(version.at)), JSON.stringify(version));
   thin(dir, now);
@@ -411,7 +422,7 @@ export async function keepVersionBefore(
       const last = readVersion(dir, recent);
       if (!paths.some((p) => fromElsewhere(cfg, p, last))) return;
     }
-    await keepVersion(root, cfg, now);
+    await keepVersion(root, cfg, now, always ? paths : []);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     console.warn(`[atlas] Couldn't keep an earlier version. The save goes on. ${why}`);
@@ -446,7 +457,8 @@ export function keepAside(
     // Then nothing it shows is open.
   }
   const empty = { files: {}, unreadable: [], pictures: {} };
-  writePart(dir, { at: at.toISOString(), ...empty, campaigns, unsaved: true }, files);
+  const conflict = [...texts.keys()];
+  writePart(dir, { at: at.toISOString(), ...empty, campaigns, unsaved: true, conflict }, files);
 }
 
 /**
@@ -531,6 +543,20 @@ function differing(dir: string, version: Version, now: Texts): string[] {
 }
 
 /** Newest first. */
+/** What the texts that met are of, by the names they had then. */
+function conflictNames(dir: string, v: Version): string[] {
+  const names = (v.conflict ?? [])
+    .filter((p) => Object.hasOwn(v.files, p))
+    .map((p) => {
+      const text = readText(dir, v.files[p]);
+      if (p === ATLAS_FILE) return "the atlas";
+      if (!readSourcePath(p)) return readNote(text, p).title || p;
+      const { name } = (parseSourceText(p, text) ?? {}) as { name?: unknown };
+      return typeof name === "string" ? name : p;
+    });
+  return [...new Set(names)];
+}
+
 export function listVersions(root: string, cfg: EditorConfig): VersionSummary[] {
   const dir = historyDir(root, cfg);
   takeInOldCopies(root, cfg);
@@ -541,7 +567,16 @@ export function listVersions(root: string, cfg: EditorConfig): VersionSummary[] 
       const differs = differing(dir, version, now).length;
       // A part that is as it is now has nothing to give.
       if (isPart(id) && differs === 0) return [];
-      return [{ id, at: version.at, differs, part: isPart(id) }];
+      const conflict = conflictNames(dir, version);
+      return [
+        {
+          id,
+          at: version.at,
+          differs,
+          part: isPart(id),
+          ...(conflict.length > 0 && { conflict }),
+        },
+      ];
     } catch {
       return []; // Damaged.
     }

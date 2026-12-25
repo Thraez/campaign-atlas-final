@@ -7,7 +7,12 @@
  * `vite.config.ts`, where the `@/` alias doesn't resolve.
  */
 import { localBodyUrls } from "./bodyUrls";
-import { findDmMarkup, stripDmBlocks, stripDmFromShippingString } from "./dmMarkup";
+import {
+  findDmMarkup,
+  stripDmBlocks,
+  stripDmFromShippingString,
+  unclosedPctLine,
+} from "./dmMarkup";
 import { findWikilinks, type ResolveContext } from "./parseWikilinks";
 import { normaliseTags } from "./frontmatterRewrite";
 import { hiddenParts, type HiddenPart } from "./hiddenParts";
@@ -204,6 +209,10 @@ export function noteProblem(raw: string, path: string): string | null {
   }
   const { text, unbalanced } = stripDmBlocks(note.body);
   if (unbalanced) {
+    const line = unclosedPctLine(note.body);
+    if (line !== null) {
+      return `A %% isn't closed (line ${line} of the text). Add a second %% where the hidden text ends.`;
+    }
     return "A DM-only part of the text isn't closed. End it with %%, or with ::: on a line of its own if it began with :::dm. The last line needs as many colons as the first. Two hidden parts can't overlap, a comment needs its end too, and an example of <!--, <? or <! can't be in the text, not even as code.";
   }
   const { atlas, data } = note;

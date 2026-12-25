@@ -133,7 +133,9 @@ describe("the first Check", () => {
     expect(say("01_Lore/Never Closed Properties.md")).toContain("a line with --- before and after");
     expect(say("01_Lore/Secret In Text.md")).toContain('Its text says "visibility: dm"');
     expect(say("01_Lore/Secret In Text.md")).not.toContain("double quotes");
-    expect(say("01_Lore/Open Block.md")).toContain("isn't closed. End it with %%");
+    expect(say("01_Lore/Open Block.md")).toMatch(
+      /A %% isn't closed \(line 3 of the text\)\. Add a second %%/,
+    );
     expect(say("02_Regions/Inland/Город.md")).toContain("a letter from A to Z or a number");
   });
 

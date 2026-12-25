@@ -89,6 +89,22 @@ describe("what changes for a campaign's players", () => {
     ]);
   });
 
+  it("names a sound by its own name, its area or its file, not by the map alone", () => {
+    const after = structuredClone(before);
+    const bed = (src: string) => ({ src: `atlas/assets/audio/${src}` });
+    after.maps![0].soundscape = {
+      areas: [
+        { id: "a", regionId: "r", bed: bed("reeds.ogg") },
+        { id: "b", name: "The mill", bed: bed("mill.ogg") },
+        { id: "c", bed: bed("tide.ogg") },
+      ],
+    };
+    const [area] = after.maps![0].regions as { name: string }[];
+    expect(campaignChanges(before, after)).toEqual(
+      [area.name, "The mill", "tide.ogg"].map((name) => ({ what: "sound", how: "new", name, on: "Mapland" })), // prettier-ignore
+    );
+  });
+
   it("doesn't blame a note for a link to it", () => {
     const after = structuredClone(before);
     after.entities![0].backlinks = [{ id: "well" }];

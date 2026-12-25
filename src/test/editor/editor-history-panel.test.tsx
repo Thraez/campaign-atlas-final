@@ -86,7 +86,7 @@ it("shows one day at a time, and says when only a few files are kept", async () 
   const at = (h: number) => new Date(2026, 11, 20, h, 5).toISOString();
   api.list = async () => [
     { id: "b", at: new Date().toISOString(), differs: 0, part: false },
-    { id: "a", at: at(9), differs: 1, part: true },
+    { id: "a", at: at(9), differs: 1, part: true, conflict: ["Saltmeadow"] },
   ];
   render(<Harness />);
   await screen.findByRole("button", { name: /The same as now$/ });
@@ -95,6 +95,7 @@ it("shows one day at a time, and says when only a few files are kept", async () 
   expect(day).toHaveTextContent("1 version");
   fireEvent.click(day);
   screen.getByText("1 file is kept, and it is different now");
+  screen.getByText("Kept at a conflict: Saltmeadow");
 });
 
 it("offers to tick what must come too", async () => {
