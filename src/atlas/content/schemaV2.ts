@@ -257,6 +257,11 @@ export interface WorldFileV2 {
    * written: `vaultFolderRule` reads whatever is no valid choice as DM only. DM-only.
    */
   vaultFolders?: unknown;
+  /**
+   * Which `%%` parts of a note players get (R-118), by note id and fingerprint. Kept as written:
+   * `hiddenParts.ts` reads whatever is no valid choice as shown to nobody. DM-only.
+   */
+  hiddenParts?: unknown;
   water?: WaterConfig;
   maps: MapV2[];
   notes?: Record<NoteId, NoteOverride>;
@@ -349,6 +354,7 @@ export const KEYS = {
     "assetCredits",
     "import",
     "vaultFolders",
+    "hiddenParts",
     "water",
     "maps",
     "notes",
@@ -1049,6 +1055,7 @@ export function validateWorldFileV2(raw: unknown): SchemaV2Result<WorldFileV2> {
     assetCredits: optional(o, "assetCredits", (v, p) => r.record(v, p, (x, xp) => readAssetCredit(r, x, xp))),
     import: optional(o, "import", (v, p) => readImport(r, v, p)),
     vaultFolders: o.vaultFolders,
+    hiddenParts: o.hiddenParts,
     water: optional(o, "water", (v, p) => readWater(r, v, p)),
     maps: r.list(o, "maps", ROOT, true, (v, p) => readMap(r, v, p)) as MapV2[],
     notes: optional(o, "notes", (v, p) => r.record(v, p, (x, xp) => readNoteOverride(r, x, xp))),

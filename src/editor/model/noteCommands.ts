@@ -14,6 +14,7 @@ import { isPlayerVisible } from "@/atlas/content/visibility";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import { allMaps, deletePin, DEVICE, freeId, withWorld, type Command } from "./commands";
+import { forgetNotesOf } from "./hiddenParts";
 import { newNoteText } from "./noteText";
 
 export function noteOverride(set: SourceSet, note: EditorNote): NoteOverride | undefined {
@@ -137,7 +138,8 @@ export function placesOf(set: SourceSet, note: string): NotePlace[] {
 export const forgetNote =
   (note: EditorNote): Command =>
   (set) => {
-    let next = set;
+    // A new note with this id starts with nothing hidden shown.
+    let next = forgetNotesOf(note.world, [note.id])(set);
     for (const { map } of allMaps(set)) {
       const count = (map.pins ?? []).filter((p) => p.note === note.id).length;
       for (let n = 0; n < count; n++) {

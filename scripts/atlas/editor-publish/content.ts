@@ -22,6 +22,7 @@ import {
 } from "../loadAtlasModel";
 import { readEditorConfig, type EditorConfig } from "../editor-routes/contentRoot";
 import { editorConfigFile } from "../liveContent";
+import { playersText } from "./hiddenParts";
 import { JobFailure } from "./jobs";
 
 /** A note, map, area or route, with where it is written. */
@@ -272,9 +273,15 @@ function whereIs(c: Content, k: Known): Pick<Finding, "file" | "line" | "target"
 function lineSaying(c: Content, k: Known, name: string): number | undefined {
   const raw = readText(c.root, k.file);
   const said = (l: string) => l.toLowerCase().includes(name.toLowerCase());
-  // Not a line inside a DM block.
-  const open = new Set(stripDmBlocks(raw).text.split("\n"));
-  const at = raw.split("\n").findIndex((l) => said(l) && open.has(l));
+  // Not a line inside a DM block that players don't get.
+  const { target } = k;
+  const note = c.loaded.notes.find((n) => target.kind === "note" && n.note.id === target.note);
+  // Its properties too: a summary can give a name away.
+  const texts = [stripDmBlocks(raw).text, note ? playersText(c, note) : ""];
+  const open = new Set(texts.flatMap((t) => t.split("\n")));
+  const at = raw
+    .split("\n")
+    .findIndex((l) => said(l) && (open.has(l) || open.has(l.replaceAll("%%", ""))));
   return at < 0 ? undefined : at + 1;
 }
 

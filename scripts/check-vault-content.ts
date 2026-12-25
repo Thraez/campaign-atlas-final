@@ -16,9 +16,11 @@
  *     (`.local-atlas/editor-settings.json` `vaultPath`): the same whole text or
  *     the same body, line endings normalized. Hash only, never titles. Without
  *     a readable vault path this signal is skipped, and the output says so.
+ * So does a choice for a hidden part (R-118, `hiddenParts` in a `world.yaml`) whose text
+ * doesn't stand in a note beside it: a short text can be guessed from its fingerprint.
  * A symlink anywhere under `content/` fails too: it can point into the vault.
  *
- * Maps, images and `world.yaml` aren't checked (see IMPORT_EXPORT.md,
+ * Maps, images and the rest of `world.yaml` aren't checked (see IMPORT_EXPORT.md,
  * "Hosting guard").
  *
  * Usage: tsx scripts/check-vault-content.ts [--root <repo>] [--config <atlas.config.json>]
@@ -30,6 +32,9 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "js-yaml";
+import { partsNotBeside } from "../src/atlas/content/hiddenParts";
+import { readNote, type Note } from "../src/atlas/content/readNote";
 import { readHosting } from "./atlas/hosting";
 import { SyncMapUnreadableError, vaultNoteTest } from "./atlas/vaultContent";
 
@@ -107,14 +112,26 @@ export async function run(opts: RunOpts): Promise<number> {
   const { markdown, symlinks } = walkContent(contentDir);
   const rel = (abs: string) => path.relative(root, abs).split(path.sep).join("/");
   const bad: string[] = [];
+  const open: Note[] = [];
   for (const abs of markdown) {
     const raw = fs.readFileSync(abs, "utf8");
     const r = rel(abs);
     if (await fromVault(raw, r)) bad.push(r);
+    else open.push(readNote(raw, path.relative(contentDir, abs).split(path.sep).join("/")));
   }
-  if (bad.length === 0 && symlinks.length === 0) {
+  const telling = fs.existsSync(contentDir) ? choicesThatTell(contentDir, open) : [];
+  if (bad.length === 0 && symlinks.length === 0 && telling.length === 0) {
     console.log("check-vault-content: nothing in content/ came from the vault — clean");
     return 0;
+  }
+  if (telling.length > 0) {
+    console.error(
+      `\ncheck-vault-content: ${telling.length} choice(s) for hidden parts that a public repository may not hold`,
+    );
+    for (const t of telling) console.error(`  ✗ ${t}`);
+    console.error(
+      "Anyone could guess a short text from what is kept of it. In the editor, open Hidden parts and press Forget, or take the tick off.",
+    );
   }
   if (bad.length > 0) {
     console.error(
@@ -135,6 +152,26 @@ export async function run(opts: RunOpts): Promise<number> {
     );
   }
   return EXIT;
+}
+
+/** Choices for hidden parts that a public repository may not hold, by world. `notes`: those not from the vault. */
+function choicesThatTell(contentDir: string, notes: readonly Note[]): string[] {
+  const relOf = (n: Note) => n.relPath.split("/")[0];
+  return fs.readdirSync(contentDir, { withFileTypes: true }).flatMap((d) => {
+    const file = path.join(contentDir, d.name, "_atlas", "world.yaml");
+    if (!d.isDirectory() || !fs.existsSync(file)) return [];
+    let world: unknown;
+    try {
+      world = yaml.load(fs.readFileSync(file, "utf8"));
+    } catch {
+      // Only when it could hold one: the build itself says what is wrong with the file.
+      if (!/hiddenParts/.test(fs.readFileSync(file, "utf8"))) return [];
+      return [`${d.name}/_atlas/world.yaml: can't be read, so its choices can't be checked`];
+    }
+    const { hiddenParts } = (world ?? {}) as { hiddenParts?: unknown };
+    const own = notes.filter((n) => relOf(n) === d.name);
+    return partsNotBeside(hiddenParts, own).map((why) => `${d.name}/_atlas/world.yaml: ${why}`);
+  });
 }
 
 function isDanglingLink(p: string): boolean {

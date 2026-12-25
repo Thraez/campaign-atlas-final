@@ -388,6 +388,15 @@ function crossesIndent(text: string, start: number, end: number): boolean {
   return first !== last || !indents.every(isDeep);
 }
 
+/** Every hidden part of a body, those inside each other as one. */
+const hiddenSpans = (input: string): Found =>
+  joinSpans([
+    findDmCallouts(input),
+    findPctPairs(input),
+    findHiddenHtml(input),
+    findMarkdownComments(input),
+  ]);
+
 // Strip the DM block syntaxes from a body: `%%`, `:::dm`, HTML and Markdown comments.
 //
 // Returns cleaned text, the number of blocks removed, and whether it is unsure
@@ -401,12 +410,7 @@ export function stripDmBlocks(input: string): {
   unbalanced: boolean;
 } {
   const pct = findPctPairs(input);
-  const { spans, unsure } = joinSpans([
-    findDmCallouts(input),
-    pct,
-    findHiddenHtml(input),
-    findMarkdownComments(input),
-  ]);
+  const { spans, unsure } = hiddenSpans(input);
   const text = replaceSpans(input, spans, () => "");
 
   // Fenced code is counted apart, so a `%%` in it can't close one outside it.
@@ -443,4 +447,74 @@ export function stripDmFromShippingString(s: string | undefined): string | undef
   const text = replaceSpans(s, spans, () => "");
   if (unsure || (DM_CALLOUT_OPEN.test(s) && text.includes(":::"))) return s;
   return text.replace(/[ \t]+/g, " ").trim();
+}
+
+/** Why a `%%` part can't be shown to players, whatever the DM chose. */
+export type PctDoubt =
+  /** Some hidden part of the text has no sure end, so it isn't sure where this one ends. */
+  | "unclosed"
+  /** It stands in code, or may. */
+  | "code"
+  /** It lies in another hidden part, or crosses one. */
+  | "inside"
+  /** Other DM markup is in it. */
+  | "marks";
+
+/** One `%%` part of a text: `text` is what stands between the marks. */
+export interface PctPart extends Span {
+  text: string;
+  doubt: PctDoubt | null;
+}
+
+/** Every `%%` part of a body, in order. One that isn't closed goes on to the end. Empty ones are left out. */
+export function findPctParts(input: string): PctPart[] {
+  const { spans } = findPctPairs(input);
+  if (!input.includes(PCT)) return [];
+  const sure = !stripDmBlocks(input).unbalanced;
+  const outer = new Set(hiddenSpans(input).spans.map((s) => `${s.start}-${s.end}`));
+  const code = findCodeRanges(input);
+  const maybeCode = linesThatMayBeCode(input);
+  const doubtOf = ({ start, end }: Span, text: string): PctDoubt | null => {
+    if (!sure) return "unclosed";
+    if (!outer.has(`${start}-${end}`)) return "inside";
+    const inCode = [...code, ...maybeCode].some((c) => start < c.end && end > c.start);
+    if (inCode) return "code";
+    return findDmMarkup(text) === null ? null : "marks";
+  };
+  const parts = spans.map((s): PctPart => {
+    const text = input.slice(s.start + PCT.length, s.end - PCT.length);
+    return { ...s, text, doubt: doubtOf(s, text) };
+  });
+  const lone = input.indexOf(PCT, spans.at(-1)?.end ?? 0);
+  if (lone >= 0) {
+    const text = input.slice(lone + PCT.length);
+    parts.push({ start: lone, end: input.length, text, doubt: "unclosed" });
+  }
+  return parts.filter((p) => p.text.trim() !== "");
+}
+
+const LIST_LINE = /^\s*(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+\S/;
+
+/** Lines that stand deep enough to be code, but for one that goes on right under a list item. */
+function linesThatMayBeCode(text: string): Span[] {
+  const { lines, starts } = linesOf(text);
+  let before = false;
+  return lines.flatMap((line, i) => {
+    const isDeep = / {4}|\t/.test(INDENT.exec(line)![1]) && line.trim() !== "";
+    const inList = i > 0 && !before && LIST_LINE.test(lines[i - 1]);
+    before = isDeep && !inList;
+    return before ? [{ start: starts[i], end: starts[i] + line.length }] : [];
+  });
+}
+
+/**
+ * `input` with each of `shown` replaced, marks and all, by its new text. Null when taking the marks
+ * away would make the rest read in another way: then nothing may be shown.
+ */
+export function replacePctParts(input: string, shown: (Span & { by: string })[]): string | null {
+  const by = new Map(shown.map((s) => [s.start, s.by]));
+  const text = replaceSpans(input, shown, (s) => s.by);
+  const wanted = replaceSpans(input, hiddenSpans(input).spans, (s) => by.get(s.start) ?? "");
+  const got = stripDmBlocks(text);
+  return !got.unbalanced && got.text === wanted.replace(/\n{3,}/g, "\n\n") ? text : null;
 }

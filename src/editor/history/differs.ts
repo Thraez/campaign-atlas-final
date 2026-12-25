@@ -88,6 +88,7 @@ const PARTS: readonly [keyof WorldFileV2, string][] = [
   ["notes", "who sees some of the notes, their pictures or where they belong"],
   ["import", "the folders for new notes"],
   ["vaultFolders", "who gets the notes of your vault's folders"],
+  ["hiddenParts", "which hidden parts of notes players see"],
 ];
 
 function worldDiffers(

@@ -11,6 +11,8 @@
  *     24 letters and passwords aren't searched for: a password is often the
  *     answer to a riddle, and so a word the players' text holds. What is found
  *     is named by note and secret, never quoted.
+ *   - with `config`: a line of a `%%` part these players weren't given (R-118,
+ *     `atlas/unshownParts.ts`), anywhere as above; a shorter one in the text of its own note.
  *
  * The dir is the built site (`dist`, JSON in `dist/atlas/`) or the source store
  * (`public/atlas`); see `atlas/playerArtifact.ts`. The scan registry passes
@@ -38,6 +40,7 @@ import { readNote } from "../src/atlas/content/readNote";
 import { parseSecrets } from "./atlas/parseFrontmatter";
 import { readContentFiles } from "./atlas/readContentFiles";
 import { decodeForSearch, kindOf, textSearch, type SecretEntry } from "./atlas/secretSearch";
+import { unshownParts, type UnshownParts } from "./atlas/unshownParts";
 import { listTextFiles, locatePlayerAtlas, type ArtifactLayout } from "./atlas/playerArtifact";
 
 export interface RunOpts {
@@ -46,6 +49,11 @@ export interface RunOpts {
   layout?: ArtifactLayout;
   /** `atlas.config.json`: its content folder says which texts must not be there. */
   config?: string;
+  /**
+   * Whose output it is: says which `%%` parts these players may read. Without it none, unless the
+   * content has a single campaign.
+   */
+  campaign?: string;
 }
 
 /** Fields that must not appear on a PlayerSecret object in any player artifact. */
@@ -64,12 +72,18 @@ const MIN_LINE = 24;
 const MIN_KEY = 8;
 
 /** Every hidden line and player key of the content folder, by where it is written. */
-export function hiddenTexts(config: string): SecretEntry[] {
+function hiddenTexts(
+  config: string,
+  campaign?: string,
+): { texts: SecretEntry[]; parts: UnshownParts } {
   const { contentRoot } = JSON.parse(fs.readFileSync(config, "utf8")) as { contentRoot: string };
   const contentDir = path.resolve(path.dirname(config), contentRoot);
   const out: SecretEntry[] = [];
-  for (const f of readContentFiles(contentDir, path.dirname(config))) {
-    for (const s of parseSecrets(readNote(f.raw, f.relPath).atlas.secrets, f.relPath, []) ?? []) {
+  const notes = readContentFiles(contentDir, path.dirname(config)).map((f) =>
+    readNote(f.raw, f.relPath),
+  );
+  for (const f of notes) {
+    for (const s of parseSecrets(f.atlas.secrets, f.relPath, []) ?? []) {
       for (const line of s.reveal.split(/\r?\n/)) {
         // Without its Markdown at the ends, as a rendered page would have it.
         const name = line.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
@@ -82,7 +96,8 @@ export function hiddenTexts(config: string): SecretEntry[] {
       }
     }
   }
-  return [...out, ...playerKeys(contentDir)];
+  const parts = unshownParts(notes, config, contentDir, campaign);
+  return { texts: [...out, ...parts.lines, ...playerKeys(contentDir)], parts };
 }
 
 /** A world's keys file, in whatever letter case: Linux tells `_DM` from `_dm`, and a key is a key. */
@@ -134,8 +149,15 @@ function scanEntity(entity: Record<string, unknown>): string[] {
   return hits;
 }
 
-function scanAtlasJson(parsed: { entities?: unknown[] }): string[] {
-  return ((parsed.entities ?? []) as Record<string, unknown>[]).flatMap(scanEntity);
+function scanAtlasJson(parsed: { entities?: unknown[] }, parts?: UnshownParts): string[] {
+  const inText = (e: Record<string, unknown>) =>
+    (
+      parts?.inNote(String(e.id), `${String(e.body)}\n${decodeForSearch(String(e.bodyHtml))}`) ?? []
+    ).map((file) => `entity "${String(e.id)}": its text holds a hidden part of ${file}`);
+  return ((parsed.entities ?? []) as Record<string, unknown>[]).flatMap((e) => [
+    ...scanEntity(e),
+    ...inText(e),
+  ]);
 }
 
 /** Parse a player JSON file and scan it, or a hit naming the file when it is not valid JSON. */
@@ -154,10 +176,22 @@ export function run(opts: RunOpts): number {
   if (!fs.existsSync(dir)) return 0;
 
   const allHits: string[] = [];
+  let hidden: SecretEntry[] = [];
+  let parts: UnshownParts | undefined;
+  try {
+    if (opts.config) {
+      ({ texts: hidden, parts } = hiddenTexts(path.resolve(opts.config), opts.campaign));
+    }
+  } catch (err) {
+    if (!(err instanceof GithubKeysError)) throw err;
+    allHits.push(err.message);
+  }
 
   const located = locatePlayerAtlas(dir, opts.layout);
   if (located) {
-    allHits.push(...scanJson(located.atlasJson, scanAtlasJson));
+    allHits.push(
+      ...scanJson(located.atlasJson, (a: { entities?: unknown[] }) => scanAtlasJson(a, parts)),
+    );
     const searchIndex = path.join(located.atlasDir, "search-index.json");
     // Parsed for validity only: its markers are found by the text scan below.
     if (fs.existsSync(searchIndex)) allHits.push(...scanJson(searchIndex, () => []));
@@ -167,13 +201,6 @@ export function run(opts: RunOpts): number {
 
   // Every text file, the player JSON included, for unstripped markers. What
   // cannot be read cannot be certified.
-  let hidden: SecretEntry[] = [];
-  try {
-    if (opts.config) hidden = hiddenTexts(opts.config);
-  } catch (err) {
-    if (!(err instanceof GithubKeysError)) throw err;
-    allHits.push(err.message);
-  }
   const search = textSearch(hidden);
   const { files, unreadable } = listTextFiles(dir, "check-player-secrets");
   for (const d of unreadable) allHits.push(`${d}: dir could not be read`);

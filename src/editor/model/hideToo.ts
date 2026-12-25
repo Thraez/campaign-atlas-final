@@ -7,8 +7,8 @@ import { normalizeName } from "@/atlas/content/resolveCampaign";
 import { readNote } from "@/atlas/content/readNote";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
-import { stripDmBlocks } from "@/atlas/content/dmMarkup";
-import { playerHtml, playerLine } from "./noteLinks";
+import { choicesOf } from "./hiddenParts";
+import { playerHtml, playerLine, playersBody, type PartsShown } from "./noteLinks";
 import { setNoteSeen } from "./noteCommands";
 import { campaignVerdicts, type Verdicts } from "./verdicts";
 
@@ -175,8 +175,9 @@ function noteTexts(
   raw: string,
   notes: readonly EditorNote[],
   hidden: (n: EditorNote) => boolean,
+  parts: PartsShown,
 ): string[] {
-  const { atlas, data, body } = readNote(raw, note.path);
+  const { atlas, data } = readNote(raw, note.path);
   const line = playerLine(notes, hidden);
   const profile = atlas.profile as { player?: unknown } | undefined;
   const props = strings(
@@ -194,8 +195,9 @@ function noteTexts(
     UNREAD,
   ).map(line);
   // A link's target goes to the players too, not only the words shown for it.
-  const links = line(stripDmBlocks(body).text).match(/(?<!!)\[\[[^\]]*\]\]/g) ?? [];
-  const html = playerHtml(note, raw, notes, hidden);
+  const links =
+    line(playersBody(note, raw, notes, hidden, parts)).match(/(?<!!)\[\[[^\]]*\]\]/g) ?? [];
+  const html = playerHtml(note, raw, notes, hidden, null, parts);
   const shown = [...html.matchAll(/(?:alt|title)="([^"]*)"/g)].map((m) => m[1]);
   return [
     note.title,
@@ -230,7 +232,9 @@ export async function stillWritten(
     // Most notes don't say it at all: only those that do are worked out in full.
     const roughly = `${note.title}\n${note.aliases.join("\n")}\n${raw}`;
     if (firstSaid([roughly, roughly.replace(/[*_~]|<[^>]*>/g, "")], words) === undefined) continue;
-    const word = firstSaid(noteTexts(note, raw, notes, hidden), words);
+    // `isPublic`: only what everyone reads counts, as with a secret.
+    const parts = { choices: choicesOf(after, note.world), isPublic: true };
+    const word = firstSaid(noteTexts(note, raw, notes, hidden, parts), words);
     if (word !== undefined) return { word, where: `the note "${note.title}"` };
   }
   return null;

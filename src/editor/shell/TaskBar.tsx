@@ -12,6 +12,7 @@ import {
   PenLine,
   RefreshCw,
   Route,
+  ScanEye,
   Users,
   Volume2,
 } from "lucide-react";
@@ -27,6 +28,7 @@ export type Task =
   | "sound"
   | "onMap"
   | "tree"
+  | "hiddenParts"
   | "campaigns"
   | "sync"
   | "pasteNotes"
@@ -43,6 +45,12 @@ export const TASKS = [
   { id: "sound", label: "Sound", icon: Volume2 },
   { id: "onMap", label: "On this map", icon: List },
   { id: "tree", label: "Map tree", icon: ListTree },
+  {
+    id: "hiddenParts",
+    label: "Hidden parts",
+    icon: ScanEye,
+    words: ["%%", "comment", "secret", "show to players"],
+  },
   { id: "campaigns", label: "Campaigns", icon: Users },
   { id: "sync", label: "Sync", icon: RefreshCw },
   { id: "pasteNotes", label: "Paste notes", icon: ClipboardPaste },

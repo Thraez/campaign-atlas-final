@@ -1,9 +1,9 @@
 # R-118 Sync goes by the folder, and shows every hidden part
 
-Status: in progress (part 1 built, reviewed and corrected; part 2 not started)
+Status: in progress (part 1 built, reviewed and corrected; part 2 built, not reviewed)
 Blocked by: none
 Size: M (part 1 S, part 2 M)
-Branch: `sync-folder-choice` (part 1)
+Branch: `sync-folder-choice` (part 1), `hidden-parts` (part 2)
 Model: Opus
 
 Isak on 2026-12-25, about questions 2 and 4 of [R-117](R-117-decisions-for-isak.md): no boxes to tick. The folder says
@@ -118,7 +118,7 @@ finished downloading, and Sync asks.
 - Done: the second review and its corrections, with tests. Not looked at in the browser: the line for a picture and **Forget** for Never read.
 - Left: the whole test suite and the gate (the orchestrator runs them). Not tried in the browser, only by tests: **Undo this sync** and the
   warning that a tie, area or route stops the publish, since Sync can't write while the atlas is public.
-- Next: part 2.
+- Next: a review of part 2 (below).
 
 ## Part 2: every hidden part in one list
 
@@ -127,6 +127,58 @@ finished downloading, and Sync asks.
 3. The vault is never changed. The choice is kept in the atlas, by note and by the text of that part. If that text changes
    in the vault, its tick goes off again and the list says so.
 4. "One character" uses the locked secrets there are now. It is safe only once the repository is private (H-04).
+
+### Design (2026-12-25, branch `hidden-parts`)
+
+- **One rule**: `src/atlas/content/hiddenParts.ts` finds the `%%` parts of a note and says who gets each (`shownTo`). The build, the
+  scan, the editor's preview, Publish and the list all ask it. It answers "nobody" when it isn't sure: an unclosed mark, `%%`
+  in code or inside another hidden part, a part with DM-only marks in it, two parts of a note with the same text, a choice it can't read.
+- **How a part gets out**: before anything is stripped, the build takes the two `%%` marks off a part for everyone, and puts a
+  `{{secret:...}}` place with a locked secret where a part for one character was. All that strips, redacts and scans after that is
+  unchanged. If the text without those marks would be read in another way, no part of that note is shown.
+- **The choice**: `hiddenParts` in the world's `world.yaml`, `{ note id: { fingerprint: everyone | { for: name } } }`. The fingerprint is
+  SHA-256 over the note's id and the exact text. Another text or another note gives another fingerprint, so the tick is off.
+- **A short text can be guessed from its fingerprint.** So while the repository is public a fingerprint may only be there when the
+  note beside it holds that same text, where anyone can read it already. `check-vault-content` stops the publish on any
+  other: a text that changed or is gone, a note from the vault, a part for one character. **Forget** in the list takes it out.
+- **The scan** (`check-player-secrets`) now also looks for the lines of every `%%` part that wasn't shown to everyone. Before,
+  it only looked for the marks. A line that players may read elsewhere is no leak: in a note's text or properties, or as the name of a
+  world, map, area, route or pin they get. That list (`openTexts.ts`) comes from the content folder and the resolver, never from the build.
+- A name that only the vault's DM notes have is known on the DM's computer, not on GitHub. So in a shown part of a vault note, a link to a note
+  the atlas doesn't have becomes "…".
+
+### Built (2026-12-25)
+
+- The task **Hidden parts** lists a whole world: search, a filter by note and by ticked, 50 at a time. A note has the same list.
+  A tick is one undo step. Deleting a note takes its ticks along.
+- The preview of a note, the warning about links players can't follow, and the checks before Publish count what is ticked.
+- Seen in Chrome with invented notes: 305 parts, by keyboard, at 1366x768, 820 and 600 wide. At 400 wide the panel is cut off at the right,
+  as a note is, after "The editor needs a wider screen". A full publish of the test world, set to private, passed all scans: one part for everyone, one for
+  one character, one changed after its tick, 300 not ticked. Only the first was in the files. The second opened with its key and not with another.
+
+### Provisional calls (part 2)
+
+- **Everyone** means every campaign whose players get the note. There is no tick per campaign.
+- While the repository is public, an old tick stops the publish until **Forget** is pressed, and parts of vault notes can't be ticked and published.
+- Two parts of a note with the same text can't be ticked, not even together.
+- A `%%` part in the properties (such as the summary) is listed, but can't be ticked.
+- Other players don't see that a part for one character is there, as with the secrets there are.
+
+### Known limits (part 2)
+
+- Only `%%` in notes is listed, not in the names of maps, areas, routes or pins. Those stay hidden.
+- The scan looks for a hidden line under 24 characters only in the text of its own note.
+- A hidden line of 24 characters or more that is the same as the credit of a picture stops the publish.
+- The player view inside the older DM viewer (`EntityPanes`) still leaves ticked parts out: it shows less than players get.
+
+### Done / next (part 2)
+
+- Done: the list, the build, the scans, docs and tests (`hiddenParts.test.ts`, `hidden-parts.test.ts`, `editor-hidden-parts.test.tsx`).
+- Done: the review of part 2 and its corrections, each with a test. The scan stopped every publish when a hidden line was the same as a
+  title, a summary or a name on a map. A line that players only get as "…", a link to a hidden note, no longer counts as readable.
+  And a hidden name in a summary is again pointed at in the note that says it.
+- Left: the whole test suite and the gate (the orchestrator runs them).
+- To check by hand: `npm run dev:test-world`, put `%%` around two lines of a note, tick one, and look at **Preview**.
 
 ## How to test it
 

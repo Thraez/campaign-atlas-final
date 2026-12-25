@@ -11,7 +11,7 @@ const WHAT: Record<ScanId, string> = {
   "check-artifact-shape": "The atlas file holds only what players may get",
   "check-image-privacy": "No DM-only picture",
   "check-fog-safety": "No map picture shows what is under fog",
-  "check-player-secrets": "No locked secret or password can be read",
+  "check-player-secrets": "No hidden part, locked secret or password can be read",
   "check-player-files": "No file that isn't part of the player site",
   "check-vault-content": "No vault note while the atlas's files are public",
   "audit-assets": "No picture is too large",

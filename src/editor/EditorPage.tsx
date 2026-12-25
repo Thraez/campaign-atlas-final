@@ -59,6 +59,7 @@ import { DrawAreaPanel, StillFound } from "./panels/AreaPanels";
 import { CampaignsPanel } from "./panels/CampaignsPanel";
 import { DrawRoutePanel } from "./panels/DrawRoutePanel";
 import { FogPanel, type FogTool } from "./panels/FogPanel";
+import { HiddenPartsPanel } from "./panels/HiddenParts";
 import { HideNoteToo } from "./panels/HideNoteToo";
 import { Inspector } from "./panels/Inspector";
 import { KeysPanel, keysUnsaved } from "./panels/KeysPanel";
@@ -116,6 +117,8 @@ type Tool =
   /** `placed`: the pin just put down here, before the next one. */
   | { kind: "placePin"; note: string | null; placed?: { mapId: string; index: number } }
   | { kind: "notes" }
+  /** `world`: none picked yet, so that of the map on screen. */
+  | { kind: "hiddenParts"; world?: string }
   | { kind: "newNote"; title: string; then: "edit" | "place" }
   /** `secret`: come in at that one of its secrets. */
   | { kind: "note"; path: string; secret?: { index: number } }
@@ -146,6 +149,7 @@ const STAYS: readonly Tool["kind"][] = [
   "sync",
   "pasteNotes",
   "notes",
+  "hiddenParts",
   "newNote",
   "note",
   "pictures",
@@ -950,6 +954,7 @@ function Editor({
     ),
   ];
 
+  const wide = tool?.kind === "note" || tool?.kind === "hiddenParts";
   const panel = () => {
     const over = aside ?? tool?.kind;
     if (over === "history") {
@@ -1068,6 +1073,20 @@ function Editor({
           onFilter={setNoteFilter}
           onOpen={(n) => noteActions.edit(n.path)}
           onNew={(title) => setTool({ kind: "newNote", title, then: "edit" })}
+          onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "hiddenParts") {
+      const world =
+        tool.world ?? (here && cmd.findMap(set, here.id)?.world) ?? set.atlas.worlds[0] ?? "";
+      return (
+        <HiddenPartsPanel
+          view={noteView}
+          world={world}
+          actions={noteActions}
+          onWorld={(id) => setTool({ kind: "hiddenParts", world: id })}
+          onKeys={() => setTool({ kind: "keys", world })}
           onClose={() => setTool(null)}
         />
       );
@@ -1678,8 +1697,8 @@ function Editor({
           id={DETAILS_ID}
           tabIndex={-1}
           aria-label="Details"
-          data-wide={tool?.kind === "note"}
-          className={`${tool?.kind === "note" ? "w-[28rem] xl:w-[34rem]" : "w-80 xl:w-[21rem]"} shrink-0 border-l bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
+          data-wide={wide}
+          className={`${wide ? "w-[28rem] xl:w-[34rem]" : "w-80 xl:w-[21rem]"} shrink-0 border-l bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
         >
           {panel()}
         </aside>

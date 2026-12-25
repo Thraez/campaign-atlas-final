@@ -17,6 +17,7 @@ src/test/build/hidden-link-names.test.ts
 src/test/build/vault-names.test.ts
 src/test/build/campaign-fog.test.ts
 src/test/build/note-secrets-v2.test.ts
+src/test/build/hidden-parts.test.ts
 scripts/atlas/migrate/migrateDown.test.ts
 src/test/player-build-report-leak.test.ts
 src/test/atlas-player-trust-gate.test.ts
@@ -43,6 +44,7 @@ src/test/secrets/secrets-fortress.test.ts
 
 # Text
 src/test/content/dmMarkup.test.ts
+src/test/content/hiddenParts.test.ts
 src/test/content/callout-secrecy.test.ts
 src/test/content/projectEntityForPlayer-token-redaction.test.ts
 src/test/atlas-sanitize-html.test.ts
