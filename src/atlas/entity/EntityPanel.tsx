@@ -179,15 +179,19 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
       const reader = new FileReader();
       reader.onload = () => {
         const result = importNotesJson(String(reader.result ?? ""));
+        const n = result.errors.length;
+        const missed = n > 0 ? ` ${n} ${n === 1 ? "note" : "notes"} could not be read.` : "";
         if (result.imported > 0) {
-          toast.success(`Imported ${result.imported} note(s)`);
+          toast.success(
+            `${result.imported} ${result.imported === 1 ? "note" : "notes"} loaded.${missed}`,
+          );
           const fresh = loadNote(entityId);
           setText(fresh?.text ?? "");
           setSavedAt(fresh?.updatedAt ?? null);
         } else if (result.errors.length > 0) {
-          toast.error(`Import failed: ${result.errors[0]}`);
+          toast.error(result.errors[0]);
         } else {
-          toast.message("No notes to import");
+          toast.message("There are no notes in this file.");
         }
       };
       reader.readAsText(file);
@@ -218,14 +222,14 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
           <Textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Private notes for this entry. Stored only in your browser."
+            placeholder="Write what you want to remember."
             rows={6}
             className="text-sm"
             aria-label={`Private notes for ${entityTitle}`}
           />
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <p className="text-[0.625rem] text-muted-foreground">
-              Stored locally in this browser. Never uploaded.
+              Only in this browser. They are never sent to anyone.
             </p>
             <div className="flex gap-1.5">
               <Button

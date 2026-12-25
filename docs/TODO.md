@@ -38,7 +38,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-112, the Publish screen in plain words: built on `plain-words`, waits for the next gate.
+Nothing: everything up to R-112 is in `main`.
 
 ## 3. Next
 
@@ -53,8 +53,6 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 ## 4. Small fixes without a ticket (write one before building)
 
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
-- After `npm run atlas:new --replace`, the Fog panel can show the old atlas's last publish date, because the
-  first campaign keeps the id `main`.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
 
 ## 5. Later
