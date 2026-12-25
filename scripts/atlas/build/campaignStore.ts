@@ -146,7 +146,16 @@ export async function planMapImages(
     /** Puts a layer's picture in the store, with its small copy. */
     const ship = async (layer: MapLayer, whole: Buffer, name: string, original?: Fogged) => {
       const recipe = blender?.recipeOf(m.id, layer.id);
-      const blend = recipe && (await blender?.picture(whole, recipe, !!fog));
+      let blend: Awaited<ReturnType<MapBlender["picture"]>> | undefined;
+      try {
+        blend = recipe && (await blender?.picture(whole, recipe, !!fog));
+      } catch (e) {
+        errors.push(
+          `map "${m.id}" layer "${layer.id}": image "${layer.src}" can't be blended into the sea: ${(e as Error).message}`,
+        );
+        layers.push(layer);
+        return;
+      }
       const bytes = blend?.bytes ?? whole;
       const ext = blend?.name ?? name;
       const put = (b: Buffer, name: string) => {

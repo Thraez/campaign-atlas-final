@@ -147,6 +147,33 @@ describe("applyBlend", () => {
     for (let x = 850; x < 1000; x++) expect(rgba(p, x, 500)).toEqual([0, 0, 0, 0]);
   });
 
+  it("a see-through picture shows as much as it did, frame and light left out", () => {
+    const p = copyOf(map);
+    for (let i = 3; i < p.data.length; i += 4) p.data[i] = 250;
+    // A soft edge drawn by hand, on open sea: from whole to clear.
+    for (let y = 545; y < 595; y++)
+      for (let x = 480; x < 532; x++) p.data[at(x, y) * 4 + 3] = 255 - (x - 480) * 5;
+    const was = copyOf(p);
+    applyBlend(p, planBlend(p, blendRecipe(RECIPE), SEED));
+    expect(rgba(p, 480, 420)).toEqual(rgba(was, 480, 420));
+    for (let x = 480; x < 531; x++) expect(rgba(p, x, 570)).toEqual(rgba(was, x, 570));
+    expect(rgba(p, 531, 570)).toEqual([0, 0, 0, 0]);
+    expect(rgba(p, 5, 300)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("no light lies in a pixel that is partly see-through", () => {
+    const p = copyOf(map);
+    // The outer end of the cape, where land is cut and light would lie.
+    for (let y = 440; y < 560; y++) for (let x = 860; x < 1000; x++) p.data[at(x, y) * 4 + 3] = 254;
+    const was = copyOf(p);
+    applyBlend(p, planBlend(p, blendRecipe(RECIPE), SEED));
+    for (let y = 440; y < 560; y++)
+      for (let x = 860; x < 1000; x++) {
+        const [r, g, b, a] = rgba(p, x, y);
+        if (a > 0) expect([r, g, b]).toEqual(rgba(was, x, y).slice(0, 3));
+      }
+  });
+
   it("gives the same bytes each time, and another coast for another picture", () => {
     const again = (seed: number) => {
       const p = copyOf(map);

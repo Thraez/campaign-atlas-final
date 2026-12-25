@@ -153,6 +153,8 @@ export interface AtlasOcean {
   sea: string;
   /** The sea far from every map, when it isn't the style's own (R-122). */
   color?: string;
+  /** Player builds: `color` is the mean of the maps' own sea, not the DM's choice. */
+  colorFromMaps?: true;
   tint?: SeaTint;
   onOcean: OceanPlacement[];
 }

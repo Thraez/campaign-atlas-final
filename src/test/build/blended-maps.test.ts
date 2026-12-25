@@ -20,7 +20,7 @@ import { KEPT_DIR, keptResults } from "../../../scripts/atlas/build/keptResults"
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 import { run as checkIsolation } from "../../../scripts/check-campaign-isolation";
 import { run as checkImagePrivacy } from "../../../scripts/check-image-privacy";
-import { SMALL_MAP_SIDE } from "../../atlas/assets/imageEncoding";
+import { SMALL_MAP_SIDE, SMALL_MAP_WEBP_OPTIONS } from "../../atlas/assets/imageEncoding";
 import type { AtlasProject, MapDocument } from "../../atlas/content/schema";
 import { drawnMap, PLATE } from "../helpers/drawnMap";
 
@@ -158,6 +158,7 @@ describe("what ships", () => {
     edit(r, "quessaly/_atlas/world.yaml", "    height: 400", '    height: 400\n    oceanColor: "#203040"'); // prettier-ignore
     await build(r);
     expect(atlasOf(r, "main").ocean!.color).toBe("#102030");
+    expect(atlasOf(r, "main").ocean!.colorFromMaps).toBeUndefined();
     expect(mapOf(r, "main", "quessaly-world").oceanColor).toBe("#203040");
     expect(mapOf(r, "main", "oskmark").oceanColor).toBe("#102030");
   }, 60_000);
@@ -337,3 +338,75 @@ it("the small copy of a blended picture is blended too, open and fogged", async 
     expect(alpha(0.55, 0.55), m.id).toBe(m.id === "open" ? 255 : 0);
   }
 }, 120_000);
+
+/** One drawn map of its own through `planMapImages`, in a folder of the first project. */
+async function planned(
+  name: string,
+  bytes: Buffer,
+  extra: { blend?: object; reveal?: [number, number, number, number] },
+) {
+  const dir = path.join(root, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "map.png"), bytes);
+  const { width, height } = await sharp(bytes).metadata();
+  const { blend, reveal } = extra;
+  const layer = { id: "base", src: "map.png", x: 0, y: 0, width, height, ...(blend && { blend }) };
+  const [x, y, w, h] = reveal ?? [0, 0, 0, 0];
+  const reveals = [[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]]; // prettier-ignore
+  const map = { id: name, worldId: "w", width, height, layers: [layer], ...(reveal && { fog: { mapId: name, enabled: true, reveals } }) }; // prettier-ignore
+  const files = new Map<string, Buffer>();
+  const errors: string[] = [];
+  const blender = new MapBlender({ ocean: null, worlds: [{ maps: [map] }] } as never, keptResults(path.join(dir, "kept"))); // prettier-ignore
+  const [out] = await planMapImages([map] as never, () => dir, files, errors, undefined, blender);
+  return { errors, bytes: files.get(out.layers[0].src!.slice("atlas/".length)) };
+}
+
+it.each([
+  [1448, 1086, 30],
+  [1448, 1086, 60],
+  [2400, 1800, 30],
+])(
+  "a small reveal shows the same blended as without: %i x %i, %i px",
+  async (width, height, size) => {
+    const bytes = await drawnMap({ width, height });
+    const reveal: [number, number, number, number] = [width / 2, height / 2, size, size];
+    const plain = await planned("reveal-plain", bytes, { reveal });
+    const blended = await planned("reveal-blended", bytes, { reveal, blend: {} });
+    expect([...plain.errors, ...blended.errors]).toEqual([]);
+    const [a, b] = [await rgba(plain.bytes!), await rgba(blended.bytes!)];
+    let lit = 0;
+    for (let i = 3; i < a.data.length; i += 4) if (a.data[i] > 0) lit++;
+    expect(lit).toBe(size * size);
+    expect(b.data.equals(a.data)).toBe(true);
+  },
+  60_000,
+);
+
+it("a picture too large to blend is an error that names the map, and stops nothing else", async () => {
+  const wide = await drawnMap({ width: 16400, height: 300 });
+  const { errors } = await planned("too-wide", wide, { blend: {} });
+  expect(errors).toEqual([expect.stringMatching(/^map "too-wide" layer "base": .*16383/)]);
+  expect((await planned("too-wide", wide, {})).errors).toEqual([]);
+}, 60_000);
+
+describe("the kept small copy", () => {
+  const model = { ocean: null, worlds: [] } as never;
+
+  it("is not kept when making it failed", async () => {
+    const dir = path.join(root, "kept-failed");
+    const blender = new MapBlender(model, keptResults(dir));
+    expect(await blender.small(Buffer.from("no picture"))).toBeNull();
+    expect(fs.existsSync(dir)).toBe(false);
+  });
+
+  it("is another entry when the copies are made in another way", async () => {
+    let from: unknown[] = [];
+    const kept = { get: async (key: unknown[]) => ((from = key), {}) };
+    await new MapBlender(model, kept).small(Buffer.from("x"));
+    expect(from).toEqual(expect.arrayContaining([SMALL_MAP_SIDE, SMALL_MAP_WEBP_OPTIONS]));
+  });
+});
+
+it("the player build says when the ocean's colour comes from the maps", () => {
+  expect(atlasOf(root, "main").ocean!.colorFromMaps).toBe(true);
+});

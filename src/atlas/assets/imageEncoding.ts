@@ -51,6 +51,10 @@ export const MAP_WEBP_OPTIONS = { lossless: true } as const;
  * engine left them. The names give the format; what ships is called by its hash.
  */
 export const BLENDED_MAP_WEBP_OPTIONS = { lossless: true, exact: true } as const;
+/** The longest side a WebP can have. */
+export const WEBP_MAX_SIDE = 16383;
+/** A blended map with fog, which stays a PNG: the fog scan reads no other. */
+export const BLENDED_FOG_PNG_OPTIONS = { adaptiveFiltering: true } as const;
 export const BLENDED_MAP_NAME = "blended.webp";
 export const SEA_TINT_NAME = "sea.webp";
 

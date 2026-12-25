@@ -41,7 +41,8 @@ export function planBlend(picture: Pixels, recipe: BlendRecipe, seed: number): B
 
 /**
  * Blends the picture's own pixels, in place. What the picture itself hides
- * (fog, or clear paper) stays hidden, under the light too. A pixel that shows
+ * (fog, or clear paper) stays hidden, and a pixel it shows only in part gets no
+ * light, so the soft edge of fog doesn't look like a coast. A pixel that shows
  * nothing is zeroed whole: the frame must not come back when a program throws
  * the transparency away.
  */
@@ -64,7 +65,7 @@ export function applyBlend(picture: Pixels, plan: BlendPlan): void {
       between.fy = fy;
       const own = data[p + 3] / 255;
       const alpha = read(plan.alpha, between) * own;
-      const light = (1 - alpha) * read(plan.glow, between) * own;
+      const light = own < 1 ? 0 : (1 - alpha) * read(plan.glow, between);
       const both = alpha + light;
       const a = Math.round(both * 255);
       if (a === 0) {

@@ -56,6 +56,26 @@ describe("what changes for a campaign's players", () => {
     expect(campaignChanges(before, after)).toEqual([]);
   });
 
+  it("doesn't call the ocean changed because a blended map gave it another sea (R-122)", () => {
+    const tint = { src: "1.webp", x: 0, y: 0, width: 9, height: 9 };
+    const sea = { width: 100, sea: "default", color: "#111111", tint };
+    const auto: PlayerAtlas = { ...before, ocean: { ...sea, colorFromMaps: true } };
+    const after = structuredClone(auto);
+    after.maps![0].layers = [{ src: "2.fog.png" }];
+    after.ocean = { ...after.ocean, color: "#222222", tint: { ...tint, src: "2.webp" } };
+    expect(campaignChanges(auto, after)).toEqual([
+      { what: "map", how: "changed", name: "Mapland" },
+    ]);
+    // Nor because its first blended map did, or its last one is gone.
+    const none: PlayerAtlas = { ...before, ocean: { width: 100, sea: "default" } };
+    expect(campaignChanges(none, auto)).toEqual([]);
+    // A colour the DM chose is a change, also when it is the maps' own.
+    const ocean = [{ what: "ocean", how: "changed", name: "size and water" }];
+    const chosen: PlayerAtlas = { ...before, ocean: sea };
+    expect(campaignChanges(auto, chosen)).toEqual(ocean);
+    expect(campaignChanges(chosen, { ...before, ocean: { ...sea, color: "#333333" } })).toEqual(ocean); // prettier-ignore
+  });
+
   it("names the settings around the maps: campaign, world, calendar and ocean", () => {
     const v2: PlayerAtlas = {
       ...structuredClone(before),

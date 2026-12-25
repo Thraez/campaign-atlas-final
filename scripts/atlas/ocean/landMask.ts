@@ -6,7 +6,7 @@
  * and small signs in the open sea are not land. They aren't sea either
  * (`notSea`), or their ink would stain the sea's colour (`seaTint`).
  *
- * A pixel that isn't seen whole says nothing here and lends no colour to the
+ * A pixel that isn't seen whole says nothing about land or sea here and lends no colour to the
  * pixels beside it, so no line of the result tells what is under fog.
  */
 import type { Point } from "../../../src/atlas/content/schema";

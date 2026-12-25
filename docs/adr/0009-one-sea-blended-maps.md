@@ -74,6 +74,11 @@ costs nothing in the next build.
 - **A fogged picture stays PNG.** The fog scan reads `.fog.png`, and that rule was not loosened.
 - **The edge of fog is not a coast.** It gets no rough line and no light, and the noise is seeded from the picture as it
   ships, after fog.
+- **What a picture shows only in part keeps its own softness**: the soft edge of fog, or a picture with transparency. Such
+  a pixel says nothing about land, sea or colour and gets no light, but it shows as much as it would without a recipe.
+- **A picture without fog over 16383 px on a side can't be blended** (WebP's limit). The build stops and names the map.
+- **`ocean.colorFromMaps` marks a base colour the DM didn't choose**, so the list of changes before publishing names the
+  map that changed and not the ocean.
 - **A picture with no sea to show changes nothing** in the tint, not even its size.
 - **A new look needs a new engine number.** Kept results are keyed on it, so a changed engine with the old number would
   give old pictures.

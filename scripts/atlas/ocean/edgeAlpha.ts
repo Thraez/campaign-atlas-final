@@ -2,9 +2,13 @@
  * Step 2: how much of the picture shows at each pixel, 0 to 1. The picture's
  * own sea stays and fades only near what is left out. Land doesn't fade: it
  * ends there in a rough coast.
+ *
+ * A pixel that isn't seen whole gets a number too, from the seen land near it:
+ * `applyBlend` multiplies by the picture's own transparency, which is what
+ * keeps fog clear and a soft edge soft.
  */
 import { distanceTo, smooth, type EdgeNoise } from "./grid";
-import { LAND, LEFT_OUT, UNSEEN, type Mask } from "./landMask";
+import { LAND, LEFT_OUT, type Mask } from "./landMask";
 import type { BlendRecipe } from "./recipe";
 
 export function edgeAlpha(mask: Mask, recipe: BlendRecipe, noise: EdgeNoise): Float32Array {
@@ -21,7 +25,7 @@ export function edgeAlpha(mask: Mask, recipe: BlendRecipe, noise: EdgeNoise): Fl
   const sway = Math.min(6 * unit, (end - start) / 4);
   const alpha = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    if (kind[i] === LEFT_OUT || kind[i] === UNSEEN) continue;
+    if (kind[i] === LEFT_OUT) continue;
     const sea = smooth(start, end, inside[i] + noise.wide[i] * sway);
     const coast = smooth(-1.5 * unit, 1.5 * unit, cut[i]);
     const byLand = 1 - smooth(2 * unit, 16 * unit, toLand[i]);

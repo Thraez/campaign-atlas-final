@@ -15,9 +15,11 @@
 import crypto from "node:crypto";
 import sharp from "sharp";
 import {
+  BLENDED_FOG_PNG_OPTIONS,
   BLENDED_MAP_NAME,
   BLENDED_MAP_WEBP_OPTIONS,
   SEA_TINT_NAME,
+  WEBP_MAX_SIDE,
 } from "../../../src/atlas/assets/imageEncoding";
 import type { AtlasModel } from "../../../src/atlas/content/atlasModel";
 import type {
@@ -35,13 +37,15 @@ import type { Pixels } from "../ocean/grid";
 import { blendRecipe, rgbHex, seaRecipe, type SeaRecipe } from "../ocean/recipe";
 import { seaTint, type PlacedSea, type SeaSample } from "../ocean/seaTint";
 import type { KeptResults } from "./keptResults";
-import { smallMapCopy } from "./smallMap";
+import { makeSmallCopy, SMALL_COPY_KEY } from "./smallMap";
 
 const sha256 = (b: Buffer) => crypto.createHash("sha256").update(b).digest("hex");
 
 /** A canvas's sea: its base colour, and the tint over it if any map has sea to give. */
 export interface CanvasSea {
   color: string;
+  /** The DM chose no colour. */
+  colorFromMaps?: true;
   tint?: SeaTint;
 }
 
@@ -69,7 +73,7 @@ export class MapBlender {
 
   /**
    * `shipped` blended. A fogged one stays a PNG named as every fogged picture
-   * is: the fog scan reads those, and takes no other.
+   * is: the fog scan reads those, and takes no other. Throws when it can't.
    */
   async picture(
     shipped: Buffer,
@@ -78,14 +82,21 @@ export class MapBlender {
   ): Promise<{ bytes: Buffer; name: string; sea: SeaSample }> {
     const recipe = blendRecipe(blend);
     const hash = sha256(shipped);
-    const parts = await this.kept.get(["picture", hash, recipe, fogged], async () => {
+    const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
+    const parts = await this.kept.get(["picture", hash, recipe, fogged, options], async () => {
+      const { width: w = 0, height: h = 0 } = await sharp(shipped).metadata();
+      if (!fogged && Math.max(w, h) > WEBP_MAX_SIDE) {
+        throw new Error(
+          `it is ${w} x ${h} pixels, and a blended picture can be ${WEBP_MAX_SIDE} on a side at most`,
+        );
+      }
       const seed = parseInt(hash.slice(0, 8), 16);
       const plan = planBlend(await pixelsOf(shipped, WORK_SIDE), recipe, seed);
       const whole = await pixelsOf(shipped);
       applyBlend(whole, plan);
       const image = imageOf(whole);
       const bytes = fogged
-        ? await image.png({ adaptiveFiltering: true }).toBuffer()
+        ? await image.png(BLENDED_FOG_PNG_OPTIONS).toBuffer()
         : await image.webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
       const { width, height, data } = plan.sea;
       return {
@@ -102,7 +113,10 @@ export class MapBlender {
     };
   }
 
-  /** The small copy (R-91) of a blended picture, kept like the picture. */
+  /**
+   * The small copy (R-91) of a blended picture, kept like the picture. When it
+   * can't be made there is none in this build, and the next one tries again.
+   */
   async small(
     blended: Buffer,
     fogged?: { fog: FogOverlay; map: MapDocument; layer: MapLayer },
@@ -112,11 +126,16 @@ export class MapBlender {
       map: [fogged.map.width, fogged.map.height],
       layer: [fogged.layer.x, fogged.layer.y, fogged.layer.width, fogged.layer.height],
     };
-    const parts = await this.kept.get(["small", sha256(blended), under ?? null], async () => {
-      const small = await smallMapCopy(blended, fogged);
-      return small ? { small } : ({} as Record<string, Buffer>);
-    });
-    return parts.small ?? null;
+    const from = ["small", ...SMALL_COPY_KEY, sha256(blended), under ?? null];
+    try {
+      const parts = await this.kept.get(from, async () => {
+        const small = await makeSmallCopy(blended, fogged);
+        return small ? { small } : ({} as Record<string, Buffer>);
+      });
+      return parts.small ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Remembers the sea of a layer that ships blended, for the tints. */
@@ -144,7 +163,8 @@ export class MapBlender {
     });
     const sea = await this.canvas(placed, put);
     // A colour the DM chose is the ocean's with or without a blended map.
-    return sea ?? (this.sea.color && { color: rgbHex(this.sea.color) });
+    if (this.sea.color) return sea ?? { color: rgbHex(this.sea.color) };
+    return sea && { ...sea, colorFromMaps: true };
   }
 
   private placed(map: MapDocument, on: (at: Point) => Point): PlacedSea[] {
