@@ -84,6 +84,7 @@ import {
 } from "../src/atlas/content/resolveCampaign";
 import { BuildStageError, loadBuildModel, type BuildModel } from "./atlas/build/loadBuildModel";
 import { worldSources, type WorldSource } from "./atlas/build/worldSources";
+import { withFormerAddresses } from "./atlas/build/formerAddresses";
 import { notesShippingNowhere } from "./atlas/build/notesShippingNowhere";
 import {
   campaignStoreDir,
@@ -1943,7 +1944,7 @@ export async function buildAtlas(
     if (v2) unknownNoteLinks += linksIn(out, projectionCtx).filter(leadsNowhere).length;
     return out;
   };
-  const project: AtlasProject = flags.player
+  const redacted: AtlasProject = flags.player
     ? {
         ...assembled,
         worlds: mapStrings(assembled.worlds, redactLinks),
@@ -1953,6 +1954,17 @@ export async function buildAtlas(
         ...(assembled.campaign ? { campaign: mapStrings(assembled.campaign, redactLinks) } : {}),
       }
     : assembled;
+  // Links from before a note or map got another id (R-107).
+  const former = await withFormerAddresses(redacted, {
+    model,
+    notes: bm.notes,
+    excluded: excludedNotes,
+    hidden: res?.resolution.mustNotShip ?? null,
+  });
+  const project = former.project;
+  for (const w of former.warnings) {
+    warnings.push(w);
+  }
 
   // Said, never passed over: nothing here can look for a DM-only name the DM wrote
   // into a note after its sync. No names: GitHub's build log may be public.

@@ -139,6 +139,7 @@ assetCredits:
   https://example.test/${M("crediturl")}.png: { credit: ${M("crediturltext")}, enabled: true }
 maps:
   - id: vale-top
+    formerIds: [${M("formermapid")}]
     name: "Vale %% ${M("mapnamepct")} %%"
     width: 400
     height: 300
@@ -208,6 +209,7 @@ maps:
     ${base("regionframed")}
     ${stuff("rf", both)}
   - id: ${M("hiddenmapid")}
+    formerIds: [${M("hiddenformermapid")}]
     name: ${M("hiddenmapname")}
     width: 400
     height: 300
@@ -351,6 +353,7 @@ ${M(p + "topkey", both)}: ${M(p + "topval", both)}
 atlas:
   ${id ? `id: ${id}\n  ` : ""}${vis}
   type: ${M(p + "type", from)}
+  formerIds: [${M(p + "former", both)}]
   aliases: [${M(p + "alias", from)}]
   tags: [${M(p + "tag", from)}]
   summary: ${M(p + "summary", from)}
@@ -396,6 +399,7 @@ atlas:
   visibility: player
   ${M("innkey")}: ${M("innval")}
   images: [images/inn.png]
+  formerIds: [${M("innformer")}]
   aliases: ["The Inn %%${M("innalias")}%%"]
   tags: ["cosy %%${M("inntag")}%%"]
   summary: "Ale. <!-- ${M("innsummary")} -->"

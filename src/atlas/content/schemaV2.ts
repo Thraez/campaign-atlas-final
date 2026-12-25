@@ -199,6 +199,8 @@ export type SoundscapeSettingsV2 = Omit<SoundscapeConfig, "areas">;
 /** One map in the map tree. A map with no `parent` sits on the ocean. */
 export interface MapV2 {
   id: MapId;
+  /** Ids it had before: links with them still open it (R-107). */
+  formerIds?: MapId[];
   name: string;
   /** The map's pixel size. */
   width: number;
@@ -348,6 +350,7 @@ export const KEYS = {
   worldBlock: ["id", "name"],
   map: [
     "id",
+    "formerIds",
     "name",
     "width",
     "height",
@@ -906,6 +909,7 @@ function readMap(r: Reader, v: unknown, p: string): MapV2 | undefined {
     before,
     compact<MapV2>({
       id: r.id(o, "id", p, true) as string,
+      formerIds: r.list(o, "formerIds", p, false, (x, xp) => r.idValue(x, xp)),
       name: r.text(o, "name", p, true) as string,
       width: r.num(o, "width", p, true, "positive") as number,
       height: r.num(o, "height", p, true, "positive") as number,

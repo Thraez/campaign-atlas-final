@@ -19,6 +19,7 @@ import path from "node:path";
 import { PLAYER_VISIBLE_VISIBILITY } from "./atlas/visibility";
 import { DM_CONTENT_SENTINELS } from "./check-no-secrets";
 import { findDmMarkup } from "../src/atlas/content/dmMarkup";
+import { FORMER_MARK } from "../src/atlas/formerAddress";
 
 export interface ShapeViolation {
   entityId?: string;
@@ -45,6 +46,19 @@ function checkStringField(
     if (value.includes(s)) {
       out.push({ entityId, field, message: `${field} contains DM sentinel ${s}` });
     }
+  }
+}
+
+/** A former id ships only as a mark: the id itself may be a name the DM took away (R-107). */
+function checkFormer(out: ShapeViolation[], entityId: string, item: Record<string, unknown>): void {
+  if ("formerIds" in item) out.push({ entityId, field: "formerIds", message: "former ids leaked" });
+  const { former } = item;
+  if (former === undefined) return;
+  if (
+    !Array.isArray(former) ||
+    !former.every((x) => typeof x === "string" && FORMER_MARK.test(x))
+  ) {
+    out.push({ entityId, field: "former", message: "former holds something else than marks" });
   }
 }
 
@@ -93,6 +107,7 @@ export function scanArtifactShape(atlas: unknown): ShapeResult {
         message: "profile.dm is defined in player artifact",
       });
     }
+    checkFormer(violations, id, e);
     checkStringField(violations, id, "body", e.body);
     checkStringField(violations, id, "bodyHtml", e.bodyHtml);
     checkStringField(violations, id, "summary", e.summary);
@@ -150,6 +165,7 @@ export function scanArtifactShape(atlas: unknown): ShapeResult {
     const mapId = typeof m.id === "string" ? m.id : "<unknown>";
     // Map names ship in the world atlas.
     checkStringField(violations, mapId, "map.name", m.name);
+    checkFormer(violations, mapId, m);
     const regions = Array.isArray(m.regions) ? (m.regions as Record<string, unknown>[]) : [];
     for (const r of regions) {
       const vis = r.visibility as string | undefined;

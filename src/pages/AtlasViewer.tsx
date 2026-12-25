@@ -84,6 +84,7 @@ import { RulerLayer } from "@/atlas/ruler/RulerLayer";
 import { ScaleBarController, type ScaleBarState } from "@/atlas/scale/ScaleBar";
 import { serializeDeepLink, parseDeepLink } from "@/atlas/deepLink";
 import { resolveDeepLink } from "@/atlas/resolveDeepLink";
+import { currentAddress } from "@/atlas/formerAddress";
 import { pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
 import { WrappedWorld } from "@/atlas/map/WrappedWorld";
 import type { PinWays } from "@/atlas/map/PlacementMarkers";
@@ -478,7 +479,10 @@ export default function AtlasViewer() {
   // or auto-retry on the `online` event) without a full page reload.
   const attemptLoad = useCallback(() => {
     loadAtlasContent(true)
-      .then((project) => {
+      .then(async (project) => {
+        // A link from before a note or map got another id (R-107).
+        const now = await currentAddress(project, window.location.search);
+        if (now !== null) replaceViewerSearch(now);
         setError(null);
         const loaded = { project, tree: buildMapTree(project) };
         setData(loaded);
