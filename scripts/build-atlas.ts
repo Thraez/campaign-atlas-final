@@ -90,11 +90,14 @@ import { BuildStageError, loadBuildModel, type BuildModel } from "./atlas/build/
 import { worldSources, type WorldSource } from "./atlas/build/worldSources";
 import { withFormerAddresses } from "./atlas/build/formerAddresses";
 import { notesShippingNowhere } from "./atlas/build/notesShippingNowhere";
+import { MapBlender, type CanvasSea } from "./atlas/build/blendMaps";
+import { KEPT_DIR, keptResults } from "./atlas/build/keptResults";
 import {
   campaignStoreDir,
   fileInside,
   planMapImages,
   storeAudioFile,
+  storeMapPicture,
   writeCampaignStores,
   type MustNotShipFile,
   type StoreFiles,
@@ -1849,12 +1852,31 @@ export async function buildAtlas(
   // v2 player builds: the campaign's store holds a copy of every file its
   // atlas.json names (R-17). Map images are copied from their world's
   // `_atlas/` under hashed names; note pictures already were (R-61).
+  // A picture with a blend recipe ships blended, and the canvases that show
+  // such pictures get their sea's colour (R-122): made from what ships only.
+  let oceanSea: CanvasSea | null = null;
+  const onOcean = model.onOcean.filter((p) => validMapIds.has(p.map)).map((p) => ({ ...p }));
   if (flags.player && v2) {
     const storeErrors: string[] = [];
     await refuseHiddenMapImages(hiddenMaps, assetDirOf, storeFiles, storeErrors);
-    maps = await planMapImages(maps, assetDirOf, storeFiles, storeErrors, (world, src, shipped) => {
-      addShippedImage(shippedImages, world, src, shipped);
-    });
+    const blender = new MapBlender(model, keptResults(path.join(ROOT, KEPT_DIR)));
+    maps = await planMapImages(
+      maps,
+      assetDirOf,
+      storeFiles,
+      storeErrors,
+      (world, src, shipped) => addShippedImage(shippedImages, world, src, shipped),
+      blender,
+    );
+    const put = (bytes: Buffer, name: string) => storeMapPicture(storeFiles, bytes, name);
+    oceanSea = await blender.oceanSea(maps, onOcean, put);
+    maps = await Promise.all(
+      maps.map(async (m) => {
+        const sea = await blender.mapSea(m, put);
+        if (!sea) return m;
+        return { ...m, oceanColor: m.oceanColor ?? sea.color, ...(sea.tint && { tint: sea.tint }) };
+      }),
+    );
     for (const ref of bodyImageRefs) {
       storeErrors.push(
         `${ref.owner}: a note may link only to the web or an atlas note; local files aren't published per campaign yet (${ref.raw})`,
@@ -1910,7 +1932,8 @@ export async function buildAtlas(
             width: model.ocean.width,
             height: model.ocean.height,
             sea: model.ocean.sea,
-            onOcean: model.onOcean.filter((p) => validMapIds.has(p.map)).map((p) => ({ ...p })),
+            ...oceanSea,
+            onOcean,
           },
         }
       : {}),
