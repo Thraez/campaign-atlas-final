@@ -16,7 +16,7 @@ import { HostingPublicError } from "../../src/atlas/sync/hosting";
 import type { SyncSettings } from "../../src/atlas/sync/useSyncSettings";
 import { losesPlayers } from "../../src/atlas/sync/lineEffects";
 import { isPlayerVisible, isValidVisibility } from "../../src/atlas/content/visibility";
-import { lineReasons, resultText, whoText } from "../../src/editor/panels/importWords";
+import { lineReasons, resultText, unsureText, whoText } from "../../src/editor/panels/importWords";
 import type { SyncCliArgs } from "../atlas-sync";
 import { readEditorConfig, readSourceFiles } from "./editor-routes/contentRoot";
 import { planImport, planWrites } from "./editor-routes/importPlan";
@@ -121,6 +121,7 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
           "Nobody chose yet who gets which folder, so every note counts as DM only unless it says itself. Choose it in the editor's Sync.",
         ]
       : []),
+    ...(check.lostFolders ? ["", unsureText(check.lostFolders, check.unsureFolders)] : []),
     ...describeAll(lines),
     "",
     `${check.unchanged} unchanged.`,
@@ -129,7 +130,9 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
 
   const picks = lines.filter((l) => l.ticked && l.what !== "gone" && !needsLook(l));
   // As the panel's check does: the build needs them, though there is nothing to write.
-  if (vaultNames) saveVaultNames(root, req.world, vaultNames, { seenBefore });
+  if (vaultNames) {
+    saveVaultNames(root, req.world, vaultNames, { seenBefore, choices: atlas.world.vaultFolders });
+  }
   if (picks.length === 0) return [...out, "Nothing to write."].join("\n");
   const writes = await planWrites(root, req, picks);
   await applyImport(root, writes, { world: req.world, kind: "sync" });

@@ -12,13 +12,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "js-yaml";
 import { looseNameKey } from "../../src/atlas/content/looseNameKey";
 import { readNote, type Note } from "../../src/atlas/content/readNote";
 import { noteIsSecret } from "../../src/atlas/content/visibility";
 import { fileStem, vaultNameOf } from "../../src/atlas/content/vaultFileName";
 import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
 import { defaultVisibilityForVaultPath } from "../../src/atlas/import/inferType";
-import type { FolderRule } from "../../src/atlas/import/vaultFolders";
+import { choicesKey, type FolderRule } from "../../src/atlas/import/vaultFolders";
 
 export const VAULT_NAMES_FILE = ".local-atlas/vault-names.json";
 
@@ -32,6 +33,8 @@ export interface VaultNames {
   open: string[];
   /** False when some folder or note couldn't be read: the old names are kept too. */
   complete: boolean;
+  /** Some folder or file couldn't even be opened, so a name may be missing. */
+  unopened?: boolean;
 }
 
 /**
@@ -51,6 +54,7 @@ export function collectVaultNames(
   const secret = new Map<string, string>();
   const open = new Map<string, string>();
   let complete = true;
+  let unopened = false as boolean;
 
   const add = (rel: string, raw: string) => {
     const note = readNote(raw, rel);
@@ -81,6 +85,7 @@ export function collectVaultNames(
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
       complete = false;
+      unopened = true;
       return;
     }
     for (const e of entries) {
@@ -97,6 +102,7 @@ export function collectVaultNames(
           }
         } catch {
           complete = false;
+          unopened = true;
         }
         add(rel, raw);
       }
@@ -104,7 +110,12 @@ export function collectVaultNames(
   };
   walk(root);
   const names = [...secret].filter(([, key]) => !open.has(key)).map(([name]) => name);
-  return { names: names.sort(), open: [...open.values()].sort(), complete };
+  return {
+    names: names.sort(),
+    open: [...open.values()].sort(),
+    complete,
+    ...(unopened && { unopened }),
+  };
 }
 
 /** One name as YAML writes it: quoted or not, with an anchor before it or a comment after it. */
@@ -208,6 +219,11 @@ export function namesInRawText(raw: string): string[] {
 interface NamesFile {
   version: 1;
   worlds: Record<string, string[]>;
+  /**
+   * The folder choices each world's list was made with (`choicesKey`). A world that isn't here
+   * has a list from before there were any. With other choices the list may miss a name.
+   */
+  madeWith?: Record<string, string>;
 }
 
 /** Null without a file. Throws on one that can't be read: guessing would let names through. */
@@ -228,12 +244,14 @@ function readFile(root: string): NamesFile | null {
 
 type FoundNames = Pick<VaultNames, "names" | "complete"> & Partial<VaultNames>;
 
-/** What each world has; nothing from a damaged file, which the next sync replaces. */
-function savedWorlds(root: string): NamesFile["worlds"] {
+const NO_FILE: NamesFile = { version: 1, worlds: {} };
+
+/** What the file has; nothing from a damaged one, which the next sync replaces. */
+function savedFile(root: string): NamesFile {
   try {
-    return readFile(root)?.worlds ?? {};
+    return readFile(root) ?? NO_FILE;
   } catch {
-    return {};
+    return NO_FILE;
   }
 }
 
@@ -252,7 +270,7 @@ export function vaultNamesWith(
   found: VaultNames,
   seenBefore: boolean,
 ): string[] {
-  const { [world]: old, ...others } = savedWorlds(root);
+  const { [world]: old, ...others } = savedFile(root).worlds;
   return [...worldNames(old, found, seenBefore), ...Object.values(others).flat()];
 }
 
@@ -260,17 +278,26 @@ export function vaultNamesWith(
  * Replaces one world's names. `seenBefore` false: the folder holds none of the
  * notes synced before, so it may be the wrong one, or not downloaded yet. Then
  * no list is made, which would end Publish's warning, and no name is taken off.
+ * `choices`: the world's folder choices as its file has them. They are noted down only
+ * with a list that has every name they hide.
  */
 export function saveVaultNames(
   root: string,
   world: string,
   found: FoundNames,
-  { seenBefore = true }: { seenBefore?: boolean } = {},
+  { seenBefore = true, choices }: { seenBefore?: boolean; choices?: unknown } = {},
 ): void {
-  const had = new Map(Object.entries(savedWorlds(root)));
+  const saved = savedFile(root);
+  const had = new Map(Object.entries(saved.worlds));
   if (!seenBefore && !had.has(world)) return;
   const names = worldNames(had.get(world), found, seenBefore);
-  const next: NamesFile = { version: 1, worlds: Object.fromEntries(had.set(world, names)) };
+  const madeWith = new Map(Object.entries(saved.madeWith ?? {}));
+  if (!had.has(world) || (seenBefore && !found.unopened)) madeWith.set(world, choicesKey(choices));
+  const next: NamesFile = {
+    version: 1,
+    worlds: Object.fromEntries(had.set(world, names)),
+    madeWith: Object.fromEntries(madeWith),
+  };
   const file = path.join(root, VAULT_NAMES_FILE);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -292,18 +319,45 @@ export function worldsWithoutVaultNames(
   return [...worlds].filter((w) => !Object.hasOwn(known, w)).sort();
 }
 
+/** A world's folder choices as its file has them now. */
+function choicesNow(contentRoot: string, world: string): unknown {
+  const file = path.join(contentRoot, world, "_atlas", "world.yaml");
+  if (!fs.existsSync(file)) return undefined;
+  const data = yaml.load(fs.readFileSync(file, "utf8")) as { vaultFolders?: unknown } | null;
+  return data?.vaultFolders;
+}
+
+/**
+ * The worlds whose list was made with other folder choices than they have now (R-118). It may miss
+ * the name of a note that is DM only by the present ones, so nothing may be published by it.
+ */
+export function worldsWithOldVaultNames(root: string, contentRoot: string): string[] {
+  const file = readFile(root) ?? NO_FILE;
+  const was = (w: string) =>
+    file.madeWith && Object.hasOwn(file.madeWith, w) ? file.madeWith[w] : "";
+  return Object.keys(file.worlds).filter((w) => was(w) !== choicesKey(choicesNow(contentRoot, w)));
+}
+
+export const oldVaultNamesText = (world: string): string =>
+  `Who gets your vault's folders was changed for ${world} since the last check of the vault. Open Sync and press Check, then publish again: until then the atlas can't tell which names in your vault are DM only.`;
+
 /**
  * The vault's DM-only names that no note of the atlas has as its title, alias
  * or file name, and that players don't get otherwise. A name a note has
  * follows that note's own visibility. `shipping`: the names of what players
  * get besides notes (`shippingNames.ts`), read only when there is a list. A
  * hidden map's, area's or pin's name is not among them: it stays secret.
+ * `contentRoot`: throws when a list is older than the folder choices there. Null for
+ * what publishes nothing.
  */
 export function unknownVaultNames(
   root: string,
+  contentRoot: string | null,
   notes: readonly Pick<Note, "title" | "aliases" | "atlas">[],
   shipping: () => readonly string[],
 ): string[] {
+  const old = contentRoot === null ? [] : worldsWithOldVaultNames(root, contentRoot);
+  if (old.length > 0) throw new Error(old.map(oldVaultNamesText).join(" "));
   const names = Object.values(readFile(root)?.worlds ?? {}).flat();
   return namesNotInAtlas(names, notes, shipping);
 }

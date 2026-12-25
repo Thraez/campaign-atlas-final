@@ -328,6 +328,8 @@ export async function planSync(
     (source.candidateFolders.length === 0 ||
       source.candidateFolders.some((f) => p === f || p.startsWith(`${f}/`)));
   const left = (p: string) => !Object.hasOwn(files, p) && scanned(p);
+  // Out of the vault for sure, though the scan wouldn't have seen it.
+  const goneUnseen = (p: string) => !Object.hasOwn(files, p) && source.isThere?.(p) === false;
   const moves: [from: string, to: string][] = [];
   const inputs: (RawImportFile & { vaultRelPath: string; vaultHash: string })[] = [];
   for (const [relPath, raw] of Object.entries(files)) {
@@ -337,7 +339,7 @@ export async function planSync(
     inputs.push({ filename, raw, vaultRelPath: relPath, vaultState, vaultHash });
   }
   // Which note each new path was. The ones that kept their filename choose first.
-  const free = (p: string) => left(p) && !moves.some(([from]) => from === p);
+  const free = (p: string) => (left(p) || goneUnseen(p)) && !moves.some(([from]) => from === p);
   let fresh = inputs.filter((i) => i.vaultState === "new");
   const follow = (ok: (from: string, to: string) => boolean) => {
     fresh = fresh.filter((i) => {
@@ -401,7 +403,10 @@ export async function planSync(
   const staged = buildStagingRows(inputs, stagingContext(world, syncMap));
   const rows: StagingRow[] = [];
   for (const row of staged) {
-    const held = await holdWrittenHere(port, world, await holdLocalEdits(port, syncMap, row));
+    const other = source.isThere && noteItReplaces(syncMap, files, row);
+    const held = other
+      ? await holdOtherNote(port, syncMap, row, other)
+      : await holdWrittenHere(port, world, await holdLocalEdits(port, syncMap, row));
     const renamedFrom = cameFrom.get(row.vaultRelPath ?? "");
     const needsReview =
       renamedFrom !== undefined && row.vaultState === "changed" && guessed.has(row.vaultRelPath!)
@@ -538,6 +543,42 @@ export async function planFiles(
     rows.push(await holdWrittenHere(port, world, row));
   }
   return rows;
+}
+
+/** The path the atlas's note was last synced from, when that is another note than this row's. */
+function noteItReplaces(
+  syncMap: SyncMap,
+  files: Readonly<Record<string, string>>,
+  row: StagingRow,
+): string | undefined {
+  const mine = row.vaultRelPath!;
+  if (row.rowKind !== "update" || syncMap[mine]?.id === row.resolvedId) return undefined;
+  // Two notes the scan did read are held as `same-id` already.
+  return Object.keys(syncMap).find(
+    (p) => p !== mine && syncMap[p].id === row.resolvedId && !Object.hasOwn(files, p),
+  );
+}
+
+/**
+ * Another note with the atlas note's name never replaces it by itself. A reason about who sees it
+ * stays: it decides the visibility that is written.
+ */
+async function holdOtherNote(
+  port: VaultPort,
+  syncMap: SyncMap,
+  row: StagingRow,
+  other: string,
+): Promise<StagingRow> {
+  const now = await port.readAtlasFile(row.targetPath).catch(() => null);
+  const edited = now === null || hasLocalEdits(syncMap, other, await hashContent(now));
+  return {
+    ...row,
+    takesPlaceOf: other,
+    needsReview: row.needsReview ?? { reason: "same-id" },
+    ...(edited && { localEdits: true }),
+    staysHidden: undefined,
+    included: false,
+  };
 }
 
 /**

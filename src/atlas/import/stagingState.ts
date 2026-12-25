@@ -224,6 +224,11 @@ export interface StagingRow {
   vaultState?: VaultNoteState;
   /** The vault path this note had at its last sync, when it has moved since. */
   renamedFrom?: string;
+  /**
+   * The atlas's note came from this other one in the vault, which the scan didn't read:
+   * writing this row replaces it.
+   */
+  takesPlaceOf?: string;
   /** The atlas copy was written or edited in the atlas: writing this row replaces that. */
   localEdits?: boolean;
   /** A picture the note embeds is new or redrawn in the vault since the last sync. */

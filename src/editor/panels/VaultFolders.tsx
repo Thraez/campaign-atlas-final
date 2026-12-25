@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import {
   chosenFor,
   folderKey,
+  lostHidingChoices,
   vaultFolderRule,
   type FolderSees,
   type VaultFolders,
 } from "@/atlas/import/vaultFolders";
 import type { VaultFolder } from "../importApi";
 import { Group, Hint, selectOf } from "./fields";
-import { notesCount } from "./importWords";
+import { notesCount, unsureText } from "./importWords";
 
 const SEES: Record<FolderSees, string> = {
   players: "Players",
@@ -37,18 +38,23 @@ const isSkipped = (f: VaultFolder) => f.noteCount > 0 && f.toRead === 0;
 export function VaultFolderList({
   folders,
   choices,
+  unsure = [],
   disabled,
   onChange,
 }: {
   folders: readonly VaultFolder[];
   choices: VaultFolders;
+  /** What the last check counted as DM only because a hidden folder is gone (`ImportCheck`). */
+  unsure?: readonly string[];
   disabled: boolean;
   /** Null: the folder it is in decides again. */
   onChange: (folder: string, sees: FolderSees | null) => void;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const rule = vaultFolderRule(choices);
-  const there = new Set(folders.flatMap((f) => [f.name, ...f.inside]).map(folderKey));
+  const inVault = folders.flatMap((f) => [f.name, ...f.inside]);
+  const there = new Set(inVault.map(folderKey));
+  const lostHiding = lostHidingChoices(choices, inVault);
   const lost = Object.keys(choices).filter(
     (f) => choices[f] === "players" && !there.has(folderKey(f)),
   );
@@ -56,8 +62,10 @@ export function VaultFolderList({
     <Group title="Who gets the notes of each folder">
       <ul className="space-y-2">
         {folders.map((f) => {
-          const own = f.inside.filter((p) => chosenFor(choices, p) !== undefined);
-          const shown = open.has(f.name) ? f.inside : own;
+          const always = f.inside.filter(
+            (p) => chosenFor(choices, p) !== undefined || unsure.includes(p),
+          );
+          const shown = open.has(f.name) ? f.inside : always;
           return (
             <li key={f.name} className="space-y-1">
               <Row
@@ -81,7 +89,12 @@ export function VaultFolderList({
                         label={p}
                         value={chosenFor(choices, p) ?? ""}
                         options={[
-                          { value: "", label: `As above: ${SEES[rule(`${parentOf(p)}/x.md`)]}` },
+                          {
+                            value: "",
+                            label: unsure.includes(p)
+                              ? "DM only for now"
+                              : `As above: ${SEES[rule(`${parentOf(p)}/x.md`)]}`,
+                          },
                           ...SEES_OPTIONS,
                         ]}
                         disabled={disabled || isSkipped(f)}
@@ -91,7 +104,7 @@ export function VaultFolderList({
                   ))}
                 </ul>
               )}
-              {f.inside.length > own.length && (
+              {f.inside.length > always.length && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -118,9 +131,28 @@ export function VaultFolderList({
           the new one too. Until then its notes are DM only.
         </p>
       )}
+      {lostHiding.length > 0 && (
+        <div className="space-y-1 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
+          <p className="break-words">{unsureText(lostHiding, unsure)}</p>
+          {lostHiding.map((f) => (
+            <Button
+              key={f}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-auto min-h-7 whitespace-normal break-words px-2 text-xs"
+              disabled={disabled}
+              onClick={() => onChange(f, null)}
+            >
+              Forget {f}
+            </Button>
+          ))}
+        </div>
+      )}
       <Hint>
         A note that says itself who sees it keeps that, and so does one you chose for in the atlas.
-        A folder that is new in your vault is DM only until you choose.
+        A new folder is DM only until you choose. One inside another goes by the folder it is in,
+        unless you chose for it.
       </Hint>
     </Group>
   );

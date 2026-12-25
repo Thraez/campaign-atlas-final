@@ -38,11 +38,15 @@ import {
 } from "../../../src/atlas/import/stagingState";
 import { hasLocalEdits, moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
 import {
+  lostHidingChoices,
   pictureSkipped,
+  stricterRule,
   vaultFolderRule,
   type FolderRule,
+  type VaultNow,
 } from "../../../src/atlas/import/vaultFolders";
 import { losesPlayers } from "../../../src/atlas/sync/lineEffects";
+import { defaultVisibilityForVaultPath } from "../../../src/atlas/import/inferType";
 import { unknownDmMarks } from "../../../src/atlas/import/unknownDmMarks";
 import { cleanV2Note } from "../../../src/atlas/import/v2Note";
 import { isUnchecked, linksOutOf, withVisibilityOnly } from "../../../src/atlas/import/vaultRecord";
@@ -76,6 +80,7 @@ import { loadAtlasModel } from "../loadAtlasModel";
 import { isAttachment } from "../../../src/atlas/content/attachment";
 import { linksIn, noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
+import { handleVaultFoldersRequest } from "../../vite-plugin-atlas-save";
 import { shippingNamesOf } from "../shippingNames";
 import { LeftOutUnreadableError, readLeftOut } from "../syncLeftOut";
 import { takeOutForPlayers, takeOutLinks, takeOutNames, type TakeOut } from "../takeOutNames";
@@ -272,14 +277,18 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     }
   };
   if (req.vault) {
-    const rule = atlas.engine.v2!.folderRule;
+    const inVault = (p: string) => fs.existsSync(path.join(req.vault!.root, ...p.split("/")));
+    const now = await vaultNow(atlas, req.vault.root, inVault);
+    const rule = vaultFolderRule(atlas.vaultFolders, now);
+    atlas.engine.v2!.folderRule = rule;
     const leftOut = leftOutOf(root, req.world);
     const source: SyncSource = {
       vaultRoot: req.vault.root,
       candidateFolders: req.vault.folders,
       ignoreGlobs: req.vault.ignore,
       skips: (relPath) => rule(relPath) === "skip",
-      skipsPicture: pictureSkipped(atlas.vaultFolders),
+      skipsPicture: pictureSkipped(atlas.vaultFolders, now),
+      isThere: inVault,
     };
     const ctx = stagingContext(atlas.engine);
     const read = async (port: V2VaultPort, recheck?: ReadonlySet<string>) => {
@@ -302,15 +311,16 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     };
     const first = await read(atlas.port);
     const unread = atlas.port.unread();
-    // `resolvedVisibility` doesn't depend on what is taken out.
+    // `resolvedVisibility` doesn't depend on what is taken out. What the atlas hides now counts as
+    // hidden until it is written and shown: a line may wait, or be unticked.
+    const hiddenNow = (r: StagingRow) => {
+      const was = atlas.engine.entityMeta?.get(r.resolvedId)?.visibility;
+      return !shown(r.resolvedVisibility) || (was !== undefined && !shown(was));
+    };
     const vaultNames = collectVaultNames(
       source.vaultRoot,
-      rule,
-      new Set(
-        first.rows
-          .filter((r) => !isPlayerVisible(r.resolvedVisibility as EntityVisibility))
-          .map((r) => r.vaultRelPath!),
-      ),
+      namesRule(root, atlas, rule, req.vault.sees),
+      new Set(first.rows.filter(hiddenNow).map((r) => r.vaultRelPath!)),
     );
     const seenBefore = await isKnownVault(atlas, source.vaultRoot, first.rows);
     const dmNames = vaultNamesWith(root, req.world, vaultNames, seenBefore);
@@ -392,6 +402,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
             : l,
         ),
         ...(otherVault && { otherVault }),
+        ...unsureOf(atlas.vaultFolders, now, rule, [...rows.keys()]),
         ...(unread.length > 0 && { unread }),
       },
       vaultNames,
@@ -410,11 +421,55 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
   );
   return finishPlan(atlas, null, rows, new Map(), (notes) => {
     try {
-      return unknownVaultNames(root, notes, shipping);
+      return unknownVaultNames(root, null, notes, shipping);
     } catch {
       return []; // A damaged list: the publish check says so.
     }
   });
+}
+
+/** What the folder rule asks of the vault. No vault there: the scan says so. */
+async function vaultNow(
+  { port, worldId }: AtlasSide,
+  vaultRoot: string,
+  inVault: (relPath: string) => boolean,
+): Promise<VaultNow> {
+  const found = await handleVaultFoldersRequest(vaultRoot);
+  const synced = Object.entries(await port.loadSyncMap(worldId).catch((): SyncMap => ({})));
+  return {
+    folders: found.ok ? found.folders.flatMap((f) => [f.name, ...f.inside]) : [],
+    shown: synced.flatMap(([p, e]) => (e.vaultAsks === "folder:player" && inVault(p) ? [p] : [])),
+  };
+}
+
+/** What the DM has to choose for again, for the panel and the command to say. */
+function unsureOf(
+  saved: unknown,
+  now: VaultNow,
+  rule: FolderRule,
+  notes: readonly string[],
+): Pick<ImportCheck, "lostFolders" | "unsureFolders"> {
+  const lostFolders = lostHidingChoices(saved, now.folders);
+  if (lostFolders.length === 0) return {};
+  const asChosen = vaultFolderRule(saved);
+  const unsure = notes.filter((p) => asChosen(p) === "players" && rule(p) !== "players");
+  const unsureFolders = [...new Set(unsure.map((p) => path.posix.dirname(p)))].sort();
+  return { lostFolders, unsureFolders };
+}
+
+/**
+ * The rule for the list of hidden names, which a publish goes by later. Choices that aren't saved
+ * (`sees`, while the atlas is public) may hide more names, but show none: nothing would notice when
+ * the DM takes them back.
+ */
+function namesRule(root: string, atlas: AtlasSide, rule: FolderRule, sees: unknown): FolderRule {
+  if (sees === undefined || v2SyncAllowed(root)) return rule;
+  const saved = atlas.world.vaultFolders;
+  const before: FolderRule =
+    saved === undefined
+      ? (p) => (defaultVisibilityForVaultPath(p) === "player" ? "players" : "dm")
+      : vaultFolderRule(saved);
+  return stricterRule(rule, before);
 }
 
 /** What only the vault has for the DM, once the atlas has `coming` beside its own notes. */
@@ -521,6 +576,7 @@ function titled(d: NoteDraft): string {
 
 /** As at the last sync, and no secret of the vault's shows. It may still have moved. */
 const isQuiet = (row: StagingRow) =>
+  row.takesPlaceOf === undefined &&
   row.vaultState === "unchanged" &&
   row.needsReview?.reason !== "vault-more-secret" &&
   !row.follows &&
@@ -806,6 +862,7 @@ async function finishPlan(
           renamedFrom: row.renamedFrom,
           hold,
           otherWorld: row.needsReview?.otherWorld,
+          takesPlaceOf: row.takesPlaceOf,
           localEdits: row.localEdits,
           visibility: row.resolvedVisibility,
           was,
@@ -979,7 +1036,10 @@ function hiddenByFolder(
   syncMap: SyncMap,
   rows: ReadonlyMap<string, StagingRow>,
 ): { note: Note; path: string; sure: boolean }[] {
-  const read = new Set([...rows.values()].map((r) => r.resolvedId));
+  // Another note with its name isn't it.
+  const read = new Set(
+    [...rows.values()].flatMap((r) => (r.takesPlaceOf === undefined ? [r.resolvedId] : [])),
+  );
   return Object.entries(syncMap).flatMap(([p, { id, vaultAsks }]) => {
     if (engine.v2!.folderRule(p) !== "skip" || read.has(id)) return [];
     const note = notes.find((n) => n.id === id && worldOf(n.relPath) === worldId);
@@ -1057,6 +1117,8 @@ export interface ImportWrites {
   syncMap: Record<string, { before: SyncMap[string] | null; after: SyncMap[string] | null }>;
   picked: ImportLine[];
   vaultNames?: VaultNames;
+  /** The folder choices `vaultNames` was made with. */
+  vaultChoices?: unknown;
   skippedImages: number;
   leftOut: LeftOutPicture[];
   stale: { id: string; title: string }[];
@@ -1124,6 +1186,14 @@ export async function planWrites(
       write.push({ ...row, included: true });
     }
   }
+  const twice = write.find((r) => hidden.has(fromLogical(r.targetPath)));
+  if (twice) {
+    throw refuse(
+      400,
+      "InvalidBody",
+      `Nothing was saved: two ticked lines change "${twice.title}". Untick one of them.`,
+    );
+  }
   // A DM note that comes in now has its name in the atlas: links to it can stay.
   const coming = await Promise.all(
     write.map(async (r) =>
@@ -1185,7 +1255,9 @@ export async function planWrites(
       vaultNames: vaultNames && {
         ...vaultNames,
         complete: vaultNames.complete && seenBefore,
+        unopened: vaultNames.unopened || !seenBefore,
       },
+      vaultChoices: atlas.world.vaultFolders,
       skippedImages,
       leftOut,
       stale: picked.filter((l) => l.stale).map(({ id, title }) => ({ id, title })),

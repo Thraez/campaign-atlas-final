@@ -1083,6 +1083,7 @@ export async function buildAtlas(
   const dmVaultNames = res
     ? unknownVaultNames(
         path.dirname(configPath),
+        contentDir,
         [...scan.notes, ...scan.excluded],
         () => shippedNames,
       )

@@ -194,7 +194,7 @@ export function deriveSecretsFromVault(configPath: string, campaign?: string): S
   const all = [...scan.notes, ...scan.excluded];
   // The ids of what ships are in the atlas as written, so they can't be searched for.
   const shippedIds = new Set<string>();
-  const vaultOnly = unknownVaultNames(root, all, () => {
+  const vaultOnly = unknownVaultNames(root, contentDir, all, () => {
     const { names, ids } = shownElsewhere();
     for (const id of ids) shippedIds.add(nameKey(id));
     return names;

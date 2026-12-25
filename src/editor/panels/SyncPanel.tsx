@@ -289,6 +289,7 @@ export function SyncPanel({
           <VaultFolderList
             folders={folders}
             choices={choices}
+            unsure={list?.check.unsureFolders}
             disabled={status === null}
             onChange={chooseFolder}
           />

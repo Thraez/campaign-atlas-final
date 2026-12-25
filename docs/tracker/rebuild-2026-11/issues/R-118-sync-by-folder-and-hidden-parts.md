@@ -1,6 +1,6 @@
 # R-118 Sync goes by the folder, and shows every hidden part
 
-Status: in progress (part 1 built, not reviewed; part 2 not started)
+Status: in progress (part 1 built, reviewed and corrected; part 2 not started)
 Blocked by: none
 Size: M (part 1 S, part 2 M)
 Branch: `sync-folder-choice` (part 1)
@@ -45,7 +45,8 @@ finished downloading, and Sync asks.
 ### Built after that, on `sync-folder-choice`
 
 - **The choice per folder** (`vaultFolders.ts`, `VaultFolders.tsx`), with folders inside, saved in `world.yaml` as one undo step. Sync,
-  the command and the scan for hidden names read the same rule. New, renamed or damaged: DM only.
+  the command and the scan for hidden names read the same rule. A new or renamed top folder, or a damaged choice: DM only. A folder
+  inside another goes by that one, but see the correction below.
 - **A note moved to a folder for players follows it**, when Sync itself had made it DM only for its folder (`gave`). Edited here,
   settings of its own, or nothing remembers it: it stays hidden and a line says so.
 - **A note edited here loses only its players**, not the edits (`hideOnly`, `withVisibilityOnly`). The same for a folder set to Don't read.
@@ -57,7 +58,24 @@ finished downloading, and Sync asks.
 - A gone note with settings of its own waits: the archive would leave its entry behind, and that stops a publish (exit 11).
 - `src/test/setup.ts` clears timers with the real `clearTimeout`. The DM guide names every reason a note waits.
 
+### Corrected after the review (four findings, all real)
+
+- **A renamed hidden folder inside one for players** showed its notes. Now, while a folder on DM only or Don't read is gone from the
+  vault, every folder inside one for Players that has no choice, and gave players nothing at the last sync, is DM only. That goes for Sync, the command, the names and the
+  pictures. The panel and the command name both folders, and **Forget** ends it (`VaultNow`, `lostHidingChoices`).
+- **The list of hidden names could be older than the choices.** It now notes the choices it was made with (`madeWith`). If
+  the world has others, the publish check, the player build and the scan stop and ask for a **Check**. While the atlas is public, choices that
+  aren't saved can add names to the list but take none off.
+- **A note that waits in a folder for players** gave its new names away. Its names now count as hidden until the atlas shows it.
+- **Another note with the same name** replaced the atlas's copy when the first one's folder was set to Don't read. It now waits,
+  unticked, and says which note it would replace (`takesPlaceOf`). The line that takes the first one from players is there again. The same holds for a folder
+  under Never read.
+
 ### Provisional calls (for Isak's look)
+
+- A hidden folder that is gone makes every new inner folder DM only, wherever it is: it may have been moved, not only renamed. Deleting such a
+  folder therefore asks for one press on **Forget**.
+- Notes from a Don't read folder that got another name come in as DM only, since nothing says which folder it was.
 
 - With nothing saved, everything is DM only. The panel starts with how Sync worked before, and saves that at the first Check.
 - While the repository is public the choices aren't saved: folder names would be public.
@@ -74,7 +92,11 @@ finished downloading, and Sync asks.
 ### Done / next
 
 - Done: part 1, with tests (`sync-by-folder.test.ts`, `vaultFolders.test.ts`, `editor-import-panels.test.tsx`) and a look in the browser.
-- Next: a review of part 1, then part 2.
+- Done: the review of part 1 and its corrections. Seen in the browser: the panel while the atlas is public, the warning with **Forget**, and the
+  stopped publish check.
+- Left: the whole test suite and the gate (the orchestrator runs them). Not tried in the browser, only by tests: **Undo this sync** and the
+  warning that a tie, area or route stops the publish, since Sync can't write while the atlas is public.
+- Next: part 2.
 
 ## Part 2: every hidden part in one list
 

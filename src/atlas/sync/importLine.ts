@@ -40,6 +40,8 @@ export interface ImportLine {
   hold?: HoldReason;
   /** With `id-in-other-world`: that world. */
   otherWorld?: string;
+  /** The atlas's note came from this other one in the vault, which wasn't read. Ticking replaces it. */
+  takesPlaceOf?: string;
   /** The atlas copy was written or edited in the atlas: ticking replaces it. */
   localEdits?: boolean;
   /** Who will see the note afterwards. */
@@ -99,6 +101,10 @@ export interface ImportCheck {
   otherVault?: true;
   /** Notes in the ticked folders that weren't read: too large, or they can't be opened. */
   unread?: string[];
+  /** Folders on DM only or Don't read that the vault has no more: renamed, moved or deleted (R-118). */
+  lostFolders?: string[];
+  /** Folders for players by the one they are in, but DM only while there are `lostFolders`. */
+  unsureFolders?: string[];
   /** Folders a pasted note can go to. */
   folders: string[];
 }

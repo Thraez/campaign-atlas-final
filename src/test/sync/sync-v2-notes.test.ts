@@ -78,6 +78,8 @@ beforeEach(() => {
   for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
     fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));
   }
+  // Every folder that was chosen for is there: one that is gone makes Sync careful (R-118).
+  fs.mkdirSync(path.join(vault, "04_Factions"), { recursive: true });
   inVault(PIP, "Sells rope by the ell.\n");
   inVault(TIDES, "---\ntitle: The Quiet Tides\n---\nThey come in twice.\n");
   inVault(QUAY, "---\ntitle: Low Quay\n---\nSmells of tar.\n");

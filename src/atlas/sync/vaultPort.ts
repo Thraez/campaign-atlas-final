@@ -39,6 +39,8 @@ export interface SyncSource {
   skips?: (relPath: string) => boolean;
   /** Schema v2: pictures in such a folder, or in one the DM never chose for. */
   skipsPicture?: (relPath: string) => boolean;
+  /** Schema v2: whether a note is in the vault, also where the scan doesn't look. */
+  isThere?: (relPath: string) => boolean;
 }
 
 /** A vault scan the adapter refused. `status` 413 means the vault is too large. */

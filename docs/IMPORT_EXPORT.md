@@ -149,11 +149,14 @@ Sync panel, which shows exactly the visibility it will write.
 read). `src/atlas/import/vaultFolders.ts` makes one rule of it, for Sync, `atlas:sync` and the list of hidden
 names (`vaultNames.ts`), so the three can't differ:
 
-- the closest folder with a choice decides. No choice, a renamed folder, a value that means nothing or a
-  missing setting: DM only. Two spellings of one folder: the one that shows least;
+- the closest folder with a choice decides. No choice in any folder above, a value that means nothing or a
+  missing setting: DM only. While a `dm` or `skip` choice names a folder that is gone, it may have another name: then a folder
+  inside one for players is DM only too, unless it has a choice itself or players had a note from it at the last sync. Two spellings of one folder: the one that shows least;
 - the ignore list above always wins, and a file in no folder isn't read;
 - the names of notes in a skipped folder still count as hidden. Pictures in a folder that is skipped, or that
   nobody chose for, aren't copied;
+- `vault-names.json` notes the choices it was made with (`madeWith`). With other choices in `world.yaml` the player build, the publish check
+  and the scan for hidden names stop until the next **Check**;
 - while `hosting` is `public` the panel doesn't write the choices, since folder names would be public. It sends them along
   with **Check** instead (`vault.sees`), and the server uses that only then.
 

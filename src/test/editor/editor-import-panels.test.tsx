@@ -75,7 +75,8 @@ const VAULT = {
 let status: ImportStatus;
 let check: ImportCheck;
 let notes: EditorNote[];
-let writes: number;
+/** Writes of this test's store: one that was still saving when its test ended has its own count. */
+let writes: { n: number };
 const run: ImportRunSummary = {
   id: "1-a",
   at: "2026-12-23T10:00:00.000Z",
@@ -103,7 +104,7 @@ beforeEach(async () => {
   status = { canSync: true, last: null };
   check = { lines: [line({})], unchanged: 0, folders: ["lore", "npcs"] };
   notes = [];
-  writes = 0;
+  const mine = (writes = { n: 0 });
   api = {
     status: vi.fn(async () => status),
     vaultFolders: vi.fn(async (_vault: string, ignore: readonly string[]) => {
@@ -137,8 +138,8 @@ beforeEach(async () => {
     source: async () => ({ hosting: "public", folders: [], files }),
     notes: async () => notes,
     write: async (list) => {
-      writes++;
-      return list.map((f) => ({ path: f.path, hash: `${f.path}${writes}` }));
+      mine.n++;
+      return list.map((f) => ({ path: f.path, hash: `${f.path}${mine.n}` }));
     },
     upload: () => Promise.reject(new Error("no")),
     aside: async () => {},
@@ -432,9 +433,9 @@ describe("Sync", () => {
       open();
       await typeVault();
       expect(savedFolders()).toBeUndefined();
-      expect(writes).toBe(0);
+      expect(writes.n).toBe(0);
       api.check.mockImplementationOnce(async () => {
-        expect(writes).toBeGreaterThan(0);
+        expect(writes.n).toBeGreaterThan(0);
         return check;
       });
       await press("Check");
@@ -493,7 +494,24 @@ describe("Sync", () => {
       await screen.findByLabelText(/Pip Sorrel/);
       expect(api.check.mock.calls[0][0].vault.sees).toMatchObject({ "03_Entities": "players" });
       expect(savedFolders()).toBeUndefined();
-      expect(writes).toBe(0);
+      expect(writes.n).toBe(0);
+    });
+
+    it("warns about a hidden folder that is gone, shows what may be it, and can forget it", async () => {
+      store.run("x", setVaultFolders("quessaly", { "03_Entities": "players", "03_Entities/plans": "dm" })); // prettier-ignore
+      check = { ...check, lostFolders: ["03_Entities/plans"], unsureFolders: ["03_Entities/minor"] }; // prettier-ignore
+      open();
+      await typeVault();
+      expect(screen.getByText(/03_Entities\/plans, and your vault doesn't have that folder now/)).toBeInTheDocument(); // prettier-ignore
+      await press("Check");
+      expect(
+        await screen.findByText(/counts as DM only: 03_Entities\/minor\./),
+      ).toBeInTheDocument();
+      expect(who("03_Entities/minor")).toHaveDisplayValue("DM only for now");
+      await press("Forget 03_Entities/plans");
+      expect(savedFolders()).toEqual({ "03_Entities": "players" });
+      expect(screen.queryByText(/your vault doesn't have/)).toBeNull();
+      await act(async () => void (await store.saveFirst()));
     });
   });
 
@@ -683,7 +701,7 @@ describe("the store", () => {
     store.run("Rename", c.updateMap(c.allMaps(ready().set)[0].map.id, { name: "Renamed" }));
     notes = [note("pip", "Pip")];
     await store.importNotes("Sync 1 note", req, []);
-    expect(writes).toBe(1);
+    expect(writes.n).toBe(1);
     expect(ready().notes).toHaveLength(1);
     notes = [];
     expect(await store.undo()).toBeNull();

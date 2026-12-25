@@ -18,6 +18,7 @@ import {
 import { parseSyncArgs, runSyncCli } from "../../../scripts/atlas-sync";
 import { LEFT_OUT_FILE } from "../../../scripts/atlas/syncLeftOut";
 import { VAULT_NAMES_FILE } from "../../../scripts/atlas/vaultNames";
+import { deriveSecretsFromVault } from "../../../scripts/check-derived-secrets";
 import type { DevRoute } from "../../../scripts/vite-plugin-atlas-save";
 import type { ImportCheck, ImportLine, ImportResult } from "@/atlas/sync/importLine";
 import { lineReasons } from "@/editor/panels/importWords";
@@ -210,6 +211,167 @@ describe("the choice per folder", () => {
     choose({ ...USUAL_FOLDERS, "11_Zorvex Plans": "skip" });
     await sync();
     expect(await shipped()).not.toMatch(/vaultFolders|01_Lore|Zorvex/);
+  });
+});
+
+describe("a hidden folder inside one for players that gets another name", () => {
+  const SECRET = "01_Lore/Plans/Zorvane.md";
+  const OLD = "01_Lore/Old/Bel.md";
+  const run = (...more: string[]) =>
+    runSyncCli(parseSyncArgs(["--write", vault, "--repo", root, "--world", "quessaly", ...more]));
+
+  describe.each(["dm", "skip"])("on %s", (sees) => {
+    const folders = { ...USUAL_FOLDERS, "01_Lore/Plans": sees };
+    beforeEach(async () => {
+      fs.mkdirSync(path.join(vault, "04_Factions"));
+      choose(folders);
+      inVault(SECRET, "Zorvane is the traitor.\n");
+      inVault(OLD, "Bel mends nets.\n");
+      await sync();
+      expect(await shipped()).not.toContain("Zorvane");
+    });
+
+    it.each(["01_Lore/Schemes", "02_Regions/Plans", "01_Lore/Old/Schemes"])(
+      "stays hidden as %s, its names too, until the DM chooses",
+      async (to) => {
+        move("01_Lore/Plans", to);
+        inVault(OATH, "Sworn at the ford by [[Zorvane]].\n");
+        const c = await check();
+        expect(c.lines.find((l) => l.id === "zorvane")?.visibility ?? "dm").toBe("dm");
+        expect(c).toMatchObject({ lostFolders: ["01_Lore/Plans"], unsureFolders: [to] });
+        await sync();
+        expect(names()).toContain("Zorvane");
+        const site = await shipped();
+        expect(site).toContain("Sworn at the ford");
+        expect(site).not.toMatch(/Zorvane|traitor/);
+        // The next Sync knows no better, and a new note in there is hidden as well.
+        inVault(`${to}/Night Raid.md`, "At dawn.\n");
+        expect(await lineOf("night-raid")).toMatchObject({ visibility: "dm" });
+        choose({ ...USUAL_FOLDERS, [to]: "players" });
+        expect(await lineOf("zorvane")).toMatchObject({ visibility: "player", ticked: true });
+      },
+    );
+
+    it("takes nothing from the folders that were for players before", async () => {
+      move("01_Lore/Plans", "01_Lore/Schemes");
+      inVault(OLD, "Bel mends nets and sails.\n");
+      expect(await lineOf("bel")).toMatchObject({ visibility: "player", ticked: true });
+      inVault("01_Lore/Old/Cor.md", "x\n");
+      expect(await lineOf("cor")).toMatchObject({ visibility: "player" });
+      // A new folder may be the hidden one, until the DM forgets that choice.
+      inVault("01_Lore/New/Dun.md", "x\n");
+      expect(await lineOf("dun")).toMatchObject({ visibility: "dm" });
+      choose(USUAL_FOLDERS);
+      expect(await lineOf("dun")).toMatchObject({ visibility: "player" });
+    });
+
+    it("isn't shown by the command, which says why", async () => {
+      move("01_Lore/Plans", "01_Lore/Schemes");
+      const out = await run();
+      expect(out).toMatch(/01_Lore\/Plans.*another name.*01_Lore\/Schemes/);
+      expect(await shipped()).not.toMatch(/Zorvane|traitor/);
+    });
+  });
+});
+
+describe("the list of hidden names", () => {
+  const ZOR = "03_Entities/Zorvane.md";
+  const opened = { ...USUAL_FOLDERS, "03_Entities": "players" };
+  beforeEach(async () => {
+    inVault(ZOR, "x\n");
+    await sync((l) => l.id !== "zorvane");
+    edit(OATH_FILE, "Sworn at the ford.", "Sworn at the ford by [[Zorvane]].");
+    expect(await build()).toMatchObject({ ok: false });
+  });
+
+  it("stops the build when it was made with other choices than the world has", async () => {
+    choose(opened);
+    await check();
+    expect(names()).not.toContain("Zorvane");
+    choose(USUAL_FOLDERS);
+    const r = await build();
+    expect(r).toMatchObject({ ok: false });
+    expect(JSON.stringify(r)).toMatch(/Open Sync and press Check/);
+    expect(() => deriveSecretsFromVault(path.join(root, "atlas.config.json"))).toThrow(/press Check/); // prettier-ignore
+    await check();
+    // The choices are the ones it was made with, and the link is still refused.
+    const after = await build();
+    expect(after).toMatchObject({ ok: false });
+    expect(JSON.stringify(after)).not.toMatch(/press Check/);
+  });
+
+  it("isn't made shorter by a choice that can't be saved, while the atlas is public", async () => {
+    setHosting("public");
+    await check(request({ sees: opened }));
+    expect(names()).toContain("Zorvane");
+  });
+
+  it("isn't taken as checked by a look in another folder", async () => {
+    choose(opened);
+    await check();
+    choose(USUAL_FOLDERS);
+    const elsewhere = path.join(tmp, "empty");
+    fs.mkdirSync(elsewhere);
+    await check({ ...request(), vault: { root: elsewhere, folders: [], ignore: [] } });
+    expect(JSON.stringify(await build())).toMatch(/press Check/);
+  });
+
+  it("keeps the new names of a note that waits, though its folder is for players", async () => {
+    edit(OATH_FILE, " by [[Zorvane]]", "");
+    edit(PIP_FILE, "sells rope", "sells rope and lies");
+    fs.rmSync(path.join(vault, PIP));
+    inVault("01_Lore/Pip.md", "---\naliases: [Rope Traitor]\n---\nPip sells rope.\n");
+    inVault("01_Lore/Bel.md", "Sworn at the ford by [[Rope Traitor]].\n");
+    const { lines } = await check();
+    expect(lines.find((l) => l.id === "pip")).toMatchObject({ hold: "secrecy-increase", ticked: false }); // prettier-ignore
+    expect(lines.find((l) => l.id === "bel")!.hiddenLinks).toEqual(["Rope Traitor"]);
+    expect(names()).toContain("Rope Traitor");
+    await sync();
+    expect(await shipped()).not.toMatch(/Rope Traitor/);
+  });
+});
+
+describe("another note with the name of one that isn't read any more", () => {
+  const OTHER = "02_Regions/The Oath.md";
+  beforeEach(async () => {
+    await sync();
+    edit(OATH_FILE, "Sworn at the ford.", "Sworn at the ford. Mine.");
+    choose({ ...USUAL_FOLDERS, "01_Lore": "skip" });
+  });
+
+  it.each([OTHER, "03_Entities/The Oath.md"])("never replaces it by itself, as %s", async (at) => {
+    inVault(at, "Other.\n");
+    const lines = (await check()).lines.filter((l) => l.id === "the-oath");
+    const [other, hide] = [at, OATH].map((from) => lines.find((l) => l.from === from)!);
+    expect(other).toMatchObject({ ticked: false, localEdits: true, takesPlaceOf: OATH });
+    expect(words(other)).toContain(`came from ${OATH}`);
+    expect(hide).toMatchObject({ hideOnly: "not-read", ticked: true, visibility: "dm" });
+    const both = { ...request(), picks: [other, hide].map(({ key, stamp }) => ({ key, stamp })) };
+    expect(await importRoute.handle({ root, body: both } as never)).toMatchObject({ status: 400 });
+    await sync();
+    expect(read(OATH_FILE)).toContain("Mine.");
+    expect(await shipped()).not.toMatch(/Sworn at|Other\./);
+  });
+
+  it("waits too when that one is under Never read", async () => {
+    choose(USUAL_FOLDERS);
+    inVault(OTHER, "Other.\n");
+    const { lines } = await check(request({ ignore: ["01_Lore"] }));
+    expect(lines.find((l) => l.from === OTHER)).toMatchObject({ hold: "same-id", ticked: false, localEdits: true }); // prettier-ignore
+  });
+
+  it("is still that note when the file itself moved, edits and all", async () => {
+    move(OATH, OTHER);
+    inVault(OTHER, "Sworn twice.\n");
+    const lines = (await check()).lines.filter((l) => l.id === "the-oath");
+    expect(lines).toMatchObject([{ what: "rename", hold: "local-edits", ticked: false }]);
+  });
+
+  it("can take its place when the DM ticks it, and is that note from then on", async () => {
+    inVault(OTHER, "Other.\n");
+    await sync((l) => l.from === OTHER);
+    expect(read(OATH_FILE)).toContain("Other.");
+    expect((await check()).lines).toEqual([]);
   });
 });
 

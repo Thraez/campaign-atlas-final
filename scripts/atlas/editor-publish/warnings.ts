@@ -29,6 +29,7 @@ export function publishWarnings(c: Content): Finding[] {
   const read = notes.map((n) => n.note);
   const dmNames = unknownVaultNames(
     c.root,
+    c.cfg.contentRoot,
     [...read, ...excluded],
     () => shippingNamesOf(c.loaded).names,
   );

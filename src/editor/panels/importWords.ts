@@ -58,6 +58,16 @@ function holdText(line: ImportLine, kind: ImportKind): string {
   return texts[line.hold!];
 }
 
+/** Folders that hide something and are gone from the vault, and what is DM only because of it. */
+export function unsureText(lost: readonly string[], unsure: readonly string[] = []): string {
+  const one = lost.length === 1;
+  return (
+    `You chose DM only or Don't read for ${lost.join(", ")}, and your vault doesn't have ${one ? "that folder" : "those folders"} now. ` +
+    `${one ? "It" : "They"} may have another name. So a folder inside one for Players that Sync didn't know yet counts as DM only` +
+    `${unsure.length > 0 ? `: ${unsure.join(", ")}` : ""}. Choose for the new name in Sync, then forget the old one.`
+  );
+}
+
 /** Ticking it takes the note from players and changes nothing else (R-118). */
 const HIDE_ONLY: Record<NonNullable<ImportLine["hideOnly"]>, string> = {
   edited:
@@ -99,11 +109,17 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
       );
     }
   }
-  if (line.hold && line.hold !== "names-missing" && line.hold !== "dm-mark") {
+  const said = line.hold === "same-id" && line.takesPlaceOf !== undefined;
+  if (line.hold && !said && line.hold !== "names-missing" && line.hold !== "dm-mark") {
     out.push(holdText(line, kind));
   }
   if (line.what !== "new" && !line.hold && gainsPlayers(line)) {
     out.push("Its folder is for players now. If ticked, they get it at the next publish.");
+  }
+  if (line.takesPlaceOf) {
+    out.push(
+      `The atlas's note came from ${line.takesPlaceOf}, which Sync doesn't read now. Ticking this puts ${line.from} in its place. To have both, give one another name in Obsidian.`,
+    );
   }
   if (line.staysHidden) {
     out.push(
@@ -178,7 +194,11 @@ export function syncSummary(lines: readonly ImportLine[], ticked: ReadonlySet<st
   const on = lines.filter((l) => ticked.has(l.key));
   const gets = on.filter((l) => gainsPlayers(l) && !l.stale).length;
   const loses = on.filter(losesPlayers).length;
-  const kept = lines.filter((l) => !ticked.has(l.key) && losesPlayers(l)).map((l) => l.title);
+  // Another note with its name: the line of the note itself takes it from players.
+  const taken = new Set(on.filter(losesPlayers).map((l) => l.id));
+  const kept = lines
+    .filter((l) => !ticked.has(l.key) && !(l.takesPlaceOf && taken.has(l.id)) && losesPlayers(l))
+    .map((l) => l.title);
   const stops = on.filter((l) => l.stopsPublish).map((l) => l.title);
   return {
     counts:

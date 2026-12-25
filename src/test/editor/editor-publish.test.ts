@@ -141,6 +141,15 @@ const check = (
 ) => finish("check", (c) => runCheck(c, root, { run, stage: () => {}, published }));
 
 describe("the publish check", () => {
+  it("stops before it builds when the hidden names were listed by other folder choices (R-118)", async () => {
+    put(".local-atlas/vault-names.json", JSON.stringify({ version: 1, worlds: { quessaly: [] }, madeWith: { quessaly: '[["lore","players"]]' } })); // prettier-ignore
+    const { ran, run } = fakeRun();
+    const job = await check(run);
+    expect(job.state).toBe("failed");
+    expect(job.findings).toMatchObject([{ message: expect.stringMatching(/for Quessaly.*Open Sync and press Check/) }]); // prettier-ignore
+    expect(ran).toEqual([]);
+  });
+
   it("runs the whole chain in order, stamps the sites and is green", async () => {
     const { ran, run } = fakeRun();
     const job = await check(run);

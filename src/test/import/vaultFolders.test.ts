@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   chosenFor,
   firstFolderChoices,
+  lostHidingChoices,
   pictureSkipped,
   vaultFolderRule,
   withFolderChoice,
@@ -58,6 +59,31 @@ describe("vaultFolderRule", () => {
     const rule = vaultFolderRule({ "10_DMNotesAndSecrets": "players", "01_Lore/_dm": "players", "01_Lore": "players" }); // prettier-ignore
     expect(rule("10_DMNotesAndSecrets/A.md")).toBe("skip");
     expect(rule("01_Lore/_dm/A.md")).toBe("skip");
+  });
+});
+
+describe("while a hiding choice names a folder that is gone", () => {
+  const saved = { Lore: "players", "Lore/Plans": "dm", "Lore/Own": "players", "Lore/Own/In": "dm" };
+  const now = { folders: ["Lore", "Lore/Own"], shown: ["Lore/Old/A.md", "Lore/Own/Deep/B.md"] };
+  const rule = vaultFolderRule(saved, now);
+
+  it("shows the notes of folders that have a choice or were for players before, and no others", () => {
+    for (const p of ["Lore/A.md", "Lore/Old/C.md", "Lore/Own/C.md", "Lore/Own/Deep/C.md"])
+      expect(rule(p)).toBe("players");
+    for (const p of ["Lore/Schemes/A.md", "Lore/Old/Schemes/A.md", "Lore/Own/Schemes/A.md"])
+      expect(rule(p)).toBe("dm");
+    expect(vaultFolderRule({ Lore: "players", "Lore/In/Own": "players", X: "dm" }, { folders: ["Lore"], shown: ["Lore/In/Own/A.md"] })("Lore/In/B.md")).toBe("dm"); // prettier-ignore
+    expect(lostHidingChoices(saved, now.folders)).toEqual(["Lore/Plans", "Lore/Own/In"]);
+  });
+
+  it("copies no picture out of the others", () => {
+    expect(pictureSkipped(saved, now)("Lore/Schemes/lair.png")).toBe(true);
+    expect(pictureSkipped(saved, now)("Lore/oath.png")).toBe(false);
+  });
+
+  it("is as before once every hidden folder is there", () => {
+    const all = { folders: ["lore", "LORE/plans", "Lore/Own", "Lore/Own/In"], shown: [] };
+    expect(vaultFolderRule(saved, all)("Lore/New/A.md")).toBe("players");
   });
 });
 
