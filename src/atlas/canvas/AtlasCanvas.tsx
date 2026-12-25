@@ -35,6 +35,9 @@
  * - Arrival (Q-05): when such a glide lands, the frame it lands on pulses once
  *   (`ArrivalPulse`): the map's edge, or on the ocean every placed map. Never
  *   with reduced motion, never after a user zoom, pan or handoff.
+ * - First visit (R-115): with `seenMaps`, a map not on that list reveals itself
+ *   (`useMapReveal`): its paper fades slowly and its name shows, or after a zoom
+ *   handoff only its name. Never with reduced motion.
  * - A view the tree can't show (a map id that isn't a tree node, the ocean of
  *   a v1 atlas) draws nothing, and no children.
  *
@@ -71,6 +74,7 @@ import { ArrivalPulse, ArrivalWatch } from "./ArrivalPulse";
 import { CanvasCamera, type CanvasCameraState } from "./CanvasCamera";
 import { KeepCanvasSized } from "./KeepCanvasSized";
 import { ChildFrames, MapPictures, OceanMaps, SeaTintPicture } from "./CanvasLayers";
+import type { RevealRequest, SeenMaps } from "./useMapReveal";
 import { seaStyle, type SeaStyle } from "./seaStyle";
 import { ViewZoomCeiling } from "./ViewZoomCeiling";
 import { ZoomHandoff } from "./ZoomHandoff";
@@ -107,6 +111,8 @@ export interface AtlasCanvasProps {
    * the tree. Ignored under reduced motion.
    */
   glide?: number;
+  /** R-115: the maps the player has seen; any other reveals itself. Without it none does. */
+  seenMaps?: SeenMaps;
   /** Caller layers, drawn inside the map pane above the canvas's own. */
   children?: ReactNode;
   className?: string;
@@ -191,6 +197,7 @@ export function AtlasCanvas({
   onFrameHover,
   onViewChange,
   glide = 0,
+  seenMaps,
   children,
   className,
 }: AtlasCanvasProps) {
@@ -208,6 +215,10 @@ export function AtlasCanvas({
   // Calm mode clears it, so turning calm off later never replays an old one.
   const [pulse, setPulse] = useState<{ key: string; n: number } | null>(null);
   if (pulse && (reduceMotion || pulse.key !== resolved?.key)) setPulse(null);
+
+  // R-115: the view a zoom handoff leads to, for as long as it is on screen.
+  const [zoomedTo, setZoomedTo] = useState<string | null>(null);
+  if (zoomedTo !== null && zoomedTo !== resolved?.key) setZoomedTo(null);
 
   // A handoff is decided on zoomend, and Leaflet fires that move's moveend
   // right after, in the same dispatch and still in the old view's pixels.
@@ -257,6 +268,8 @@ export function AtlasCanvas({
       } catch {
         // A plain cut.
       }
+      // In one update with the caller's own, which shows that view.
+      setZoomedTo(v.kind === "map" ? `map:${v.mapId}` : null);
       onViewChange(v, c);
     });
   const reportCamera =
@@ -424,6 +437,7 @@ export function AtlasCanvas({
               <MapView
                 key={resolved.key}
                 node={resolved.node}
+                reveal={{ seen: seenMaps, byZoom: zoomedTo === resolved.key }}
                 onEnterMap={onEnterMap}
                 onFrameHover={onFrameHover}
               />
@@ -438,16 +452,18 @@ export function AtlasCanvas({
 
 function MapView({
   node,
+  reveal,
   onEnterMap,
   onFrameHover,
 }: {
   node: MapTreeNode;
+  reveal: RevealRequest;
   onEnterMap?: (mapId: string) => void;
   onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
 }) {
   return (
     <>
-      <MapPictures node={node} />
+      <MapPictures node={node} reveal={reveal} />
       <ChildFrames node={node} onEnterMap={onEnterMap} onFrameHover={onFrameHover} />
     </>
   );

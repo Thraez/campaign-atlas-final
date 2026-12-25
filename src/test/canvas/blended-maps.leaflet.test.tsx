@@ -129,3 +129,23 @@ it("a damaged colour or tint in the atlas is left out", async () => {
   expect(d.tints).toHaveLength(0);
   expect(d.sea.style.background).toBe("rgb(24, 49, 63)");
 });
+
+it("rises out of the sea the first time a player enters it, and a tap ends that (R-115)", async () => {
+  const seen = new Set<string>();
+  const tree = buildMapTree(parseAtlasProject(project() as never));
+  const { container } = render(
+    <AtlasCanvas tree={tree} view={{ kind: "map", mapId: "north" }} camera="fit" seenMaps={seen} />,
+  );
+  await act(async () => {});
+  const leaflet = container.querySelector(".leaflet-container")!.classList;
+  expect(leaflet.contains("is-map-waiting")).toBe(true);
+  await act(async () => {
+    fireEvent.load([...container.querySelectorAll("img")].find((i) => i.src.endsWith("north.webp") && !i.src.includes("sea-"))!); // prettier-ignore
+  });
+  expect(leaflet.contains("is-map-waiting")).toBe(false);
+  expect(leaflet.contains("is-map-rising")).toBe(true);
+  expect(container.querySelector(".atlas-reveal-name")!.textContent).toBe("north");
+  fireEvent.pointerDown(window);
+  expect(leaflet.contains("is-map-rising")).toBe(false);
+  expect([...seen]).toEqual(["north"]);
+});

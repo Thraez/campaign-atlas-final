@@ -35,6 +35,7 @@
  * editor- or viewer-only.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ImageOverlay, Polygon, SVGOverlay, Tooltip, useMap } from "react-leaflet";
 import type L from "leaflet";
 import type { PathOptions } from "leaflet";
@@ -55,6 +56,7 @@ import {
   type OceanMapSvg,
 } from "./canvasGeometry";
 import { PICTURE_FADE_MS, PICTURE_START_CLASS, showLoadedPicture } from "./pictureReveal";
+import { useMapReveal, type RevealRequest } from "./useMapReveal";
 
 /** Leaflet pane for the canvas's own images: below every vector and marker a caller adds. */
 export const CANVAS_IMAGE_PANE = "tilePane";
@@ -270,14 +272,15 @@ type PictureElement = Element | null | undefined;
  * id: the first to load counts, and a copy that fails is not told. A new
  * `resetKey` (another set of pictures) counts again those that are still on the
  * map: a picture that stays has loaded already and won't say so twice (R-67).
+ * `covered`: the paper lies over the pictures (R-115), so they show under it at once.
  */
-function usePictureReveal(total: number, resetKey: string) {
+function usePictureReveal(total: number, resetKey: string, covered = false) {
   const motion = !useReduceMotion();
   // Read when a picture loads, outside React's render.
   const motionRef = useRef(motion);
   useLayoutEffect(() => {
-    motionRef.current = motion;
-  }, [motion]);
+    motionRef.current = motion && !covered;
+  }, [motion, covered]);
   const seen = useRef(new WeakSet<Element>());
   /** Each settled picture element: its picture's id, and whether it loaded. */
   const settled = useRef(new Map<Element, { id: string; ok: boolean }>());
@@ -617,28 +620,71 @@ export function OceanMaps({
   );
 }
 
+const NO_REVEAL: RevealRequest = { byZoom: false };
+
 /**
  * A map's own pictures in the map view, drawn as the viewer draws them
- * (`MapImageLayers`), each copy (`wrapX`) on its chart paper until loaded.
+ * (`MapImageLayers`), each copy (`wrapX`) on its chart paper until loaded. The
+ * first time a player enters the map, the paper lies over the pictures instead
+ * and fades once they are in, and the map's name shows (`useMapReveal`). A blended
+ * map has no paper: then its pictures fade in, together with the colour of its sea.
  */
-export function MapPictures({ node }: { node: MapTreeNode }) {
+export function MapPictures({
+  node,
+  reveal = NO_REVEAL,
+}: {
+  node: MapTreeNode;
+  reveal?: RevealRequest;
+}) {
   const { map } = node;
+  const leaflet = useMap();
+  const { phase, picturesIn } = useMapReveal(map.id, reveal);
+  const running = phase === "running";
+  const covered = !reveal.byZoom && (running || phase === "waiting");
   const offsets = map.wrapX ? [-map.width, 0, map.width] : [0];
-  const papers = isBlended(map) ? [] : offsets;
+  const blended = isBlended(map);
   const pictureKey = `${map.id}|${offsets.join()}|${map.layers.map((l) => l.id).join()}`;
   const { motion, done, onLoad, onError } = usePictureReveal(
     map.layers.length * offsets.length,
     pictureKey,
+    covered,
   );
+  useEffect(() => {
+    if (done) picturesIn();
+  }, [done, picturesIn]);
   const layers = useMemo(() => [...map.layers].sort((a, b) => a.zIndex - b.zIndex), [map.layers]);
+  const papers = useRef(new Set<Element>());
   const paperHandlers = useMemo<L.LeafletEventHandlerFnMap>(
-    // Under the pictures, whatever order Leaflet added them in.
-    () => ({ add: (e) => (e.target as L.SVGOverlay).bringToBack() }),
+    () => ({
+      add: (e) => {
+        const paper = e.target as L.SVGOverlay;
+        // Under the pictures, whatever order Leaflet added them in.
+        paper.bringToBack();
+        const el = paper.getElement();
+        if (el) papers.current.add(el);
+      },
+    }),
     [],
   );
+  // On the elements, as Leaflet sets an overlay's class once. After the papers' own
+  // effects, which add them to the map.
+  useEffect(() => {
+    for (const el of papers.current) {
+      el.classList.toggle("is-cover", covered);
+      el.classList.toggle("is-lifting", covered && running);
+    }
+  }, [covered, running]);
+  // A blended map has no paper: it rises out of the sea, all its pictures as one.
+  useEffect(() => {
+    if (!blended || !covered) return;
+    const el = leaflet.getContainer();
+    const name = running ? "is-map-rising" : "is-map-waiting";
+    el.classList.add(name);
+    return () => el.classList.remove(name);
+  }, [blended, covered, running, leaflet]);
   return (
     <>
-      {papers.map((dx) => (
+      {(blended ? [] : offsets).map((dx) => (
         <SVGOverlay
           key={`paper-${dx}`}
           bounds={boxBounds(map.height, {
@@ -658,9 +704,25 @@ export function MapPictures({ node }: { node: MapTreeNode }) {
           pane={CANVAS_IMAGE_PANE}
           eventHandlers={paperHandlers}
         >
-          <PaperSheet x={0} y={0} w={map.width} h={map.height} done={done} motion={motion} />
+          <PaperSheet
+            x={0}
+            y={0}
+            w={map.width}
+            h={map.height}
+            done={done && !covered}
+            // Gone at once after a reveal: eased, it would come back for a moment.
+            motion={motion && phase !== "over"}
+          />
         </SVGOverlay>
       ))}
+      {running &&
+        createPortal(
+          // The canvas's label already names the map for a screen reader.
+          <div className="atlas-reveal-name" aria-hidden="true">
+            {map.name}
+          </div>,
+          leaflet.getContainer(),
+        )}
       {offsets.map((dx) =>
         layers.map((l) => (
           <MapPicture

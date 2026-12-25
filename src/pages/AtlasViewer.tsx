@@ -92,6 +92,7 @@ import type { PinWays } from "@/atlas/map/PlacementMarkers";
 import { atlasToLatLng } from "@/atlas/map/coords";
 import { hasScale } from "@/atlas/map/geometry";
 import { whenMapHasSize } from "@/atlas/map/whenMapHasSize";
+import { seenMaps } from "@/atlas/visited/seenMaps";
 import { useVisitedPlaces } from "@/atlas/visited/useVisitedPlaces";
 import { selectWanderTarget } from "@/atlas/wander/selectWanderTarget";
 import { discoveryMeter } from "@/atlas/wander/discoveryMeter";
@@ -1373,6 +1374,7 @@ export default function AtlasViewer() {
                 view={view}
                 camera={camera}
                 glide={glide}
+                seenMaps={seenMaps}
                 className={rulerActive ? "atlas-ruler" : ""}
                 onCameraChange={onCanvasCamera}
                 // A click on a frame while measuring is a measuring point.
