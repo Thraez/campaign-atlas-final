@@ -19,7 +19,7 @@ import {
 } from "./importWords";
 
 const GROUPS: { title: string; has: (l: ImportLine) => boolean }[] = [
-  { title: "Look at these first", has: (l) => l.hold !== undefined },
+  { title: "Look at these first", has: (l) => l.hold !== undefined && !l.ticked },
   { title: "New", has: (l) => l.what === "new" },
   { title: "Changed", has: (l) => l.what === "update" },
   { title: "Renamed", has: (l) => l.what === "rename" },

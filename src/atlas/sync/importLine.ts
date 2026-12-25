@@ -50,6 +50,8 @@ export interface ImportLine {
   stale?: boolean;
   /** Pins, regions and routes that use the note, for one that is gone. */
   uses?: number;
+  /** Why a note that is gone from the vault isn't ticked by itself. */
+  goneWhy?: "edited" | "many" | "renamed" | "other-computer";
   /** With `wont-build` or `unreadable`: what is wrong, for the DM. */
   problem?: string;
   /** Links in a note for players to notes they don't get, as written. */

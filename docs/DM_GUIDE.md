@@ -251,6 +251,8 @@ too. **Check** still works. The panel says how to turn Sync on: make the reposit
 2. Type the **Vault folder on this computer** and choose **Goes to the world**.
 3. Tick the folders under **Folders to read**. Press **Check**.
 4. Read the list. For each note you can **Read the text**, or change the type, who sees it or the folder.
+   A note you deleted, or moved to a folder for the DM, is ticked too: players lose it at the next publish. Sync leaves
+   it unticked and says why when you also changed it in the atlas, or when many notes are gone at once.
 5. Press **Sync** with the number of notes. **Undo this sync** takes it back.
 6. Press **Place them** to put the new notes on a map.
 

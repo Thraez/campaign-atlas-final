@@ -40,7 +40,8 @@ the DM: the H-04 block is the only guard for map uploads.
 
 **On schema v2 content** `npm run atlas:sync` runs by the rules of the new editor's Sync panel (R-73,
 `scripts/atlas/syncV2Cli.ts`). `--world <id>` is always needed. `--dry-run` lists every note with its file, type and who would see it.
-`--write` needs no DM build, writes only what the panel ticks by itself, and can be undone from the
+`--write` needs no DM build, leaves notes that are gone from the vault alone, stops on one the vault now hides, writes only
+what else the panel ticks by itself, and can be undone from the
 panel ("Undo it"). A note edited on both sides stops the run (`--skip-held` leaves it out); one that
 would show players something new always does.
 
@@ -137,7 +138,7 @@ settings and `sync-map.json` also key on vault folder names and note paths.
 
 The same file holds the visibility rule for new notes (`PLAYER_VAULT_FOLDERS`): an untagged note from
 `01_Lore` or `02_Regions` arrives as `player`, from anywhere else as `dm`. A note's own tag wins. An
-update keeps the atlas's visibility unless the DM approves showing it to more people in the Sync panel,
+update keeps the atlas's visibility unless the vault now hides a note it showed before (R-118), or the DM approves showing it to more people in the Sync panel,
 which shows exactly the visibility it will write.
 
 ### Two notes with the same title

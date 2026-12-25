@@ -23,7 +23,9 @@ function holdText(line: ImportLine, kind: ImportKind): string {
   const theirs = kind === "sync" ? "your vault" : "this text";
   const texts: Record<HoldReason, string> = {
     "secrecy-increase": `The atlas keeps this from players, but ${theirs} shows it to them. Ticking it shows it to players.`,
-    "vault-more-secret": `The atlas shows this to players, but ${theirs} keeps it from them. Ticking it hides it from players.`,
+    "vault-more-secret": line.ticked
+      ? `${theirs[0].toUpperCase()}${theirs.slice(1)} now keeps this from players. If ticked, they lose it at the next publish. To leave it as it is, untick it each time you sync.`
+      : `The atlas shows this to players, but ${theirs} keeps it from them. Ticking it hides it from players.`,
     "type-conflict":
       "Its type was changed here and in your vault. Ticking it keeps the type from here.",
     "rename-link":
@@ -53,12 +55,26 @@ function holdText(line: ImportLine, kind: ImportKind): string {
   return texts[line.hold!];
 }
 
+/** Why a note that is gone waits for the DM. */
+const GONE_WHY: Record<NonNullable<ImportLine["goneWhy"]>, string> = {
+  edited: "You changed it in the atlas since the last sync. That goes to the archive with it.",
+  many: "Many notes are gone at once. Has your vault finished downloading?",
+  renamed:
+    "It may still be there under a new name, as a new note in this list or one that can't be read. Look there first.",
+  "other-computer": "It was synced on another computer. Your vault here may not have it yet.",
+};
+
 /** Everything the DM should know about a line, a sentence or two each. */
 export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
   const out: string[] = [];
   if (line.what === "rename") out.push(`Renamed or moved: it was ${line.renamedFrom}.`);
   if (line.what === "gone") {
-    out.push("It is no longer in your vault. Ticking it moves the atlas's copy to the archive.");
+    out.push(
+      line.ticked
+        ? "It is no longer in your vault, or in a folder that isn't read. If ticked, the atlas's copy goes to the archive, where players can't see it. To keep it here, untick it each time you sync."
+        : "It is no longer in your vault. If ticked, the atlas's copy goes to the archive.",
+    );
+    if (line.goneWhy) out.push(GONE_WHY[line.goneWhy]);
     if (line.uses) {
       out.push(
         `Your maps use it in ${line.uses === 1 ? "1 place" : `${line.uses} places`}, which players then won't see.`,
