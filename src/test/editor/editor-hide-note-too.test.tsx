@@ -8,7 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import EditorPage from "@/editor/EditorPage";
 import type { EditorNote } from "@/editor/api";
 import * as cmd from "@/editor/model/commands";
-import { hideChoices, stillWritten } from "@/editor/model/hideToo";
+import { clashNames, hideChoices, stillWritten } from "@/editor/model/hideToo";
 import { noteChoice, setNoteSeen } from "@/editor/model/noteCommands";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { HideNoteToo } from "@/editor/panels/HideNoteToo";
@@ -34,6 +34,17 @@ it("offers to hide the note, also a synced one with a choice of its own, for tha
   expect(noteChoice(choice.after!, oskmark, "main")).toBe("dm");
   expect(noteChoice(choice.after!, oskmark, "sandbox")).toBe("player");
   expect(await stillWritten(choice.after!, notes, "main", choice.words!, read)).toBeNull();
+});
+
+it("offers a note once when its id and its title both clash", () => {
+  const notes = NOTES.map((n) => (n === oskmark ? { ...n, title: "Old Oskmark Town" } : n));
+  const set = runCommand(fogged(), cmd.updateMap("oskmark", { name: "Old Oskmark Town" }));
+  const { collisions } = campaignVerdicts(set, notes, "main");
+  expect(new Set(collisions.map((c) => c.name)).size).toBe(2);
+  expect(clashNames(collisions)).toEqual(["Old Oskmark Town"]);
+  const choices = hideChoices(set, notes, "main");
+  expect(choices).toHaveLength(1);
+  expect(choices[0].words).toEqual(expect.arrayContaining(["oskmark", "Old Oskmark Town"]));
 });
 
 it("offers nothing when hiding one note would not be enough", () => {

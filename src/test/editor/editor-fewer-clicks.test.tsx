@@ -210,6 +210,35 @@ it("Find opens a note at the secret that was looked up", async () => {
   await waitFor(() => expect(document.activeElement).toBe(second));
 });
 
+it("Find opens a note on no map to read, and can place it instead", async () => {
+  note("ada", "Ada Quill");
+  await open();
+  await find("Oskmark");
+  await find("Ada Quill");
+  await panel("Ada Quill");
+  await find("Place Ada Quill");
+  await screen.findByText("Click Oskmark where Ada Quill is.");
+});
+
+it("a route on a map without a width gets one while it is drawn", async () => {
+  const file = "skerrow/_atlas/world.yaml";
+  server.put(file, server.read(file).replace("unitsPerPixel: 2, unitLabel: mi", "unitsPerPixel: 1, unitLabel: px")); // prettier-ignore
+  await open();
+  await find("Skerrow Isles");
+  press("Draw route");
+  await draw([
+    [10, 10],
+    [90, 10],
+  ]);
+  await screen.findByText("No distance yet.");
+  expect(screen.queryByLabelText(/^Speed/)).toBeNull();
+  const width = screen.getByLabelText("Width of the map");
+  fireEvent.change(width, { target: { value: "500" } });
+  fireEvent.keyDown(width, { key: "Enter" });
+  await screen.findByLabelText("Speed (mi an hour)");
+  expect(screen.queryByText("No distance yet.")).toBeNull();
+});
+
 it("Place pin is ready for the next one, and a new note has the kind of the last", async () => {
   await open();
   await find("Oskmark");

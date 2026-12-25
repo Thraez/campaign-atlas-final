@@ -98,7 +98,7 @@ export function HideNoteToo({
         return (
           <Fragment key={c.name}>
             <Button size="sm" className="w-full" onClick={() => onHide(note)}>
-              Hide the note too{choices.length > 1 && `: ${c.name}`}
+              Hide the note too{choices.length > 1 && `: ${note.title}`}
             </Button>
             {c.also.length > 0 && (
               <Hint>

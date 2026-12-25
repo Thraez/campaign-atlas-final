@@ -91,6 +91,8 @@ export interface Outcome {
   tell: string[];
   /** What is not as it is now any more, in a few words each. Empty: nothing at all would change. */
   brings: string[];
+  /** Those of them that are only there now, so they go away. */
+  removes: string[];
 }
 
 export const SYNCED = "From your vault: bring it back in Obsidian";
@@ -482,10 +484,12 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
       texts.has(n.path) ? n.pictures.map((p) => layerPath(n.world, p)) : [],
     ),
   ]);
+  const isChosen = new Set(chosen.map((f) => f.path));
   return {
     set,
     notes,
     texts,
+    removes: lines.flatMap((l) => (l.how === "added" && isChosen.has(l.path) ? [l.label] : [])),
     pictures: detail.inTrash.filter((p) => wanted.has(p.path)),
     needs: [...needs],
     also: [...also],

@@ -217,6 +217,14 @@ describe("Publish", () => {
     expect(calls).toEqual(["start check", "start push"]);
   });
 
+  it("says which campaign a public repository doesn't put online", async () => {
+    const { api } = fakeApi({ check: GREEN });
+    render(<PublishScreen {...HOSTED} online="main" api={api} {...props()} />);
+    const changes = await screen.findByRole("region", { name: "What changes for players" });
+    expect(changes).toHaveTextContent("Sandbox needs a site of its own.");
+    expect(changes).not.toHaveTextContent("Lantern Road needs a site");
+  });
+
   it("lists notes found only by search, sets one to DM only, and wants a new check then (R-99)", async () => {
     const warning: Finding = {
       message: "Players can still find these 2 notes by search or a link.",

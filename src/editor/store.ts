@@ -18,8 +18,8 @@
  *   changed here since it was read, what is on disk is taken without asking.
  * - A save the server didn't answer is tried again by itself.
  * - Notes (R-63) are kept as text, from the moment one is opened. What the DM
- *   types is in the store at once and saved after a pause; leaving the box
- *   makes it one undo step. A note the build would refuse isn't saved until it
+ *   types is in the store at once and saved after a pause; leaving the box, or
+ *   a longer pause, makes it one undo step. A note the build would refuse isn't saved until it
  *   is put right, and doesn't hold up the rest.
  */
 import {
@@ -106,6 +106,8 @@ interface TrackedImage {
 const UNDO_LIMIT = 200;
 const SAVE_DELAY_MS = 400;
 const TYPING_DELAY_MS = 1000;
+/** After a pause this long, what is typed next is an undo step of its own. */
+const TYPING_PAUSE_MS = 3000;
 /** How long after the server didn't answer a save is tried again by itself. */
 const OFFLINE_RETRY_MS = 3000;
 const EDIT_NOTE = "Edit note";
@@ -143,7 +145,7 @@ export class EditorStore {
   /** Notes the build would refuse as they are, and why. */
   private held = new Map<string, { text: string; why: string }>();
   /** The note being typed in, and what everything was before. */
-  private typing: { path: string; before: Doc } | null = null;
+  private typing: { path: string; before: Doc; at: number } | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private saving: Promise<void> | null = null;
   /** How many saves have reached the disk: `refresh` drops an answer older than one. */
@@ -320,16 +322,18 @@ export class EditorStore {
   typeNote(path: string, text: string): void {
     const s = this.state;
     if (s.status !== "ready" || !s.texts.has(path) || s.texts.get(path) === text) return;
-    if (this.typing?.path !== path) {
+    const at = Date.now();
+    if (this.typing?.path !== path || at - this.typing.at > TYPING_PAUSE_MS) {
       this.endTyping();
-      this.typing = { path, before: { set: s.set, texts: s.texts } };
+      this.typing = { path, before: { set: s.set, texts: s.texts }, at };
       this.redoSteps = [];
     }
+    this.typing.at = at;
     this.patchNotes(new Map([...s.texts, [path, text]]));
     this.scheduleSave(TYPING_DELAY_MS);
   }
 
-  /** The DM left the text: what was typed becomes one undo step. */
+  /** The DM left the text or paused: what was typed becomes one undo step. */
   endTyping(): void {
     const { typing } = this;
     if (!typing) return;

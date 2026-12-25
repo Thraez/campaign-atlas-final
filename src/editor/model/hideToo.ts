@@ -3,7 +3,7 @@
  * clashing name out of everything the campaign's players get. When that isn't
  * certain, there is no button.
  */
-import { normalizeName } from "@/atlas/content/resolveCampaign";
+import { normalizeName, type NameCollision } from "@/atlas/content/resolveCampaign";
 import { readNote } from "@/atlas/content/readNote";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
@@ -70,7 +70,18 @@ function lostToo(
   return { also: [...new Set(also)], labels: labels.filter((l) => !kept.has(l)) };
 }
 
-/** One per clashing name. With `after`, hiding `note` ends the clash and starts no other. */
+/** The clashing names, without the id of a note whose title clashes as well: to the DM that is one name. */
+export function clashNames(collisions: readonly NameCollision[]): string[] {
+  const isId = ({ name, shipped }: NameCollision) =>
+    shipped.kind === "note" &&
+    name === shipped.id &&
+    collisions.some(
+      (c) => c.shipped.kind === "note" && c.shipped.id === shipped.id && c.name !== name,
+    );
+  return [...new Set(collisions.filter((c) => !isId(c)).map((c) => c.name))];
+}
+
+/** One per clashing note, or per name where a note can't end it. With `after`, hiding `note` ends the clash and starts no other. */
 export function hideChoices(
   set: SourceSet,
   notes: readonly EditorNote[],
@@ -79,7 +90,7 @@ export function hideChoices(
   const before = campaignVerdicts(set, notes, campaign);
   const known = new Set(before.collisions.map((c) => normalizeName(c.name)));
   const names = new Map(before.collisions.map((c) => [normalizeName(c.name), c.name]));
-  return [...names].map(([key, name]): HideChoice => {
+  const all = [...names].map(([key, name]): HideChoice => {
     const hit = before.collisions.find(
       (c) => normalizeName(c.name) === key && c.shipped.kind === "note",
     );
@@ -101,6 +112,14 @@ export function hideChoices(
     const words = [...new Set([name, note.title, ...note.aliases, ...gone, ...labels])];
     return { name, note, after, words, also };
   });
+  // Its id and its title are two names, and one button hides both.
+  return all.reduce<HideChoice[]>((out, c) => {
+    const i = out.findIndex((o) => o.after && c.after && o.note === c.note);
+    const twin = out[i];
+    if (!twin?.after || !c.after) return [...out, c];
+    const words = [...new Set([...twin.words, ...c.words])];
+    return out.with(i, { ...twin, name: twin.note.title, words });
+  }, []);
 }
 
 /** Letters and digits only, so markup, quotes and dashes can't hide a name. */

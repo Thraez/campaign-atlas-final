@@ -69,12 +69,14 @@ export function ClickLayer({
 }) {
   useCrosshair();
   useMiddle("Enter", size, onPick);
-  useMapEvents({
+  const map = useMapEvents({
     click: (e) => {
       const p = fromLatLng(size.height, e.latlng);
       if (onMap(p, size)) onPick(p);
     },
   });
+  // A note is chosen: the keyboard goes on from the map.
+  useEffect(() => map.getContainer().focus({ preventScroll: true }), [map]);
   return null;
 }
 

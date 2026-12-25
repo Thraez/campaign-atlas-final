@@ -126,8 +126,26 @@ function worldDiffers(
   return out;
 }
 
-function atlasDiffers(then: AtlasFileV2, now: AtlasFileV2, mapName: (id: string) => string) {
+function atlasDiffers(
+  then: AtlasFileV2,
+  now: AtlasFileV2,
+  mapName: (id: string) => string,
+  nameOf: (what: "campaigns" | "worlds", id: string) => string,
+) {
   const out: string[] = [];
+  for (const [what, word] of [
+    ["campaigns", "campaign"],
+    ["worlds", "world"],
+  ] as const) {
+    const only = (when: string, a: AtlasFileV2, b: AtlasFileV2) => {
+      const ids = a[what].filter((id) => !b[what].includes(id));
+      if (ids.length > 0) {
+        out.push(`Only ${when}: the ${word} ${listWords(ids.map((id) => nameOf(what, id)))}.`);
+      }
+    };
+    only("then", then, now);
+    only("now", now, then);
+  }
   if (!same(then.ocean, now.ocean)) out.push("The size or look of the ocean was different.");
   const [was, is] = [then, now].map((a) => new Map(a.onOcean.map((p) => [p.map, p])));
   const list = (words: string, ids: string[]) => {
@@ -153,7 +171,15 @@ export function differsInWords(file: VersionFile, version: Version, now: Now): s
     sets.flatMap(allMaps).find(({ map }) => map.id === id)?.map.name ?? id;
   const noteTitle = (id: string) =>
     [...now.notes, ...version.notes].find((n) => n.id === id)?.title ?? id;
-  if (at.kind === "atlas") return atlasDiffers(old as AtlasFileV2, now.set.atlas, mapName);
+  if (at.kind === "atlas") {
+    const nameOf = (what: "campaigns" | "worlds", id: string) =>
+      sets.flatMap((s) =>
+        what === "worlds"
+          ? (s.worlds.get(id)?.world.name ?? [])
+          : (s.campaigns.get(id)?.name ?? []),
+      )[0] ?? id;
+    return atlasDiffers(old as AtlasFileV2, now.set.atlas, mapName, nameOf);
+  }
   if (at.kind === "world") {
     const w = now.set.worlds.get(at.id);
     return w ? worldDiffers(old as WorldFileV2, w, noteTitle) : [];

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useSaysTyping } from "./typing";
 
 /**
  * What is typed in a field, reported once: with `commit`, or when the field is
@@ -9,6 +10,7 @@ export function useDraft(value: string, onCommit: (v: string) => unknown) {
   const [draft, setDraft] = useState<string | null>(null);
   // What `draft` is, at once: leaving the field can take it off the page too.
   const typed = useRef<string | null>(null);
+  useSaysTyping(draft !== null && draft !== value);
   const type = (v: string | null) => {
     typed.current = v;
     setDraft(v);

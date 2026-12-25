@@ -1,6 +1,7 @@
 /** A route's settings, for one being drawn and one that is picked. */
 import type { RouteMode } from "@/atlas/content/schema";
 import type { RouteFields as Fields } from "../model/commands";
+import { NO_SCALE } from "../model/scale";
 import { ROUTE_COLOR } from "../canvas/MapItems";
 import { ColorInput, Field, NumberField, SelectField, TextField } from "./fields";
 
@@ -47,17 +48,20 @@ export function RouteFields({
           onChange={(v) => {
             const mode = v as RouteMode;
             // A speed the DM typed stays; a usual one follows the way of travel.
-            const usual = fields.speed === usualSpeed(fields.mode, unit);
+            const usual =
+              fields.speed === undefined || fields.speed === usualSpeed(fields.mode, unit);
             onChange(usual ? { mode, speed: usualSpeed(mode, unit) } : { mode });
           }}
         />
-        <NumberField
-          label={`Speed (${unit} an hour)`}
-          value={fields.speed}
-          optional
-          placeholder="Not set"
-          onCommit={(speed) => onChange({ speed })}
-        />
+        {unit !== NO_SCALE.unitLabel && (
+          <NumberField
+            label={`Speed (${unit} an hour)`}
+            value={fields.speed}
+            optional
+            placeholder="Not set"
+            onCommit={(speed) => onChange({ speed })}
+          />
+        )}
       </div>
       <div className="flex items-end gap-4">
         <Field label="Colour">

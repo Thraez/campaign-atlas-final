@@ -13,7 +13,9 @@ if (typeof window !== "undefined") {
   // A timer a component leaves behind (a toast that closes itself) would go off after this
   // file's page is gone: "window is not defined", and the whole run fails though every test
   // passed. It stopped a publish on 2026-12-25. So what still waits at the end is stopped.
-  const { afterAll } = await import("vitest");
+  const { afterAll, afterEach } = await import("vitest");
+  // The editor opens where this tab was left: each test starts afresh.
+  afterEach(() => sessionStorage.clear());
   const realTimeout = globalThis.setTimeout;
   // Kept too: a test that ends with fake timers would stop nothing with theirs.
   const realClear = globalThis.clearTimeout;

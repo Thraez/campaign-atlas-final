@@ -13,7 +13,6 @@ import type { Selection } from "../canvas/MapItems";
 import * as cmd from "../model/commands";
 import { noteOfMap } from "../model/noteCommands";
 import { routePoints } from "../model/routePoints";
-import { hasScale, UNITS } from "../model/scale";
 import type { Verdicts } from "../model/verdicts";
 import { resizeOcean } from "../model/world";
 import { RouteLength } from "./DrawRoutePanel";
@@ -38,6 +37,7 @@ import { FirstSteps } from "./FirstSteps";
 import { PinLook } from "./PinLook";
 import { PinOpensMap } from "./PinOpensMap";
 import { MapSettings } from "./MapSettings";
+import { MapWidth } from "./MapWidth";
 import { campaignName, typeName, type NoteActions, type NoteView } from "./noteUi";
 import { PlaceNote } from "./PlaceNote";
 import { RouteFields } from "./RouteFields";
@@ -212,8 +212,6 @@ function MapInspector({
   const inside = cmd.subtree(set, map.id);
   const update = (label: string, patch: cmd.MapPatch) => run(label, cmd.updateMap(map.id, patch));
   const children = cmd.allMaps(set).flatMap(({ map: m }) => (m.parent === map.id ? [m] : []));
-  const across = hasScale(map.scale) ? map.scale.unitsPerPixel * map.width : undefined;
-  const units = [...new Set<string>([...UNITS, map.scale.unitLabel])].filter((u) => u !== "px");
   const at = { kind: "map", mapId: map.id } as const;
   return (
     <Panel title={map.name} onClose={away ? () => actions.select(null) : undefined}>
@@ -282,31 +280,7 @@ function MapInspector({
         }
       />
       <Group title="Scale">
-        <div className="grid grid-cols-2 gap-3">
-          <NumberField
-            label="Width of the map"
-            value={across}
-            placeholder="Not set"
-            onCommit={(w) =>
-              w !== undefined &&
-              update("Set scale", {
-                scale: {
-                  unitsPerPixel: w / map.width,
-                  unitLabel: hasScale(map.scale) ? map.scale.unitLabel : "mi",
-                },
-              })
-            }
-          />
-          <SelectField
-            label="Unit"
-            value={hasScale(map.scale) ? map.scale.unitLabel : "mi"}
-            options={units.map((u) => ({ value: u, label: u }))}
-            onChange={(unitLabel) =>
-              // Without a width yet there is nothing to change the unit of.
-              across !== undefined && update("Set unit", { scale: { ...map.scale, unitLabel } })
-            }
-          />
-        </div>
+        <MapWidth map={map} onScale={(label, scale) => update(label, { scale })} />
       </Group>
       <Fold title="Zoom, water, grid and sound">
         <Group title="Zoom range">
@@ -474,7 +448,12 @@ function RouteInspector({
   const at = { kind: "route", mapId: map.id, routeId } as const;
   return (
     <Panel title={route.name} onClose={() => actions.select(null)}>
-      <RouteLength points={routePoints(map, route)} scale={map.scale} speed={route.speed} />
+      <RouteLength
+        points={routePoints(map, route)}
+        map={map}
+        speed={route.speed}
+        onScale={(label, scale) => actions.run(label, cmd.updateMap(map.id, { scale }))}
+      />
       <RouteFields
         key={routeId}
         fields={route}

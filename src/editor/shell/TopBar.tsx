@@ -21,6 +21,7 @@ import {
 import type { BreadcrumbItem } from "@/atlas/ocean/mapTree";
 import type { SaveState } from "../store";
 import { selectOf } from "../panels/fields";
+import { useIsTyping } from "../panels/typing";
 
 type HiddenHere = () => { from: string; why: string } | null;
 
@@ -81,6 +82,7 @@ export function TopBar({
   campaigns,
   campaign,
   save,
+  changedElsewhere,
   undo,
   redo,
   onOpen,
@@ -105,6 +107,8 @@ export function TopBar({
   /** "" shows everything as is. */
   campaign: string;
   save: SaveState;
+  /** What was changed on disk meanwhile, as "The Low Bridge changed". */
+  changedElsewhere: string;
   undo: string | null;
   redo: string | null;
   onOpen: (mapId: string | null) => void;
@@ -171,6 +175,7 @@ export function TopBar({
       <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
         <SaveChip
           save={save}
+          changedElsewhere={changedElsewhere}
           onRetry={onRetry}
           onReload={onReload}
           onKeepMine={onKeepMine}
@@ -211,7 +216,7 @@ export function TopBar({
           </span>
           <select
             aria-label="Show what a campaign can see"
-            className={`${selectOf("w-44 2xl:w-52")} text-foreground ${campaign ? "border-primary" : ""}`}
+            className={`${selectOf("w-auto min-w-44 max-w-72")} text-foreground ${campaign ? "border-primary" : ""}`}
             value={campaign}
             onChange={(e) => onCampaign(e.target.value)}
           >
@@ -250,23 +255,31 @@ export function TopBar({
 
 function SaveChip({
   save,
+  changedElsewhere,
   onRetry,
   onReload,
   onKeepMine,
   onHistory,
 }: {
   save: SaveState;
+  changedElsewhere: string;
   onRetry: () => void;
   onReload: () => void;
   onKeepMine: () => void;
   onHistory: () => void;
 }) {
+  const typing = useIsTyping();
   const quiet = "flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground";
   const loud =
     "flex min-w-0 items-center gap-2 rounded border border-destructive bg-destructive/20 px-2 py-1 text-xs";
   return (
     <div role="status" className="flex min-w-0">
-      {save.kind === "saved" && (
+      {save.kind === "saved" && typing && (
+        <span className={quiet} title="It is saved when you leave the field">
+          Not saved yet
+        </span>
+      )}
+      {save.kind === "saved" && !typing && (
         <button
           type="button"
           onClick={onHistory}
@@ -295,8 +308,10 @@ function SaveChip({
       {save.kind === "conflict" && (
         <span className={loud}>
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="truncate" title={save.paths.join(", ")}>
-            Changed on disk by something else
+          <span className="max-w-md" title={save.paths.join(", ")}>
+            {changedElsewhere} in another window or program. <strong>Reload</strong> takes that
+            version, <strong>Keep mine</strong> puts yours in its place. The other one is kept under
+            Earlier versions.
           </span>
           <Button
             size="sm"

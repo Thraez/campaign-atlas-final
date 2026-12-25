@@ -29,9 +29,11 @@ To stop, close the window. Your work is already saved.
 - The buttons on the left are the things you can do. What you pick opens on the right.
 - At the top: **Saved**, undo and redo, **Find**, the list that says whose eyes you look through,
   **Preview as players**, **Publish**, and **Keys and help**.
-- **Find** (Ctrl+K) goes to any map, note or task by name.
+- **Find** (Ctrl+K) goes to any map, note, route or task by name.
 - Lost? Press **Ocean** at the top left.
-- There is no save button. **Ctrl+Z** takes back a step.
+- There is no save button. **Not saved yet** means that a field is saved when you leave it.
+- **Ctrl+Z** takes back a step, as far back as when you opened the page. After a reload, use **Earlier versions**.
+- The editor writes the files in `_atlas` itself, so a comment you put in one by hand goes at the next save.
 
 ## Start a new atlas
 
@@ -54,6 +56,7 @@ A world is a setting. Its maps lie on one ocean.
 2. Press **Drop map images here, or click to choose**. Use a PNG, JPEG, WebP or SVG.
 3. Write a **Name**.
 4. Leave **Where does it go?** at **On the ocean**. For your first map, type the **Name of the new world**.
+   Later, choose under **World** which one it belongs to, or **A new world**.
 5. Under **How wide is the whole map?**, type a number and pick the unit. You need this for distances. You
    can fill it in later.
 6. Press **Add map**.
@@ -77,7 +80,9 @@ pin and choose the map under **Opens a map**.
 2. Press **Place pin**.
 3. Pick a note, or press **New note**. Type a **Title**, choose **What is it about?** and press **Write it,
    then place it**.
-4. Click the spot on the map.
+4. Click the spot on the map. Or move the map under the cross with the arrow keys and press Enter.
+
+A new note and its pin are two steps, so **Ctrl+Z** takes back the pin first, then the note.
 
 Press **Settings of this pin** to change its name, who sees it or how it looks. Drag a pin to move it.
 
@@ -86,13 +91,17 @@ Press **Settings of this pin** to change its name, who sees it or how it looks. 
 1. Press **Write note**, or open one from its pin with **Open the note**.
 2. Type in the big box. The buttons above it make text bold, make a heading or a list, link to another note
    and add a picture.
-3. Fill in a **Summary** if you like.
+3. Fill in a **Summary** if you like, and choose a **Main picture**.
+4. To put it on the timeline, write the year, month and day in numbers under **When it happened**, such as `212-04-09`.
 
 To keep a line to yourself inside a note that players read, select it and press **DM only**. It gets `%%`
 marks around it, and players don't get it unless you tick it in the list of hidden parts.
 
 A link to another note is written `[[Note name]]`. A link to a note that players don't get doesn't show
 them its name.
+
+Ties between notes that are written in a note's file (`relationships`, such as `lives_in`) stay as they are. You can't see
+or change them here yet.
 
 ## Show things to your players
 
@@ -123,7 +132,7 @@ A campaign can hide a note, but never show more than **The note itself** allows.
 ## See what your players see
 
 At the top, change **Everything (DM)** to **Seen by** and your campaign. Faded or striped things are hidden
-from them. **Show everything** goes back.
+from them. Under **Everything (DM)**, stripes mean that no campaign sees it. **Show everything** goes back.
 
 ## Cover a map with fog
 
@@ -164,7 +173,8 @@ players open by clicking it.
 ## Draw a route
 
 1. Open the map and press **Draw route**.
-2. Click along the way. Click a pin to stop there. With a scale on the map, it shows the distance and time.
+2. Click along the way. Click a pin to stop there. It shows the distance and time. Without a **Width of the map** it
+   says **No distance yet**, and you can type the width there.
 3. Type a **Name** and choose how they **Travel**.
 4. Press **Finish route**.
 5. To show it, set **Who sees it** to **Players**.
@@ -324,16 +334,17 @@ which campaigns see it stay yours to choose here.
 For text that isn't in a vault.
 
 1. Press **Paste notes**.
-2. Paste the text and press **Add this text**, or drop `.md` files.
-3. Check each **Title**, **Type**, **Who sees it** and **Folder**.
-4. Press **Import** with the number of notes.
+2. With more than one world, choose the world they go to.
+3. Paste the text and press **Add this text**, or drop `.md` files.
+4. Check each **Title**, **Type**, **Who sees it** and **Folder**.
+5. Press **Import** with the number of notes.
 
 In a public repository these files are public too. Paste only what anyone may read.
 
 ## Preview as players
 
 1. Press **Preview as players**, and pick the campaign if it asks.
-2. Wait. It builds their real site and checks it. This takes a minute or more.
+2. Wait. It builds their real site and checks it. This takes a few seconds, and longer the first time.
 3. Click around as a player would. Try **Secrets**.
 4. Press **Back to editing**.
 
@@ -347,7 +358,7 @@ Then each time:
 
 1. Press **Publish**. It builds every campaign's site and runs the safety checks. This takes a few minutes.
 2. Read **What changes for players**. Open each campaign. If something is there that you didn't mean, press
-   **Back to editing**.
+   **Back to editing**. It also says which campaign needs a site of its own.
 3. Read **Worth a look**. None of it stops you.
 4. When it says **Every check passed**, press **Send to GitHub**. It sends your atlas and nothing else. Players don't see it yet.
 5. Press **Open it on GitHub**. There press **Create pull request**, **Merge pull request** and **Confirm merge**.
@@ -401,7 +412,7 @@ one into a new folder. Run that, and it tells you what to copy where. Your atlas
 
 - **Just now:** **Undo** (Ctrl+Z).
 - **Earlier:** **Earlier versions**. Pick a time, open **See what differs**, tick what you want back, and press
-  **Bring back what is ticked**. You can undo that too. Earlier versions are on this computer only and hold no
+  **Bring back what is ticked**. What was added since then is removed when you tick it. You can undo that too. Earlier versions are on this computer only and hold no
   pictures.
 - **A deleted note** is also in the `archive` folder of its world.
 - **Something is already online:** set it to **DM only** and publish again. In a hurry, on GitHub go to
@@ -412,18 +423,18 @@ A player may still have what they already saw, and it stays in the history of a 
 
 ## When something is refused
 
-| What you see                                   | What to do                                                                                                  |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Not saved**                                  | Is the window with `npm run dev` still open? Then press **Retry**.                                          |
-| **Changed on disk by something else**          | Another program changed the same file. **Reload** takes that version. **Keep mine** takes yours.            |
-| **The editor can't open the atlas**            | It names the file. Undo your last change to it, or take the file from a full copy.                          |
-| **This can't be published yet**                | Read the first problem. **Show in editor** takes you there. Fix it and press **Check again**.               |
-| A tick for a hidden part blocks publishing     | Its text changed or its note is gone. Open **Hidden parts** and press **Forget**.                           |
-| A note synced from the vault blocks publishing | The repository is public. Make it private, or undo the sync and delete those notes.                         |
-| **Sync is off for now**                        | See [Bring in notes from Obsidian](#bring-in-notes-from-obsidian).                                          |
-| Sending to GitHub fails                        | The message says why: no network, not signed in to git, or other changes on this computer. Nothing is lost. |
-| A button is greyed out                         | Something is missing above it, such as a name.                                                              |
-| The site is still the old one                  | Look at **Actions** on GitHub. A red run published nothing, and the old site stays. Then reload the site.   |
+| What you see                                           | What to do                                                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| **Not saved**                                          | Is the window with `npm run dev` still open? Then press **Retry**.                                                 |
+| A note or map **changed in another window or program** | **Reload** takes that version. **Keep mine** puts yours in its place. The other one is under **Earlier versions**. |
+| **The editor can't open the atlas**                    | It names the file. Undo your last change to it, or take the file from a full copy.                                 |
+| **This can't be published yet**                        | Read the first problem. **Show in editor** takes you there. Fix it and press **Check again**.                      |
+| A tick for a hidden part blocks publishing             | Its text changed or its note is gone. Open **Hidden parts** and press **Forget**.                                  |
+| A note synced from the vault blocks publishing         | The repository is public. Make it private, or undo the sync and delete those notes.                                |
+| **Sync is off for now**                                | See [Bring in notes from Obsidian](#bring-in-notes-from-obsidian).                                                 |
+| Sending to GitHub fails                                | The message says why: no network, not signed in to git, or other changes on this computer. Nothing is lost.        |
+| A button is greyed out                                 | Something is missing above it, such as a name.                                                                     |
+| The site is still the old one                          | Look at **Actions** on GitHub. A red run published nothing, and the old site stays. Then reload the site.          |
 
 If a message stays unclear, copy it, or use **Copy report** on the Publish page, and give it to whoever helps
 you. The report can name hidden things, so don't send it to players.
