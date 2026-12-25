@@ -1,6 +1,6 @@
 # H-01 Cloudflare Pages, one project per campaign
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-19
 Size: M
 Branch: `phase6-hosting`

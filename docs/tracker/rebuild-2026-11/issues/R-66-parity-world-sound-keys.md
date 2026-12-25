@@ -1,6 +1,6 @@
 # R-66 Parity: world settings, images, sound, player keys, finder (phase 6)
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-62 (stacked on its branch)
 Size: L
 Branch: `phase6-world`

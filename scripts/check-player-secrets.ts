@@ -76,17 +76,30 @@ export function hiddenTexts(config: string): SecretEntry[] {
   return [...out, ...playerKeys(contentDir)];
 }
 
+/** A world's keys file, in whatever letter case: Linux tells `_DM` from `_dm`, and a key is a key. */
+function keysFilesOf(contentDir: string, world: string): string[] {
+  const named = (dir: string, name: string) =>
+    fs
+      .readdirSync(dir)
+      .filter((n) => n.toLowerCase() === name)
+      .map((n) => path.join(dir, n));
+  const file = characterKeysPath(contentDir, world);
+  return named(path.join(contentDir, world), path.basename(path.dirname(file)))
+    .filter((dir) => fs.statSync(dir).isDirectory())
+    .flatMap((dir) => named(dir, path.basename(file)));
+}
+
 /** Every player key of the content folder, as a text to look for. */
 export function playerKeys(contentDir: string): SecretEntry[] {
   const out: SecretEntry[] = [];
   const worlds = fs.readdirSync(contentDir, { withFileTypes: true }).filter((d) => d.isDirectory());
   for (const { name: world } of worlds) {
-    const file = characterKeysPath(contentDir, world);
-    if (!fs.existsSync(file)) continue;
-    const keys = parseCharacterKeys(fs.readFileSync(file, "utf8"));
-    for (const { key } of keys.ok ? keys.entries : []) {
-      const source = `the player keys of ${world}`;
-      if (key.length >= MIN_KEY) out.push({ name: key, source, field: "title" });
+    for (const file of keysFilesOf(contentDir, world)) {
+      const keys = parseCharacterKeys(fs.readFileSync(file, "utf8"));
+      for (const { key } of keys.ok ? keys.entries : []) {
+        const source = `the player keys of ${world}`;
+        if (key.length >= MIN_KEY) out.push({ name: key, source, field: "title" });
+      }
     }
   }
   return out;

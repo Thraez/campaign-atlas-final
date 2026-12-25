@@ -1,6 +1,6 @@
 # R-97 Hard to break
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: L
 Branch: `phase6-hard-to-break`

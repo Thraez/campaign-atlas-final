@@ -1,6 +1,6 @@
 # R-53 The gate runs on Windows
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: -
 Size: S
 Branch: `fix-r46-r52-remade`

@@ -37,6 +37,7 @@ import {
   EditorRouteError,
   hashOf,
   insideRoot,
+  nameIsTaken,
   readEditorConfig,
   readSourceFiles,
   removeEmptyFolders,
@@ -139,6 +140,7 @@ export async function handleUpload(
     const file = `${stem}${n === 1 ? "" : `-${n}`}.${image.ext}`;
     if (nameInTrash(root, world, file)) continue;
     const rel = `${world}/_atlas/images/${file}`;
+    if (nameIsTaken(contentRoot, rel)) continue;
     const abs = insideRoot(contentRoot, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     try {

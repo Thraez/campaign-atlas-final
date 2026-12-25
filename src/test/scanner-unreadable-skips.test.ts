@@ -3,12 +3,12 @@
  * (check-no-secrets, check-derived-secrets).
  *
  * Two contracts are pinned:
- *   1. A genuine OS-level I/O error (permission, race) is LOGGED and skipped,
- *      not swallowed silently — the exit code is unaffected.
+ *   1. A genuine OS-level I/O error (permission, race) STOPS the scan (R-103):
+ *      what can't be read is never called clean.
  *   2. Undecodable bytes do NOT make a file "unreadable": Node's utf8 read
  *      substitutes U+FFFD rather than throwing, so a planted secret in a file
- *      with junk bytes is still detected. (This is why treating "unreadable" as
- *      a violation would be wrong — the premise doesn't hold.)
+ *      with junk bytes is still detected. (So junk bytes
+ *      never stop a scan.)
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
 import fs from "node:fs";
@@ -29,19 +29,11 @@ afterEach(() => {
 });
 
 describe("check-no-secrets scanFile — unreadable file", () => {
-  it("logs a warning and returns no hits when the read throws", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("stops when the read throws", () => {
     vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
       throw new Error("EACCES: permission denied");
     });
-
-    const hits = scanFile("blocked.txt");
-
-    expect(hits).toEqual([]);
-    expect(warn).toHaveBeenCalledTimes(1);
-    const msg = warn.mock.calls[0].join(" ");
-    expect(msg).toContain("blocked.txt");
-    expect(msg).toContain("EACCES");
+    expect(() => scanFile("blocked.txt")).toThrow(/EACCES/);
   });
 
   it("still detects a sentinel in a file with undecodable leading bytes", () => {
@@ -66,21 +58,14 @@ describe("check-no-secrets scanFile — unreadable file", () => {
 describe("check-derived-secrets scanArtifactForSecrets — unreadable file", () => {
   const secret: SecretEntry = { name: "Drowned-Shrine-Cabal", source: "test.md", field: "title" };
 
-  it("logs a warning and keeps scanning when one file read throws", () => {
+  it("stops when one file read throws", () => {
     const dir = mkTmp();
     try {
       fs.writeFileSync(path.join(dir, "page.txt"), "nothing here");
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
         throw new Error("EBUSY: resource busy");
       });
-
-      const result = scanArtifactForSecrets(dir, [secret]);
-
-      expect(result.filesScanned).toBe(1);
-      expect(result.hits).toEqual([]);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0].join(" ")).toContain("EBUSY");
+      expect(() => scanArtifactForSecrets(dir, [secret])).toThrow(/EBUSY/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

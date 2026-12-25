@@ -1,6 +1,6 @@
 # R-100: The way back from schema v2
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Branch: `phase6-way-back`
 Depends on: R-67 (the switch), R-70 (the old editor's page)
 

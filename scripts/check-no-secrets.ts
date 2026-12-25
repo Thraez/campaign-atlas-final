@@ -56,16 +56,8 @@ export interface ScanResult {
 
 export function scanFile(file: string): ScanHit[] {
   const hits: ScanHit[] = [];
-  let text: string;
-  try {
-    text = fs.readFileSync(file, "utf8");
-  } catch (err) {
-    // utf8 reads substitute U+FFFD for undecodable bytes rather than throwing,
-    // so this only fires on genuine OS-level I/O errors (permissions, races).
-    // Log the skip instead of swallowing it; the exit code is unaffected.
-    console.warn(`check-no-secrets: skipped unreadable file ${file}: ${(err as Error).message}`);
-    return hits;
-  }
+  // Throws when it can't be read: what can't be read isn't clean.
+  const text = fs.readFileSync(file, "utf8");
   for (const s of DM_CONTENT_SENTINELS) {
     if (text.includes(s)) hits.push({ file, pattern: s, kind: "dm" });
   }
@@ -77,7 +69,9 @@ export function scanFile(file: string): ScanHit[] {
 
 export function scanDir(dir: string): ScanResult {
   const result: ScanResult = { files: 0, dmHits: [], editorHits: [] };
-  for (const file of listTextFiles(dir, "check-no-secrets").files) {
+  const { files, unreadable } = listTextFiles(dir, "check-no-secrets");
+  if (unreadable.length > 0) throw new Error(`can't read ${unreadable.join(", ")}`);
+  for (const file of files) {
     result.files += 1;
     for (const h of scanFile(file)) {
       if (h.kind === "dm") result.dmHits.push(h);

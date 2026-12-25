@@ -1,6 +1,6 @@
 # R-90 A session at the table
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: nothing
 Size: M
 Branch: `phase6-untried`

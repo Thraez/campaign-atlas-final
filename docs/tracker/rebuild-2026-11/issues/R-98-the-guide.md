@@ -1,6 +1,6 @@
 # R-98 The guide and documents that match the atlas
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: nothing. Merge with or right after the switch (R-67).
 Size: M
 Branch: `phase6-guide`

@@ -1,6 +1,6 @@
 # R-54 A faster test suite, without the redundant tests
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-61 (stacked on its branch)
 Size: S
 Branch: `test-audit`

@@ -133,6 +133,27 @@ export function insideRoot(contentRoot: string, rel: string): string {
   return abs;
 }
 
+/**
+ * Whether there is a file at `rel`, or one whose path differs only in letter case. Windows and
+ * macOS see one file there. Linux sees two, and the atlas could then not be opened on the others.
+ * A folder in other letters is no clash by itself: another name in it is free.
+ */
+export function nameIsTaken(contentRoot: string, rel: string): boolean {
+  if (fs.existsSync(insideRoot(contentRoot, rel))) return true;
+  let at = [contentRoot];
+  for (const name of rel.split("/")) {
+    at = at.flatMap((dir) =>
+      fs.existsSync(dir) && fs.statSync(dir).isDirectory()
+        ? fs
+            .readdirSync(dir)
+            .filter((n) => n.toLowerCase() === name.toLowerCase())
+            .map((n) => path.join(dir, n))
+        : [],
+    );
+  }
+  return at.length > 0;
+}
+
 /** Every v2 source file on disk: path -> text. */
 export function readSourceFiles(contentRoot: string): Map<string, string> {
   const out = new Map<string, string>();

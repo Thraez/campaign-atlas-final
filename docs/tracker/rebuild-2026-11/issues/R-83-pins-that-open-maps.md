@@ -1,6 +1,6 @@
 # R-83 Pins that open maps, and the last checks of the map tree
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-78 (the player's story sheet)
 Size: M
 Branch: `phase6-gaps-world`

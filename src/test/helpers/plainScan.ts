@@ -109,7 +109,11 @@ export function plainHas(raw: string, s: SecretEntry): boolean {
       asPath.toLowerCase(),
     );
   }
-  return [name, JSON.stringify(name).slice(1, -1)].some((n) =>
+  const read = [plainDecode(s.name, false), plainDecode(s.name)]
+    .map((n) => oneForm(n.trim()))
+    .filter((n) => n.length >= 4 && /[\p{L}\p{N}]/u.test(n));
+  const names = [name, ...read];
+  return [...names, ...names.map((n) => JSON.stringify(n).slice(1, -1))].some((n) =>
     new RegExp(`(?<![\\p{L}\\p{N}])${literal(n)}(?![\\p{L}\\p{N}])`, "iu").test(text),
   );
 }

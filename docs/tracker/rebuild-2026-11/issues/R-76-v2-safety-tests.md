@@ -1,6 +1,6 @@
 # R-76 The safety tests on v2 content
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-70 (its section 7 is the plan)
 Size: L
 Branch: `phase6-safetytests`

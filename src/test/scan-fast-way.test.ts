@@ -10,6 +10,10 @@
  * that tries nothing fails. FAST_WAY_TIMES=10 tries ten times as many texts,
  * as `npm run gate` does (R-94).
  */
+import os from "node:os";
+import path from "node:path";
+import { scanDir, scanFile } from "../../scripts/check-no-secrets";
+import { scanArtifactForSecrets } from "../../scripts/check-derived-secrets";
 import { describe, expect, it } from "vitest";
 import {
   decodeForSearch,
@@ -75,6 +79,10 @@ const SECRETS: SecretEntry[] = [
     "(Lost) Ones?",
     "Dr. Who+",
     "Two  Spaces",
+    "Khal\u00a0Azum",
+    "Black\u00adwater Pact",
+    "Salt &amp; Bone",
+    "&amp;&amp;",
     "span",
     "u0041bc",
   ].map(name),
@@ -214,6 +222,27 @@ describe("the scans' short cuts find what the plain way finds (R-84)", () => {
     expect(wrong.slice(0, 5)).toEqual([]);
   }, 120_000);
 
+  it("finds a name typed with odd spacing in plain words, and no name in nothing (R-103)", () => {
+    const text =
+      "They seek Khal Azum, the Two Spaces and the Blackwater Pact of Salt & Bone && more.";
+    const want = ["Two  Spaces", "Khal\u00a0Azum", "Black\u00adwater Pact", "Salt &amp; Bone"];
+    for (const [t, json] of [
+      [text, false],
+      [JSON.stringify({ body: text }), true],
+    ] as const) {
+      expect(names(textFindings(t, SECRETS, json))).toEqual(want.sort());
+    }
+    expect(
+      names(
+        textFindings(
+          "&& and the nothing",
+          [name("&amp;&amp;"), name("\u00ad"), name("The <Unknown>")],
+          false,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
   it("finds the same names in a thousand hostile texts", async () => {
     const d = dice(84);
     const seen = { hit: 0, miss: 0, onlyDecoded: 0 };
@@ -276,4 +305,11 @@ describe("the scans' short cuts find what the plain way finds (R-84)", () => {
     expect(wrong.slice(0, 5)).toEqual([]);
     expect(pairs).toBeGreaterThan(2_500);
   }, 120_000);
+});
+
+it("a file or folder that can't be read is never clean (R-103)", () => {
+  const gone = path.join(os.tmpdir(), "no-such-folder-r103");
+  expect(() => scanFile(path.join(gone, "x.txt"))).toThrow();
+  expect(() => scanDir(gone)).toThrow(/can't read/);
+  expect(() => scanArtifactForSecrets(gone, [name("Hookhaven")])).toThrow(/can't read/);
 });

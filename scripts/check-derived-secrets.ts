@@ -64,7 +64,9 @@ import { vaultNameOf } from "../src/atlas/content/vaultFileName";
 import { scanContentFolder } from "../src/atlas/content/scanContentFolder";
 import { normalizePath, resolveCampaign } from "../src/atlas/content/resolveCampaign";
 import { readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
-import { kindOf, textSearch, type SecretEntry } from "./atlas/secretSearch";
+import { isReportableName, kindOf, textSearch, type SecretEntry } from "./atlas/secretSearch";
+
+export { isReportableName };
 
 interface Config {
   contentRoot: string;
@@ -73,52 +75,6 @@ interface Config {
   include: string[];
   exclude: string[];
 }
-
-/** Names below this length are skipped to avoid noisy generic matches. */
-const MIN_NAME_LENGTH = 4;
-
-/** Common English words / very generic short strings that are not useful as
- *  secret names — if a DM uses one, the static sentinel test still applies. */
-const GENERIC_NAMES = new Set([
-  "the",
-  "and",
-  "for",
-  "from",
-  "into",
-  "with",
-  "this",
-  "that",
-  "north",
-  "south",
-  "east",
-  "west",
-  "city",
-  "town",
-  "lake",
-  "river",
-  "wood",
-  "hill",
-  "mountain",
-  "road",
-  "path",
-  "door",
-  "gate",
-  "tower",
-  "keep",
-  "ruin",
-  "ruins",
-  "temple",
-  "shrine",
-  "cave",
-  "caves",
-  "draft",
-  "dm",
-  // eslint-disable-next-line no-restricted-syntax -- English words too common to flag, not a visibility list
-  "hidden",
-  "secret",
-  "note",
-  "notes",
-]);
 
 export interface DerivedScanHit {
   file: string;
@@ -138,14 +94,6 @@ const CONFIG_CANDIDATES = ["atlas.config.json"];
 
 function loadConfig(configPath: string): Config {
   return JSON.parse(fs.readFileSync(configPath, "utf8")) as Config;
-}
-
-/** Should the candidate name be included in the must-not-appear list? */
-export function isReportableName(name: string): boolean {
-  const trimmed = name.trim();
-  if (trimmed.length < MIN_NAME_LENGTH) return false;
-  if (GENERIC_NAMES.has(trimmed.toLowerCase())) return false;
-  return true;
 }
 
 /** The notes that ship to a v2 campaign; none for v1 content or a campaign it doesn't list. */
@@ -362,20 +310,11 @@ export function foreignCampaignRefs(
 export function scanArtifactForSecrets(dir: string, secrets: SecretEntry[]): DerivedScanResult {
   const hits: DerivedScanHit[] = [];
   const search = textSearch(secrets);
-  const files = listTextFiles(dir, "check-derived-secrets").files;
+  const { files, unreadable } = listTextFiles(dir, "check-derived-secrets");
+  // Fail closed: what can't be read isn't clean.
+  if (unreadable.length > 0) throw new Error(`can't read ${unreadable.join(", ")}`);
   for (const full of files) {
-    let text: string;
-    try {
-      text = fs.readFileSync(full, "utf8");
-    } catch (err) {
-      // utf8 reads substitute U+FFFD for undecodable bytes rather than
-      // throwing, so this only fires on genuine OS-level I/O errors. Log the
-      // skip instead of swallowing it; the exit code is unaffected.
-      console.warn(
-        `check-derived-secrets: skipped unreadable file ${full}: ${(err as Error).message}`,
-      );
-      continue;
-    }
+    const text = fs.readFileSync(full, "utf8");
     for (const match of search(text, kindOf(full))) hits.push({ file: full, match });
   }
   return { derivedCount: secrets.length, filesScanned: files.length, hits };

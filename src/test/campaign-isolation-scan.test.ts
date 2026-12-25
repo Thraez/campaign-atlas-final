@@ -13,7 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EXIT, isolationSecrets, run } from "../../scripts/check-campaign-isolation";
+import { EXIT, isolationSecrets, linkedIds, run } from "../../scripts/check-campaign-isolation";
 import type { MustNotShipFile } from "../../scripts/atlas/build/campaignStore";
 import { decodeForSearch, findSecretsInText } from "../../scripts/atlas/secretSearch";
 import { brandIndexHtml, brandManifest } from "../../scripts/atlas/campaignSiteBranding";
@@ -879,4 +879,9 @@ describe("check-campaign-isolation: the text pass reads the site's head and mani
     const files = listTextFiles(o.site, "test").files.map((f) => path.relative(o.site, f));
     expect(files).toEqual(expect.arrayContaining(["index.html", "manifest.webmanifest"]));
   });
+});
+
+it("sees a link to a note through its encoding (R-103)", () => {
+  expect(linkedIds('<a href="#/%65ntity/ira">x</a>')).toEqual(["ira"]);
+  expect(linkedIds("no link here")).toEqual([]);
 });

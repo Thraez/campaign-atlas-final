@@ -1,6 +1,6 @@
 # R-52 Player-local storage is kept per campaign
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: -
 Size: S
 Branch: `fix-r46-r52-remade`

@@ -1,6 +1,6 @@
 # R-99 Loose ends: notes still found, what came back, messages, narrow screens
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: nothing
 Size: M
 Branch: `phase6-loose-ends`

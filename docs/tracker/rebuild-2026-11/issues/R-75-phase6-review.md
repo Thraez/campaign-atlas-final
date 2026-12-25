@@ -1,6 +1,6 @@
 # R-75 Review of the merged phase 6: editor, publish, sync and hosting
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-63 to R-69, H-01 to H-04 (reviewed as merged on `phase6-all`)
 Size: L
 Branch: `phase6-review`

@@ -1,6 +1,6 @@
 # R-93 Fewer clicks for the DM
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: nothing
 Size: M
 Branch: `phase6-fewer-clicks`

@@ -1,6 +1,6 @@
 # R-64 Player preview and Publish in the new editor (E11, E12)
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-62 (stacked on its branch)
 Size: L
 Branch: `phase6-publish`

@@ -1,6 +1,6 @@
 # R-81: A DM-only vault note's name must not ship from a GitHub build
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocks: anything being published from `phase6-all`
 Branch: `phase6-vault-names`
 Model: Opus

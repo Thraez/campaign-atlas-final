@@ -1,6 +1,6 @@
 # R-71 Map tools and lists in the new editor
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: R-70 (its list, section 1, lines 3 to 5 and 8 to 18)
 Size: L
 Branch: `phase6-ux-map`
