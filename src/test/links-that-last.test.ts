@@ -217,6 +217,19 @@ describe("Sync", () => {
     expect(formerIdsOf(note("inn-keeper").atlas)).toEqual([]);
   });
 
+  it("keeps an embed of a note named like a file, also when only the note around it changes", async () => {
+    inVault(as("mister", "Buys rope."), "Mr.Van\u00e9");
+    const text = (n: string) =>
+      `${n}. ![[Mr.Vane\u0301|him]] ![[Mr.Van\u00e9.md#Past]] ![[plan.draw-io]]${n === "One" ? "" : " ![[Nobody.md]]"}`;
+    for (const n of ["One", "Two"]) {
+      inVault(as("pip-one", text(n)));
+      await sync();
+      expect(note("pip-one").body.trim()).toBe(
+        `${n}. [[Mr.Vane\u0301|him]] [[Mr.Van\u00e9.md#Past]]${n === "One" ? "" : "  [[Nobody.md]]"}`,
+      );
+    }
+  });
+
   it("keeps the id when only the file has another name", async () => {
     inVault("---\natlas:\n  visibility: player\n---\nSells rope.\n");
     await sync();

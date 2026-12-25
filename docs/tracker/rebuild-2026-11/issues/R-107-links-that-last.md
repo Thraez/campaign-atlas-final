@@ -41,5 +41,7 @@ Part 1 of R-80. Players paste links to a note or a map in their chats. After a r
 ## Not done
 
 - A note deleted from the vault, whose file name another new note takes before the same Sync, still passes its id on
-  when players could see it. The file name is all there is to go by.
+  when players could see it. So does one without `atlas.id` that was renamed and changed. The file name is all there
+  is to go by. Once the atlas's old note is deleted, the old link then opens the new note.
+- When the DM deletes the atlas's old note before the Sync that brings the new id, the old id isn't written down.
 - Nothing links the old and new note when a vault note was renamed and changed before one Sync. The DM adds the id.

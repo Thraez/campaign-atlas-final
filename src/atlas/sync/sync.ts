@@ -65,6 +65,7 @@ import { readNote } from "../content/readNote";
 import { ConflictError, hashContent } from "../save/localFsSave";
 import { isWritableSourcePath } from "../save/sourcePathAllowlist";
 import { isAttachment } from "../content/attachment";
+import { looseNameKey } from "../content/looseNameKey";
 import { isPlayerVisible, isValidVisibility } from "../content/visibility";
 import type { LeftOutPicture } from "./importLine";
 import type { SyncSource, VaultPort } from "./vaultPort";
@@ -100,6 +101,8 @@ export interface SyncWorld {
     folders: readonly string[];
     /** Takes the names of DM-only vault notes out of a text that is written (R-81). */
     takeOut?: (text: string) => string;
+    /** Names of notes in the vault and the atlas, beside those being written (R-106). */
+    noteNames?: readonly string[];
   };
 }
 
@@ -413,18 +416,20 @@ const imageEmbeds = (raw: string) =>
 
 /** A link's target or a file's path as a bare name: `03_Entities/Mr.Vane.md#Past` is `mr.vane`. */
 const bareName = (target: string) =>
-  target.split("#")[0].split("/").pop()!.trim().replace(/\.md$/i, "").toLowerCase();
+  looseNameKey(target.split("#")[0].split("/").pop()!.trim().replace(/\.md$/i, ""));
 
 /**
  * `![[Low Quay#Harbour]]` as `[[Low Quay#Harbour]]`. An embed of a file stays as it is, to be copied
  * or taken out: a link would show players the file's name. What ends like a file is one, unless a
- * note in the vault has that name ("Mr.Vane").
+ * note has that name ("Mr.Vane"). A drawing (`.excalidraw`, kept as a note) always is.
  */
 const noteEmbedsAsLinks = (raw: string, notes: ReadonlySet<string>) =>
   raw.replace(/!(\[\[([^\]]+)\]\])/g, (whole, link: string, inner: string) => {
     const target = inner.split("|")[0].replace(/\\$/, "");
     const name = bareName(target);
-    const file = isAttachment(target) || (/\.[a-z0-9]{1,12}$/.test(name) && !notes.has(name));
+    const endsLikeFile =
+      /\.[^.\s/]+$/.test(target.split("#")[0].trim().replace(/\.md$/i, "")) && !notes.has(name);
+    const file = isAttachment(target) || name.endsWith(".excalidraw") || endsLikeFile;
     return file ? whole : link;
   });
 
@@ -679,12 +684,8 @@ export async function commitSync(
 
   const leftOut: LeftOutPicture[] = [];
   const rowsForCommit: StagingRow[] = [];
-  const noteNames = new Set(
-    rows.flatMap((r) => [
-      r.title.toLowerCase(),
-      ...(r.vaultRelPath ? [bareName(r.vaultRelPath)] : []),
-    ]),
-  );
+  const names = rows.flatMap((r) => [r.title, r.vaultRelPath ?? r.title]);
+  const noteNames = new Set([...(v2?.noteNames ?? []), ...names].map(bareName));
   for (const row of rows) {
     if (!row.included || !row.vaultRelPath || !source) {
       rowsForCommit.push(row);
