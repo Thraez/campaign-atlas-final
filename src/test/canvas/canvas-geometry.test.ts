@@ -5,11 +5,12 @@ import {
   boxBounds,
   boxOf,
   fromLatLng,
-  oceanMapSvg,
   placementCorners,
   toLatLng,
 } from "@/atlas/canvas/canvasGeometry";
-import { mapToOcean, type MapTreeNode } from "@/atlas/ocean/mapTree";
+import { apply } from "@/atlas/canvas/matrix";
+import { placeInView } from "@/atlas/canvas/scene";
+import { mapToOcean, type MapTree, type MapTreeNode } from "@/atlas/ocean/mapTree";
 import type { MapDocument, OceanPlacement } from "@/atlas/content/schema";
 
 describe("sea style", () => {
@@ -53,16 +54,29 @@ describe("ocean geometry", () => {
     expect(corners).toEqual(want);
   });
 
-  it("the svg box holds the rotated corners; layers are scaled and in zIndex order", () => {
-    const node = { map: MAP, placement: place, children: [] } as unknown as MapTreeNode;
-    const svg = oceanMapSvg(node)!;
-    expect(svg.box).toEqual(boxOf(placementCorners(place, MAP)));
-    expect(svg.rotation).toBe(15);
-    expect(svg.centre).toEqual([800, 700]);
-    expect(svg.layers.map((l) => [l.id, l.x, l.y, l.w, l.h])).toEqual([
-      ["base", 220, 340, 600, 400],
-      ["top", 200, 300, 1200, 800],
-    ]);
+  it("the scene puts a turned map and its pictures where mapToOcean does", () => {
+    const node = {
+      map: MAP,
+      parentId: null,
+      placement: place,
+      children: [],
+    } as unknown as MapTreeNode;
+    const tree = { ocean: {}, roots: [node], byId: new Map([["m", node]]) } as unknown as MapTree;
+    const m = placeInView(tree, { kind: "ocean" }, "m")!;
+    // The corners of the map, and of a picture that doesn't cover it.
+    for (const p of [
+      [0, 0],
+      [600, 0],
+      [0, 400],
+      [600, 400],
+      [10, 20],
+      [310, 220],
+    ] as [number, number][]) {
+      const [x, y] = apply(m, p);
+      const [wantX, wantY] = mapToOcean(place, MAP, p);
+      expect(x).toBeCloseTo(wantX, 6);
+      expect(y).toBeCloseTo(wantY, 6);
+    }
   });
 
   it("lat/lng round-trips and boxes become Leaflet bounds", () => {
