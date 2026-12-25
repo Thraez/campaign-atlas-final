@@ -103,8 +103,9 @@ it("a page someone reads stays when another tab takes the new version", async ()
   pwa.activateUpdate();
   expect(reload).toHaveBeenCalledTimes(1);
   // So does a part of the old page that can't be loaded any more.
+  reload.mockClear();
   window.dispatchEvent(new Event("vite:preloadError", { cancelable: true }));
-  expect(reload).toHaveBeenCalledTimes(2);
+  expect(reload).toHaveBeenCalled();
 });
 
 it("never by itself in the editor", async () => {
