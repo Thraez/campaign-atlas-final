@@ -8,9 +8,17 @@
  * painted out again at its own size: shrinking mixes neighbouring pixels, and
  * no pixel whose centre is under fog may show anything (`check-fog-safety`,
  * which reads the copy as it reads the whole picture).
+ *
+ * A fogged copy must stay a PNG: WebP, even without loss, puts colour under the
+ * fog. With every colour kept, a painted map's copy was some 8 MB, so it keeps
+ * few colours (R-108). The whole picture keeps them all.
  */
 import sharp from "sharp";
-import { SMALL_MAP_SIDE, SMALL_MAP_WEBP_OPTIONS } from "../../../src/atlas/assets/imageEncoding";
+import {
+  SMALL_FOG_PNG_OPTIONS,
+  SMALL_MAP_SIDE,
+  SMALL_MAP_WEBP_OPTIONS,
+} from "../../../src/atlas/assets/imageEncoding";
 import type { FogOverlay } from "../../../src/atlas/content/schema";
 import { redactLayer, type LayerRect, type MapSize } from "../redactFogMap";
 
@@ -27,7 +35,9 @@ export async function smallMapCopy(
     if (fogged) {
       // The edge is soft already; hard here, or it would grow with the shrinking.
       const fog = { ...fogged.fog, featherPx: 0 };
-      small = await redactLayer(await shrunk.png().toBuffer(), fogged.map, fog, fogged.layer);
+      small = await fewColours(
+        await redactLayer(await shrunk.png().toBuffer(), fogged.map, fog, fogged.layer),
+      );
     } else {
       small = await shrunk.webp(SMALL_MAP_WEBP_OPTIONS).toBuffer();
     }
@@ -35,4 +45,27 @@ export async function smallMapCopy(
     return null; // a picture sharp can't read ships without a copy
   }
   return small.length * 2 <= shipped.length ? small : null;
+}
+
+/**
+ * The same picture in at most 256 colours, or as it was when that isn't lighter.
+ * Only the colours come from the quantiser: how much each pixel shows stays
+ * exactly as the redaction left it, and a pixel that shows nothing is zeroed.
+ */
+async function fewColours(redacted: Buffer): Promise<Buffer> {
+  const before = await sharp(redacted).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = before.info;
+  const px = await sharp(await sharp(redacted).png(SMALL_FOG_PNG_OPTIONS).toBuffer())
+    .ensureAlpha()
+    .raw()
+    .toBuffer();
+  if (px.length !== before.data.length) return redacted;
+  for (let a = 3; a < px.length; a += 4) {
+    px[a] = before.data[a];
+    if (px[a] === 0) px[a - 3] = px[a - 2] = px[a - 1] = 0;
+  }
+  const light = await sharp(px, { raw: { width, height, channels } })
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+  return light.length < redacted.length ? light : redacted;
 }

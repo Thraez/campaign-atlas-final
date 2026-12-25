@@ -72,8 +72,11 @@ panel says how to turn it on.
 **While the repository is public, anyone can read the hidden text and the password in its files on GitHub.**
 Make the repository private before you use this for a real secret ([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md)).
 
-**For one character**, with a key from **Player keys** in the world's settings, does not work yet on a site
-GitHub builds: the keys stay on your computer, so the text is left out. **Publish** says so.
+**For one character** uses a key from **Player keys** in the world's settings. GitHub needs the keys too, or it
+leaves the text out: press **Copy for GitHub** there and paste it on GitHub as the secret
+`ATLAS_CHARACTER_KEYS`. After each change of a key do it again, then run
+**Actions > Publish Atlas** on GitHub: the editor sends nothing when only a key changed. The steps are in
+[DM_GUIDE.md](DM_GUIDE.md#keep-a-secret-for-one-character).
 
 ## Another campaign
 

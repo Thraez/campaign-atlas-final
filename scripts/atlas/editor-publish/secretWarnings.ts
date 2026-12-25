@@ -34,7 +34,9 @@ export function secretWarnings(c: Content): Finding[] {
     const onlyHere: Finding[] = names
       ? [
           {
-            message: `${note.title} has a secret for ${names}. Player keys stay on this computer, so a site that is built on GitHub leaves it out.`,
+            message: `${note.title} has a secret for ${names}. GitHub leaves it out of the site unless it has the player keys too. The editor can't see whether it does.`,
+            detail:
+              "To give GitHub the keys, or to give them again after a key changed: Settings of the world, Player keys, Copy for GitHub. The panel says where to paste them.",
             ...at,
           },
         ]

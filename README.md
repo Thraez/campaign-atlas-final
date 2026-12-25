@@ -35,7 +35,7 @@ anyone can read every file on GitHub, DM notes too. Keep real secrets only in a 
 ## What is where
 
 ```text
-content/                     the atlas, all of it (player keys too, never sent to GitHub)
+content/                     the atlas, all of it (player keys too, never committed)
   _atlas/atlas.yaml          the ocean, the worlds and the campaigns
   _atlas/campaigns/<id>.yaml what one campaign has found, and its fog
   <world>/_atlas/world.yaml  the world's maps, pins, areas, routes and sounds

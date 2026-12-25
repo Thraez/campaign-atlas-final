@@ -108,6 +108,8 @@ export function mergeImportFrontmatter(input: MergeImportInput): MergeImportResu
   atlas.tags = unionStrings(diskAtlas.tags, vaultAtlas.tags, [resolvedType]);
   const aliases = unionStrings(diskAtlas.aliases, vaultAtlas.aliases);
   if (aliases.length > 0) atlas.aliases = aliases;
+  const formerIds = unionStrings(diskAtlas.formerIds, vaultAtlas.formerIds);
+  if (formerIds.length > 0) atlas.formerIds = formerIds;
 
   // (4) Visibility: disk effective, ALWAYS written explicitly
   const diskVisibility = input.disk.visibility;

@@ -20,12 +20,14 @@ export interface CleanNote {
   text: string;
   /** Pictures left out because the world doesn't have them. */
   dropped: number;
+  /** Those, as the note writes them. */
+  missing: string[];
 }
 
 /** `hasPicture` gets a path inside the world's `_atlas/images/` folder. */
 export function cleanV2Note(text: string, hasPicture: (file: string) => boolean): CleanNote {
   const { data, content } = parseFrontmatter(text);
-  let dropped = 0;
+  const out: string[] = [];
   let next = data;
   if (typeof data.atlas === "object" && data.atlas !== null && !Array.isArray(data.atlas)) {
     const { placements, x, y, ...atlas } = data.atlas as Record<string, unknown>;
@@ -34,12 +36,14 @@ export function cleanV2Note(text: string, hasPicture: (file: string) => boolean)
     const images = typeof atlas.images === "string" ? [atlas.images] : atlas.images;
     if (Array.isArray(images)) {
       const kept = images.filter((src: unknown) => {
-        if (typeof src !== "string") return false;
-        if (isWebAddress(src)) return true;
-        const rel = noteImagePath(src);
-        return rel.startsWith("images/") && hasPicture(rel.slice("images/".length));
+        if (typeof src === "string") {
+          if (isWebAddress(src)) return true;
+          const rel = noteImagePath(src);
+          if (rel.startsWith("images/") && hasPicture(rel.slice("images/".length))) return true;
+        }
+        out.push(String(src));
+        return false;
       });
-      dropped += images.length - kept.length;
       changed ||= kept.length < images.length;
       if (kept.length > 0) atlas.images = kept;
       else delete atlas.images;
@@ -52,10 +56,12 @@ export function cleanV2Note(text: string, hasPicture: (file: string) => boolean)
     missing.size === 0
       ? content
       : content.replace(/!\[\[([^[\]\n]+?)\]\]/g, (whole, inner: string) => {
-          if (!missing.has(inner.split("|")[0].trim())) return whole;
-          dropped++;
+          const file = inner.split("|")[0].trim();
+          if (!missing.has(file)) return whole;
+          out.push(file);
           return "";
         });
-  if (next === data && body === content) return { text, dropped };
-  return { text: stringifyFrontmatter(body, next), dropped };
+  const left = { dropped: out.length, missing: out };
+  if (next === data && body === content) return { text, ...left };
+  return { text: stringifyFrontmatter(body, next), ...left };
 }

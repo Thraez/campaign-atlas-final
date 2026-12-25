@@ -224,7 +224,7 @@ function Sent({
         <p>
           {sites
             ? "Nothing to merge: main has all of this already."
-            : "Nothing to send: everything here is published already."}
+            : "Nothing to send: everything here is published already. Changed only a player key? Give it to GitHub, then on GitHub open Actions, Publish Atlas, Run workflow."}
         </p>
         {sites && <SendSites sites={sites} sendUrl={sendUrl} />}
       </div>

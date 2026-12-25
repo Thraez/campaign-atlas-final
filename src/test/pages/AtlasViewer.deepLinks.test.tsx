@@ -163,7 +163,7 @@ describe("popstate the viewer should ignore", () => {
 });
 
 describe("v1 output ignores c= (R-35)", () => {
-  const NOTICE = "Not found in this campaign";
+  const NOTICE = "That link leads to something this atlas doesn't show. Here is the map instead.";
   it.each([
     ["/?c=other&map=nope", "World"],
     ["/?c=other&entity=nope", "World"],

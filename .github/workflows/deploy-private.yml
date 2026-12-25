@@ -7,9 +7,11 @@
 # Needed in Settings > Secrets and variables > Actions:
 #   Secrets:   CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN
 #   Variables: PRIVATE_HOSTING = on
+#   Not needed: the secret ATLAS_CHARACTER_KEYS, for secrets for one character
 #
 # The site is built, scanned and sent in this one job, so what is sent is what
-# the scans passed on. Only the last step sees the token.
+# the scans passed on. Only the last step sees the token,
+# and only the build and its scans see the players' keys.
 
 name: Send a private site
 
@@ -78,6 +80,8 @@ jobs:
         if: ${{ inputs.action == 'check' || inputs.action == 'send' }}
         env:
           CONFIG: ${{ inputs.config }}
+          # The players' keys, for secrets for one character (R-105). Not there: those are left out.
+          ATLAS_CHARACTER_KEYS: ${{ secrets.ATLAS_CHARACTER_KEYS }}
         run: npm run atlas:publish -- --config "$CONFIG"
 
       - name: Run the chosen action

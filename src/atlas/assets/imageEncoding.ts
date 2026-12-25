@@ -53,6 +53,8 @@ export const MAP_WEBP_OPTIONS = { lossless: true } as const;
  */
 export const SMALL_MAP_SIDE = 2048;
 export const SMALL_MAP_WEBP_OPTIONS = { quality: WEBP_QUALITY } as const;
+/** How the colours of a fogged copy are chosen, which stays a PNG (R-108). */
+export const SMALL_FOG_PNG_OPTIONS = { palette: true, quality: 60 } as const;
 
 /**
  * Whether `maps:optimize` turns a map of this format into a lossless WebP twin.

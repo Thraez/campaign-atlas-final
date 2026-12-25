@@ -50,7 +50,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   const facet = (mode === "tag" ? params.tag : mode === "type" ? params.type : undefined) ?? "";
   const facetDecoded = decodeURIComponent(facet);
 
-  const { project, error } = useAtlasContent();
+  const { project, error, retry } = useAtlasContent();
   const [showAllTags, setShowAllTags] = useState(false);
   const reduceMotion = useReduceMotion();
 
@@ -165,7 +165,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   };
 
   if (error || !project) {
-    return <AtlasLoadState error={error} loading={!project} />;
+    return <AtlasLoadState error={error} loading={!project} onRetry={retry} />;
   }
 
   const card = (e: Entity) => {

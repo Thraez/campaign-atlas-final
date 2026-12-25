@@ -1,14 +1,15 @@
 # Release plan
 
-Proposed 2026-12-25 by the Atlas owner session; the dates and the cuts are Isak's to change. What "working"
+Written 2026-12-25 by the Atlas owner session. Isak set the dates the same day; the cuts are Isak's to change too. What "working"
 means is in [`GOALS.md`](GOALS.md); the order of daily work is in [`TODO.md`](TODO.md), which follows this file.
 
-- **MVP, target 10 January 2027:** a first session at the table with the real world. The site is private, one
+- **MVP, 1 February 2027:** a first session at the table with the real world. The site is private, one
   campaign's players sign in, and the real notes and the Tidemarrow map are in it.
-- **Release 1.0, target 31 January 2027:** the atlas has held up in at least two sessions, the old editor is gone,
+- **Release 1.0, 28 February 2027:** the atlas has held up in at least two sessions, the old editor is gone,
   and nothing on a player's screen looks unfinished.
 
-Both dates hang on the owner's part of private hosting being done by 3 January. Each day later moves both a day.
+The MVP hangs on the owner's part of private hosting (H-02), which Isak does later. It should be done by about
+22 January, so that ten days are left for the switch, the first Sync, the map and the phones.
 
 Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 
@@ -30,7 +31,6 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 
 | What                                                                 | Ticket         | Team          | MVP | 1.0 |
 | -------------------------------------------------------------------- | -------------- | ------------- | --- | --- |
-| Secrets for one character on a site GitHub builds, or off the screen | new            | Safety        | 3   | 4   |
 | Release polish round (list below)                                    | new            | Player polish | 2   | 4   |
 | A backup put back once, for real, with the owner watching            | new            | Safety        | 3   | 4   |
 | Package updates                                                      | R-95           | Tooling       | 2   | 4   |
@@ -41,9 +41,7 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 | What                                                   | Ticket            | Team          | MVP | 1.0 |
 | ------------------------------------------------------ | ----------------- | ------------- | --- | --- |
 | Take out the old content format's code                 | R-70 steps 2 to 4 | Tooling       | 0   | 2   |
-| Links that stay valid when a note is renamed           | R-80 part 1       | Integrations  | 1   | 3   |
 | A map reveals itself the first time a player enters it | not yet           | Player polish | 0   | 2   |
-| Pins that group together past about 200 on a map       | not yet           | Player polish | 0   | 2   |
 
 ## Won't, for 1.0
 
@@ -67,7 +65,9 @@ Left out: a picture when a link is sent in a chat. Chat apps can't read a page b
 
 ## Order
 
-1. Now to 3 January: safety follow-ups, package updates; the owner's hosting steps; the name.
-2. 3 to 10 January: the switch to private, the first Sync, the Tidemarrow map, phones. MVP.
-3. 10 to 24 January: two sessions, fixes from them, the polish round, then the old editor goes.
-4. 24 to 31 January: only fixes. A last safety review and full gate, then 1.0.
+1. Now to 22 January, nothing here waits for the owner: what in the tables needs nobody. Done on 25 December:
+   the polish round, R-105, links that last (R-107), a rehearsed first Sync (R-106), big worlds on a phone (R-108).
+2. By 22 January, the owner: the hosting steps and the world's name.
+3. 22 January to 1 February: the switch to private, the first Sync, the Tidemarrow map, phones. MVP.
+4. 1 to 21 February: two sessions and the fixes from them. The old editor goes once it is no longer missed.
+5. 21 to 28 February: only fixes. A last safety review and full gate, then 1.0.

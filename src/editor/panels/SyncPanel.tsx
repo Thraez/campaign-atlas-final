@@ -294,7 +294,13 @@ export function SyncPanel({
           your vault moved, choose its new place. Nothing is taken as deleted.
         </Problem>
       )}
-      {list && !list.check.otherVault && lines.length === 0 && (
+      {list?.check.unread && (
+        <Problem>
+          Not read, because they are larger than 1 MB or can't be opened:{" "}
+          {list.check.unread.join(", ")}. Split a long note in two in Obsidian, then check again.
+        </Problem>
+      )}
+      {list && !list.check.otherVault && !list.check.unread && lines.length === 0 && (
         <p role="status">Nothing to do. Your vault and the atlas say the same.</p>
       )}
       {list && lines.length > 0 && (
