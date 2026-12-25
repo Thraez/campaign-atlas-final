@@ -233,7 +233,13 @@ describe("the scans' short cuts find what the plain way finds (R-84)", () => {
       expect(names(textFindings(t, SECRETS, json))).toEqual(want.sort());
     }
     expect(
-      names(textFindings("&& and nothing", [name("&amp;&amp;"), name("\u00ad")], false)),
+      names(
+        textFindings(
+          "&& and the nothing",
+          [name("&amp;&amp;"), name("\u00ad"), name("The <Unknown>")],
+          false,
+        ),
+      ),
     ).toEqual([]);
   });
 

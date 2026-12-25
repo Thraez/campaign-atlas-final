@@ -302,6 +302,19 @@ describe("notes", () => {
     expect(fs.readdirSync(disk("skerrow/archive"))).toEqual(["Mira.md"]);
   });
 
+  // A name in such a folder is free: the search for one must end (R-102).
+  it("archives, and makes a note, in a folder spelled with capitals", async () => {
+    const text = read(MIRA);
+    fs.mkdirSync(disk("skerrow/Archive"));
+    expect((await write({ path: MIRA, text: null, baseHash: hashOf(text) })).status).toBe(200);
+    expect(read("skerrow/archive/mira.md")).toBe(text);
+    expect((await write({ path: MIRA, text, baseHash: null })).status).toBe(200);
+    expect(read(MIRA)).toBe(text);
+    fs.mkdirSync(disk("skerrow/Beasts"));
+    const eel = { path: "skerrow/beasts/eel.md", text: note("title: Eel"), baseHash: null };
+    expect((await write(eel)).status).toBe(200);
+  });
+
   it("lists a world's pictures", async () => {
     fs.writeFileSync(disk("skerrow/_atlas/images/notes.txt"), "x");
     const { images } = await (await get(`${P.images}?world=skerrow`)).json();
@@ -361,6 +374,13 @@ describe("map images", () => {
     const png = fs.readFileSync(disk("skerrow/_atlas/images/hookhaven.png"));
     fs.writeFileSync(disk("skerrow/_atlas/images/Bay.png"), png);
     expect((await (await upload("skerrow", "bay.png", png)).json()).src).toBe("images/bay-2.png");
+  });
+
+  it("takes a picture in a folder spelled with capitals", async () => {
+    const png = fs.readFileSync(disk("skerrow/_atlas/images/hookhaven.png"));
+    fs.rmSync(disk("quessaly/_atlas/images"), { recursive: true, force: true });
+    fs.mkdirSync(disk("quessaly/_atlas/Images"));
+    expect((await (await upload("quessaly", "bay.png", png)).json()).src).toBe("images/bay.png");
   });
 
   it("refuses what isn't a map image", async () => {
@@ -537,6 +557,12 @@ describe("player keys", () => {
     // Nor do they turn up in what the editor loads.
     expect(await (await get(P.source)).text()).not.toContain("k3y");
     expect(await (await get(P.notes)).text()).not.toContain("k3y");
+  });
+
+  it("saves the keys in a folder spelled with capitals", async () => {
+    fs.rmSync(disk("quessaly/_dm"), { recursive: true, force: true });
+    fs.mkdirSync(disk("quessaly/_DM"));
+    expect((await save({ world: "quessaly", text: "A: b\n", baseHash: null })).status).toBe(200);
   });
 
   it("makes no second keys file beside one in other letters (R-102)", async () => {
