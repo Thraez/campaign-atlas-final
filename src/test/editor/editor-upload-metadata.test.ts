@@ -11,7 +11,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 
 /** While on, the strips let everything through: only the check after them is left. */
 const leaky = vi.hoisted(() => ({ on: false }));
@@ -105,7 +105,7 @@ const noise = () => {
   return sharp(raw, { raw: { width, height, channels: 4 } });
 };
 const TRACES = /GPS|secret|Exif|EXIF|XMP |xmpmeta/;
-const withTraces = (img: sharp.Sharp) =>
+const withTraces = (img: Sharp) =>
   img
     .withIccProfile("p3")
     .withExif({ IFD3: { GPSLatitudeRef: "N", GPSLatitude: "59/1 19/1 0/1" } })

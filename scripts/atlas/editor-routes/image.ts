@@ -17,7 +17,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import sharp from "sharp";
+import sharp, { type Metadata } from "sharp";
 import { DEVICE, noteEntry } from "../../../src/atlas/content/noteSource";
 import { readNote } from "../../../src/atlas/content/readNote";
 import { contentFilter } from "../../../src/atlas/content/scanContentFolder";
@@ -66,7 +66,7 @@ interface CleanImage {
 
 /** The image as it will be stored. The bytes decide the format, not the name. */
 export async function cleanMapImage(buf: Buffer): Promise<CleanImage> {
-  let meta: sharp.Metadata;
+  let meta: Metadata;
   try {
     meta = await sharp(buf).metadata();
   } catch {
