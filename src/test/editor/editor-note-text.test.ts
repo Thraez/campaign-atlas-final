@@ -178,7 +178,10 @@ describe("what the build would refuse", () => {
     ["---\ntitle: [\n---\n", /can't be read/],
     ["---\ntitle: '%'\n---\n", /letter/],
     [with_("atlas: { visibility: plyer }"), /means nothing/],
-    [with_("", "%% open"), /isn't closed/],
+    [
+      with_("", "One.\n%% open"),
+      /^A %% isn't closed \(line \d of the text\)\. Add a second %% where the hidden text ends\.$/,
+    ],
     [with_("", ":::dm\nopen"), /isn't closed/],
     [with_("atlas: { summary: 50%% off }"), /DM-only mark/],
     [with_("aliases: ['{{secret:a}}']"), /DM-only mark/],

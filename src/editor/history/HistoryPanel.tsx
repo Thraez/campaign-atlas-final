@@ -3,7 +3,7 @@
  * the ticked files back as one undo step. The dev server keeps the versions
  * (`scripts/atlas/editor-history/`); what a restore does is `restore.ts`.
  */
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Group, Hint, Panel, Problem } from "../panels/fields";
@@ -77,6 +77,11 @@ export function HistoryPanel({
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [copy, setCopy] = useState<string | null>(null);
+  // It stands at the top, and the button is at the bottom.
+  const told = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (done) told.current?.scrollIntoView?.({ block: "nearest" });
+  }, [done]);
 
   const saved = state.save.kind === "saved";
   const { set, notes } = state;
@@ -179,6 +184,7 @@ export function HistoryPanel({
       <h3 className="font-display text-base">{when}</h3>
       {done && isLast && (
         <div
+          ref={told}
           role="status"
           className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2 text-xs"
         >
@@ -267,6 +273,11 @@ function Day({
                 <span className="block text-xs text-muted-foreground">
                   {differsWords(v.differs, v.part)}
                 </span>
+                {v.conflict && (
+                  <span className="block break-words text-xs text-muted-foreground">
+                    Kept at a conflict: {fewOf(v.conflict)}
+                  </span>
+                )}
               </button>
             </li>
           ))}

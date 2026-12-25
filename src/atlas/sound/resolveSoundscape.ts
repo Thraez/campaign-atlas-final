@@ -41,7 +41,9 @@ export type ViewRect = BBox;
 
 /**
  * The active bed = the smallest eligible area whose polygon contains the screen
- * centre and which covers at least FILL_MIN of the screen. Nesting falls out of
+ * centre and which covers at least FILL_MIN of the screen, or any part of it
+ * when the view can't zoom in closer (`closest`): a small place fills no more
+ * of a big screen than that. Nesting falls out of
  * "smallest wins". Hysteresis keeps the previous winner sticky at the boundary.
  * Pure: callers pass plain numbers (see readViewport).
  */
@@ -51,6 +53,7 @@ export function selectActiveBed(
   cy: number,
   view: ViewRect,
   prevId: string | null,
+  closest = false,
 ): string | null {
   const viewArea = rectArea(view);
   if (viewArea <= 0) return prevId;
@@ -58,7 +61,7 @@ export function selectActiveBed(
   const coverage = (a: PreparedArea) => rectIntersectArea(a.bbox, view) / viewArea;
   const contains = (a: PreparedArea) => pointInPolygon(cx, cy, a.points);
 
-  const eligible = areas.filter((a) => contains(a) && coverage(a) >= FILL_MIN);
+  const eligible = areas.filter((a) => contains(a) && (closest || coverage(a) >= FILL_MIN));
 
   if (eligible.length === 0) {
     // Dead-band: keep the previous winner if it is still close to eligible.

@@ -32,6 +32,10 @@ export interface Finding {
   target?: Target;
   /** Notes to set to DM only from here, for one campaign. */
   notes?: { campaign: string; list: FoundNote[] };
+  /** The notes from the vault that a public atlas may not hold. `path`: from the content folder. */
+  vaultNotes?: { path: string; title: string }[];
+  /** What it is about, when one message says it of several things. */
+  names?: string[];
 }
 
 /** A note players find only by search or a link. */

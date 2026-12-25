@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useMap } from "react-leaflet";
+import { CANVAS_MAX_ZOOM } from "@/atlas/canvas/OceanZoomLimit";
+import { viewZoomLimits } from "@/atlas/canvas/zoomAnchor";
 import type { MapDocument } from "@/atlas/content/schema";
+import type { MapTree } from "@/atlas/ocean/mapTree";
 import { prepareAreas, selectActiveBed, type PreparedArea } from "@/atlas/sound/resolveSoundscape";
 import { readViewport, type LeafletViewLike } from "@/atlas/sound/readViewport";
 import { useSoundSettings } from "@/atlas/sound/SoundSettingsProvider";
@@ -13,12 +16,16 @@ export function computeActiveId(
   map: LeafletViewLike,
   mapHeight: number,
   prevId: string | null,
+  closest = false,
 ): string | null {
   const { cx, cy, view } = readViewport(map, mapHeight);
-  return selectActiveBed(prepared, cx, cy, view, prevId);
+  return selectActiveBed(prepared, cx, cy, view, prevId, closest);
 }
 
-export function SoundscapeLayer({ map: mapDoc }: { map: MapDocument }) {
+/** Leaflet's zooms are rarely whole numbers. */
+const ZOOM_SLACK = 0.01;
+
+export function SoundscapeLayer({ map: mapDoc, tree }: { map: MapDocument; tree: MapTree }) {
   const leaflet = useMap();
   const { soundEnabled, audioUnlocked, engine, setMapMasterGain, setAmbiencePlaying } =
     useSoundSettings();
@@ -50,11 +57,15 @@ export function SoundscapeLayer({ map: mapDoc }: { map: MapDocument }) {
     const settle = () => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
+        // Not Leaflet's own limit: that has room to spare over a map inside this one.
+        const view = { kind: "map", mapId: mapDoc.id } as const;
+        const [, closest] = viewZoomLimits(tree, view, leaflet.getSize(), CANVAS_MAX_ZOOM);
         const next = computeActiveId(
           prepared,
           leaflet as unknown as LeafletViewLike,
           mapDoc.height,
           activeId.current,
+          leaflet.getZoom() >= closest - ZOOM_SLACK,
         );
         if (settledOnce && next === activeId.current) return;
         settledOnce = true;
@@ -87,6 +98,8 @@ export function SoundscapeLayer({ map: mapDoc }: { map: MapDocument }) {
     prepared,
     engine,
     mapDoc.height,
+    mapDoc.id,
+    tree,
     mapDoc.soundscape?.enabled,
     setAmbiencePlaying,
   ]);

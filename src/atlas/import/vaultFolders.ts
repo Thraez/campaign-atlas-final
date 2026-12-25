@@ -168,7 +168,8 @@ export type SyncedFolders = Record<string, "players" | "dm" | "synced">;
 
 /**
  * What the panel starts with in a world that has no choices yet: how Sync worked before
- * there were any. `read`: the top folders that were ticked, on this computer and for any world.
+ * there were any. `read`: the top folders that were ticked, on this computer and for any world;
+ * every folder when none ever was.
  * `synced` goes first where it says who. A folder that notes came from is never one that isn't
  * read: players would lose them.
  */

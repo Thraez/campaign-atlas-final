@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FilterChip } from "@/atlas/FilterChip";
 import { isDmToolsEnabled } from "@/atlas/dmTools";
-import { playerTypeLabel } from "@/atlas/content/typeLabel";
+import { playerTypeLabel, typeGroup } from "@/atlas/content/typeLabel";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { compileQuery, entitySearchDoc, searchMatches } from "@/atlas/search/search";
 import {
@@ -37,7 +37,8 @@ export default function AtlasTimeline() {
   const { project, error, retry } = useAtlasContent();
   usePageTitle("Timeline");
 
-  const { q: query, type: activeType, world: worldParam } = parseBrowseFilterParams(searchParams);
+  const { q: query, type, world: worldParam } = parseBrowseFilterParams(searchParams);
+  const activeType = type && typeGroup(type);
 
   const setQuery = (v: string) =>
     setSearchParams(
@@ -82,14 +83,14 @@ export default function AtlasTimeline() {
 
   const allTypes = useMemo(() => {
     const m = new Map<string, number>();
-    dated.forEach((e) => m.set(e.type, (m.get(e.type) ?? 0) + 1));
+    for (const e of dated) m.set(typeGroup(e.type), (m.get(typeGroup(e.type)) ?? 0) + 1);
     return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
   }, [dated]);
 
   const groups = useMemo<YearGroup[]>(() => {
     const q = compileQuery(query);
     const filtered = dated.filter((e) => {
-      if (activeType && e.type !== activeType) return false;
+      if (activeType && typeGroup(e.type) !== activeType) return false;
       return searchMatches(entitySearchDoc(e), q);
     });
     const sorted = [...filtered].sort((a, b) => a.dateValue! - b.dateValue!);

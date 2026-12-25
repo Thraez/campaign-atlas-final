@@ -77,11 +77,11 @@ describe("CharacterSecretsPage — SecretsBody state machine", () => {
     expect(screen.getByText("Searching…")).toBeInTheDocument();
   });
 
-  it("key present + no secrets: shows 'No secrets found' message", async () => {
+  it("key present + no secrets: shows that nothing is written yet", async () => {
     mockGetKey.mockReturnValue("some-key");
     mockCollect.mockResolvedValue([]);
     renderPage();
-    await screen.findByText(/No secrets found for that key/i);
+    await screen.findByText(/Nothing is written for this key yet/);
   });
 
   it("key present + secrets: shows entity link for each found secret", async () => {
@@ -112,7 +112,7 @@ describe("CharacterSecretsPage — SecretsBody state machine", () => {
     mockGetKey.mockReturnValue("some-key");
     mockCollect.mockResolvedValue([]);
     renderPage();
-    await screen.findByText(/No secrets found/i);
+    await screen.findByText(/Nothing is written for this key yet/);
     fireEvent.click(screen.getByRole("button", { name: /forget on this device/i }));
     expect(mockForgetAll).toHaveBeenCalledOnce();
   });
@@ -130,7 +130,7 @@ describe("CharacterSecretsPage — insecure context / missing Web Crypto", () =>
     try {
       renderPage();
       await screen.findByText(/only open on a secure page/i);
-      expect(screen.queryByText(/No secrets found for that key/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Nothing is written for this key yet/)).not.toBeInTheDocument();
     } finally {
       Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
     }

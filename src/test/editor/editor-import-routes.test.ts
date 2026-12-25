@@ -5,6 +5,7 @@
  * the result, so what an import writes is what the build accepts.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -14,8 +15,11 @@ import sharp from "sharp";
 import { createDevRouter } from "../../../scripts/vite-plugin-atlas-save";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
+import { run as checkVaultContent } from "../../../scripts/check-vault-content";
 import { loadAtlasModel } from "../../../scripts/atlas/loadAtlasModel";
 import type { ImportCheck, ImportLine, ImportResult } from "@/atlas/sync/importLine";
+import { listVersions, openVersion } from "../../../scripts/atlas/editor-history/versions";
+import { readEditorConfig } from "../../../scripts/atlas/editor-routes/contentRoot";
 import { chooseFolders } from "../helpers/vaultFolders";
 
 let tmp: string;
@@ -284,6 +288,204 @@ describe("Sync", () => {
     await sync();
     expect(read("quessaly/lore/old-barn.md")).toMatch(/title: Red Barn[\s\S]*id: old-barn/);
     expect(syncMap()).not.toHaveProperty(["03_Entities/Old Barn.md"]);
+  });
+
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "core.autocrlf=false", "-c", "user.name=t", "-c", "user.email=t@t", ...args],
+      { cwd: root },
+    );
+  const github = () => path.join(tmp, "github.git");
+  const publish = () => {
+    git("init", "-q");
+    git("init", "-q", "--bare", github());
+    git("remote", "add", "origin", github());
+    git("add", "content-next");
+    git("commit", "-q", "--no-verify", "-m", "published");
+    git("push", "-q", "origin", "HEAD:refs/heads/main");
+  };
+  const PASTE = {
+    world: "quessaly",
+    drafts: [{ key: "a", filename: "A pasted one.md", text: "Hm.\n", folder: "lore" }],
+  };
+  const BARN = "01_Lore/Old Barn.md";
+  const RED = "01_Lore/Red Barn.md";
+  const rename = () => fs.renameSync(path.join(vault, BARN), path.join(vault, RED));
+
+  it("gives a renamed note that was never published an id of its new name", async () => {
+    publish();
+    inVault(BARN, "Leans to the left.\n");
+    await sync();
+    const before = snapshot();
+    rename();
+    const c = await check();
+    expect(line(c, RED)).toMatchObject({ what: "rename", title: "Red Barn" });
+    expect(line(c, RED)).not.toHaveProperty("keepsId");
+    const { run } = await sync();
+    const { notes } = builds();
+    expect(notes.find((n) => n.note.title === "Red Barn")!.note.id).toBe("red-barn");
+    expect(notes.some((n) => n.note.id === "old-barn")).toBe(false);
+    expect(read("quessaly/lore/old-barn.md")).not.toMatch(/formerIds|id: old-barn/);
+    expect(syncMap()[RED].id).toBe("red-barn");
+    expect((await check()).lines).toEqual([]);
+    await undo(run.id);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("says why a renamed note keeps the id of its old name", async () => {
+    inVault(BARN, "Leans to the left.\n");
+    await sync();
+    const world = read(WORLD);
+    // Published: players may have a link to it.
+    publish();
+    rename();
+    expect(line(await check(), RED)).toMatchObject({ id: "old-barn", keepsId: "online" });
+    // Only something in the atlas points at it.
+    git("rm", "-q", "--cached", "content-next/quessaly/lore/old-barn.md");
+    git("commit", "-q", "--no-verify", "-m", "not published");
+    git("push", "-q", "origin", "HEAD:refs/heads/main");
+    fs.writeFileSync(disk(WORLD), world.replace(/note: [\w-]+/, "note: old-barn"));
+    expect(line(await check(), RED)).toMatchObject({ keepsId: "used" });
+    await sync();
+    expect(read("quessaly/lore/old-barn.md")).toContain("id: old-barn");
+  });
+
+  describe("a renamed note this computer doesn't know to be online", () => {
+    const BARN_FILE = "content-next/quessaly/lore/old-barn.md";
+    /** The note is on a publish branch on GitHub, and this computer is on another one without it. */
+    const onBranch = async () => {
+      publish();
+      git("branch", "-q", "start");
+      inVault(BARN, "Leans to the left.\n");
+      await sync();
+      git("switch", "-q", "-c", "publish/1");
+      git("add", BARN_FILE);
+      git("commit", "-q", "--no-verify", "-m", "publish");
+      git("push", "-q", "origin", "publish/1");
+      git("symbolic-ref", "HEAD", "refs/heads/start");
+      git("reset", "-q");
+      rename();
+    };
+    const keeps = async () => line(await check(), RED).keepsId;
+
+    it("keeps its id after the merge on GitHub, which nothing here fetched", async () => {
+      await onBranch();
+      git("push", "-q", "origin", "publish/1:main");
+      git("update-ref", "refs/remotes/origin/main", "start");
+      git("update-ref", "-d", "refs/remotes/origin/publish/1");
+      expect(await keeps()).toBe("online");
+      await sync();
+      expect(read("quessaly/lore/old-barn.md")).toContain("id: old-barn");
+    });
+
+    it("keeps its id while its publish branch waits for the merge", async () => {
+      await onBranch();
+      expect(await keeps()).toBe("online");
+    });
+
+    it("keeps its id when it is committed here", async () => {
+      await onBranch();
+      git("update-ref", "-d", "refs/remotes/origin/publish/1");
+      expect(await keeps()).toBeUndefined();
+      git("symbolic-ref", "HEAD", "refs/heads/publish/1");
+      expect(await keeps()).toBe("online");
+    });
+
+    it("keeps its id when GitHub can't be reached", async () => {
+      await onBranch();
+      git("update-ref", "-d", "refs/remotes/origin/publish/1");
+      fs.renameSync(github(), `${github()}.away`);
+      expect(await keeps()).toBe("online");
+    });
+  });
+
+  it("doesn't undo a rename while something uses the note's new id", async () => {
+    publish();
+    inVault(BARN, "Leans to the left.\n");
+    await sync();
+    rename();
+    const { run } = await sync();
+    const world = read(WORLD);
+    const tie = "quessaly/npcs/odd-fennick.md";
+    const text = read(tie);
+    const uses: [string, string, string][] = [
+      [WORLD, world, world.replace(/note: [\w-]+/, "note: red-barn")],
+      [WORLD, world, world.replace(/^notes:\n/m, "notes:\n  red-barn:\n    visibility: dm\n    basedOn: player\n")], // prettier-ignore
+      [tie, text, text.replace("entity: saltmeadow", "entity: red-barn")],
+    ];
+    for (const [file, was, now] of uses) {
+      expect(now).not.toBe(was);
+      fs.writeFileSync(disk(file), now);
+      const before = snapshot();
+      const r = await undo(run.id);
+      expect(r).toMatchObject({ status: 409, body: { error: "InUse" } });
+      expect(snapshot()).toEqual(before);
+      fs.writeFileSync(disk(file), was);
+    }
+    expect(await undo(run.id)).toMatchObject({ status: 200 });
+    expect(builds().notes.some((n) => n.note.id === "old-barn")).toBe(true);
+  });
+
+  it("keeps the kind of a note that moves to a folder that says none, and says when it changes", async () => {
+    inVault("People/Tobin.md", "Mends nets.\n");
+    await sync();
+    const move = (from: string, to: string) => {
+      fs.mkdirSync(path.join(vault, to), { recursive: true });
+      fs.renameSync(path.join(vault, from, "Tobin.md"), path.join(vault, to, "Tobin.md"));
+    };
+    move("People", "Table Stuff");
+    let c = await check();
+    for (const l of c.lines) expect(l).toMatchObject({ type: "person" });
+    await sync();
+    expect(builds().notes.find((n) => n.note.id === "tobin")!.note.type).toBe("person");
+    move("Table Stuff", "Places");
+    expect((await check()).lines).toMatchObject([{ what: "rename", type: "person" }]);
+    inVault("Places/Tobin.md", "Mends sails.\n");
+    c = await check();
+    expect(c.lines).toMatchObject([{ type: "location", wasType: "person" }]);
+  });
+
+  it("takes every synced note out of an atlas that is public again, the archived ones too", async () => {
+    const own = snapshot();
+    const extra = "01_Lore/Oath.md";
+    inVault(extra, "An old oath, sworn twice.\n");
+    await sync();
+    fs.rmSync(path.join(vault, extra));
+    await sync();
+    expect(fs.existsSync(disk("quessaly/archive/lore/oath.md"))).toBe(true);
+    const before = snapshot();
+    const map = syncMap();
+    setHosting("public");
+    const blocked = () => checkVaultContent({ root, config: path.join(root, "atlas.next.config.json") }); // prettier-ignore
+    expect(await blocked()).toBe(19);
+    // The pins go right after the notes, so a version has what is on the maps until now.
+    const world = read(WORLD);
+    fs.writeFileSync(disk(WORLD), world.replace(/note: [\w-]+/, "note: pip-sorrel"));
+    const r = await post(P.importRemoveVault, {});
+    expect(r).toMatchObject({ status: 200, body: { runs: [{ world: "quessaly", count: 3 }] } });
+    const [kept] = listVersions(root, readEditorConfig(root));
+    const { files } = openVersion(root, readEditorConfig(root), kept.id);
+    expect(files.map((f) => f.path)).toContain(PIP_FILE);
+    fs.writeFileSync(disk(WORLD), world);
+    const now = openVersion(root, readEditorConfig(root), kept.id);
+    expect(now.files.find((f) => f.path === WORLD)?.text).toContain("note: pip-sorrel");
+    expect(snapshot()).toEqual(own);
+    expect(syncMap()).toEqual({});
+    expect(await blocked()).toBe(0);
+    // Nothing from the vault is written while the atlas is public, by Undo either (R-01).
+    expect(await undo(r.body.runs[0].id)).toMatchObject({ status: 403 });
+    expect(snapshot()).toEqual(own);
+    setHosting("private");
+    // Also after a reload, and with other imports since.
+    const removed = async () => (await (await fetch(origin + P.import)).json()).removed;
+    await commit((await check(PASTE)).lines, PASTE);
+    expect(await removed()).toMatchObject([{ id: r.body.runs[0].id, count: 3 }]);
+    fs.rmSync(disk("quessaly/lore/a-pasted-one.md"));
+    expect(await undo(r.body.runs[0].id)).toMatchObject({ status: 200 });
+    expect(await removed()).toEqual([]);
+    expect(snapshot()).toEqual(before);
+    expect(syncMap()).toEqual(map);
   });
 
   it("takes a note that is gone from the vault to the archive folder, ticked by itself (R-118)", async () => {

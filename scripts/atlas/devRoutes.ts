@@ -45,6 +45,7 @@ export const DEV_EDITOR_V2_PATHS = {
   importCheck: "/__atlas/v2/import/check",
   importTicks: "/__atlas/v2/import/ticks",
   importUndo: "/__atlas/v2/import/undo",
+  importRemoveVault: "/__atlas/v2/import/remove-vault",
   /** The player preview and Publish (E11, E12): each POST starts one job, `job` tells how it goes. */
   preview: "/__atlas/v2/preview",
   publishCheck: "/__atlas/v2/publish-check",

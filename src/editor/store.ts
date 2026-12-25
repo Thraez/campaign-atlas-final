@@ -38,6 +38,7 @@ import { noteEntry, noteProblem } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import { ApiError, type EditorApi, type EditorNote, type SourceReply } from "./api";
 import { importApi, type ImportApi } from "./importApi";
+import { forgetNote } from "./model/noteCommands";
 import { allMaps, CommandError, spelledOutFor, type Command } from "./model/commands";
 import { pictureUses } from "./model/pictures";
 import { layerPath } from "./model/tree";
@@ -407,6 +408,37 @@ export class EditorStore {
     this.patch({});
     await this.readNotes();
     return result;
+  }
+
+  /**
+   * Take out every note that came from the vault, and then from the maps: `paths`, those the check
+   * named. No undo step: the server puts no vault text back while the atlas is public, and pins
+   * without their notes would only stop the publish. The steps before it stay, without these
+   * notes. The Sync panel brings the notes back. Resolves to why it couldn't, or null.
+   */
+  async removeVaultNotes(paths: ReadonlySet<string>): Promise<string | null> {
+    if (this.state.status !== "ready") return "The atlas isn't loaded.";
+    const notes = this.state.notes.filter((n) => paths.has(n.path));
+    // The steps share most of their sets.
+    const done = new Map<SourceSet, SourceSet>();
+    const without = (set: SourceSet) => {
+      const next = done.get(set) ?? notes.reduce((s, n) => forgetNote(n)(s), set);
+      done.set(set, next);
+      return next;
+    };
+    try {
+      await this.saveFirst();
+      await this.imports.removeVault();
+      this.endTyping();
+      this.undoSteps = this.undoSteps.map((s) => ("set" in s ? { ...s, set: without(s.set) } : s));
+      this.redoSteps = [];
+      this.take({ set: without(this.state.set), texts: this.state.texts });
+      await this.readNotes();
+      await this.saveFirst();
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
   }
 
   /** Undo one import, whatever was done after it. Resolves to why it couldn't, or null. */

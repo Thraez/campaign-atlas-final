@@ -123,6 +123,7 @@ beforeEach(async () => {
       }));
     }),
     check: vi.fn(async (_req: ImportRequest) => check),
+    removeVault: vi.fn(async () => []),
     commit: vi.fn(async (_req: ImportRequest, _picks: ImportPick[]) => result),
     remember: vi.fn(async () => {}),
     undo: vi.fn(async (_id: string, undo: boolean) => ({ ...run, undone: undo })),
@@ -213,7 +214,8 @@ describe("Sync", () => {
     expect(api.vaultFolders).toHaveBeenCalledWith("C:\\Invented vault", []);
     expect(who("01_Lore")).toHaveValue("players");
     expect(who("03_Entities")).toHaveValue("dm");
-    expect(who("Sketches")).toHaveValue("skip");
+    // Read, but for the DM only, as the text below the list says.
+    expect(who("Sketches")).toHaveValue("dm");
     expect(screen.queryByLabelText(/10_DMNotes/)).toBeNull();
 
     await press("Check");
@@ -444,7 +446,7 @@ describe("Sync", () => {
       });
       await press("Check");
       await screen.findByLabelText(/Pip Sorrel/);
-      expect(savedFolders()).toEqual({ "03_Entities": "dm", "01_Lore": "players", Sketches: "skip" }); // prettier-ignore
+      expect(savedFolders()).toEqual({ "03_Entities": "dm", "01_Lore": "players", Sketches: "dm" }); // prettier-ignore
       expect(api.check.mock.calls[0][0].vault).not.toHaveProperty("sees");
     });
 
@@ -820,6 +822,8 @@ describe("Sync", () => {
       ["quessaly", { on: [], off: ["m-d"] }],
       ["quessaly", { on: [], off: ["m-a"] }],
     ]);
+    await press("Sync 3 notes");
+    await waitFor(() => screen.getByText(/For players: 1 new, 1 taken away\.$/));
   });
 
   it("shows first what was left out before and players still have (R-118)", async () => {
@@ -879,6 +883,24 @@ describe("Sync", () => {
       await screen.findByText("Undone. The sync of 1 note is taken back."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Undo that one too" })).toBeInTheDocument();
+  });
+
+  it("brings back what was taken out of a public atlas, once it is private", async () => {
+    saved.settings = { vaultPath: "/vault" };
+    const removal = { ...run, id: "2-b", kind: "removal" as const, count: 3 };
+    status = { canSync: false, last: removal, removed: [removal] };
+    open();
+    expect(await screen.findByText(/once the atlas is private/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bring back 3 notes" })).toBeNull();
+    cleanup();
+    status = { canSync: true, last: removal, removed: [removal] };
+    open();
+    await screen.findByRole("button", { name: "Bring back 3 notes" });
+    status = { canSync: true, last: null, removed: [] };
+    await press("Bring back 3 notes");
+    expect(await screen.findByText(/^3 notes brought back/)).toBeInTheDocument();
+    expect(api.undo).toHaveBeenLastCalledWith("2-b", true);
+    expect(screen.queryByRole("button", { name: "Bring back 3 notes" })).toBeNull();
   });
 
   it("takes 'Undone' away after Redo, and the sync that came back is the last again", async () => {
@@ -1038,6 +1060,39 @@ describe("the store", () => {
     await store.redo();
     expect(api.undo).toHaveBeenLastCalledWith("1-a", false);
     expect(ready().undo).toBe("Sync 1 note");
+  });
+
+  it("can still undo what was done before the synced notes were removed, without them", async () => {
+    const map = () => c.allMaps(ready().set)[0].map;
+    const { id, name } = map();
+    notes = [{ ...note("pip", "Pip"), synced: true }];
+    await store.refresh();
+    const pins = map().pins ?? [];
+    expect(store.run("Pin", c.addPin(id, "pip", [1, 1]))).toBeNull();
+    expect(store.run("Rename", c.updateMap(id, { name: "Renamed" }))).toBeNull();
+    api.removeVault.mockImplementation(async () => {
+      notes = [];
+      return [{ ...run, kind: "removal" }];
+    });
+    // As the server answers while the atlas is public.
+    api.undo.mockRejectedValue(new ApiError(403, "public"));
+    expect(await store.removeVaultNotes(new Set(["quessaly/places/pip.md"]))).toBeNull();
+    expect(map()).toMatchObject({ name: "Renamed", pins });
+    expect(ready()).toMatchObject({ undo: "Rename", notes: [], save: { kind: "saved" } });
+    expect(await store.undo()).toBeNull();
+    // Its pin would have no note.
+    expect(map()).toMatchObject({ name, pins });
+  });
+
+  it("leaves the pins alone when the notes can't be removed", async () => {
+    notes = [{ ...note("pip", "Pip"), synced: true }];
+    await store.refresh();
+    const { id } = c.allMaps(ready().set)[0].map;
+    expect(store.run("Pin", c.addPin(id, "pip", [1, 1]))).toBeNull();
+    api.removeVault.mockRejectedValueOnce(new ApiError(409, "no list"));
+    expect(await store.removeVaultNotes(new Set(["quessaly/places/pip.md"]))).toBe("no list");
+    expect(c.allMaps(ready().set)[0].map.pins!.at(-1)).toMatchObject({ note: "pip" });
+    expect(ready().undo).toBe("Pin");
   });
 
   it("shows an opened note as the import wrote it, and as it was after Undo", async () => {
