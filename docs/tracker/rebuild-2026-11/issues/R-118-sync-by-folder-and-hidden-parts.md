@@ -1,6 +1,6 @@
 # R-118 Sync goes by the folder, and shows every hidden part
 
-Status: in progress (part 1 built, reviewed and corrected; part 2 in progress)
+Status: in progress (part 1 built, reviewed and corrected; part 2 built, not reviewed)
 Blocked by: none
 Size: M (part 1 S, part 2 M)
 Branch: `sync-folder-choice` (part 1), `hidden-parts` (part 2)
@@ -96,7 +96,7 @@ finished downloading, and Sync asks.
   stopped publish check.
 - Left: the whole test suite and the gate (the orchestrator runs them). Not tried in the browser, only by tests: **Undo this sync** and the
   warning that a tie, area or route stops the publish, since Sync can't write while the atlas is public.
-- Next: part 2.
+- Next: a review of part 2 (below).
 
 ## Part 2: every hidden part in one list
 
@@ -123,6 +123,35 @@ finished downloading, and Sync asks.
   it only looked for the marks.
 - A name that only the vault's DM notes have is known on the DM's computer, not on GitHub. So in a shown part of a vault note, a link to a note
   the atlas doesn't have becomes "…".
+
+### Built (2026-12-25)
+
+- The task **Hidden parts** lists a whole world: search, a filter by note and by ticked, 50 at a time. A note has the same list.
+  A tick is one undo step. Deleting a note takes its ticks along.
+- The preview of a note, the warning about links players can't follow, and the checks before Publish count what is ticked.
+- Seen in Chrome with invented notes: 305 parts, by keyboard, at 1366x768, 820 and 600 wide. At 400 wide the panel is cut off at the right,
+  as a note is, after "The editor needs a wider screen". A full publish of the test world, set to private, passed all scans: one part for everyone, one for
+  one character, one changed after its tick, 300 not ticked. Only the first was in the files. The second opened with its key and not with another.
+
+### Provisional calls (part 2)
+
+- **Everyone** means every campaign whose players get the note. There is no tick per campaign.
+- While the repository is public, an old tick stops the publish until **Forget** is pressed, and parts of vault notes can't be ticked and published.
+- Two parts of a note with the same text can't be ticked, not even together.
+- A `%%` part in the properties (such as the summary) is listed, but can't be ticked.
+- Other players don't see that a part for one character is there, as with the secrets there are.
+
+### Known limits (part 2)
+
+- Only `%%` in notes is listed, not in the names of maps, areas, routes or pins. Those stay hidden.
+- The scan looks for a hidden line under 24 characters only in the text of its own note.
+- The player view inside the older DM viewer (`EntityPanes`) still leaves ticked parts out: it shows less than players get.
+
+### Done / next (part 2)
+
+- Done: the list, the build, the scans, docs and tests (`hiddenParts.test.ts`, `hidden-parts.test.ts`, `editor-hidden-parts.test.tsx`).
+- Left: the whole test suite and the gate (the orchestrator runs them), and a review.
+- To check by hand: `npm run dev:test-world`, put `%%` around two lines of a note, tick one, and look at **Preview**.
 
 ## How to test it
 

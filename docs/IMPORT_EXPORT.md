@@ -171,6 +171,21 @@ either changes. If that file is damaged, Sync stops and says so.
 A tie, area or route stop that players see and that points at a hidden or missing note stops the strict build (exit 5, 6
 and 7). The plan names these before the sync (`stopsPublish`). A pin or a link doesn't stop it.
 
+### Hidden parts that players get (v2, R-118)
+
+`hiddenParts` in a world's `world.yaml` holds what the DM ticked in the list of hidden parts:
+`{ <note id>: { <fingerprint>: everyone | { for: <character> } } }`. The note and the vault aren't changed.
+
+- `src/atlas/content/hiddenParts.ts` finds the `%%` parts and decides who gets one (`shownTo`). The build, the scan, the
+  preview, Publish and the list all ask it. When it isn't sure, the answer is nobody.
+- The fingerprint is made of the note's id and the exact text (SHA-256, 40 characters). Other text or another note: no tick.
+- For everyone, the build takes the two marks off before it strips. For one character, it puts a locked secret there
+  (R-105). All later rules (links, names, DM-only words) then apply as to any text.
+- `check-player-secrets` looks for the text of every part that wasn't shown to everyone. A line under 24 characters is looked for only
+  in the text of its own note.
+- A short text can be guessed from its fingerprint. While `hosting` is `public`, `check-vault-content` therefore fails (exit 19)
+  unless the note beside it, not from the vault, holds that same text in the open. A part for one character always fails there.
+
 ### Two notes with the same title
 
 The build refuses two notes with the same id, and names both. **Sync** and **Paste notes** say so before

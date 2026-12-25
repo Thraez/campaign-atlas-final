@@ -89,7 +89,7 @@ Press **Settings of this pin** to change its name, who sees it or how it looks. 
 3. Fill in a **Summary** if you like.
 
 To keep a line to yourself inside a note that players read, select it and press **DM only**. It gets `%%`
-marks around it, and players never get it.
+marks around it, and players don't get it unless you tick it in the list of hidden parts.
 
 A link to another note is written `[[Note name]]`. A link to a note that players don't get doesn't show
 them its name.
@@ -197,6 +197,26 @@ Make the repository private before you use this for a real secret
 Capitals and spaces count. A few words are safer than one. Your own files keep the text and password as you
 type them.
 
+## Show a hidden part to players
+
+Everything between `%%` marks is hidden. The list of hidden parts lets you show one of them, without changing the
+note or your vault.
+
+1. Press **Hidden parts** for a whole world, or open a note and scroll to **Hidden parts**.
+2. Find the part. Search for a word, or choose a note.
+3. Beside **Players see this**, choose who: everyone, or one character. Then tick it.
+4. Publish.
+
+**Everyone** means the players of every campaign that gets the note. In a note they don't get, a tick does nothing.
+
+If the text of a part changes, its tick goes off and the part is hidden again. The list says so. Tick the new text,
+and press **Forget the old tick**. While the repository is public, you can't publish before you do.
+
+One character needs a player key, and a private repository (see the next part). Only that character sees the text.
+
+Some parts can't be ticked, and the list says why: a `%%` that isn't closed or stands in code, a part inside another
+hidden part, two parts of one note with the same text. A link in a shown part to a note players don't get becomes "…".
+
 ## Keep a secret for one character
 
 The players' site holds the text locked. Only that character's key opens it.
@@ -281,7 +301,8 @@ stands first in the list each time, under **Players still have these**.
 If a tie, an area or a route that players see points at a note they lose, you can't publish until you change that. The
 list says so before you sync, and what to change.
 
-To hide a part of a note, put `%%` before and after it. `#dm-only` or a `[!dm]` callout hides nothing here: Sync
+To hide a part of a note, put `%%` before and after it. You can show it later with
+[Hidden parts](#show-a-hidden-part-to-players). `#dm-only` or a `[!dm]` callout hides nothing here: Sync
 asks you to look at such a note first.
 
 A note from your vault is changed in Obsidian and synced again. Sync never changes your vault. Its place and
@@ -386,6 +407,7 @@ A player may still have what they already saw, and it stays in the history of a 
 | **Changed on disk by something else**          | Another program changed the same file. **Reload** takes that version. **Keep mine** takes yours.            |
 | **The editor can't open the atlas**            | It names the file. Undo your last change to it, or take the file from a full copy.                          |
 | **This can't be published yet**                | Read the first problem. **Show in editor** takes you there. Fix it and press **Check again**.               |
+| A tick for a hidden part blocks publishing     | Its text changed or its note is gone. Open **Hidden parts** and press **Forget**.                           |
 | A note synced from the vault blocks publishing | The repository is public. Make it private, or undo the sync and delete those notes.                         |
 | **Sync is off for now**                        | See [Bring in notes from Obsidian](#bring-in-notes-from-obsidian).                                          |
 | Sending to GitHub fails                        | The message says why: no network, not signed in to git, or other changes on this computer. Nothing is lost. |

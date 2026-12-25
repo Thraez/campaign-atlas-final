@@ -446,7 +446,9 @@ function Row({
         <Problem>{wrong.startsWith("Players") ? wrong : `Nobody gets it. ${wrong}`}</Problem>
       )}
       {to !== null && to !== EVERYONE && !wrong && (
-        <Hint>{to.for} opens it with their player key. The others see a locked box.</Hint>
+        <Hint>
+          {to.for} opens it with their player key. The others don't see that there is anything.
+        </Hint>
       )}
     </div>
   );
