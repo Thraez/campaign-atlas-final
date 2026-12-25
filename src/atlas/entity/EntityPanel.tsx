@@ -179,8 +179,12 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
       const reader = new FileReader();
       reader.onload = () => {
         const result = importNotesJson(String(reader.result ?? ""));
+        const n = result.errors.length;
+        const missed = n > 0 ? ` ${n} ${n === 1 ? "note" : "notes"} could not be read.` : "";
         if (result.imported > 0) {
-          toast.success(`${result.imported} ${result.imported === 1 ? "note" : "notes"} loaded.`);
+          toast.success(
+            `${result.imported} ${result.imported === 1 ? "note" : "notes"} loaded.${missed}`,
+          );
           const fresh = loadNote(entityId);
           setText(fresh?.text ?? "");
           setSavedAt(fresh?.updatedAt ?? null);
@@ -225,7 +229,7 @@ function NotesPanel({ entityId, entityTitle }: { entityId: string; entityTitle: 
           />
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <p className="text-[0.625rem] text-muted-foreground">
-              Only in this browser. Nobody else can read them.
+              Only in this browser. They are never sent to anyone.
             </p>
             <div className="flex gap-1.5">
               <Button

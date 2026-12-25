@@ -138,6 +138,10 @@ export function importNotesJson(json: string): ImportResult {
     };
     imported += 1;
   }
+  // Some other program's file: nothing in it is a note.
+  if (imported === 0 && errors.length > 0 && root._format !== "atlas-player-notes") {
+    return { imported: 0, errors: [NOT_NOTES] };
+  }
   const s = getStorage();
   if (!s) {
     errors.push(
@@ -147,7 +151,8 @@ export function importNotesJson(json: string): ImportResult {
   }
   try {
     s.setItem(playerKey(STORAGE_KEY), JSON.stringify(existing));
-  } catch {
+  } catch (e) {
+    logger.warn("Player notes: loading a file of notes failed", e);
     errors.push("There is no room left in this browser for these notes.");
     return { imported: 0, errors };
   }

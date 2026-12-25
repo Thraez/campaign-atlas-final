@@ -107,6 +107,14 @@ describe("player-notes: export / import", () => {
     expect(result.errors.length).toBeGreaterThan(0);
   });
 
+  it("says that another program's file holds no notes", () => {
+    const r = importNotesJson('{"name":"some-app","version":"1.0.0"}');
+    expect(r).toEqual({
+      imported: 0,
+      errors: [expect.stringMatching(/isn't a file of saved notes/)],
+    });
+  });
+
   it("import skips invalid entries and counts the valid ones", () => {
     const result = importNotesJson(
       JSON.stringify({
