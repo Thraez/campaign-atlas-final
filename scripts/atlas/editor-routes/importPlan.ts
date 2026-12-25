@@ -129,6 +129,7 @@ import {
   readSourceFiles,
   type EditorConfig,
 } from "./contentRoot";
+import { withNewIds } from "./newAddress";
 
 /** The atlas side: every note on disk, and the world's file. */
 interface AtlasSide {
@@ -422,7 +423,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       },
       unchecked,
     );
-    const rows = new Map(
+    const staged = new Map(
       secondRows.map((r) => {
         const { rawContent, linksOut } = cleaned.get(r.vaultRelPath!)!;
         // The DM chose nothing for the folder it was moved to, so it waits for a tick.
@@ -430,6 +431,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
         return [r.vaultRelPath!, { ...r, rawContent, linksOut, included }];
       }),
     );
+    const rows = await withNewIds(root, atlas, staged);
     // A note the scan skipped (too large, unreadable) is still there.
     const gone = plan.gone.filter(
       (g) => !fs.existsSync(path.join(source.vaultRoot, ...g.vaultRelPath.split("/"))),
@@ -653,10 +655,10 @@ const remover =
       : takeOutNames(noteLinkContext(notes, atlas.excluded, names));
   };
 
-/** The notes `coming` doesn't replace. */
+/** The notes `coming` doesn't replace: one that gets a new id keeps its file. */
 function without(notes: Note[], coming: Note[]): Note[] {
-  const replaced = new Set(coming.map((n) => n.id));
-  return notes.filter((n) => !replaced.has(n.id));
+  const replaced = new Set(coming.flatMap((n) => [n.id, n.relPath]));
+  return notes.filter((n) => !replaced.has(n.id) && !replaced.has(n.relPath));
 }
 
 /**
@@ -1019,6 +1021,7 @@ async function finishPlan(
     if (lostNames.length > 0) hold ??= "names-missing";
     const was = isNew ? undefined : engine.entityMeta?.get(row.resolvedId)?.visibility;
     const now = isNew ? undefined : byPath.get(file)?.raw;
+    const wasType = isNew ? undefined : engine.entityMeta?.get(row.resolvedId)?.type;
     const shownText = note && {
       ...(now !== undefined && { now: readNote(now, file).body }),
       after: note.body,
@@ -1030,11 +1033,14 @@ async function finishPlan(
           what: row.renamedFrom !== undefined ? "rename" : isNew ? "new" : "update",
           title: row.title,
           id: row.resolvedId,
-          type: row.inferredType,
+          // Without a new text its kind stays as it is.
+          type: (onlyMoved && wasType) || row.inferredType,
+          ...(wasType && note?.type && note.type !== wasType && { type: note.type, wasType }),
           typeGuessed: (isNew && row.typeWasGuessed) || undefined,
           path: file,
           from: row.vaultRelPath,
           renamedFrom: row.renamedFrom,
+          keepsId: onlyMoved ? undefined : row.keepsId,
           hold,
           otherWorld: row.needsReview?.otherWorld,
           takesPlaceOf: row.takesPlaceOf,
@@ -1643,7 +1649,7 @@ function checkResult(
       continue;
     }
     if (!note) throw bad(w.path, "is in a folder the atlas doesn't read");
-    if (note.id !== row.resolvedId) throw bad(w.path, "would get another id");
+    if (note.id !== (row.newId ?? row.resolvedId)) throw bad(w.path, "would get another id");
     if (notes.filter((n) => n.id === note.id).length > 1) {
       throw bad(w.path, `has the id "${note.id}", which another note has too`);
     }

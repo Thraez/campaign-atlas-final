@@ -431,6 +431,12 @@ export function stripDmBlocks(input: string): {
   };
 }
 
+/** The line of a last `%%` without an end, when that is all that is wrong with `input`; else null. */
+export function unclosedPctLine(input: string): number | null {
+  if (!stripDmBlocks(input).unbalanced || stripDmBlocks(`${input}\n%%`).unbalanced) return null;
+  return input.slice(0, input.lastIndexOf(PCT)).split("\n").length;
+}
+
 // Strip the DM block syntaxes from a single shipping string (summary, alias,
 // tag, label, region/route name, profile freeform value). Whitespace is
 // collapsed because removing an inline block leaves extra spaces. When it isn't

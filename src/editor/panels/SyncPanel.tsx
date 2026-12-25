@@ -37,9 +37,6 @@ import { notesCount, notReadText, saysHiddenText, some, syncSummary } from "./im
 import { SkipList } from "./SkipList";
 import { foldersToRead, LostFolders, VaultFolderList, type ForgetQuestion } from "./VaultFolders";
 
-/** Read the first time: the vault's own folders for the world (docs/GOALS.md). */
-const USUAL = ["01_lore", "02_regions", "03_entities", "04_factions"];
-
 /** As the world's file has it. Damaged: no choice at all, so every folder is DM only. */
 const asChoices = (saved: unknown): VaultFolders =>
   typeof saved === "object" && saved !== null && !Array.isArray(saved)
@@ -47,6 +44,8 @@ const asChoices = (saved: unknown): VaultFolders =>
     : {};
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const OPENING = "Opening your vault";
 
 export function SyncPanel({
   store,
@@ -83,11 +82,14 @@ export function SyncPanel({
     /** Those that were new. */
     added: ReadonlySet<string>;
     notTicked: string[];
+    forPlayers?: string;
   } | null>(null);
   /** The sync that was just taken back here. */
   const [undone, setUndone] = useState<ImportRunSummary | null>(null);
   /** Every sync taken back here: Redo can bring one back, and then it is the last again. */
   const [takenBack, setTakenBack] = useState<ImportRunSummary[]>([]);
+  /** Notes taken out of the public atlas that were just brought back here. */
+  const [back, setBack] = useState<ImportRunSummary | null>(null);
   const [question, setQuestion] = useState<ForgetQuestion | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -114,8 +116,11 @@ export function SyncPanel({
   };
 
   const [emptyVault, setEmptyVault] = useState(false);
+  /** The vault folder last asked for: one typed later wins. */
+  const asked = useRef("");
   const listFolders = async (path: string, ignore: readonly string[] = []) => {
     const found = (await api.vaultFolders(path, ignore)).filter((f) => !isIgnoredPath(f.name));
+    if (asked.current !== path) return found;
     // An empty one keeps the rows, so that Check can look again.
     if (found.length > 0) setFolders(found);
     setEmptyVault(found.length === 0);
@@ -123,6 +128,7 @@ export function SyncPanel({
   };
 
   const openVault = async (path: string, { ignoreGlobs }: Pick<SyncSettings, "ignoreGlobs">) => {
+    asked.current = path;
     setVault(path);
     setFolders([]);
     setEmptyVault(false);
@@ -130,7 +136,7 @@ export function SyncPanel({
   };
 
   useEffect(() => {
-    void during("Opening your vault", async () => {
+    void during(OPENING, async () => {
       const [now, saved] = await Promise.all([api.status(), loadSettings()]);
       setStatus(now);
       setSettings(saved);
@@ -148,7 +154,7 @@ export function SyncPanel({
   const { candidateFolders: ticks } = settings;
   const first = firstFolderChoices(
     folders.map((f) => f.name),
-    (n) => (ticks?.length ? ticks.includes(n) : USUAL.includes(n.toLowerCase())),
+    (n) => !ticks?.length || ticks.includes(n),
     status?.syncedFolders?.[world],
   );
   const choices = (canSave ? null : draft) ?? (saved === undefined ? first : asChoices(saved));
@@ -180,6 +186,7 @@ export function SyncPanel({
     setList(null);
     setDone(null);
     setUndone(null);
+    setBack(null);
     setQuestion(null);
     setProblem(null);
   };
@@ -218,6 +225,7 @@ export function SyncPanel({
   const look = async (said: { forget?: string[]; whole?: boolean } = {}, sees = choices) => {
     setDone(null);
     setUndone(null);
+    setBack(null);
     setQuestion(null);
     setList(null);
     if (canSave) {
@@ -299,6 +307,7 @@ export function SyncPanel({
         notTicked: list.check.lines
           .filter((l) => !ticked.has(l.key) && !l.leftOut)
           .map((l) => l.title || l.key),
+        forPlayers: summary.changes,
       });
       setOutcomes((n) => n + 1);
       setStatus((s) => s && { ...s, last: result.run });
@@ -311,6 +320,16 @@ export function SyncPanel({
       forget();
       setUndone(run);
       setTakenBack((t) => [...t, run]);
+      setOutcomes((n) => n + 1);
+      setStatus(await api.status());
+    });
+
+  const bringBack = (run: ImportRunSummary) =>
+    during("Bringing them back", async () => {
+      const failed = await store.undoImport(run.id);
+      if (failed) throw new Error(failed);
+      forget();
+      setBack(run);
       setOutcomes((n) => n + 1);
       setStatus(await api.status());
     });
@@ -343,7 +362,11 @@ export function SyncPanel({
           </p>
         </div>
       )}
-      <fieldset disabled={busy !== null} className="min-w-0 space-y-4">
+      {/* Tab goes on from the vault's field while the vault opens. */}
+      <fieldset
+        disabled={busy !== null && (busy !== OPENING || status === null)}
+        className="min-w-0 space-y-4"
+      >
         <TextField
           label="Vault folder on this computer"
           value={vault}
@@ -352,9 +375,7 @@ export function SyncPanel({
             const path = v.trim().replace(/^"(.*)"$/, "$1");
             forget();
             if (path)
-              void during("Opening your vault", () =>
-                openVault(path, { ignoreGlobs: settings.ignoreGlobs }),
-              );
+              void during(OPENING, () => openVault(path, { ignoreGlobs: settings.ignoreGlobs }));
             return true;
           }}
         />
@@ -419,6 +440,12 @@ export function SyncPanel({
         )}
         {undone && isUndone && (
           <p role="status">Undone. The sync of {notesCount(undone.count)} is taken back.</p>
+        )}
+        {back && (
+          <p role="status">
+            {notesCount(back.count)} brought back. For their pins and settings, look in Earlier
+            versions.
+          </p>
         )}
         {list?.check.otherVault && (
           <Problem>
@@ -512,6 +539,7 @@ export function SyncPanel({
           result={done.result}
           unplaced={unplaced.filter((n) => done.added.has(n.id))}
           notTicked={done.notTicked}
+          forPlayers={done.forPlayers}
           undoLabel="Undo this sync"
           busy={busy !== null}
           onPlace={onPlace}
@@ -524,6 +552,28 @@ export function SyncPanel({
           you tick it again in Hidden parts.
         </p>
       )}
+      {!done &&
+        !list &&
+        status?.removed?.map((run) => (
+          <Group key={run.id} title="Removed from the public atlas">
+            <p>
+              {notesCount(run.count)}, {new Date(run.at).toLocaleString()}
+            </p>
+            {status.canSync ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void bringBack(run)}
+              >
+                Bring back {notesCount(run.count)}
+              </Button>
+            ) : (
+              <Hint>You can bring them back here once the atlas is private.</Hint>
+            )}
+          </Group>
+        ))}
       {!done && !list && last?.kind === "sync" && (
         <Group title={isUndone ? "The sync before that" : "Last sync"}>
           <p>

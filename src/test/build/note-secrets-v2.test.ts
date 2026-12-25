@@ -142,6 +142,11 @@ describe("a note's secrets in a player build (R-72)", () => {
   it("Publish says which secret is left out, before it is sent", () => {
     const found = publishWarnings(readContent(root)).filter((f) => /secret/i.test(f.message));
     expect(found).toMatchObject([
+      {
+        message: expect.stringMatching(
+          /^This atlas is public: anyone can read the secrets in Haskel/,
+        ),
+      },
       // Its key is here; whether GitHub, where the site is built, has it can't be seen.
       {
         message: expect.stringMatching(/^Haskel Thimbleby has a secret for Ada Quill\. GitHub/),

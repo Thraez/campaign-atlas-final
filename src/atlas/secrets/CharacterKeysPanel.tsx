@@ -167,8 +167,10 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
 
   const persist = async (next: CharacterKeyEntry[]) => {
     // The file can't hold a row without a name, or two with one: its key would never work.
+    // Capitals make no other name.
     const names = next.map((r) => r.name.trim());
-    const wrong = names.findIndex((n, i) => !n || names.indexOf(n) !== i);
+    const plain = names.map((n) => n.toLocaleLowerCase());
+    const wrong = plain.findIndex((n, i) => !n || plain.indexOf(n) !== i);
     if (wrong >= 0) {
       setNameProblem(
         names[wrong]

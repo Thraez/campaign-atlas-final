@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search, Map as MapIcon, MapPin, Sparkles, X } from "lucide-react";
 import { Link } from "react-router";
-import { playerTypeLabel } from "@/atlas/content/typeLabel";
+import { playerTypeLabel, typeGroup } from "@/atlas/content/typeLabel";
 import { FilterChip } from "@/atlas/FilterChip";
 import { snippet, highlightMatch } from "@/atlas/search/snippet";
 import {
@@ -178,7 +178,10 @@ export function SearchPalette({
 
   const allTypes = useMemo(() => {
     const m = new Map<string, number>();
-    [...index, ...maps].forEach((e) => m.set(e.type, (m.get(e.type) ?? 0) + 1));
+    for (const e of [...index, ...maps]) {
+      const kind = typeGroup(e.type);
+      m.set(kind, (m.get(kind) ?? 0) + 1);
+    }
     return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
   }, [index, maps]);
 
@@ -219,7 +222,7 @@ export function SearchPalette({
     exact,
   } = useMemo((): { rows: Row[]; total: number; exact: boolean } => {
     const passes = (e: Found) =>
-      (!activeType || e.type === activeType) &&
+      (!activeType || typeGroup(e.type) === activeType) &&
       (!activeTag || e.tags.includes(activeTag)) &&
       (!thisMapOnly || (e.mapId ? !!e.onThisMap : placedIds.has(e.id))) &&
       (!recentOnly || !recentlyRevealed || recentlyRevealed.has(e.id));

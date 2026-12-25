@@ -31,6 +31,8 @@ export interface ImportApi {
   /** Keep which lines the DM unticked, for the next sync. */
   remember(world: string, marks: TickMarks): Promise<void>;
   undo(id: string, undo: boolean): Promise<ImportRunSummary>;
+  /** Take every note that came from the vault out of the atlas, one run for each world. */
+  removeVault(): Promise<ImportRunSummary[]>;
 }
 
 export const importApi: ImportApi = {
@@ -53,4 +55,6 @@ export const importApi: ImportApi = {
   },
   undo: async (id, undo) =>
     (await post<{ run: ImportRunSummary }>(PATHS.importUndo, JSON.stringify({ id, undo }))).run,
+  removeVault: async () =>
+    (await post<{ runs: ImportRunSummary[] }>(PATHS.importRemoveVault, "{}")).runs,
 };

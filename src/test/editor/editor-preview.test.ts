@@ -63,6 +63,10 @@ describe("the player preview", () => {
     expect(html).toContain("<title>Sandbox</title>");
     const atlas = await (await fetch(new URL("/atlas/atlas.json", url))).json();
     expect(atlas.campaign.name).toBe("Sandbox");
+    // The app asks for it, whether anything is new or not.
+    const news = await fetch(new URL("/atlas/revealed.json", url));
+    expect(news.status).toBe(200);
+    expect(await news.json()).toEqual({ ids: [] });
   });
 
   it("has no editor, no service worker and nothing of another campaign in it", () => {

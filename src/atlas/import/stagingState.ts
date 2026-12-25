@@ -159,6 +159,10 @@ export interface StagingRow {
   resolvedId: string;
   /** The atlas note this vault note was until its id changed, and its file while there is one (R-107). */
   was?: { id: string; path?: string };
+  /** The id it gets when this is written, for a note with a new name (`newAddress.ts`). */
+  newId?: string;
+  /** Why it keeps the id made from its old name. */
+  keepsId?: "taken" | "online" | "used";
   /** Effective target path on disk. Drives rowKind + allowlist checks. */
   targetPath: string;
   pathAllowed: boolean;
@@ -339,12 +343,18 @@ function nextRowId(filename: string): string {
 export const askedVisibility = (asks: string) => asks.replace(/^folder:/, "") as EntityVisibility;
 
 export function buildStagingRow(input: RawImportFile, ctx: StagingContext): StagingRow {
-  const { note, type, typeWasExplicit, typeWasGuessed, frontmatterPath, frontmatterWarning } =
-    extractStagingFields(
-      input.raw,
-      input.filename,
-      ctx.typeFromVaultFolder ? input.vaultRelPath : undefined,
-    );
+  const {
+    note,
+    type: readType,
+    typeWasExplicit,
+    typeWasGuessed,
+    frontmatterPath,
+    frontmatterWarning,
+  } = extractStagingFields(
+    input.raw,
+    input.filename,
+    ctx.typeFromVaultFolder ? input.vaultRelPath : undefined,
+  );
   const parseError = note.parseError;
   const own = ownVisibilityOf(note);
   const vaultVisibility = own ?? defaultVisibilityForVaultPath(input.vaultRelPath, ctx.folderRule);
@@ -357,6 +367,8 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
   const title = stagingTitle(note, input.filename);
   const resolvedId = note.idFromFrontmatter ? note.id : (syncEntry?.id ?? note.id);
   const baseType = syncEntry?.baseType; // for two-way type resolution in §3.6
+  // Moved to a folder that says nothing of its kind, a synced note keeps the one it had.
+  const type = ctx.typeFromVaultFolder && typeWasGuessed && baseType ? baseType : readType;
 
   // Stem for path computation: use resolvedId (same as build-atlas derivation)
   const stem = resolvedId;
