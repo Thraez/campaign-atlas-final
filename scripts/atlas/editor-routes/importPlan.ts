@@ -808,11 +808,14 @@ export async function planWrites(
     ),
   );
   // Also the notes that aren't written now: an embed of one is no file (R-106).
-  const noteNames = [
-    ...[...rows.values()].flatMap((r) => [r.title, r.vaultRelPath ?? r.title]),
-    ...atlas.notes.flatMap((n) => [n.title, String(n.atlas.vaultName ?? n.title)]),
+  const otherNotes = [
+    ...[...rows.values()].map((r) => ({ title: r.title, file: r.vaultRelPath })),
+    ...atlas.notes.map(({ title, atlas: { vaultName } }) => ({
+      title,
+      file: typeof vaultName === "string" ? vaultName : undefined,
+    })),
   ];
-  const v2 = { ...engine.v2!, takeOut: takeOutForPlayers(takeOut), noteNames };
+  const v2 = { ...engine.v2!, takeOut: takeOutForPlayers(takeOut), otherNotes };
   try {
     if (source) {
       await port.checkSyncMapWritable(engine.worldId).catch((e: unknown) => {

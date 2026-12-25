@@ -98,6 +98,8 @@ interface FakeProject {
 function cloud(over: {
   project?: Partial<FakeProject> | null;
   open?: (url: string) => boolean;
+  /** Addresses that don't answer, as a new one may for a minute. Asked once per look. */
+  silent?: (url: string) => boolean;
   /** Runs as wrangler does, after the files are up; its answer is the exit code. */
   after?: () => number;
 }) {
@@ -128,6 +130,7 @@ function cloud(over: {
       return project ? Response.json({ result: project }) : new Response("{}", { status: 404 });
     }
     asked.push(url);
+    if (over.silent?.(url)) throw new Error("fetch failed");
     return over.open?.(url)
       ? new Response("the atlas")
       : new Response(null, { status: 302, headers: { location: LOGIN } });
@@ -309,6 +312,21 @@ describe("the sign-in", () => {
     const c = cloud({ after: () => 1, open: (u) => u.startsWith("https://1.") });
     await expect(c.run(world(), "send")).rejects.toThrow(/STRANGERS MAY BE ABLE TO OPEN IT/);
     await expect(cloud({ after: () => 1 }).run(world(), "send")).rejects.toThrow(/exit 1/);
+  });
+
+  it("waits for a new address that doesn't answer yet, and doesn't call that open", async () => {
+    let looks = 0;
+    const page = "https://1.blue-door.pages.dev/";
+    const c = cloud({ silent: (u) => u === page && ++looks < 3 });
+    await c.run(world(), "send");
+    expect(looks).toBe(3);
+
+    const never = cloud({ silent: (u) => u.startsWith("https://1.") }).run(world(), "send");
+    await expect(never).rejects.toThrow(/could not be checked.*Run `closed`/s);
+    await expect(never).rejects.not.toThrow(/STRANGERS/);
+
+    const both = cloud({ silent: (u) => u === page, open: (u) => u.endsWith("/m.png") });
+    await expect(both.run(world(), "send")).rejects.toThrow(/STRANGERS MAY BE ABLE TO OPEN IT/);
   });
 
   it("counts anything but the sign-in page as open", async () => {

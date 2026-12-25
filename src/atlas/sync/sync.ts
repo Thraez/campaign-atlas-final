@@ -71,6 +71,13 @@ import type { LeftOutPicture } from "./importLine";
 import type { SyncSource, VaultPort } from "./vaultPort";
 
 /** The atlas side a sync works against, taken from the DM build. */
+/** What a link can call a note: its title, or its file's name. */
+export interface NoteName {
+  title: string;
+  /** Its file in the vault, with or without folders. */
+  file?: string;
+}
+
 export interface SyncWorld {
   worldId: string;
   importConfig: ImportFolderConfig;
@@ -101,8 +108,8 @@ export interface SyncWorld {
     folders: readonly string[];
     /** Takes the names of DM-only vault notes out of a text that is written (R-81). */
     takeOut?: (text: string) => string;
-    /** Names of notes in the vault and the atlas, beside those being written (R-106). */
-    noteNames?: readonly string[];
+    /** Notes in the vault and the atlas, beside those being written (R-106). */
+    otherNotes?: readonly NoteName[];
   };
 }
 
@@ -684,8 +691,14 @@ export async function commitSync(
 
   const leftOut: LeftOutPicture[] = [];
   const rowsForCommit: StagingRow[] = [];
-  const names = rows.flatMap((r) => [r.title, r.vaultRelPath ?? r.title]);
-  const noteNames = new Set([...(v2?.noteNames ?? []), ...names].map(bareName));
+  const named: NoteName[] = rows.map((r) => ({ title: r.title, file: r.vaultRelPath }));
+  const noteNames = new Set(
+    // A title counts whole: "Plans/Veil.heic" doesn't make "Veil.heic" a note.
+    [...(v2?.otherNotes ?? []), ...named].flatMap(({ title, file }) => [
+      looseNameKey(title),
+      ...(file === undefined ? [] : [bareName(file)]),
+    ]),
+  );
   for (const row of rows) {
     if (!row.included || !row.vaultRelPath || !source) {
       rowsForCommit.push(row);
