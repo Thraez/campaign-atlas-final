@@ -59,6 +59,7 @@ import {
   type SyncMap,
 } from "../import/syncMap";
 import { withVaultRecord } from "../import/vaultRecord";
+import type { FolderRule } from "../import/vaultFolders";
 import { hasVaultSourceMarker } from "../import/vaultSourceMarker";
 import { cleanV2Note } from "../import/v2Note";
 import { readNote } from "../content/readNote";
@@ -104,6 +105,10 @@ export interface SyncWorld {
    * world's own note folders, which may be written beside the import ones.
    */
   v2?: {
+    /** Who gets the notes of each vault folder, as the world has it saved (R-118). */
+    folderRule: FolderRule;
+    /** Whether a note has settings of its own in world.yaml. */
+    hasSettings: (id: string) => boolean;
     hasPicture: (file: string) => boolean;
     folders: readonly string[];
     /** Takes the names of DM-only vault notes out of a text that is written (R-81). */
@@ -295,6 +300,8 @@ export function stagingContext(world: SyncWorld, syncMap?: SyncMap): StagingCont
     existingById: world.existingById,
     existingPaths: new Set(world.existingById.values()),
     typeFromVaultFolder: world.v2 !== undefined,
+    folderRule: world.v2?.folderRule,
+    hasSettings: world.v2?.hasSettings,
     entityMeta: world.entityMeta,
     idsInOtherWorlds: world.idsInOtherWorlds,
     syncMap,
@@ -317,6 +324,7 @@ export async function planSync(
   const ignored = makeIgnore(source.ignoreGlobs);
   const scanned = (p: string) =>
     !ignored(p) &&
+    !source.skips?.(p) &&
     (source.candidateFolders.length === 0 ||
       source.candidateFolders.some((f) => p === f || p.startsWith(`${f}/`)));
   const left = (p: string) => !Object.hasOwn(files, p) && scanned(p);
@@ -514,6 +522,7 @@ async function holdWrittenHere(
     ...row,
     localEdits: true,
     needsReview: row.needsReview ?? { reason: "written-here" },
+    staysHidden: undefined,
     included: false,
   };
 }
@@ -543,7 +552,10 @@ async function holdLocalEdits(
   row: StagingRow,
 ): Promise<StagingRow> {
   // A note that was only moved to a DM folder is written too, over what was edited here.
-  const written = row.vaultState === "changed" || row.needsReview?.reason === "vault-more-secret";
+  const written =
+    row.vaultState === "changed" ||
+    row.needsReview?.reason === "vault-more-secret" ||
+    row.follows === true;
   if (row.rowKind !== "update" || !written || !row.vaultRelPath) return row;
   let diskRaw: string | null;
   try {
@@ -553,10 +565,18 @@ async function holdLocalEdits(
   }
   if (diskRaw === null) return row;
   if (!hasLocalEdits(syncMap, row.vaultRelPath, await hashContent(diskRaw))) return row;
+  // Edited here, so who sees it may have been chosen too: the folder doesn't show it by itself.
+  const needsReview = row.follows
+    ? { reason: "secrecy-increase" as const }
+    : (row.needsReview ?? { reason: "local-edits" as const });
+  const vaultWins =
+    needsReview.reason === "secrecy-increase" || needsReview.reason === "vault-more-secret";
   return {
     ...row,
+    follows: undefined,
+    gave: vaultWins ? row.gave : undefined,
     localEdits: true,
-    needsReview: row.needsReview ?? { reason: "local-edits" },
+    needsReview,
     included: false,
   };
 }
@@ -759,6 +779,7 @@ export async function commitSync(
           type: vaultType(r),
           ...(Object.keys(seen).length > 0 ? { pictures: seen } : {}),
           ...(r.vaultAsks ? { asks: r.vaultAsks } : {}),
+          ...(r.gave ? { gave: r.gave } : {}),
           ...(r.linksOut === undefined ? {} : { linksOut: r.linksOut }),
         });
         return { ...c, content };
@@ -788,6 +809,7 @@ export async function commitSync(
         syncedFileHash,
         pictures.get(r.targetPath),
         r.vaultAsks,
+        r.gave,
       );
     }
     try {

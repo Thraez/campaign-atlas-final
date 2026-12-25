@@ -44,14 +44,27 @@ export interface ImportLine {
   localEdits?: boolean;
   /** Who will see the note afterwards. */
   visibility: string;
-  /** Who sees it now, for a note the atlas has. */
+  /** Who sees it now, for a note the atlas has. For one that is gone and archived it is the same. */
   was?: string;
   /** The note's own "who sees this" in the editor was set for another visibility. */
   stale?: boolean;
   /** Pins, regions and routes that use the note, for one that is gone. */
   uses?: number;
   /** Why a note that is gone from the vault isn't ticked by itself. */
-  goneWhy?: "edited" | "many" | "renamed" | "other-computer";
+  goneWhy?: "edited" | "many" | "renamed" | "other-computer" | "settings";
+  /**
+   * Players lose the note, and that is all ticking does: the text and the settings here stay
+   * (R-118). It says why nothing else is written.
+   */
+  hideOnly?: "edited" | "settings" | "not-read" | "unreadable";
+  /** Its folder is for players, but it stays DM only: the DM may have chosen that. */
+  staysHidden?: boolean;
+  /** What players see that points at this note. The atlas can't be published until it is changed. */
+  stopsPublish?: string[];
+  /** The DM unticked this at an earlier sync, and the note is as it was then. */
+  leftOut?: boolean;
+  /** What remembers that a line was unticked: the note, what is done to it and the vault's text. */
+  mark?: string;
   /** With `wont-build` or `unreadable`: what is wrong, for the DM. */
   problem?: string;
   /** Links in a note for players to notes they don't get, as written. */
@@ -71,7 +84,7 @@ export interface ImportLine {
   canTick: boolean;
   /** Ticked when the list opens. */
   ticked: boolean;
-  /** Fingerprint of everything above and both files: Sync refuses a line that changed. */
+  /** Fingerprint of what the line does and both files: Sync refuses a line that changed. */
   stamp: string;
 }
 
@@ -108,7 +121,16 @@ export interface NoteDraft extends NoteChoice {
 /** `vault` for Sync, `drafts` for Paste notes: one of them. */
 export interface ImportRequest {
   world: string;
-  vault?: { root: string; folders: string[]; ignore: string[] };
+  vault?: {
+    root: string;
+    folders: string[];
+    ignore: string[];
+    /**
+     * Who gets the notes of each folder, only while the atlas is public and the choice can't be
+     * saved with the world. Else the saved one counts (`WorldFileV2.vaultFolders`).
+     */
+    sees?: unknown;
+  };
   /** With `vault`: what the DM chose for its new notes, by vault path. */
   choices?: Record<string, NoteChoice>;
   drafts?: NoteDraft[];
@@ -141,6 +163,8 @@ export interface ImportResult {
   updated: number;
   renamed: number;
   removed: number;
+  /** Notes that only lost their players. */
+  hidden?: number;
   skippedImages: number;
   /** Which ones, and why. */
   leftOut?: LeftOutPicture[];

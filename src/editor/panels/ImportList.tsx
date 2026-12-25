@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ImportLine, ImportResult, NoteChoice } from "@/atlas/sync/importLine";
+import { losesPlayers } from "@/atlas/sync/lineEffects";
 import type { EditorNote } from "../api";
 import { lineChanges } from "../history/lines";
 import { Lines } from "../history/WhatDiffers";
@@ -19,6 +20,10 @@ import {
 } from "./importWords";
 
 const GROUPS: { title: string; has: (l: ImportLine) => boolean }[] = [
+  {
+    title: "Players still have these",
+    has: (l) => losesPlayers(l) && !l.ticked && (l.leftOut === true || l.what !== "gone"),
+  },
   { title: "Look at these first", has: (l) => l.hold !== undefined && !l.ticked },
   { title: "New", has: (l) => l.what === "new" },
   { title: "Changed", has: (l) => l.what === "update" },

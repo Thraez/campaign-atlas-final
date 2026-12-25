@@ -88,6 +88,7 @@ beforeAll(async () => {
     disk(WORLD),
     `schemaVersion: 2
 world: { id: farholm, name: Farholm }
+vaultFolders: { 01_Lore: players, 02_Regions: players, 03_Entities: dm, 04_Factions: dm }
 maps:
   - id: farholm-coast
     name: Farholm Coast

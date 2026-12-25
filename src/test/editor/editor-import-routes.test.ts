@@ -16,6 +16,7 @@ import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
 import { loadAtlasModel } from "../../../scripts/atlas/loadAtlasModel";
 import type { ImportCheck, ImportLine, ImportResult } from "@/atlas/sync/importLine";
+import { chooseFolders } from "../helpers/vaultFolders";
 
 let tmp: string;
 let root: string;
@@ -67,6 +68,7 @@ beforeEach(async () => {
   fs.mkdirSync(root);
   fs.mkdirSync(vault);
   fs.cpSync(path.join(REPO, "content-next"), disk(""), { recursive: true });
+  chooseFolders(disk(""));
   setHosting("private");
   // The live content is still v1, so the new editor works on the test world.
   fs.mkdirSync(path.join(root, "content"));
@@ -300,16 +302,22 @@ describe("Sync", () => {
     expect(syncMap()).toHaveProperty([PIP]);
   });
 
-  it("ticks no note that was edited in the atlas, whether it is gone or only moved to a DM folder", async () => {
+  it("only takes the players from a note that was edited in the atlas, gone or moved to a DM folder", async () => {
     inVault("01_Lore/Oath.md", "An old oath.\n");
     await sync();
     const file = (await check()).lines.length === 0 ? "quessaly/lore/oath.md" : "";
     fs.writeFileSync(disk(file), read(file) + "\nMine.\n");
     fs.renameSync(path.join(vault, "01_Lore/Oath.md"), path.join(vault, "03_Entities/Oath.md"));
     expect((await check()).lines).toMatchObject([
-      { hold: "vault-more-secret", localEdits: true, ticked: false },
+      { hold: "vault-more-secret", localEdits: true, hideOnly: "edited", ticked: true },
     ]);
     fs.rmSync(path.join(vault, "03_Entities/Oath.md"));
+    expect((await check()).lines).toMatchObject([
+      { what: "gone", hideOnly: "edited", ticked: true },
+    ]);
+    expect(await sync()).toMatchObject({ removed: 0, hidden: 1 });
+    expect(read(file)).toMatch(/visibility: dm[^]*Mine\./);
+    // Now only the archive is left to choose, and that would take the edits along.
     expect((await check()).lines).toMatchObject([
       { what: "gone", goneWhy: "edited", ticked: false },
     ]);
@@ -363,7 +371,12 @@ describe("Sync", () => {
     });
     await sync((x) => x.key === TIDES);
     expect(read(TIDES_FILE)).toContain("visibility: dm");
+    // Only that: the words from here stay, and the vault's text is asked about after it.
+    expect(read(TIDES_FILE)).toContain("once");
+    expect(line(await check(), TIDES)).toMatchObject({ hold: "local-edits", ticked: false });
+    await sync((x) => x.key === TIDES);
     expect(read(TIDES_FILE)).toContain("A secret.");
+    expect(read(TIDES_FILE)).toContain("visibility: dm");
   });
 
   it("says when a note's own setting in the editor no longer counts", async () => {
@@ -422,7 +435,7 @@ describe("Sync", () => {
     fs.renameSync(vault, `${vault}-moved`);
     fs.mkdirSync(vault);
     expect(await check()).toMatchObject({ otherVault: true, lines: [] });
-    inVault("Other.md", "Something else.\n");
+    inVault("Elsewhere/Other.md", "Something else.\n");
     const other = await check();
     expect(other.otherVault).toBe(true);
     expect(other.lines.map((l) => l.what)).toEqual(["new"]);

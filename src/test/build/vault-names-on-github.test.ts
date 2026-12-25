@@ -20,6 +20,7 @@ import { runSyncV2 } from "../../../scripts/atlas/syncV2Cli";
 import { isOverwrite } from "@/editor/panels/importWords";
 import { hashContent } from "@/atlas/save/localFsSave";
 import type { ImportLine, ImportRequest } from "@/atlas/sync/importLine";
+import { chooseFolders } from "../helpers/vaultFolders";
 
 const REPO = path.resolve(__dirname, "../../..");
 const PLOT = "10_DMNotesAndSecrets/Eel Bargain.md";
@@ -100,6 +101,7 @@ beforeEach(() => {
   fs.mkdirSync(root);
   fs.mkdirSync(vault);
   fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
+  chooseFolders(path.join(root, "content-next"));
   fs.copyFileSync(path.join(REPO, ".gitignore"), path.join(root, ".gitignore"));
   const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
   for (const f of ["atlas.config.json", "atlas.next.config.json"]) {

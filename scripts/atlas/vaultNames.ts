@@ -17,7 +17,8 @@ import { readNote, type Note } from "../../src/atlas/content/readNote";
 import { noteIsSecret } from "../../src/atlas/content/visibility";
 import { fileStem, vaultNameOf } from "../../src/atlas/content/vaultFileName";
 import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
-import { defaultVisibilityForVaultPath, isIgnoredPath } from "../../src/atlas/import/inferType";
+import { defaultVisibilityForVaultPath } from "../../src/atlas/import/inferType";
+import type { FolderRule } from "../../src/atlas/import/vaultFolders";
 
 export const VAULT_NAMES_FILE = ".local-atlas/vault-names.json";
 
@@ -36,12 +37,14 @@ export interface VaultNames {
 /**
  * The names of every note in the vault that players may not know about,
  * whatever folders Sync was given: the skipped folders, and each note that is
- * neither tagged for players nor in a player folder. `hiddenInAtlas` are vault
+ * neither tagged for players nor in a folder for players. `rule`: the world's
+ * choices per folder, the same rule Sync reads by (R-118). `hiddenInAtlas` are vault
  * paths whose atlas note is hidden, whatever the vault says. A name a note for
  * players has too is left out.
  */
 export function collectVaultNames(
   vaultRoot: string,
+  rule: FolderRule,
   hiddenInAtlas: ReadonlySet<string> = new Set(),
 ): VaultNames {
   const root = fs.realpathSync(vaultRoot);
@@ -54,10 +57,11 @@ export function collectVaultNames(
     // Its title or aliases may be missing, so what the list had stays.
     if (note.parseError !== undefined) complete = false;
     const forPlayers =
-      !isIgnoredPath(rel) && !hiddenInAtlas.has(rel) && note.parseError === undefined
+      rule(rel) !== "skip" && !hiddenInAtlas.has(rel) && note.parseError === undefined
         ? note.visibilityTagged
           ? !note.isSecret
-          : !noteIsSecret("player", note.atlas) && defaultVisibilityForVaultPath(rel) === "player"
+          : !noteIsSecret("player", note.atlas) &&
+            defaultVisibilityForVaultPath(rel, rule) === "player"
         : false;
     const names = [fileStem(rel), note.title, ...note.aliases];
     if (note.parseError !== undefined) {

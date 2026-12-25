@@ -1,0 +1,503 @@
+// @vitest-environment node
+/**
+ * Sync goes by the folder (R-118): what a folder's choice, a move between folders and an unticked
+ * line do to who sees a note. An invented vault is synced into a copy of the test world through the
+ * editor's own routes. Every way something hidden could reach players has its own case.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { runBuild } from "../../../scripts/build-atlas";
+import {
+  importCheckRoute,
+  importRoute,
+  importTicksRoute,
+  importUndoRoute,
+} from "../../../scripts/atlas/editor-routes/import";
+import { parseSyncArgs, runSyncCli } from "../../../scripts/atlas-sync";
+import { LEFT_OUT_FILE } from "../../../scripts/atlas/syncLeftOut";
+import { VAULT_NAMES_FILE } from "../../../scripts/atlas/vaultNames";
+import type { DevRoute } from "../../../scripts/vite-plugin-atlas-save";
+import type { ImportCheck, ImportLine, ImportResult } from "@/atlas/sync/importLine";
+import { lineReasons } from "@/editor/panels/importWords";
+import { chooseFolders, forgetFolders, USUAL_FOLDERS } from "../helpers/vaultFolders";
+
+const REPO = path.resolve(__dirname, "../../..");
+const OATH = "01_Lore/The Oath.md";
+const OATH_FILE = "quessaly/lore/the-oath.md";
+const PIP = "03_Entities/Pip.md";
+const PIP_FILE = "quessaly/lore/pip.md";
+const WORLD = "quessaly/_atlas/world.yaml";
+
+let tmp: string;
+let root: string;
+let vault: string;
+const disk = (rel: string) => path.join(root, "content-next", rel);
+const read = (rel: string) => fs.readFileSync(disk(rel), "utf8");
+const edit = (rel: string, from: string | RegExp, to: string) => {
+  const text = read(rel);
+  expect(text).toMatch(from);
+  fs.writeFileSync(disk(rel), text.replace(from, to));
+};
+const inVault = (rel: string, text: string) => {
+  fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+  fs.writeFileSync(path.join(vault, rel), text);
+};
+const move = (from: string, to: string) => {
+  fs.mkdirSync(path.dirname(path.join(vault, to)), { recursive: true });
+  fs.renameSync(path.join(vault, from), path.join(vault, to));
+};
+const choose = (choices: unknown) => chooseFolders(disk(""), choices);
+const setHosting = (hosting: string) => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
+  for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
+    fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting }));
+  }
+};
+
+const request = (over: object = {}) => ({
+  world: "quessaly",
+  vault: { root: vault, folders: [], ignore: [], ...over },
+});
+async function call<T>(route: DevRoute, body: object): Promise<T> {
+  const reply = (await route.handle({ root, body } as unknown as Parameters<
+    DevRoute["handle"]
+  >[0])) as { status: number; json: T };
+  expect(reply).toMatchObject({ status: 200 });
+  return reply.json;
+}
+const check = (req = request()) => call<ImportCheck>(importCheckRoute, req);
+const lineOf = async (id: string) => (await check()).lines.find((l) => l.id === id);
+const sync = async (pick: (l: ImportLine) => boolean = (l) => l.ticked, req = request()) =>
+  call<ImportResult>(importRoute, {
+    ...req,
+    picks: (await check(req)).lines.filter(pick).map(({ key, stamp }) => ({ key, stamp })),
+  });
+const untick = (...lines: (ImportLine | undefined)[]) =>
+  call(importTicksRoute, { world: "quessaly", on: [], off: lines.map((l) => l!.mark) });
+const words = (l: ImportLine | undefined) => lineReasons(l!, "sync").join(" ");
+const names = (): string[] =>
+  JSON.parse(fs.readFileSync(path.join(root, VAULT_NAMES_FILE), "utf8")).worlds.quessaly;
+
+const build = () => runBuild({ player: true, strict: true }, root);
+/** Every text players get, from every campaign. */
+async function shipped(): Promise<string> {
+  const r = await build();
+  expect(r, r.error).toMatchObject({ ok: true });
+  const dir = path.join(root, ".atlas-campaigns");
+  return fs
+    .readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => /[\\/]atlas[\\/].*\.json$/.test(f))
+    .map((f) => fs.readFileSync(path.join(dir, f), "utf8"))
+    .join("\n");
+}
+
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sync-folder-")));
+  root = path.join(tmp, "repo");
+  vault = path.join(tmp, "vault");
+  fs.cpSync(path.join(REPO, "content-next"), disk(""), { recursive: true });
+  setHosting("private");
+  choose(USUAL_FOLDERS);
+  inVault(OATH, "Sworn at the ford.\n");
+  inVault(PIP, "Pip sells rope.\n");
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("the choice per folder", () => {
+  it("decides for a new note, the closest folder first, and for the hidden names the same", async () => {
+    choose({ ...USUAL_FOLDERS, "01_Lore/Plans": "dm", "03_Entities/Known": "players", Prep: "skip" }); // prettier-ignore
+    inVault("01_Lore/Plans/The Betrayal.md", "x\n");
+    inVault("03_Entities/Known/Bel.md", "x\n");
+    inVault("Prep/Night Raid.md", "x\n");
+    inVault("Never Chosen/Odd Fellow.md", "x\n");
+    const seen = Object.fromEntries((await check()).lines.map((l) => [l.title, l.visibility]));
+    expect(seen).toEqual({
+      "The Oath": "player",
+      Pip: "dm",
+      "The Betrayal": "dm",
+      Bel: "player",
+      "Odd Fellow": "dm",
+    });
+    await sync();
+    expect(names()).toEqual(["Night Raid", "Odd Fellow", "Pip", "The Betrayal"]);
+  });
+
+  it("shows nobody anything while it is missing or damaged, whatever the folder is called", async () => {
+    for (const broken of [undefined, null, "players", { "01_Lore": "Players" }]) {
+      if (broken === undefined) forgetFolders(disk(""));
+      else choose(broken);
+      expect((await check()).lines.map((l) => l.visibility)).toEqual(["dm", "dm"]);
+    }
+    await sync();
+    expect(names()).toEqual(["Pip", "The Oath"]);
+    expect(await shipped()).not.toMatch(/The Oath|Sworn at/);
+  });
+
+  it("keeps the name of a note in a folder that isn't read from players", async () => {
+    choose({ ...USUAL_FOLDERS, "03_Entities": "skip" });
+    inVault(OATH, "Sworn at the ford by [[Pip]].\n");
+    expect((await check()).lines.map((l) => l.id)).toEqual(["the-oath"]);
+    await sync();
+    expect(names()).toEqual(["Pip"]);
+    const site = await shipped();
+    expect(site).toContain("Sworn at the ford");
+    expect(site).not.toMatch(/\bPip\b/);
+  });
+
+  it("copies no picture out of a folder that isn't read", async () => {
+    choose({ ...USUAL_FOLDERS, "03_Entities/Plans": "skip" });
+    inVault("03_Entities/Plans/lair.png", "x");
+    inVault("Elsewhere/den.png", "x");
+    inVault(OATH, "![[lair.png]] ![[den.png]]\n");
+    expect((await sync()).skippedImages).toBe(2);
+    expect(read(OATH_FILE)).not.toMatch(/lair|den\.png/);
+  });
+
+  it("takes the notes of a folder from players when it is DM only or not read from now on", async () => {
+    for (const sees of ["dm", "skip"]) {
+      choose(USUAL_FOLDERS);
+      await sync();
+      expect(read(OATH_FILE)).toMatch(/visibility: player/);
+      choose({ ...USUAL_FOLDERS, "01_Lore": sees });
+      expect(await lineOf("the-oath")).toMatchObject({ ticked: true, visibility: "dm", was: "player" }); // prettier-ignore
+      await sync();
+      expect(read(OATH_FILE)).toMatch(/visibility: dm/);
+      expect(read(OATH_FILE)).toContain("Sworn at the ford");
+      expect((await check()).lines).toEqual([]);
+      expect(await shipped()).not.toMatch(/The Oath|Sworn at/);
+    }
+  });
+
+  it("hides everything when no folder is read any more, and takes nothing as deleted", async () => {
+    await sync();
+    choose(Object.fromEntries(Object.keys(USUAL_FOLDERS).map((f) => [f, "skip"])));
+    const c = await check();
+    expect(c.otherVault).toBeUndefined();
+    expect(c.lines).toMatchObject([{ id: "the-oath", hideOnly: "not-read", ticked: true }]);
+    await sync();
+    expect(read(OATH_FILE)).toMatch(/visibility: dm/);
+    expect(fs.existsSync(disk(PIP_FILE))).toBe(true);
+  });
+
+  it("hides the notes of a renamed folder until the DM chooses again, and then shows them", async () => {
+    await sync();
+    move("01_Lore", "Tales");
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: true, visibility: "dm" });
+    await sync();
+    expect(read(OATH_FILE)).toMatch(/visibility: dm/);
+    choose({ ...USUAL_FOLDERS, Tales: "players" });
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: true, visibility: "player" });
+    await sync();
+    expect(await shipped()).toContain("Sworn at the ford");
+  });
+
+  it("is what the saved file says, not the request, once the atlas is private", async () => {
+    const sees = { "03_Entities": "players" };
+    expect((await check(request({ sees }))).lines.find((l) => l.id === "pip")!.visibility).toBe("dm"); // prettier-ignore
+    setHosting("public");
+    expect((await check(request({ sees }))).lines.find((l) => l.id === "pip")!.visibility).toBe("player"); // prettier-ignore
+  });
+
+  it("never ships itself", async () => {
+    choose({ ...USUAL_FOLDERS, "11_Zorvex Plans": "skip" });
+    await sync();
+    expect(await shipped()).not.toMatch(/vaultFolders|01_Lore|Zorvex/);
+  });
+});
+
+describe("a note moved from a DM folder to one for players", () => {
+  const KNOWN = "01_Lore/Pip.md";
+
+  it("goes to players by itself, with its text, when nobody chose for it in the atlas", async () => {
+    inVault(PIP, "Pip sells rope. %%VEIL-steals it.%%\n");
+    await sync();
+    expect(await shipped()).not.toMatch(/sells rope/);
+    move(PIP, KNOWN);
+    const l = await lineOf("pip");
+    expect(l).toMatchObject({ what: "rename", ticked: true, visibility: "player", was: "dm" });
+    expect(words(l)).toContain("Its folder is for players now");
+    await sync();
+    const site = await shipped();
+    expect(site).toContain("Pip sells rope");
+    expect(site).not.toContain("VEIL");
+    expect((await check()).lines).toEqual([]);
+  });
+
+  it("takes the names of hidden notes out of its text on the way", async () => {
+    inVault("03_Entities/The Red Hand.md", "x\n");
+    inVault("10_DMNotesAndSecrets/The Drowned Bargain.md", "x\n");
+    inVault(PIP, "Pip knows [[The Drowned Bargain]] and [[The Red Hand]].\n");
+    await sync();
+    expect(read(PIP_FILE)).toContain("Drowned Bargain");
+    move(PIP, KNOWN);
+    expect(await lineOf("pip")).toMatchObject({ what: "rename", ticked: true });
+    await sync();
+    expect(read(PIP_FILE)).not.toContain("Drowned Bargain");
+    const site = await shipped();
+    expect(site).toContain("Pip knows");
+    expect(site).not.toMatch(/Drowned Bargain|Red Hand/);
+  });
+
+  /** It stays hidden, unticked, and a line says so. */
+  async function staysHidden() {
+    const l = await lineOf("pip");
+    expect(l).toMatchObject({ hold: "secrecy-increase", ticked: false, was: "dm" });
+    expect(words(l)).toContain("The atlas keeps this from players");
+    await sync((x) => x.ticked || x.id === "the-oath").catch(() => undefined);
+    expect(read(PIP_FILE)).toMatch(/visibility: dm/);
+  }
+
+  it("stays hidden when the DM chose DM only as it came in, even after its text changed there", async () => {
+    // In a folder for players first, where the DM kept it back.
+    inVault(KNOWN, "Pip sells rope.\n");
+    fs.rmSync(path.join(vault, PIP));
+    const req = { ...request(), choices: { [KNOWN]: { visibility: "dm" } } };
+    await sync(undefined, req);
+    move(KNOWN, PIP);
+    inVault(PIP, "Pip sells twine.\n");
+    await sync();
+    expect(read(PIP_FILE)).toContain("twine");
+    move(PIP, KNOWN);
+    await staysHidden();
+  });
+
+  it("stays hidden when the DM hid it in the atlas, and isn't asked about each time", async () => {
+    move(PIP, KNOWN);
+    await sync();
+    edit(PIP_FILE, "visibility: player", "visibility: dm");
+    expect((await check()).lines).toEqual([]);
+    inVault(KNOWN, "Pip sells twine.\n");
+    expect(await lineOf("pip")).toMatchObject({ visibility: "dm" });
+  });
+
+  it("stays hidden when it was edited in the atlas", async () => {
+    await sync();
+    edit(PIP_FILE, "sells rope", "sells rope and lies");
+    move(PIP, KNOWN);
+    await staysHidden();
+  });
+
+  it("stays hidden when it has settings of its own in the atlas", async () => {
+    await sync();
+    edit(WORLD, /^notes:\n/m, "notes:\n  pip: { visibility: { main: dm }, basedOn: dm }\n");
+    move(PIP, KNOWN);
+    await staysHidden();
+  });
+
+  it("stays hidden when nothing remembers who chose that, also on another computer", async () => {
+    await sync();
+    edit(PIP_FILE, /^ +gave: .*\n/m, "");
+    fs.rmSync(path.join(root, ".local-atlas"), { recursive: true });
+    move(PIP, KNOWN);
+    await staysHidden();
+  });
+
+  it("stays hidden when the note says so itself", async () => {
+    await sync();
+    move(PIP, KNOWN);
+    inVault(KNOWN, "---\natlas: { visibility: dm }\n---\nPip sells rope.\n");
+    expect(await lineOf("pip")).toMatchObject({ visibility: "dm" });
+  });
+
+  it("follows on another computer too, from what the note remembers", async () => {
+    await sync();
+    fs.rmSync(path.join(root, ".local-atlas"), { recursive: true });
+    move(PIP, KNOWN);
+    expect(await lineOf("pip")).toMatchObject({ ticked: true, visibility: "player" });
+  });
+
+  it("never goes to players by the command, which stops", async () => {
+    await sync();
+    move(PIP, KNOWN);
+    const run = (...more: string[]) =>
+      runSyncCli(parseSyncArgs(["--write", vault, "--repo", root, "--world", "quessaly", ...more]));
+    await expect(run("--skip-held")).rejects.toThrow(/Nothing was saved/);
+    expect(read(PIP_FILE)).toMatch(/visibility: dm/);
+    // Left out in the panel: then it isn't in the way of the rest.
+    await untick(await lineOf("pip"));
+    expect(await run()).toContain("Nothing to write");
+    expect(read(PIP_FILE)).toMatch(/visibility: dm/);
+  });
+});
+
+describe("a note that only loses its players", () => {
+  beforeEach(async () => {
+    await sync();
+    edit(OATH_FILE, "Sworn at the ford.", "Sworn at the ford. Mine.");
+  });
+
+  it.each([
+    ["moved to a DM folder", () => move(OATH, "03_Entities/The Oath.md")],
+    ["moved to a folder that isn't read", () => move(OATH, "10_DMNotesAndSecrets/The Oath.md")],
+    ["deleted", () => fs.rmSync(path.join(vault, OATH))],
+    ["in a folder that isn't read any more", () => choose({ ...USUAL_FOLDERS, "01_Lore": "skip" })],
+  ])("keeps what was edited in the atlas when it is %s", async (_, act) => {
+    const before = read(OATH_FILE);
+    act();
+    const l = await lineOf("the-oath");
+    expect(l).toMatchObject({ ticked: true, visibility: "dm", was: "player" });
+    expect(l!.hideOnly).toBeDefined();
+    const r = await sync();
+    expect(r).toMatchObject({ hidden: 1, updated: 0, removed: 0 });
+    expect(read(OATH_FILE)).toContain("Mine.");
+    expect(await shipped()).not.toMatch(/The Oath|Sworn at/);
+    // One step back.
+    await call(importUndoRoute, { id: r.run.id, undo: true });
+    expect(read(OATH_FILE)).toBe(before);
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: true, visibility: "dm" });
+  });
+
+  it("still counts as edited, so the vault's next text doesn't replace it", async () => {
+    move(OATH, "03_Entities/The Oath.md");
+    await sync();
+    expect((await check()).lines).toEqual([]);
+    inVault("03_Entities/The Oath.md", "Another oath.\n");
+    expect(await lineOf("the-oath")).toMatchObject({ hold: "local-edits", ticked: false });
+    fs.rmSync(path.join(root, ".local-atlas"), { recursive: true });
+    expect(await lineOf("the-oath")).toMatchObject({ hold: "local-edits", ticked: false });
+  });
+});
+
+it("hides a note moved to a DM folder whose new text can't come in", async () => {
+  await sync();
+  for (const text of ["---\ntitle: [\n---\nx\n", "Sworn.\n\n%% never closed\n"]) {
+    fs.rmSync(path.join(vault, "01_Lore"), { recursive: true, force: true });
+    inVault("03_Entities/The Oath.md", text);
+    choose({ ...USUAL_FOLDERS });
+    const l = await lineOf("the-oath");
+    // Unreadable, and under another path: Sync only knows it is gone from where it was.
+    expect(l).toMatchObject({ was: "player", ticked: true });
+  }
+  inVault(OATH, "---\ntitle: [\n---\nx\n");
+  fs.rmSync(path.join(vault, "03_Entities/The Oath.md"));
+  // In a folder for players a typo says nothing about who may see it.
+  expect(await lineOf("the-oath")).toMatchObject({ hold: "unreadable", ticked: false });
+  choose({ ...USUAL_FOLDERS, "01_Lore": "dm" });
+  expect(await lineOf("the-oath")).toMatchObject({ hideOnly: "unreadable", ticked: true });
+  await sync();
+  expect(read(OATH_FILE)).toMatch(/visibility: dm/);
+});
+
+it("holds a gone note with settings of its own, which the archive would leave behind", async () => {
+  await sync();
+  edit(WORLD, /^notes:\n/m, "notes:\n  the-oath: { visibility: rumor, basedOn: player }\n");
+  fs.rmSync(path.join(vault, OATH));
+  expect(await lineOf("the-oath")).toMatchObject({ goneWhy: "settings", hideOnly: "settings", ticked: false }); // prettier-ignore
+  await sync((l) => l.id === "the-oath");
+  expect(await shipped()).not.toMatch(/The Oath|Sworn at/);
+  expect(await lineOf("the-oath")).toMatchObject({ goneWhy: "settings", canTick: false });
+});
+
+describe("a line the DM unticked", () => {
+  it("stays unticked until the note changes, under another name too", async () => {
+    await untick(await lineOf("the-oath"));
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: false, leftOut: true });
+    await sync();
+    expect(fs.existsSync(disk(OATH_FILE))).toBe(false);
+    move(OATH, "02_Regions/The Old Oath.md");
+    expect(await lineOf("the-old-oath")).toMatchObject({ ticked: false, leftOut: true });
+    inVault("02_Regions/The Old Oath.md", "Sworn twice.\n");
+    expect(await lineOf("the-old-oath")).toMatchObject({ ticked: true });
+  });
+
+  it("doesn't come to players when its folder is for players later", async () => {
+    await untick(await lineOf("pip"));
+    choose({ ...USUAL_FOLDERS, "03_Entities": "players" });
+    expect(await lineOf("pip")).toMatchObject({ visibility: "player", ticked: false });
+  });
+
+  it("is ticked again when the vault hides the note, and says so when even that was unticked", async () => {
+    await sync();
+    inVault(OATH, "Sworn twice.\n");
+    await untick(await lineOf("the-oath"));
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: false });
+    choose({ ...USUAL_FOLDERS, "01_Lore": "dm" });
+    const hides = await lineOf("the-oath");
+    expect(hides).toMatchObject({ ticked: true, visibility: "dm" });
+    await untick(hides);
+    const left = await lineOf("the-oath");
+    expect(left).toMatchObject({ ticked: false, leftOut: true });
+    expect(words(left)).toContain("players still have it");
+  });
+
+  it("can be ticked again, and unticking after the check doesn't make the list old", async () => {
+    const { lines } = await check();
+    const [oath, pip] = ["the-oath", "pip"].map((id) => lines.find((l) => l.id === id)!);
+    await untick(oath);
+    await call(importRoute, { ...request(), picks: [{ key: pip.key, stamp: pip.stamp }] });
+    await call(importTicksRoute, { world: "quessaly", on: [oath.mark], off: [] });
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: true });
+  });
+
+  it("stops the check when what was unticked can't be read", async () => {
+    await untick(await lineOf("the-oath"));
+    fs.writeFileSync(path.join(root, LEFT_OUT_FILE), "{");
+    const reply = await importCheckRoute.handle({ root, body: request() } as never);
+    expect(reply).toMatchObject({ status: 409 });
+    expect(JSON.stringify(reply)).toContain("can't be read");
+  });
+});
+
+describe("what players see that points at a note they lose", () => {
+  const tie = "relationships:\n    - { entity: the-oath, type: keeps, visibility: player }";
+  const CASES: [string, RegExp, () => void][] = [
+    [
+      "a tie",
+      /The note "Bel" has a tie to it\. Make that tie DM only/,
+      () => {
+        inVault("01_Lore/Bel.md", "x\n");
+      },
+    ],
+    [
+      "an area",
+      /The area "Saltmeadow" on Quessaly opens it/,
+      () => edit(WORLD, "entityId: saltmeadow", "entityId: the-oath"),
+    ],
+    [
+      "a route stop",
+      /The route "Gull Road" on Quessaly stops at it/,
+      () => edit(WORLD, "[320, 140]]", "{ entityId: the-oath }]"),
+    ],
+  ];
+
+  it.each(CASES)(
+    "is named before the Sync, because %s stops the publish",
+    async (what, say, act) => {
+      act();
+      await sync();
+      // The second campaign shows only the notes it names.
+      edit(
+        WORLD,
+        /^notes:\n/m,
+        "notes:\n  the-oath: { visibility: { main: player, sandbox: player }, basedOn: player }\n",
+      );
+      if (what === "a tie") edit("quessaly/lore/bel.md", "atlas:\n", `atlas:\n  ${tie}\n`);
+      expect(await build()).toMatchObject({ ok: true });
+      move(OATH, "03_Entities/The Oath.md");
+      const l = await lineOf("the-oath");
+      expect(l!.stopsPublish).toHaveLength(1);
+      expect(words(l)).toMatch(say);
+      // The publish check isn't any weaker for it.
+      await sync((x) => x.id === "the-oath");
+      expect(await build()).toMatchObject({ ok: false });
+    },
+  );
+
+  it("isn't mentioned when players don't see it either", async () => {
+    inVault("01_Lore/Bel.md", "x\n");
+    await sync();
+    edit("quessaly/lore/bel.md", "atlas:\n", `atlas:\n  ${tie.replace("visibility: player", "visibility: dm")}\n`); // prettier-ignore
+    move(OATH, "03_Entities/The Oath.md");
+    expect((await lineOf("the-oath"))!.stopsPublish).toBeUndefined();
+    await sync((x) => x.id === "the-oath");
+    expect(await build()).toMatchObject({ ok: true });
+  });
+});

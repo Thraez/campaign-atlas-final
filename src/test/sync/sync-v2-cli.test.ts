@@ -7,6 +7,7 @@ import path from "node:path";
 import { parseSyncArgs, runSyncCli } from "../../../scripts/atlas-sync";
 import { lastRun, undoImport } from "../../../scripts/atlas/editor-routes/importRuns";
 import { runScript } from "../helpers/runScript";
+import { chooseFolders } from "../helpers/vaultFolders";
 
 const REPO = process.cwd();
 let tmp: string;
@@ -46,6 +47,7 @@ beforeEach(() => {
   root = path.join(tmp, "repo");
   vault = path.join(tmp, "vault");
   fs.cpSync(path.join(REPO, "content-next"), at(""), { recursive: true });
+  chooseFolders(at(""));
   setHosting("private");
   inVault(PIP, "---\ntitle: Pip Sorrel\ntags: [npc]\n---\nSells rope by the ell.\n");
   inVault(TIDES, "---\ntitle: The Quiet Tides\n---\nThey come in twice.\n");

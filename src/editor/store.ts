@@ -506,7 +506,8 @@ export class EditorStore {
     }
   }
 
-  private async saveFirst(): Promise<void> {
+  /** Everything on disk before the server reads it. Throws when that fails. */
+  async saveFirst(): Promise<void> {
     this.endTyping();
     await this.flush();
     if (this.hasUnsaved()) {

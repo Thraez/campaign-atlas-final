@@ -7,6 +7,7 @@ import type {
   ImportRunSummary,
   ImportStatus,
 } from "@/atlas/sync/importLine";
+import type { TickMarks } from "@/atlas/sync/lineEffects";
 import { DEV_API_PATHS, DEV_EDITOR_V2_PATHS as PATHS } from "../../scripts/atlas/devRoutes";
 import { ApiError, call, post } from "./api";
 
@@ -15,6 +16,8 @@ export interface VaultFolder {
   noteCount: number;
   /** How many of them "Never read" leaves. */
   toRead: number;
+  /** The folders inside it, by their path in the vault. */
+  inside: string[];
 }
 
 export interface ImportApi {
@@ -23,6 +26,8 @@ export interface ImportApi {
   vaultFolders(vaultRoot: string, ignore: readonly string[]): Promise<VaultFolder[]>;
   check(req: ImportRequest): Promise<ImportCheck>;
   commit(req: ImportRequest, picks: ImportPick[]): Promise<ImportResult>;
+  /** Keep which lines the DM unticked, for the next sync. */
+  remember(world: string, marks: TickMarks): Promise<void>;
   undo(id: string, undo: boolean): Promise<ImportRunSummary>;
 }
 
@@ -41,6 +46,9 @@ export const importApi: ImportApi = {
   },
   check: (req) => post(PATHS.importCheck, JSON.stringify(req)),
   commit: (req, picks) => post(PATHS.import, JSON.stringify({ ...req, picks })),
+  remember: async (world, marks) => {
+    await post(PATHS.importTicks, JSON.stringify({ world, ...marks }));
+  },
   undo: async (id, undo) =>
     (await post<{ run: ImportRunSummary }>(PATHS.importUndo, JSON.stringify({ id, undo }))).run,
 };

@@ -51,6 +51,8 @@ src/test/visibility-single-source.test.ts
 
 # The edges: Sync, uploads, the dev server, what a player page may import
 src/test/sync/sync-secrecy-invariant.test.ts
+src/test/import/vaultFolders.test.ts
+src/test/sync/sync-by-folder.test.ts
 src/test/sync/hosting-guard.test.ts
 src/test/editor/editor-upload-metadata.test.ts
 src/test/atlas-dev-routes.test.ts

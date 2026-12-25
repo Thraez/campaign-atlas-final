@@ -20,7 +20,7 @@ import type {
   ImportFolderConfig,
   ResolvedLink,
 } from "../../../src/atlas/content/schema";
-import type { WorldFileV2 } from "../../../src/atlas/content/schemaV2";
+import type { VisibilityValue, WorldFileV2 } from "../../../src/atlas/content/schemaV2";
 import { noteProblem, unreadableNote } from "../../../src/atlas/content/noteSource";
 import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { findWikilinks } from "../../../src/atlas/content/parseWikilinks";
@@ -31,11 +31,21 @@ import {
   buildImportChanges,
   ImportCommitError,
 } from "../../../src/atlas/import/buildImportChanges";
-import { updateStagingRow, type StagingRow } from "../../../src/atlas/import/stagingState";
+import {
+  askedVisibility,
+  updateStagingRow,
+  type StagingRow,
+} from "../../../src/atlas/import/stagingState";
 import { hasLocalEdits, moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
+import {
+  pictureSkipped,
+  vaultFolderRule,
+  type FolderRule,
+} from "../../../src/atlas/import/vaultFolders";
+import { losesPlayers } from "../../../src/atlas/sync/lineEffects";
 import { unknownDmMarks } from "../../../src/atlas/import/unknownDmMarks";
 import { cleanV2Note } from "../../../src/atlas/import/v2Note";
-import { isUnchecked, linksOutOf } from "../../../src/atlas/import/vaultRecord";
+import { isUnchecked, linksOutOf, withVisibilityOnly } from "../../../src/atlas/import/vaultRecord";
 import { hasVaultSourceMarker } from "../../../src/atlas/import/vaultSourceMarker";
 import { looseNameKey } from "../../../src/atlas/content/looseNameKey";
 import { ConflictError, hashContent } from "../../../src/atlas/save/localFsSave";
@@ -67,6 +77,7 @@ import { isAttachment } from "../../../src/atlas/content/attachment";
 import { linksIn, noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
 import { shippingNamesOf } from "../shippingNames";
+import { LeftOutUnreadableError, readLeftOut } from "../syncLeftOut";
 import { takeOutForPlayers, takeOutLinks, takeOutNames, type TakeOut } from "../takeOutNames";
 import {
   collectVaultNames,
@@ -79,6 +90,7 @@ import {
   createV2VaultPort,
   fromLogical,
   toLogical,
+  v2SyncAllowed,
   type StagedImport,
   type V2VaultPort,
 } from "../v2VaultPort";
@@ -99,6 +111,8 @@ interface AtlasSide {
   excluded: Note[];
   world: WorldFileV2;
   worldId: string;
+  /** The DM's choice per vault folder, as saved. */
+  vaultFolders: unknown;
   engine: SyncWorld;
   port: V2VaultPort;
 }
@@ -109,12 +123,24 @@ interface Planned {
   source: SyncSource | null;
   rows: Map<string, StagingRow>;
   gone: Map<string, GoneNote>;
+  /** The lines that only take a note's players away, and what is written then. */
+  hides: Map<string, HideNote>;
   /** The names of the vault's DM-only notes; `importRuns.ts` keeps them. */
   vaultNames?: VaultNames;
   /** Takes out what is DM only once the atlas has `coming` too. */
   takeOutBeside: (coming: Note[]) => TakeOut;
   /** This is the vault the world's notes came from, maybe on another computer. */
   seenBefore: boolean;
+}
+
+/** A note that loses its players, and nothing else (R-118). */
+interface HideNote {
+  /** Its atlas file, from the content root. */
+  path: string;
+  /** Its entry in the sync map, once a move is recorded. */
+  vaultRelPath: string;
+  /** Who the vault says may see it now. */
+  asks: string;
 }
 
 const refuse = (status: number, code: string, detail: string) =>
@@ -125,7 +151,7 @@ const visibilityOf = (n: Note) =>
 
 const worldOf = (contentPath: string) => contentPath.split("/")[0];
 
-function readAtlasSide(root: string, worldId: string): AtlasSide {
+function readAtlasSide(root: string, worldId: string, draftFolders?: unknown): AtlasSide {
   const cfg = readEditorConfig(root);
   const checked = checkSourceTexts(readSourceFiles(cfg.contentRoot));
   if (checked.ok === false) {
@@ -150,6 +176,10 @@ function readAtlasSide(root: string, worldId: string): AtlasSide {
     world: worldId,
     notes: mine.map((n) => ({ id: n.id, text: textOf.get(n.relPath)! })),
   });
+  // The names of the vault's folders stay out of a public repository, so the panel sends them.
+  const vaultFolders = v2SyncAllowed(root)
+    ? world.vaultFolders
+    : (draftFolders ?? world.vaultFolders);
   const engine: SyncWorld = {
     worldId,
     importConfig: world.import ?? usualFolders(mine),
@@ -168,9 +198,14 @@ function readAtlasSide(root: string, worldId: string): AtlasSide {
     ),
     // Read from the source files just now, so an empty world is really empty.
     dmBuildSize: Math.max(1, notes.length),
-    v2: { hasPicture: port.hasPicture, folders },
+    v2: {
+      hasPicture: port.hasPicture,
+      folders,
+      folderRule: vaultFolderRule(vaultFolders),
+      hasSettings: (id) => hasSettings(world, id),
+    },
   };
-  return { cfg, files, notes, excluded, world, worldId, engine, port };
+  return { cfg, files, notes, excluded, world, worldId, vaultFolders, engine, port };
 }
 
 function scan(files: ContentFile[], cfg: EditorConfig) {
@@ -218,11 +253,11 @@ function usualFolders(notes: Note[]): ImportFolderConfig {
 const VAULT_ERRORS: Record<string, string> = {
   VaultNotFound: "There is no folder at that path. Check the vault folder.",
   VaultNotDirectory: "That path is a file, not a folder. Check the vault folder.",
-  VaultTooLarge: "That is too much text to read at once. Tick fewer folders.",
+  VaultTooLarge: "That is too much text to read at once. Set some folders to Don't read.",
 };
 
 export async function planImport(root: string, req: ImportRequest): Promise<Planned> {
-  const atlas = readAtlasSide(root, req.world);
+  const atlas = readAtlasSide(root, req.world, req.vault?.sees);
   const shipping = () => {
     try {
       return shippingNamesOf(
@@ -237,10 +272,14 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     }
   };
   if (req.vault) {
+    const rule = atlas.engine.v2!.folderRule;
+    const leftOut = leftOutOf(root, req.world);
     const source: SyncSource = {
       vaultRoot: req.vault.root,
       candidateFolders: req.vault.folders,
       ignoreGlobs: req.vault.ignore,
+      skips: (relPath) => rule(relPath) === "skip",
+      skipsPicture: pictureSkipped(atlas.vaultFolders),
     };
     const ctx = stagingContext(atlas.engine);
     const read = async (port: V2VaultPort, recheck?: ReadonlySet<string>) => {
@@ -266,6 +305,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     // `resolvedVisibility` doesn't depend on what is taken out.
     const vaultNames = collectVaultNames(
       source.vaultRoot,
+      rule,
       new Set(
         first.rows
           .filter((r) => !isPlayerVisible(r.resolvedVisibility as EntityVisibility))
@@ -291,6 +331,11 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       atlas.notes.filter((n) => !n.isSecret && isUnchecked(n.atlas)).map((n) => n.id),
     );
     // Such a note's hash is of the whole vault text, links and all: a renamed one is found by it.
+    // So is a hidden note's, which its folder may show to players now.
+    const wholeText = new Set([
+      ...unchecked,
+      ...atlas.notes.filter((n) => n.isSecret).map((n) => n.id),
+    ]);
     const cleanHashes = new Map(
       first.rows.map((r) => [r.vaultHash, cleaned.get(r.vaultRelPath!)!.vaultHash]),
     );
@@ -302,7 +347,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
         loadSyncMap: async (world) =>
           Object.fromEntries(
             Object.entries(await atlas.port.loadSyncMap(world)).map(([p, e]) => {
-              const approvedHash = unchecked.has(e.id)
+              const approvedHash = wholeText.has(e.id)
                 ? (cleanHashes.get(e.approvedHash) ?? e.approvedHash)
                 : e.approvedHash;
               return [p, { ...e, approvedHash }];
@@ -340,6 +385,12 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       ...planned,
       check: {
         ...planned.check,
+        // Not in the stamp: an untick must not make the list count as changed.
+        lines: planned.check.lines.map((l) =>
+          l.ticked && l.mark !== undefined && leftOut.has(l.mark)
+            ? { ...l, ticked: false, leftOut: true }
+            : l,
+        ),
         ...(otherVault && { otherVault }),
         ...(unread.length > 0 && { unread }),
       },
@@ -470,7 +521,44 @@ function titled(d: NoteDraft): string {
 
 /** As at the last sync, and no secret of the vault's shows. It may still have moved. */
 const isQuiet = (row: StagingRow) =>
-  row.vaultState === "unchanged" && row.needsReview?.reason !== "vault-more-secret";
+  row.vaultState === "unchanged" &&
+  row.needsReview?.reason !== "vault-more-secret" &&
+  !row.follows &&
+  // Its folder shows it now and the DM may have hidden it: that is asked, also with the same text.
+  !(row.needsReview?.reason === "secrecy-increase" && row.vaultAsks === "folder:player");
+
+const shown = (visibility: string | undefined) =>
+  visibility !== undefined && isPlayerVisible(visibility as EntityVisibility);
+
+/** Per-campaign visibility, a picture or a place it belongs to, kept in world.yaml. */
+const hasSettings = (world: WorldFileV2, id: string) =>
+  world.notes !== undefined && Object.hasOwn(world.notes, id);
+
+/** Those settings were made for another visibility than the note gets: no player sees it then. */
+const isStale = (world: WorldFileV2, id: string, visibility: string) =>
+  hasSettings(world, id) && world.notes![id].basedOn !== visibility;
+
+/** What the DM unticked. A damaged file stops the check: nothing may tick itself again unseen. */
+function leftOutOf(root: string, world: string): ReadonlySet<string> {
+  try {
+    return readLeftOut(root, world);
+  } catch (e) {
+    if (e instanceof LeftOutUnreadableError) throw refuse(409, "LeftOut", e.message);
+    throw e;
+  }
+}
+
+/**
+ * What remembers an unticked line. For a new note only its text counts: under another name or in
+ * another folder it is still the one the DM left out. A line that takes a note from players is
+ * another one than a line that changes its text.
+ */
+const markOf = (line: Omit<ImportLine, "stamp">, vaultText: string): string => {
+  const does = losesPlayers(line) ? "hide" : line.what === "gone" ? "gone" : "text";
+  return hashOf(
+    JSON.stringify(line.what === "new" ? ["new", vaultText] : [does, line.id, vaultText]),
+  );
+};
 
 /**
  * The atlas note a row would write, but for its pictures. Whether its own can
@@ -587,11 +675,29 @@ async function finishPlan(
       texts.set(key, await writtenText(atlas, row, takeOut));
     }
   }
+  const syncMap = source ? await atlas.port.loadSyncMap(worldId) : {};
+  /** The rows that take only the players away, and why no more than that. */
+  const hideRows = new Map(
+    [...rows].flatMap(([key, row]) => {
+      const why = whyHideOnly(row, texts.get(key), engine.v2!.folderRule);
+      return why ? [[key, why] as const] : [];
+    }),
+  );
+  const notRead = source ? hiddenByFolder(atlas, syncMap, rows) : [];
   // Links are read as if what is ticked by itself came in; a held note stays as it is.
-  const incoming = [...texts].flatMap(([key, text]) => {
-    const row = rows.get(key)!;
-    return row.included ? [readNote(text, fromLogical(row.targetPath))] : [];
-  });
+  const losing = new Set([
+    ...[...hideRows.keys()].filter((k) => rows.get(k)!.hidesAgain).map((k) => rows.get(k)!.resolvedId), // prettier-ignore
+    ...notRead.filter((h) => h.sure).map((h) => h.note.id),
+  ]);
+  const incoming = [
+    ...[...texts].flatMap(([key, text]) => {
+      const row = rows.get(key)!;
+      return row.included ? [readNote(text, fromLogical(row.targetPath))] : [];
+    }),
+    ...atlas.notes
+      .filter((n) => losing.has(n.id))
+      .map((n): Note => ({ ...n, visibility: "dm", isSecret: true })),
+  ];
   const notes = [...without(atlas.notes, incoming), ...incoming];
   const links = noteLinkContext(
     notes,
@@ -607,8 +713,41 @@ async function finishPlan(
     const had = new Set(unknownLinks(now, file, links, open).map(looseNameKey));
     return unknownLinks(text, file, links, open).filter((t) => !had.has(looseNameKey(t)));
   };
+  const hides: Planned["hides"] = new Map();
   for (const [key, row] of rows) {
     const quiet = isQuiet(row);
+    const hideOnly = hideRows.get(key);
+    if (hideOnly) {
+      const now = byPath.get(fromLogical(row.targetPath));
+      if (!now) continue;
+      const vaultRelPath = row.vaultRelPath!;
+      hides.set(key, { path: now.contentPath, vaultRelPath, asks: asksToHide(row) });
+      const body = readNote(now.raw, now.contentPath).body;
+      const line: Omit<ImportLine, "stamp"> = {
+        key,
+        what: row.renamedFrom === undefined ? "update" : "rename",
+        title: row.title || row.resolvedId,
+        id: row.resolvedId,
+        type: engine.entityMeta!.get(row.resolvedId)!.type,
+        path: now.contentPath,
+        from: vaultRelPath,
+        renamedFrom: row.renamedFrom,
+        hold: "vault-more-secret",
+        hideOnly,
+        localEdits: row.localEdits,
+        visibility: "dm",
+        was: engine.entityMeta!.get(row.resolvedId)!.visibility,
+        stale: isStale(atlas.world, row.resolvedId, "dm"),
+        canTick: true,
+        ticked: row.hidesAgain === true,
+      };
+      line.mark = markOf(line, hashOf(row.rawContent));
+      lines.push({
+        ...stamped(line, hashOf(row.rawContent), now.raw),
+        text: { now: body, after: body },
+      });
+      continue;
+    }
     if (quiet && row.renamedFrom === undefined) {
       unchanged++;
       continue;
@@ -648,7 +787,6 @@ async function finishPlan(
     const lostNames = note && !note.isSecret ? newUnknownLinks(row, text!, file) : [];
     if (lostNames.length > 0) hold ??= "names-missing";
     const was = isNew ? undefined : engine.entityMeta?.get(row.resolvedId)?.visibility;
-    const override = atlas.world.notes?.[row.resolvedId];
     const now = isNew ? undefined : byPath.get(file)?.raw;
     const shownText = note && {
       ...(now !== undefined && { now: readNote(now, file).body }),
@@ -656,7 +794,7 @@ async function finishPlan(
     };
     lines.push({
       ...stamped(
-        {
+        withMark(source, row.rawContent, {
           key,
           what: row.renamedFrom !== undefined ? "rename" : isNew ? "new" : "update",
           title: row.title,
@@ -671,13 +809,13 @@ async function finishPlan(
           localEdits: row.localEdits,
           visibility: row.resolvedVisibility,
           was,
-          stale:
-            !onlyMoved && override !== undefined && override.basedOn !== row.resolvedVisibility,
+          stale: !onlyMoved && isStale(atlas.world, row.resolvedId, row.resolvedVisibility),
           problem: problem ?? unreadable ?? undefined,
           hiddenLinks: hiddenLinks.length > 0 ? hiddenLinks : undefined,
           lostNames: lostNames.length > 0 ? lostNames : undefined,
           dmMarks: dmMarks.length > 0 ? dmMarks : undefined,
           pictureChanged: row.pictureChanged,
+          staysHidden: row.staysHidden,
           warning: row.parseError ?? row.frontmatterWarning,
           canTick,
           // A note the vault now hides is ticked: the row says so (`hidesAgain`).
@@ -685,12 +823,36 @@ async function finishPlan(
             canTick &&
             (hold === undefined || hold === "vault-more-secret") &&
             (onlyMoved || row.included),
-        },
+        }),
         hashOf(row.rawContent),
         byPath.get(file)?.raw,
       ),
       ...(shownText && { text: shownText }),
     });
+  }
+
+  for (const { note, path: vaultRelPath, sure } of notRead) {
+    const file = byPath.get(note.relPath)!;
+    const key = `hide:${vaultRelPath}`;
+    hides.set(key, { path: file.contentPath, vaultRelPath, asks: "folder:dm" });
+    const line: Omit<ImportLine, "stamp"> = {
+      key,
+      what: "update",
+      title: note.title,
+      id: note.id,
+      type: note.type ?? "note",
+      path: file.contentPath,
+      from: vaultRelPath,
+      hold: "vault-more-secret",
+      hideOnly: "not-read",
+      visibility: "dm",
+      was: visibilityOf(note),
+      stale: isStale(atlas.world, note.id, "dm"),
+      canTick: true,
+      ticked: sure,
+    };
+    line.mark = markOf(line, syncMap[vaultRelPath].approvedHash ?? "");
+    lines.push(stamped(line, "not-read", file.raw));
   }
 
   // The vault took it away, so the atlas does too (R-118). Many at once may be a vault that
@@ -701,25 +863,42 @@ async function finishPlan(
   const maybeRenamed =
     someUnread ||
     [...rows.values()].some((r) => r.parseError !== undefined || r.rowKind !== "update");
-  const syncMap = gone.size > 0 ? await atlas.port.loadSyncMap(worldId) : {};
   const syncedHere = gone.size > 0 ? await atlas.port.storedSyncMap() : {};
   for (const [key, g] of gone) {
     const file = byPath.get(fromLogical(g.path));
     if (!file) continue;
     const note = readNote(file.raw, file.relPath);
     const uses = usesOf(atlas.world, g.id);
-    const goneWhy = hasLocalEdits(syncMap, g.vaultRelPath, await hashContent(file.raw))
-      ? "edited"
-      : manyGone
-        ? "many"
-        : maybeRenamed && uses > 0
-          ? "renamed"
-          : !Object.hasOwn(syncedHere, g.vaultRelPath)
-            ? "other-computer"
-            : undefined;
+    const edited = hasLocalEdits(syncMap, g.vaultRelPath, await hashContent(file.raw));
+    // Its settings in world.yaml would be left behind, and the build refuses those (exit 11).
+    const settings = hasSettings(atlas.world, g.id);
+    const was = visibilityOf(note);
+    // What was done here stays: such a note only loses its players.
+    const hideOnly = !shown(was)
+      ? undefined
+      : settings
+        ? "settings"
+        : edited
+          ? "edited"
+          : undefined;
+    if (hideOnly) {
+      hides.set(key, { path: file.contentPath, vaultRelPath: g.vaultRelPath, asks: "folder:dm" });
+    }
+    const canTick = !settings || shown(was);
+    const goneWhy = manyGone
+      ? "many"
+      : maybeRenamed && uses > 0
+        ? "renamed"
+        : !Object.hasOwn(syncedHere, g.vaultRelPath)
+          ? "other-computer"
+          : settings
+            ? "settings"
+            : edited && !hideOnly
+              ? "edited"
+              : undefined;
     lines.push(
       stamped(
-        {
+        withMark(source, syncMap[g.vaultRelPath]?.approvedHash ?? "", {
           key,
           what: "gone",
           title: note.title,
@@ -727,16 +906,23 @@ async function finishPlan(
           type: note.type ?? "note",
           path: file.contentPath,
           from: g.vaultRelPath,
-          visibility: visibilityOf(note),
+          visibility: hideOnly ? "dm" : was,
+          was,
           uses,
-          goneWhy,
-          canTick: true,
-          ticked: goneWhy === undefined,
-        },
+          goneWhy: canTick ? goneWhy : "settings",
+          hideOnly,
+          canTick,
+          ticked: canTick && goneWhy === undefined,
+        }),
         "gone",
         file.raw,
       ),
     );
+  }
+  const going = new Set(lines.filter((l) => l.ticked && losesPlayers(l)).map((l) => l.id));
+  for (const line of lines.filter(losesPlayers)) {
+    const stops = pointsAt(atlas.world, notes, line.id, going);
+    if (stops.length > 0) line.stopsPublish = stops;
   }
   const { folders, defaultFolder } = engine.importConfig;
   const choices = new Set([...Object.values(folders), defaultFolder, ...engine.v2!.folders]);
@@ -746,9 +932,104 @@ async function finishPlan(
     source,
     rows,
     gone,
+    hides,
     takeOutBeside,
     seenBefore: false,
   };
+}
+
+/** The line, and for a Sync what remembers that the DM unticked it. */
+const withMark = (
+  source: SyncSource | null,
+  vaultText: string,
+  line: Omit<ImportLine, "stamp">,
+): Omit<ImportLine, "stamp"> =>
+  source ? { ...line, mark: markOf(line, hashOf(vaultText)) } : line;
+
+/**
+ * Why a note the vault now hides only loses its players here: it was edited in the atlas, or the
+ * vault's text can't come in. Undefined when its text comes in as usual. A note that can't be read
+ * in a folder for players isn't one the vault hides: a stray quote mark says nothing.
+ */
+function whyHideOnly(
+  row: StagingRow,
+  text: string | undefined,
+  rule: FolderRule,
+): ImportLine["hideOnly"] {
+  if (row.needsReview?.reason !== "vault-more-secret" || row.baseType === undefined)
+    return undefined;
+  if (row.parseError !== undefined) {
+    return rule(row.vaultRelPath!) === "players" ? undefined : "unreadable";
+  }
+  if (row.localEdits) return "edited";
+  const comesIn =
+    row.pathAllowed && (text === undefined || !noteProblem(text, fromLogical(row.targetPath)));
+  return comesIn ? undefined : "unreadable";
+}
+
+const asksToHide = (row: StagingRow) =>
+  row.parseError === undefined ? row.vaultAsks! : "folder:dm";
+
+/**
+ * The notes players have from a folder that is on "Don't read" now. `sure`: the vault showed the
+ * note at the last sync. One the DM showed here, against the vault, keeps its players.
+ */
+function hiddenByFolder(
+  { engine, notes, world, worldId }: AtlasSide,
+  syncMap: SyncMap,
+  rows: ReadonlyMap<string, StagingRow>,
+): { note: Note; path: string; sure: boolean }[] {
+  const read = new Set([...rows.values()].map((r) => r.resolvedId));
+  return Object.entries(syncMap).flatMap(([p, { id, vaultAsks }]) => {
+    if (engine.v2!.folderRule(p) !== "skip" || read.has(id)) return [];
+    const note = notes.find((n) => n.id === id && worldOf(n.relPath) === worldId);
+    if (!note || !shown(visibilityOf(note))) return [];
+    const asked = vaultAsks === undefined ? undefined : shown(askedVisibility(vaultAsks));
+    return asked === false ? [] : [{ note, path: p, sure: asked === true }];
+  });
+}
+
+/** Some campaign's players may see it. */
+const shownToSome = (v: VisibilityValue | undefined) =>
+  typeof v === "object" && v !== null ? Object.values(v).some(shown) : shown(v);
+
+/**
+ * What players see that points at a note they don't get: ties, areas and route stops. The build
+ * refuses each (exit 5, 6 and 7), so the DM hears it before the Sync, and what to do. `going`: the
+ * notes that leave together with it.
+ */
+function pointsAt(
+  world: WorldFileV2,
+  notes: readonly Note[],
+  id: string,
+  going: ReadonlySet<string>,
+): string[] {
+  const ties = notes.filter((n) => {
+    const list: unknown = n.atlas.relationships;
+    if (n.isSecret || n.id === id || going.has(n.id) || !Array.isArray(list)) return false;
+    return list.some(
+      (t: { entity?: unknown; visibility?: unknown } | null) =>
+        typeof t?.entity === "string" &&
+        t.entity.trim() === id &&
+        typeof t.visibility === "string" &&
+        shown(t.visibility),
+    );
+  });
+  const maps = world.maps.filter((m) => shownToSome(m.visibility));
+  return [
+    ...ties.map(
+      (n) => `The note "${n.title}" has a tie to it. Make that tie DM only, or delete it.`,
+    ),
+    ...maps.flatMap((m) => [
+      ...(m.regions ?? [])
+        .filter((r) => r.entityId === id && shownToSome(r.visibility))
+        .map((r) => `The area "${r.name}" on ${m.name} opens it. Give the area another note, or make it DM only.`), // prettier-ignore
+      ...(m.routes ?? [])
+        .filter((r) => shownToSome(r.visibility))
+        .filter((r) => r.waypoints.some((w) => "entityId" in w && w.entityId === id))
+        .map((r) => `The route "${r.name}" on ${m.name} stops at it. Take that stop out, or make the route DM only.`), // prettier-ignore
+    ]),
+  ];
 }
 
 function stamped(line: Omit<ImportLine, "stamp">, from: string, atlasText?: string): ImportLine {
@@ -787,7 +1068,7 @@ export async function planWrites(
   req: ImportRequest,
   picks: ImportPick[],
 ): Promise<ImportWrites> {
-  const { check, atlas, source, rows, gone, vaultNames, takeOutBeside, seenBefore } =
+  const { check, atlas, source, rows, gone, hides, vaultNames, takeOutBeside, seenBefore } =
     await planImport(root, req);
   const { port, engine, cfg } = atlas;
   const byKey = new Map(check.lines.map((l) => [l.key, l]));
@@ -808,7 +1089,29 @@ export async function planWrites(
   let map = before;
   const moves = new Map<string, string>();
   const write: StagingRow[] = [];
+  const old = new Map(atlas.files.map((f) => [f.contentPath, f.raw]));
+  const hidden = new Map<string, string>();
   for (const line of picked) {
+    const hide = hides.get(line.key);
+    if (hide) {
+      if (line.renamedFrom) map = moveSyncEntry(map, line.renamedFrom, hide.vaultRelPath);
+      const now = old.get(hide.path)!;
+      const text = await withVisibilityOnly(now, "dm", hide.asks);
+      const entry = map[hide.vaultRelPath];
+      const wasEdited = hasLocalEdits(map, hide.vaultRelPath, await hashContent(now));
+      map = {
+        ...map,
+        [hide.vaultRelPath]: {
+          ...entry,
+          vaultAsks: hide.asks,
+          gave: "dm",
+          // Edited before, edited still: the next sync must not write over it.
+          ...(!wasEdited && { syncedFileHash: await hashContent(text) }),
+        },
+      };
+      hidden.set(hide.path, text);
+      continue;
+    }
     if (line.what === "gone") {
       const { [gone.get(line.key)!.vaultRelPath]: _gone, ...rest } = map;
       map = rest;
@@ -817,7 +1120,7 @@ export async function planWrites(
     }
     const row = rows.get(line.key)!;
     if (row.renamedFrom !== undefined) map = moveSyncEntry(map, row.renamedFrom, row.vaultRelPath!);
-    if (row.vaultState !== "unchanged" || line.hold !== undefined) {
+    if (row.vaultState !== "unchanged" || line.hold !== undefined || row.follows) {
       write.push({ ...row, included: true });
     }
   }
@@ -856,7 +1159,6 @@ export async function planWrites(
         ? await commitSync(port, { ...engine, v2 }, cleaned, source)
         : { skippedImages: 0, leftOut: [] };
 
-    const old = new Map(atlas.files.map((f) => [f.contentPath, f.raw]));
     const notes: ImportWrites["notes"] = [...port.staged.notes].map(([p, after]) => ({
       path: p,
       before: old.get(p) ?? null,
@@ -866,7 +1168,14 @@ export async function planWrites(
       notes.push({ path: from, before: old.get(from)!, after: null });
       notes.push({ path: to, before: null, after: old.get(from)! });
     }
-    checkResult(cfg, atlas.files, notes, new Map(write.map((r) => [fromLogical(r.targetPath), r])));
+    for (const [p, after] of hidden) notes.push({ path: p, before: old.get(p)!, after });
+    checkResult(
+      cfg,
+      atlas.files,
+      notes,
+      new Map(write.map((r) => [fromLogical(r.targetPath), r])),
+      new Set(hidden.keys()),
+    );
     return {
       notes,
       images: port.staged.images,
@@ -926,6 +1235,8 @@ function checkResult(
   files: ContentFile[],
   writes: ImportWrites["notes"],
   rows: ReadonlyMap<string, StagingRow>,
+  /** The files that only lose their players. */
+  hidden: ReadonlySet<string>,
 ): void {
   const next = new Map(files.map((f) => [f.contentPath, f]));
   for (const w of writes) {
@@ -938,6 +1249,10 @@ function checkResult(
     if (w.after === null) continue;
     const note = notes.find((n) => n.relPath === w.path);
     const row = rows.get(w.path);
+    if (hidden.has(w.path)) {
+      if (!note?.isSecret) throw bad(w.path, "would still be shown to players");
+      continue;
+    }
     if (!row) {
       if (note) throw bad(w.path, "would still be read, so the archive folder can't be used");
       continue;

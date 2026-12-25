@@ -6,6 +6,8 @@
  * by an explicit `atlas.type` in the file's frontmatter.
  */
 
+import type { FolderRule } from "./vaultFolders";
+
 const FOLDER_TYPE_MAP: Record<string, string> = {
   settlements: "settlement",
   settlement: "settlement",
@@ -91,11 +93,17 @@ export const IGNORED_FOLDERS = new Set([
 /**
  * Vault folders whose notes are already public (on the Obsidian site), so an
  * untagged note from them arrives as `player`. Everything else arrives as `dm`
- * until the DM tags it (docs/GOALS.md, "Sync from Obsidian").
+ * until the DM tags it (docs/GOALS.md, "Sync from Obsidian"). On schema v2 the DM
+ * chooses per folder, and these are only where the choice starts (`vaultFolders.ts`).
  */
 export const PLAYER_VAULT_FOLDERS = new Set(["01_lore", "02_regions"]);
 
-export function defaultVisibilityForVaultPath(relPath: string | undefined): "player" | "dm" {
+/** `rule`: the world's own choices, on schema v2. */
+export function defaultVisibilityForVaultPath(
+  relPath: string | undefined,
+  rule?: FolderRule,
+): "player" | "dm" {
+  if (rule) return relPath !== undefined && rule(relPath) === "players" ? "player" : "dm";
   const top = relPath?.split(/[\\/]/).find(Boolean)?.toLowerCase();
   return top && PLAYER_VAULT_FOLDERS.has(top) ? "player" : "dm";
 }

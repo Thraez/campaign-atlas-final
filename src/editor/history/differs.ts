@@ -87,6 +87,7 @@ const PARTS: readonly [keyof WorldFileV2, string][] = [
   ["assetCredits", "the picture credits"],
   ["notes", "who sees some of the notes, their pictures or where they belong"],
   ["import", "the folders for new notes"],
+  ["vaultFolders", "who gets the notes of your vault's folders"],
 ];
 
 function worldDiffers(

@@ -131,6 +131,7 @@ schemaVersion: 2
 world: { id: vale, name: The Vale }
 credits: { badges: true, page: true }
 import: { folders: { ${M("importkey")}: ${M("importfolder")} }, defaultFolder: ${M("importdefault")} }
+vaultFolders: { ${M("vaultfolder")}: players, ${M("vaultfolderhidden")}: dm, Lore: ${M("vaultfoldervalue")} }
 assetCredits:
   images/inn.png: { credit: Painter Open, enabled: true }
   images/${M("creditfilehidden")}.png: { credit: ${M("credittexthidden")}, enabled: true }

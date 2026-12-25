@@ -32,7 +32,11 @@ import {
 } from "../../../scripts/check-derived-secrets";
 import { vaultNameTargets } from "@/atlas/content/vaultFileName";
 import type { ImportLine } from "@/atlas/sync/importLine";
+import { vaultFolderRule } from "@/atlas/import/vaultFolders";
+import { chooseFolders, USUAL_FOLDERS } from "../helpers/vaultFolders";
 
+/** The usual choices, by the rule Sync reads them with. */
+const RULE = vaultFolderRule(USUAL_FOLDERS);
 const REPO = path.resolve(__dirname, "../../..");
 const ORLO = "03_Entities/People/Old Bram the Traitor.md";
 const ORLO_FILE = "content-next/quessaly/npcs/master-orlo.md";
@@ -74,6 +78,7 @@ beforeEach(() => {
   fs.mkdirSync(root);
   fs.mkdirSync(vault);
   fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
+  chooseFolders(path.join(root, "content-next"));
   const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
   for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
     fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));
@@ -213,7 +218,7 @@ describe("the list of vault names", () => {
     inVault(".obsidian/Junk.md", "x\n");
     inVault("01_Lore/Tagged.md", "---\natlas: { visibility: dm }\n---\nx\n");
     inVault("01_Lore/Broken.md", "---\ntitle: [\n---\nx\n");
-    expect(collectVaultNames(vault)).toEqual({
+    expect(collectVaultNames(vault, RULE)).toEqual({
       names: [
         "Broken",
         "Master Orlo",
@@ -254,7 +259,7 @@ describe("the list of vault names", () => {
     const names = ["Pact of Nine Eels", "The Drowned Bargain"];
     // In its text: the names can still be read.
     inVault(PLOT, plot + merge("One.\n", "Two.\n"));
-    const found = collectVaultNames(vault);
+    const found = collectVaultNames(vault, RULE);
     expect(found.names).toEqual(expect.arrayContaining(names));
     expect(found.complete).toBe(false);
     // In its properties: they can't, so the list keeps what it had.
@@ -332,7 +337,7 @@ describe("the list of vault names", () => {
     const merged = `<<<<<<< HEAD\n${side("Old Varn")}=======\n${side("The Crow")}>>>>>>> b\n`;
     expect(namesInRawText(merged)).toEqual(["Old Varn", "The Crow"]);
     inVault("00_SessionNotes/Late.md", `\n${side("The Red Hand")}`);
-    expect(collectVaultNames(vault).names).toContain("The Red Hand");
+    expect(collectVaultNames(vault, RULE).names).toContain("The Red Hand");
   });
 
   it("takes no bullets from the text when the properties have no end", () => {

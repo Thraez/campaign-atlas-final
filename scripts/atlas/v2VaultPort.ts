@@ -100,11 +100,13 @@ export function createV2VaultPort(opts: {
       PICTURE.test(file) && (pictures.has(file) || staged.images.has(`${imageDir}/${file}`)),
 
     async scanVault(source) {
-      skipped = makeIgnore(source.ignoreGlobs);
+      const ignored = makeIgnore(source.ignoreGlobs);
+      skipped = (relPath) => ignored(relPath) || source.skipsPicture?.(relPath) === true;
       const r = await handleVaultScanRequest(
         source.vaultRoot,
         source.ignoreGlobs,
         source.candidateFolders,
+        source.skips,
       );
       if (r.ok === false) throw new VaultScanError(r.status, r.error);
       unread = r.unread;

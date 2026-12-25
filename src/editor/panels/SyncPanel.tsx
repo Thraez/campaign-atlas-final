@@ -3,9 +3,15 @@
  * tick, Sync, and Undo. The rules are the server's (`editor-routes/import*`).
  * The vault path is kept in `.local-atlas/`, on this computer only.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { defaultVisibilityForVaultPath, isIgnoredPath } from "@/atlas/import/inferType";
+import { isIgnoredPath } from "@/atlas/import/inferType";
+import {
+  firstFolderChoices,
+  withFolderChoice,
+  type FolderSees,
+  type VaultFolders,
+} from "@/atlas/import/vaultFolders";
 import type {
   ImportCheck,
   ImportLine,
@@ -14,17 +20,26 @@ import type {
   ImportStatus,
   NoteChoice,
 } from "@/atlas/sync/importLine";
+import { tickMarks } from "@/atlas/sync/lineEffects";
 import { loadSettings, saveSettings, type SyncSettings } from "@/atlas/sync/useSyncSettings";
 import type { EditorNote } from "../api";
 import { importApi, type ImportApi, type VaultFolder } from "../importApi";
+import { setVaultFolders } from "../model/world";
 import type { EditorStore } from "../store";
 import { Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
 import { ImportDone, ImportList } from "./ImportList";
-import { notesCount, whoSeesIt } from "./importWords";
+import { notesCount, syncSummary } from "./importWords";
 import { SkipList } from "./SkipList";
+import { foldersToRead, VaultFolderList } from "./VaultFolders";
 
-/** Ticked the first time: the vault's own folders for the world (docs/GOALS.md). */
+/** Read the first time: the vault's own folders for the world (docs/GOALS.md). */
 const USUAL = ["01_lore", "02_regions", "03_entities", "04_factions"];
+
+/** As the world's file has it. Damaged: no choice at all, so every folder is DM only. */
+const asChoices = (saved: unknown): VaultFolders =>
+  typeof saved === "object" && saved !== null && !Array.isArray(saved)
+    ? (saved as VaultFolders)
+    : {};
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -51,7 +66,8 @@ export function SyncPanel({
   const [status, setStatus] = useState<ImportStatus | null>(null);
   const [vault, setVault] = useState("");
   const [folders, setFolders] = useState<VaultFolder[]>([]);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  /** The folder choices while the atlas is public: they can't be saved with it then. */
+  const [draft, setDraft] = useState<VaultFolders | null>(null);
   const [world, setWorld] = useState(startWorld || (worlds.length === 1 ? worlds[0].id : ""));
   /** The list, with the request it answers. */
   const [list, setList] = useState<{ req: ImportRequest; check: ImportCheck } | null>(null);
@@ -80,24 +96,11 @@ export function SyncPanel({
     return found;
   };
 
-  const openVault = async (
-    path: string,
-    {
-      candidateFolders: saved,
-      ignoreGlobs,
-    }: Pick<SyncSettings, "candidateFolders" | "ignoreGlobs">,
-  ) => {
+  const openVault = async (path: string, { ignoreGlobs }: Pick<SyncSettings, "ignoreGlobs">) => {
     setVault(path);
     setFolders([]);
     setEmptyVault(false);
-    const found = await listFolders(path, ignoreGlobs);
-    setChosen(
-      new Set(
-        found
-          .map((f) => f.name)
-          .filter((n) => (saved?.length ? saved.includes(n) : USUAL.includes(n.toLowerCase()))),
-      ),
-    );
+    await listFolders(path, ignoreGlobs);
   };
 
   useEffect(() => {
@@ -111,11 +114,39 @@ export function SyncPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Folders where "Never read" leaves no note at all. */
-  const skipped = new Set(
-    folders.filter((f) => f.noteCount > 0 && f.toRead === 0).map((f) => f.name),
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const saved = state.status === "ready" ? state.set.worlds.get(world)?.vaultFolders : undefined;
+  const canSave = status?.canSync === true;
+  // Until the first choice is saved, as Sync did before there was one.
+  const { candidateFolders: ticks } = settings;
+  const first = firstFolderChoices(
+    folders.map((f) => f.name),
+    (n) => (ticks?.length ? ticks.includes(n) : USUAL.includes(n.toLowerCase())),
   );
-  const toRead = [...chosen].filter((n) => !skipped.has(n));
+  const choices = (canSave ? null : draft) ?? (saved === undefined ? first : asChoices(saved));
+
+  /** Says why it couldn't be saved, or null. */
+  const saveFolders = (label: string, next: VaultFolders) => {
+    if (canSave) return store.run(label, setVaultFolders(world, next));
+    // The names of the vault's folders would be public with the rest.
+    setDraft(next);
+    return null;
+  };
+  const chooseFolder = (folder: string, sees: FolderSees | null) => {
+    forget();
+    setProblem(saveFolders(`Who gets ${folder}`, withFolderChoice(choices, folder, sees)));
+  };
+
+  /** One after the other, so that the last tick counts. */
+  const remembering = useRef(Promise.resolve());
+  const tick = (next: ReadonlySet<string>) => {
+    const marks = tickMarks(lines, ticked, next);
+    setTicked(next);
+    if (marks.on.length + marks.off.length === 0) return;
+    remembering.current = remembering.current
+      .then(() => api.remember(world, marks))
+      .catch((e: unknown) => setProblem(`What you unticked isn't remembered. ${why(e)}`));
+  };
 
   const forget = () => {
     setList(null);
@@ -157,14 +188,32 @@ export function SyncPanel({
     during("Checking", async () => {
       setDone(null);
       setList(null);
+      if (canSave) {
+        const failed =
+          saved === undefined ? saveFolders("Who gets your vault's folders", choices) : null;
+        if (failed) throw new Error(failed);
+        // The server reads the choices, and a note's own, from the files.
+        await store.saveFirst();
+      }
+      await remembering.current;
       const req: ImportRequest = {
         world,
-        vault: { root: vault, folders: toRead, ignore: settings.ignoreGlobs ?? [] },
+        vault: {
+          root: vault,
+          // The choices say what is read. All of it, so that a folder that is gone is noticed.
+          folders: [],
+          ignore: settings.ignoreGlobs ?? [],
+          ...(!canSave && { sees: choices }),
+        },
       };
       const found = await api.check(req);
       setList({ req, check: found });
       setTicked(new Set(found.lines.filter((l) => l.ticked).map((l) => l.key)));
-      const next = { ...settings, vaultPath: vault, candidateFolders: [...chosen] };
+      const next = {
+        ...settings,
+        vaultPath: vault,
+        candidateFolders: foldersToRead(folders, choices),
+      };
       setSettings(next);
       await saveSettings(next);
     });
@@ -192,6 +241,7 @@ export function SyncPanel({
     });
 
   const lines = list?.check.lines ?? [];
+  const summary = syncSummary(lines, ticked);
   const last = status?.last;
   return (
     <Panel title="Sync" onClose={onClose}>
@@ -231,55 +281,31 @@ export function SyncPanel({
           ]}
           onChange={(w) => {
             forget();
+            setDraft(null);
             setWorld(w);
           }}
         />
-        {folders.length > 0 && (
-          <Group title="Folders to read">
-            <ul className="space-y-1">
-              {folders.map((f) => (
-                <li key={f.name}>
-                  <label className="flex items-start gap-2">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                      checked={chosen.has(f.name) && !skipped.has(f.name)}
-                      disabled={skipped.has(f.name)}
-                      onChange={(e) => {
-                        forget();
-                        const next = new Set(chosen);
-                        if (e.target.checked) next.add(f.name);
-                        else next.delete(f.name);
-                        setChosen(next);
-                      }}
-                    />
-                    <span className="min-w-0 flex-1 break-words">
-                      {f.name}
-                      <span className="block text-xs text-muted-foreground">
-                        {skipped.has(f.name)
-                          ? "Skipped: it is under Never read."
-                          : `${notesCount(f.toRead)}. New ones: ${whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}`}
-                      </span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <Hint>A note that says itself who sees it keeps that.</Hint>
-          </Group>
+        {folders.length > 0 && world && (
+          <VaultFolderList
+            folders={folders}
+            choices={choices}
+            disabled={status === null}
+            onChange={chooseFolder}
+          />
+        )}
+        {folders.length > 0 && world && !canSave && (
+          <Hint>What you choose here isn't kept while the files of this atlas are public.</Hint>
         )}
         {folders.length > 0 && <SkipList entries={settings.ignoreGlobs ?? []} onChange={skip} />}
         <Button
           type="button"
-          disabled={!vault || !world || toRead.length === 0}
+          disabled={!vault || !world || folders.length === 0}
           onClick={() => void check()}
         >
           Check
         </Button>
         {emptyVault && <Hint>There are no folders to read in there. Is it the right place?</Hint>}
-        {folders.length > 0 && (!world || toRead.length === 0) && (
-          <Hint>{world ? "Tick a folder first." : "Choose a world first."}</Hint>
-        )}
+        {folders.length > 0 && !world && <Hint>Choose a world first.</Hint>}
       </fieldset>
       {busy && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -309,7 +335,7 @@ export function SyncPanel({
             lines={lines}
             kind="sync"
             ticked={ticked}
-            onTicked={setTicked}
+            onTicked={tick}
             choices={{
               of: list.req.choices ?? {},
               folders: list.check.folders,
@@ -321,6 +347,11 @@ export function SyncPanel({
               {notesCount(list.check.unchanged)} skipped: nothing changed since last time.
             </Hint>
           )}
+          <div role="status" className="space-y-1">
+            <p className="font-medium">{summary.counts}</p>
+            {summary.kept && <p className="text-xs">{summary.kept}</p>}
+          </div>
+          {summary.stops && <Problem>{summary.stops}</Problem>}
           <Button
             type="button"
             disabled={ticked.size === 0 || status?.canSync !== true}

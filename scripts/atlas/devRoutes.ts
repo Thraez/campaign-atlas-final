@@ -43,6 +43,7 @@ export const DEV_EDITOR_V2_PATHS = {
   /** Sync and Paste notes (R-65): GET what is possible, POST the ticked notes. */
   import: "/__atlas/v2/import",
   importCheck: "/__atlas/v2/import/check",
+  importTicks: "/__atlas/v2/import/ticks",
   importUndo: "/__atlas/v2/import/undo",
   /** The player preview and Publish (E11, E12): each POST starts one job, `job` tells how it goes. */
   preview: "/__atlas/v2/preview",

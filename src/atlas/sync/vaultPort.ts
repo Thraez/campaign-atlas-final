@@ -35,6 +35,10 @@ export interface SyncSource {
   ignoreGlobs: string[];
   /** Top-level vault folders the DM picked. Empty means the whole vault. */
   candidateFolders: string[];
+  /** Schema v2: notes in a folder the DM set to "Don't read" (R-118). */
+  skips?: (relPath: string) => boolean;
+  /** Schema v2: pictures in such a folder, or in one the DM never chose for. */
+  skipsPicture?: (relPath: string) => boolean;
 }
 
 /** A vault scan the adapter refused. `status` 413 means the vault is too large. */
