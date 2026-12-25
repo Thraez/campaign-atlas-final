@@ -1,6 +1,6 @@
 # R-118 Sync goes by the folder, and shows every hidden part
 
-Status: in progress (part 1 built, reviewed and corrected; part 2 built, not reviewed)
+Status: done (PR #198, 2026-12-25; five reviews, one browser round). Small leftovers are below; the real vault waits for the private site
 Blocked by: none
 Size: M (part 1 S, part 2 M)
 Branch: `sync-folder-choice` (part 1), `hidden-parts` (part 2)
