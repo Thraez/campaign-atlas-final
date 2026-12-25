@@ -57,12 +57,13 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 ## Release polish round
 
 1. The first ten seconds of a new player: what they see, what they may do, on a phone and on a computer.
-2. A link sent in a chat shows a name and a picture. Today it has no picture.
-3. Every empty, loading, offline and error screen says what happened and what to do.
-4. Speed on a middling phone with the real maps, measured.
-5. Keyboard, zoomed text and a screen reader, on the player site.
-6. One page for players: how to sign in, save it to the phone, keep notes.
-7. A version number and a short list of what is new.
+2. Every empty, loading, offline and error screen says what happened and what to do.
+3. Speed on a middling phone with the real maps, measured.
+4. Keyboard, zoomed text and a screen reader, on the player site.
+5. One page for players: written, `PLAYER_GUIDE.md`. To read once more after the sign-in exists.
+6. A version number and a short list of what is new.
+
+Left out: a picture when a link is sent in a chat. Chat apps can't read a page behind the sign-in.
 
 ## Order
 

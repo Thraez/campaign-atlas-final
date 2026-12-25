@@ -274,7 +274,7 @@ For a site with a sign-in, also run **Send a private site** on GitHub
 ## Send your players the link
 
 A public site is at `https://<your GitHub name>.github.io/<repository name>/`. Open it yourself first, on a
-phone too. Then send the link. With a sign-in, send the address of that campaign's site.
+phone too. Then send the link, with [the players' page](PLAYER_GUIDE.md) if you like. With a sign-in, send the address of that campaign's site.
 
 Players need no account for a public site. It works on a phone, and offline after the first visit. After
 you publish again, a player with the site open sees **Atlas update available** and presses **Refresh**.
