@@ -73,7 +73,7 @@ describe("a marker in every hidden field", () => {
       see("water", w.water);
       each("noteOverride", w.notes);
       for (const m of each("map", w.maps)) {
-        each("layer", m.layers);
+        for (const l of each("layer", m.layers)) see("blend", l.blend);
         for (const k of ["scale", "zoom", "grid", "soundscape", "frame"] as const) see(k, m[k]);
         each("region", m.regions);
         for (const r of each("route", m.routes)) {
