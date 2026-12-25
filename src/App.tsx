@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import Landing from "./pages/Landing.tsx";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AtlasLoader } from "@/atlas/content/AtlasLoader";
+import { PageUpdateNotice } from "@/atlas/UpdateNotice";
 
 // Lazy-load heavy/secondary routes to keep the landing bundle small.
 const AtlasViewer = lazy(() => import("./pages/AtlasViewer.tsx"));
@@ -68,6 +69,7 @@ const App = () => (
           </Routes>
         </Suspense>
       </RouteErrorBoundary>
+      <PageUpdateNotice />
     </BrowserRouter>
   </TooltipProvider>
 );

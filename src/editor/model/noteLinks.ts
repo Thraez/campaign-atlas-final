@@ -6,10 +6,11 @@ import { resolveWikilink } from "@/atlas/content/parseWikilinks";
 import {
   createProjectionContext,
   projectEntityForPlayer,
+  redactSecretLinks,
 } from "@/atlas/content/projectEntityForPlayer";
 import { readNote } from "@/atlas/content/readNote";
 import { DEFAULT_RESOLVE_ASSET, renderEntityMarkdown } from "@/atlas/content/renderEntityMarkdown";
-import { replaceSecretMarkers } from "@/atlas/content/dmMarkup";
+import { replaceSecretMarkers, stripDmFromShippingString } from "@/atlas/content/dmMarkup";
 import { noteSecrets, secretProblem } from "@/atlas/content/noteSecrets";
 import { imageUrl, type EditorNote } from "../api";
 import { secretBox } from "./secrets";
@@ -91,6 +92,15 @@ export function dmHtml(note: EditorNote, raw: string): string {
     const s = secrets.find((x) => x.id === id.trim());
     return s ? secretBox(s, true) : "";
   });
+}
+
+/** A summary, label or other short text of a note, as players who don't get the `hidden` notes read it. */
+export function playerLine(
+  notes: readonly EditorNote[],
+  hidden: (n: EditorNote) => boolean,
+): (text: string) => string {
+  const ctx = contextOf(notes, hidden);
+  return (text) => redactSecretLinks(stripDmFromShippingString(text) ?? "", ctx).text;
 }
 
 /**

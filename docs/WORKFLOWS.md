@@ -157,8 +157,9 @@ What a player has already seen, they may still have. It also stays in the histor
 
 ## Cache invalidation
 
-The site works offline, so a player's browser keeps a copy. After you publish, players with the site open
-read **Atlas update available** and press **Refresh**. A player who is offline keeps the old copy until
+The site works offline, so a player's browser keeps a copy. After you publish, a player usually gets the new
+version by itself when they next open the atlas. One who is already reading is asked, **The atlas has changed.
+Refresh to see it.**, and stays on their page until they press **Refresh**. A player who is offline keeps the old copy until
 they are online again. You can't delete it from their device.
 
 ## When something is wrong
