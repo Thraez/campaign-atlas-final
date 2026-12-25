@@ -228,6 +228,18 @@ describe("since when the fog is published", () => {
     expect(say({ ...sandbox, maps: { ...sandbox.maps, oskmark: turned } })).toMatch(/as it is/);
   });
 
+  it("doesn't take an old atlas's campaign with the same id for this one", () => {
+    const say = (c: typeof sandbox) => publishedText({ known: true, at, text }, c, "oskmark", true);
+    const maps = { harbour: sandbox.maps.oskmark };
+    expect(say({ ...sandbox, name: "Friday", maps })).toBe("This campaign was never published.");
+    expect(say({ ...sandbox, name: "Friday", maps: {} })).toBe(
+      "This campaign was never published.",
+    );
+    // Only renamed, or only with other maps: still the same campaign.
+    expect(say({ ...sandbox, name: "Friday" })).toMatch(/^Published as it is here/);
+    expect(say({ ...sandbox, maps })).toMatch(/aren't published yet\. .*2026/);
+  });
+
   it("says nothing it can't know", () => {
     const say = (r: Parameters<typeof publishedText>[0]) =>
       publishedText(r, sandbox, "oskmark", true);

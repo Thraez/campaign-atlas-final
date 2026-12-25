@@ -27,8 +27,19 @@ export function publishedText(
   if (r.text === null) return "This campaign was never published.";
   const read = readSourceFile(campaignFile(campaign.id), r.text);
   if (!read.ok || read.value.kind !== "campaign") return null;
+  // A new atlas in the old one's place keeps the id of its first campaign (`atlas:new --replace`).
+  // Another name and not one map in common: what is published is that old campaign.
+  const then = read.value.file;
+  const maps = Object.keys(then.maps);
+  if (
+    then.name !== campaign.name &&
+    maps.length > 0 &&
+    !maps.some((id) => Object.hasOwn(campaign.maps, id))
+  ) {
+    return "This campaign was never published.";
+  }
   const on = (c: CampaignFileV2) => (Object.hasOwn(c.maps, mapId) ? c.maps[mapId] : undefined);
-  const same = plain(on(read.value.file)) === plain(on(campaign));
+  const same = plain(on(then)) === plain(on(campaign));
   const last = r.at ? ` Players last got changes to this campaign on ${day(r.at)}.` : "";
   const merged = r.at ? ` This campaign last changed on GitHub on ${day(r.at)}.` : "";
   if (isPublic) {
