@@ -1,6 +1,6 @@
 # R-112 The Publish screen in plain words
 
-Status: built, not merged
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: S
 Branch: `plain-words`
@@ -22,3 +22,9 @@ sending the site takes under one.
 
 Skipping the tests when only `content/` changed would bring it to about two minutes. The build and the safety scans would
 still run. Not done: some minutes is fast enough for February (owner, 2026-12-25).
+
+## Afterwards
+
+Every text of the new editor and the player site was read once the same day. Most were plain already. Reworded: what a
+player sees when loading saved notes goes wrong, the hint under My notes, Wander with nowhere left to go, an empty
+credits page, and secrets on a page without https. The old editor's texts were left, because it goes away.

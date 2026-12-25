@@ -62,7 +62,7 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
   if (!isSecureCryptoAvailable()) {
     return (
       <p className="text-sm text-muted-foreground">
-        Secrets need a secure https connection to unlock on this device.
+        Secrets only open on a secure page. Check that the address begins with https.
       </p>
     );
   }

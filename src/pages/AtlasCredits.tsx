@@ -107,7 +107,7 @@ export default function AtlasCredits() {
         {rows.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground text-sm text-center">
             <Star className="h-8 w-8 opacity-30" aria-hidden="true" />
-            <p>No image credits have been added to this atlas yet.</p>
+            <p>No picture names its maker yet.</p>
           </div>
         ) : (
           <ul className="divide-y divide-border/60">
