@@ -146,7 +146,8 @@ export function parseGithubKeys(value: string | undefined): Map<string, Characte
     entriesOf(parsed).map(([world, keys]) => [
       world,
       entriesOf(keys).map(([name, key]) => {
-        if (typeof key !== "string" || !key) throw new GithubKeysError();
+        // A player types it without spaces around it: one with them could never be entered.
+        if (typeof key !== "string" || !key || key.trim() !== key) throw new GithubKeysError();
         return { name, key };
       }),
     ]),

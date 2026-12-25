@@ -62,7 +62,9 @@ async function copyForGithub(worlds: readonly WorldName[]): Promise<void> {
     byWorld.set(id, keys.entries);
   }
   if (![...byWorld.values()].flat().some((e) => e.key)) {
-    toast.error("There are no saved keys to copy yet.");
+    toast.error(
+      "There are no saved keys to copy. If GitHub still has old ones, delete the secret there.",
+    );
   } else if (await copyToClipboard(githubKeysValue(byWorld))) {
     toast.success("Copied. Paste it into the secret on GitHub, and nowhere else.");
   } else {
@@ -132,9 +134,10 @@ export function KeysPanel({
           GitHub can only lock a secret for one character if it has the keys. This copies the saved
           keys of every world of this atlas. On GitHub open the repository, then Settings, Secrets
           and variables, Actions. Press New repository secret, type the name{" "}
-          <code className="select-all">{CHARACTER_KEYS_VARIABLE}</code>, paste, and save. Do it
-          again after you change a key, then publish. Whoever has this text can open every one of
-          these secrets, so paste it nowhere else.
+          <code className="select-all">{CHARACTER_KEYS_VARIABLE}</code>, paste, and save. After you
+          change a key, copy again and edit that secret. Then on GitHub open Actions, Publish Atlas,
+          Run workflow: Publish here sends nothing when only a key changed. Whoever has this text
+          can open every one of these secrets, so paste it nowhere else.
         </Hint>
         <Button
           variant="outline"

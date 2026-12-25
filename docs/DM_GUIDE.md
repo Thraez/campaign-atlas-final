@@ -208,15 +208,16 @@ Keys are saved on this computer only, and in your full copies. Send a key to its
    saved keys of every world.
 2. On GitHub open the repository, then **Settings > Secrets and variables > Actions**.
 3. Press **New repository secret**. Type the name `ATLAS_CHARACTER_KEYS`, paste, and press **Add secret**.
-4. Publish.
+4. **Publish**. If it says there is nothing to send, on GitHub open **Actions > Publish Atlas > Run workflow** and run it on `main`.
 
-- **After you add, change or remove a key**, copy again, replace the secret on GitHub, and publish. Until then
-  the site keeps the old key.
+- **After you add, change or remove a key**, copy again and replace the secret on GitHub. Then
+  on GitHub open **Actions > Publish Atlas > Run workflow** and run it on `main`: **Publish** in the editor sends nothing when only a key changed.
+  Until then the site keeps the old key.
 - **Publish** reminds you under **Worth a look**. It can't see whether GitHub has the keys, so it says this
   even when they are there. To be sure, open the secret on the real site with the key.
 - **Paste the text nowhere else.** Whoever has it can open every one of these secrets. GitHub never shows it
   again.
-- **To stop:** delete the secret on GitHub and publish. The site then leaves these texts out again.
+- **To stop:** delete the secret on GitHub, then run **Publish Atlas** there in the same way. The site then leaves these texts out again.
 - **The build is red and names `ATLAS_CHARACTER_KEYS`:** something else was pasted. Copy again and replace it.
 
 ## Add another campaign
