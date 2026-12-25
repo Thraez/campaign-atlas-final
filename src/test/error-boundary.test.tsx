@@ -41,6 +41,20 @@ describe("ErrorBoundary", () => {
     expect(screen.getByRole("link", { name: /back to the atlas/i })).toBeInTheDocument();
   });
 
+  it("leads back to the map inside the site's own folder (GitHub Pages)", () => {
+    vi.stubEnv("BASE_URL", "/campaign-atlas-final/");
+    render(
+      <ErrorBoundary>
+        <Boom />
+      </ErrorBoundary>,
+    );
+    expect(screen.getByRole("link", { name: /back to the atlas/i })).toHaveAttribute(
+      "href",
+      "/campaign-atlas-final/atlas",
+    );
+    vi.unstubAllEnvs();
+  });
+
   it("does not propagate the error — no unhandled rejection", () => {
     expect(() =>
       render(

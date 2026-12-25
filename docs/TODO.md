@@ -17,11 +17,13 @@ Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sou
 
 Decisions:
 
-- Secrets for one character: GitHub builds don't have the players' keys, so those secrets are left out.
-  Recommended: a ticket that gives the build the keys in a safe way (a GitHub secret), or takes "For one
-  character" off the screen until then.
+- Secrets for one character: to have them on the site, put the players' keys on GitHub once
+  (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
 - Updates that install themselves, or keep "ask first".
+- Should `#dm-only` and `> [!dm]` hide text, and how far? Today Sync only leaves such a note unticked (R-106).
+- A vault note moved to a DM-only folder: players keep the old copy until he ticks it as gone. Tick it by itself?
+- May the picture of a fogged map lose a little quality? One of 8192 x 6144 is 20 MB now (R-108).
 - What scheduled GitHub Actions may still spend (agent-retro/03).
 - A map reveal the first time a player enters a map: maybe, only over areas without fog of war. Check with him
   before building.
@@ -34,18 +36,17 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-- R-104 (a picture named `.fog.png` skips one check). Small.
+Nothing: the release round of 25 December (0.9.0, R-105 to R-109) is in `main`.
 
 ## 3. Next
 
 The order and the dates are in [`RELEASE.md`](RELEASE.md).
 
-1. Private hosting (H-02, H-03, H-04), with the owner.
+1. Private hosting (H-02, H-03, H-04), once the owner has done the steps; by about 22 January.
 2. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
 3. A first session at the table with the real atlas, then what it shows.
-4. The release polish round.
-5. R-70 steps 2 to 4, after its step 1 is merged.
-6. R-80, integrations.
+4. R-70 steps 2 to 4, after its step 1 is merged.
+5. R-80 parts 2 to 4, integrations: when a real app needs them.
 
 ## 4. Small fixes without a ticket (write one before building)
 

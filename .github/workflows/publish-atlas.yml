@@ -120,6 +120,8 @@ jobs:
         # dist/ exists. The editor's Publish check runs the same chain.
         env:
           ATLAS_BASE: /${{ github.event.repository.name }}/
+          # The players' keys, for secrets for one character (R-105). Not there: those are left out.
+          ATLAS_CHARACTER_KEYS: ${{ secrets.ATLAS_CHARACTER_KEYS }}
         run: npm run atlas:publish
 
       - name: Upload Pages artifact

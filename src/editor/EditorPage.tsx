@@ -1318,6 +1318,7 @@ function Editor({
           key={keysOf.id}
           world={keysOf.id}
           name={keysOf.name}
+          worlds={[...set.worlds.values()].map((w) => w.world)}
           onClose={() => (back ? noteActions.edit(back) : openWorld(keysOf.id))}
         />
       );

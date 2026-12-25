@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 export function FilterRow({ children }: { children: ReactNode }) {
   return (
     <div
+      role="region"
+      aria-label="Filters"
       className="flex items-center gap-1 border-b border-border/50 bg-muted/20 px-3 py-2 md:flex-wrap md:px-4
         max-md:overflow-x-auto max-md:pr-10 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]
         max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"

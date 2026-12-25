@@ -23,6 +23,7 @@ Docs for the campaign atlas. The root [README.md](../README.md) says what it is 
 
 ## Reference
 
+- [LINKS.md](LINKS.md) — the address of a note and of a map, and what keeps old links working.
 - [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) — Obsidian feature support matrix, mobile/editor constraints, what's planned vs not.
 - [../CLAUDE.md](../CLAUDE.md) — hard rules for repo agents (humans should read too).
 - [archive/README-old-editor.md](archive/README-old-editor.md) — the long README of the old editor and content format (schema v1). History, with the full frontmatter and `world.yaml` examples.

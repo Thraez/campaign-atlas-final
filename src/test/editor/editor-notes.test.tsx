@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkSourceTexts } from "@/atlas/content/v2SourceSet";
 import { Toaster } from "@/components/ui/sonner";
+import { readNote } from "@/atlas/content/readNote";
 import type { EditorApi } from "@/editor/api";
 import EditorPage from "@/editor/EditorPage";
 import { editorServer } from "@/test/helpers/editorServer";
@@ -76,6 +77,21 @@ const world = () => {
 };
 
 describe("writing", () => {
+  it("a note keeps its id, so its address, when it gets another title (R-107)", async () => {
+    expect(server.read(HASKEL)).not.toMatch(/^\s+id:/m);
+    await openPage();
+    await openNote("Haskel Thimbleby");
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "" } });
+    await user.type(screen.getByLabelText("Title"), "Old Haskel");
+    await user.leave();
+    await saved();
+    expect(readNote(server.read(HASKEL), HASKEL)).toMatchObject({
+      title: "Old Haskel",
+      id: "haskel-thimbleby",
+      idFromFrontmatter: true,
+    });
+  });
+
   it("a new note starts hidden, says the world is public, and is saved as typed", async () => {
     await openPage();
     await click("Write note");

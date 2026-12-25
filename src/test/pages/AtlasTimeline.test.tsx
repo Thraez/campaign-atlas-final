@@ -218,7 +218,7 @@ describe("AtlasTimeline — year groups", () => {
     });
     renderTimeline(makeProject([dated, flood]));
     await screen.findByText("The Flood");
-    expect(headings()).toEqual(["1000", "Undated"]);
+    expect(headings()).toEqual(["Year 1000", "Undated"]);
     expect(titlesIn("Undated")).toEqual(["The Flood"]);
   });
 
@@ -239,8 +239,8 @@ describe("AtlasTimeline — year groups", () => {
     });
     renderTimeline(makeProject([flood, founding]));
     await screen.findByText("Founding");
-    expect(headings()).toEqual(["0", "Undated"]);
-    expect(titlesIn("0")).toEqual(["Founding"]);
+    expect(headings()).toEqual(["Year 0", "Undated"]);
+    expect(titlesIn("Year 0")).toEqual(["Founding"]);
     expect(titlesIn("Undated")).toEqual(["The Flood"]);
   });
 
@@ -251,8 +251,8 @@ describe("AtlasTimeline — year groups", () => {
     const override = makeEntity({ id: "c", title: "Overridden", dateValue: 5, dateYear: 1100 });
     renderTimeline(makeProject([late, override, early]));
     await screen.findByText("Overridden");
-    expect(headings()).toEqual(["1000", "1100"]);
-    expect(titlesIn("1000")).toEqual(["Early", "Late"]);
+    expect(headings()).toEqual(["Year 1000", "Year 1100"]);
+    expect(titlesIn("Year 1000")).toEqual(["Early", "Late"]);
   });
 });
 

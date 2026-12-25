@@ -56,6 +56,8 @@ export interface V2VaultPort extends VaultPort {
   staged: StagedImport;
   /** The world's sync map as this computer has it, without what the notes say themselves. */
   storedSyncMap(): Promise<SyncMap>;
+  /** Notes the last scan left out: too large, or they can't be opened (R-106). */
+  unread(): string[];
   /** Whether the world's `_atlas/images/` has this picture, staged ones too. */
   hasPicture(file: string): boolean;
 }
@@ -75,6 +77,7 @@ export function createV2VaultPort(opts: {
   const staged: StagedImport = { notes: new Map(), images: new Map(), syncMap: null };
   const imageDir = `${world}/_atlas/images`;
   const pictures = new Set(listFiles(insideRoot(contentRoot, imageDir)));
+  let unread: string[] = [];
   let vaultImages: Promise<string[]> | undefined;
   // What the DM skips is skipped for pictures too: a note may embed one from there.
   let skipped: (relPath: string) => boolean = () => false;
@@ -92,6 +95,7 @@ export function createV2VaultPort(opts: {
   return {
     staged,
     storedSyncMap,
+    unread: () => unread,
     hasPicture: (file) =>
       PICTURE.test(file) && (pictures.has(file) || staged.images.has(`${imageDir}/${file}`)),
 
@@ -103,6 +107,7 @@ export function createV2VaultPort(opts: {
         source.candidateFolders,
       );
       if (r.ok === false) throw new VaultScanError(r.status, r.error);
+      unread = r.unread;
       return r.files;
     },
 

@@ -44,6 +44,7 @@ import {
   type SiteDigests,
   type StampEntry,
 } from "./scansStamp.js";
+import { CHARACTER_KEYS_VARIABLE } from "../../src/atlas/secrets/characterKeysFile.js";
 import { CAMPAIGN_PUBLIC_DIR_ENV } from "./campaignSitePublicDir.js";
 import { STORE_DIR } from "./build/campaignStore.js";
 import { writePagesSite, type PagesStep } from "./pagesSite.js";
@@ -134,7 +135,7 @@ export function publishPlan({
   const legacySite: PublishStep = {
     label: "site build (dist)",
     run: ["vite", "build"],
-    env: { [CAMPAIGN_PUBLIC_DIR_ENV]: undefined },
+    env: { [CAMPAIGN_PUBLIC_DIR_ENV]: undefined, [CHARACTER_KEYS_VARIABLE]: undefined },
   };
   const scans: PublishStep = {
     label: "scans",
@@ -191,7 +192,12 @@ export function publishPlan({
           posix(path.relative(root, site.dir)),
           "--emptyOutDir",
         ],
-        env: { [CAMPAIGN_PUBLIC_DIR_ENV]: dest, INCLUDE_EDITOR: undefined },
+        env: {
+          [CAMPAIGN_PUBLIC_DIR_ENV]: dest,
+          INCLUDE_EDITOR: undefined,
+          // Only the player build and the scans need the players' keys (R-105).
+          [CHARACTER_KEYS_VARIABLE]: undefined,
+        },
       },
     ];
   });

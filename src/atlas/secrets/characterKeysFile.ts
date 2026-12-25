@@ -103,6 +103,57 @@ export function serializeCharacterKeys(entries: readonly CharacterKeyEntry[]): s
   return yaml.dump(obj);
 }
 
+/** The environment variable, and the GitHub secret, a build without the files takes the keys from (R-105). */
+export const CHARACTER_KEYS_VARIABLE = "ATLAS_CHARACTER_KEYS";
+
+/** Its message never quotes the value, and it has no `cause`: JSON.parse's own error does quote it. */
+export class GithubKeysError extends Error {
+  constructor() {
+    super(
+      `${CHARACTER_KEYS_VARIABLE} can't be read. Copy the value again in the editor (Player keys, Copy for GitHub), and replace the whole secret on GitHub.`,
+    );
+    this.name = "GithubKeysError";
+  }
+}
+
+/** Every world's keys as one line of JSON, `{ world: { name: key } }`. Names without a key are left out. */
+export function githubKeysValue(
+  byWorld: ReadonlyMap<string, readonly CharacterKeyEntry[]>,
+): string {
+  const worlds = [...byWorld].flatMap(([world, entries]) => {
+    const keyed = entries.filter((e) => e.key);
+    return keyed.length > 0
+      ? [[world, Object.fromEntries(keyed.map((e) => [e.name, e.key]))] as const]
+      : [];
+  });
+  return JSON.stringify(Object.fromEntries(worlds));
+}
+
+/** The keys in `value`, by world. Nothing given is no keys; anything else it can't read throws `GithubKeysError`. */
+export function parseGithubKeys(value: string | undefined): Map<string, CharacterKeyEntry[]> {
+  if (!value?.trim()) return new Map();
+  const entriesOf = (v: unknown): [string, unknown][] => {
+    if (typeof v !== "object" || v === null || Array.isArray(v)) throw new GithubKeysError();
+    return Object.entries(v);
+  };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new GithubKeysError();
+  }
+  return new Map(
+    entriesOf(parsed).map(([world, keys]) => [
+      world,
+      entriesOf(keys).map(([name, key]) => {
+        // A player types it without spaces around it: one with them could never be entered.
+        if (typeof key !== "string" || !key || key.trim() !== key) throw new GithubKeysError();
+        return { name, key };
+      }),
+    ]),
+  );
+}
+
 export interface CharacterKeysRebase {
   /** The DM's rows moved onto the file as it is now. */
   rows: CharacterKeyEntry[];

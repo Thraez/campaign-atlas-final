@@ -42,7 +42,8 @@ import { everyAlias, type Note } from "../src/atlas/content/readNote";
 import { vaultNameOf, vaultNameTargets } from "../src/atlas/content/vaultFileName";
 import { unknownVaultNames, worldsWithoutVaultNames } from "./atlas/vaultNames";
 import { isUnchecked } from "../src/atlas/import/vaultRecord";
-import { isAttachment, linksIn, linksLeftIn } from "./atlas/noteLinks";
+import { isAttachment } from "../src/atlas/content/attachment";
+import { linksIn, linksLeftIn } from "./atlas/noteLinks";
 import { stripAudioMetadata } from "./atlas/audioMetadata";
 import { hiddenPinLabels, shippingNames } from "./atlas/shippingNames";
 import { archivedOnly, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
@@ -58,7 +59,13 @@ import {
 } from "./atlas/validateAsset";
 import { parseAtlasDate } from "./atlas/calendarDate";
 import { buildEntitySecrets } from "./atlas/buildSecrets";
-import { characterKeysPath, parseCharacterKeys } from "../src/atlas/secrets/characterKeysFile";
+import {
+  CHARACTER_KEYS_VARIABLE,
+  characterKeysPath,
+  GithubKeysError,
+  parseCharacterKeys,
+  parseGithubKeys,
+} from "../src/atlas/secrets/characterKeysFile";
 import { PLAYER_VISIBLE_VISIBILITY, linkLeaksToPlayers, linkTargetLabel } from "./atlas/visibility";
 import { redactLayer, FogRedactionError } from "./atlas/redactFogMap";
 import { filterSoundscapeForPlayer } from "./atlas/filterSoundscape";
@@ -77,6 +84,7 @@ import {
 } from "../src/atlas/content/resolveCampaign";
 import { BuildStageError, loadBuildModel, type BuildModel } from "./atlas/build/loadBuildModel";
 import { worldSources, type WorldSource } from "./atlas/build/worldSources";
+import { withFormerAddresses } from "./atlas/build/formerAddresses";
 import { notesShippingNowhere } from "./atlas/build/notesShippingNowhere";
 import {
   campaignStoreDir,
@@ -819,6 +827,16 @@ export async function buildAtlas(
   const cfg = loadConfig(configPath);
   const contentDir = path.resolve(path.dirname(configPath), cfg.contentRoot);
 
+  // GitHub has no keys files: there the keys come from a secret (R-105).
+  let githubKeys: ReturnType<typeof parseGithubKeys>;
+  try {
+    githubKeys = parseGithubKeys(process.env[CHARACTER_KEYS_VARIABLE]);
+  } catch (e) {
+    if (!(e instanceof GithubKeysError)) throw e;
+    console.error(`\n✗ ${e.message}\n`);
+    throw new BuildError(1, e.message);
+  }
+
   // One content-folder scan, shared with the derived-secrets scan: `files`
   // are the notes the build reads, `scan.excluded` the ones it only knows by
   // name (`_dm/`, `_drafts/`, ...).
@@ -896,6 +914,13 @@ export async function buildAtlas(
   for (const [world, keys] of charKeysByWorld) {
     for (const name of keys.keys()) keyedIn.set(name, [...(keyedIn.get(name) ?? []), world]);
   }
+  // A world without its own file takes the keys GitHub gave. They stay out of
+  // `keyedIn`, whose warning quotes names: the variable is never quoted.
+  sources.forEach((w, i) => {
+    const given = githubKeys.get(w.id);
+    if (!given || fs.existsSync(keysPaths[i]!)) return;
+    charKeysByWorld.set(w.id, new Map(given.map((e) => [e.name, e.key])));
+  });
   for (const [name, worlds] of keyedIn) {
     if (worlds.length < 2) continue;
     const line = `character key "${name}" is set in worlds ${worlds.map((x) => `"${x}"`).join(", ")} — each world's secrets use its own key`;
@@ -1919,7 +1944,7 @@ export async function buildAtlas(
     if (v2) unknownNoteLinks += linksIn(out, projectionCtx).filter(leadsNowhere).length;
     return out;
   };
-  const project: AtlasProject = flags.player
+  const redacted: AtlasProject = flags.player
     ? {
         ...assembled,
         worlds: mapStrings(assembled.worlds, redactLinks),
@@ -1929,6 +1954,17 @@ export async function buildAtlas(
         ...(assembled.campaign ? { campaign: mapStrings(assembled.campaign, redactLinks) } : {}),
       }
     : assembled;
+  // Links from before a note or map got another id (R-107).
+  const former = await withFormerAddresses(redacted, {
+    model,
+    notes: bm.notes,
+    excluded: excludedNotes,
+    hidden: res?.resolution.mustNotShip ?? null,
+  });
+  const project = former.project;
+  for (const w of former.warnings) {
+    warnings.push(w);
+  }
 
   // Said, never passed over: nothing here can look for a DM-only name the DM wrote
   // into a note after its sync. No names: GitHub's build log may be public.

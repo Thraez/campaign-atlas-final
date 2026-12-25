@@ -7,7 +7,7 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
 
 - **Live site:** schema v2, built from campaign `main` (R-67, PR #187, 2026-12-25). Players have the same 3 notes, 3
   pins and map images as before.
-- **The editor** at `/atlas/edit` is the new one. Everything up to R-101 is in `main` (PRs #181 to #187).
+- **The editor** at `/atlas/edit` is the new one. Everything up to R-109 is in `main` (PRs #181 to #191).
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **Removing the old editor (R-70):** built on the branch `phase6-retire-editor`. Waits for the owner's word that the
@@ -32,8 +32,8 @@ The plan is `docs/rebuild-2026-11/plan.md` (ADR-0002); the tickets are in `docs/
 
 ## Known gaps
 
-- A secret for one character doesn't reach a site that GitHub builds: the players' keys stay on the DM's
-  computer. Password secrets work. See `docs/KNOWN_LIMITATIONS.md`.
+- A secret for one character reaches a site that GitHub builds only once the owner has put the players' keys on
+  GitHub (R-105, steps in `docs/DM_GUIDE.md`).
 - A public GitHub Pages site holds one campaign (`pagesCampaign`). Others need private hosting.
 - Package warnings left: 6, all in tools for tests and the build (R-95).
 - Not tried: a real iPhone, Safari, a screen reader, a real vault end to end.

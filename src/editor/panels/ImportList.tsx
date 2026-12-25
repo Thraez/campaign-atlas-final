@@ -10,6 +10,7 @@ import { NoteChoices } from "./NoteChoices";
 import { typeName } from "./noteUi";
 import {
   isOverwrite,
+  leftOutText,
   lineReasons,
   notesCount,
   resultText,
@@ -204,8 +205,21 @@ export function ImportDone({
       {result.skippedImages > 0 && (
         <Hint>
           {result.skippedImages === 1 ? "1 picture was" : `${result.skippedImages} pictures were`}{" "}
-          left out: missing, not a PNG, JPEG or WebP, or in a folder that isn't ticked.
+          left out: missing, not a PNG, JPEG or WebP, larger than 6 MB, or in a folder that isn't
+          ticked.
         </Hint>
+      )}
+      {!!result.leftOut?.length && (
+        <ul
+          className="max-h-40 list-disc overflow-y-auto pl-4 text-xs"
+          aria-label="Pictures left out"
+        >
+          {result.leftOut.map((p, i) => (
+            <li key={i} className="break-words">
+              {leftOutText(p)}
+            </li>
+          ))}
+        </ul>
       )}
       {result.stale.length > 0 && (
         <p className="text-xs">

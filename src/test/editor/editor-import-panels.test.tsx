@@ -182,6 +182,18 @@ describe("Sync", () => {
     fireEvent.click(b);
   };
 
+  it("names the notes it didn't read, and the pictures it left out (R-106)", async () => {
+    check = { ...check, unread: ["01_Lore/Long.md"] };
+    const leftOut = [{ note: "Pip Sorrel", picture: "map.png", why: "too-large" as const }];
+    api.commit.mockResolvedValueOnce({ ...result, skippedImages: 1, leftOut });
+    open();
+    await typeVault();
+    await press("Check");
+    expect(await screen.findByText(/^Not read, .*01_Lore\/Long\.md/)).toBeInTheDocument();
+    await press("Sync 1 note");
+    expect(await screen.findByText("Pip Sorrel: map.png (larger than 6 MB)")).toBeInTheDocument();
+  });
+
   it("checks the usual folders, syncs what is ticked, and places the new notes", async () => {
     const { onPlace } = open();
     await typeVault();

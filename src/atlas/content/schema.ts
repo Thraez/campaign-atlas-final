@@ -110,6 +110,8 @@ export interface MapDocument {
   wrapX?: boolean;
   /** Schema v2 only: the map this one sits inside. Absent on a top-level map. */
   parent?: string;
+  /** Marks of the ids it had before, never the ids (`src/atlas/formerAddress.ts`). */
+  former?: string[];
   /** Schema v2 only: where this map sits on its parent, in the parent's pixel space. */
   frame?: MapFrame;
   /** Schema v2 only: the parent zoom at which the viewer enters this map. */
@@ -323,6 +325,8 @@ export interface Entity {
   relationships?: import("@/atlas/profiles/profileTypes").EntityRelationship[];
   /** Optional attribution string for the entity's images (e.g. "Portrait by Evelyn K, CC BY 4.0"). */
   credit?: string;
+  /** Marks of the ids it had before, never the ids (`src/atlas/formerAddress.ts`). */
+  former?: string[];
   /** Encrypted secrets. Only ciphertext blobs ship in player builds — no plaintext, passphrase, or key. */
   secrets?: PlayerSecret[];
 }

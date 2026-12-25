@@ -22,6 +22,7 @@ export default defineConfig({
   define: {
     __INCLUDE_EDITOR__: "true",
     __CAMPAIGN_SITE__: "false",
+    __APP_VERSION__: '"0.0.0-test"',
   },
   test: {
     globals: true,

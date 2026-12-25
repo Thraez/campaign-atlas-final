@@ -27,7 +27,7 @@ agent; set the ADRs to `accepted` with his answers in the same PR.
     (`x`, `y`, `width`, `height`, `rotation`), `enterZoom`, and nested `regions`, `routes`, `pins`
     (`note`, `x`, `y`, `visibility`), `sound`;
   - `CampaignFileV2`: `id`, `name`, `maps: Record<mapId, { state: "unknown" | "fogged" | "open",
-    reveals?, conceals?, featherPx? }>`, plus whatever ADR-0004 question 5 settles (recommended
+reveals?, conceals?, featherPx? }>`, plus whatever ADR-0004 question 5 settles (recommended
     `notes: "vault" | "hidden"`, optional in the file and read as `hidden` when missing: the
     validator returns `hidden` for a missing field, never `vault`; a test pins it);
   - `VisibilityValue = EntityVisibility | Record<campaignId, EntityVisibility>`;

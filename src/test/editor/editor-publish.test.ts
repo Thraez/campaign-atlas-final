@@ -697,7 +697,7 @@ describe("what a hidden place does to the things in it", () => {
 });
 
 describe("a secret for one character", () => {
-  it("is warned about: its key stays on this computer, so GitHub can't build it in", () => {
+  it("is warned about: GitHub needs the key too, and the editor can't see if it has it", () => {
     fs.writeFileSync(
       disk("quessaly/places/plain-stone.md"),
       "---\natlas:\n  id: plain-stone\n  type: place\n  visibility: player\n  secrets:\n    - { id: s, for: Gilda, reveal: Under the stone. }\ntitle: Plain Stone\n---\nA stone.\n",
@@ -706,6 +706,8 @@ describe("a secret for one character", () => {
     fs.writeFileSync(disk("quessaly/_dm/character-keys.yaml"), "Gilda: a-key-of-her-own\n");
     const [found] = publishWarnings(readContent(root)).filter((f) => /secret/.test(f.message));
     expect(found.message).toMatch(/^Plain Stone has a secret for Gilda\./);
+    expect(found.message).toMatch(/can't see whether/);
+    expect(found.detail).toMatch(/Copy for GitHub/);
     expect(JSON.stringify(found)).not.toMatch(/Under the stone|a-key-of-her-own/);
   });
 });
