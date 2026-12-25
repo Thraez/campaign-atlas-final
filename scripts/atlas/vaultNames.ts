@@ -35,6 +35,8 @@ export interface VaultNames {
   complete: boolean;
   /** The folders and files that couldn't even be opened: a name may be missing. */
   unopened?: string[];
+  /** The names of each note by its path, and whether players may not know them. */
+  notes: Record<string, { names: string[]; hidden?: true }>;
 }
 
 /**
@@ -55,6 +57,7 @@ export function collectVaultNames(
   const open = new Map<string, string>();
   let complete = true;
   const unopened: string[] = [];
+  const notes: VaultNames["notes"] = {};
   const relOf = (abs: string) => path.relative(root, abs).split(path.sep).join("/");
 
   const add = (rel: string, raw: string) => {
@@ -72,6 +75,7 @@ export function collectVaultNames(
     if (note.parseError !== undefined) {
       names.push(...namesInRawText(raw));
     }
+    notes[rel] = { names: [...new Set(names)], ...(!forPlayers && { hidden: true }) };
     for (const name of names) {
       const key = looseNameKey(name);
       if (!key) continue;
@@ -116,6 +120,7 @@ export function collectVaultNames(
     open: [...open.values()].sort(),
     complete,
     ...(unopened.length > 0 && { unopened }),
+    notes,
   };
 }
 
@@ -229,8 +234,11 @@ interface NamesFile {
   waits?: Record<string, OldNamesWhy>;
 }
 
-/** What Check alone can't mend: these couldn't be opened, or the folder looks like another vault. */
-type OldNamesWhy = { unopened: string[] } | "other-vault";
+/**
+ * Why a check may not have seen every name in the vault: these couldn't be opened, these notes
+ * were there before, or nothing remembers what was there (`vaultMemory.ts`).
+ */
+export type OldNamesWhy = { unopened: string[] } | { missing: string[] } | "unsure";
 
 /** Null without a file. Throws on one that can't be read: guessing would let names through. */
 function readFile(root: string): NamesFile | null {
@@ -261,9 +269,18 @@ function savedFile(root: string): NamesFile {
   }
 }
 
+/** Whether there is a list for this world, or one that can't be read. */
+export function hasVaultNames(root: string, world: string): boolean {
+  try {
+    return Object.hasOwn(readFile(root)?.worlds ?? {}, world);
+  } catch {
+    return true;
+  }
+}
+
 /** One world's names: the old ones stay when the vault may not be all there, but for one players may know. */
-function worldNames(old: readonly string[] = [], found: FoundNames, seenBefore: boolean): string[] {
-  if (found.complete && seenBefore) return found.names;
+function worldNames(old: readonly string[] = [], found: FoundNames, isWhole: boolean): string[] {
+  if (found.complete && isWhole) return found.names;
   const open = new Set(found.open?.map(looseNameKey));
   const kept = old.filter((n) => !open.has(looseNameKey(n)));
   return [...new Set([...kept, ...found.names])].sort();
@@ -274,19 +291,18 @@ export function vaultNamesWith(
   root: string,
   world: string,
   found: VaultNames,
-  seenBefore: boolean,
+  isWhole: boolean,
 ): string[] {
   const { [world]: old, ...others } = savedFile(root).worlds;
-  return [...worldNames(old, found, seenBefore), ...Object.values(others).flat()];
+  return [...worldNames(old, found, isWhole), ...Object.values(others).flat()];
 }
 
 /**
  * Replaces one world's names. `seenBefore` false: the folder holds none of the
  * notes synced before, so it may be the wrong one, or not downloaded yet. Then
- * no list is made, which would end Publish's warning, and no name is taken off.
- * `sameVault`: it is the world's vault all the same, its notes only moved or none are synced
- * now: names are added. `choices`: the world's folder choices as its file has them. They are
- * noted down only with a list that has every name they hide; else the reason is.
+ * no list is made, which would end Publish's warning. `why`: see `OldNamesWhy`; null when
+ * this is known to be the whole vault. Only then a name is taken off, and only then the world's
+ * folder `choices`, as its file has them, are noted down: Publish stops until they are.
  */
 export function saveVaultNames(
   root: string,
@@ -294,22 +310,17 @@ export function saveVaultNames(
   found: FoundNames,
   {
     seenBefore = true,
-    sameVault = seenBefore,
+    why = null,
     choices,
-  }: { seenBefore?: boolean; sameVault?: boolean; choices?: unknown } = {},
+  }: { seenBefore?: boolean; why?: OldNamesWhy | null; choices?: unknown } = {},
 ): void {
   const saved = savedFile(root);
   const had = new Map(Object.entries(saved.worlds));
   if (!seenBefore && !had.has(world)) return;
-  const names = worldNames(had.get(world), found, seenBefore);
+  const names = worldNames(had.get(world), found, why === null);
   const madeWith = new Map(Object.entries(saved.madeWith ?? {}));
   const waits = new Map(Object.entries(saved.waits ?? {}));
-  const why: OldNamesWhy | null = !sameVault
-    ? "other-vault"
-    : found.unopened
-      ? { unopened: found.unopened }
-      : null;
-  if (!had.has(world) || why === null) madeWith.set(world, choicesKey(choices));
+  if (why === null) madeWith.set(world, choicesKey(choices));
   if (why === null) waits.delete(world);
   else waits.set(world, why);
   const next: NamesFile = {
@@ -358,16 +369,25 @@ export function worldsWithOldVaultNames(root: string, contentRoot: string): stri
   return Object.keys(file.worlds).filter((w) => was(w) !== choicesKey(choicesNow(contentRoot, w)));
 }
 
+const some = (paths: readonly string[]) =>
+  paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
+
+/** What a check missed, and what the DM can do about it. */
+export function notWholeText(why: OldNamesWhy): string {
+  if (typeof why === "string") {
+    return 'The atlas doesn\'t know whether the last check saw your whole vault. If it is the right folder and it has finished downloading, press "This is my whole vault" in Sync.';
+  }
+  if ("missing" in why) {
+    return `The last check didn't find ${some(why.missing)}. Is it the right vault folder in Sync, and has it finished downloading? If you deleted or renamed ${why.missing.length === 1 ? "that note" : "those notes"}, press "This is my whole vault" in Sync.`;
+  }
+  return `The last check couldn't open ${some(why.unopened)}. Make sure you can open ${why.unopened.length === 1 ? "it" : "them"}, then check again.`;
+}
+
 /** `name`: the world as the DM calls it. */
 export function oldVaultNamesText(root: string, world: string, name = world): string {
   const waits = readFile(root)?.waits ?? {};
   const why = Object.hasOwn(waits, world) ? waits[world] : undefined;
-  const first =
-    why === undefined
-      ? ""
-      : why === "other-vault"
-        ? " The last check found none of the notes that came from your vault. Is it the right vault folder in Sync, and has it finished downloading? Put that right first."
-        : ` The last check couldn't open ${why.unopened.slice(0, 5).join(", ")}${why.unopened.length > 5 ? ` and ${why.unopened.length - 5} more` : ""}. Make sure you can open ${why.unopened.length === 1 ? "it" : "them"} first.`;
+  const first = why === undefined ? "" : ` ${notWholeText(why)}`;
   return `Who gets your vault's folders was changed for ${name} since the last full check of the vault.${first} Open Sync and press Check, then publish again: until then the atlas can't tell which names in your vault are DM only.`;
 }
 

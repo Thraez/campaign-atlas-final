@@ -23,8 +23,7 @@ import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import { v2SyncAllowed } from "../v2VaultPort";
 import { editorReply, EditorRouteError, readEditorConfig } from "./contentRoot";
 import { LeftOutUnreadableError, saveLeftOut } from "../syncLeftOut";
-import { saveVaultNames } from "../vaultNames";
-import { planImport, planWrites, syncedFolders } from "./importPlan";
+import { planImport, planWrites, rememberVault, syncedFolders } from "./importPlan";
 import { applyImport, lastRun, undoImport } from "./importRuns";
 
 const IMPORT_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
@@ -46,14 +45,21 @@ function readRequest(body: unknown): ImportRequest {
   const { world, vault, choices, drafts } = record(body);
   if (!isText(world) || !world) throw bad("Choose the world the notes go to.");
   if (vault !== undefined) {
-    const { root, folders, ignore, sees } = record(vault);
+    const { root, folders, ignore, sees, forget, whole } = record(vault);
     if (!isText(root) || !path.isAbsolute(root)) {
       throw bad("Type the whole path of the vault folder, starting with the drive.");
     }
     if (!isTextList(folders) || !isTextList(ignore)) throw bad("vault folders must be a list");
     return {
       world,
-      vault: { root, folders, ignore, ...(sees !== undefined && { sees }) },
+      vault: {
+        root,
+        folders,
+        ignore,
+        ...(sees !== undefined && { sees }),
+        ...(isTextList(forget) && { forget }),
+        ...(whole === true && { whole }),
+      },
       choices: Object.fromEntries(
         Object.entries(record(choices)).map(([key, c]) => [key, readChoice(c)]),
       ),
@@ -106,15 +112,12 @@ export const importCheckRoute: DevRoute = {
   handle: ({ root, body }) =>
     editorReply(async () => {
       const req = readRequest(body);
-      const { check, atlas, vaultNames, seenBefore, sameVault } = await planImport(root, req);
+      const planned = await planImport(root, req);
       // A renamed or deleted DM note is known without a sync that writes something, and so
       // are they all on a computer that finds nothing to sync because another one did. An
       // empty or wrong folder tells nothing (`seenBefore`).
-      if (vaultNames) {
-        const choices = atlas.world.vaultFolders;
-        saveVaultNames(root, req.world, vaultNames, { seenBefore, sameVault, choices });
-      }
-      return { status: 200, json: { ...check } };
+      const notWhole = rememberVault(root, planned);
+      return { status: 200, json: { ...planned.check, ...(notWhole && { notWhole }) } };
     }),
 };
 

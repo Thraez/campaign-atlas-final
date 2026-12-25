@@ -69,8 +69,8 @@ export interface VaultImageCopyRequest {
   index: number;
   /** Schema v2: players may get the note, so a picture that may be the DM's stays out. */
   forPlayers?: boolean;
-  /** Schema v2: the hash of the picture the atlas's note has here already (`StagingRow.hadPictures`). */
-  had?: string;
+  /** Schema v2: `StagingRow.hadPictures`. */
+  had?: readonly string[];
 }
 
 export type VaultImageCopyResult = { ok: true; target: string } | { ok: false; reason: string };

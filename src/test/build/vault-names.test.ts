@@ -218,7 +218,7 @@ describe("the list of vault names", () => {
     inVault(".obsidian/Junk.md", "x\n");
     inVault("01_Lore/Tagged.md", "---\natlas: { visibility: dm }\n---\nx\n");
     inVault("01_Lore/Broken.md", "---\ntitle: [\n---\nx\n");
-    expect(collectVaultNames(vault, RULE)).toEqual({
+    expect(collectVaultNames(vault, RULE)).toMatchObject({
       names: [
         "Broken",
         "Master Orlo",

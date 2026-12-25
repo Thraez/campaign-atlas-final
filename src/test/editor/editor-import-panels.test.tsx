@@ -457,22 +457,27 @@ describe("Sync", () => {
       expect(savedFolders()).toMatchObject({ "01_Lore": "players", "03_Entities": "dm", Sketches: "skip" }); // prettier-ignore
     });
 
-    it("can choose for a folder with only pictures, and take a lost one off Never read", async () => {
+    it("can choose for a folder with only pictures, and forget a lost one", async () => {
       store.run("x", setVaultFolders("quessaly", { "01_Lore": "players" }));
       saved.settings = { vaultPath: "/vault", ignoreGlobs: ["01_Lore/Plots", "Old"] };
-      check = { ...check, lostSkips: ["01_Lore/Plots"], unsureFolders: ["01_Lore/Images"] };
+      check = { ...check, lostFolders: ["01_Lore/Plots"], unsureFolders: ["01_Lore/Images"] };
       open();
       await waitFor(() => expect(who("01_Lore")).toBeInTheDocument());
       await press("Check");
-      expect(await screen.findByText(/01_Lore\/Plots is under Never read, and your vault has nothing with that name now.*01_Lore\/Images\./)).toBeInTheDocument(); // prettier-ignore
+      expect(await screen.findByText(/01_Lore\/Plots was hidden from players, and your vault doesn't have that now.*01_Lore\/Images\./)).toBeInTheDocument(); // prettier-ignore
       expect(who("01_Lore/Images")).toHaveDisplayValue("DM only for now");
       fireEvent.change(who("01_Lore/Images"), { target: { value: "players" } });
       expect(savedFolders()).toEqual({ "01_Lore": "players", "01_Lore/Images": "players" });
       expect(screen.queryByText(/Not in your vault now/)).toBeNull();
       await press("Check");
+      await screen.findByRole("button", { name: "Forget 01_Lore/Plots" });
+      check = { ...check, lostFolders: undefined, unsureFolders: undefined };
       await press("Forget 01_Lore/Plots");
-      await waitFor(() => expect(saved.settings.ignoreGlobs).toEqual(["Old"]));
-      expect(screen.queryByText(/nothing with that name/)).toBeNull();
+      await waitFor(() => expect(api.check).toHaveBeenCalledTimes(3));
+      expect(api.check.mock.lastCall![0].vault).toMatchObject({ forget: ["01_Lore/Plots"] });
+      // What is never read stays so.
+      expect(saved.settings.ignoreGlobs).toEqual(["01_Lore/Plots", "Old"]);
+      await waitFor(() => expect(screen.queryByText(/was hidden from players/)).toBeNull());
       await act(async () => void (await store.saveFirst()));
     });
 
@@ -534,15 +539,32 @@ describe("Sync", () => {
       check = { ...check, lostFolders: ["03_Entities/plans"], unsureFolders: ["03_Entities/minor"] }; // prettier-ignore
       open();
       await typeVault();
-      expect(screen.getByText(/03_Entities\/plans, and your vault doesn't have that folder now/)).toBeInTheDocument(); // prettier-ignore
       await press("Check");
       expect(
         await screen.findByText(/counts as DM only: 03_Entities\/minor\./),
       ).toBeInTheDocument();
       expect(who("03_Entities/minor")).toHaveDisplayValue("DM only for now");
+      check = { ...check, lostFolders: undefined, unsureFolders: undefined };
       await press("Forget 03_Entities/plans");
+      await waitFor(() => expect(api.check).toHaveBeenCalledTimes(2));
       expect(savedFolders()).toEqual({ "03_Entities": "players" });
-      expect(screen.queryByText(/your vault doesn't have/)).toBeNull();
+      await waitFor(() => expect(screen.queryByText(/your vault doesn't have/)).toBeNull());
+      expect(api.check.mock.lastCall![0].vault).toMatchObject({ forget: ["03_Entities/plans"] });
+      await act(async () => void (await store.saveFirst()));
+    });
+
+    it("says what is missing from the vault, and lets the DM say that this is all of it", async () => {
+      const notWhole = { why: "The last check didn't find Plans/Raid.md.", stops: true, canSay: true }; // prettier-ignore
+      check = { ...check, notWhole };
+      open();
+      await typeVault();
+      await press("Check");
+      expect(await screen.findByText(/didn't find Plans\/Raid\.md.*can't publish/)).toBeInTheDocument(); // prettier-ignore
+      check = { ...check, notWhole: undefined };
+      await press("This is my whole vault");
+      await waitFor(() => expect(api.check).toHaveBeenCalledTimes(2));
+      expect(api.check.mock.lastCall![0].vault).toMatchObject({ whole: true });
+      await waitFor(() => expect(screen.queryByText(/can't publish/)).toBeNull());
       await act(async () => void (await store.saveFirst()));
     });
   });

@@ -61,6 +61,7 @@ import {
 import { withVaultRecord } from "../import/vaultRecord";
 import type { FolderRule } from "../import/vaultFolders";
 import { hasVaultSourceMarker } from "../import/vaultSourceMarker";
+import { stripDmBlocks } from "../content/dmMarkup";
 import { cleanV2Note } from "../import/v2Note";
 import { readNote } from "../content/readNote";
 import { ConflictError, hashContent } from "../save/localFsSave";
@@ -417,7 +418,7 @@ export async function planSync(
       ...(renamedFrom === undefined ? {} : { renamedFrom }),
       ...(needsReview ? { needsReview, included: false } : {}),
       ...(redrawn.has(row.vaultRelPath ?? "") ? { pictureChanged: true } : {}),
-      hadPictures: hadPictures(world, syncMap, row),
+      hadPictures: await hadPictures(port, world, row),
     });
   }
 
@@ -432,15 +433,23 @@ export async function planSync(
 }
 
 /** See `StagingRow.hadPictures`. */
-function hadPictures(
+async function hadPictures(
+  port: VaultPort,
   world: SyncWorld,
-  syncMap: SyncMap,
   row: StagingRow,
-): Record<string, string> | undefined {
-  const entry = syncMap[row.vaultRelPath ?? ""];
+): Promise<string[] | undefined> {
   const was = world.entityMeta?.get(row.resolvedId)?.visibility;
-  if (was === undefined || entry?.id !== row.resolvedId) return undefined;
-  return isPlayerVisible(was) || !mayReachPlayers(world.v2, row) ? entry.pictures : undefined;
+  const at = world.existingById.get(row.resolvedId);
+  if (!world.v2 || was === undefined || at === undefined) return undefined;
+  if (imageEmbeds(row.rawContent).length === 0) return undefined;
+  const text = await port.readAtlasFile(at);
+  if (text === null) return undefined;
+  const { body } = readNote(text, at);
+  if (!mayReachPlayers(world.v2, row)) return imageEmbeds(body);
+  // With settings of its own nobody knows here which players have it.
+  if (!isPlayerVisible(was) || world.v2.hasSettings(row.resolvedId)) return undefined;
+  const open = stripDmBlocks(body);
+  return open.unbalanced ? undefined : imageEmbeds(open.text);
 }
 
 /** Players may get the note as this row writes it; one with settings of its own may show to some. */
@@ -489,7 +498,7 @@ async function pictureHashes(
   { vaultRoot, candidateFolders }: SyncSource,
   noteRelPath: string,
   raw: string,
-  had: Record<string, string> = {},
+  had?: readonly string[],
 ): Promise<Record<string, string>> {
   const out: [string, string][] = [];
   for (const rawSrc of port.hashVaultImage ? new Set(imageEmbeds(raw)) : []) {
@@ -498,7 +507,7 @@ async function pictureHashes(
       candidateFolders,
       noteRelPath,
       rawSrc,
-      ...(Object.hasOwn(had, rawSrc) && { had: had[rawSrc] }),
+      had,
     });
     if (hash !== null) out.push([rawSrc, hash]);
   }
@@ -807,7 +816,6 @@ export async function commitSync(
       continue;
     }
     const copied: Record<string, string> = {};
-    const had = row.hadPictures ?? {};
     for (const [index, rawSrc] of embeds.entries()) {
       if (embeds.indexOf(rawSrc) < index) continue;
       const result = await port.copyVaultImage({
@@ -819,7 +827,7 @@ export async function commitSync(
         entityId: row.resolvedId,
         index,
         ...(v2 && { forPlayers: mayReachPlayers(v2, row) }),
-        ...(v2 && Object.hasOwn(had, rawSrc) && { had: had[rawSrc] }),
+        ...(v2 && { had: row.hadPictures }),
       });
       if (result.ok) copied[rawSrc] = result.target;
       else {

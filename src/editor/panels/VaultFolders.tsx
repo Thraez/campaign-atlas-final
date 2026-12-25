@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import {
   chosenFor,
   folderKey,
-  lostHidingChoices,
   vaultFolderRule,
   type FolderSees,
   type VaultFolders,
@@ -39,32 +38,27 @@ export function VaultFolderList({
   folders,
   choices,
   unsure = [],
-  lostSkips = [],
+  lostHiding = [],
   disabled,
   onChange,
-  onForgetSkip,
+  onForget,
 }: {
   folders: readonly VaultFolder[];
   choices: VaultFolders;
   /** What the last check counted as DM only because a hidden folder is gone (`ImportCheck`). */
   unsure?: readonly string[];
-  /** What the last check didn't find in the vault of what is under Never read. */
-  lostSkips?: readonly string[];
+  /** The hidden folders that the last check found gone (`ImportCheck.lostFolders`). */
+  lostHiding?: readonly string[];
   disabled: boolean;
   /** Null: the folder it is in decides again. */
   onChange: (folder: string, sees: FolderSees | null) => void;
-  /** Take it off the Never read list. */
-  onForgetSkip: (entry: string) => void;
+  /** This one of `lostHiding` is really gone. */
+  onForget: (folder: string) => void;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const rule = vaultFolderRule(choices);
   const inVault = folders.flatMap((f) => [f.name, ...f.all]);
   const there = new Set(inVault.map(folderKey));
-  const lostHiding = lostHidingChoices(choices, inVault);
-  const forget = [
-    ...lostHiding.map((f) => ({ name: f, act: () => onChange(f, null) })),
-    ...lostSkips.map((f) => ({ name: f, act: () => onForgetSkip(f) })),
-  ];
   const lost = Object.keys(choices).filter(
     (f) => choices[f] === "players" && !there.has(folderKey(f)),
   );
@@ -143,10 +137,10 @@ export function VaultFolderList({
           the new one too. Until then its notes are DM only.
         </p>
       )}
-      {forget.length > 0 && (
+      {lostHiding.length > 0 && (
         <div className="space-y-1 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
-          <p className="break-words">{unsureText(lostHiding, unsure, lostSkips)}</p>
-          {forget.map(({ name, act }) => (
+          <p className="break-words">{unsureText(lostHiding, unsure)}</p>
+          {lostHiding.map((name) => (
             <Button
               key={name}
               type="button"
@@ -154,7 +148,7 @@ export function VaultFolderList({
               size="sm"
               className="h-auto min-h-7 whitespace-normal break-words px-2 text-xs"
               disabled={disabled}
-              onClick={act}
+              onClick={() => onForget(name)}
             >
               Forget {name}
             </Button>

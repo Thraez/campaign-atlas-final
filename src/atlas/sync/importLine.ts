@@ -3,7 +3,7 @@
  * dev-server routes say to each other. Types only, so both sides can import it.
  */
 import type { StagingRow } from "../import/stagingState";
-import type { VaultFolders } from "../import/vaultFolders";
+import type { SyncedFolders } from "../import/vaultFolders";
 
 /** Why a line isn't ticked for the DM, or can't be. */
 export type HoldReason =
@@ -102,6 +102,8 @@ export interface UnsurePicture {
   why: "several" | "unsure";
   /** Where they are in the vault. */
   at: string[];
+  /** The one of them that is in a folder for players, if there is one. */
+  forPlayers?: string;
 }
 
 export interface ImportCheck {
@@ -115,12 +117,18 @@ export interface ImportCheck {
   otherVault?: true;
   /** Notes in the ticked folders that weren't read: too large, or they can't be opened. */
   unread?: string[];
-  /** Folders on DM only or Don't read that the vault has no more: renamed, moved or deleted (R-118). */
+  /**
+   * Hidden folders, or entries under Never read, that the vault has no more: renamed, moved or
+   * deleted (R-118). Only said while there are `unsureFolders`.
+   */
   lostFolders?: string[];
-  /** What is under Never read and names nothing in the vault now: it may have another name too. */
-  lostSkips?: string[];
-  /** Folders for players by the one they are in, but DM only while something above is lost. */
+  /** New folders for players by the one they are in, but DM only while something above is lost. */
   unsureFolders?: string[];
+  /**
+   * This may not be the whole vault: why, and what to do. `stops`: the atlas can't be published
+   * until that is known. `canSay`: the DM can say that it is all of it.
+   */
+  notWhole?: { why: string; stops: boolean; canSay: boolean };
   /** Folders a pasted note can go to. */
   folders: string[];
 }
@@ -152,6 +160,10 @@ export interface ImportRequest {
      * saved with the world. Else the saved one counts (`WorldFileV2.vaultFolders`).
      */
     sees?: unknown;
+    /** What the DM pressed Forget for, of `ImportCheck.lostFolders`. */
+    forget?: string[];
+    /** The DM says that this is the whole vault. */
+    whole?: boolean;
   };
   /** With `vault`: what the DM chose for its new notes, by vault path. */
   choices?: Record<string, NoteChoice>;
@@ -202,5 +214,5 @@ export interface ImportStatus {
    * For each world where nobody chose yet who gets which vault folder: what its synced notes
    * remember of the top folders they came from.
    */
-  syncedFolders?: Record<string, VaultFolders>;
+  syncedFolders?: Record<string, SyncedFolders>;
 }

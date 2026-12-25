@@ -60,25 +60,13 @@ function holdText(line: ImportLine, kind: ImportKind): string {
   return texts[line.hold!];
 }
 
-/**
- * Folders that hide something and are gone from the vault, and what is DM only because of it.
- * `skips`: the same for what is under Never read.
- */
-export function unsureText(
-  lost: readonly string[],
-  unsure: readonly string[] = [],
-  skips: readonly string[] = [],
-): string {
-  const one = lost.length + skips.length === 1;
+/** Hidden folders that are gone from the vault, and what is DM only because of it. */
+export function unsureText(lost: readonly string[], unsure: readonly string[]): string {
+  const one = lost.length === 1;
   return (
-    (lost.length > 0
-      ? `You chose DM only or Don't read for ${lost.join(", ")}, and your vault doesn't have ${lost.length === 1 ? "that folder" : "those folders"} now. `
-      : "") +
-    (skips.length > 0
-      ? `${skips.join(", ")} ${skips.length === 1 ? "is" : "are"} under Never read, and your vault has nothing with ${skips.length === 1 ? "that name" : "those names"} now. `
-      : "") +
+    `${lost.join(", ")} ${one ? "was" : "were"} hidden from players, and your vault doesn't have ${one ? "that" : "those"} now. ` +
     `${one ? "It" : "They"} may have another name. So a folder inside one for Players that Sync didn't know yet counts as DM only` +
-    `${unsure.length > 0 ? `: ${unsure.join(", ")}` : ""}. Choose for the new name in Sync, then forget the old one.`
+    `: ${unsure.join(", ")}. Choose for the new name in Sync, or press Forget if the old one is really gone.`
   );
 }
 
@@ -156,10 +144,10 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
       `It says ${quoted(line.dmMarks)}, but that hides nothing in the atlas: players would read all of it. To hide a part, put %% before and after it in Obsidian.${line.what === "new" ? " To hide the whole note, choose DM only here." : ""}`,
     );
   }
-  for (const { picture, why: unsure, at } of line.unsurePictures ?? []) {
+  for (const { picture, why: unsure, at, forPlayers } of line.unsurePictures ?? []) {
     out.push(
       (unsure === "several"
-        ? `Your vault has more than one picture called "${picture}", and not all of them are in a folder for players: ${at.join(", ")}. Write the one you mean with its folder in Obsidian, such as ![[${at[0]}]].`
+        ? `Your vault has more than one picture called "${picture}", and not all of them are in a folder for players: ${at.join(", ")}. ${forPlayers === undefined ? "None of them is. Move the one players may see to a folder for players, and write it with that folder in Obsidian." : `Write the one you mean with its folder in Obsidian, such as ![[${forPlayers}]].`}`
         : `Its picture ${at.join(", ")} is in a folder that may be a hidden one with another name. Choose who gets that folder above, then check again.`) +
         " If you tick the note now, it comes in without that picture.",
     );

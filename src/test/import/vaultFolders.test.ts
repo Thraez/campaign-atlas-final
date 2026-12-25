@@ -63,18 +63,17 @@ describe("vaultFolderRule", () => {
   });
 });
 
-describe("while a hiding choice names a folder that is gone", () => {
+describe("while a hidden folder is gone", () => {
   const saved = { Lore: "players", "Lore/Plans": "dm", "Lore/Own": "players", "Lore/Own/In": "dm" };
-  const now = { folders: ["Lore", "Lore/Own"], shown: ["Lore/Old/A.md", "Lore/Own/Deep/B.md"] };
+  const now = { lost: ["Lore/Plans"], known: ["Lore/Old", "Lore/Own/Deep"] };
   const rule = vaultFolderRule(saved, now);
 
-  it("shows the notes of folders that have a choice or were for players before, and no others", () => {
+  it("shows the notes of folders that have a choice or were there before, and no others", () => {
     for (const p of ["Lore/A.md", "Lore/Old/C.md", "Lore/Own/C.md", "Lore/Own/Deep/C.md"])
       expect(rule(p)).toBe("players");
     for (const p of ["Lore/Schemes/A.md", "Lore/Old/Schemes/A.md", "Lore/Own/Schemes/A.md"])
       expect(rule(p)).toBe("dm");
-    expect(vaultFolderRule({ Lore: "players", "Lore/In/Own": "players", X: "dm" }, { folders: ["Lore"], shown: ["Lore/In/Own/A.md"] })("Lore/In/B.md")).toBe("dm"); // prettier-ignore
-    expect(lostHidingChoices(saved, now.folders)).toEqual(["Lore/Plans", "Lore/Own/In"]);
+    expect(lostHidingChoices(saved, ["Lore", "Lore/Own"])).toEqual(["Lore/Plans", "Lore/Own/In"]);
   });
 
   it("copies no picture out of the others", () => {
@@ -82,11 +81,7 @@ describe("while a hiding choice names a folder that is gone", () => {
     expect(pictureFolder(saved, now)("Lore/oath.png")).toBe("players");
   });
 
-  it("does the same for a lost folder under Never read", () => {
-    const at = (lostSkips: string[]) =>
-      vaultFolderRule({ Lore: "players" }, { folders: ["Lore"], shown: [], lostSkips });
-    expect(at(["Lore/Plots"])("Lore/Schemes/A.md")).toBe("dm");
-    expect(at([])("Lore/Schemes/A.md")).toBe("players");
+  it("finds what is under Never read and isn't there", () => {
     const paths = ["Lore", "Lore/Old Plans", "Lore/Raid.md"];
     const there = ["lore/old plans/", "Old Plans", "raid", "Lore/**", "**/Old Plans/**"];
     const never = ["*draft*.md", "Gone.md", "gone.png", "*/x/**", " "];
@@ -96,8 +91,8 @@ describe("while a hiding choice names a folder that is gone", () => {
   });
 
   it("is as before once every hidden folder is there", () => {
-    const all = { folders: ["lore", "LORE/plans", "Lore/Own", "Lore/Own/In"], shown: [] };
-    expect(vaultFolderRule(saved, all)("Lore/New/A.md")).toBe("players");
+    expect(lostHidingChoices(saved, ["lore", "LORE/plans", "Lore/Own", "Lore/Own/In"])).toEqual([]);
+    expect(vaultFolderRule(saved, { lost: [], known: [] })("Lore/New/A.md")).toBe("players");
   });
 });
 
@@ -123,6 +118,14 @@ describe("the choices", () => {
       "03_Entities": "dm",
       Sketches: "players",
       "02_Regions": "skip",
+    });
+    // Notes came from there, and nothing says who got them for it: as before, and never unread.
+    const some = { "01_Lore": "synced", "02_Regions": "synced" } as const;
+    expect(firstFolderChoices(folders, (f) => f === "01_Lore", some)).toEqual({
+      "01_Lore": "players",
+      "03_Entities": "skip",
+      Sketches: "skip",
+      "02_Regions": "dm",
     });
   });
 

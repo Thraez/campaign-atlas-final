@@ -136,7 +136,8 @@ describe("Sync", () => {
     });
     expect(line(c, TIDES)).toMatchObject({ path: TIDES_FILE, visibility: "player", ticked: true });
     expect(snapshot()).toEqual(before);
-    expect(fs.existsSync(path.join(root, ".local-atlas"))).toBe(false);
+    // Only what it saw in the vault, which git ignores (R-118).
+    expect(fs.readdirSync(path.join(root, ".local-atlas"))).toEqual(["vault-memory.json"]);
   });
 
   it("writes the ticked notes, leaves world.yaml alone, and has nothing to do the second time", async () => {
@@ -463,7 +464,7 @@ describe("Sync", () => {
 
   it("writes nothing when the sync map is locked", async () => {
     const lines = (await check()).lines;
-    fs.mkdirSync(path.join(root, ".local-atlas"));
+    fs.mkdirSync(path.join(root, ".local-atlas"), { recursive: true });
     fs.writeFileSync(path.join(root, ".local-atlas", "sync-map.json.lock"), "other");
     const before = snapshot();
     const r = await commit(lines);
@@ -488,7 +489,7 @@ describe("the public repository guard (R-01)", () => {
         body: { error: "HostingPublic" },
       });
       expect(snapshot()).toEqual(before);
-      expect(fs.existsSync(path.join(root, ".local-atlas"))).toBe(false);
+      expect(fs.readdirSync(path.join(root, ".local-atlas"))).toEqual(["vault-memory.json"]);
     },
   );
 

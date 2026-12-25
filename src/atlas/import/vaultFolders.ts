@@ -5,8 +5,8 @@
  *
  * Only a saved choice shows a note to players. A folder in none that was chosen for, and
  * a value that means nothing, are DM only. A folder inside one for players goes by that
- * one, but not while a hiding choice names a folder that is gone: it may be that folder
- * under another name (`VaultNow`).
+ * one, but not when it is new while a hidden folder is gone: it may be that folder under
+ * another name (`VaultNow`).
  *
  * Relative imports only: the dev server's config loads this file.
  */
@@ -44,14 +44,12 @@ function byKey(saved: unknown): Map<string, FolderSees> {
   return out;
 }
 
-/** What the rule has to know of the vault as it is now. */
+/** What the rule has to know of the vault as it is now (`scripts/atlas/vaultMemory.ts`). */
 export interface VaultNow {
-  /** Every folder in it, with or without notes, by its path. */
-  folders: readonly string[];
-  /** The notes still in it that their folder showed to players at the last sync. */
-  shown: readonly string[];
-  /** What is under Never read and names nothing in it any more (`lostSkips`). */
-  lostSkips?: readonly string[];
+  /** The hidden folders that are gone, whatever hid them, until the DM presses Forget. */
+  lost: readonly string[];
+  /** The folders that were there before, and still have something of then. */
+  known: readonly string[];
 }
 
 /**
@@ -72,19 +70,8 @@ export function lostHidingChoices(saved: unknown, folders: readonly string[]): s
 /** The choice of the closest folder that has one; null when none has. */
 function closestChoice(saved: unknown, now?: VaultNow): (relPath: string) => FolderSees | null {
   const chosen = byKey(saved);
-  const unsure =
-    now !== undefined &&
-    lostHidingChoices(saved, now.folders).length + (now.lostSkips?.length ?? 0) > 0;
-  /** The folders the last sync knew as ones for players, though they have no choice themselves. */
-  const known = new Set<string>();
-  for (const note of unsure ? now.shown : []) {
-    const folders = folderKey(note).split("/").slice(0, -1);
-    for (let n = folders.length; n > 0; n--) {
-      const folder = folders.slice(0, n).join("/");
-      if (chosen.has(folder)) break;
-      known.add(folder);
-    }
-  }
+  const unsure = now !== undefined && now.lost.length > 0;
+  const known = new Set(now?.known.map(folderKey));
   return (relPath) => {
     // The DM's own folders (`_dm`, session notes) and templates are never read, whatever is chosen.
     if (isIgnoredPath(relPath)) return "skip";
@@ -146,20 +133,41 @@ export function withFolderChoice(
   return Object.fromEntries(sees === null ? rest : [...rest, [folder, sees]]);
 }
 
+/** The choices without the hiding ones for this folder, and for what was in it, that is gone. */
+export function withoutLost(
+  saved: VaultFolders,
+  folder: string,
+  folders: readonly string[],
+): VaultFolders {
+  const lost = lostHidingChoices(saved, folders).filter((f) =>
+    `${folderKey(f)}/`.startsWith(`${folderKey(folder)}/`),
+  );
+  return Object.fromEntries(Object.entries(saved).filter(([f]) => !lost.includes(f)));
+}
+
+/**
+ * What the synced notes of a world remember of the top folders they came from: who got them
+ * because of the folder, or only that notes were `synced` from there.
+ */
+export type SyncedFolders = Record<string, "players" | "dm" | "synced">;
+
 /**
  * What the panel starts with in a world that has no choices yet: how Sync worked before
  * there were any. `read`: the top folders that were ticked, on this computer and for any world.
- * `synced`: what the world's synced notes remember of their top folders, which goes first.
+ * `synced` goes first where it says who. A folder that notes came from is never one that isn't
+ * read: players would lose them.
  */
 export const firstFolderChoices = (
   folders: readonly string[],
   read: (folder: string) => boolean,
-  synced: VaultFolders = {},
-): VaultFolders =>
-  Object.fromEntries(
-    folders.map((f) => [
-      f,
-      chosenFor(synced, f) ??
-        (!read(f) ? "skip" : PLAYER_VAULT_FOLDERS.has(f.toLowerCase()) ? "players" : "dm"),
-    ]),
-  );
+  synced: SyncedFolders = {},
+): VaultFolders => {
+  const was = new Map(Object.entries(synced).map(([f, who]) => [folderKey(f), who]));
+  const start = (f: string): FolderSees => {
+    const who = was.get(folderKey(f));
+    if (who === "players" || who === "dm") return who;
+    if (!read(f)) return who === "synced" ? "dm" : "skip";
+    return PLAYER_VAULT_FOLDERS.has(f.toLowerCase()) ? "players" : "dm";
+  };
+  return Object.fromEntries(folders.map((f) => [f, start(f)]));
+};

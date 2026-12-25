@@ -97,6 +97,21 @@ export function createV2VaultPort(opts: {
       all.filter((p) => !/(^|\/)\./.test(p)),
     ));
 
+  /** The atlas's copy of a picture has another name, and may have another format: its bytes tell. */
+  const isInAtlas = async (req: PictureRequest, relPath: string): Promise<boolean> => {
+    const image = await readVaultImage({ ...req, rawSrc: relPath, entityId: "x", index: 0 }, [
+      relPath,
+    ]);
+    return (
+      image.ok &&
+      req.had!.some(
+        (file) =>
+          pictures.has(file) &&
+          readBytes(insideRoot(contentRoot, `${imageDir}/${file}`))?.equals(image.bytes),
+      )
+    );
+  };
+
   /**
    * The picture an embed means. It is looked up in the whole vault and refused afterwards: a
    * picture that is left out must never make room for another one with its name (R-118).
@@ -105,9 +120,11 @@ export function createV2VaultPort(opts: {
     const hits = vaultImageHits(req.rawSrc, req.noteRelPath, await imagesOf(req.vaultRoot));
     if (hits.length === 0) return { ok: false, reason: "not-found", at: [] };
     // The one that is in the atlas's note already gives nothing away.
-    for (const relPath of req.had === undefined ? [] : hits) {
-      if (folderOf(relPath) !== "skip" && (await hashVaultImage(req, relPath)) === req.had) {
-        return { ok: true, relPath };
+    if (hits.length > 1 || folderOf(hits[0]) === "unsure") {
+      for (const relPath of req.had?.length ? hits : []) {
+        if (folderOf(relPath) !== "skip" && (await isInAtlas(req, relPath))) {
+          return { ok: true, relPath };
+        }
       }
     }
     if (req.forPlayers && hits.length > 1 && hits.some((p) => folderOf(p) !== "players")) {
@@ -178,7 +195,13 @@ export function createV2VaultPort(opts: {
       if (!PICTURE.test(req.rawSrc)) return null;
       const picked = await pick({ ...req, forPlayers: true });
       if (picked.ok || (picked.reason !== "several" && picked.reason !== "unsure")) return null;
-      return { picture: req.rawSrc, why: picked.reason, at: picked.at };
+      const forPlayers = picked.at.find((p) => folderOf(p) === "players");
+      return {
+        picture: req.rawSrc,
+        why: picked.reason,
+        at: picked.at,
+        ...(forPlayers !== undefined && { forPlayers }),
+      };
     },
 
     async readAtlasFile(p) {

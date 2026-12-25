@@ -317,6 +317,15 @@ describe("a publish on the computer that syncs", () => {
 });
 
 describe("the next Check", () => {
+  /** As on another computer, whose checks never found the DM's note. */
+  const neverSaw = () => {
+    fs.rmSync(path.join(root, ".local-atlas/vault-memory.json"), { force: true });
+    write(
+      ".local-atlas/vault-names.json",
+      JSON.stringify({ version: 1, worlds: { quessaly: [] } }),
+    );
+  };
+
   it("finds nothing new in a note whose copy has a link less", async () => {
     ferry("Sworn in [[Eel Bargain]].");
     await sync();
@@ -372,6 +381,9 @@ describe("the next Check", () => {
     ferry("Sworn in [[Eel Bargain]].");
     await sync();
     fs.rmSync(path.join(vault, PLOT));
+    // This computer remembers that the note was there: its name stays hidden, with nothing to ask.
+    expect(await lineOf(FERRY)).toBeUndefined();
+    neverSaw();
     const line = await lineOf(FERRY);
     expect(line).toMatchObject({
       hold: "names-missing",
@@ -402,6 +414,7 @@ describe("the next Check", () => {
     await sync();
     expect(read(FERRY_FILE)).toContain("Sworn in ….");
     fs.rmSync(path.join(vault, vane));
+    neverSaw();
     expect(await lineOf(FERRY)).toMatchObject({
       hold: "names-missing",
       lostNames: ["Mr.Vane"],

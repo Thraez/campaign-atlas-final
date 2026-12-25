@@ -86,16 +86,34 @@ finished downloading, and Sync asks.
 - **A world without choices** starts from what its synced notes remember of their top folders, not from ticks made for another Sync.
 - **A big first Sync** reads the atlas once and not once per note: 2000 invented notes in 11 seconds with 85 MB in use at the end.
 
+### Corrected after the third review (five findings, all real)
+
+The cause of most: the atlas guessed what was in the vault before from other records. Now each Check remembers what it saw
+(`vaultMemory.ts`, `.local-atlas/vault-memory.json`). This replaces `lostSkips` in the check, `VaultNow.shown` and `sameVault`.
+
+- **Lost hidden folders.** One rule for DM only, Don't read, Never read in any spelling, and the built-in names: a folder that was hidden, or had a
+  hidden file, and is gone makes new folders inside one for players DM only, until the DM chooses for them or presses **Forget**. The panel says it only when there is such a new folder.
+  **Forget** no longer takes an entry off Never read.
+- **Pictures.** "Players have it already" is no longer read from a record. The picture's bytes must be those of one in the part of the atlas's
+  note that players can read now. The advice only gives a picture in a folder for players as its example.
+- **The stop on Publish** ends when no hidden note of an earlier check is missing. Else the panel names what is missing, and has the button
+  **This is my whole vault**. Names of missing notes stay hidden.
+- **An old world** starts a folder on DM only because of a note that was hidden for its folder, not because nothing is known. A folder that notes came from never starts on Don't read.
+
 ### Provisional calls (for Isak's look)
 
+- The name of a DM note that you delete or rename stays hidden until you press **This is my whole vault**. The panel says so at each Check, and
+  it stops a publish only after a change of folders.
+- A computer that has a list of hidden names from before this asks for that button once, after the first change of folders.
+- A note with settings of its own (`notes:`) never counts as one whose picture players have: then a picture Sync isn't sure of waits.
 - A picture name that is in more than one folder must be written with its folder in Obsidian when one of them isn't for players.
   While it isn't, a redrawn one in a note that is otherwise as it was isn't noticed.
-- An entry under Never read that matches nothing in the vault counts as a lost folder, unless it ends like a file or is a pattern
-  such as `*draft*.md`. An old entry for a deleted folder asks for one press on **Forget**.
+- An entry under Never read that never matched anything counts as a lost folder, unless it ends like a file or is a pattern
+  such as `*draft*.md`.
 - When the last note leaves a hidden folder that is still there, that folder isn't gone, so new folders beside it go by the one above.
 
-- A hidden folder that is gone makes every new inner folder DM only, wherever it is: it may have been moved, not only renamed. Deleting such a
-  folder therefore asks for one press on **Forget**.
+- A hidden folder that is gone makes every new inner folder DM only, wherever it is: it may have been moved, not only renamed. After deleting such a
+  folder, the next new folder therefore asks for one press on **Forget**.
 - Notes from a Don't read folder that got another name come in as DM only, since nothing says which folder it was.
 
 - With nothing saved, everything is DM only. The panel starts with how Sync worked before, and saves that at the first Check.
@@ -116,6 +134,7 @@ finished downloading, and Sync asks.
 - Done: the review of part 1 and its corrections. Seen in the browser: the panel while the atlas is public, the warning with **Forget**, and the
   stopped publish check.
 - Done: the second review and its corrections, with tests. Not looked at in the browser: the line for a picture and **Forget** for Never read.
+- Done: the third review and its corrections, with tests. Not looked at in the browser: **Forget** and **This is my whole vault**.
 - Left: the whole test suite and the gate (the orchestrator runs them). Not tried in the browser, only by tests: **Undo this sync** and the
   warning that a tie, area or route stops the publish, since Sync can't write while the atlas is public.
 - Next: a review of part 2 (below).

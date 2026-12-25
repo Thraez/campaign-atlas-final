@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { isIgnoredPath } from "@/atlas/import/inferType";
 import {
   firstFolderChoices,
+  withoutLost,
   withFolderChoice,
   type FolderSees,
   type VaultFolders,
@@ -185,7 +186,8 @@ export function SyncPanel({
       );
     });
 
-  const check = () =>
+  /** `said`: what the DM pressed a button for. The server keeps it, so it is asked once. */
+  const check = (said: { forget?: string[]; whole?: boolean } = {}, sees = choices) =>
     during("Checking", async () => {
       setDone(null);
       setList(null);
@@ -204,20 +206,29 @@ export function SyncPanel({
           // The choices say what is read. All of it, so that a folder that is gone is noticed.
           folders: [],
           ignore: settings.ignoreGlobs ?? [],
-          ...(!canSave && { sees: choices }),
+          ...(!canSave && { sees }),
         },
       };
-      const found = await api.check(req);
+      const found = await api.check({ ...req, vault: { ...req.vault!, ...said } });
       setList({ req, check: found });
       setTicked(new Set(found.lines.filter((l) => l.ticked).map((l) => l.key)));
       const next = {
         ...settings,
         vaultPath: vault,
-        candidateFolders: foldersToRead(folders, choices),
+        candidateFolders: foldersToRead(folders, sees),
       };
       setSettings(next);
       await saveSettings(next);
     });
+
+  /** The DM looked: this hidden folder is really gone. */
+  const forgetFolder = (folder: string) => {
+    const next = withoutLost(choices, folder, folders.flatMap((f) => [f.name, ...f.all])); // prettier-ignore
+    const changed = Object.keys(next).length < Object.keys(choices).length;
+    const failed = changed ? saveFolders(`Forget ${folder}`, next) : null;
+    if (failed) setProblem(failed);
+    else void check({ forget: [folder] }, next);
+  };
 
   const sync = () =>
     during("Syncing", async () => {
@@ -291,10 +302,10 @@ export function SyncPanel({
             folders={folders}
             choices={choices}
             unsure={list?.check.unsureFolders}
-            lostSkips={list?.check.lostSkips}
+            lostHiding={list?.check.lostFolders}
             disabled={status === null}
             onChange={chooseFolder}
-            onForgetSkip={(entry) => skip((settings.ignoreGlobs ?? []).filter((e) => e !== entry))}
+            onForget={forgetFolder}
           />
         )}
         {folders.length > 0 && world && !canSave && (
@@ -323,6 +334,27 @@ export function SyncPanel({
           None of the notes that came from your vault are in this folder. Is it the right one? If
           your vault moved, choose its new place. Nothing is taken as deleted.
         </Problem>
+      )}
+      {list?.check.notWhole && (
+        <div className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
+          <p className="break-words">
+            {list.check.notWhole.why}{" "}
+            {list.check.notWhole.stops
+              ? "Until then you can't publish."
+              : "Until then their names stay hidden from players."}
+          </p>
+          {list.check.notWhole.canSay && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => void check({ whole: true })}
+            >
+              This is my whole vault
+            </Button>
+          )}
+        </div>
       )}
       {list?.check.unread && (
         <Problem>

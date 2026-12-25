@@ -150,15 +150,25 @@ read). `src/atlas/import/vaultFolders.ts` makes one rule of it, for Sync, `atlas
 names (`vaultNames.ts`), so the three can't differ:
 
 - the closest folder with a choice decides. No choice in any folder above, a value that means nothing or a
-  missing setting: DM only. While a `dm` or `skip` choice names a folder that is gone, it may have another name: then a folder
-  inside one for players is DM only too, unless it has a choice itself or players had a note from it at the last sync. Two spellings of one folder: the one that shows least;
+  missing setting: DM only. While a hidden folder is gone, whatever hid it, it may have another name: then a new folder
+  inside one for players is DM only too, unless it has a choice itself (below). Two spellings of one folder: the one that shows least;
 - the ignore list above always wins, and a file in no folder isn't read;
 - the names of notes in a skipped folder still count as hidden. Pictures in a folder that is skipped, or that
   nobody chose for, aren't copied;
 - `vault-names.json` notes the choices it was made with (`madeWith`). With other choices in `world.yaml` the player build, the publish check
-  and the scan for hidden names stop until the next **Check**;
+  and the scan for hidden names stop until a **Check** that is known to have seen the whole vault;
 - while `hosting` is `public` the panel doesn't write the choices, since folder names would be public. It sends them along
   with **Check** instead (`vault.sees`), and the server uses that only then.
+
+**What each Check saw** is kept in `.local-atlas/vault-memory.json` (`scripts/atlas/vaultMemory.ts`): every folder and whether it was hidden, every
+file, and the names of every note. A folder counts as hidden when its choice, the ignore list or a built-in name hides it or a file in it. Two things follow:
+
+- a hidden folder that is gone stays remembered until the DM presses **Forget** (`vault.forget`). Until then a new folder inside one for players is DM only;
+- a vault is whole when no hidden note of before is missing, by its path or its names, and everything could be opened. If one is
+  missing, its names stay on the list, and a changed choice keeps the publish stopped until the note is back or the DM says that this is the whole vault
+  (`vault.whole`). A folder with fewer than half of the notes is another vault, and nothing of it is remembered. With a list of names but no memory, the DM is asked once.
+
+If that file is damaged, Sync stops and says so.
 
 **A note follows its folder to players** only when Sync itself made it DM only, for its folder. The sync map
 and `atlas.vault` remember that as `gave`. The note must also be unedited and have no entry under `notes:`. Anything else stays

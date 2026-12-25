@@ -38,16 +38,13 @@ import {
 } from "../../../src/atlas/import/stagingState";
 import { hasLocalEdits, moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
 import {
-  lostHidingChoices,
   pictureFolder,
   stricterRule,
   vaultFolderRule,
   type FolderRule,
-  type FolderSees,
-  type VaultFolders,
-  type VaultNow,
+  type SyncedFolders,
 } from "../../../src/atlas/import/vaultFolders";
-import { lostSkips } from "../../../src/atlas/import/ignoreRules";
+import { makeIgnore } from "../../../src/atlas/import/ignoreRules";
 import { losesPlayers } from "../../../src/atlas/sync/lineEffects";
 import { defaultVisibilityForVaultPath } from "../../../src/atlas/import/inferType";
 import { unknownDmMarks } from "../../../src/atlas/import/unknownDmMarks";
@@ -86,15 +83,30 @@ import { loadAtlasModel } from "../loadAtlasModel";
 import { isAttachment } from "../../../src/atlas/content/attachment";
 import { linksIn, noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
-import { handleVaultFoldersRequest } from "../../vite-plugin-atlas-save";
 import { shippingNamesOf } from "../shippingNames";
 import { LeftOutUnreadableError, readLeftOut } from "../syncLeftOut";
 import { takeOutForPlayers, takeOutLinks, takeOutNames, type TakeOut } from "../takeOutNames";
 import {
+  forgetLost,
+  lookAtVault,
+  readVaultMemory,
+  saveVaultMemory,
+  vaultNow,
+  vaultPaths,
+  VaultMemoryUnreadableError,
+  type VaultLook,
+  type VaultRules,
+} from "../vaultMemory";
+import {
   collectVaultNames,
+  hasVaultNames,
   namesNotInAtlas,
+  notWholeText,
+  saveVaultNames,
   unknownVaultNames,
   vaultNamesWith,
+  worldsWithOldVaultNames,
+  type OldNamesWhy,
   type VaultNames,
 } from "../vaultNames";
 import {
@@ -142,8 +154,8 @@ interface Planned {
   takeOutBeside: (coming: Note[]) => TakeOut;
   /** This is the vault the world's notes came from, maybe on another computer. */
   seenBefore: boolean;
-  /** As far as anybody can tell: also when its notes moved, or none are synced now. */
-  sameVault: boolean;
+  /** With `vaultNames`: what the check found of the vault as a whole. */
+  look?: VaultLook;
 }
 
 /** A note that loses its players, and nothing else (R-118). */
@@ -289,7 +301,13 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
   };
   if (req.vault) {
     const inVault = (p: string) => fs.existsSync(path.join(req.vault!.root, ...p.split("/")));
-    const now = await vaultNow(atlas, req.vault.root, req.vault.ignore, inVault);
+    const memory = forgetLost(memoryOf(root, req.world), req.vault.forget ?? []);
+    const vault = vaultPaths(req.vault.root);
+    const never = req.vault.ignore;
+    const rules: VaultRules = { saved: atlas.vaultFolders, never, ignored: makeIgnore(never) };
+    const synced = Object.entries(await atlas.port.loadSyncMap(req.world).catch(() => ({}) as SyncMap)); // prettier-ignore
+    const forPlayers = synced.filter(([p, e]) => e.vaultAsks === "folder:player" && inVault(p));
+    const now = vaultNow(memory, vault, rules, forPlayers.map(([p]) => p)); // prettier-ignore
     const rule = vaultFolderRule(atlas.vaultFolders, now);
     atlas.engine.v2!.folderRule = rule;
     const leftOut = leftOutOf(root, req.world);
@@ -328,13 +346,22 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       const was = atlas.engine.entityMeta?.get(r.resolvedId)?.visibility;
       return !shown(r.resolvedVisibility) || (was !== undefined && !shown(was));
     };
-    const vaultNames = collectVaultNames(
+    const hides = namesRule(root, atlas, rule, req.vault.sees);
+    const found = collectVaultNames(
       source.vaultRoot,
-      namesRule(root, atlas, rule, req.vault.sees),
+      hides,
       new Set(first.rows.filter(hiddenNow).map((r) => r.vaultRelPath!)),
     );
-    const { seenBefore, noneSynced } = await whichVault(atlas, source.vaultRoot, first.rows);
-    const dmNames = vaultNamesWith(root, req.world, vaultNames, seenBefore);
+    const seenBefore = await isSeenBefore(atlas, source.vaultRoot, first.rows);
+    const look = lookAtVault(memory, vault, rules, now, found, {
+      rule: hides,
+      hadNames: hasVaultNames(root, req.world),
+      isWhole: req.vault.whole === true,
+    });
+    const open = new Set(found.open.map(looseNameKey));
+    const goneNames = look.goneNames.filter((n) => !open.has(looseNameKey(n)));
+    const vaultNames = { ...found, names: [...new Set([...found.names, ...goneNames])].sort() };
+    const dmNames = vaultNamesWith(root, req.world, vaultNames, look.why === null);
     const dmNamesBeside = (notes: Note[]) => namesNotInAtlas(dmNames, notes, shipping);
     const takeOut = remover(atlas, dmNamesBeside)([]);
     // Again, with every note as the atlas's copy would have it: a name that is DM only
@@ -390,9 +417,6 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     const moved = [...rows.values()].some((r) => r.renamedFrom !== undefined);
     // An empty or moved folder doesn't say that every note was deleted (R-97).
     const otherVault = gone.length > 0 && !seenBefore && !moved;
-    // With nothing synced no folder is another one, but an empty one still says nothing.
-    const hasNotes = vaultNames.names.length + vaultNames.open.length > 0;
-    const sameVault = seenBefore || moved || (noneSynced && hasNotes);
     const unsurePictures = await unsurePicturesOf(atlas, source, rows);
     const goneLines = new Map(otherVault ? [] : gone.map((g) => [`gone:${g.vaultRelPath}`, g]));
     const planned = await finishPlan(
@@ -416,15 +440,15 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
             : l,
         ),
         ...(otherVault && { otherVault }),
-        ...unsureOf(atlas.vaultFolders, now, rule, [
+        ...unsureOf(atlas.vaultFolders, now.lost, rule, [
           ...rows.keys(),
           ...[...unsurePictures.values()].flat().flatMap((p) => p.at),
         ]),
         ...(unread.length > 0 && { unread }),
       },
       vaultNames,
+      look,
       seenBefore,
-      sameVault,
     };
   }
   const drafts = req.drafts ?? [];
@@ -446,54 +470,46 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
   });
 }
 
-/** What the folder rule asks of the vault. No vault there: the scan says so. */
-async function vaultNow(
-  { port, worldId }: AtlasSide,
-  vaultRoot: string,
-  ignore: readonly string[],
-  inVault: (relPath: string) => boolean,
-): Promise<VaultNow> {
-  const found = await handleVaultFoldersRequest(vaultRoot);
-  const synced = Object.entries(await port.loadSyncMap(worldId).catch((): SyncMap => ({})));
-  const folders = found.ok ? found.folders.flatMap((f) => [f.name, ...f.all]) : [];
-  const noFolder = lostSkips(ignore, folders);
-  return {
-    folders,
-    // Only then every file is looked at: an entry may name one.
-    lostSkips: noFolder.length === 0 ? [] : lostSkips(noFolder, everyPath(vaultRoot)),
-    shown: synced.flatMap(([p, e]) => (e.vaultAsks === "folder:player" && inVault(p) ? [p] : [])),
-  };
+/** What the last check saw of the vault. A damaged file stops this one: it says what was hidden. */
+function memoryOf(root: string, world: string) {
+  try {
+    return readVaultMemory(root, world);
+  } catch (e) {
+    if (e instanceof VaultMemoryUnreadableError) throw refuse(409, "VaultMemory", e.message);
+    throw e;
+  }
 }
 
-/** Every folder and file of a vault; none when it can't be read, so what is asked for counts as gone. */
-function everyPath(vaultRoot: string): string[] {
-  try {
-    return fs
-      .readdirSync(vaultRoot, { recursive: true, encoding: "utf8" })
-      .map((p) => p.split(path.sep).join("/"));
-  } catch {
-    return [];
-  }
+/** Keeps what a check found of the vault as a whole, and says what the DM has to know of that. */
+export function rememberVault(
+  root: string,
+  { atlas, vaultNames, look, seenBefore, check }: Planned,
+): ImportCheck["notWhole"] {
+  if (!vaultNames || !look) return undefined;
+  const { why, memory } = look;
+  const { worldId } = atlas;
+  // First: with a list and no memory, the next check couldn't tell what is missing.
+  if (memory) saveVaultMemory(root, worldId, memory);
+  saveVaultNames(root, worldId, vaultNames, { seenBefore, why, choices: atlas.world.vaultFolders });
+  if (why === null || !hasVaultNames(root, worldId)) return undefined;
+  const stops = worldsWithOldVaultNames(root, atlas.cfg.contentRoot).includes(worldId);
+  const canSay = why === "unsure" || "missing" in why;
+  // Without a stop: only that the names of notes that are gone stay hidden. The rest is said already.
+  if (!stops && (why === "unsure" || !canSay || check.otherVault)) return undefined;
+  return { why: notWholeText(why), stops, canSay };
 }
 
 /** What the DM has to choose for again, for the panel and the command to say. `files`: notes and pictures. */
 function unsureOf(
   saved: unknown,
-  now: VaultNow,
+  lost: readonly string[],
   rule: FolderRule,
   files: readonly string[],
-): Pick<ImportCheck, "lostFolders" | "lostSkips" | "unsureFolders"> {
-  const lostFolders = lostHidingChoices(saved, now.folders);
-  const lost = now.lostSkips ?? [];
-  if (lostFolders.length + lost.length === 0) return {};
+): Pick<ImportCheck, "lostFolders" | "unsureFolders"> {
   const asChosen = vaultFolderRule(saved);
   const unsure = files.filter((p) => asChosen(p) === "players" && rule(p) !== "players");
   const unsureFolders = [...new Set(unsure.map((p) => path.posix.dirname(p)))].sort();
-  return {
-    ...(lostFolders.length > 0 && { lostFolders }),
-    ...(lost.length > 0 && { lostSkips: [...lost] }),
-    unsureFolders,
-  };
+  return unsureFolders.length > 0 ? { lostFolders: [...lost], unsureFolders } : {};
 }
 
 /** The pictures of each note for players that may be the DM's own. One in a `%%` part is no matter. */
@@ -506,7 +522,6 @@ async function unsurePicturesOf(
   for (const [noteRelPath, row] of rows) {
     if (row.parseError !== undefined || !mayReachPlayers(engine.v2, row)) continue;
     const body = stripDmBlocks(readNote(row.rawContent, noteRelPath).body).text;
-    const had = row.hadPictures ?? {};
     const found: UnsurePicture[] = [];
     for (const rawSrc of new Set(imageEmbeds(body))) {
       const picture = await port.unsurePicture({
@@ -514,7 +529,7 @@ async function unsurePicturesOf(
         candidateFolders,
         noteRelPath,
         rawSrc,
-        ...(Object.hasOwn(had, rawSrc) && { had: had[rawSrc] }),
+        had: row.hadPictures,
       });
       if (picture) found.push(picture);
     }
@@ -525,22 +540,25 @@ async function unsurePicturesOf(
 
 /**
  * What the synced notes of each world without choices remember of the vault's top folders, for the
- * panel to start with (R-118): for players when one was shown because of its folder. So nothing is
- * taken from players only because the DM once ticked fewer folders.
+ * panel to start with (R-118): for players when one was shown because of its folder, DM only when
+ * one was hidden for it. So nothing is taken from players only because the DM once ticked fewer
+ * folders. A note that says itself who sees it, or from before Sync kept that, tells neither.
  */
-export async function syncedFolders(root: string): Promise<Record<string, VaultFolders>> {
+export async function syncedFolders(root: string): Promise<Record<string, SyncedFolders>> {
   const checked = checkSourceTexts(readSourceFiles(readEditorConfig(root).contentRoot));
   const worlds = checked.ok ? [...checked.set.worlds] : [];
-  const out: [string, VaultFolders][] = [];
+  const out: [string, SyncedFolders][] = [];
   for (const [id, world] of worlds) {
     if (world.vaultFolders !== undefined) continue;
     const { port } = readAtlasSide(root, id);
-    const top = new Map<string, FolderSees>();
+    const top = new Map<string, SyncedFolders[string]>();
     for (const [p, entry] of Object.entries(await port.loadSyncMap(id))) {
       if (!p.includes("/")) continue;
       const folder = p.split("/")[0];
       if (entry.vaultAsks === "folder:player") top.set(folder, "players");
-      else if (!top.has(folder)) top.set(folder, "dm");
+      else if (entry.vaultAsks === "folder:dm" && top.get(folder) !== "players")
+        top.set(folder, "dm"); // prettier-ignore
+      else if (!top.has(folder)) top.set(folder, "synced");
     }
     if (top.size > 0) out.push([id, Object.fromEntries(top)]);
   }
@@ -599,24 +617,21 @@ async function cleanedRow(
 }
 
 /**
- * `seenBefore`: the folder holds a note this world was synced from. An empty or wrong
- * folder doesn't, and says nothing about the names in the real vault (R-73).
- * `noneSynced`: the world has no such note, as after "Undo this sync".
+ * The folder holds a note this world was synced from. An empty or wrong folder doesn't, and
+ * says nothing about the names in the real vault (R-73).
  */
-async function whichVault(
+async function isSeenBefore(
   { port, worldId, notes }: AtlasSide,
   vaultRoot: string,
   rows: readonly StagingRow[],
-): Promise<{ seenBefore: boolean; noneSynced: boolean }> {
+): Promise<boolean> {
   const paths = Object.keys(await port.loadSyncMap(worldId));
   if (paths.length > 0) {
-    const seenBefore = paths.some((p) => fs.existsSync(path.join(vaultRoot, ...p.split("/"))));
-    return { seenBefore, noneSynced: false };
+    return paths.some((p) => fs.existsSync(path.join(vaultRoot, ...p.split("/"))));
   }
   // Synced on another computer before notes kept a record of it: only the ids are left.
   const synced = new Set(notes.filter((n) => hasVaultSourceMarker(n.atlas)).map((n) => n.id));
-  const seenBefore = rows.some((r) => r.rowKind === "update" && synced.has(r.resolvedId));
-  return { seenBefore, noneSynced: synced.size === 0 };
+  return rows.some((r) => r.rowKind === "update" && synced.has(r.resolvedId));
 }
 
 /** The row with what the DM chose. An update keeps its file and who sees it. */
@@ -1089,7 +1104,6 @@ async function finishPlan(
     hides,
     takeOutBeside,
     seenBefore: false,
-    sameVault: false,
   };
 }
 
@@ -1215,8 +1229,8 @@ export interface ImportWrites {
   syncMap: Record<string, { before: SyncMap[string] | null; after: SyncMap[string] | null }>;
   picked: ImportLine[];
   vaultNames?: VaultNames;
-  /** `Planned.sameVault`. */
-  sameVault: boolean;
+  /** `VaultLook.why`. */
+  why: OldNamesWhy | null;
   /** The folder choices `vaultNames` was made with. */
   vaultChoices?: unknown;
   skippedImages: number;
@@ -1352,12 +1366,8 @@ export async function planWrites(
       images: port.staged.images,
       syncMap: changedEntries(await port.storedSyncMap(), port.staged.syncMap ?? before),
       picked,
-      // A first sync, or another folder: the names known before stay too.
-      vaultNames: vaultNames && {
-        ...vaultNames,
-        complete: vaultNames.complete && planned.seenBefore,
-      },
-      sameVault: planned.sameVault,
+      vaultNames,
+      why: planned.look?.why ?? null,
       vaultChoices: atlas.world.vaultFolders,
       skippedImages,
       leftOut,

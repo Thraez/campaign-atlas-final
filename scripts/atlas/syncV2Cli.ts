@@ -19,11 +19,10 @@ import { isPlayerVisible, isValidVisibility } from "../../src/atlas/content/visi
 import { lineReasons, resultText, unsureText, whoText } from "../../src/editor/panels/importWords";
 import type { SyncCliArgs } from "../atlas-sync";
 import { readEditorConfig, readSourceFiles } from "./editor-routes/contentRoot";
-import { planImport, planWrites } from "./editor-routes/importPlan";
+import { planImport, planWrites, rememberVault } from "./editor-routes/importPlan";
 import { applyImport } from "./editor-routes/importRuns";
 import { readLocalAtlasJson } from "./fsVaultPort";
 import { v2SyncAllowed } from "./v2VaultPort";
-import { saveVaultNames } from "./vaultNames";
 
 const PUBLIC =
   "Sync is off: this atlas's files are public, so notes from your vault stay out. " +
@@ -96,7 +95,8 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
       ignore: args.ignoreGlobs ?? saved.ignoreGlobs ?? [],
     },
   };
-  const { check, atlas, vaultNames, seenBefore, sameVault } = await planImport(root, req);
+  const planned = await planImport(root, req);
+  const { check, atlas } = planned;
   const { lines } = check;
 
   const held = lines.filter(needsLook);
@@ -121,9 +121,7 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
           "Nobody chose yet who gets which folder, so every note counts as DM only unless it says itself. Choose it in the editor's Sync.",
         ]
       : []),
-    ...(check.lostFolders || check.lostSkips
-      ? ["", unsureText(check.lostFolders ?? [], check.unsureFolders, check.lostSkips)]
-      : []),
+    ...(check.lostFolders ? ["", unsureText(check.lostFolders, check.unsureFolders ?? [])] : []),
     ...describeAll(lines),
     "",
     `${check.unchanged} unchanged.`,
@@ -132,10 +130,8 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
 
   const picks = lines.filter((l) => l.ticked && l.what !== "gone" && !needsLook(l));
   // As the panel's check does: the build needs them, though there is nothing to write.
-  if (vaultNames) {
-    const choices = atlas.world.vaultFolders;
-    saveVaultNames(root, req.world, vaultNames, { seenBefore, sameVault, choices });
-  }
+  const notWhole = rememberVault(root, planned);
+  if (notWhole?.stops) out.push(`You can't publish until this is right. ${notWhole.why}`);
   if (picks.length === 0) return [...out, "Nothing to write."].join("\n");
   const writes = await planWrites(root, req, picks);
   await applyImport(root, writes, { world: req.world, kind: "sync" });
