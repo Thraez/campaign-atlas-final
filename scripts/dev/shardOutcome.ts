@@ -50,7 +50,7 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 // A busy computer, not a test: a worker that answers too late (vitest 3, and 4's words for it) or
 // starts too late. A file whose worker never started is run by the re-run, which decides.
 const WORKER_TIMEOUT =
-  /\[vitest-worker\]: Timeout calling|\[birpc\] timeout on calling|\[vitest-pool\]: Timeout starting/;
+  /\[vitest-worker\]: Timeout calling|\[birpc\] timeout on calling|\[vitest-pool\]: Timeout starting|\[vitest-pool-runner\]: Timeout waiting for worker/;
 
 // `target` matters for one case: a --changed run that matches no test files
 // (a docs- or config-only commit) exits 1 but has nothing to verify, so it is

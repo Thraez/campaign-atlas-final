@@ -13,6 +13,8 @@ nothing in what the site ships. The full gate passed on it.
 
 1. `sharp` 0.34 to 0.35.6. The real atlas and the test world, fog included, were built with both: all 16 pictures
    have the same pixels, and the files the same size. A damaged PNG is now refused, not guessed at; one test held one.
+   The checks that keep a hidden or fogged map's picture out of a store skipped a picture they couldn't decode; now
+   that stops the build.
 2. `vite` 5 to 6.4.6, the smallest step without its warnings, and `vitest` 3 to 4 with `@vitest/coverage-v8`, which
    needs it. `poolOptions` became `maxWorkers`; the environment variable is `VITEST_MAX_WORKERS`. The output format is named
    in the config, and the retry rule (`shardOutcome.ts`) knows vitest 4's words for a late worker.

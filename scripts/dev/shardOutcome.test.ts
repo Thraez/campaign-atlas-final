@@ -83,6 +83,7 @@ describe("classifyRun", () => {
     for (const late of [
       '[birpc] timeout on calling "onTaskUpdate"',
       "[vitest-pool]: Timeout starting forks runner.",
+      "[vitest-pool-runner]: Timeout waiting for worker to respond",
     ]) {
       expect(classifyRun(1, `Error: ${late}\n${passed}`, shard3)).toBe("retry");
     }
