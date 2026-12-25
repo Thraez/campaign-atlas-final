@@ -68,7 +68,7 @@ export class BlendPreviews {
   private wantedSea: { key: string; request: SeaRequest } | null = null;
   private readonly seas = new Map<string, Sea | null>();
   /** The sea on screen, and the view it was made for: it lies wrong on any other. */
-  private seaNow: { key: string; view: string | null } | null = null;
+  private seaNow: { key: string; view: string | null; sea: Sea | null } | null = null;
   private seaFailed: { key: string; why: string } | null = null;
   private current: { slot: string; key: string; quick: boolean; stop: AbortController } | null =
     null;
@@ -92,7 +92,8 @@ export class BlendPreviews {
   want(pictures: WantedPicture[], sea: SeaRequest | null): void {
     this.wanted = pictures;
     this.wantedSea = sea && { key: JSON.stringify(sea), request: sea };
-    if (this.wantedSea && this.seas.has(this.wantedSea.key)) this.seaIn(this.wantedSea);
+    const known = this.wantedSea && this.seas.get(this.wantedSea.key);
+    if (this.wantedSea && known !== undefined) this.seaIn(this.wantedSea, known);
     const now = Date.now();
     const slots = new Set(pictures.map((p) => p.slot));
     for (const [slot, s] of this.slots) if (!slots.has(slot)) this.drop(slot, s);
@@ -116,6 +117,8 @@ export class BlendPreviews {
   retry(): void {
     for (const s of this.slots.values()) s.failed = undefined;
     this.seaFailed = null;
+    // The one on screen stays until it is made anew.
+    if (this.seaNow) this.seaNow.key = "";
     this.tell();
     void this.work();
   }
@@ -161,7 +164,7 @@ export class BlendPreviews {
     const { wantedSea } = this;
     const { seaNow } = this;
     const fits = wantedSea && seaNow && seaNow.view === wantedSea.request.view;
-    const sea = fits ? (this.seas.get(seaNow.key) ?? null) : null;
+    const sea = fits ? seaNow.sea : null;
     const failed = this.seaFailed?.key === wantedSea?.key ? this.seaFailed?.why : undefined;
     const said = (s: Shown) => JSON.stringify([[...s.pictures], s.sea, s.seaProblem]);
     const next = { pictures, sea, seaProblem: failed };
@@ -243,8 +246,8 @@ export class BlendPreviews {
     }
   }
 
-  private seaIn({ key, request }: { key: string; request: SeaRequest }) {
-    this.seaNow = { key, view: request.view };
+  private seaIn({ key, request }: { key: string; request: SeaRequest }, sea: Sea | null) {
+    this.seaNow = { key, view: request.view, sea };
   }
 
   /** False when there is nothing to do. */
@@ -252,12 +255,14 @@ export class BlendPreviews {
     const want = this.wantedSea;
     if (!want || want.key === this.seaNow?.key || this.seaFailed?.key === want.key) return false;
     try {
-      if (!this.seas.has(want.key)) this.seas.set(want.key, await this.api.sea(want.request));
+      const sea = this.seas.get(want.key) ?? (await this.api.sea(want.request));
+      // Without a picture that failed it isn't the sea of these maps: ask again next time.
+      if (![...this.slots.values()].some((s) => s.failed)) this.seas.set(want.key, sea);
       for (const k of this.seas.keys()) {
         if (this.seas.size <= KEPT_SEAS) break;
-        if (k !== want.key && k !== this.seaNow?.key) this.seas.delete(k);
+        if (k !== want.key) this.seas.delete(k);
       }
-      this.seaIn(want);
+      this.seaIn(want, sea);
     } catch (e) {
       this.seaFailed = { key: want.key, why: words(e) };
     }

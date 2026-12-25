@@ -38,7 +38,7 @@ export function SeaPanel({
         }}
       />
       {color && (
-        <Field label="Colour of the sea">
+        <Field label="Its colour">
           {(id) => (
             <ColorInput id={id} value={ocean.color} fallback={PLAIN_SEA} onCommit={setColor} />
           )}

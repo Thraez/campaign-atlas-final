@@ -1772,7 +1772,11 @@ function Editor({
               <AlignLayer
                 key={align.mapId}
                 map={aligned.map}
-                imageUrl={(src) => imageUrl(layerPath(aligned.world, src))}
+                imageUrl={(src) => {
+                  const layer = aligned.map.layers.find((l) => l.src === src);
+                  const blended = layer && blend.tools.picture(align.mapId, layer.id)?.url;
+                  return blended ?? imageUrl(layerPath(aligned.world, src));
+                }}
                 rect={rect}
                 view={viewSize}
                 mode={align.mode}

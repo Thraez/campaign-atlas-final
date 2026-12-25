@@ -229,6 +229,16 @@ describe("the preview", () => {
     expect(now()).toBeUndefined();
   });
 
+  it("asks for the sea again once a picture that failed is back", async () => {
+    previews.want([wanted(0.1)], sea(null));
+    await asked[0].fail("The file p.png is missing.");
+    expect(seas).toHaveLength(1);
+    previews.retry();
+    await settle();
+    await asked[1].answer();
+    expect(seas).toHaveLength(2);
+  });
+
   it("never lays the sea of one view on another", async () => {
     previews.want([], sea(null));
     await settle();
