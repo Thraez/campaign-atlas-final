@@ -52,7 +52,9 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
     out.set("campaign", { what: "campaign", name, value: name });
   }
   if (a.ocean) {
-    const { onOcean: _, ...sea } = a.ocean;
+    // What the blended maps give the ocean changes with them: the map is the change.
+    const { onOcean: _, tint: _t, color, colorFromMaps, ...sea } = a.ocean;
+    if (color && !colorFromMaps) sea.color = color;
     out.set("ocean", { what: "ocean", name: "size and water", value: JSON.stringify(sea) });
   }
   const worlds = list(a.worlds);

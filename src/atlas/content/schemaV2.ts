@@ -71,6 +71,12 @@ export interface OceanV2 {
   height: number;
   /** Sea style name (`default`). */
   sea: string;
+  /** The sea far from every map: a hex colour, or `auto`, taken from the blended maps (ADR-0009). */
+  color?: string;
+  /** How far a blended map's sea colour flows out, 0 to 1. */
+  reach?: number;
+  /** How much the water shows, 0 to 1. Kept for R-122 part 3: nothing reads it yet. */
+  texture?: number;
 }
 
 /** Where a top-level map sits on the ocean, in ocean pixels. */
@@ -97,6 +103,28 @@ export interface AtlasFileV2 {
 // world.yaml
 // ---------------------------------------------------------------------------
 
+/**
+ * How a picture blends into the sea (ADR-0009). Every setting has a default
+ * (`scripts/atlas/ocean/recipe.ts`), so `blend: {}` is a whole recipe. The
+ * recipe never ships: players get the blended picture.
+ */
+export interface BlendV2 {
+  /** The engine the recipe was made for, so that a later one never changes an old map. */
+  engine?: 1;
+  /** How much of each side is frame, as a part of the picture's longest side. */
+  trim?: number;
+  /** Shapes to leave out (title, legend, compass); points are fractions of the picture. */
+  leaveOut?: Point[][];
+  /** How wide the sea fades at the edge, as a part of the longest side. */
+  fade?: number;
+  /** How rough the coast is where land was cut; 0 is a straight cut. */
+  coast?: number;
+  /** Light along that coast. */
+  glow?: number;
+  /** How much bluer than red a pixel must be to count as sea, or `auto`. */
+  land?: "auto" | number;
+}
+
 /** One image stacked on a map. v1's `MapLayer`, with `opacity` and `zIndex` optional. */
 export interface LayerV2 {
   id: string;
@@ -111,6 +139,8 @@ export interface LayerV2 {
   tileSrc?: string;
   /** What the DM calls it in the editor. Never built into any output. */
   name?: string;
+  /** Blend it into the sea. Never built into any output either: the picture is. */
+  blend?: BlendV2;
 }
 
 export interface ZoomRangeV2 {
@@ -336,6 +366,11 @@ const PIN_COLOR =
   /^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|hsl)a?\(\s*\d+(\.\d+)?%?(\s*[,/]\s*|\s+)\d+(\.\d+)?%?(\s*[,/]\s*|\s+)\d+(\.\d+)?%?((\s*[,/]\s*)\d*\.?\d+%?)?\s*\))$/;
 /** A pin icon: a lucide icon name. */
 const PIN_ICON = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** The base colour of the sea: `auto`, or six hex digits. */
+const SEA_COLOR = /^(auto|#[0-9a-fA-F]{6})$/;
+/** What one picture may leave out: more is a mistake, and slow to work out. */
+const MAX_LEFT_OUT = 50;
+const MAX_LEFT_OUT_POINTS = 500;
 const GRID_KINDS: readonly GridKind[] = ["square", "hex"];
 /** Keys that would reach an object's prototype; never valid as a user-chosen id. */
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
@@ -344,7 +379,7 @@ const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor",
 // A new one needs a marker in src/test/helpers/markerWorld.ts.
 export const KEYS = {
   atlas: ["schemaVersion", "ocean", "worlds", "campaigns", "onOcean"],
-  ocean: ["width", "height", "sea"],
+  ocean: ["width", "height", "sea", "color", "reach", "texture"],
   onOcean: ["map", "x", "y", "scale", "rotation"],
   world: [
     "schemaVersion",
@@ -382,7 +417,8 @@ export const KEYS = {
     "pins",
     "sound",
   ],
-  layer: ["id", "src", "x", "y", "width", "height", "opacity", "zIndex", "rotation", "tileSrc", "name"],
+  layer: ["id", "src", "x", "y", "width", "height", "opacity", "zIndex", "rotation", "tileSrc", "name", "blend"],
+  blend: ["engine", "trim", "leaveOut", "fade", "coast", "glow", "land"],
   scale: ["unitsPerPixel", "unitLabel"],
   zoom: ["min", "max"],
   grid: ["kind", "size", "color", "enabled"],
@@ -525,6 +561,13 @@ class Reader {
     return v;
   }
 
+  /** An optional number from `min` to `max`. */
+  within(o: Obj, key: string, path: string, min: number, max: number): number | undefined {
+    const v = this.num(o, key, path, false);
+    if (v === undefined || (v >= min && v <= max)) return v;
+    return this.fail(join(path, key), `must be from ${min} to ${max}, got ${v}`);
+  }
+
   bool(o: Obj, key: string, path: string): boolean | undefined {
     const v = o[key];
     if (v === undefined || typeof v === "boolean") return v;
@@ -640,6 +683,23 @@ function readOceanPlacement(r: Reader, v: unknown, p: string): OceanPlacementV2 
   });
 }
 
+function readOcean(r: Reader, o: Obj): OceanV2 | undefined {
+  const ocean = r.sub(o, "ocean", ROOT, true, KEYS.ocean);
+  if (!ocean) return undefined;
+  const color = r.text(ocean, "color", "ocean", false);
+  if (color !== undefined && !SEA_COLOR.test(color)) {
+    r.fail("ocean.color", `must be auto or a colour like "#18313f", got ${JSON.stringify(color)}`);
+  }
+  return compact<OceanV2>({
+    width: r.num(ocean, "width", "ocean", true, "positive") as number,
+    height: r.num(ocean, "height", "ocean", true, "positive") as number,
+    sea: r.text(ocean, "sea", "ocean", true) as string,
+    color,
+    reach: r.within(ocean, "reach", "ocean", 0, 1),
+    texture: r.within(ocean, "texture", "ocean", 0, 1),
+  });
+}
+
 /** Validate a parsed `atlas.yaml`. */
 export function validateAtlasFileV2(raw: unknown): SchemaV2Result<AtlasFileV2> {
   const r = new Reader();
@@ -647,14 +707,9 @@ export function validateAtlasFileV2(raw: unknown): SchemaV2Result<AtlasFileV2> {
   if (!o) return done<AtlasFileV2>(r, undefined);
 
   const schemaVersion = r.schemaVersion(o);
-  const ocean = r.sub(o, "ocean", ROOT, true, KEYS.ocean);
   const file: AtlasFileV2 = {
     schemaVersion: schemaVersion as 2,
-    ocean: (ocean && {
-      width: r.num(ocean, "width", "ocean", true, "positive") as number,
-      height: r.num(ocean, "height", "ocean", true, "positive") as number,
-      sea: r.text(ocean, "sea", "ocean", true) as string,
-    }) as OceanV2,
+    ocean: readOcean(r, o) as OceanV2,
     worlds: r.list(o, "worlds", ROOT, true, (v, p) => r.idValue(v, p)) as WorldId[],
     campaigns: r.list(o, "campaigns", ROOT, true, (v, p) => r.idValue(v, p)) as CampaignId[],
     onOcean: r.list(o, "onOcean", ROOT, true, (v, p) => readOceanPlacement(r, v, p)) as OceanPlacementV2[],
@@ -663,6 +718,42 @@ export function validateAtlasFileV2(raw: unknown): SchemaV2Result<AtlasFileV2> {
 }
 
 // --- world.yaml ------------------------------------------------------------
+
+function readLeftOut(r: Reader, v: unknown, p: string): Point[] | undefined {
+  const shape = r.polygon(v, p, 3);
+  if (!shape) return undefined;
+  if (shape.length > MAX_LEFT_OUT_POINTS) {
+    return r.fail(p, `can have at most ${MAX_LEFT_OUT_POINTS} points, got ${shape.length}`);
+  }
+  const off = shape.findIndex((q) => q.some((n) => n < 0 || n > 1));
+  if (off < 0) return shape;
+  return r.fail(idx(p, off), "must be a part of the picture: both numbers from 0 to 1");
+}
+
+function readBlend(r: Reader, o: Obj, p: string): BlendV2 | undefined {
+  const b = r.sub(o, "blend", p, false, KEYS.blend);
+  if (!b) return undefined;
+  const bp = join(p, "blend");
+  if (b.engine !== undefined && b.engine !== 1) {
+    r.fail(join(bp, "engine"), `must be 1, got ${describe(b.engine)}`);
+  }
+  const leaveOut = r.list(b, "leaveOut", bp, false, (v, vp) => readLeftOut(r, v, vp));
+  if (leaveOut && leaveOut.length > MAX_LEFT_OUT) {
+    r.fail(join(bp, "leaveOut"), `can have at most ${MAX_LEFT_OUT} shapes, got ${leaveOut.length}`);
+  }
+  if (typeof b.land === "string" && b.land !== "auto") {
+    r.fail(join(bp, "land"), `must be auto or a number, got ${JSON.stringify(b.land)}`);
+  }
+  return compact<BlendV2>({
+    engine: b.engine as 1 | undefined,
+    trim: r.within(b, "trim", bp, 0, 0.3),
+    leaveOut,
+    fade: r.within(b, "fade", bp, 0, 0.5),
+    coast: r.within(b, "coast", bp, 0, 1),
+    glow: r.within(b, "glow", bp, 0, 1),
+    land: typeof b.land === "string" ? (b.land as "auto") : r.within(b, "land", bp, 0, 255),
+  });
+}
 
 function readLayer(r: Reader, v: unknown, p: string): LayerV2 | undefined {
   const o = r.obj(v, p, KEYS.layer);
@@ -682,6 +773,7 @@ function readLayer(r: Reader, v: unknown, p: string): LayerV2 | undefined {
       rotation: r.num(o, "rotation", p, false),
       tileSrc: r.text(o, "tileSrc", p, false),
       name: r.text(o, "name", p, false),
+      blend: readBlend(r, o, p),
     }),
   );
 }

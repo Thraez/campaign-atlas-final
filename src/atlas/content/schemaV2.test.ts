@@ -164,6 +164,21 @@ describe("validateAtlasFileV2", () => {
     expect(paths(validateAtlasFileV2(sample))).toEqual(["campaign", "onOcean[0].zoom"]);
   });
 
+  it("takes the look of the sea (R-122), and names a setting out of its limits", () => {
+    const sea = (more: object) => ({
+      ...atlasSample(),
+      ocean: { ...atlasSample().ocean, ...more },
+    });
+    const all = sea({ color: "#1a2B3c", reach: 0, texture: 1 });
+    expect(validateAtlasFileV2(all)).toEqual({ ok: true, value: all });
+    expect(validateAtlasFileV2(sea({ color: "auto" })).ok).toBe(true);
+    expect(errorsOf(validateAtlasFileV2(sea({ color: "blue", reach: 1.5, texture: -1 })))).toEqual([
+      { path: "ocean.color", message: 'must be auto or a colour like "#18313f", got "blue"' },
+      { path: "ocean.reach", message: "must be from 0 to 1, got 1.5" },
+      { path: "ocean.texture", message: "must be from 0 to 1, got -1" },
+    ]);
+  });
+
   it("rejects a non-mapping file", () => {
     expect(paths(validateAtlasFileV2(["schemaVersion", 2]))).toEqual(["(root)"]);
   });
@@ -538,6 +553,74 @@ describe("validateWorldFileV2", () => {
   it("builds records on a null prototype", () => {
     const result = validateWorldFileV2(worldSample());
     expect(result.ok && Object.getPrototypeOf(result.value.notes)).toBeNull();
+  });
+});
+
+describe("a picture's blend recipe (R-122)", () => {
+  const withBlend = (blend: unknown) => {
+    const w = worldSample();
+    Object.assign((w.maps[0].layers as object[])[0], { blend });
+    return w;
+  };
+  const at = "maps[0].layers[0].blend";
+
+  it("takes every setting, or none", () => {
+    const whole = withBlend({
+      engine: 1,
+      trim: 0.05,
+      leaveOut: [
+        [
+          [0, 0],
+          [0.3, 0],
+          [0.3, 0.2],
+        ],
+      ],
+      fade: 0.07,
+      coast: 0.5,
+      glow: 0.6,
+      land: 12,
+    });
+    expect(validateWorldFileV2(whole)).toEqual({ ok: true, value: whole });
+    for (const recipe of [{}, { land: "auto" }])
+      expect(validateWorldFileV2(withBlend(recipe))).toEqual({
+        ok: true,
+        value: withBlend(recipe),
+      });
+  });
+
+  it("names what is wrong", () => {
+    const bad = withBlend({
+      engine: 2,
+      trim: 0.4,
+      leaveOut: [
+        [
+          [0, 0],
+          [1, 0],
+        ],
+        [
+          [0, 0],
+          [40, 0],
+          [0, 1],
+        ],
+      ],
+      fade: 1,
+      coast: "rough",
+      glow: -0.1,
+      land: "blue",
+      soft: true,
+    });
+    expect(errorsOf(validateWorldFileV2(bad)).map((e) => `${e.path} ${e.message}`)).toEqual([
+      `${at}.soft unknown field`,
+      `${at}.engine must be 1, got number 2`,
+      `${at}.leaveOut[0] needs at least 3 points, got 2`,
+      `${at}.leaveOut[1][1] must be a part of the picture: both numbers from 0 to 1`,
+      `${at}.land must be auto or a number, got "blue"`,
+      `${at}.trim must be from 0 to 0.3, got 0.4`,
+      `${at}.fade must be from 0 to 0.5, got 1`,
+      `${at}.coast must be a finite number, got "rough"`,
+      `${at}.glow must be from 0 to 1, got -0.1`,
+    ]);
+    expect(paths(validateWorldFileV2(withBlend(true)))).toEqual([at]);
   });
 });
 

@@ -1,6 +1,6 @@
 # R-115 A map reveals itself the first time
 
-Status: in progress. Version A is built (2026-12-25, Isak chose it); review, gate and merge are left
+Status: done (PR #201, 2026-12-25); not tried on a real phone
 Blocked by: nothing
 Size: S (mock), then M
 Branch: `map-reveal`

@@ -31,7 +31,11 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-115, a map reveals itself the first time: version A, which Isak chose, is built on `map-reveal`; review, gate and merge are left, and a look on a real phone. Waiting for the owner's eye: R-121 (fogged maps: 256 colours, or sharp but packed tighter). Everything else up to R-120 is in `main`.
+R-122, one sea: maps blend into the ocean. Part 1 (engine, build, player's canvas) is built and reviewed. Next: the editor's
+preview and settings, the ocean's water, and the recipes for the real maps.
+
+Waiting for the owner's eye: R-121 (fogged maps: 256 colours, or sharp as now). Everything up to R-120, and R-115 (a map reveals itself the
+first time), is in `main`.
 
 ## 3. Next
 

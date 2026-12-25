@@ -22,27 +22,43 @@ import {
 import type { FogOverlay } from "../../../src/atlas/content/schema";
 import { redactLayer, type LayerRect, type MapSize } from "../redactFogMap";
 
-/** Null when there is nothing to gain: a small picture, or one that is light already. */
-export async function smallMapCopy(
-  shipped: Buffer,
-  fogged?: { fog: FogOverlay; map: MapSize; layer: LayerRect },
-): Promise<Buffer | null> {
-  let small: Buffer;
+/**
+ * Part of the key of a kept copy, with the side and the options below. Raise it
+ * when this file or `redactLayer` changes what a copy looks like.
+ */
+const COPY_VERSION = 1;
+export const SMALL_COPY_KEY = [
+  COPY_VERSION,
+  SMALL_MAP_SIDE,
+  SMALL_MAP_WEBP_OPTIONS,
+  SMALL_FOG_PNG_OPTIONS,
+] as const;
+
+type Fogged = { fog: FogOverlay; map: MapSize; layer: LayerRect };
+
+/** As `makeSmallCopy`; null too for a picture sharp can't read, which ships without a copy. */
+export async function smallMapCopy(shipped: Buffer, fogged?: Fogged): Promise<Buffer | null> {
   try {
-    const { width = 0, height = 0 } = await sharp(shipped).metadata();
-    if (Math.max(width, height) <= SMALL_MAP_SIDE) return null;
-    const shrunk = sharp(shipped).resize(SMALL_MAP_SIDE, SMALL_MAP_SIDE, { fit: "inside" });
-    if (fogged) {
-      // The edge is soft already; hard here, or it would grow with the shrinking.
-      const fog = { ...fogged.fog, featherPx: 0 };
-      small = await fewColours(
-        await redactLayer(await shrunk.png().toBuffer(), fogged.map, fog, fogged.layer),
-      );
-    } else {
-      small = await shrunk.webp(SMALL_MAP_WEBP_OPTIONS).toBuffer();
-    }
+    return await makeSmallCopy(shipped, fogged);
   } catch {
-    return null; // a picture sharp can't read ships without a copy
+    return null;
+  }
+}
+
+/** Null when there is nothing to gain: a small picture, or one that is light already. */
+export async function makeSmallCopy(shipped: Buffer, fogged?: Fogged): Promise<Buffer | null> {
+  let small: Buffer;
+  const { width = 0, height = 0 } = await sharp(shipped).metadata();
+  if (Math.max(width, height) <= SMALL_MAP_SIDE) return null;
+  const shrunk = sharp(shipped).resize(SMALL_MAP_SIDE, SMALL_MAP_SIDE, { fit: "inside" });
+  if (fogged) {
+    // The edge is soft already; hard here, or it would grow with the shrinking.
+    const fog = { ...fogged.fog, featherPx: 0 };
+    small = await fewColours(
+      await redactLayer(await shrunk.png().toBuffer(), fogged.map, fog, fogged.layer),
+    );
+  } else {
+    small = await shrunk.webp(SMALL_MAP_WEBP_OPTIONS).toBuffer();
   }
   return small.length * 2 <= shipped.length ? small : null;
 }

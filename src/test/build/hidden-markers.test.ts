@@ -73,7 +73,7 @@ describe("a marker in every hidden field", () => {
       see("water", w.water);
       each("noteOverride", w.notes);
       for (const m of each("map", w.maps)) {
-        each("layer", m.layers);
+        for (const l of each("layer", m.layers)) see("blend", l.blend);
         for (const k of ["scale", "zoom", "grid", "soundscape", "frame"] as const) see(k, m[k]);
         each("region", m.regions);
         for (const r of each("route", m.routes)) {
@@ -90,6 +90,14 @@ describe("a marker in every hidden field", () => {
       keys.filter((k) => !used.get(kind)!.has(k)).map((k) => `${kind}.${k}`),
     );
     expect(missing).toEqual([]);
+  });
+
+  it.each(CAMPAIGNS)("%s gets the blended picture and not its recipe", (c) => {
+    const text = fs.readFileSync(path.join(storeOf(root, c), "atlas.json"), "utf8");
+    expect(text).toContain('"blended":true');
+    for (const n of ["0.05234", "0.21234", "0.07234", "0.51235", "0.61234", "0.51234", "0.41234"])
+      expect(text).not.toContain(n);
+    expect(text).not.toMatch(/"(blend|leaveOut|reach|texture|trim)"/);
   });
 
   it.each(CAMPAIGNS)("%s gets none of the words it may not see", (c) => {

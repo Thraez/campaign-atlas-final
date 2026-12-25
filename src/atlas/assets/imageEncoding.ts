@@ -39,11 +39,24 @@ export const MAX_IMAGE_WIDTH = 1600;
  * uses exactly this. Maps are never resized either; MAX_IMAGE_WIDTH is for
  * portraits, not cartography.
  *
- * libwebp would also want `exact` to keep the RGB under fully transparent
- * pixels, but sharp 0.34 doesn't expose it (it would be silently ignored), so
- * mapWebp.ts checks every pixel and refuses a map that wouldn't survive.
+ * libwebp rewrites the RGB under fully transparent pixels unless it is told
+ * `exact`. These options don't, so mapWebp.ts checks every pixel and refuses a
+ * map that wouldn't survive.
  */
 export const MAP_WEBP_OPTIONS = { lossless: true } as const;
+
+/**
+ * A map blended into the sea (R-122), and the sea's own colour: lossless, with
+ * transparency, and with nothing under the pixels that don't show, as the
+ * engine left them. The names give the format; what ships is called by its hash.
+ */
+export const BLENDED_MAP_WEBP_OPTIONS = { lossless: true, exact: true } as const;
+/** The longest side a WebP can have. */
+export const WEBP_MAX_SIDE = 16383;
+/** A blended map with fog, which stays a PNG: the fog scan reads no other. */
+export const BLENDED_FOG_PNG_OPTIONS = { adaptiveFiltering: true } as const;
+export const BLENDED_MAP_NAME = "blended.webp";
+export const SEA_TINT_NAME = "sea.webp";
 
 /**
  * The small copy of a world map, for the ocean view (R-91): its longest side in

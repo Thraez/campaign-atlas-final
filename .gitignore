@@ -69,3 +69,6 @@ previews/
 # Per-campaign player outputs (ADR-0004)
 dist-campaigns/
 .atlas-campaigns/
+
+# Blended maps worked out in an earlier build (R-122); safe to delete
+.atlas-cache/

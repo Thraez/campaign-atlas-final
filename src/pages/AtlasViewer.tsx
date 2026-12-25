@@ -16,6 +16,7 @@ import { hasDatedEntries } from "@/atlas/content/hasDatedEntries";
 import { loadAtlasContent, loadSearchIndex, type SearchIndexEntry } from "@/atlas/content/loader";
 import { AtlasLoadState } from "@/atlas/content/AtlasLoadState";
 import { logger } from "@/lib/logger";
+import { getStorage } from "@/lib/safeStorage";
 import type {
   AtlasProject,
   Entity,
@@ -355,11 +356,11 @@ export default function AtlasViewer() {
   // prefers the full-width map keeps it that way.
   const [asideExpanded, setAsideExpanded] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
-    return window.localStorage.getItem("atlas.viewer.asidePinned") !== "false";
+    return getStorage()?.getItem("atlas.viewer.asidePinned") !== "false";
   });
   const toggleAside = (expanded: boolean) => {
     setAsideExpanded(expanded);
-    window.localStorage.setItem("atlas.viewer.asidePinned", String(expanded));
+    getStorage()?.setItem("atlas.viewer.asidePinned", String(expanded));
   };
   // A story opened while the panel is collapsed would show nowhere: bring the
   // panel back for it, and leave the saved choice as it is.
@@ -540,6 +541,8 @@ export default function AtlasViewer() {
     const layerSrcs = maps.flatMap((m) =>
       m.layers.flatMap((l) => (!l.small ? [l.src] : activeMap ? [l.src, l.small] : [l.small])),
     );
+    const tint = activeMap ? activeMap.tint : data?.tree.ocean?.tint;
+    if (tint) layerSrcs.push(tint.src);
     return { key: [activeMap?.id ?? "", ...layerSrcs].join("\n"), layerSrcs };
   }, [activeMap, data]);
   useEffect(() => setOfflineMap(offlineMap), [offlineMap]);
