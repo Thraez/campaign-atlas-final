@@ -1,6 +1,6 @@
 # R-103 A hidden name with odd spacing is found too
 
-Status: in-review
+Status: done
 Blocked by: none
 Size: S
 Branch: `after-switch`

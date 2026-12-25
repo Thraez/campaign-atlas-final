@@ -34,7 +34,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-- R-102 (names that differ only in letter case) and R-103 (hidden names with odd spacing), on `after-switch`.
+- R-104 (a picture named `.fog.png` skips one check). Small.
 
 ## 3. Next
 
