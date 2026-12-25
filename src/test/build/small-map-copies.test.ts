@@ -155,6 +155,15 @@ describe("the copy of a fogged map", () => {
     expect(shown).toBeGreaterThan(100_000);
   });
 
+  it("is far lighter than one that keeps every colour (R-108)", async () => {
+    const copy = read(store("sandbox"), layerOf(store("sandbox")).small!);
+    const everyColour = await sharp(read(store("sandbox"), layerOf(store("sandbox")).src))
+      .resize(SMALL_MAP_SIDE)
+      .png()
+      .toBuffer();
+    expect(copy.length * 2).toBeLessThan(everyColour.length);
+  });
+
   it("each campaign has its own copy, and not the other's", () => {
     const maps = (c: string) => fs.readdirSync(path.join(store(c), "assets", "maps"));
     const name = (c: string) => path.basename(layerOf(store(c)).small!);
