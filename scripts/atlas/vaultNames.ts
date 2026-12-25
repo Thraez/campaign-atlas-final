@@ -19,7 +19,7 @@ import { noteIsSecret } from "../../src/atlas/content/visibility";
 import { fileStem, vaultNameOf } from "../../src/atlas/content/vaultFileName";
 import { hasVaultSourceMarker } from "../../src/atlas/import/vaultSourceMarker";
 import { defaultVisibilityForVaultPath } from "../../src/atlas/import/inferType";
-import { choicesKey, type FolderRule } from "../../src/atlas/import/vaultFolders";
+import { choicesKey, wholeVaultButton, type FolderRule } from "../../src/atlas/import/vaultFolders";
 
 export const VAULT_NAMES_FILE = ".local-atlas/vault-names.json";
 
@@ -236,9 +236,10 @@ interface NamesFile {
 
 /**
  * Why a check may not have seen every name in the vault: these couldn't be opened, these notes
- * were there before, or nothing remembers what was there (`vaultMemory.ts`).
+ * were there before (`deleted`: a few, and the rest is there), or nothing remembers what was there (`vaultMemory.ts`).
  */
-export type OldNamesWhy = { unopened: string[] } | { missing: string[] } | "unsure";
+export type OldNamesWhy =
+  { unopened: string[] } | { missing: string[]; deleted?: boolean } | "unsure";
 
 /** Null without a file. Throws on one that can't be read: guessing would let names through. */
 function readFile(root: string): NamesFile | null {
@@ -372,13 +373,19 @@ export function worldsWithOldVaultNames(root: string, contentRoot: string): stri
 const some = (paths: readonly string[]) =>
   paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
 
-/** What a check missed, and what the DM can do about it. */
-export function notWholeText(why: OldNamesWhy): string {
+/** What a check missed, and what the DM can do about it. `inSync`: it is said there. */
+export function notWholeText(why: OldNamesWhy, inSync = false): string {
+  const there = inSync ? "" : " in Sync";
   if (typeof why === "string") {
-    return 'The atlas doesn\'t know whether the last check saw your whole vault. If it is the right folder and it has finished downloading, press "This is my whole vault" in Sync.';
+    return `The atlas doesn't know whether the last check saw your whole vault. If it is the right folder and it has finished downloading, press "${wholeVaultButton()}"${there}.`;
   }
   if ("missing" in why) {
-    return `The last check didn't find ${some(why.missing)}. Is it the right vault folder in Sync, and has it finished downloading? If you deleted or renamed ${why.missing.length === 1 ? "that note" : "those notes"}, press "This is my whole vault" in Sync.`;
+    const { missing } = why;
+    const one = missing.length === 1;
+    const press = `press "${wholeVaultButton(why.deleted ? missing : undefined)}"${there}.`;
+    return why.deleted
+      ? `${missing.map(fileStem).join(", ")} ${one ? "isn't" : "aren't"} in your vault any more. If you deleted or renamed ${one ? "it" : "them"}, ${press}`
+      : `The last check didn't find ${some(missing)}. Is it the right vault folder, and has it finished downloading? If you deleted or renamed those notes, ${press}`;
   }
   return `The last check couldn't open ${some(why.unopened)}. Make sure you can open ${why.unopened.length === 1 ? "it" : "them"}, then check again.`;
 }

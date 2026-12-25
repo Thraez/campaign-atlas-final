@@ -274,10 +274,93 @@ describe("a hidden folder inside one for players that gets another name", () => 
     it("isn't shown by the command, which says why", async () => {
       move("01_Lore/Plans", "01_Lore/Schemes");
       const out = await run();
-      expect(out).toMatch(/01_Lore\/Plans.*another name.*01_Lore\/Schemes/);
+      expect(out).toMatch(/01_Lore\/Plans is gone.*rename it\?.*01_Lore\/Schemes is DM only/);
       expect(await shipped()).not.toMatch(/Zorvane|traitor/);
     });
   });
+});
+
+describe("what the panel needs before a hidden folder is forgotten", () => {
+  beforeEach(() => void fs.mkdirSync(path.join(vault, "04_Factions")));
+
+  it("counts the notes that would go to players, and names the highest new folder too", async () => {
+    choose({ ...USUAL_FOLDERS, "01_Lore/Plans": "dm" });
+    inVault("01_Lore/Plans/Deep/Zorvane.md", "Zorvane is the traitor.\n");
+    inVault("01_Lore/Plans/Deep/Mara.md", "Mara pays him.\n");
+    inVault("01_Lore/Plans/Deep/Quill.md", "---\nvisibility: dm\n---\nA spy.\n");
+    await sync();
+    move("01_Lore/Plans", "01_Lore/Schemes");
+    const c = await check();
+    expect(c.unsureFolders).toEqual(["01_Lore/Schemes", "01_Lore/Schemes/Deep"]);
+    // The third says itself that it is for the DM.
+    expect(c.unsureNotes).toBe(2);
+  });
+
+  it("leaves a moved DM note unticked when its new folder has no choice of its own", async () => {
+    await sync();
+    inVault("01_Lore/Towns/Bel.md", "x\n");
+    await sync();
+    move(PIP, "01_Lore/Towns/Pip.md");
+    expect(await lineOf("pip")).toMatchObject({
+      visibility: "player",
+      was: "dm",
+      ticked: false,
+      folderAbove: "01_Lore",
+    });
+    expect(words(await lineOf("pip"))).toMatch(/was DM only.*goes by 01_Lore.*Tick it/);
+    // And at the next Check, after a Sync of the rest.
+    inVault("01_Lore/Towns/Cor.md", "y\n");
+    await sync();
+    expect(await lineOf("pip")).toMatchObject({ ticked: false });
+    expect(await shipped()).not.toContain("sells rope");
+    choose({ ...USUAL_FOLDERS, "01_Lore/Towns": "players" });
+    expect(await lineOf("pip")).toMatchObject({ ticked: true });
+  });
+});
+
+describe("the name of something hidden in the plain text of a note for players", () => {
+  it("is on the line before the Sync, and it is what the build then refuses", async () => {
+    inVault("03_Entities/Zorvane Kell.md", "The traitor.\n");
+    inVault(OATH, "Sworn at the ford. Zorvane Kell held the rope.\n");
+    expect((await lineOf("the-oath"))!.hiddenNames).toEqual(["Zorvane Kell"]);
+    expect(words(await lineOf("the-oath"))).toMatch(
+      /"Zorvane Kell", which players don't get.*can't publish/,
+    );
+    await sync();
+    const r = await build();
+    expect(r).toMatchObject({ ok: false });
+    expect(r.error).toContain('title "Zorvane Kell"');
+  });
+
+  it("isn't said of a link, a hidden part or a note for the DM, which players don't read", async () => {
+    inVault("03_Entities/Zorvane Kell.md", "The traitor. Zorvane Kell lies.\n");
+    inVault(OATH, "By [[Zorvane Kell]] and [[Zorvane Kell|him]]. %%Zorvane Kell lies.%%\n");
+    for (const l of (await check()).lines) expect(l.hiddenNames).toBeUndefined();
+    await sync();
+    expect(await shipped()).not.toContain("Zorvane");
+  });
+
+  it("counts a note the Sync archives, and one that Sync doesn't read", async () => {
+    choose({ ...USUAL_FOLDERS, Prep: "skip" });
+    inVault("03_Entities/Zorvane Kell.md", "The traitor.\n");
+    inVault("Prep/Night Raid.md", "At dawn.\n");
+    await sync();
+    fs.rmSync(path.join(vault, "03_Entities/Zorvane Kell.md"));
+    inVault(OATH, "Zorvane Kell led the Night Raid.\n");
+    expect((await lineOf("the-oath"))!.hiddenNames).toEqual(["Night Raid", "Zorvane Kell"]);
+    await sync();
+    const secrets = deriveSecretsFromVault(path.join(root, "atlas.next.config.json"), "main");
+    expect(secrets.map((s) => s.name)).toEqual(expect.arrayContaining(["Night Raid", "Zorvane Kell"])); // prettier-ignore
+  });
+});
+
+it("names the notes that are in no folder, and the ones that are gone", async () => {
+  inVault("Inbox.md", "Loose.\n");
+  await sync();
+  fs.rmSync(path.join(vault, PIP));
+  const c = await check();
+  expect(c.looseNotes).toEqual(["Inbox.md"]);
+  expect(c.notWhole).toMatchObject({ deleted: [PIP], stops: false });
 });
 
 describe("a hidden folder that is still there, or was never chosen for", () => {
@@ -310,7 +393,7 @@ describe("a hidden folder that is still there, or was never chosen for", () => {
     expect(names()).toContain("Raid");
     expect(await shipped()).not.toMatch(/At dawn|\bRaid\b/);
     expect(await command("--ignore", "01_Lore/Plots")).toMatch(
-      /01_Lore\/Plots was hidden from players/,
+      /hidden folder 01_Lore\/Plots is gone/,
     );
     // The DM has looked: from then on it is a folder like any other.
     const looked = await check(request({ ignore: req.vault.ignore, forget: ["01_Lore/Plots"] }));
@@ -587,6 +670,9 @@ describe("the list of hidden names after a change of folders", () => {
       const c = await check(request({ root: half }));
       expect(c.notWhole).toMatchObject({ stops: true, canSay: true });
       expect(c.notWhole!.why).toContain("01_Lore/Plots/Raid Plan.md");
+      // Most of it is missing, so it isn't said to be deleted.
+      expect(c.notWhole).not.toHaveProperty("deleted");
+      expect(c.notWhole!.why).toMatch(/Is it the right vault folder/);
       expect(await stopped()).toMatch(/Raid Plan\.md.*This is my whole vault.*press Check/);
     }
     // The whole one: the stop ends, and the link is refused.

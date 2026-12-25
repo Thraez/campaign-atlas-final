@@ -131,14 +131,17 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
   const picks = lines.filter((l) => l.ticked && l.what !== "gone" && !needsLook(l));
   // As the panel's check does: the build needs them, though there is nothing to write.
   const notWhole = rememberVault(root, planned);
-  if (notWhole?.stops) out.push(`You can't publish until this is right. ${notWhole.why}`);
+  if (notWhole?.stops)
+    out.push(
+      `You can't publish until this is right. ${notWhole.why}${notWhole.canSay ? " That button is in the editor's Sync." : ""}`,
+    );
   if (picks.length === 0) return [...out, "Nothing to write."].join("\n");
   const writes = await planWrites(root, req, picks);
   await applyImport(root, writes, { world: req.world, kind: "sync" });
   const count = (what: ImportLine["what"]) => picks.filter((l) => l.what === what).length;
   out.push(
     `Done: ${resultText({ created: count("new"), updated: count("update"), renamed: count("rename"), removed: 0 })}. ` +
-      `To take it back, open Sync in the editor and choose "Undo it".`,
+      `To take it back, open Sync in the editor and choose "Undo this sync".`,
   );
   if (writes.skippedImages > 0) out.push(`${writes.skippedImages} picture(s) left out.`);
   if (writes.stale.length > 0) {

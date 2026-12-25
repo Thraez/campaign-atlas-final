@@ -61,6 +61,8 @@ export const DEV_EDITOR_V2_PATHS = {
   published: "/__atlas/v2/published",
   /** GET and POST a world's player keys, apart from the source files. */
   keys: "/__atlas/v2/keys",
+  /** GET the names players may not read of notes the editor doesn't list. */
+  hiddenNames: "/__atlas/v2/hidden-names",
   /** Earlier versions: GET the list, POST keeps the atlas as it is now. */
   history: "/__atlas/v2/history",
   /** GET what differs from one of them. */

@@ -19,6 +19,7 @@ import {
   type PartRow,
 } from "../model/hiddenParts";
 import { useCharacters } from "../useCharacters";
+import { useHiddenNames } from "../useHiddenNames";
 import { refuse } from "../shell/say";
 import { Group, Hint, Panel, Problem, SelectField, selectOf } from "./fields";
 import { sees, type NoteActions, type NoteView } from "./noteUi";
@@ -68,6 +69,10 @@ export function HiddenPartsOfNote({
   const [all, setAll] = useState(false);
   const give = useGive(view, actions.run, characters);
   const mine = partsOfNote(view.set, note, view.isPublic);
+  const says = useHiddenNames(
+    view,
+    mine.rows.some((r) => r.to !== null),
+  );
   const { rows, lost } = mine;
   if (rows.length === 0 && lost.length === 0) return null;
   return (
@@ -79,6 +84,7 @@ export function HiddenPartsOfNote({
         rows={all ? rows : rows.slice(0, FEW)}
         characters={characters}
         isPublic={view.isPublic}
+        says={(text) => says(note, text)}
         onGive={give(note)}
       />
       {rows.length > FEW && (
@@ -118,6 +124,7 @@ export function HiddenPartsPanel({
   const { set, notes, isPublic } = view;
   const characters = useCharacters(world);
   const give = useGive(view, actions.run, characters);
+  const says = useHiddenNames(view, true);
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState("");
   const [show, setShow] = useState<Show>("all");
@@ -161,6 +168,7 @@ export function HiddenPartsPanel({
   const total = all.reduce((sum, n) => sum + n.rows.length, 0);
   const given = all.reduce((sum, n) => sum + n.rows.filter((r) => r.choice !== null).length, 0);
   const gone = goneNotes(set, notes, world);
+  const changed = all.filter((n) => n.lost.length > 0).length;
 
   let room = shown;
   const page = found.flatMap((n) => {
@@ -171,7 +179,7 @@ export function HiddenPartsPanel({
   });
 
   return (
-    <Panel title="Hidden parts" onClose={onClose}>
+    <Panel title="Hidden parts" onClose={onClose} takesFocus>
       <Hint>
         Everything between %% marks in your notes. Players don&apos;t get a part unless you tick it.
         Your vault stays as it is. If the text of a part changes, its tick goes off.
@@ -233,6 +241,14 @@ export function HiddenPartsPanel({
               ? `${total} ${total === 1 ? "part" : "parts"}, ${given} ticked`
               : `${count} of ${total} ${total === 1 ? "part" : "parts"}`}
         </p>
+        {changed > 0 && show !== "changed" && (
+          <p className="flex flex-wrap items-center gap-2 text-xs">
+            A part you had ticked changed in {changed === 1 ? "1 note" : `${changed} notes`}.
+            <Button size="sm" variant="outline" onClick={() => filter(() => setShow("changed"))}>
+              Show {changed === 1 ? "it" : "them"}
+            </Button>
+          </p>
+        )}
         <OneCharacter isPublic={isPublic} characters={characters} onKeys={onKeys} />
       </div>
       {gone.length > 0 && (
@@ -264,7 +280,13 @@ export function HiddenPartsPanel({
           </h3>
           <NoPlayers note={n.note} view={view} />
           <Lost {...n} run={actions.run} />
-          <Rows rows={n.rows} characters={characters} isPublic={isPublic} onGive={give(n.note)} />
+          <Rows
+            rows={n.rows}
+            characters={characters}
+            isPublic={isPublic}
+            says={(text) => says(n.note, text)}
+            onGive={give(n.note)}
+          />
         </section>
       ))}
       {total > 0 && found.length === 0 && <Hint>No hidden part matches.</Hint>}
@@ -294,8 +316,8 @@ function Lost({ note, lost, run }: NoteParts & { run: NoteActions["run"] }) {
     <div className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
       <p>
         {one ? "A part" : `${lost.length} parts`} you had ticked here changed or{" "}
-        {one ? "is" : "are"} gone. {one ? "It is" : "They are"} hidden again. Tick the new text if
-        players may read it.
+        {one ? "is" : "are"} gone, so {one ? "that tick is" : "those ticks are"} off. Tick the new
+        text if players may read it.
       </p>
       <Button
         size="sm"
@@ -336,11 +358,14 @@ function Rows({
   rows,
   characters,
   isPublic,
+  says,
   onGive,
 }: {
   rows: readonly PartRow[];
   characters: readonly string[] | null;
   isPublic: boolean;
+  /** The hidden names in a text that the note's players would read. */
+  says: (text: string) => string[];
   onGive: Give;
 }) {
   // Two parts may have the same text, and those in the properties have no fingerprint.
@@ -352,7 +377,13 @@ function Rows({
         times.set(row.part.print, n + 1);
         return (
           <li key={`${row.part.print} ${n}`}>
-            <Row row={row} characters={characters} isPublic={isPublic} onGive={onGive} />
+            <Row
+              row={row}
+              characters={characters}
+              isPublic={isPublic}
+              hiddenNames={row.to === EVERYONE ? says(row.part.text) : []}
+              onGive={onGive}
+            />
           </li>
         );
       })}
@@ -364,11 +395,14 @@ function Row({
   row,
   characters,
   isPublic,
+  hiddenNames,
   onGive,
 }: {
   row: PartRow;
   characters: readonly string[] | null;
   isPublic: boolean;
+  /** Names of something hidden in it, while everyone gets it. */
+  hiddenNames: readonly string[];
   onGive: Give;
 }) {
   const { part, choice, to } = row;
@@ -438,12 +472,22 @@ function Row({
                 Only {n}
               </option>
             ))}
-            {names.length === 0 && <option disabled>One character: not yet</option>}
+            {names.length === 0 && (
+              <option disabled>
+                One character ({isPublic ? "not while the atlas is public" : "no player keys yet"})
+              </option>
+            )}
           </select>
         </div>
       )}
       {wrong && (
         <Problem>{wrong.startsWith("Players") ? wrong : `Nobody gets it. ${wrong}`}</Problem>
+      )}
+      {hiddenNames.length > 0 && (
+        <Problem>
+          This says {hiddenNames.map((n) => `"${n}"`).join(", ")}, which players don&apos;t get. You
+          can&apos;t publish while it is ticked. Take the tick off, or change the text.
+        </Problem>
       )}
       {to !== null && to !== EVERYONE && !wrong && (
         <Hint>

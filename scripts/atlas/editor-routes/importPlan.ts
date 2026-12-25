@@ -25,7 +25,7 @@ import { noteProblem, unreadableNote } from "../../../src/atlas/content/noteSour
 import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { findWikilinks } from "../../../src/atlas/content/parseWikilinks";
 import type { ProjectionContext } from "../../../src/atlas/content/projectEntityForPlayer";
-import { checkSourceTexts } from "../../../src/atlas/content/v2SourceSet";
+import { checkSourceTexts, type SourceSet } from "../../../src/atlas/content/v2SourceSet";
 import { isPlayerVisible, isValidVisibility } from "../../../src/atlas/content/visibility";
 import {
   buildImportChanges,
@@ -38,6 +38,8 @@ import {
 } from "../../../src/atlas/import/stagingState";
 import { hasLocalEdits, moveSyncEntry, type SyncMap } from "../../../src/atlas/import/syncMap";
 import {
+  chosenFor,
+  folderKey,
   pictureFolder,
   stricterRule,
   vaultFolderRule,
@@ -78,6 +80,8 @@ import {
   type SyncWorld,
 } from "../../../src/atlas/sync/sync";
 import { VaultScanError, type SyncSource } from "../../../src/atlas/sync/vaultPort";
+import { archivedOnly } from "../archivedNames";
+import { namesSaidToPlayers } from "../hiddenNames";
 import { editorConfigFile } from "../liveContent";
 import { loadAtlasModel } from "../loadAtlasModel";
 import { isAttachment } from "../../../src/atlas/content/attachment";
@@ -94,6 +98,7 @@ import {
   vaultNow,
   vaultPaths,
   VaultMemoryUnreadableError,
+  sawFolder,
   type VaultLook,
   type VaultRules,
 } from "../vaultMemory";
@@ -132,6 +137,7 @@ interface AtlasSide {
   /** Every world's notes, and those in folders the build skips. */
   notes: Note[];
   excluded: Note[];
+  set: SourceSet;
   world: WorldFileV2;
   worldId: string;
   /** The DM's choice per vault folder, as saved. */
@@ -230,7 +236,18 @@ function readAtlasSide(root: string, worldId: string, draftFolders?: unknown): A
       hasSettings: (id) => hasSettings(world, id),
     },
   };
-  return { cfg, files, notes, excluded, world, worldId, vaultFolders, engine, port };
+  return {
+    cfg,
+    files,
+    notes,
+    excluded,
+    set: checked.set,
+    world,
+    worldId,
+    vaultFolders,
+    engine,
+    port,
+  };
 }
 
 function scan(files: ContentFile[], cfg: EditorConfig) {
@@ -408,7 +425,9 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
     const rows = new Map(
       secondRows.map((r) => {
         const { rawContent, linksOut } = cleaned.get(r.vaultRelPath!)!;
-        return [r.vaultRelPath!, { ...r, rawContent, linksOut }];
+        // The DM chose nothing for the folder it was moved to, so it waits for a tick.
+        const included = r.included && folderAboveOf(atlas, r) === undefined;
+        return [r.vaultRelPath!, { ...r, rawContent, linksOut, included }];
       }),
     );
     // A note the scan skipped (too large, unreadable) is still there.
@@ -429,6 +448,10 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       vaultNames.open,
       unread.length > 0,
       unsurePictures,
+      v2SyncAllowed(root),
+    );
+    const looseNotes = vault.files.filter(
+      (f) => !f.includes("/") && /\.md$/i.test(f) && !rules.ignored(f),
     );
     return {
       ...planned,
@@ -441,10 +464,15 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
             : l,
         ),
         ...(otherVault && { otherVault }),
-        ...unsureOf(atlas.vaultFolders, now.lost, rule, [
-          ...rows.keys(),
-          ...[...unsurePictures.values()].flat().flatMap((p) => p.at),
-        ]),
+        ...unsureOf(
+          atlas.vaultFolders,
+          now.lost,
+          rule,
+          rows,
+          [...unsurePictures.values()].flat().flatMap((p) => p.at),
+          sawFolder(memory),
+        ),
+        ...(looseNotes.length > 0 && { looseNotes }),
         ...(unread.length > 0 && { unread }),
       },
       vaultNames,
@@ -497,20 +525,53 @@ export function rememberVault(
   const canSay = why === "unsure" || "missing" in why;
   // Without a stop: only that the names of notes that are gone stay hidden. The rest is said already.
   if (!stops && (why === "unsure" || !canSay || check.otherVault)) return undefined;
-  return { why: notWholeText(why), stops, canSay };
+  const deleted = why !== "unsure" && "missing" in why && why.deleted ? why.missing : undefined;
+  return { why: notWholeText(why, true), stops, canSay, ...(deleted && { deleted }) };
 }
 
-/** What the DM has to choose for again, for the panel and the command to say. `files`: notes and pictures. */
+/** What the DM has to choose for again, for the panel and the command to say. */
 function unsureOf(
   saved: unknown,
   lost: readonly string[],
   rule: FolderRule,
-  files: readonly string[],
-): Pick<ImportCheck, "lostFolders" | "unsureFolders"> {
+  rows: ReadonlyMap<string, StagingRow>,
+  pictures: readonly string[],
+  /** An earlier check saw this folder. */
+  was: (folder: string) => boolean,
+): Pick<ImportCheck, "lostFolders" | "unsureFolders" | "unsureNotes"> {
   const asChosen = vaultFolderRule(saved);
-  const unsure = files.filter((p) => asChosen(p) === "players" && rule(p) !== "players");
-  const unsureFolders = [...new Set(unsure.map((p) => path.posix.dirname(p)))].sort();
-  return unsureFolders.length > 0 ? { lostFolders: [...lost], unsureFolders } : {};
+  const isUnsure = (p: string) => asChosen(p) === "players" && rule(p) !== "players";
+  const notes = [...rows.keys()].filter(isUnsure);
+  // The new ones they are in as well, so that a choice for the highest covers what comes into it.
+  const wasThere = (folder: string) =>
+    was(folder) || lost.some((l) => folderKey(l).startsWith(`${folderKey(folder)}/`));
+  const upFrom = (folder: string): string[] =>
+    isUnsure(`${folder}/x.md`) && !wasThere(folder)
+      ? [...upFrom(path.posix.dirname(folder)), folder]
+      : [];
+  const unsureFolders = [
+    ...new Set(
+      [...notes, ...pictures.filter(isUnsure)].flatMap((p) => {
+        const folder = path.posix.dirname(p);
+        return [...upFrom(folder), folder];
+      }),
+    ),
+  ].sort();
+  if (unsureFolders.length === 0) return {};
+  // One that says itself who sees it goes by that.
+  const unsureNotes = notes.filter((p) => rows.get(p)!.vaultAsks?.startsWith("folder:")).length;
+  return { lostFolders: [...lost], unsureFolders, unsureNotes };
+}
+
+/** See `ImportLine.folderAbove`: the folder that decides for a note that was moved out of the DM's. */
+function folderAboveOf(atlas: AtlasSide, row: StagingRow): string | undefined {
+  if (!row.follows || row.renamedFrom === undefined) return undefined;
+  let folder = path.posix.dirname(row.vaultRelPath!);
+  if (chosenFor(atlas.vaultFolders, folder) !== undefined) return undefined;
+  while (folder.includes("/") && chosenFor(atlas.vaultFolders, folder) === undefined) {
+    folder = path.posix.dirname(folder);
+  }
+  return folder;
 }
 
 /** The pictures of each note for players that may be the DM's own. One in a `%%` part is no matter. */
@@ -826,6 +887,7 @@ async function finishPlan(
   /** Some note in the vault couldn't be read: a gone one may be there under another name. */
   someUnread = false,
   unsurePictures: ReadonlyMap<string, UnsurePicture[]> = new Map(),
+  isPrivate = false,
 ): Promise<Planned> {
   const { files, engine, worldId } = atlas;
   const taken = new Set(files.map((f) => f.contentPath.toLowerCase()));
@@ -986,6 +1048,7 @@ async function finishPlan(
           unsurePictures: pictures,
           pictureChanged: row.pictureChanged,
           staysHidden: row.staysHidden,
+          folderAbove: folderAboveOf(atlas, row),
           warning: row.parseError ?? row.frontmatterWarning,
           canTick,
           // A note the vault now hides is ticked: the row says so (`hidesAgain`).
@@ -1094,6 +1157,7 @@ async function finishPlan(
     const stops = pointsAt(atlas.world, notes, line.id, going);
     if (stops.length > 0) line.stopsPublish = stops;
   }
+  sayHiddenNames(atlas, lines, texts, notes, gone, dmNamesBeside, isPrivate);
   const { folders, defaultFolder } = engine.importConfig;
   const choices = new Set([...Object.values(folders), defaultFolder, ...engine.v2!.folders]);
   return {
@@ -1106,6 +1170,57 @@ async function finishPlan(
     takeOutBeside,
     seenBefore: false,
   };
+}
+
+/**
+ * Puts on each line the hidden names that players would read in its text (`namesSaidToPlayers`), in
+ * the atlas as what is ticked by itself would leave it. `notes`: that one, but for what is archived.
+ */
+function sayHiddenNames(
+  atlas: AtlasSide,
+  lines: ImportLine[],
+  texts: ReadonlyMap<string, string>,
+  notes: readonly Note[],
+  gone: ReadonlyMap<string, GoneNote>,
+  dmNamesBeside: (notes: Note[]) => string[],
+  isPrivate: boolean,
+): void {
+  const inWorld = (note: Note) => ({ world: worldOf(note.relPath), file: note.relPath, note });
+  const said = new Map(
+    lines.flatMap((l) => {
+      const text = l.canTick && !l.hideOnly ? texts.get(l.key) : undefined;
+      const note = text === undefined ? undefined : readNote(text, l.path);
+      return note && !note.isSecret ? [[l, note] as const] : [];
+    }),
+  );
+  if (said.size === 0) return;
+  const { contentRoot } = atlas.cfg;
+  const going = new Set(
+    lines.flatMap((l) => (l.ticked && !l.hideOnly && gone.has(l.key) ? [l.path] : [])),
+  );
+  const excluded = [
+    ...atlas.excluded,
+    ...notes
+      .filter((n) => going.has(n.relPath))
+      .map((n) => ({ ...n, relPath: archivePath(n.relPath, atlas.files) })),
+  ];
+  const then = notes.filter((n) => !going.has(n.relPath));
+  const { worlds, campaigns } = atlas.set;
+  const names = namesSaidToPlayers(
+    {
+      model: { worlds: [...worlds.values()], campaigns: [...campaigns.values()] },
+      notes: then.map(inWorld),
+      excluded,
+      isArchived: archivedOnly(contentRoot, contentRoot, atlas.cfg),
+      dmNames: dmNamesBeside([...then, ...excluded]),
+      isPublic: !isPrivate,
+    },
+    [...said.values()].map(inWorld),
+  );
+  for (const [line, note] of said) {
+    const found = names.get(note);
+    if (found) line.hiddenNames = found;
+  }
 }
 
 /** The line, and for a Sync what remembers that the DM unticked it. */

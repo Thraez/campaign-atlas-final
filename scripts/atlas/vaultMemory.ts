@@ -79,6 +79,14 @@ export function saveVaultMemory(root: string, world: string, memory: VaultMemory
   fs.renameSync(tmp, file);
 }
 
+/** Whether an earlier check saw this folder, and it couldn't be a hidden one under another name. */
+export function sawFolder(memory: VaultMemory | null): (folder: string) => boolean {
+  const were = keysOf(
+    Object.entries(memory?.folders ?? {}).flatMap(([f, was]) => (was === "unsure" ? [] : [f])),
+  );
+  return (folder) => were.has(folderKey(folder));
+}
+
 export interface VaultPaths {
   folders: string[];
   files: string[];
@@ -239,7 +247,11 @@ export function lookAtVault(
   const why: OldNamesWhy | null = found.unopened
     ? { unopened: found.unopened }
     : missing.length > 0
-      ? { missing: missing.map(([p]) => p).sort() }
+      ? {
+          missing: missing.map(([p]) => p).sort(),
+          // More of them, or most of the vault, may be one that is still downloading.
+          ...(!isOther && missing.length <= 5 && { deleted: true }),
+        }
       : unsure
         ? "unsure"
         : null;

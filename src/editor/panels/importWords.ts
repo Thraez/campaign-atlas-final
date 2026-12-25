@@ -1,5 +1,6 @@
 /** What Sync and Paste notes (R-65) say about each note, in the DM's words. */
 import { typeName } from "../model/typeName";
+import { highestFolders } from "@/atlas/import/vaultFolders";
 import { gainsPlayers, losesPlayers } from "@/atlas/sync/lineEffects";
 import type { HoldReason, ImportLine, ImportResult, LeftOutPicture } from "@/atlas/sync/importLine";
 
@@ -14,7 +15,7 @@ export const isOverwrite = (l: ImportLine) =>
   !l.unsurePictures &&
   (l.was === undefined || isShown(l.was) === isShown(l.visibility));
 
-const isShown = (v: string) => v === "player" || v === "rumor";
+export const isShown = (v: string) => v === "player" || v === "rumor";
 export const whoSeesIt = (v: string): string =>
   v === "player" ? "Players" : v === "rumor" ? "Players, as a rumour" : "DM only";
 
@@ -61,13 +62,31 @@ function holdText(line: ImportLine, kind: ImportKind): string {
 }
 
 /** Hidden folders that are gone from the vault, and what is DM only because of it. */
-export function unsureText(lost: readonly string[], unsure: readonly string[]): string {
-  const one = lost.length === 1;
+export function unsureText(
+  lost: readonly string[],
+  unsure: readonly string[],
+  inSync = false,
+): string {
+  const folders = highestFolders(unsure);
+  const [one, single] = [lost.length === 1, folders.length === 1];
   return (
-    `${lost.join(", ")} ${one ? "was" : "were"} hidden from players, and your vault doesn't have ${one ? "that" : "those"} now. ` +
-    `${one ? "It" : "They"} may have another name. So a folder inside one for Players that Sync didn't know yet counts as DM only` +
-    `: ${unsure.join(", ")}. Choose for the new name in Sync, or press Forget if the old one is really gone.`
+    `Your hidden ${one ? "folder" : "folders"} ${lost.join(", ")} ${one ? "is" : "are"} gone. Did you rename ${one ? "it" : "them"}? ` +
+    `Until you say, the new ${single ? "folder" : "folders"} ${folders.join(", ")} ${single ? "is" : "are"} DM only. ` +
+    `If you did, choose DM only for the new ${single ? "folder" : "folders"} ${inSync ? "above" : "in Sync"}. Press Forget only if you deleted the old ${one ? "one" : "ones"}.`
   );
+}
+
+/** What pressing Forget would do, for the DM to answer. `by`: the folder that decides then. */
+export function forgetText(unsure: readonly string[], notes: number, by: string): string {
+  const folders = highestFolders(unsure);
+  const one = folders.length === 1;
+  const reach =
+    notes === 0
+      ? `What is in ${one ? "it" : "them"} would be for players.`
+      : `${notesCount(notes)} in ${one ? "it" : "them"} would go to players.`;
+  return one
+    ? `If you forget it, ${folders[0]} goes by ${by}, which is for players. ${reach}`
+    : `If you forget it, these go by the folder they are in, which is for players: ${folders.join(", ")}. ${reach}`;
 }
 
 /** Ticking it takes the note from players and changes nothing else (R-118). */
@@ -115,7 +134,16 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
   const why = line.hold && !said ? holdText(line, kind) : "";
   if (why) out.push(why);
   if (line.what !== "new" && !line.hold && gainsPlayers(line)) {
-    out.push("Its folder is for players now. If ticked, they get it at the next publish.");
+    out.push(
+      line.folderAbove
+        ? `It was DM only. Its new folder goes by ${line.folderAbove}, which is for players. Tick it if players may read it.`
+        : "Its folder is for players now. If ticked, they get it at the next publish.",
+    );
+  }
+  if (line.hiddenNames) {
+    out.push(
+      `It says ${quoted(line.hiddenNames)}, which players don't get. You can't publish until you change that${kind === "sync" ? " in Obsidian and sync again" : ""}.`,
+    );
   }
   if (line.takesPlaceOf) {
     out.push(
@@ -193,7 +221,7 @@ export function whoText(line: ImportLine): string {
     : now;
 }
 
-const some = (names: readonly string[]) =>
+export const some = (names: readonly string[]) =>
   names.length > 5
     ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more`
     : names.join(", ");
@@ -209,11 +237,23 @@ export function syncSummary(lines: readonly ImportLine[], ticked: ReadonlySet<st
     .filter((l) => !ticked.has(l.key) && !(l.takesPlaceOf && taken.has(l.id)) && losesPlayers(l))
     .map((l) => l.title);
   const stops = on.filter((l) => l.stopsPublish).map((l) => l.title);
+  const says = on.filter((l) => l.hiddenNames).map((l) => l.title);
+  const mine = on.filter(
+    (l) => l.what !== "gone" && !losesPlayers(l) && !isShown(l.visibility),
+  ).length;
   return {
     counts:
-      gets + loses === 0
+      (gets + loses === 0
         ? "Players get no new notes and lose none."
-        : `${gets} new for players, ${loses} taken away.`,
+        : `${gets} new for players, ${loses} taken away.`) +
+      (mine > 0 ? ` ${mine} for you only.` : ""),
+    /** The same, beside the button. */
+    short: `For players: ${gets} new, ${loses} taken away.`,
+    /** Notes that give a hidden name away. */
+    says:
+      says.length === 0
+        ? null
+        : `After this you can't publish: ${some(says)} ${says.length === 1 ? "says" : "say"} the name of something hidden. The list says which name.`,
     /** Notes players keep though the vault hides them or has them no more. */
     kept:
       kept.length === 0

@@ -1,5 +1,7 @@
 /** A failed build or scan in words the DM can act on, each with where to look. */
 import type { ResolvedKind, ShipReason } from "../../../src/atlas/content/resolveCampaign";
+import { hasVaultSourceMarker } from "../../../src/atlas/import/vaultSourceMarker";
+import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { says } from "../../../src/editor/model/campaignNames";
 import { reason } from "../../../src/editor/model/whyHidden";
 import type { Finding } from "../../../src/editor/publish/types";
@@ -7,7 +9,8 @@ import { playerResolution } from "../playerResolution";
 import { MISSING_ARTIFACT_MSG, MSG } from "../publishScan";
 import { MISSING_ARTIFACT_EXIT } from "../scanRegistry";
 import type { ScanReport } from "../scanReport";
-import { locate, readText, type Content } from "./content";
+import { knownByTarget, locate, readText, type Content } from "./content";
+import { playersText } from "./hiddenParts";
 
 /** The rest of a long list says nothing new. */
 const MAX_FINDINGS = 30;
@@ -104,6 +107,36 @@ function sharedName(c: Content, detail: string, campaign?: string): string | nul
   return `${what[0].toUpperCase()}${what.slice(1)} is hidden from ${players}, but ${called(shipped)}, which they see, has the name "${name}" too. ${why ?? ""} Show both to them, or give one of the two another name.`;
 }
 
+const has = (text: string, name: string) => text.toLowerCase().includes(name.toLowerCase());
+
+/** The note that says a hidden name to players, what the name is of, and what to change. */
+function saidName(c: Content, detail: string, failed?: string): string | null {
+  const name =
+    /: (?:title|id|alias) "(.+)"$/.exec(detail)?.[1] ??
+    /^DERIVED LEAK .* :: "(.+)" \((?:title|id|alias) of .*\)$/.exec(detail)?.[1];
+  if (!name) return null;
+  const { target, line } = locate(c, detail, failed);
+  const gets = (k: { shipsTo: ReadonlySet<string> }) =>
+    failed === undefined ? k.shipsTo.size > 0 : k.shipsTo.has(failed);
+  const reader = target && knownByTarget(c.known)(target);
+  const at = c.loaded.notes.find((n) => target?.kind === "note" && n.note.id === target.note);
+  if (!at || !reader || line === undefined || !gets(reader)) return null;
+  const { note } = at;
+  const hidden = c.known.find((k) => !gets(k) && k.names.some((n) => n.toLowerCase() === name.toLowerCase())); // prettier-ignore
+  const kind = hidden?.target.kind;
+  const what = kind === undefined ? null : kind === "region" ? "area" : kind;
+  const whose = what ? `Players don't get that ${what}.` : "That name is hidden from players.";
+  const orShow = what ? `, or show them that ${what}` : "";
+  const there = hasVaultSourceMarker(note.atlas) ? " in Obsidian and sync again" : "";
+  // Only a ticked part has it: neither the open text nor the properties do.
+  const isPart =
+    has(playersText(c, at), name) &&
+    ![stripDmBlocks(note.body).text, JSON.stringify(note.data)].some((t) => has(t, name));
+  return isPart
+    ? `A hidden part you ticked in ${note.title} says "${name}". ${whose} Take the tick off in Hidden parts, or change the sentence${there}${orShow}.`
+    : `The note ${note.title} says "${name}". ${whose} Change the sentence${there}${orShow}.`;
+}
+
 /** Findings of a player build that ended with `code`. `campaign` when it built only that one. */
 export function explainBuild(
   c: Content,
@@ -131,9 +164,10 @@ export function explainBuild(
       const named = code === 12 ? campaignName(c, detail, failed) : null;
       if (named) return named;
       const shared = code === 10 ? sharedName(c, detail, failed) : null;
+      const said = code === 12 ? saidName(c, detail, failed) : null;
       const own = code === 8 ? VAULT_LINK.exec(detail)?.[1] : undefined;
       return {
-        message: own ?? shared ?? message,
+        message: own ?? shared ?? said ?? message,
         ...(own ? {} : { detail }),
         campaign: c.campaigns.find((x) => x.id === failed)?.name,
         ...locate(c, detail, failed),
@@ -213,7 +247,8 @@ export function explainScan(c: Content, r: ScanReport): Finding[] {
           : /EDITOR LEAK/.test(l)
             ? "check-no-secrets-editor"
             : "check-no-secrets-dm";
-      const message = foggedTooBig(c, l) ?? choiceThatTells(r.scan, l) ?? MSG[scan];
+      const said = scan === "check-derived-secrets" ? saidName(c, l.trim(), r.campaign) : null;
+      const message = foggedTooBig(c, l) ?? choiceThatTells(r.scan, l) ?? said ?? MSG[scan];
       return { message, detail: l.trim(), campaign, ...locate(c, l, r.campaign) };
     }),
   );

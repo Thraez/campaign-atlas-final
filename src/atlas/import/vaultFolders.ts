@@ -133,6 +133,21 @@ export function withFolderChoice(
   return Object.fromEntries(sees === null ? rest : [...rest, [folder, sees]]);
 }
 
+/** Of these folders, those that are in none of the others. */
+export const highestFolders = (folders: readonly string[]): string[] =>
+  folders.filter((f) => !folders.some((g) => f !== g && f.startsWith(`${g}/`)));
+
+/**
+ * The button in Sync that says that nothing is missing. What stops a publish names it too.
+ * `deleted`: the few notes that are gone while the rest is there.
+ */
+export const wholeVaultButton = (deleted?: readonly string[]): string =>
+  !deleted
+    ? "This is my whole vault"
+    : deleted.length === 1
+      ? "Yes, it's gone"
+      : "Yes, they're gone";
+
 /** The choices without the hiding ones for this folder, and for what was in it, that is gone. */
 export function withoutLost(
   saved: VaultFolders,

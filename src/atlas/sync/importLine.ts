@@ -62,6 +62,13 @@ export interface ImportLine {
    * (R-118). It says why nothing else is written.
    */
   hideOnly?: "edited" | "settings" | "not-read" | "unreadable";
+  /**
+   * It was DM only for its folder, and moved into one that only goes by this folder, which is for
+   * players. Nobody chose that for it, so it isn't ticked by itself.
+   */
+  folderAbove?: string;
+  /** Names of something hidden that players would read in it. A publish stops on each. */
+  hiddenNames?: string[];
   /** Its folder is for players, but it stays DM only: the DM may have chosen that. */
   staysHidden?: boolean;
   /** What players see that points at this note. The atlas can't be published until it is changed. */
@@ -124,11 +131,16 @@ export interface ImportCheck {
   lostFolders?: string[];
   /** New folders for players by the one they are in, but DM only while something above is lost. */
   unsureFolders?: string[];
+  /** How many notes in there would go by a folder for players. */
+  unsureNotes?: number;
+  /** Notes that are in no folder of the vault, so they aren't read. */
+  looseNotes?: string[];
   /**
    * This may not be the whole vault: why, and what to do. `stops`: the atlas can't be published
-   * until that is known. `canSay`: the DM can say that it is all of it.
+   * until that is known. `canSay`: the DM can say that it is all of it. `deleted`: the few
+   * notes that are gone while the rest is there, when that is why.
    */
-  notWhole?: { why: string; stops: boolean; canSay: boolean };
+  notWhole?: { why: string; stops: boolean; canSay: boolean; deleted?: string[] };
   /** Folders a pasted note can go to. */
   folders: string[];
 }

@@ -108,7 +108,30 @@ The cause of most: the atlas guessed what was in the vault before from other rec
 - **Forget** did nothing for a folder that got another name while the panel was open. Check and **Forget** now read the vault's folders again.
   A folder that is back under its old name keeps its choice.
 
+### Corrected after a trial as the DM (2026-12-25)
+
+A tester used Sync and the hidden parts list with an invented vault. Fixed, the first two with tests that failed before:
+
+- **Forget** brought four hidden notes a press away from players. It now checks the vault again and asks, with the number of notes. **Keep them DM only** comes
+  first and has the keyboard. Nothing is saved before the answer, and if the vault changed meanwhile it asks again.
+- **A hidden name in plain text** is said on the note's line in Sync, and beside a ticked part in Hidden parts. The names come from the same
+  code as the build and `check-derived-secrets` (`scripts/atlas/hiddenNames.ts`). What stops a publish now names the note, the name and what to change.
+- The panel no longer scrolls sideways. After Check the result is in view with the counts at its top. The world is remembered with the vault. Notes in no folder are
+  named. Undo says what it took back, and calls the older one "The sync before that". The words for a lost folder are shorter, and a deleted note
+  is a quiet line with **Yes, it's gone**. Sync says when a part you had ticked changed.
+
+Left out of this round:
+
+- Sync doesn't say how many synced notes are in a folder that was just set to **Don't read**.
+- A note for players that isn't in the list, because nothing in it changed, isn't named when a name in it becomes hidden. The publish stops on it and says which note.
+
 ### Provisional calls (for Isak's look)
+
+- **A DM only note that moves into a folder for players** is ticked only when that very folder has a choice. If it only goes by a folder above, nobody
+  chose it for this note: it stands first in the list without a tick. A note that didn't move, in a folder the DM changed to Players, stays ticked.
+- **Give them to players** saves Players for each new folder, so the choice is written down and one undo takes it back.
+- **A note that says a hidden name stays ticked.** The publish stops on it, so players can't get the name.
+- Up to 5 missing notes are named one by one, as deleted or renamed. More than that, or most of the vault, may be a vault that is still downloading, and keeps the old, stricter words.
 
 - After a Check of a wrong vault folder, the hidden folders in there count as gone in the right one. The panel says so only when there is a
   new folder inside one for players, and **Forget** ends it.
@@ -201,6 +224,8 @@ The cause of most: the atlas guessed what was in the vault before from other rec
 - The scan looks for a hidden line under 24 characters only in the text of its own note.
 - A hidden line of 24 characters or more that is the same as the credit of a picture stops the publish.
 - The player view inside the older DM viewer (`EntityPanes`) still leaves ticked parts out: it shows less than players get.
+
+- The warning beside a ticked part is for parts that everyone gets. A part for one character isn't searched for names.
 
 ### Done / next (part 2)
 

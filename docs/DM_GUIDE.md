@@ -271,11 +271,11 @@ too. **Check** still works. The panel says how to turn Sync on: make the reposit
 [site with a sign-in](PRIVATE-HOSTING.md).
 
 1. Press **Sync**.
-2. Type the **Vault folder on this computer** and choose **Goes to the world**.
+2. Type the **Vault folder on this computer** and choose **Goes to the world**. The atlas remembers both.
 3. Under **Who gets the notes of each folder**, choose **Players**, **DM only** or **Don't read**. **Folders inside**
    lets a folder deeper down have its own. The atlas remembers it, so you do this once. Press **Check**.
 4. Read the list. For each note you can **Read the text**, or change the type, who sees it or the folder.
-   Below the list one line says what it does, such as "3 new for players, 1 taken away".
+   The first line says what it does, such as "3 new for players, 1 taken away. 5 for you only."
 5. Press **Sync** with the number of notes. **Undo this sync** takes it back.
 6. Press **Place them** to put the new notes on a map.
 
@@ -284,11 +284,17 @@ publish. One you delete, or move to a folder for the DM, is taken from them. If 
 stays and only the players lose it. A new folder is DM only until you choose for it. One inside another goes by the folder it is in.
 
 Sync remembers which folders were hidden at the last **Check**, by your choice or under **Never read**. If one of them is gone, it may have another
-name. So new folders inside one for players are DM only until you choose for them, or press **Forget** for the old one.
+name. So new folders inside one for players are DM only until you choose for them. If you renamed the folder, choose **DM only** for the
+new name. Press **Forget** only if you deleted it. If notes would go to players then, it says how many and asks first.
+
+A note that was DM only and moves into a folder you never chose for stands first in the list, without a tick. Tick it if players may read it.
+
+If a note for players says the name of something hidden, the list says which name. Players would read it, so you can't publish until
+you change that in Obsidian and sync again. **Hidden parts** says the same beside a part you ticked.
 
 After you change who gets a folder, press **Check** before you publish: Publish asks for it. If notes that only you have are missing
-then, Sync names them. Wait until your vault has finished downloading and check again. If you deleted or renamed them, press **This is my whole vault**.
-Until then their names stay hidden from players.
+then, Sync names them. Wait until your vault has finished downloading and check again. If you deleted or renamed them, press **Yes, it's gone**
+(**This is my whole vault** when there are many). Until then their names stay hidden from players.
 
 Sync leaves a note unticked and says why when:
 

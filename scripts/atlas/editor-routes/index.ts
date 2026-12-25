@@ -2,6 +2,7 @@
 import type { DevRoute } from "../../vite-plugin-atlas-save";
 import { audioRoute, filesRoute } from "./files";
 import { asideRoute, fullCopyRoute, historyRoute, keepVersionRoute, versionRoute } from "./history";
+import { hiddenNamesRoute } from "./hiddenNames";
 import { imageRoute, trashRoute, uploadRoute } from "./image";
 import {
   importCheckRoute,
@@ -38,6 +39,7 @@ export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
   filesRoute,
   audioRoute,
   publishedRoute,
+  hiddenNamesRoute,
   keysRoute,
   saveKeysRoute,
   historyRoute,

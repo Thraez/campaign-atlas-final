@@ -24,8 +24,16 @@ import { imageUrl, type EditorNote } from "../api";
 import { secretBox } from "./secrets";
 import { layerPath } from "./tree";
 
-const contextOf = (notes: readonly EditorNote[], hidden: (n: EditorNote) => boolean) =>
-  createProjectionContext(notes.map((n) => ({ ...n, isSecret: hidden(n) })));
+const contextOf = (
+  notes: readonly EditorNote[],
+  hidden: (n: EditorNote) => boolean,
+  /** Hidden names of what isn't in `notes`. */
+  more: readonly string[] = [],
+) =>
+  createProjectionContext(
+    notes.map((n) => ({ ...n, isSecret: hidden(n) })),
+    more.map((title) => ({ id: `hidden: ${title}`, title })),
+  );
 
 export interface LinkIndex {
   /** The id of the note a link leads to. */
@@ -105,6 +113,18 @@ export function dmHtml(note: EditorNote, raw: string): string {
     const s = secrets.find((x) => x.id === id.trim());
     return s ? secretBox(s, true) : "";
   });
+}
+
+/** The text of a `%%` part everyone gets, as players who don't get the `hidden` notes read it. */
+export function partAsRead(
+  notes: readonly EditorNote[],
+  hidden: (n: EditorNote) => boolean,
+  more: readonly string[],
+): (note: EditorNote, part: string) => string {
+  const ctx = contextOf(notes, hidden, more);
+  return (note, part) =>
+    redactSecretLinks(redactPartLinks(part, ctx, { fromVault: note.synced, locked: false }), ctx)
+      .text;
 }
 
 /** What the DM shows of the notes' hidden parts: the choices of the note's world. */

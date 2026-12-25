@@ -43,7 +43,7 @@ the DM: the H-04 block is the only guard for map uploads.
 It reads by the world's saved folder choices; without any, everything is DM only and it says so.
 `--write` needs no DM build, leaves notes that are gone from the vault alone, stops on one the vault now hides, writes only
 what else the panel ticks by itself, and can be undone from the
-panel ("Undo it"). A note edited on both sides stops the run (`--skip-held` leaves it out); one that
+panel ("Undo this sync"). A note edited on both sides stops the run (`--skip-held` leaves it out); one that
 would show players something new always does.
 
 **What a v2 note remembers (R-73).** Sync also writes `atlas.vault` in each v2 note: the vault path, a
@@ -163,7 +163,7 @@ names (`vaultNames.ts`), so the three can't differ:
 **What each Check saw** is kept in `.local-atlas/vault-memory.json` (`scripts/atlas/vaultMemory.ts`): every folder and whether it was hidden, every
 file, and the names of every note. A folder counts as hidden when its choice, the ignore list or a built-in name hides it or a file in it. Two things follow:
 
-- a hidden folder that is gone stays remembered until the DM presses **Forget** (`vault.forget`). Until then a new folder inside one for players is DM only;
+- a hidden folder that is gone stays remembered until the DM presses **Forget** and says who gets the new ones (`vault.forget`). Until then a new folder inside one for players is DM only;
 - a vault is whole when no hidden note of before is missing, by its path or its names, and everything could be opened. If one is
   missing, its names stay on the list, and a changed choice keeps the publish stopped until the note is back or the DM says that this is the whole vault
   (`vault.whole`). A folder with fewer than half of the notes is another vault, and nothing of it is remembered. With a list of names but no memory, the DM is asked once.

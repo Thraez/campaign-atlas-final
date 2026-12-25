@@ -1,16 +1,17 @@
 /** Who gets the notes of each vault folder (R-118): the part of Sync that decides, so no note needs a tick. */
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   chosenFor,
   folderKey,
+  highestFolders,
   vaultFolderRule,
   type FolderSees,
   type VaultFolders,
 } from "@/atlas/import/vaultFolders";
 import type { VaultFolder } from "../importApi";
 import { Group, Hint, selectOf } from "./fields";
-import { notesCount, unsureText } from "./importWords";
+import { forgetText, notesCount, unsureText } from "./importWords";
 
 const SEES: Record<FolderSees, string> = {
   players: "Players",
@@ -38,22 +39,16 @@ export function VaultFolderList({
   folders,
   choices,
   unsure = [],
-  lostHiding = [],
   disabled,
   onChange,
-  onForget,
 }: {
   folders: readonly VaultFolder[];
   choices: VaultFolders;
   /** What the last check counted as DM only because a hidden folder is gone (`ImportCheck`). */
   unsure?: readonly string[];
-  /** The hidden folders that the last check found gone (`ImportCheck.lostFolders`). */
-  lostHiding?: readonly string[];
   disabled: boolean;
   /** Null: the folder it is in decides again. */
   onChange: (folder: string, sees: FolderSees | null) => void;
-  /** This one of `lostHiding` is really gone. */
-  onForget: (folder: string) => void;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const rule = vaultFolderRule(choices);
@@ -137,24 +132,6 @@ export function VaultFolderList({
           the new one too. Until then its notes are DM only.
         </p>
       )}
-      {lostHiding.length > 0 && (
-        <div className="space-y-1 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
-          <p className="break-words">{unsureText(lostHiding, unsure)}</p>
-          {lostHiding.map((name) => (
-            <Button
-              key={name}
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-auto min-h-7 whitespace-normal break-words px-2 text-xs"
-              disabled={disabled}
-              onClick={() => onForget(name)}
-            >
-              Forget {name}
-            </Button>
-          ))}
-        </div>
-      )}
       <Hint>
         A note that says itself who sees it keeps that, and so does one you chose for in the atlas.
         A new folder is DM only until you choose. One inside another goes by the folder it is in,
@@ -162,6 +139,112 @@ export function VaultFolderList({
       </Hint>
     </Group>
   );
+}
+
+/** What Forget would do, until the DM answers. */
+export interface ForgetQuestion {
+  folder: string;
+  /** The new folders that would go by the one they are in. */
+  unsure: readonly string[];
+  /** How many notes in them players would get. */
+  notes: number;
+}
+
+/** Hidden folders that are gone from the vault: Sync can't know whether a new one is the same. */
+export function LostFolders({
+  lost,
+  unsure,
+  choices,
+  question,
+  disabled,
+  onForget,
+  onAnswer,
+  onCancel,
+}: {
+  lost: readonly string[];
+  unsure: readonly string[];
+  choices: VaultFolders;
+  question: ForgetQuestion | null;
+  disabled: boolean;
+  onForget: (folder: string) => void;
+  /** Who gets the new folders. */
+  onAnswer: (sees: "dm" | "players") => void;
+  onCancel: () => void;
+}) {
+  const safe = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (question && !disabled) safe.current?.focus();
+  }, [question, disabled]);
+  const button = "h-auto min-h-7 whitespace-normal break-words px-2 text-xs";
+  return (
+    <div className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
+      <p className="break-words">{unsureText(lost, unsure, true)}</p>
+      {question ? (
+        <div role="group" aria-label={`Forget ${question.folder}`} className="space-y-2">
+          <p role="alert" className="break-words font-medium">
+            {forgetText(
+              question.unsure,
+              question.notes,
+              deciderOf(choices, highestFolders(question.unsure)[0]),
+            )}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              ref={safe}
+              type="button"
+              size="sm"
+              className={button}
+              disabled={disabled}
+              onClick={() => onAnswer("dm")}
+            >
+              Keep them DM only
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className={button}
+              disabled={disabled}
+              onClick={() => onAnswer("players")}
+            >
+              Give them to players
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className={button}
+              disabled={disabled}
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        lost.map((name) => (
+          <Button
+            key={name}
+            type="button"
+            variant="outline"
+            size="sm"
+            className={button}
+            disabled={disabled}
+            onClick={() => onForget(name)}
+          >
+            Forget {name}
+          </Button>
+        ))
+      )}
+    </div>
+  );
+}
+
+/** The folder whose choice counts for this one, which has none itself. */
+function deciderOf(choices: VaultFolders, folder: string): string {
+  let up = parentOf(folder);
+  while (up.includes("/") && chosenFor(choices, up) === undefined) up = parentOf(up);
+  return up;
 }
 
 const parentOf = (folder: string) => folder.split("/").slice(0, -1).join("/");
@@ -187,7 +270,7 @@ function Row({
   const id = useId();
   return (
     <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1 break-words">
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <label htmlFor={id}>{name}</label>
         {about && (
           <span id={`${id}-about`} className="block text-xs text-muted-foreground">

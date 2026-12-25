@@ -57,16 +57,15 @@ import { readContentFiles } from "./atlas/readContentFiles";
 import { loadAtlasModel } from "./atlas/loadAtlasModel";
 import { shippingNamesOf, type ShippingNames } from "./atlas/shippingNames";
 import { unknownVaultNames, VAULT_NAMES_FILE } from "./atlas/vaultNames";
-import { looseNameKey } from "../src/atlas/content/looseNameKey";
 import type { Note } from "../src/atlas/content/readNote";
-import { archivedOnly, nameKey, spacedName, twinNames } from "./atlas/archivedNames";
-import { vaultNameOf } from "../src/atlas/content/vaultFileName";
+import { archivedOnly } from "./atlas/archivedNames";
+import { mustNotShipSecrets, namesKeptBack } from "./atlas/hiddenNames";
 import { scanContentFolder } from "../src/atlas/content/scanContentFolder";
-import { normalizePath, resolveCampaign } from "../src/atlas/content/resolveCampaign";
+import { resolveCampaign } from "../src/atlas/content/resolveCampaign";
 import { readMustNotShip, type MustNotShipFile } from "./atlas/build/campaignStore";
 import { isReportableName, kindOf, textSearch, type SecretEntry } from "./atlas/secretSearch";
 
-export { isReportableName };
+export { isReportableName, mustNotShipSecrets };
 
 interface Config {
   contentRoot: string;
@@ -135,82 +134,23 @@ export function deriveSecretsFromVault(configPath: string, campaign?: string): S
       (n) => n.relPath.toLowerCase() !== rootReadme || Object.keys(n.data).length > 0,
     ),
   ];
-  // Obsidian allows one file name in two folders: a player note's is no secret.
-  // Nor is its id, which is in the atlas as written.
-  const open = scan.notes.filter((n) => !n.isSecret);
-  const openNames = new Set(
-    open.flatMap((n) => [n.title, ...n.aliases, vaultNameOf(n.atlas) ?? ""]).map(looseNameKey),
-  );
-  const openIds = new Set(open.map((n) => nameKey(n.id)));
   const root = path.dirname(configPath);
-  // Nor is what players get from a map, an area, a route and the like. Loading
-  // the whole model is only worth it when a name is left to ask about.
+  // Loading the whole model is only worth it when a name is left to ask about.
   let shown: ShippingNames | undefined;
-  const shownElsewhere = () =>
-    (shown ??= shippingNamesOf(loadAtlasModel(contentDir, cfg, { root }), campaign));
-  const isShownElsewhere = (name: string) =>
-    shownElsewhere().names.some((n) => looseNameKey(n) === looseNameKey(name));
   const rules = { include: cfg.include ?? [], exclude: cfg.exclude ?? [] };
   const isArchived = archivedOnly(contentDir, root, rules);
   const archived = new Set(campaign === undefined ? [] : scan.excluded.filter(isArchived));
-  // Loading the whole model is only worth it when there is an archived note.
-  const shipping =
-    campaign !== undefined && archived.size > 0 ? shippingNotes(cfg, configPath, campaign) : [];
-
-  const secrets: SecretEntry[] = [];
-  for (const note of secretNotes) {
-    const rel = note.relPath;
-    const { title, id } = note;
-    const twin = archived.has(note) ? twinNames(note, shipping) : new Set<string>();
-    const isReportable = (name: string) => isReportableName(name) && !twin.has(nameKey(name));
-    if (isReportable(title)) {
-      secrets.push({ name: title, source: rel, field: "title" });
-    }
-    // Also a frontmatter title with dashes and underscores read as spaces,
-    // as prose often writes such a name ("Khal-Azum Rift" / "Khal Azum Rift").
-    const spaced = spacedName(title);
-    if (spaced !== title && isReportable(spaced)) {
-      secrets.push({ name: spaced, source: rel, field: "title" });
-    }
-    if (isReportable(id)) {
-      secrets.push({ name: id, source: rel, field: "id" });
-    }
-    for (const alias of note.aliases) {
-      if (isReportable(alias)) {
-        secrets.push({ name: alias, source: rel, field: "alias" });
-      }
-    }
-    const vaultName = vaultNameOf(note.atlas);
-    if (
-      vaultName &&
-      isReportableName(vaultName) &&
-      !openNames.has(looseNameKey(vaultName)) &&
-      !openIds.has(nameKey(vaultName)) &&
-      !isShownElsewhere(vaultName)
-    ) {
-      secrets.push({ name: vaultName, source: rel, field: "alias" });
-    }
-  }
-  const all = [...scan.notes, ...scan.excluded];
-  // The ids of what ships are in the atlas as written, so they can't be searched for.
-  const shippedIds = new Set<string>();
-  const vaultOnly = unknownVaultNames(root, contentDir, all, () => {
-    const { names, ids } = shownElsewhere();
-    for (const id of ids) shippedIds.add(nameKey(id));
-    return names;
-  });
-  for (const name of vaultOnly) {
-    if (isReportableName(name) && !shippedIds.has(nameKey(name))) {
-      secrets.push({ name, source: VAULT_NAMES_FILE, field: "title", textOnly: true });
-    }
-  }
-  // De-duplicate ignoring case (the scan does); keep the first source for the report.
-  const seen = new Set<string>();
-  return secrets.filter((s) => {
-    const key = s.name.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+  return namesKeptBack({
+    read: scan.notes,
+    secret: secretNotes,
+    archived,
+    // Loading the whole model is only worth it when there is an archived note.
+    shipping:
+      campaign !== undefined && archived.size > 0 ? shippingNotes(cfg, configPath, campaign) : [],
+    shown: () => (shown ??= shippingNamesOf(loadAtlasModel(contentDir, cfg, { root }), campaign)),
+    vaultOnly: (names) =>
+      unknownVaultNames(root, contentDir, [...scan.notes, ...scan.excluded], names),
+    vaultOnlySource: VAULT_NAMES_FILE,
   });
 }
 
@@ -221,35 +161,6 @@ export function deriveSecretsFromVault(configPath: string, campaign?: string): S
  */
 export function secretsFromMustNotShip(file: string): SecretEntry[] {
   return mustNotShipSecrets(readMustNotShip(file), path.basename(file));
-}
-
-/**
- * A must-not-ship set as secret entries: its ids and names and every other
- * campaign's name (each as the vault's secret names are filtered), and its
- * paths through `normalizePath`. Other campaigns' ids aren't words to look
- * for ("main" is too common): `foreignCampaignRefs` checks them by structure.
- * The build checks every campaign store with these before writing it; the
- * scan, from the file.
- */
-export function mustNotShipSecrets(m: MustNotShipFile, source: string): SecretEntry[] {
-  const others = m.otherCampaigns;
-  const out: SecretEntry[] = [
-    ...m.ids.filter(isReportableName).map((name) => ({ name, source, field: "id" as const })),
-    ...[...m.names, ...others.map((c) => c.name)]
-      .filter(isReportableName)
-      .map((name) => ({ name, source, field: "title" as const })),
-    ...m.paths
-      .map(normalizePath)
-      .filter((p) => p.length > 0)
-      .map((name) => ({ name, source, field: "path" as const })),
-  ];
-  const seen = new Set<string>();
-  return out.filter((s) => {
-    const key = `${s.field === "path" ? "p" : "n"}:${s.name.toLowerCase()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 const CAMPAIGN_FIELD = /^campaign(s|_?ids?)?$/i;

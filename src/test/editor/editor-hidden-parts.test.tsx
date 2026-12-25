@@ -97,6 +97,35 @@ it("in the note: what players read follows the tick, and a link they can't follo
   expect(screen.getByText(/get this note but not The Ninth Lantern/)).toBeTruthy();
 });
 
+it("warns beside a ticked part that says a hidden name, and not once the tick is off", async () => {
+  server.put(
+    GILDA,
+    `${server.read(GILDA)}\n%%She sold The Ninth Lantern.%%\n\n%%She fears Zorvane Kell.%%\n\n%%She fears [[The Ninth Lantern]].%%\n`,
+  );
+  // One that only the vault has: the server knows it.
+  vi.stubGlobal("fetch", async (url: string) =>
+    Response.json(
+      url.includes("hidden-names") ? { names: { main: ["Zorvane Kell"] } } : { text: "" },
+    ),
+  );
+  await open("Hidden parts");
+  expect(rowOf("sold The Ninth").queryByRole("alert")).toBeNull();
+  fireEvent.click(tickOf("sold The Ninth"));
+  expect(rowOf("sold The Ninth").getByRole("alert").textContent).toMatch(
+    /says "The Ninth Lantern", which players don't get\. You can't publish/,
+  );
+  fireEvent.click(tickOf("fears Zorvane"));
+  await waitFor(() =>
+    expect(rowOf("fears Zorvane").getByRole("alert").textContent).toContain('"Zorvane Kell"'),
+  );
+  // Players read "…" there.
+  fireEvent.click(tickOf("fears \\[\\["));
+  expect(rowOf("fears \\[\\[").queryByRole("alert")).toBeNull();
+  fireEvent.click(tickOf("sold The Ninth"));
+  expect(rowOf("sold The Ninth").queryByRole("alert")).toBeNull();
+  await saved();
+});
+
 it("a text that changed loses its tick, and the list says so until it is told to forget", async () => {
   await open("Hidden parts");
   fireEvent.click(tickOf("owes the miller"));
