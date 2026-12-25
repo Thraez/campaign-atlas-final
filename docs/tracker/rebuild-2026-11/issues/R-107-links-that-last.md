@@ -1,6 +1,6 @@
 # R-107 Links that last
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: M
 Branch: `lasting-links`

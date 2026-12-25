@@ -31,7 +31,6 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 
 | What                                                                 | Ticket         | Team          | MVP | 1.0 |
 | -------------------------------------------------------------------- | -------------- | ------------- | --- | --- |
-| Secrets for one character on a site GitHub builds, or off the screen | R-105          | Safety        | 3   | 4   |
 | Release polish round (list below)                                    | new            | Player polish | 2   | 4   |
 | A backup put back once, for real, with the owner watching            | new            | Safety        | 3   | 4   |
 | Package updates                                                      | R-95           | Tooling       | 2   | 4   |
@@ -42,9 +41,7 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 | What                                                   | Ticket            | Team          | MVP | 1.0 |
 | ------------------------------------------------------ | ----------------- | ------------- | --- | --- |
 | Take out the old content format's code                 | R-70 steps 2 to 4 | Tooling       | 0   | 2   |
-| Links that stay valid when a note is renamed           | R-80 part 1       | Integrations  | 1   | 3   |
 | A map reveals itself the first time a player enters it | not yet           | Player polish | 0   | 2   |
-| Pins that group together past about 200 on a map       | not yet           | Player polish | 0   | 2   |
 
 ## Won't, for 1.0
 
@@ -68,8 +65,8 @@ Left out: a picture when a link is sent in a chat. Chat apps can't read a page b
 
 ## Order
 
-1. Now to 22 January, nothing here waits for the owner: the release polish round, secrets for one character, and
-   what else in the tables needs nobody.
+1. Now to 22 January, nothing here waits for the owner: what in the tables needs nobody. Done on 25 December:
+   the polish round, R-105, links that last (R-107), a rehearsed first Sync (R-106), big worlds on a phone (R-108).
 2. By 22 January, the owner: the hosting steps and the world's name.
 3. 22 January to 1 February: the switch to private, the first Sync, the Tidemarrow map, phones. MVP.
 4. 1 to 21 February: two sessions and the fixes from them. The old editor goes once it is no longer missed.

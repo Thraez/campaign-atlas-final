@@ -1,6 +1,6 @@
 # R-105 Secrets for one character on a site GitHub builds
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: M
 Branch: `character-secrets`

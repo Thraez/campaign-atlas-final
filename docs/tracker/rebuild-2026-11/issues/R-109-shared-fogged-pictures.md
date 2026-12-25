@@ -1,6 +1,6 @@
 # R-109: the fog check knows which map a baked picture belongs to
 
-Status: in-review
+Status: done (merged 2026-12-25)
 
 `planMapImages` refuses a store file that looks like a fogged map's original. Two faults in it:
 
