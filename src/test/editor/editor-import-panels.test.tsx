@@ -714,6 +714,16 @@ describe("Sync", () => {
     ).toBeInTheDocument();
   });
 
+  it("names a note without a line that says a hidden name (R-118)", async () => {
+    check.saysHidden = [{ title: "Lantern Road", names: ["Grey Duke"] }];
+    open();
+    await typeVault();
+    await press("Check");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      'Lantern Road says "Grey Duke", which players don\'t get. Change it in Obsidian, or publishing stops.',
+    );
+  });
+
   it("warns on the line of a note that says a hidden name (R-118)", async () => {
     check.lines = [line({ visibility: "player", hiddenNames: ["Zorvane Kell"] })];
     open();

@@ -125,7 +125,10 @@ Left out of this round (the first was done on `sync-leftovers`):
 - **Done.** Check says how many synced notes are in folders set to **Don't read** and are no longer read: DM only, or which players
   still have (`notRead` in the check, `notReadText`). It says so at every Check while there are such notes. A note whose file is gone has
   its own line and isn't counted.
-- A note for players that isn't in the list, because nothing in it changed, isn't named when a name in it becomes hidden. The publish stops on it and says which note.
+- **Done.** A note for players without a text in the list is named under the counts when it says a name that this Sync hides
+  (`saysHidden`, from `namesSaidToPlayers`). "Hides" means: the atlas as it is now doesn't hide it. So a name the atlas already hid
+  isn't repeated, and a name that only a DM note of the vault has is said at each Check while the note says it. A note changed or
+  written in the atlas says "in the atlas". Paste notes doesn't have this line.
 
 ### Provisional calls (for Isak's look)
 

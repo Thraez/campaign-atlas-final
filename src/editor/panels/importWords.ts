@@ -256,6 +256,20 @@ export function notReadText({
   return text;
 }
 
+/** The notes without a line that say a name which this Sync hides, in one line. */
+export function saysHiddenText(notes: NonNullable<ImportCheck["saysHidden"]>): string {
+  const parts = notes.slice(0, 3).map((n) => `${n.title} says ${quoted(n.names)}`);
+  if (notes.length > 3) parts.push(`${notes.length - 3} more say such names`);
+  const last = parts.pop()!;
+  const all = parts.length > 0 ? `${parts.join(", ")} and ${last}` : last;
+  const where = notes.every((n) => n.here)
+    ? "in the atlas"
+    : notes.some((n) => n.here)
+      ? "in Obsidian or in the atlas"
+      : "in Obsidian";
+  return `${all}, which players don't get. Change ${notes.length === 1 ? "it" : "them"} ${where}, or publishing stops.`;
+}
+
 /** What a Sync with these ticks does to what players have, before it is saved. */
 export function syncSummary(lines: readonly ImportLine[], ticked: ReadonlySet<string>) {
   const on = lines.filter((l) => ticked.has(l.key));

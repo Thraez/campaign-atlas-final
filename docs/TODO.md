@@ -46,7 +46,7 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 
 ## 4. Small fixes without a ticket (write one before building)
 
-- Sync (R-118): name an unchanged note when a name in it becomes hidden; warn beside a tick for one character too.
+- Sync (R-118): warn beside a tick for one character too.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
 

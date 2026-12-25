@@ -150,6 +150,11 @@ export interface ImportCheck {
    * The rest are DM only.
    */
   notRead?: { folders: string[]; count: number; listed: number; kept: number };
+  /**
+   * Notes for players with no line of their own, and the names in them that this Sync hides from
+   * players: a publish stops on each. `here`: the text to change is the one in the atlas.
+   */
+  saysHidden?: { title: string; names: string[]; here?: true }[];
   /** Folders a pasted note can go to. */
   folders: string[];
 }

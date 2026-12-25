@@ -24,7 +24,7 @@ import { deriveSecretsFromVault } from "../../../scripts/check-derived-secrets";
 import type { DevRoute } from "../../../scripts/vite-plugin-atlas-save";
 import { VAULT_MEMORY_FILE } from "../../../scripts/atlas/vaultMemory";
 import type { ImportCheck, ImportLine, ImportResult, ImportStatus } from "@/atlas/sync/importLine";
-import { lineReasons, notReadText } from "@/editor/panels/importWords";
+import { lineReasons, notReadText, saysHiddenText } from "@/editor/panels/importWords";
 import { chooseFolders, forgetFolders, USUAL_FOLDERS } from "../helpers/vaultFolders";
 
 const REPO = path.resolve(__dirname, "../../..");
@@ -356,6 +356,37 @@ describe("the name of something hidden in the plain text of a note for players",
     const r = await build();
     expect(r).toMatchObject({ ok: false });
     expect(r.error).toContain('title "Zorvane Kell"');
+  });
+
+  it("names an unchanged note that is not in the list, when the Sync hides a name in it", async () => {
+    inVault("01_Lore/Grey Duke.md", "A man of few words.\n");
+    inVault("01_Lore/Lantern Road.md", "It was paid for by the Grey Duke.\n");
+    await sync();
+    expect((await check()).saysHidden).toBeUndefined();
+
+    move("01_Lore/Grey Duke.md", "03_Entities/Grey Duke.md");
+    const found = await check();
+    expect(found.lines.map((l) => l.id)).toEqual(["grey-duke"]);
+    expect(found.saysHidden).toEqual([{ title: "Lantern Road", names: ["Grey Duke"] }]);
+    expect(saysHiddenText(found.saysHidden!)).toBe(
+      'Lantern Road says "Grey Duke", which players don\'t get. Change it in Obsidian, or publishing stops.',
+    );
+
+    await sync();
+    expect(await build()).toMatchObject({ ok: false });
+    // The atlas itself hides the name by now, so this Sync changes nothing about it.
+    expect((await check()).saysHidden).toBeUndefined();
+  });
+
+  it("names it for a new note of the DM's too, and says when its text is from the atlas", async () => {
+    inVault("01_Lore/Lantern Road.md", "It was paid for by Zorvane Kell.\n");
+    await sync();
+    edit("quessaly/lore/lantern-road.md", "paid for", "built");
+    inVault("03_Entities/Zorvane Kell.md", "A rival.\n");
+    const { saysHidden } = await check();
+    expect(saysHiddenText(saysHidden!)).toBe(
+      'Lantern Road says "Zorvane Kell", which players don\'t get. Change it in the atlas, or publishing stops.',
+    );
   });
 
   it("isn't said of a link, a hidden part or a note for the DM, which players don't read", async () => {

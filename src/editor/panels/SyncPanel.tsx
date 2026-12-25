@@ -33,7 +33,7 @@ import { setVaultFolders } from "../model/world";
 import type { EditorStore } from "../store";
 import { Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
 import { ImportDone, ImportList } from "./ImportList";
-import { notesCount, notReadText, some, syncSummary } from "./importWords";
+import { notesCount, notReadText, saysHiddenText, some, syncSummary } from "./importWords";
 import { SkipList } from "./SkipList";
 import { foldersToRead, LostFolders, VaultFolderList, type ForgetQuestion } from "./VaultFolders";
 
@@ -413,6 +413,7 @@ export function SyncPanel({
             {summary.hid && <p className="text-xs">{summary.hid}</p>}
           </div>
         )}
+        {list?.check.saysHidden && <Problem>{saysHiddenText(list.check.saysHidden)}</Problem>}
         {list && !list.check.otherVault && !list.check.unread && lines.length === 0 && (
           <p role="status">Nothing to do. Your vault and the atlas say the same.</p>
         )}
