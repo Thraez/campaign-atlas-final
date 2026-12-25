@@ -1,7 +1,7 @@
 # Atlas todo list
 
 One list of everything open, kept by the Atlas owner session. This file owns the order of work; tickets are
-in `docs/tracker/`, and `State.md` says where things stand. Updated 2026-12-25. Older lists: git history.
+in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and `State.md` where things stand. Updated 2026-12-25. Older lists: git history.
 
 ## 1. Waits for the owner
 
@@ -34,15 +34,18 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-- R-102 (names that differ only in letter case) and R-103 (hidden names with odd spacing), on `after-switch`.
+- R-104 (a picture named `.fog.png` skips one check). Small.
 
 ## 3. Next
 
-1. A first session at the table with the real atlas.
-2. R-70 steps 2 to 4, after its step 1 is merged.
-3. R-80, integrations.
-4. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
-   Blocked by private hosting.
+The order and the dates are in [`RELEASE.md`](RELEASE.md).
+
+1. Private hosting (H-02, H-03, H-04), with the owner.
+2. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
+3. A first session at the table with the real atlas, then what it shows.
+4. The release polish round.
+5. R-70 steps 2 to 4, after its step 1 is merged.
+6. R-80, integrations.
 
 ## 4. Small fixes without a ticket (write one before building)
 
