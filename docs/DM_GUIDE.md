@@ -290,10 +290,9 @@ Then each time:
 2. Read **What changes for players**. Open each campaign. If something is there that you didn't mean, press
    **Back to editing**.
 3. Read **Worth a look**. None of it stops you.
-4. When it says **Every check passed**, press **Commit and push for publishing**. It sends your atlas, and
-   nothing else, to GitHub. It isn't live yet.
-5. Press **Open the pull request on GitHub**, make the pull request and merge it.
-6. Wait some minutes. **Actions** on GitHub shows when it is done.
+4. When it says **Every check passed**, press **Send to GitHub**. It sends your atlas and nothing else. Players don't see it yet.
+5. Press **Open it on GitHub**. There press **Create pull request**, **Merge pull request** and **Confirm merge**.
+6. Wait about ten minutes. Most of that is GitHub running the app's tests again. **Actions** on GitHub shows when it is done.
 
 For a site with a sign-in, also run **Send a private site** on GitHub
 ([PRIVATE-HOSTING.md](PRIVATE-HOSTING.md), part 10).

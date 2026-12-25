@@ -67,8 +67,8 @@ Once, on GitHub: **Settings**, **Pages**, and set **Source** to **GitHub Actions
 Then, each time:
 
 1. Press **Publish** in the editor. It lists what changes for your players and runs every safety check.
-2. When it says **Every check passed**, press **Commit and push for publishing**.
-3. Follow the link to GitHub, make the pull request and merge it. The site is live some minutes later,
+2. When it says **Every check passed**, press **Send to GitHub**.
+3. Follow the steps it shows to merge it on GitHub. The site is live about ten minutes later,
    at `https://<you>.github.io/<repository>/`. That site is your first campaign's; every other campaign
    needs [a site of its own](PRIVATE-HOSTING.md).
 

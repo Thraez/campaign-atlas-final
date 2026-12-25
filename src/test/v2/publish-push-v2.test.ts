@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * "Commit and push for publishing" from a repository in an odd state: what
+ * "Send to GitHub" from a repository in an odd state: what
  * `runPublishPush.integration` showed for v1 and `editor-publish` doesn't show
  * for v2 (it has the scope, the check, the hook, other changes and no force).
  * A bare repository on disk plays GitHub.
@@ -94,7 +94,7 @@ describe("publishing v2 content", () => {
     change("Late news.\n");
     const job = await push();
     expect(job.state).toBe("failed");
-    expect(job.findings[0].message).toMatch(/middle of a merge/);
+    expect(job.findings[0].message).toMatch(/merge or rebase was started/);
     expect(git("rev-parse", "HEAD")).toBe(head);
     expect(onRemote("branch", "--list")).toBe("* main");
   });
@@ -117,6 +117,6 @@ describe("publishing v2 content", () => {
     fs.rmSync(path.join(root, ".git"), { recursive: true });
     const job = await push();
     expect(job.state).toBe("failed");
-    expect(job.findings[0].message).toMatch(/isn't a git repository/);
+    expect(job.findings[0].message).toMatch(/isn't set up with git/);
   });
 });

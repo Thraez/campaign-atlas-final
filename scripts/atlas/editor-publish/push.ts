@@ -1,5 +1,5 @@
 /**
- * "Commit and push for publishing" (E12), on the DM's click only: the content
+ * "Send to GitHub" (E12), on the DM's click only: the content
  * folder and nothing else, committed on a `publish/` branch and pushed there.
  * Never to `main` and never with force: merging the pull request publishes.
  *
@@ -23,20 +23,20 @@ export const PUBLISH_BRANCH = /^publish\/[A-Za-z0-9-]+$/;
 
 export const PUSH_STEPS = {
   look: "Look at what will be sent",
-  commit: "Save the atlas as a commit. The repo's own checks can take a few minutes",
+  commit: "Save this version. That can take a few minutes",
   push: "Send it to GitHub",
 };
 
 const FAILED: Record<ReturnType<typeof classifyGitFailure>, string> = {
   offline: "GitHub can't be reached. Nothing is lost: try again when you are online.",
   auth: "GitHub didn't accept your sign-in. Sign in to git on this computer, then try again.",
-  behind: "The branch on GitHub has something this computer doesn't. Fetch it in git first.",
-  conflict: "Git found a conflict. Sort that out in git first.",
+  behind:
+    "Nothing was sent this time. The branch on GitHub has changes that this computer doesn't have. Get that branch, named below, with git first. Then check and send again.",
+  conflict: "The same lines were changed in two places. Choose which to keep in git first.",
   locked:
     "Git is busy, or was cut off before and left a lock file. Close other programs that use git, wait a minute and try again. If you see this again, delete the lock file named below, then try again. Your atlas is not in that file.",
-  refused:
-    "GitHub refused it. What it said is below. Nothing is lost: once that is solved, try again.",
-  unknown: "Git couldn't do it.",
+  refused: "GitHub refused it and says why below. Nothing is lost. Solve that, then try again.",
+  unknown: "Git stopped with an error. What it said is below.",
 };
 
 const refuse = (message: string, detail?: string): never => {
@@ -65,13 +65,15 @@ async function onlyContent(root: string, base: string, folder: string): Promise<
     .trim();
   if (others) {
     refuse(
-      "This copy of the repo has other changes that aren't on main yet. Publishing sends the atlas only. Get those onto main first, or go back to main.",
+      "This folder also has saved versions (commits) with changes outside the atlas that aren't on main on GitHub yet. Publishing sends only the atlas. Put those on main first, or switch back to main.",
       [...new Set(others.split(/\n+/))].slice(0, 20).join("\n"),
     );
   }
   const keys = ["--format=%h", "--name-only", `${base}..HEAD`, "--", KEYS];
   if (need(await git(root, [...EVERY_COMMIT, ...keys]))) {
-    refuse("The players' keys are in a commit that isn't on main yet. They must stay here.");
+    refuse(
+      "The players' keys were saved in a version that would be sent along. They must stay on this computer, so nothing was sent. In git, make a new branch from main without that file.",
+    );
   }
 }
 
@@ -79,7 +81,7 @@ async function onlyContent(root: string, base: string, folder: string): Promise<
 async function asChecked(root: string, folder: string): Promise<void> {
   if (need(await git(root, ["ls-files", "--", KEYS]))) {
     refuse(
-      "Git follows the file with the players' keys, so it would be sent. Tell git to forget that file first.",
+      "The file with the players' keys would be sent along. Tell git to stop tracking that file first.",
     );
   }
   // "H 100644 ...": a plain file git looks at. Not told to skip it, not a repository inside this one.
@@ -88,7 +90,7 @@ async function asChecked(root: string, folder: string): Promise<void> {
     .filter((l) => l && !/^H 100/.test(l));
   if (odd.length > 0) {
     refuse(
-      "Git doesn't send these as they are here, so players would get something else than what was checked.",
+      "Git would send these files differently from how they are here, so players would get something nobody checked.",
       odd
         .slice(0, 20)
         .map((l) => l.slice(l.indexOf("\t") + 1))
@@ -130,10 +132,11 @@ export async function commitAndPush(
   if (why) refuse(why);
   const checked = siteDigest(cfg.contentRoot);
   const folder = contentFolder(root, cfg);
-  if (!(await isRepo(root))) refuse("This folder isn't a git repository, so it can't be sent.");
+  if (!(await isRepo(root)))
+    refuse("This folder isn't set up with git, so nothing can be sent from it.");
   for (const f of ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"]) {
     if ((await git(root, ["rev-parse", "--verify", "--quiet", f])).ok) {
-      refuse("Git is in the middle of a merge or rebase. Finish that first.");
+      refuse("A merge or rebase was started in git and isn't finished. Finish or cancel it first.");
     }
   }
   need(await fetchPublished(root));
@@ -154,7 +157,7 @@ export async function commitAndPush(
     .filter((f) => inBuild(f.slice(folder.length + 1)));
   if (ignored.length > 0) {
     refuse(
-      "Git is set to leave these files out, so players would never get them. Give the file or its folder another name.",
+      "Git skips these files, so players would never get them. Give the file or its folder another name.",
       ignored.slice(0, 20).join("\n"),
     );
   }
@@ -185,7 +188,7 @@ export async function commitAndPush(
         if (classifyGitFailure(made.error) === "locked") need(made);
         // Not `classifyGitFailure`: these are mostly the words of the repo's own checks.
         refuse(
-          "The atlas couldn't be saved as a commit, so nothing was sent. The repo's own checks may have refused it.",
+          "This version couldn't be saved, so nothing was sent. One of the project's own checks may have refused it. What it said is below.",
           made.error.slice(-1500),
         );
       }

@@ -222,7 +222,7 @@ describe("since when the fog is published", () => {
     const fog = sandbox.maps.oskmark;
     const more = { ...sandbox, maps: { ...sandbox.maps, oskmark: { ...fog, featherPx: 9 } } };
     expect(say(more)).toMatch(/^Your changes to this map aren't published yet/);
-    expect(say(sandbox, false)).toMatch(/when their site is sent/);
+    expect(say(sandbox, false)).toMatch(/when you send their site/);
     // The order of the keys is no change.
     const turned = Object.fromEntries(Object.entries(fog).reverse()) as typeof fog;
     expect(say({ ...sandbox, maps: { ...sandbox.maps, oskmark: turned } })).toMatch(/as it is/);

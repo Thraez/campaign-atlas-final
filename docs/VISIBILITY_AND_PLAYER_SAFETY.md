@@ -332,7 +332,7 @@ If a build deploys and you discover a leak after the fact:
 
 1. Fix the canon: change visibility, wrap content in `%%` or `:::dm`, or move the file under `_dm/`.
 2. `npm run atlas:publish` to confirm the build is now green.
-3. Commit and push. The workflow at `.github/workflows/publish-atlas.yml` will re-deploy in ~2 minutes.
+3. Commit and push. The workflow at `.github/workflows/publish-atlas.yml` publishes the site about ten minutes later.
 4. For a true cache bust, increment the PWA version in `vite.config.ts` (the build hash usually does this automatically).
 
 See [WORKFLOWS.md](WORKFLOWS.md) for the full rollback flow.
