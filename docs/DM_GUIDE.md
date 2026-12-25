@@ -249,12 +249,30 @@ too. **Check** still works. The panel says how to turn Sync on: make the reposit
 
 1. Press **Sync**.
 2. Type the **Vault folder on this computer** and choose **Goes to the world**.
-3. Tick the folders under **Folders to read**. Press **Check**.
+3. Under **Who gets the notes of each folder**, choose **Players**, **DM only** or **Don't read**. **Folders inside**
+   lets a folder deeper down have its own. The atlas remembers it, so you do this once. Press **Check**.
 4. Read the list. For each note you can **Read the text**, or change the type, who sees it or the folder.
-   A note you deleted, or moved to a folder for the DM, is ticked too: players lose it at the next publish. Sync leaves
-   it unticked and says why when you also changed it in the atlas, or when many notes are gone at once.
+   Below the list one line says what it does, such as "3 new for players, 1 taken away".
 5. Press **Sync** with the number of notes. **Undo this sync** takes it back.
 6. Press **Place them** to put the new notes on a map.
+
+**The folder decides, so most notes need no click.** A note you move to a folder for players goes to them at the next
+publish. One you delete, or move to a folder for the DM, is taken from them. If you changed that note in the atlas, your text
+stays and only the players lose it. A folder that is new, or has a new name, is DM only until you choose for it.
+
+Sync leaves a note unticked and says why when:
+
+- many notes are gone at once: your vault may still be downloading;
+- a note is gone, and it may only have been renamed, was synced on another computer, or you changed it in the atlas;
+- a note is gone, and has settings of its own in the atlas, such as who sees it in each campaign;
+- you changed a note in Obsidian and in the atlas;
+- a note is now in a folder for players, but the atlas can't tell whether you hid it yourself.
+
+A note you untick stays unticked until it changes in your vault. When that leaves players with a note your vault hides, it
+stands first in the list each time, under **Players still have these**.
+
+If a tie, an area or a route that players see points at a note they lose, you can't publish until you change that. The
+list says so before you sync, and what to change.
 
 To hide a part of a note, put `%%` before and after it. `#dm-only` or a `[!dm]` callout hides nothing here: Sync
 asks you to look at such a note first.

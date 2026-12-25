@@ -561,7 +561,10 @@ async function holdLocalEdits(
   try {
     diskRaw = await port.readAtlasFile(row.targetPath);
   } catch {
-    return row; // can't verify: don't block the DM on a read failure
+    // Can't verify: don't block the DM on a read failure, but show players nothing by it.
+    if (!row.follows) return row;
+    const { follows: _, ...held } = row;
+    return { ...held, needsReview: { reason: "secrecy-increase" }, included: false };
   }
   if (diskRaw === null) return row;
   if (!hasLocalEdits(syncMap, row.vaultRelPath, await hashContent(diskRaw))) return row;

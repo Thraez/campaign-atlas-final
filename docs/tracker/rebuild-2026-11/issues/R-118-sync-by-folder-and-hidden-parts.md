@@ -1,9 +1,9 @@
 # R-118 Sync goes by the folder, and shows every hidden part
 
-Status: in progress (part 1, points 2 to 5 built; not reviewed)
+Status: in progress (part 1 built, not reviewed; part 2 not started)
 Blocked by: none
 Size: M (part 1 S, part 2 M)
-Branch: `sync-by-folder`
+Branch: `sync-folder-choice` (part 1)
 Model: Opus
 
 Isak on 2026-12-25, about questions 2 and 4 of [R-117](R-117-decisions-for-isak.md): no boxes to tick. The folder says
@@ -42,16 +42,39 @@ finished downloading, and Sync asks.
   (`goneWhy`). The line says which.
 - The command `atlas:sync` still leaves gone notes alone, and stops on a note that gets hidden.
 
-### Still to build in part 1
+### Built after that, on `sync-folder-choice`
 
-- Point 1, the choice per folder in the panel. `defaultVisibilityForVaultPath` has to read it, and so has `vaultNames.ts`:
-  the scan for hidden names uses the same rule, so the two must never differ.
-- A note moved from a DM folder to a folder for players stays DM only now, and nothing says so. The folder should decide,
-  unless the DM made a choice for that note in the atlas.
-- A moved note that was edited in the atlas should lose its players without losing those edits: write only who sees it.
-- An unticked line comes back ticked at the next Sync. Remember the choice.
-- A tie players see, from another note to one that is now hidden or gone, may stop the publish. Not tried yet.
-- Tell the DM before saving how many notes players lose.
+- **The choice per folder** (`vaultFolders.ts`, `VaultFolders.tsx`), with folders inside, saved in `world.yaml` as one undo step. Sync,
+  the command and the scan for hidden names read the same rule. New, renamed or damaged: DM only.
+- **A note moved to a folder for players follows it**, when Sync itself had made it DM only for its folder (`gave`). Edited here,
+  settings of its own, or nothing remembers it: it stays hidden and a line says so.
+- **A note edited here loses only its players**, not the edits (`hideOnly`, `withVisibilityOnly`). The same for a folder set to Don't read.
+- **What was unticked stays unticked** until the note changes (`syncLeftOut.ts`). If players keep a note the vault hides, it stands
+  first in the list and in the line above the button.
+- **Ties, areas and routes.** Tried with the real player build: one that players see and that points at a hidden or gone note stops
+  the publish (exit 5, 6 and 7). No name shipped. Pins and links don't stop it. Sync now names what to change first; the check is as strict as it was.
+- **"3 new for players, 1 taken away."** stands above the Sync button.
+- A gone note with settings of its own waits: the archive would leave its entry behind, and that stops a publish (exit 11).
+- `src/test/setup.ts` clears timers with the real `clearTimeout`. The DM guide names every reason a note waits.
+
+### Provisional calls (for Isak's look)
+
+- With nothing saved, everything is DM only. The panel starts with how Sync worked before, and saves that at the first Check.
+- While the repository is public the choices aren't saved: folder names would be public.
+- A new folder is read as DM only, and its pictures aren't copied until you choose for it.
+- The built-in DM and template folders can't be chosen. A note in no folder isn't read.
+- A folder set to Don't read hides its notes and keeps them. A note moved into such a folder goes to the archive.
+- A tag in the note itself still wins over its folder.
+- What you unticked is remembered on this computer only.
+- A note Sync isn't sure about is in the list at each Sync, unticked.
+- The name of a new note for players that you untick doesn't count as hidden: its folder says players may know it.
+- The command stops on anything that would show a note to players or take one away. The panel is the place for that.
+- The warning about ties, areas and routes also counts one that only some campaigns show.
+
+### Done / next
+
+- Done: part 1, with tests (`sync-by-folder.test.ts`, `vaultFolders.test.ts`, `editor-import-panels.test.tsx`) and a look in the browser.
+- Next: a review of part 1, then part 2.
 
 ## Part 2: every hidden part in one list
 

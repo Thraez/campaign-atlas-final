@@ -40,6 +40,7 @@ the DM: the H-04 block is the only guard for map uploads.
 
 **On schema v2 content** `npm run atlas:sync` runs by the rules of the new editor's Sync panel (R-73,
 `scripts/atlas/syncV2Cli.ts`). `--world <id>` is always needed. `--dry-run` lists every note with its file, type and who would see it.
+It reads by the world's saved folder choices; without any, everything is DM only and it says so.
 `--write` needs no DM build, leaves notes that are gone from the vault alone, stops on one the vault now hides, writes only
 what else the panel ticks by itself, and can be undone from the
 panel ("Undo it"). A note edited on both sides stops the run (`--skip-held` leaves it out); one that
@@ -137,9 +138,35 @@ folders ticked. Saved sync
 settings and `sync-map.json` also key on vault folder names and note paths.
 
 The same file holds the visibility rule for new notes (`PLAYER_VAULT_FOLDERS`): an untagged note from
-`01_Lore` or `02_Regions` arrives as `player`, from anywhere else as `dm`. A note's own tag wins. An
-update keeps the atlas's visibility unless the vault now hides a note it showed before (R-118), or the DM approves showing it to more people in the Sync panel,
-which shows exactly the visibility it will write.
+`01_Lore` or `02_Regions` arrives as `player`, from anywhere else as `dm`. A note's own tag wins. That is schema v1, and what
+the Sync panel starts with on v2. An update keeps the atlas's visibility unless the vault now hides a note it
+showed before, its folder is for players now (below), or the DM approves showing it to more people in the
+Sync panel, which shows exactly the visibility it will write.
+
+### Who gets a vault folder's notes (v2, R-118)
+
+`vaultFolders` in a world's `world.yaml` holds the DM's choice per vault folder: `players`, `dm` or `skip` (not
+read). `src/atlas/import/vaultFolders.ts` makes one rule of it, for Sync, `atlas:sync` and the list of hidden
+names (`vaultNames.ts`), so the three can't differ:
+
+- the closest folder with a choice decides. No choice, a renamed folder, a value that means nothing or a
+  missing setting: DM only. Two spellings of one folder: the one that shows least;
+- the ignore list above always wins, and a file in no folder isn't read;
+- the names of notes in a skipped folder still count as hidden. Pictures in a folder that is skipped, or that
+  nobody chose for, aren't copied;
+- while `hosting` is `public` the panel doesn't write the choices, since folder names would be public. It sends them along
+  with **Check** instead (`vault.sees`), and the server uses that only then.
+
+**A note follows its folder to players** only when Sync itself made it DM only, for its folder. The sync map
+and `atlas.vault` remember that as `gave`. The note must also be unedited and have no entry under `notes:`. Anything else stays
+hidden, and the list says so. **Losing players** needs less: a note that was edited here, is in a skipped folder or can't be read gets only
+`atlas.visibility: dm`, and keeps its text (`hideOnly`).
+
+What the DM unticks is kept in `.local-atlas/sync-left-out.json`, by the note's text and who would see it, so it comes back ticked when
+either changes. If that file is damaged, Sync stops and says so.
+
+A tie, area or route stop that players see and that points at a hidden or missing note stops the strict build (exit 5, 6
+and 7). The plan names these before the sync (`stopsPublish`). A pin or a link doesn't stop it.
 
 ### Two notes with the same title
 
