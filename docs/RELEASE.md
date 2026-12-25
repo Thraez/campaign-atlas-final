@@ -41,7 +41,7 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 | What                                                   | Ticket            | Team          | MVP | 1.0 |
 | ------------------------------------------------------ | ----------------- | ------------- | --- | --- |
 | Take out the old content format's code                 | R-70 steps 2 to 4 | Tooling       | 0   | 2   |
-| A map reveals itself the first time a player enters it | not yet           | Player polish | 0   | 2   |
+| A map reveals itself the first time a player enters it | R-115 (built)     | Player polish | 0   | 2   |
 
 ## Won't, for 1.0
 
