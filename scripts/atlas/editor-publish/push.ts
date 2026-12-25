@@ -31,7 +31,7 @@ const FAILED: Record<ReturnType<typeof classifyGitFailure>, string> = {
   offline: "GitHub can't be reached. Nothing is lost: try again when you are online.",
   auth: "GitHub didn't accept your sign-in. Sign in to git on this computer, then try again.",
   behind:
-    "What you sent before was changed on GitHub since. Bring that change to this computer with git first.",
+    "Nothing was sent this time. The branch on GitHub has changes that this computer doesn't have. Get that branch, named below, with git first. Then check and send again.",
   conflict: "The same lines were changed in two places. Choose which to keep in git first.",
   locked:
     "Git is busy, or was cut off before and left a lock file. Close other programs that use git, wait a minute and try again. If you see this again, delete the lock file named below, then try again. Your atlas is not in that file.",
@@ -65,14 +65,14 @@ async function onlyContent(root: string, base: string, folder: string): Promise<
     .trim();
   if (others) {
     refuse(
-      "This folder also has changes outside the atlas that aren't on the main branch yet. Publishing sends only the atlas. Put those on main first, or switch back to main.",
+      "This folder also has saved versions (commits) with changes outside the atlas that aren't on main on GitHub yet. Publishing sends only the atlas. Put those on main first, or switch back to main.",
       [...new Set(others.split(/\n+/))].slice(0, 20).join("\n"),
     );
   }
   const keys = ["--format=%h", "--name-only", `${base}..HEAD`, "--", KEYS];
   if (need(await git(root, [...EVERY_COMMIT, ...keys]))) {
     refuse(
-      "The players' keys were saved in a version that would be sent along. They must stay on this computer, so nothing was sent.",
+      "The players' keys were saved in a version that would be sent along. They must stay on this computer, so nothing was sent. In git, make a new branch from main without that file.",
     );
   }
 }
@@ -136,7 +136,7 @@ export async function commitAndPush(
     refuse("This folder isn't set up with git, so nothing can be sent from it.");
   for (const f of ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"]) {
     if ((await git(root, ["rev-parse", "--verify", "--quiet", f])).ok) {
-      refuse("Git is still busy combining two versions (a merge or rebase). Finish that first.");
+      refuse("A merge or rebase was started in git and isn't finished. Finish or cancel it first.");
     }
   }
   need(await fetchPublished(root));

@@ -135,8 +135,9 @@ export function PublishScreen({
             <Problem>
               GitHub has newer changes to the atlas than this computer. The list below shows only
               yours. You can still publish, and both are kept. If the same file was changed in both
-              places, GitHub asks which one to keep. To avoid that, get the newer changes first
-              (Pull origin in GitHub Desktop, or git pull), then press Check again.
+              places, GitHub asks which one to keep. To avoid that, get the newer changes from main
+              first, then press Check again. In GitHub Desktop: Branch, Update from main (if you are
+              on main itself: Pull origin). In git: git pull --no-rebase origin main.
             </Problem>
           )}
           {result && (
@@ -234,7 +235,7 @@ function Sent({
   }
   return (
     <div role="status" className="space-y-2 text-sm">
-      <p>Your atlas is on GitHub. Players don&apos;t see it yet.</p>
+      <p>Your atlas is {compareUrl ? "on GitHub" : "sent"}. Players don&apos;t see it yet.</p>
       {compareUrl ? (
         <ol className="list-decimal space-y-1 pl-5">
           <li>
@@ -256,7 +257,11 @@ function Sent({
           merge it.
         </p>
       )}
-      {!sites && <p>Players have it about ten minutes later.</p>}
+      {!sites && compareUrl && (
+        <p>
+          Players usually have it about ten minutes later. Actions on GitHub shows when it is done.
+        </p>
+      )}
       {sites && <SendSites sites={sites} sendUrl={sendUrl} />}
     </div>
   );
@@ -273,7 +278,7 @@ function SendSites({
   return (
     <div className="space-y-2">
       <p>
-        After merging, send each campaign its site. On GitHub open Actions, then &quot;Send a
+        Once it is merged, send each campaign its site. On GitHub open Actions, then &quot;Send a
         private site&quot;. Press Run workflow, choose <strong>send</strong> and fill in the
         campaign&apos;s id:
       </p>

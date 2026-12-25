@@ -21,7 +21,6 @@ Decisions:
   (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
 - Updates that install themselves, or keep "ask first".
-
 - A map and its own note often share a name; fog over the map then stops a publish. Stay as strict (R-110)?
 - Private sites (R-111): payment details at Cloudflare for its free plan, a "we moved" page on the old address or not.
 - Should `#dm-only` and `> [!dm]` hide text, and how far? Today Sync only leaves such a note unticked (R-106).

@@ -137,9 +137,9 @@ export function KeysPanel({
           <code className="select-all">{CHARACTER_KEYS_VARIABLE}</code>, paste and save.
         </Hint>
         <Hint>
-          Changed a key? Copy again and edit that secret on GitHub. Then open Actions there and run
-          Publish Atlas. For private sites run Send a private site instead, with send, once for each
-          campaign.
+          Added, changed or removed a key? Copy again and edit that secret on GitHub. Then open
+          Actions there and run Publish Atlas. For private sites, run Send a private site instead:
+          choose send, once for each campaign.
         </Hint>
         <Hint>These keys open the secrets, so paste them nowhere else.</Hint>
         <Button

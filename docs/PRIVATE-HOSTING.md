@@ -286,7 +286,7 @@ That is why no real secret may be in the repository before point 13.
   ([DM_GUIDE.md](DM_GUIDE.md#keep-a-secret-for-one-character)), then **send**. Where the guide or the editor says
   **Publish Atlas**, that is **Send a private site** from now on.
 - **You sent something wrong:** close the site to players first. Take every email except your own out of its policy (a policy can't be
-  empty) and save. Then open the application and choose **Revoke existing tokens**. Until you revoke, players who are signed in can still open it. What a device already stored stays there. If this doesn't work, delete the project
+  empty) and save. Then open the application and choose **Revoke existing tokens**. Until you revoke, players who are signed in can still open it. What a device already stored stays there. If revoking doesn't work, delete the project
   in Cloudflare. Then fix the mistake, **send** again, and put the players' emails back. Cloudflare keeps earlier uploads for a time at
   addresses of their own; only you can open those (part 5, point 14). To remove one, use the project's
   **Deployments** list.

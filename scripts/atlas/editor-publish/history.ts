@@ -83,7 +83,7 @@ export async function nothingPrivate(
   for (const { file, text } of notes) if (await fromVault(text, file)) bad.push(file);
   if (bad.length > 0) {
     fail(
-      "An earlier version that would be sent along holds notes from your vault. Everyone could read them, even if you deleted the files since, so nothing was sent. In git, make a new branch from main with only the atlas as it is now.",
+      "A version that would be sent along holds notes from your vault. Everyone could read them, even if you deleted the files since, so nothing was sent. In git, make a new branch from main with only the atlas as it is now.",
       listed(bad),
     );
   }

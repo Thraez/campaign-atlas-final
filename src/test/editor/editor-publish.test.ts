@@ -978,7 +978,7 @@ describe("commit and push", () => {
     onRemote("update-ref", `refs/heads/${BRANCH}`, other);
     edit(WORLD, (t) => t + "# and more\n");
     const job = await push();
-    expect(job.findings[0].message).toMatch(/has something this computer doesn't/);
+    expect(job.findings[0].message).toMatch(/has changes that this computer doesn't have/);
     expect(onRemote("rev-parse", BRANCH)).toBe(other);
     onRemote("update-ref", "-d", `refs/heads/${BRANCH}`);
     expect((await push()).push!.sent).toBe(true);

@@ -94,7 +94,7 @@ describe("publishing v2 content", () => {
     change("Late news.\n");
     const job = await push();
     expect(job.state).toBe("failed");
-    expect(job.findings[0].message).toMatch(/combining two versions/);
+    expect(job.findings[0].message).toMatch(/merge or rebase was started/);
     expect(git("rev-parse", "HEAD")).toBe(head);
     expect(onRemote("branch", "--list")).toBe("* main");
   });
