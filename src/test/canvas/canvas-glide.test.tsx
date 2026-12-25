@@ -330,7 +330,7 @@ describe("glide (P-06)", () => {
   });
 });
 
-describe("one wheel step, one handoff (P-06)", () => {
+describe("a zoom past two thresholds", () => {
   // The ocean's (250,330) is the isle's (50,30), inside the cove's frame.
   const deepZoom = (input: string) => {
     const m = mount(OCEAN, { center: [250, 330], zoom: 0 });
@@ -339,14 +339,9 @@ describe("one wheel step, one handoff (P-06)", () => {
     return m.onViewChange;
   };
 
-  it("a wheel step past both thresholds enters the isle only", () => {
-    const onViewChange = deepZoom("wheel");
-    expect(onViewChange).toHaveBeenCalledTimes(1);
-    expect(onViewChange.mock.calls[0][0]).toEqual(ISLE);
-  });
-
-  it("a keyboard zoom past both still chains to the cove (R-32 unchanged)", () => {
-    const onViewChange = deepZoom("keydown");
+  // One canvas (R-123): a handoff moves nothing, so the wheel no longer stops at one.
+  it.each(["wheel", "keydown"])("%s chains to the cove", (input) => {
+    const onViewChange = deepZoom(input);
     expect(onViewChange).toHaveBeenCalledTimes(1);
     expect(onViewChange.mock.calls[0][0]).toEqual(COVE);
   });
