@@ -98,17 +98,19 @@ export interface ImportResult {
   errors: string[];
 }
 
+const NOT_NOTES = "This isn't a file of saved notes. Choose the one you got from Save all notes.";
+
 export function importNotesJson(json: string): ImportResult {
   const errors: string[] = [];
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
-    errors.push("This isn't a file of saved notes. Choose the one you got from Save all notes.");
+    errors.push(NOT_NOTES);
     return { imported: 0, errors };
   }
   if (!parsed || typeof parsed !== "object") {
-    errors.push("This isn't a file of saved notes. Choose the one you got from Save all notes.");
+    errors.push(NOT_NOTES);
     return { imported: 0, errors };
   }
   const root = parsed as Record<string, unknown>;
