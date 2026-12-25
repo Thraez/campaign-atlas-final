@@ -1360,8 +1360,10 @@ export interface VaultFolderSummary {
   noteCount: number;
   /** How many of them a scan with this skip list would read. */
   toRead: number;
-  /** The folders inside it, at any depth, by their path in the vault. */
+  /** The folders inside it with notes, at any depth, by their path in the vault. */
   inside: string[];
+  /** All of them, also without notes. */
+  all: string[];
 }
 
 /**
@@ -1399,6 +1401,7 @@ export async function handleVaultFoldersRequest(
         const rel = path.relative(rootResolved, abs).split(path.sep).join("/");
         const before = count.noteCount;
         const at = count.inside.length;
+        count.all.push(rel);
         await countMd(abs, count);
         // One that Sync never reads can't be chosen, and one without notes has nothing to choose.
         if (count.noteCount > before && !e.name.startsWith(".") && !isIgnoredPath(rel)) {
@@ -1415,7 +1418,13 @@ export async function handleVaultFoldersRequest(
   const folders: VaultFolderSummary[] = [];
   for (const e of await fs.readdir(rootResolved, { withFileTypes: true })) {
     if (!e.isDirectory()) continue;
-    const folder: VaultFolderSummary = { name: e.name, noteCount: 0, toRead: 0, inside: [] };
+    const folder: VaultFolderSummary = {
+      name: e.name,
+      noteCount: 0,
+      toRead: 0,
+      inside: [],
+      all: [],
+    };
     await countMd(path.join(rootResolved, e.name), folder);
     folders.push(folder);
   }

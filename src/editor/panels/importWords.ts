@@ -11,6 +11,7 @@ export const isOverwrite = (l: ImportLine) =>
   (l.hold === "local-edits" || l.hold === "written-here") &&
   !l.lostNames &&
   !l.dmMarks &&
+  !l.unsurePictures &&
   (l.was === undefined || isShown(l.was) === isShown(l.visibility));
 
 const isShown = (v: string) => v === "player" || v === "rumor";
@@ -41,6 +42,7 @@ function holdText(line: ImportLine, kind: ImportKind): string {
         ? "Tick only one of them."
         : "The atlas already has one of them. Ticking this puts it in that one's place."
     } To have both, give one another name${kind === "sync" ? " in Obsidian, then check again" : ""}.`,
+    "picture-unsure": "", // `unsurePictures` says it, whatever else holds the line.
     "dm-mark": "", // `dmMarks` says it, whatever else holds the line.
     "id-in-other-world": `The world "${line.otherWorld}" already has a note with this name. Give this one another name first.`,
     "names-missing": "", // `lostNames` says it, whatever else holds the line.
@@ -58,11 +60,23 @@ function holdText(line: ImportLine, kind: ImportKind): string {
   return texts[line.hold!];
 }
 
-/** Folders that hide something and are gone from the vault, and what is DM only because of it. */
-export function unsureText(lost: readonly string[], unsure: readonly string[] = []): string {
-  const one = lost.length === 1;
+/**
+ * Folders that hide something and are gone from the vault, and what is DM only because of it.
+ * `skips`: the same for what is under Never read.
+ */
+export function unsureText(
+  lost: readonly string[],
+  unsure: readonly string[] = [],
+  skips: readonly string[] = [],
+): string {
+  const one = lost.length + skips.length === 1;
   return (
-    `You chose DM only or Don't read for ${lost.join(", ")}, and your vault doesn't have ${one ? "that folder" : "those folders"} now. ` +
+    (lost.length > 0
+      ? `You chose DM only or Don't read for ${lost.join(", ")}, and your vault doesn't have ${lost.length === 1 ? "that folder" : "those folders"} now. `
+      : "") +
+    (skips.length > 0
+      ? `${skips.join(", ")} ${skips.length === 1 ? "is" : "are"} under Never read, and your vault has nothing with ${skips.length === 1 ? "that name" : "those names"} now. `
+      : "") +
     `${one ? "It" : "They"} may have another name. So a folder inside one for Players that Sync didn't know yet counts as DM only` +
     `${unsure.length > 0 ? `: ${unsure.join(", ")}` : ""}. Choose for the new name in Sync, then forget the old one.`
   );
@@ -110,9 +124,8 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
     }
   }
   const said = line.hold === "same-id" && line.takesPlaceOf !== undefined;
-  if (line.hold && !said && line.hold !== "names-missing" && line.hold !== "dm-mark") {
-    out.push(holdText(line, kind));
-  }
+  const why = line.hold && !said ? holdText(line, kind) : "";
+  if (why) out.push(why);
   if (line.what !== "new" && !line.hold && gainsPlayers(line)) {
     out.push("Its folder is for players now. If ticked, they get it at the next publish.");
   }
@@ -141,6 +154,14 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
   if (line.dmMarks) {
     out.push(
       `It says ${quoted(line.dmMarks)}, but that hides nothing in the atlas: players would read all of it. To hide a part, put %% before and after it in Obsidian.${line.what === "new" ? " To hide the whole note, choose DM only here." : ""}`,
+    );
+  }
+  for (const { picture, why: unsure, at } of line.unsurePictures ?? []) {
+    out.push(
+      (unsure === "several"
+        ? `Your vault has more than one picture called "${picture}", and not all of them are in a folder for players: ${at.join(", ")}. Write the one you mean with its folder in Obsidian, such as ![[${at[0]}]].`
+        : `Its picture ${at.join(", ")} is in a folder that may be a hidden one with another name. Choose who gets that folder above, then check again.`) +
+        " If you tick the note now, it comes in without that picture.",
     );
   }
   if (line.lostNames) {
@@ -223,6 +244,8 @@ const WHY_LEFT: Record<LeftOutPicture["why"], string> = {
   kind: "not a PNG, JPEG or WebP",
   folder: "in a folder Sync doesn't read",
   unreadable: "it can't be opened",
+  several: "more than one has that name, and not all are for players",
+  unsure: "its folder may be a hidden one with another name",
 };
 export const leftOutText = ({ note, picture, why }: LeftOutPicture): string =>
   `${note}: ${picture} (${WHY_LEFT[why]})`;

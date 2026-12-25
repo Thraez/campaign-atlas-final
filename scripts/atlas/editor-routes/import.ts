@@ -24,7 +24,7 @@ import { v2SyncAllowed } from "../v2VaultPort";
 import { editorReply, EditorRouteError, readEditorConfig } from "./contentRoot";
 import { LeftOutUnreadableError, saveLeftOut } from "../syncLeftOut";
 import { saveVaultNames } from "../vaultNames";
-import { planImport, planWrites } from "./importPlan";
+import { planImport, planWrites, syncedFolders } from "./importPlan";
 import { applyImport, lastRun, undoImport } from "./importRuns";
 
 const IMPORT_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
@@ -88,7 +88,12 @@ export const importStatusRoute: DevRoute = {
   handle: ({ root }) =>
     editorReply(async () => {
       readEditorConfig(root);
-      const status: ImportStatus = { canSync: v2SyncAllowed(root), last: lastRun(root) };
+      const status: ImportStatus = {
+        canSync: v2SyncAllowed(root),
+        last: lastRun(root),
+        // An atlas with a mistake in it: Check says which.
+        syncedFolders: await syncedFolders(root).catch(() => ({})),
+      };
       return { status: 200, json: { ...status } };
     }),
 };
@@ -101,13 +106,13 @@ export const importCheckRoute: DevRoute = {
   handle: ({ root, body }) =>
     editorReply(async () => {
       const req = readRequest(body);
-      const { check, atlas, vaultNames, seenBefore } = await planImport(root, req);
+      const { check, atlas, vaultNames, seenBefore, sameVault } = await planImport(root, req);
       // A renamed or deleted DM note is known without a sync that writes something, and so
       // are they all on a computer that finds nothing to sync because another one did. An
       // empty or wrong folder tells nothing (`seenBefore`).
       if (vaultNames) {
         const choices = atlas.world.vaultFolders;
-        saveVaultNames(root, req.world, vaultNames, { seenBefore, choices });
+        saveVaultNames(root, req.world, vaultNames, { seenBefore, sameVault, choices });
       }
       return { status: 200, json: { ...check } };
     }),

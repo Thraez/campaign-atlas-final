@@ -71,7 +71,28 @@ finished downloading, and Sync asks.
   unticked, and says which note it would replace (`takesPlaceOf`). The line that takes the first one from players is there again. The same holds for a folder
   under Never read.
 
+### Corrected after the second review (eight findings, all real)
+
+- **Pictures.** A name is now looked up in the whole vault, and a picture that is left out never makes room for another one with its
+  name. If a note for players shows a bare name that more than one picture has, and not all are in folders for players, the note waits
+  (`picture-unsure`) and names them. Ticked all the same, it comes in without that picture. The command stops on it.
+- **A picture players already have stays** while a hidden folder is gone, as long as its bytes are the same. A new or redrawn one from
+  an unsure folder holds the note, and the panel names that folder, also one with only pictures in it.
+- **A folder under Never read that gets another name** counts as a lost hidden folder too (`lostSkips`). **Forget** takes it off that list.
+- **The stop on Publish ends with a Check** after an undone first Sync, and when the only synced folder has another name. Where it stays,
+  it says why: which file can't be opened, or that the folder looks like another vault (`waits` in the list of hidden names).
+- **One vault note to an atlas note.** A note that took its namesake's place keeps it when the other folder is read again.
+- **A hidden folder without notes** is no longer called gone. All folders count, with or without notes.
+- **A world without choices** starts from what its synced notes remember of their top folders, not from ticks made for another Sync.
+- **A big first Sync** reads the atlas once and not once per note: 2000 invented notes in 11 seconds with 85 MB in use at the end.
+
 ### Provisional calls (for Isak's look)
+
+- A picture name that is in more than one folder must be written with its folder in Obsidian when one of them isn't for players.
+  While it isn't, a redrawn one in a note that is otherwise as it was isn't noticed.
+- An entry under Never read that matches nothing in the vault counts as a lost folder, unless it ends like a file or is a pattern
+  such as `*draft*.md`. An old entry for a deleted folder asks for one press on **Forget**.
+- When the last note leaves a hidden folder that is still there, that folder isn't gone, so new folders beside it go by the one above.
 
 - A hidden folder that is gone makes every new inner folder DM only, wherever it is: it may have been moved, not only renamed. Deleting such a
   folder therefore asks for one press on **Forget**.
@@ -94,6 +115,7 @@ finished downloading, and Sync asks.
 - Done: part 1, with tests (`sync-by-folder.test.ts`, `vaultFolders.test.ts`, `editor-import-panels.test.tsx`) and a look in the browser.
 - Done: the review of part 1 and its corrections. Seen in the browser: the panel while the atlas is public, the warning with **Forget**, and the
   stopped publish check.
+- Done: the second review and its corrections, with tests. Not looked at in the browser: the line for a picture and **Forget** for Never read.
 - Left: the whole test suite and the gate (the orchestrator runs them). Not tried in the browser, only by tests: **Undo this sync** and the
   warning that a tie, area or route stops the publish, since Sync can't write while the atlas is public.
 - Next: part 2.

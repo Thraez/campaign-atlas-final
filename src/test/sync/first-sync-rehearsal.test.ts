@@ -174,7 +174,7 @@ describe("the first Sync", () => {
     expect(synced.leftOut).toEqual([
       { note: "Low Quay", picture: "missing.png", why: "missing" },
       { note: "Low Quay", picture: "huge.png", why: "too-large" },
-      { note: "Low Quay", picture: "secret-map.png", why: "missing" },
+      { note: "Low Quay", picture: "secret-map.png", why: "folder" },
       { note: "Low Quay", picture: "sheet.pdf", why: "kind" },
       { note: "Low Quay", picture: "VEIL-throne.heic", why: "kind" },
       { note: "Low Quay", picture: "VEIL-plan.excalidraw", why: "kind" },

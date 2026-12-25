@@ -39,22 +39,32 @@ export function VaultFolderList({
   folders,
   choices,
   unsure = [],
+  lostSkips = [],
   disabled,
   onChange,
+  onForgetSkip,
 }: {
   folders: readonly VaultFolder[];
   choices: VaultFolders;
   /** What the last check counted as DM only because a hidden folder is gone (`ImportCheck`). */
   unsure?: readonly string[];
+  /** What the last check didn't find in the vault of what is under Never read. */
+  lostSkips?: readonly string[];
   disabled: boolean;
   /** Null: the folder it is in decides again. */
   onChange: (folder: string, sees: FolderSees | null) => void;
+  /** Take it off the Never read list. */
+  onForgetSkip: (entry: string) => void;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const rule = vaultFolderRule(choices);
-  const inVault = folders.flatMap((f) => [f.name, ...f.inside]);
+  const inVault = folders.flatMap((f) => [f.name, ...f.all]);
   const there = new Set(inVault.map(folderKey));
   const lostHiding = lostHidingChoices(choices, inVault);
+  const forget = [
+    ...lostHiding.map((f) => ({ name: f, act: () => onChange(f, null) })),
+    ...lostSkips.map((f) => ({ name: f, act: () => onForgetSkip(f) })),
+  ];
   const lost = Object.keys(choices).filter(
     (f) => choices[f] === "players" && !there.has(folderKey(f)),
   );
@@ -62,10 +72,12 @@ export function VaultFolderList({
     <Group title="Who gets the notes of each folder">
       <ul className="space-y-2">
         {folders.map((f) => {
-          const always = f.inside.filter(
+          const always = f.all.filter(
             (p) => chosenFor(choices, p) !== undefined || unsure.includes(p),
           );
-          const shown = open.has(f.name) ? f.inside : always;
+          // One without notes has nothing to choose, but for a picture a note shows from it.
+          const listed = f.all.filter((p) => f.inside.includes(p) || always.includes(p));
+          const shown = open.has(f.name) ? listed : always;
           return (
             <li key={f.name} className="space-y-1">
               <Row
@@ -104,7 +116,7 @@ export function VaultFolderList({
                   ))}
                 </ul>
               )}
-              {f.inside.length > always.length && (
+              {listed.length > always.length && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -117,7 +129,7 @@ export function VaultFolderList({
                     setOpen(next);
                   }}
                 >
-                  {open.has(f.name) ? "Fewer folders" : `Folders inside (${f.inside.length})`}
+                  {open.has(f.name) ? "Fewer folders" : `Folders inside (${listed.length})`}
                   <span className="sr-only"> of {f.name}</span>
                 </Button>
               )}
@@ -131,20 +143,20 @@ export function VaultFolderList({
           the new one too. Until then its notes are DM only.
         </p>
       )}
-      {lostHiding.length > 0 && (
+      {forget.length > 0 && (
         <div className="space-y-1 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
-          <p className="break-words">{unsureText(lostHiding, unsure)}</p>
-          {lostHiding.map((f) => (
+          <p className="break-words">{unsureText(lostHiding, unsure, lostSkips)}</p>
+          {forget.map(({ name, act }) => (
             <Button
-              key={f}
+              key={name}
               type="button"
               variant="outline"
               size="sm"
               className="h-auto min-h-7 whitespace-normal break-words px-2 text-xs"
               disabled={disabled}
-              onClick={() => onChange(f, null)}
+              onClick={act}
             >
-              Forget {f}
+              Forget {name}
             </Button>
           ))}
         </div>

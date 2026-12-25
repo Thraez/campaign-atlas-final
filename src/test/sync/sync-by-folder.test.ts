@@ -8,10 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import sharp from "sharp";
 import { runBuild } from "../../../scripts/build-atlas";
 import {
   importCheckRoute,
   importRoute,
+  importStatusRoute,
   importTicksRoute,
   importUndoRoute,
 } from "../../../scripts/atlas/editor-routes/import";
@@ -20,7 +22,7 @@ import { LEFT_OUT_FILE } from "../../../scripts/atlas/syncLeftOut";
 import { VAULT_NAMES_FILE } from "../../../scripts/atlas/vaultNames";
 import { deriveSecretsFromVault } from "../../../scripts/check-derived-secrets";
 import type { DevRoute } from "../../../scripts/vite-plugin-atlas-save";
-import type { ImportCheck, ImportLine, ImportResult } from "@/atlas/sync/importLine";
+import type { ImportCheck, ImportLine, ImportResult, ImportStatus } from "@/atlas/sync/importLine";
 import { lineReasons } from "@/editor/panels/importWords";
 import { chooseFolders, forgetFolders, USUAL_FOLDERS } from "../helpers/vaultFolders";
 
@@ -77,6 +79,8 @@ const sync = async (pick: (l: ImportLine) => boolean = (l) => l.ticked, req = re
   });
 const untick = (...lines: (ImportLine | undefined)[]) =>
   call(importTicksRoute, { world: "quessaly", on: [], off: lines.map((l) => l!.mark) });
+const command = (...more: string[]) =>
+  runSyncCli(parseSyncArgs(["--write", vault, "--repo", root, "--world", "quessaly", ...more]));
 const words = (l: ImportLine | undefined) => lineReasons(l!, "sync").join(" ");
 const names = (): string[] =>
   JSON.parse(fs.readFileSync(path.join(root, VAULT_NAMES_FILE), "utf8")).worlds.quessaly;
@@ -274,6 +278,201 @@ describe("a hidden folder inside one for players that gets another name", () => 
   });
 });
 
+describe("a hidden folder that is still there, or was never chosen for", () => {
+  // Every folder on DM only is in the vault, or that one would be the one that is gone.
+  beforeEach(() => void fs.mkdirSync(path.join(vault, "04_Factions")));
+
+  it("isn't called gone when it only has no notes any more", async () => {
+    choose({ ...USUAL_FOLDERS, "01_Lore/Plots": "dm" });
+    inVault("01_Lore/Plots/Raid.md", "At dawn.\n");
+    await sync();
+    move("01_Lore/Plots/Raid.md", "03_Entities/Raid.md");
+    inVault("01_Lore/Towns/Bel.md", "x\n");
+    const c = await check();
+    expect(c.lostFolders).toBeUndefined();
+    expect(c.lines.find((l) => l.id === "bel")).toMatchObject({ visibility: "player" });
+  });
+
+  it("counts as lost too when it was under Never read and has another name", async () => {
+    const req = request({ ignore: ["01_Lore/Plots", "*draft*.md"] });
+    inVault("01_Lore/Plots/Old.md", "x\n");
+    const before = await check(req);
+    expect(before.lostSkips).toBeUndefined();
+    await sync(undefined, req);
+    fs.renameSync(path.join(vault, "01_Lore/Plots"), path.join(vault, "01_Lore/Schemes"));
+    inVault("01_Lore/Schemes/Raid.md", "At dawn.\n");
+    const c = await check(req);
+    expect(c.lines.find((l) => l.id === "raid")).toMatchObject({ visibility: "dm" });
+    expect(c).toMatchObject({ lostSkips: ["01_Lore/Plots"], unsureFolders: ["01_Lore/Schemes"] });
+    await sync(undefined, req);
+    expect(names()).toContain("Raid");
+    expect(await shipped()).not.toMatch(/At dawn|\bRaid\b/);
+    expect(await command("--ignore", "01_Lore/Plots")).toMatch(
+      /01_Lore\/Plots is under Never read/,
+    );
+    // Off the list: the DM has looked.
+    expect((await check()).lines.find((l) => l.id === "raid")).toBeDefined();
+    expect((await check()).lostSkips).toBeUndefined();
+  });
+});
+
+describe("a picture in a note for players", () => {
+  const MINE = "01_Lore/Images/map.png";
+  const DMS = "03_Entities/Maps/map.png";
+  const drawn = { players: "#00ff00", dm: "#ff0000", redrawn: "#0000ff" };
+  const inPicture = async (rel: string, colour: string) => {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    const px = { width: 8, height: 8, channels: 3, background: colour } as const;
+    await sharp({ create: px }).png().toFile(path.join(vault, rel));
+  };
+  /** The colours of the pictures the atlas got for the note, as red, green or blue. */
+  const got = async () => {
+    const dir = disk("quessaly/_atlas/images");
+    const files = fs.readdirSync(dir).filter((f) => f.startsWith("the-oath"));
+    const most = async (f: string) => {
+      const { channels } = await sharp(fs.readFileSync(path.join(dir, f))).stats();
+      const means = channels.slice(0, 3).map((c) => c.mean);
+      return ["red", "green", "blue"][means.indexOf(Math.max(...means))];
+    };
+    return (await Promise.all(files.map(most))).sort();
+  };
+  beforeEach(async () => {
+    fs.mkdirSync(path.join(vault, "04_Factions"));
+    choose({ ...USUAL_FOLDERS, "01_Lore/Plots": "dm" });
+    inVault("01_Lore/Plots/Raid.md", "At dawn.\n");
+    inVault(OATH, "Sworn at the ford. ![[map.png]]\n");
+    await inPicture(MINE, drawn.players);
+  });
+
+  const LOSE: [string, () => void][] = [
+    ["is unsure", () => move("01_Lore/Plots", "01_Lore/Schemes")],
+    ["isn't read", () => choose({ ...USUAL_FOLDERS, "01_Lore/Images": "skip" })],
+  ];
+  it.each(LOSE)("is never the DM's with the same name, when its own folder %s", async (_, act) => {
+    await sync();
+    await inPicture(DMS, drawn.dm);
+    act();
+    // The same text: players keep what they have, and there is nothing to ask.
+    expect(await lineOf("the-oath")).toBeUndefined();
+    inVault(OATH, "Sworn twice. ![[map.png]]\n");
+    await sync();
+    await command("--skip-held");
+    expect(await got()).toEqual(["green"]);
+  });
+
+  it("is asked about when its name is in a folder for the DM too, by the command as well", async () => {
+    await inPicture(DMS, drawn.dm);
+    const l = await lineOf("the-oath");
+    expect(l).toMatchObject({ hold: "picture-unsure", ticked: false });
+    expect(words(l)).toMatch(/more than one picture called "map\.png".*01_Lore\/Images\/map\.png/);
+    await expect(command()).rejects.toThrow(/Nothing was saved/);
+    // Ticked all the same: without the picture, and the result says so.
+    const r = await sync((x) => x.id === "the-oath");
+    expect(r.leftOut).toMatchObject([{ picture: "map.png", why: "several" }]);
+    expect(await got()).toEqual([]);
+    expect(read(OATH_FILE)).not.toContain("map.png");
+    inVault(OATH, `Sworn at the ford. ![[${MINE}]]\n`);
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: true });
+    await sync();
+    expect(await got()).toEqual(["green"]);
+  });
+
+  it("is asked about when it is in a folder nobody chose for, and the DM has one too", async () => {
+    fs.rmSync(path.join(vault, MINE));
+    await inPicture("Art/map.png", drawn.players);
+    await inPicture(DMS, drawn.dm);
+    expect(await lineOf("the-oath")).toMatchObject({ hold: "picture-unsure", ticked: false });
+  });
+
+  it("isn't asked about in a part for the DM, or in a note for the DM", async () => {
+    await inPicture(DMS, drawn.dm);
+    inVault(OATH, "Sworn at the ford. %%![[map.png]]%%\n");
+    inVault(PIP, "Pip sells rope. ![[map.png]]\n");
+    const { lines } = await check();
+    expect(lines.filter((l) => l.unsurePictures)).toEqual([]);
+    await sync();
+    expect(read(PIP_FILE)).toMatch(/!\[\[pip-1/);
+    // The day its folder shows it to players it is.
+    move(PIP, "01_Lore/Pip.md");
+    expect(await lineOf("pip")).toMatchObject({ hold: "picture-unsure", ticked: false });
+  });
+
+  it("stays while a hidden folder is gone, and a redrawn one waits and names its folder", async () => {
+    await sync();
+    move("01_Lore/Plots", "01_Lore/Schemes");
+    inVault(OATH, "Sworn twice. ![[map.png]]\n");
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: true });
+    expect((await sync()).skippedImages).toBe(0);
+    expect(read(OATH_FILE)).toMatch(/!\[\[the-oath-1/);
+    inVault(OATH, "Sworn again. ![[map.png]]\n");
+    expect((await sync()).skippedImages).toBe(0);
+    await inPicture(MINE, drawn.redrawn);
+    inVault(OATH, "Sworn for good. ![[map.png]]\n");
+    const c = await check();
+    expect(c.lines.find((l) => l.id === "the-oath")).toMatchObject({ hold: "picture-unsure", ticked: false }); // prettier-ignore
+    expect(c.unsureFolders).toEqual(["01_Lore/Images", "01_Lore/Schemes"]);
+    choose({ ...USUAL_FOLDERS, "01_Lore/Plots": "dm", "01_Lore/Images": "players" });
+    expect(await lineOf("the-oath")).toMatchObject({ ticked: true });
+    await sync();
+    expect(await got()).toEqual(["blue", "green"]);
+  });
+});
+
+it("tells the panel what the notes remember of their folders, for a world without choices", async () => {
+  await sync();
+  const synced = async () => (await call<ImportStatus>(importStatusRoute, {})).syncedFolders;
+  expect(await synced()).toEqual({});
+  forgetFolders(disk(""));
+  expect(await synced()).toEqual({ quessaly: { "01_Lore": "players", "03_Entities": "dm" } });
+});
+
+describe("the list of hidden names after a change of folders", () => {
+  const stopped = async () => JSON.stringify(await build());
+
+  it("is right again after a Check, when the first Sync was undone", async () => {
+    const r = await sync();
+    await call(importUndoRoute, { id: r.run.id, undo: true });
+    choose({ ...USUAL_FOLDERS, "01_Lore": "dm" });
+    expect(await stopped()).toMatch(/press Check/);
+    // An empty folder says nothing, though no synced note is missing from it.
+    const elsewhere = path.join(tmp, "empty");
+    fs.mkdirSync(elsewhere);
+    await check(request({ root: elsewhere }));
+    expect(await stopped()).toMatch(/found none of the notes.*press Check/);
+    await check();
+    expect(await build()).toMatchObject({ ok: true });
+    expect(names()).toContain("The Oath");
+  });
+
+  it("is right again after a Check, and after a Sync, when every synced folder has another name", async () => {
+    fs.rmSync(path.join(vault, "03_Entities"), { recursive: true });
+    await sync();
+    move("01_Lore", "Lore");
+    choose({ Lore: "players" });
+    expect(await stopped()).toMatch(/press Check/);
+    await check();
+    expect(await build()).toMatchObject({ ok: true });
+    choose({ Lore: "dm" });
+    await sync();
+    expect(await build()).toMatchObject({ ok: true });
+  });
+
+  it("names the file that can't be opened, while that is why", async () => {
+    await sync();
+    choose({ ...USUAL_FOLDERS, "03_Entities": "players" });
+    const real = fs.readFileSync;
+    const spy = vi.spyOn(fs, "readFileSync").mockImplementation(((p: string, ...rest: []) => {
+      if (String(p).endsWith("Pip.md") && String(p).startsWith(vault)) throw new Error("EACCES");
+      return real(p, ...rest);
+    }) as typeof fs.readFileSync);
+    await check();
+    spy.mockRestore();
+    expect(await stopped()).toMatch(/couldn't open 03_Entities\/Pip\.md/);
+    await check();
+    expect(await build()).toMatchObject({ ok: true });
+  });
+});
+
 describe("the list of hidden names", () => {
   const ZOR = "03_Entities/Zorvane.md";
   const opened = { ...USUAL_FOLDERS, "03_Entities": "players" };
@@ -373,6 +572,24 @@ describe("another note with the name of one that isn't read any more", () => {
     expect(read(OATH_FILE)).toContain("Other.");
     expect((await check()).lines).toEqual([]);
   });
+
+  it.each(["dm", "players"])(
+    "keeps that place when the first folder is on %s later",
+    async (sees) => {
+      inVault(OTHER, "Other.\n");
+      const r = await sync((l) => l.from === OTHER);
+      choose({ ...USUAL_FOLDERS, "01_Lore": sees });
+      const lines = (await check()).lines.filter((l) => l.id === "the-oath");
+      expect(lines).toMatchObject([{ from: OATH, ticked: false }]);
+      expect(lines[0].hold).toBe(sees === "dm" ? "vault-more-secret" : "same-id");
+      await sync().catch(() => undefined);
+      expect(await shipped()).toContain("Other.");
+      // Undo knows the first one again.
+      await call(importUndoRoute, { id: r.run.id, undo: true });
+      choose({ ...USUAL_FOLDERS, "01_Lore": "skip" });
+      expect(await lineOf("the-oath")).toMatchObject({ takesPlaceOf: OATH, from: OTHER });
+    },
+  );
 });
 
 describe("a note moved from a DM folder to one for players", () => {

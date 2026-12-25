@@ -72,6 +72,10 @@ const VAULT = {
   Sketches: ["Loose.md", "old/Kept.md"],
 };
 
+const insideOf = (name: string, files: readonly string[]) => [
+  ...new Set(files.filter((f) => f.includes("/")).map((f) => `${name}/${f.split("/")[0]}`)),
+];
+
 let status: ImportStatus;
 let check: ImportCheck;
 let notes: EditorNote[];
@@ -113,9 +117,9 @@ beforeEach(async () => {
         name,
         noteCount: files.length,
         toRead: files.filter((f) => !ignored(`${name}/${f}`)).length,
-        inside: [
-          ...new Set(files.filter((f) => f.includes("/")).map((f) => `${name}/${f.split("/")[0]}`)),
-        ],
+        inside: insideOf(name, files),
+        // One has only a picture in it.
+        all: [...insideOf(name, files), ...(name === "01_Lore" ? ["01_Lore/Images"] : [])],
       }));
     }),
     check: vi.fn(async (_req: ImportRequest) => check),
@@ -442,6 +446,34 @@ describe("Sync", () => {
       await screen.findByLabelText(/Pip Sorrel/);
       expect(savedFolders()).toEqual({ "03_Entities": "dm", "01_Lore": "players", Sketches: "skip" }); // prettier-ignore
       expect(api.check.mock.calls[0][0].vault).not.toHaveProperty("sees");
+    });
+
+    it("starts with what the world's notes remember, not with ticks of another time (R-118)", async () => {
+      saved.settings = { vaultPath: "/vault", candidateFolders: ["03_Entities"] };
+      status = { ...status, syncedFolders: { quessaly: { "01_Lore": "players" } } };
+      open();
+      await waitFor(() => expect(who("01_Lore")).toHaveDisplayValue("Players"));
+      await press("Check");
+      expect(savedFolders()).toMatchObject({ "01_Lore": "players", "03_Entities": "dm", Sketches: "skip" }); // prettier-ignore
+    });
+
+    it("can choose for a folder with only pictures, and take a lost one off Never read", async () => {
+      store.run("x", setVaultFolders("quessaly", { "01_Lore": "players" }));
+      saved.settings = { vaultPath: "/vault", ignoreGlobs: ["01_Lore/Plots", "Old"] };
+      check = { ...check, lostSkips: ["01_Lore/Plots"], unsureFolders: ["01_Lore/Images"] };
+      open();
+      await waitFor(() => expect(who("01_Lore")).toBeInTheDocument());
+      await press("Check");
+      expect(await screen.findByText(/01_Lore\/Plots is under Never read, and your vault has nothing with that name now.*01_Lore\/Images\./)).toBeInTheDocument(); // prettier-ignore
+      expect(who("01_Lore/Images")).toHaveDisplayValue("DM only for now");
+      fireEvent.change(who("01_Lore/Images"), { target: { value: "players" } });
+      expect(savedFolders()).toEqual({ "01_Lore": "players", "01_Lore/Images": "players" });
+      expect(screen.queryByText(/Not in your vault now/)).toBeNull();
+      await press("Check");
+      await press("Forget 01_Lore/Plots");
+      await waitFor(() => expect(saved.settings.ignoreGlobs).toEqual(["Old"]));
+      expect(screen.queryByText(/nothing with that name/)).toBeNull();
+      await act(async () => void (await store.saveFirst()));
     });
 
     it("saves a change as one undo step, and takes the old list away", async () => {

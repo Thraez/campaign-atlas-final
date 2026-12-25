@@ -98,7 +98,9 @@ export async function runCheck(
   if (oldNames.length > 0) {
     const name = (id: string) =>
       content.loaded.model.worlds.find((w) => w.world.id === id)?.world.name ?? id;
-    throw new JobFailure(oldNames.map((id) => ({ message: oldVaultNamesText(name(id)) })));
+    throw new JobFailure(
+      oldNames.map((id) => ({ message: oldVaultNamesText(root, id, name(id)) })),
+    );
   }
   const check: CheckResult = (c.job.check = {
     warnings: publishWarnings(content),

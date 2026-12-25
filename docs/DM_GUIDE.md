@@ -263,7 +263,7 @@ too. **Check** still works. The panel says how to turn Sync on: make the reposit
 publish. One you delete, or move to a folder for the DM, is taken from them. If you changed that note in the atlas, your text
 stays and only the players lose it. A new folder is DM only until you choose for it. One inside another goes by the folder it is in.
 
-If you rename a folder that is on **DM only** or **Don't read**, Sync says it is gone. Until you choose for the new name and press
+If you rename a folder that is on **DM only** or **Don't read**, or that is under **Never read**, Sync says it is gone. Until you choose for the new name and press
 **Forget** for the old one, new folders inside one for players are DM only. After you change who gets a folder, press **Check** before you
 publish: Publish asks for it.
 
@@ -273,6 +273,8 @@ Sync leaves a note unticked and says why when:
 - a note is gone, and it may only have been renamed, was synced on another computer, or you changed it in the atlas;
 - a note is gone, and has settings of its own in the atlas, such as who sees it in each campaign;
 - you changed a note in Obsidian and in the atlas;
+- a picture in a note for players has a name that another picture in your vault has too, and one of them is yours only. Write
+  the one you mean with its folder in Obsidian, such as `![[01_Lore/Images/map.png]]`;
 - a note is now in a folder for players, but the atlas can't tell whether you hid it yourself.
 
 A note you untick stays unticked until it changes in your vault. When that leaves players with a note your vault hides, it

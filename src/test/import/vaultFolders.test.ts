@@ -1,10 +1,11 @@
 /** The one rule for who gets a vault folder's notes (R-118): when unsure, nobody. */
 import { describe, expect, it } from "vitest";
+import { lostSkips } from "@/atlas/import/ignoreRules";
 import {
   chosenFor,
   firstFolderChoices,
   lostHidingChoices,
-  pictureSkipped,
+  pictureFolder,
   vaultFolderRule,
   withFolderChoice,
 } from "@/atlas/import/vaultFolders";
@@ -77,8 +78,21 @@ describe("while a hiding choice names a folder that is gone", () => {
   });
 
   it("copies no picture out of the others", () => {
-    expect(pictureSkipped(saved, now)("Lore/Schemes/lair.png")).toBe(true);
-    expect(pictureSkipped(saved, now)("Lore/oath.png")).toBe(false);
+    expect(pictureFolder(saved, now)("Lore/Schemes/lair.png")).toBe("unsure");
+    expect(pictureFolder(saved, now)("Lore/oath.png")).toBe("players");
+  });
+
+  it("does the same for a lost folder under Never read", () => {
+    const at = (lostSkips: string[]) =>
+      vaultFolderRule({ Lore: "players" }, { folders: ["Lore"], shown: [], lostSkips });
+    expect(at(["Lore/Plots"])("Lore/Schemes/A.md")).toBe("dm");
+    expect(at([])("Lore/Schemes/A.md")).toBe("players");
+    const paths = ["Lore", "Lore/Old Plans", "Lore/Raid.md"];
+    const there = ["lore/old plans/", "Old Plans", "raid", "Lore/**", "**/Old Plans/**"];
+    const never = ["*draft*.md", "Gone.md", "gone.png", "*/x/**", " "];
+    expect(lostSkips([...there, ...never], paths)).toEqual([]);
+    const gone = ["Lore/Plots", "Lore\\Plots\\", "Plots/**", "Lore/Plots/*.md", "Mr.Vane"];
+    expect(lostSkips(gone, paths)).toEqual(gone);
   });
 
   it("is as before once every hidden folder is there", () => {
@@ -88,9 +102,9 @@ describe("while a hiding choice names a folder that is gone", () => {
 });
 
 it("copies no picture out of a folder that isn't read or that nobody chose for", () => {
-  const skipped = pictureSkipped({ "03_Entities": "dm", Art: "skip" });
-  expect(skipped("03_Entities/pip.png")).toBe(false);
-  for (const p of ["Art/x.png", "Plans/lair.png", "x.png"]) expect(skipped(p)).toBe(true);
+  const folder = pictureFolder({ "03_Entities": "dm", Art: "skip" });
+  expect(folder("03_Entities/pip.png")).toBe("dm");
+  for (const p of ["Art/x.png", "Plans/lair.png", "x.png"]) expect(folder(p)).toBe("skip");
 });
 
 describe("the choices", () => {
@@ -100,6 +114,14 @@ describe("the choices", () => {
       "01_Lore": "players",
       "03_Entities": "dm",
       Sketches: "skip",
+      "02_Regions": "skip",
+    });
+    // What the world's own notes remember goes before the ticks, which may be another world's.
+    const synced = { "01_lore": "dm", Sketches: "players" } as const;
+    expect(firstFolderChoices(folders, (f) => f === "03_Entities", synced)).toEqual({
+      "01_Lore": "dm",
+      "03_Entities": "dm",
+      Sketches: "players",
       "02_Regions": "skip",
     });
   });

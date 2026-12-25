@@ -3,6 +3,7 @@
  * dev-server routes say to each other. Types only, so both sides can import it.
  */
 import type { StagingRow } from "../import/stagingState";
+import type { VaultFolders } from "../import/vaultFolders";
 
 /** Why a line isn't ticked for the DM, or can't be. */
 export type HoldReason =
@@ -15,6 +16,8 @@ export type HoldReason =
   | "bad-folder"
   /** `dmMarks`: players would read what stands there (R-106). */
   | "dm-mark"
+  /** `unsurePictures`: they may not be for players (R-118). */
+  | "picture-unsure"
   /** `lostNames`: they may be DM only (R-81). */
   | "names-missing"
   /** Another note already has the file name. */
@@ -78,6 +81,8 @@ export interface ImportLine {
   lostNames?: string[];
   /** Marks like `#dm-only` in a note for players: they hide nothing in the atlas (R-106). */
   dmMarks?: string[];
+  /** Pictures in a note for players that may be the DM's own: ticked, the note comes in without them. */
+  unsurePictures?: UnsurePicture[];
   /** The text may be as it was, but a picture in it is new or redrawn. */
   pictureChanged?: boolean;
   /** The note's text without its settings: here now, if it is here, and as ticking leaves it. */
@@ -88,6 +93,15 @@ export interface ImportLine {
   ticked: boolean;
   /** Fingerprint of what the line does and both files: Sync refuses a line that changed. */
   stamp: string;
+}
+
+export interface UnsurePicture {
+  /** As the note writes it. */
+  picture: string;
+  /** `several`: more than one has that name, and not all are in a folder for players. `unsure`: see `ImportCheck.unsureFolders`. */
+  why: "several" | "unsure";
+  /** Where they are in the vault. */
+  at: string[];
 }
 
 export interface ImportCheck {
@@ -103,7 +117,9 @@ export interface ImportCheck {
   unread?: string[];
   /** Folders on DM only or Don't read that the vault has no more: renamed, moved or deleted (R-118). */
   lostFolders?: string[];
-  /** Folders for players by the one they are in, but DM only while there are `lostFolders`. */
+  /** What is under Never read and names nothing in the vault now: it may have another name too. */
+  lostSkips?: string[];
+  /** Folders for players by the one they are in, but DM only while something above is lost. */
   unsureFolders?: string[];
   /** Folders a pasted note can go to. */
   folders: string[];
@@ -150,7 +166,7 @@ export interface LeftOutPicture {
   note: string;
   /** As the note writes it. */
   picture: string;
-  why: "missing" | "too-large" | "kind" | "folder" | "unreadable";
+  why: "missing" | "too-large" | "kind" | "folder" | "unreadable" | UnsurePicture["why"];
 }
 
 export interface ImportRunSummary {
@@ -182,4 +198,9 @@ export interface ImportStatus {
   /** False while hosting is public: Sync can check, not write (R-01). */
   canSync: boolean;
   last: ImportRunSummary | null;
+  /**
+   * For each world where nobody chose yet who gets which vault folder: what its synced notes
+   * remember of the top folders they came from.
+   */
+  syncedFolders?: Record<string, VaultFolders>;
 }

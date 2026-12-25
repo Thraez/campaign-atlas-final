@@ -33,8 +33,8 @@ export interface VaultNames {
   open: string[];
   /** False when some folder or note couldn't be read: the old names are kept too. */
   complete: boolean;
-  /** Some folder or file couldn't even be opened, so a name may be missing. */
-  unopened?: boolean;
+  /** The folders and files that couldn't even be opened: a name may be missing. */
+  unopened?: string[];
 }
 
 /**
@@ -54,7 +54,8 @@ export function collectVaultNames(
   const secret = new Map<string, string>();
   const open = new Map<string, string>();
   let complete = true;
-  let unopened = false as boolean;
+  const unopened: string[] = [];
+  const relOf = (abs: string) => path.relative(root, abs).split(path.sep).join("/");
 
   const add = (rel: string, raw: string) => {
     const note = readNote(raw, rel);
@@ -85,7 +86,7 @@ export function collectVaultNames(
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
       complete = false;
-      unopened = true;
+      unopened.push(relOf(dir));
       return;
     }
     for (const e of entries) {
@@ -93,7 +94,7 @@ export function collectVaultNames(
       if (e.isDirectory()) {
         if (!NOT_NOTES.test(e.name)) walk(abs);
       } else if (/\.md$/i.test(e.name)) {
-        const rel = path.relative(root, abs).split(path.sep).join("/");
+        const rel = relOf(abs);
         let raw = "";
         try {
           // A link, or a note too large to read, still has a file name.
@@ -102,7 +103,7 @@ export function collectVaultNames(
           }
         } catch {
           complete = false;
-          unopened = true;
+          unopened.push(rel);
         }
         add(rel, raw);
       }
@@ -114,7 +115,7 @@ export function collectVaultNames(
     names: names.sort(),
     open: [...open.values()].sort(),
     complete,
-    ...(unopened && { unopened }),
+    ...(unopened.length > 0 && { unopened }),
   };
 }
 
@@ -224,7 +225,12 @@ interface NamesFile {
    * has a list from before there were any. With other choices the list may miss a name.
    */
   madeWith?: Record<string, string>;
+  /** Why the last check of a world's vault couldn't note its choices down (`OldNamesWhy`). */
+  waits?: Record<string, OldNamesWhy>;
 }
+
+/** What Check alone can't mend: these couldn't be opened, or the folder looks like another vault. */
+type OldNamesWhy = { unopened: string[] } | "other-vault";
 
 /** Null without a file. Throws on one that can't be read: guessing would let names through. */
 function readFile(root: string): NamesFile | null {
@@ -278,25 +284,39 @@ export function vaultNamesWith(
  * Replaces one world's names. `seenBefore` false: the folder holds none of the
  * notes synced before, so it may be the wrong one, or not downloaded yet. Then
  * no list is made, which would end Publish's warning, and no name is taken off.
- * `choices`: the world's folder choices as its file has them. They are noted down only
- * with a list that has every name they hide.
+ * `sameVault`: it is the world's vault all the same, its notes only moved or none are synced
+ * now: names are added. `choices`: the world's folder choices as its file has them. They are
+ * noted down only with a list that has every name they hide; else the reason is.
  */
 export function saveVaultNames(
   root: string,
   world: string,
   found: FoundNames,
-  { seenBefore = true, choices }: { seenBefore?: boolean; choices?: unknown } = {},
+  {
+    seenBefore = true,
+    sameVault = seenBefore,
+    choices,
+  }: { seenBefore?: boolean; sameVault?: boolean; choices?: unknown } = {},
 ): void {
   const saved = savedFile(root);
   const had = new Map(Object.entries(saved.worlds));
   if (!seenBefore && !had.has(world)) return;
   const names = worldNames(had.get(world), found, seenBefore);
   const madeWith = new Map(Object.entries(saved.madeWith ?? {}));
-  if (!had.has(world) || (seenBefore && !found.unopened)) madeWith.set(world, choicesKey(choices));
+  const waits = new Map(Object.entries(saved.waits ?? {}));
+  const why: OldNamesWhy | null = !sameVault
+    ? "other-vault"
+    : found.unopened
+      ? { unopened: found.unopened }
+      : null;
+  if (!had.has(world) || why === null) madeWith.set(world, choicesKey(choices));
+  if (why === null) waits.delete(world);
+  else waits.set(world, why);
   const next: NamesFile = {
     version: 1,
     worlds: Object.fromEntries(had.set(world, names)),
     madeWith: Object.fromEntries(madeWith),
+    ...(waits.size > 0 && { waits: Object.fromEntries(waits) }),
   };
   const file = path.join(root, VAULT_NAMES_FILE);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -338,8 +358,18 @@ export function worldsWithOldVaultNames(root: string, contentRoot: string): stri
   return Object.keys(file.worlds).filter((w) => was(w) !== choicesKey(choicesNow(contentRoot, w)));
 }
 
-export const oldVaultNamesText = (world: string): string =>
-  `Who gets your vault's folders was changed for ${world} since the last check of the vault. Open Sync and press Check, then publish again: until then the atlas can't tell which names in your vault are DM only.`;
+/** `name`: the world as the DM calls it. */
+export function oldVaultNamesText(root: string, world: string, name = world): string {
+  const waits = readFile(root)?.waits ?? {};
+  const why = Object.hasOwn(waits, world) ? waits[world] : undefined;
+  const first =
+    why === undefined
+      ? ""
+      : why === "other-vault"
+        ? " The last check found none of the notes that came from your vault. Is it the right vault folder in Sync, and has it finished downloading? Put that right first."
+        : ` The last check couldn't open ${why.unopened.slice(0, 5).join(", ")}${why.unopened.length > 5 ? ` and ${why.unopened.length - 5} more` : ""}. Make sure you can open ${why.unopened.length === 1 ? "it" : "them"} first.`;
+  return `Who gets your vault's folders was changed for ${name} since the last full check of the vault.${first} Open Sync and press Check, then publish again: until then the atlas can't tell which names in your vault are DM only.`;
+}
 
 /**
  * The vault's DM-only names that no note of the atlas has as its title, alias
@@ -357,7 +387,7 @@ export function unknownVaultNames(
   shipping: () => readonly string[],
 ): string[] {
   const old = contentRoot === null ? [] : worldsWithOldVaultNames(root, contentRoot);
-  if (old.length > 0) throw new Error(old.map(oldVaultNamesText).join(" "));
+  if (old.length > 0) throw new Error(old.map((w) => oldVaultNamesText(root, w)).join(" "));
   const names = Object.values(readFile(root)?.worlds ?? {}).flat();
   return namesNotInAtlas(names, notes, shipping);
 }

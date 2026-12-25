@@ -234,6 +234,11 @@ export interface StagingRow {
   /** A picture the note embeds is new or redrawn in the vault since the last sync. */
   pictureChanged?: boolean;
   /**
+   * `SyncMapEntry.pictures`, when who has the atlas's note may keep them: not when players
+   * get a note now that they didn't have.
+   */
+  hadPictures?: Record<string, string>;
+  /**
    * Hash of the vault note's text (vault scans only), on schema v2 without the
    * links that are taken out of the atlas's copy (R-81).
    */

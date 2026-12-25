@@ -46,10 +46,12 @@ function byKey(saved: unknown): Map<string, FolderSees> {
 
 /** What the rule has to know of the vault as it is now. */
 export interface VaultNow {
-  /** The folders in it, by their path. */
+  /** Every folder in it, with or without notes, by its path. */
   folders: readonly string[];
   /** The notes still in it that their folder showed to players at the last sync. */
   shown: readonly string[];
+  /** What is under Never read and names nothing in it any more (`lostSkips`). */
+  lostSkips?: readonly string[];
 }
 
 /**
@@ -70,7 +72,9 @@ export function lostHidingChoices(saved: unknown, folders: readonly string[]): s
 /** The choice of the closest folder that has one; null when none has. */
 function closestChoice(saved: unknown, now?: VaultNow): (relPath: string) => FolderSees | null {
   const chosen = byKey(saved);
-  const unsure = now !== undefined && lostHidingChoices(saved, now.folders).length > 0;
+  const unsure =
+    now !== undefined &&
+    lostHidingChoices(saved, now.folders).length + (now.lostSkips?.length ?? 0) > 0;
   /** The folders the last sync knew as ones for players, though they have no choice themselves. */
   const known = new Set<string>();
   for (const note of unsure ? now.shown : []) {
@@ -115,14 +119,17 @@ export const stricterRule =
 export const choicesKey = (saved: unknown): string =>
   saved === undefined ? "" : JSON.stringify([...byKey(saved)].sort(([a], [b]) => (a < b ? -1 : 1)));
 
-/** Pictures Sync leaves out: also those in a folder nobody chose for, whoever's note shows them. */
-export function pictureSkipped(saved: unknown, now?: VaultNow): (relPath: string) => boolean {
+/** `unsure`: its folder is inside one for players, but may be a hidden one under another name. */
+export type PictureFolder = FolderSees | "unsure";
+
+/** Whose folder a picture is in. One in a folder nobody chose for is skipped, whoever's note shows it. */
+export function pictureFolder(saved: unknown, now?: VaultNow): (relPath: string) => PictureFolder {
   const closest = closestChoice(saved);
   const rule = vaultFolderRule(saved, now);
-  // One in a folder that may be a hidden one under another name stays out too.
-  return (relPath) =>
-    (closest(relPath) ?? "skip") === "skip" ||
-    (closest(relPath) === "players" && rule(relPath) !== "players");
+  return (relPath) => {
+    const sees = closest(relPath) ?? "skip";
+    return sees === "players" && rule(relPath) !== "players" ? "unsure" : sees;
+  };
 }
 
 /** What was chosen for this folder itself; undefined when it goes by the folder it is in. */
@@ -141,15 +148,18 @@ export function withFolderChoice(
 
 /**
  * What the panel starts with in a world that has no choices yet: how Sync worked before
- * there were any. `read`: the top folders that were ticked.
+ * there were any. `read`: the top folders that were ticked, on this computer and for any world.
+ * `synced`: what the world's synced notes remember of their top folders, which goes first.
  */
 export const firstFolderChoices = (
   folders: readonly string[],
   read: (folder: string) => boolean,
+  synced: VaultFolders = {},
 ): VaultFolders =>
   Object.fromEntries(
     folders.map((f) => [
       f,
-      !read(f) ? "skip" : PLAYER_VAULT_FOLDERS.has(f.toLowerCase()) ? "players" : "dm",
+      chosenFor(synced, f) ??
+        (!read(f) ? "skip" : PLAYER_VAULT_FOLDERS.has(f.toLowerCase()) ? "players" : "dm"),
     ]),
   );

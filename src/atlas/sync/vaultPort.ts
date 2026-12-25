@@ -26,6 +26,7 @@
  */
 import type { FileChange } from "../save/localFsSave";
 import type { SyncMap } from "../import/syncMap";
+import type { PictureFolder } from "../import/vaultFolders";
 
 /** Which part of the vault a sync reads. */
 export interface SyncSource {
@@ -37,8 +38,8 @@ export interface SyncSource {
   candidateFolders: string[];
   /** Schema v2: notes in a folder the DM set to "Don't read" (R-118). */
   skips?: (relPath: string) => boolean;
-  /** Schema v2: pictures in such a folder, or in one the DM never chose for. */
-  skipsPicture?: (relPath: string) => boolean;
+  /** Schema v2: whose folder a picture is in. */
+  pictureFolder?: (relPath: string) => PictureFolder;
   /** Schema v2: whether a note is in the vault, also where the scan doesn't look. */
   isThere?: (relPath: string) => boolean;
 }
@@ -66,6 +67,10 @@ export interface VaultImageCopyRequest {
   entityId: string;
   /** Position of the embed in the note: names the copy `<entityId>-<index+1>`. */
   index: number;
+  /** Schema v2: players may get the note, so a picture that may be the DM's stays out. */
+  forPlayers?: boolean;
+  /** Schema v2: the hash of the picture the atlas's note has here already (`StagingRow.hadPictures`). */
+  had?: string;
 }
 
 export type VaultImageCopyResult = { ok: true; target: string } | { ok: false; reason: string };
@@ -89,7 +94,7 @@ export interface VaultPort {
   copyVaultImage(req: VaultImageCopyRequest): Promise<VaultImageCopyResult>;
   /**
    * Hash of an embedded picture as it is in the vault, or null when Sync may
-   * not or can't read it. Only for a port whose sync notices a redrawn picture (v2).
+   * not or can't read it, or it may not be for players. Only for a port whose sync notices a redrawn picture (v2).
    */
   hashVaultImage?(req: Omit<VaultImageCopyRequest, "entityId" | "index">): Promise<string | null>;
   /** An atlas content file's text (`content/...`), or null when there is none. */

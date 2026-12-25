@@ -122,6 +122,7 @@ export function SyncPanel({
   const first = firstFolderChoices(
     folders.map((f) => f.name),
     (n) => (ticks?.length ? ticks.includes(n) : USUAL.includes(n.toLowerCase())),
+    status?.syncedFolders?.[world],
   );
   const choices = (canSave ? null : draft) ?? (saved === undefined ? first : asChoices(saved));
 
@@ -290,8 +291,10 @@ export function SyncPanel({
             folders={folders}
             choices={choices}
             unsure={list?.check.unsureFolders}
+            lostSkips={list?.check.lostSkips}
             disabled={status === null}
             onChange={chooseFolder}
+            onForgetSkip={(entry) => skip((settings.ignoreGlobs ?? []).filter((e) => e !== entry))}
           />
         )}
         {folders.length > 0 && world && !canSave && (

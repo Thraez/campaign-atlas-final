@@ -417,6 +417,7 @@ export async function planSync(
       ...(renamedFrom === undefined ? {} : { renamedFrom }),
       ...(needsReview ? { needsReview, included: false } : {}),
       ...(redrawn.has(row.vaultRelPath ?? "") ? { pictureChanged: true } : {}),
+      hadPictures: hadPictures(world, syncMap, row),
     });
   }
 
@@ -430,8 +431,28 @@ export async function planSync(
   return { source, rows, counts: countByFolder(rows), moves, gone };
 }
 
+/** See `StagingRow.hadPictures`. */
+function hadPictures(
+  world: SyncWorld,
+  syncMap: SyncMap,
+  row: StagingRow,
+): Record<string, string> | undefined {
+  const entry = syncMap[row.vaultRelPath ?? ""];
+  const was = world.entityMeta?.get(row.resolvedId)?.visibility;
+  if (was === undefined || entry?.id !== row.resolvedId) return undefined;
+  return isPlayerVisible(was) || !mayReachPlayers(world.v2, row) ? entry.pictures : undefined;
+}
+
+/** Players may get the note as this row writes it; one with settings of its own may show to some. */
+export const mayReachPlayers = (
+  v2: SyncWorld["v2"],
+  row: Pick<StagingRow, "resolvedId" | "resolvedVisibility">,
+): boolean =>
+  isPlayerVisible(row.resolvedVisibility as EntityVisibility) ||
+  v2?.hasSettings(row.resolvedId) === true;
+
 /** The pictures a note embeds, as written there. */
-const imageEmbeds = (raw: string) =>
+export const imageEmbeds = (raw: string) =>
   [...raw.matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) => m[1].split("|")[0].trim());
 
 /** A link's target or a file's path as a bare name: `03_Entities/Mr.Vane.md#Past` is `mr.vane`. */
@@ -457,6 +478,7 @@ const noteEmbedsAsLinks = (raw: string, notes: ReadonlySet<string>) =>
 function whyLeft(picture: string, reason = "not-found"): LeftOutPicture["why"] {
   if (reason === "too-large" || reason === "unreadable") return reason;
   if (reason === "outside-candidates") return "folder";
+  if (reason === "several" || reason === "unsure") return reason;
   if (reason === "unsupported" || !/\.(png|jpe?g|webp)$/i.test(picture)) return "kind";
   return reason === "write-failed" ? "unreadable" : "missing";
 }
@@ -467,10 +489,17 @@ async function pictureHashes(
   { vaultRoot, candidateFolders }: SyncSource,
   noteRelPath: string,
   raw: string,
+  had: Record<string, string> = {},
 ): Promise<Record<string, string>> {
   const out: [string, string][] = [];
   for (const rawSrc of port.hashVaultImage ? new Set(imageEmbeds(raw)) : []) {
-    const hash = await port.hashVaultImage!({ vaultRoot, candidateFolders, noteRelPath, rawSrc });
+    const hash = await port.hashVaultImage!({
+      vaultRoot,
+      candidateFolders,
+      noteRelPath,
+      rawSrc,
+      ...(Object.hasOwn(had, rawSrc) && { had: had[rawSrc] }),
+    });
     if (hash !== null) out.push([rawSrc, hash]);
   }
   return Object.fromEntries(out);
@@ -778,6 +807,7 @@ export async function commitSync(
       continue;
     }
     const copied: Record<string, string> = {};
+    const had = row.hadPictures ?? {};
     for (const [index, rawSrc] of embeds.entries()) {
       if (embeds.indexOf(rawSrc) < index) continue;
       const result = await port.copyVaultImage({
@@ -788,6 +818,8 @@ export async function commitSync(
         rawSrc,
         entityId: row.resolvedId,
         index,
+        ...(v2 && { forPlayers: mayReachPlayers(v2, row) }),
+        ...(v2 && Object.hasOwn(had, rawSrc) && { had: had[rawSrc] }),
       });
       if (result.ok) copied[rawSrc] = result.target;
       else {
@@ -805,7 +837,8 @@ export async function commitSync(
   const pictures = new Map<string, Record<string, string>>();
   if (source) {
     for (const r of vaultRows) {
-      pictures.set(r.targetPath, await pictureHashes(port, source, r.vaultRelPath!, r.rawContent));
+      const { targetPath, vaultRelPath, rawContent, hadPictures: had } = r;
+      pictures.set(targetPath, await pictureHashes(port, source, vaultRelPath!, rawContent, had));
     }
   }
   const vaultType = (r: StagingRow) => r.vaultType ?? r.inferredType;
@@ -855,6 +888,12 @@ export async function commitSync(
         r.vaultAsks,
         r.gave,
       );
+      // One vault note to an atlas note: with two, both would write it in turns (R-118).
+      if (v2) {
+        syncMap = Object.fromEntries(
+          Object.entries(syncMap).filter(([p, e]) => p === r.vaultRelPath || e.id !== r.resolvedId),
+        );
+      }
     }
     try {
       await port.saveSyncMap(world.worldId, syncMap);

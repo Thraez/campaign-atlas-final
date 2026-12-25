@@ -16,8 +16,10 @@ export interface VaultFolder {
   noteCount: number;
   /** How many of them "Never read" leaves. */
   toRead: number;
-  /** The folders inside it, by their path in the vault. */
+  /** The folders inside it with notes, by their path in the vault. */
   inside: string[];
+  /** All of them, also without notes. */
+  all: string[];
 }
 
 export interface ImportApi {

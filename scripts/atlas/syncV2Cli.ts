@@ -96,7 +96,7 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
       ignore: args.ignoreGlobs ?? saved.ignoreGlobs ?? [],
     },
   };
-  const { check, atlas, vaultNames, seenBefore } = await planImport(root, req);
+  const { check, atlas, vaultNames, seenBefore, sameVault } = await planImport(root, req);
   const { lines } = check;
 
   const held = lines.filter(needsLook);
@@ -121,7 +121,9 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
           "Nobody chose yet who gets which folder, so every note counts as DM only unless it says itself. Choose it in the editor's Sync.",
         ]
       : []),
-    ...(check.lostFolders ? ["", unsureText(check.lostFolders, check.unsureFolders)] : []),
+    ...(check.lostFolders || check.lostSkips
+      ? ["", unsureText(check.lostFolders ?? [], check.unsureFolders, check.lostSkips)]
+      : []),
     ...describeAll(lines),
     "",
     `${check.unchanged} unchanged.`,
@@ -131,7 +133,8 @@ export async function runSyncV2(args: SyncCliArgs): Promise<string> {
   const picks = lines.filter((l) => l.ticked && l.what !== "gone" && !needsLook(l));
   // As the panel's check does: the build needs them, though there is nothing to write.
   if (vaultNames) {
-    saveVaultNames(root, req.world, vaultNames, { seenBefore, choices: atlas.world.vaultFolders });
+    const choices = atlas.world.vaultFolders;
+    saveVaultNames(root, req.world, vaultNames, { seenBefore, sameVault, choices });
   }
   if (picks.length === 0) return [...out, "Nothing to write."].join("\n");
   const writes = await planWrites(root, req, picks);
