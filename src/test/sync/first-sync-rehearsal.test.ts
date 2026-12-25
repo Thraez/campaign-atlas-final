@@ -228,8 +228,8 @@ describe("the second Sync", () => {
       "01_Lore/The Longest Ebb.md": "rename ticked",
       "01_Lore/The Salt Oath.md": "rename ticked",
       "03_Entities/Table.md": "rename vault-more-secret",
-      "gone:01_Lore/Code Block.md": "gone ",
-      "gone:02_Regions/Inland/Salt & Bone.md": "gone ",
+      "gone:01_Lore/Code Block.md": "gone ticked",
+      "gone:02_Regions/Inland/Salt & Bone.md": "gone ticked",
       "01_Lore/My Own.md": "update written-here",
     });
     expect(lineOf(c, "gone:02_Regions/Inland/Salt & Bone.md").uses).toBe(1);
@@ -241,14 +241,15 @@ describe("the second Sync", () => {
     expect(read(mine)).toContain("VEIL-mine");
     expect(read("farholm/settlements/low-quay.md")).toContain("OPEN-quay-two");
     expect(read("farholm/lore/the-long-ebb.md")).toContain("title: The Longest Ebb");
-    expect(fs.existsSync(disk("farholm/settlements/salt-bone.md"))).toBe(true);
+    // Gone from the vault, or moved to a DM folder: gone here too, without a tick (R-118).
+    expect(fs.existsSync(disk("farholm/settlements/salt-bone.md"))).toBe(false);
+    expect(read("farholm/lore/table.md")).toMatch(/visibility: dm/);
 
     // Ticked after a look, an edit from here still stays beside the vault's text.
     const again = await check();
-    await sync([lineOf(again, "03_Entities/NPCs/Pell Marrow.md"), lineOf(again, "03_Entities/Table.md")]); // prettier-ignore
+    await sync([lineOf(again, "03_Entities/NPCs/Pell Marrow.md")]);
     expect(read(pell)).toContain("race: selkie");
     expect(read(pell)).toContain("OPEN-pell-two");
-    expect(read("farholm/lore/table.md")).toMatch(/visibility: dm/);
   });
 
   it("says that ticking the second of two notes with one name replaces the first", async () => {

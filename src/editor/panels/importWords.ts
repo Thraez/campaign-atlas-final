@@ -23,7 +23,9 @@ function holdText(line: ImportLine, kind: ImportKind): string {
   const theirs = kind === "sync" ? "your vault" : "this text";
   const texts: Record<HoldReason, string> = {
     "secrecy-increase": `The atlas keeps this from players, but ${theirs} shows it to them. Ticking it shows it to players.`,
-    "vault-more-secret": `The atlas shows this to players, but ${theirs} keeps it from them. Ticking it hides it from players.`,
+    "vault-more-secret": line.ticked
+      ? `${theirs[0].toUpperCase()}${theirs.slice(1)} now keeps this from players, so they lose it at the next publish. Untick it to leave it as it is.`
+      : `The atlas shows this to players, but ${theirs} keeps it from them. Ticking it hides it from players.`,
     "type-conflict":
       "Its type was changed here and in your vault. Ticking it keeps the type from here.",
     "rename-link":
@@ -58,7 +60,11 @@ export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
   const out: string[] = [];
   if (line.what === "rename") out.push(`Renamed or moved: it was ${line.renamedFrom}.`);
   if (line.what === "gone") {
-    out.push("It is no longer in your vault. Ticking it moves the atlas's copy to the archive.");
+    out.push(
+      line.ticked
+        ? "It is no longer in your vault, or in a folder that isn't read. The atlas's copy goes to the archive, and players lose it at the next publish. Untick it to keep it."
+        : "It is no longer in your vault. Ticking it moves the atlas's copy to the archive.",
+    );
     if (line.uses) {
       out.push(
         `Your maps use it in ${line.uses === 1 ? "1 place" : `${line.uses} places`}, which players then won't see.`,

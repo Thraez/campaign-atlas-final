@@ -1,6 +1,6 @@
 # R-113 The player site on an iPhone
 
-Status: built, not merged
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: S
 Branch: `safari-check`

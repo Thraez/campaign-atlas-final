@@ -38,7 +38,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-113, the player site on an iPhone (`safari-check`). Everything up to R-112 is in `main`.
+R-118, Sync goes by the folder (`sync-by-folder`). Everything up to R-113 is in `main`.
 
 ## 3. Next
 

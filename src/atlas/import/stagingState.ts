@@ -392,12 +392,18 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
   // create and update default ON; path-collision requires explicit opt-in; needsReview rows default OFF
   // An unchanged note has nothing to import — leave it unticked so the default
   // action on a re-sync is "bring in what actually moved".
+  // The vault hides a note it showed at the last sync (moved to a DM folder, or tagged):
+  // that is taken over without a tick (R-118). It can only take text away from players.
+  const hidesAgain =
+    needsReview?.reason === "vault-more-secret" &&
+    syncEntry?.id === resolvedId &&
+    syncEntry.vaultAsks !== undefined;
   const included =
     !parseError &&
     pathAllowed &&
     rowKind !== "path-collision" &&
-    !needsReview &&
-    input.vaultState !== "unchanged";
+    // A note that was only moved to a DM folder has the same text.
+    (hidesAgain || (!needsReview && input.vaultState !== "unchanged"));
 
   return {
     id: nextRowId(input.filename),

@@ -7,8 +7,8 @@ Branch: `decisions` (a suggestion)
 Model: Opus
 
 **To answer:** write the numbers and a letter, like "1 b, 2 a". "All as recommended" is also an answer.
-All recommended: **1 b, 2 a, 3 b, 4 a, 5 a, 6 b, 7 b, 8 b, 9 a.** Small is under a day, middle one to three, large more
-(guesses). Dates are from [`RELEASE.md`](../../../RELEASE.md). Most urgent: 1, 2 and 4, before the first real Sync.
+**1, 2 and 4 are answered** (Isak, 2026-12-25). The rest as recommended: **3 b, 5 a, 6 b, 7 b, 8 b, 9 a.** Small is under a day, middle one to three, large more
+(guesses). Dates are from [`RELEASE.md`](../../../RELEASE.md). 2 and 4 are built in [R-118](R-118-sync-by-folder-and-hidden-parts.md), before the first real Sync.
 
 ## Why it matters
 
@@ -21,7 +21,8 @@ Each of these changes what players can see, or what the DM has to do. Until ther
 - **a. No, as now.** The DM changes the marks in the vault, or lets the note in as DM only. Nothing to build.
 - **b. Yes.** `> [!dm]` hides its own box. `#dm-only` hides the whole note. A heading "DM notes" still only leaves the note
   unticked, because nobody can tell where that part ends.
-- **Recommended: b.** The marks then do what they say. Hiding the whole note for a tag may hide too much, never too little.
+- **Answered: a, stays as now** (Isak, 2026-12-25): the way the vault marks hidden text is the way it has to be. The vault
+  uses `%% ... %%`, which the atlas already hides, and neither of these two marks. b was recommended before that was checked.
 - **Cost:** middle. Sync, the build and the scans must all read the marks the same way.
 
 ## 2. A vault note moves to a DM-only folder. Do players lose their copy by itself? By 22 January
@@ -31,7 +32,7 @@ Each of these changes what players can see, or what the DM has to do. Until ther
 - **a. Yes, ticked from the start.** A held one becomes DM only. A gone one goes to the archive, as a tick does now. The
   DM can untick it. Players lose it at the next publish.
 - **b. No, as now.** The DM has to notice the line.
-- **Recommended: a.** Moving a note there most likely means "hide this". Sync can't see why a note is gone, so deleted notes
+- **Answered: a, and without any tick** (Isak, 2026-12-25), see R-118. Moving a note there most likely means "hide this". Sync can't see why a note is gone, so deleted notes
   would be ticked too. A vault that has only partly downloaded could tick many: above some number, leave them unticked and ask.
 - **Cost:** small.
 
@@ -53,7 +54,7 @@ Each of these changes what players can see, or what the DM has to do. Until ther
   a note, without `%%` around it, reaches players at the next publish.
 - **a. Yes, wait.** The line shows the new text, and the DM ticks it. One more click each time such a note changes.
 - **b. No, as now.** Fewer clicks, and the DM has to remember which notes these are.
-- **Recommended: a.** In the vault the note says "DM only", so it is natural to write secrets there.
+- **Answered: b, no tick** (Isak, 2026-12-25). The folder says who sees a note, and `%%` hides a part of it. See R-118.
 - **Cost:** small. It was held before R-73, and one test has to change back.
 
 ## 5. Two additions to the world file: a note's own picture, and a name for a map's picture. By 21 February
@@ -110,7 +111,7 @@ Each of these changes what players can see, or what the DM has to do. Until ther
 
 - Out of scope: building any of this here, and the other open choices in `docs/TODO.md` (the world's name, player keys).
 - Steps: 1. Isak answers. 2. Write the answers below, with the date. 3. Update ADR-0003 for 5, close agent-retro/03 for 9, and
-  take the answered lines out of `docs/TODO.md`. 4. One ticket for 1, 2 and 4 together, since all three are Sync. Small ones for the rest.
+  take the answered lines out of `docs/TODO.md`. 4. One ticket for 2 and 4 together, since both are Sync. Small ones for the rest.
 - Tests, in those tickets: 1, 2 and 4 in the rehearsed first Sync (R-106), with a player build and the scans. 3 with the fog scan.
 - Done when: all nine have an answer here, and each "yes" that needs building has a ticket.
 

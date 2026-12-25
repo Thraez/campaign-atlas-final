@@ -221,7 +221,18 @@ describe("Sync", () => {
     expect(line(await check(), PIP)).toMatchObject({ visibility: "player", ticked: true });
     // The note itself now says DM only, so that has to be looked at.
     inVault(PIP, "---\ntitle: Pip Sorrel\natlas: { visibility: dm }\n---\nSold out.\n");
-    expect(line(await check(), PIP)).toMatchObject({ hold: "vault-more-secret", ticked: false });
+    // It takes something away from players, so it needs no tick (R-118).
+    expect(line(await check(), PIP)).toMatchObject({
+      hold: "vault-more-secret",
+      visibility: "dm",
+      ticked: true,
+    });
+    // Edited here too: then the text here would be lost, and the DM looks.
+    fs.writeFileSync(
+      disk("quessaly/factions/pip-sorrel.md"),
+      text.replace("Sold", "Not sold") + "\nMine.\n",
+    );
+    expect(line(await check(), PIP)).toMatchObject({ localEdits: true, ticked: false });
   });
 
   it("takes no choice for a note the atlas has, nor a folder outside the world", async () => {
@@ -272,14 +283,14 @@ describe("Sync", () => {
     expect(syncMap()).not.toHaveProperty(["03_Entities/Old Barn.md"]);
   });
 
-  it("lists a note gone from the vault unticked; ticked, it goes to the archive folder", async () => {
+  it("takes a note that is gone from the vault to the archive folder, ticked by itself (R-118)", async () => {
     await sync();
     fs.rmSync(path.join(vault, PIP));
     const before = snapshot();
     const c = await check();
     expect(c.lines).toHaveLength(1);
-    expect(c.lines[0]).toMatchObject({ what: "gone", id: "pip-sorrel", ticked: false, uses: 0 });
-    const r = await sync(() => true);
+    expect(c.lines[0]).toMatchObject({ what: "gone", id: "pip-sorrel", ticked: true, uses: 0 });
+    const r = await sync((l) => l.ticked);
     expect(r.removed).toBe(1);
     expect(fs.existsSync(disk(PIP_FILE))).toBe(false);
     expect(fs.existsSync(disk("quessaly/archive/npcs/pip-sorrel.md"))).toBe(true);
@@ -287,6 +298,15 @@ describe("Sync", () => {
     await undo(r.run.id);
     expect(snapshot()).toEqual(before);
     expect(syncMap()).toHaveProperty([PIP]);
+  });
+
+  it("ticks nothing when many notes are gone at once: the vault may still be downloading", async () => {
+    const names = [1, 2, 3, 4].map((n) => `01_Lore/Extra ${n}.md`);
+    names.forEach((n, i) => inVault(n, `Text number ${i}.\n`));
+    await sync();
+    names.slice(0, 3).forEach((n) => fs.rmSync(path.join(vault, n)));
+    const gone = (await check()).lines.filter((l) => l.what === "gone");
+    expect(gone.map((l) => l.ticked)).toEqual([false, false, false]);
   });
 
   it("doesn't call a note gone when its folder just isn't ticked", async () => {

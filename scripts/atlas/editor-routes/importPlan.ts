@@ -677,7 +677,11 @@ async function finishPlan(
           pictureChanged: row.pictureChanged,
           warning: row.parseError ?? row.frontmatterWarning,
           canTick,
-          ticked: canTick && hold === undefined && (onlyMoved || row.included),
+          // A note the vault now hides is ticked: the row says so (`hidesAgain`).
+          ticked:
+            canTick &&
+            (hold === undefined || hold === "vault-more-secret") &&
+            (onlyMoved || row.included),
         },
         hashOf(row.rawContent),
         byPath.get(file)?.raw,
@@ -686,6 +690,10 @@ async function finishPlan(
     });
   }
 
+  // The vault took it away, so the atlas does too (R-118). Many at once may be a vault that
+  // has not finished downloading: then nothing is ticked, and the DM looks.
+  const known = gone.size + [...rows.values()].filter((r) => r.rowKind === "update").length;
+  const manyGone = gone.size >= 3 && gone.size * 4 > known;
   for (const [key, g] of gone) {
     const file = byPath.get(fromLogical(g.path));
     if (!file) continue;
@@ -703,7 +711,7 @@ async function finishPlan(
           visibility: visibilityOf(note),
           uses: usesOf(atlas.world, g.id),
           canTick: true,
-          ticked: false,
+          ticked: !manyGone,
         },
         "gone",
         file.raw,
