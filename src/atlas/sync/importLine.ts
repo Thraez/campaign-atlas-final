@@ -144,6 +144,17 @@ export interface ImportCheck {
    * notes that are gone while the rest is there, when that is why.
    */
   notWhole?: { why: string; stops: boolean; canSay: boolean; deleted?: string[] };
+  /**
+   * Synced notes still in the vault, in a folder set to Don't read (R-118). `listed`: players have
+   * them, and a line takes that away. `kept`: players have them because the DM showed them here.
+   * The rest are DM only.
+   */
+  notRead?: { folders: string[]; count: number; listed: number; kept: number };
+  /**
+   * Notes for players with no line of their own, and the names in them that this Sync hides from
+   * players: a publish stops on each. `here`: the text to change is the one in the atlas.
+   */
+  saysHidden?: { title: string; names: string[]; here?: true }[];
   /** Folders a pasted note can go to. */
   folders: string[];
 }

@@ -2,7 +2,13 @@
 import { typeName } from "../model/typeName";
 import { highestFolders } from "@/atlas/import/vaultFolders";
 import { gainsPlayers, losesPlayers } from "@/atlas/sync/lineEffects";
-import type { HoldReason, ImportLine, ImportResult, LeftOutPicture } from "@/atlas/sync/importLine";
+import type {
+  HoldReason,
+  ImportCheck,
+  ImportLine,
+  ImportResult,
+  LeftOutPicture,
+} from "@/atlas/sync/importLine";
 
 export type ImportKind = "sync" | "paste";
 
@@ -226,6 +232,43 @@ export const some = (names: readonly string[]) =>
   names.length > 5
     ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more`
     : names.join(", ");
+
+/** The synced notes in folders that are set to Don't read, and what happens to them. */
+export function notReadText({
+  folders,
+  count,
+  listed,
+  kept,
+}: NonNullable<ImportCheck["notRead"]>): string {
+  const one = count === 1;
+  let text = `${notesCount(count)} in ${some(folders)} ${one ? "is" : "are"} no longer read. ${one ? "It stays" : "They stay"} in the atlas`;
+  if (listed === 0 && kept === 0) return `${text}, DM only.`;
+  text += ".";
+  if (listed > 0) {
+    const them = listed === 1 ? "it" : "them";
+    text += ` Players lose ${one ? "it" : `${listed} of them`} only if you sync ${them} ticked in the list.`;
+  }
+  if (kept > 0) {
+    text += one
+      ? " Players keep it, because you showed it to them here."
+      : ` Players keep ${kept} that you showed them here.`;
+  }
+  return text;
+}
+
+/** The notes without a line that say a name which this Sync hides, in one line. */
+export function saysHiddenText(notes: NonNullable<ImportCheck["saysHidden"]>): string {
+  const parts = notes.slice(0, 3).map((n) => `${n.title} says ${quoted(n.names)}`);
+  if (notes.length > 3) parts.push(`${notes.length - 3} more say such names`);
+  const last = parts.pop()!;
+  const all = parts.length > 0 ? `${parts.join(", ")} and ${last}` : last;
+  const where = notes.every((n) => n.here)
+    ? "in the atlas"
+    : notes.some((n) => n.here)
+      ? "in Obsidian or in the atlas"
+      : "in Obsidian";
+  return `${all}, which players don't get. Change ${notes.length === 1 ? "it" : "them"} ${where}, or publishing stops.`;
+}
 
 /** What a Sync with these ticks does to what players have, before it is saved. */
 export function syncSummary(lines: readonly ImportLine[], ticked: ReadonlySet<string>) {
