@@ -84,6 +84,8 @@ describe("the pictures panel", () => {
           }}
           onPick={setPicked}
           onImage={onImage}
+          onDraw={() => {}}
+          onMark={() => {}}
           onClose={() => {}}
         />
         <output>{order(set).join(" ")}</output>

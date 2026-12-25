@@ -2,7 +2,12 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import type { Point } from "@/atlas/content/schema";
 
-const CALLED = { drawRoute: "route", drawArea: "area", sound: "sound area" } as const;
+const CALLED = {
+  drawRoute: "route",
+  drawArea: "area",
+  sound: "sound area",
+  leaveOut: "shape",
+} as const;
 type Kind = keyof typeof CALLED;
 
 /** A route or shape with points in it, on the map it is drawn on. */

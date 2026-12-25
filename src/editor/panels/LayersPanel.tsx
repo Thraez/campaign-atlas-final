@@ -8,8 +8,10 @@ import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LayerV2, MapV2 } from "@/atlas/content/schemaV2";
 import { bigMapWords, pictureSize } from "../model/bigPicture";
+import type { Mark } from "../canvas/MarkedShape";
 import type { Command } from "../model/commands";
 import { layersInOrder, moveLayer, removeLayer, updateLayer } from "../model/layers";
+import { BlendPanel } from "../blend/BlendPanel";
 import { BigPicture } from "./BigPicture";
 import {
   Group,
@@ -43,6 +45,8 @@ export function LayersPanel({
   run,
   onPick,
   onImage,
+  onDraw,
+  onMark,
   onClose,
 }: {
   map: MapV2;
@@ -56,6 +60,10 @@ export function LayersPanel({
   onPick: (layerId: string | null) => void;
   /** Upload and use a picture. Resolves to why it failed, or null. */
   onImage: (file: File, layerId: string | null) => Promise<string | null>;
+  /** Draw a shape to leave out of this picture. */
+  onDraw: (layerId: string) => void;
+  /** Show a shape on the map. */
+  onMark: (mark: Mark | null) => void;
   onClose: () => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -89,7 +97,8 @@ export function LayersPanel({
 
   // As a stack looks: the top one first.
   const layers = layersInOrder(map).reverse();
-  const layer = layers.find((l) => l.id === picked);
+  // A map's only picture needs no picking.
+  const layer = layers.length === 1 ? layers[0] : layers.find((l) => l.id === picked);
   const update = (patch: Parameters<typeof updateLayer>[2]) =>
     !!layer && run("Change a picture", updateLayer(map.id, layer.id, patch));
   const number = (key: "x" | "y") => (v: number | undefined) =>
@@ -141,9 +150,9 @@ export function LayersPanel({
             <li key={l.id} className="flex items-center gap-1">
               <button
                 type="button"
-                aria-pressed={l.id === picked}
+                aria-pressed={l.id === layer?.id}
                 onClick={() => onPick(l.id === picked ? null : l.id)}
-                className={`min-w-0 flex-1 truncate rounded px-2 py-1.5 text-left hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${l.id === picked ? "bg-primary/20" : ""}`}
+                className={`min-w-0 flex-1 truncate rounded px-2 py-1.5 text-left hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${l.id === layer?.id ? "bg-primary/20" : ""}`}
               >
                 {nameOf(l)}
               </button>
@@ -192,6 +201,14 @@ export function LayersPanel({
             value={layer.name ?? ""}
             placeholder={nameOf(layer)}
             onCommit={(name) => update({ name })}
+          />
+          <BlendPanel
+            key={`blend ${layer.id}`}
+            mapId={map.id}
+            layer={layer}
+            run={run}
+            onDraw={() => onDraw(layer.id)}
+            onMark={onMark}
           />
           <RangeField
             label="How solid it is"
