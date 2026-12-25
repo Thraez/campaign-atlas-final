@@ -1,5 +1,5 @@
 /** Under the Fog panel's clash message: "Hide the note too", or what to do instead (R-119). */
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
@@ -7,7 +7,7 @@ import { hideChoices, stillWritten, type HideChoice } from "../model/hideToo";
 import { Hint } from "./fields";
 
 /** `null`: a button is enough. `unread`: a note couldn't be read, so it isn't known. */
-type Found = { where: string | null } | "unread";
+type Found = { word: string; where: string } | null | "unread";
 
 export function HideNoteToo({
   set,
@@ -37,9 +37,9 @@ export function HideNoteToo({
       return known;
     };
     const look = async (c: HideChoice): Promise<Found> => {
-      if (!c.after) return { where: null };
+      if (!c.after) return null;
       try {
-        return { where: await stillWritten(c.after, notes, campaign, c.words, text) };
+        return await stillWritten(c.after, notes, campaign, c.words, text);
       } catch {
         return "unread";
       }
@@ -86,19 +86,26 @@ export function HideNoteToo({
             </Hint>
           );
         }
-        if (f.where) {
+        if (f) {
           return (
             <Hint key={c.name}>
-              {which}Hiding the note {title} would not be enough: players would still read the name
-              in {f.where}. Take it out there first, or rename one of the two.
+              {which}Hiding the note {title} would not be enough: players would still read "{f.word}
+              " in {f.where}. Take it out there first, or rename one of the two.
             </Hint>
           );
         }
         const note = c.note;
         return (
-          <Button key={c.name} size="sm" className="w-full" onClick={() => onHide(note)}>
-            Hide the note too{choices.length > 1 && `: ${c.name}`}
-          </Button>
+          <Fragment key={c.name}>
+            <Button size="sm" className="w-full" onClick={() => onHide(note)}>
+              Hide the note too{choices.length > 1 && `: ${c.name}`}
+            </Button>
+            {c.also.length > 0 && (
+              <Hint>
+                {which}Hiding the note {title} also hides from these players: {c.also.join(", ")}.
+              </Hint>
+            )}
+          </Fragment>
         );
       })}
     </>

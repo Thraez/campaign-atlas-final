@@ -141,7 +141,8 @@ such notes under **Still under fog**. Set them to **DM only** if players shouldn
 
 A map under fog can have the same name as a note these players see. The panel then says that publishing stops,
 and what to do. **Hide the note too** sets that note to **DM only** for this campaign, and **Undo** takes it
-back. When hiding the note is not enough, for example because another note or a map still says the name, there is
+back. An area linked to the note is then hidden too, with the maps and pins inside it: the panel names what else
+goes. When hiding the note is not enough, for example because another note or a map still says the name, there is
 no button and the panel says where to look.
 
 ## Hide an area

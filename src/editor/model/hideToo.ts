@@ -7,14 +7,68 @@ import { normalizeName } from "@/atlas/content/resolveCampaign";
 import { readNote } from "@/atlas/content/readNote";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
-import { playerHtml } from "./noteLinks";
+import { stripDmBlocks } from "@/atlas/content/dmMarkup";
+import { playerHtml, playerLine } from "./noteLinks";
 import { setNoteSeen } from "./noteCommands";
 import { campaignVerdicts, type Verdicts } from "./verdicts";
 
 export type HideChoice = { name: string } & (
-  | { note: EditorNote; after: SourceSet; words: string[] }
-  | { note?: EditorNote; after?: undefined; words?: undefined }
+  | {
+      note: EditorNote;
+      after: SourceSet;
+      /** What players may no longer read once the note is hidden. */
+      words: string[];
+      /** What else they lose with the note, for the DM to read. */
+      also: string[];
+    }
+  | { note?: EditorNote; after?: undefined; words?: undefined; also?: undefined }
 );
+
+/**
+ * What the change takes from the players besides the note and its own pins: an
+ * area linked to the note goes too, and hides what is inside it (rule 9).
+ */
+function lostToo(
+  set: SourceSet,
+  notes: readonly EditorNote[],
+  hidden: EditorNote,
+  before: Verdicts,
+  then: Verdicts,
+): { also: string[]; labels: string[] } {
+  const titles = new Map(notes.map((n) => [n.id, n.title]));
+  const also: string[] = [];
+  const labels: string[] = [];
+  const kept = new Set<string>();
+  for (const m of [...set.worlds.values()].flatMap((w) => w.maps ?? [])) {
+    const gone = (...item: Parameters<Verdicts["why"]>) =>
+      before.why(...item) === null && then.why(...item) !== null;
+    const mapGone = gone("map", m.id);
+    if (mapGone) also.push(`the map "${m.name}"`);
+    // What is on a map that goes needs no line of its own.
+    const tell = (what: string) => mapGone || also.push(what);
+    for (const r of m.regions ?? []) {
+      if (gone("region", m.id, r.id)) tell(`the area "${r.name}"`);
+    }
+    for (const r of m.routes ?? []) {
+      if (gone("route", m.id, r.id)) tell(`the route "${r.name}"`);
+    }
+    for (const s of m.sound ?? []) {
+      if (gone("sound", m.id, s.id)) tell(`the sound "${s.name ?? s.id}"`);
+    }
+    for (const [i, p] of (m.pins ?? []).entries()) {
+      if (p.label && then.why("pin", m.id, i) === null) kept.add(p.label);
+      if (!gone("pin", m.id, i)) continue;
+      if (p.label) labels.push(p.label);
+      if (p.note !== hidden.id) tell(`the pin of "${titles.get(p.note) ?? p.note}"`);
+    }
+  }
+  for (const n of notes) {
+    if (n.id !== hidden.id && before.note(n.id) === null && then.note(n.id) !== null) {
+      also.push(`the note "${n.title}"`);
+    }
+  }
+  return { also: [...new Set(also)], labels: labels.filter((l) => !kept.has(l)) };
+}
 
 /** One per clashing name. With `after`, hiding `note` ends the clash and starts no other. */
 export function hideChoices(
@@ -41,15 +95,11 @@ export function hideChoices(
         return k !== key && known.has(k);
       });
     if (!ends) return { name, note };
-    // Routes that stop at its pin go with it, so their names must be gone too.
-    const gone = [...set.worlds.values()].flatMap((w) =>
-      (w.maps ?? []).flatMap((m) =>
-        (m.routes ?? [])
-          .filter((r) => !before.why("route", m.id, r.id) && then.why("route", m.id, r.id))
-          .map((r) => r.name),
-      ),
-    );
-    return { name, note, after, words: [name, note.title, ...note.aliases, ...gone] };
+    const { also, labels } = lostToo(set, notes, note, before, then);
+    const already = new Set(before.mustNotShip);
+    const gone = then.mustNotShip.filter((n) => !already.has(n));
+    const words = [...new Set([name, note.title, ...note.aliases, ...gone, ...labels])];
+    return { name, note, after, words, also };
   });
 }
 
@@ -61,9 +111,17 @@ const bare = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()} `;
 
+/** The first of these words that the text says. */
 const saysOne = (text: string, words: readonly string[]) => {
   const all = bare(text);
-  return words.some((w) => bare(w).trim() !== "" && all.includes(bare(w)));
+  return words.find((w) => bare(w).trim() !== "" && all.includes(bare(w)));
+};
+
+const firstSaid = (texts: readonly string[], words: readonly string[]) => {
+  for (const t of texts) {
+    const word = saysOne(t, words);
+    if (word !== undefined) return word;
+  }
 };
 
 /** Every string in a value, but for the keys that players don't get as written. */
@@ -118,7 +176,8 @@ function noteTexts(
   notes: readonly EditorNote[],
   hidden: (n: EditorNote) => boolean,
 ): string[] {
-  const { atlas, data } = readNote(raw, note.path);
+  const { atlas, data, body } = readNote(raw, note.path);
+  const line = playerLine(notes, hidden);
   const profile = atlas.profile as { player?: unknown } | undefined;
   const props = strings(
     [
@@ -133,13 +192,16 @@ function noteTexts(
       profile?.player,
     ],
     UNREAD,
-  ).map((s) => s.replace(/\[\[[^\]]*\]\]/g, " "));
+  ).map(line);
+  // A link's target goes to the players too, not only the words shown for it.
+  const links = line(stripDmBlocks(body).text).match(/(?<!!)\[\[[^\]]*\]\]/g) ?? [];
   const html = playerHtml(note, raw, notes, hidden);
   const shown = [...html.matchAll(/(?:alt|title)="([^"]*)"/g)].map((m) => m[1]);
   return [
     note.title,
     ...note.aliases,
     ...props,
+    ...links,
     ...shown,
     html.replace(/<[^>]*>/g, " "),
     html.replace(/<[^>]*>/g, ""),
@@ -156,21 +218,20 @@ export async function stillWritten(
   campaign: string,
   words: readonly string[],
   read: (note: EditorNote) => Promise<string>,
-): Promise<string | null> {
+): Promise<{ word: string; where: string } | null> {
   const v = campaignVerdicts(after, notes, campaign);
   for (const [where, texts] of mapTexts(after, v)) {
-    if (texts.some((t) => saysOne(t, words))) return where;
+    const word = firstSaid(texts, words);
+    if (word !== undefined) return { word, where };
   }
   const hidden = (n: EditorNote) => v.note(n.id) !== null;
   for (const note of notes.filter((n) => !hidden(n))) {
     const raw = await read(note);
     // Most notes don't say it at all: only those that do are worked out in full.
     const roughly = `${note.title}\n${note.aliases.join("\n")}\n${raw}`;
-    if (!saysOne(roughly, words) && !saysOne(roughly.replace(/[*_~]|<[^>]*>/g, ""), words))
-      continue;
-    if (noteTexts(note, raw, notes, hidden).some((t) => saysOne(t, words))) {
-      return `the note "${note.title}"`;
-    }
+    if (firstSaid([roughly, roughly.replace(/[*_~]|<[^>]*>/g, "")], words) === undefined) continue;
+    const word = firstSaid(noteTexts(note, raw, notes, hidden), words);
+    if (word !== undefined) return { word, where: `the note "${note.title}"` };
   }
   return null;
 }

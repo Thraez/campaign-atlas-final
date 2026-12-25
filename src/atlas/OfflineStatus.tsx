@@ -18,11 +18,9 @@ import {
   Smartphone,
 } from "lucide-react";
 import {
-  activateUpdate,
   clearOfflineCache,
   getInstallWay,
   getOfflineCoverageSnapshot,
-  onUpdateAvailable,
   promptInstall,
   refreshOfflineCoverage,
   reloadLatestAtlas,
@@ -93,49 +91,6 @@ const COVERAGE_TEXT: Record<OfflineCoverage | "checking", CoverageText> = {
 function useCoverageText(): CoverageText {
   const coverage = useSyncExternalStore(subscribeOfflineCoverage, getOfflineCoverageSnapshot);
   return COVERAGE_TEXT[coverage ?? "checking"];
-}
-
-/**
- * The "update available" toast. It sits in the map's notice dock
- * (MapNoticeDock), so it never covers the map controls and stays under every
- * scrim. Prompt mode: the new service worker waits until the player taps
- * Refresh (or closes every tab of the atlas), so until then it shows on every
- * load. "Later" hides it for this page only.
- * Hidden in dev, where the SW is intentionally not registered.
- */
-export function UpdateNotice() {
-  const enabled = shouldEnableServiceWorker();
-  const [updateReady, setUpdateReady] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    if (!enabled) return;
-    return onUpdateAvailable(() => setUpdateReady(true));
-  }, [enabled]);
-
-  if (!enabled || !updateReady || dismissed) return null;
-
-  return (
-    <div
-      role="status"
-      className="atlas-notice flex w-full items-center gap-2 rounded-lg border border-border bg-card/95 py-1.5 pl-4 pr-1 text-sm shadow-lg sm:w-auto sm:max-w-md"
-    >
-      <span className="min-w-0 flex-1">The atlas has changed. Refresh to see it.</span>
-      <Button size="sm" className="h-10 shrink-0" onClick={activateUpdate}>
-        <RefreshCw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-        Refresh
-      </Button>
-      <button
-        type="button"
-        aria-label="Later"
-        title="Later"
-        onClick={() => setDismissed(true)}
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-      >
-        <span aria-hidden>✕</span>
-      </button>
-    </div>
-  );
 }
 
 /**
