@@ -7,45 +7,19 @@
  * atlas.json in memory and asserts the CLI exits 11 with each violation listed.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { execFileSync, type ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runBuildCli } from "./helpers/buildInProcess";
 import { scanArtifactShape, scanSearchIndex } from "../../scripts/check-artifact-shape";
 import { DM_CONTENT_SENTINELS } from "../../scripts/check-no-secrets";
+import { runScript } from "./helpers/runScript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SHAPE_SCRIPT = path.resolve(ROOT, "scripts/check-artifact-shape.ts");
 // The build runs in-process; the check scripts still run as CLIs.
 const buildCli = (args: string[]) => runBuildCli(args, ROOT);
 const FIXTURE = path.resolve(__dirname, "fixtures/sentinel-vault");
-
-interface RunResult {
-  status: number;
-  stdout: string;
-  stderr: string;
-}
-const IS_WIN = process.platform === "win32";
-function run(script: string, args: string[], opts: ExecFileSyncOptions = {}): RunResult {
-  try {
-    const stdout = execFileSync(IS_WIN ? "npx.cmd" : "npx", ["tsx", script, ...args], {
-      cwd: ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: IS_WIN,
-      ...opts,
-    });
-    return { status: 0, stdout: String(stdout), stderr: "" };
-  } catch (e) {
-    const err = e as { status?: number; stdout?: Buffer | string; stderr?: Buffer | string };
-    return {
-      status: err.status ?? 1,
-      stdout: String(err.stdout ?? ""),
-      stderr: String(err.stderr ?? ""),
-    };
-  }
-}
 
 let tmpRoot: string;
 beforeAll(() => {
@@ -71,7 +45,7 @@ describe.sequential("artifact shape gate", () => {
     const r = scanArtifactShape(atlas);
     expect(r.violations, JSON.stringify(r.violations, null, 2)).toHaveLength(0);
 
-    const cli = run(SHAPE_SCRIPT, [path.join(out, "atlas.json")]);
+    const cli = runScript(SHAPE_SCRIPT, [path.join(out, "atlas.json")]);
     expect(cli.status, cli.stderr).toBe(0);
   });
 
@@ -135,7 +109,7 @@ describe.sequential("artifact shape gate", () => {
     };
     const file = path.join(dir, "atlas.json");
     fs.writeFileSync(file, JSON.stringify(bad));
-    const cli = run(SHAPE_SCRIPT, [file]);
+    const cli = runScript(SHAPE_SCRIPT, [file]);
     expect(cli.status).toBe(11);
     const out = cli.stdout + cli.stderr;
     expect(out).toMatch(/leak-vis/);

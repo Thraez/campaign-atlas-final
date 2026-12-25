@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for the handout HTML builder used by single-entity printing
  * (player viewer) and the multi-entity bundle (DM editor).

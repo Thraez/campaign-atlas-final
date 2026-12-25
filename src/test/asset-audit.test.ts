@@ -11,7 +11,6 @@
  * Also exercises the CLI to verify exit code shape (0 vs 13, --strict).
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { execFileSync, type ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,36 +26,11 @@ import {
   extractWorldYamlLayerSrcs,
   extractEmbedImageRefs,
 } from "../../scripts/atlas/audit-assets";
+import { runScript } from "./helpers/runScript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SCRIPT = path.resolve(ROOT, "scripts/atlas/audit-assets.ts");
-const IS_WIN = process.platform === "win32";
-
-interface RunResult {
-  status: number;
-  stdout: string;
-  stderr: string;
-}
-
-function run(args: string[], opts: ExecFileSyncOptions = {}): RunResult {
-  try {
-    const stdout = execFileSync(IS_WIN ? "npx.cmd" : "npx", ["tsx", SCRIPT, ...args], {
-      cwd: ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: IS_WIN,
-      ...opts,
-    });
-    return { status: 0, stdout: String(stdout), stderr: "" };
-  } catch (e) {
-    const err = e as { status?: number; stdout?: Buffer | string; stderr?: Buffer | string };
-    return {
-      status: err.status ?? 1,
-      stdout: String(err.stdout ?? ""),
-      stderr: String(err.stderr ?? ""),
-    };
-  }
-}
+const run = (args: string[]) => runScript(SCRIPT, args);
 
 let tmp: string;
 let publicDir: string;

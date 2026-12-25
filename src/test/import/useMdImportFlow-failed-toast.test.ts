@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * R-49: an import that fails says what failed. Notes saved without their
  * sync map are not an "Import failed"; any other error shows its message's

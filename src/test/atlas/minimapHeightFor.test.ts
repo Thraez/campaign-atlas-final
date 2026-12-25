@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { minimapHeightFor } from "@/atlas/AtlasMinimap";
 import { makeMap } from "../helpers/makeProject";

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { installGlobalErrorHandlers } from "@/lib/installGlobalErrorHandlers";
 import { logger } from "@/lib/logger";

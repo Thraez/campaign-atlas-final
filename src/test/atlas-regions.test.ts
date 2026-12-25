@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Region draft logic tests — drawing finalize, edits, deletes, validation.
  */

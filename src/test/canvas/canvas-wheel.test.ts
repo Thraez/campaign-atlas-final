@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * P-06 review: the canvas's wheel handler on a real Leaflet map. Leaflet
  * divides pixel-mode deltas by its platform factor but not line- or

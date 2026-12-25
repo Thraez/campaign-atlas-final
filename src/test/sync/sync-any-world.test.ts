@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * R-14: Sync targets any world. With several worlds in the DM build, a sync
  * names its world, matches and updates only that world's entities, writes

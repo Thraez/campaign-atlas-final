@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { computeActiveId } from "@/atlas/sound/SoundscapeLayer";
 import { prepareAreas, FILL_MIN, HYSTERESIS } from "@/atlas/sound/resolveSoundscape";

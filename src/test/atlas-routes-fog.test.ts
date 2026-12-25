@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Route + fog draft logic tests.
  */

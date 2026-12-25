@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Coverage for the service-worker enable/disable gate.
  *

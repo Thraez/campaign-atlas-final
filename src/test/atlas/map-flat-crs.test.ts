@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for src/atlas/map/flatCRS.ts — the shared Leaflet CRS used by both the
  * player viewer and the DM editor.

@@ -1,6 +1,16 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react-swc";
+import os from "node:os";
 import path from "path";
+
+/**
+ * Workers at once: each holds a whole jsdom or build heap, so by memory and
+ * cores. 3 on a small machine or a CI runner (more ran out of memory there).
+ */
+const MAX_FORKS = Math.max(
+  3,
+  Math.min(6, Math.floor(os.totalmem() / 2 ** 31), Math.floor(os.cpus().length / 2)),
+);
 
 export default defineConfig({
   plugins: [react()],
@@ -10,10 +20,25 @@ export default defineConfig({
   // exercised via runtime mocks of isDmToolsEnabled().
   define: { __INCLUDE_EDITOR__: "true" },
   test: {
-    environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}", "scripts/**/*.test.ts"],
+    // Starting jsdom costs a file more than most of its tests do, so only
+    // component tests get it. A `.test.ts` that needs a DOM (localStorage, a
+    // hook) asks with `// @vitest-environment jsdom` on its first line.
+    projects: [
+      {
+        extends: true,
+        test: { name: "dom", environment: "jsdom", include: ["src/**/*.{test,spec}.tsx"] },
+      },
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: ["src/**/*.{test,spec}.ts", "scripts/**/*.test.ts"],
+        },
+      },
+    ],
     testTimeout: 60_000,
     hookTimeout: 60_000,
     teardownTimeout: 30_000,
@@ -21,12 +46,12 @@ export default defineConfig({
     // vitest's default (one worker per CPU core, unbounded) piles up enough
     // concurrent jsdom heaps across this suite's ~200 files to OOM the
     // coordinator. Forks (separate processes, isolate: true) reclaim memory
-    // on exit unlike threads sharing one V8 heap, and capping at 3 keeps
+    // on exit unlike threads sharing one V8 heap, and the cap keeps
     // peak concurrent memory bounded without serializing the whole run.
     pool: "forks",
     poolOptions: {
       forks: {
-        maxForks: 3,
+        maxForks: MAX_FORKS,
         minForks: 1,
         isolate: true,
       },
@@ -37,12 +62,7 @@ export default defineConfig({
       // Signal for the risky surfaces (secret scrubbing, Save, build); the
       // shadcn ui primitives and test files are noise here.
       include: ["src/**/*.{ts,tsx}", "scripts/atlas/**/*.ts"],
-      exclude: [
-        "src/test/**",
-        "src/**/*.test.{ts,tsx}",
-        "src/components/ui/**",
-        "**/*.d.ts",
-      ],
+      exclude: ["src/test/**", "src/**/*.test.{ts,tsx}", "src/components/ui/**", "**/*.d.ts"],
     },
   },
   resolve: {

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { useMemo, useState } from "react";
 import { renderHook, act } from "@testing-library/react";

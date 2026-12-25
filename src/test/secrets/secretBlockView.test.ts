@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { it, expect, vi, beforeEach } from "vitest";
 import { revealToHtml } from "@/atlas/secrets/revealSecret";
 import { getCharacterKey, markUnlocked } from "@/atlas/secrets/playerSecretsStore";
