@@ -5,7 +5,7 @@
 // pixel (x, y) at lat = viewHeight - y, lng = x.
 
 import type { MapDocument, OceanPlacement, Point } from "../content/schema";
-import { frameOutline, mapToOcean, type MapTree, type MapTreeNode } from "../ocean/mapTree";
+import { mapToOcean, type MapTree } from "../ocean/mapTree";
 
 export interface Box {
   minX: number;
@@ -13,6 +13,9 @@ export interface Box {
   maxX: number;
   maxY: number;
 }
+
+/** Leaflet pane for the canvas's own pictures: below every vector and marker a caller adds. */
+export const CANVAS_IMAGE_PANE = "tilePane";
 
 export type LatLngTuple = [number, number];
 
@@ -99,56 +102,4 @@ export function oceanPlacedBox(tree: MapTree): Box | null {
 export function oceanFitBox(tree: MapTree): Box | null {
   const placed = oceanPlacedBox(tree);
   return placed && padBox(placed, OCEAN_FIT_MARGIN);
-}
-
-/**
- * The SVG for one top-level map on the ocean: the `viewBox` (its bounding box
- * in ocean pixels), the rotation about the scaled map's centre, and each image
- * layer's rectangle in ocean pixels before that rotation.
- */
-export interface OceanMapSvg {
-  box: Box;
-  rotation: number;
-  centre: Point;
-  layers: {
-    id: string;
-    src: string;
-    /** The small copy of `src`, for a map shown small. */
-    small?: string;
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-    opacity: number;
-  }[];
-}
-
-export function oceanMapSvg(node: MapTreeNode): OceanMapSvg | null {
-  const p = node.placement;
-  if (!p) return null;
-  const box = boxOf(placementCorners(p, node.map));
-  if (!box) return null;
-  const s = p.scale;
-  return {
-    box,
-    rotation: p.rotation ?? 0,
-    centre: [p.x + (node.map.width * s) / 2, p.y + (node.map.height * s) / 2],
-    layers: [...node.map.layers]
-      .sort((a, b) => a.zIndex - b.zIndex)
-      .map((l) => ({
-        id: l.id,
-        src: l.src,
-        ...(l.small ? { small: l.small } : {}),
-        x: p.x + l.x * s,
-        y: p.y + l.y * s,
-        w: l.width * s,
-        h: l.height * s,
-        opacity: l.opacity,
-      })),
-  };
-}
-
-/** A child's frame outline in its parent's pixels; null for a node with no usable frame. */
-export function childFrame(node: MapTreeNode): Point[] | null {
-  return node.map.frame ? frameOutline(node.map.frame) : null;
 }

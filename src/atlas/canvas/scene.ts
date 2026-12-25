@@ -22,16 +22,11 @@
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
 import type { Point } from "../content/schema";
-import {
-  childToParent,
-  mapToOcean,
-  zoomOffset,
-  type MapTree,
-  type MapTreeNode,
-} from "../ocean/mapTree";
+import { childToParent, mapToOcean, type MapTree, type MapTreeNode } from "../ocean/mapTree";
 import {
   enterZoom,
   leaveZoom,
+  offsetOf,
   type TreeView,
   type ViewCamera,
   type Viewport,
@@ -111,7 +106,7 @@ export function toParent(node: MapTreeNode): Matrix {
 }
 
 /** The outermost space (the ocean, or a map without one) to a view's pixels; null for no such view. */
-function worldToView(tree: MapTree, view: TreeView): Matrix | null {
+export function worldToView(tree: MapTree, view: TreeView): Matrix | null {
   if (view.kind === "ocean") return IDENTITY;
   let node = tree.byId.get(view.mapId);
   if (!node) return null;
@@ -228,7 +223,7 @@ export function sceneFor(
     const picture = side < TINY_PX ? 0 : seen * notHuge(side, step);
     const outline = top ? 0 : room * (1 - seen);
     const enter = enterZoom(tree, node, viewport, opts);
-    const entered = enter === null ? null : enter + offsetIn(node);
+    const entered = enter === null ? null : enter + (offsetOf(node) ?? 0);
     // The name of a map on the ocean stays until it is about to fill the screen.
     const nameGone = top ? (entered ?? leave) - 0.05 : leave - 0.1;
     const name = room && room * (1 - ramp(zoom, nameGone - 0.5, nameGone, step));
@@ -256,7 +251,7 @@ export function sceneFor(
     }
     // Nothing on this map can be seen: nor can what lies in it.
     if (seen === 0) return;
-    const inside = seen * (top && !tree.ocean ? 1 : ramp(zoom, leave - 0.75, leave - 0.25, step));
+    const inside = seen * (top && !tree.ocean ? 1 : ramp(zoom, leave - 0.5, leave - 0.05, step));
     for (const child of node.children) visit(child, place, inside, seen);
   };
   for (const root of shownRoots(tree, view)) visit(root, world, tree.ocean ? 1 : 0, 1);
@@ -282,12 +277,6 @@ function shownRoots(tree: MapTree, view: TreeView): MapTreeNode[] {
   let node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
   while (node && node.parentId !== null) node = tree.byId.get(node.parentId);
   return node ? [node] : [];
-}
-
-/** A child's zoom minus its parent's; for a top-level map, minus the ocean's. */
-function offsetIn(node: MapTreeNode): number {
-  if (node.parentId !== null) return zoomOffset(node.map, node.map.frame!);
-  return node.placement ? Math.log2(node.placement.scale) : 0;
 }
 
 /**

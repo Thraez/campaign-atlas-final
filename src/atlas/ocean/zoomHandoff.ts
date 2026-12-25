@@ -77,13 +77,6 @@ export interface HandoffOptions {
   /** The canvas's zoom limits. One map's own `zoom.max` is not one (`viewZoomLimits`). */
   minZoom?: number;
   maxZoom?: number;
-  /**
-   * At most this many handoffs (levels) for one settled zoom. Default: chain
-   * as far as the zoom reaches. The canvas passes 1 for a wheel step (P-06),
-   * so one notch never crosses two handoffs; the result may then be a view
-   * the next zoom the same way leaves at once.
-   */
-  maxSteps?: number;
 }
 
 /** How far above the min zoom a clamped leave zoom sits, so zooming to the min leaves. */
@@ -96,7 +89,7 @@ export type HandoffResult =
 export const HANDOFF_MARGIN = 0.5;
 
 /** How far below its usual leave zoom a map's own `zoom.min` can keep it: past that it is a stamp. */
-const LEAVE_ROOM = 1.5;
+const LEAVE_ROOM = 0.5;
 
 /** Enough for any real tree's depth, twice over; a guard, never reached in practice. */
 const MAX_STEPS = 32;
@@ -125,7 +118,7 @@ function fillZoom(w: number, h: number, vp: Viewport): number {
 }
 
 /** A child's zoom minus its parent's zoom (or a top-level map's minus the ocean's). */
-function offsetOf(node: MapTreeNode): number | null {
+export function offsetOf(node: MapTreeNode): number | null {
   if (node.parentId !== null) return node.map.frame ? zoomOffset(node.map, node.map.frame) : null;
   return node.placement ? oceanZoomOffset(node.map, node.placement) : null;
 }
@@ -298,8 +291,7 @@ export function nextView(
   }
   let cur: Step = { view, camera };
   let moved = false;
-  const steps = Math.min(MAX_STEPS, opts.maxSteps ?? MAX_STEPS);
-  for (let i = 0; i < steps; i++) {
+  for (let i = 0; i < MAX_STEPS; i++) {
     const s = step(tree, cur.view, cur.camera, viewport, opts);
     if (!s) break;
     cur = s;

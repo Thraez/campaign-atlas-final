@@ -7,18 +7,21 @@
  * `canvasWheelDeltaScale`, so every wheel notch zooms the same.
  *
  * The canvas turns Leaflet's own handler off (`scrollWheelZoom={false}`) and
- * `useCanvasWheelZoom` runs this one in its place.
+ * `useCanvasWheelZoom` runs this one in its place. With motion on, a batch does not start
+ * Leaflet's zoom transition but adds to one running movement (`wheelGlide.ts`, R-123).
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
 import {
   canvasWheelDeltaScale,
   canvasWheelPxPerZoomLevel,
   leafletWheelPxFactor,
+  wheelBatchZoom,
 } from "./canvasMotion";
+import { WheelGlide, type WheelGlideHooks } from "./wheelGlide";
 
 /** Leaflet's `wheelPxFactor` on this device, as Leaflet computed it at load. */
 export const WHEEL_PX_FACTOR = leafletWheelPxFactor(
@@ -30,6 +33,12 @@ export const WHEEL_PX_FACTOR = leafletWheelPxFactor(
 export const CANVAS_WHEEL_PX_PER_ZOOM_LEVEL = canvasWheelPxPerZoomLevel(WHEEL_PX_FACTOR);
 
 type WheelHandler = L.Handler & {
+  _map: L.Map;
+  _startTime: number | null;
+  _lastMousePos: L.Point;
+  _performZoom(): void;
+  /** Set by `useCanvasWheelZoom`. */
+  glide?: WheelGlide;
   _delta: number;
   _onWheelScroll(e: WheelEvent): void;
 };
@@ -53,17 +62,36 @@ export const CanvasScrollWheelZoom = (
     const scale = canvasWheelDeltaScale(e.deltaMode, WHEEL_PX_FACTOR);
     if (scale !== 1) this._delta = before + (this._delta - before) * scale;
   },
+  _performZoom(this: WheelHandler) {
+    if (!this.glide || !this._map.options.zoomAnimation) {
+      return (Base.prototype as WheelHandler)._performZoom.call(this);
+    }
+    const levels = wheelBatchZoom(this._delta, this._map.options.wheelPxPerZoomLevel ?? 60);
+    this._delta = 0;
+    this._startTime = null;
+    this.glide.add(levels, this._lastMousePos);
+  },
 });
 
 /** Runs the canvas's wheel zoom on the map (a real Leaflet map only). */
-export function useCanvasWheelZoom() {
+export function useCanvasWheelZoom(hooks: WheelGlideHooks = {}) {
   const map = useMap();
+  const latest = useRef(hooks);
+  useEffect(() => {
+    latest.current = hooks;
+  });
   useEffect(() => {
     if (!(map instanceof L.Map)) return;
     const handler = new CanvasScrollWheelZoom(map);
+    const glide = new WheelGlide(map, {
+      crossed: (at, direction) => latest.current.crossed?.(at, direction) ?? false,
+      resumed: () => latest.current.resumed?.(),
+    });
+    handler.glide = glide;
     handler.enable();
     return () => {
       handler.disable();
+      glide.destroy();
     };
   }, [map]);
 }

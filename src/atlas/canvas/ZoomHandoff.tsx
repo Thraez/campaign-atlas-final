@@ -34,9 +34,8 @@
  * screen point. A zoom about the centre (keyboard, buttons) has the centre as
  * its anchor, so it behaves exactly as before.
  *
- * Feel (P-06): a zoom whose last input was a wheel event (a mouse notch, or a
- * trackpad scroll or pinch batch) hands off one level at most (`maxSteps` 1),
- * so one notch never crosses two handoffs. Other zooms chain as before. A
+ * A zoom hands off as many levels as it crossed (R-123): nothing on screen
+ * moves, and the view is the map one is really in. A
  * glide (a breadcrumb or Reset, `CanvasGlide`) marks its own zoomstart, and
  * the glide ends without a handoff when it lands (zoomend) or a drag stops it
  * (moveend only). A wheel or pinch that stops it starts a zoom of its own
@@ -49,16 +48,18 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { useMap } from "react-leaflet";
 import type { MapTree } from "../ocean/mapTree";
-import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
+import { nextView, type TreeView, type ViewCamera } from "../ocean/zoomHandoff";
 import type { Point } from "../content/schema";
 import { fromLatLng } from "./canvasGeometry";
 import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import { INPUT_STOP_WINDOW_MS, anchoredHandoff, zoomAnchor } from "./zoomAnchor";
 import type { GlideControl } from "./canvasMotion";
-import type { SettleControl } from "./MapZoomSettle";
+import type { WheelGlideHooks } from "./wheelGlide";
 
 /** DOM events that start a user zoom (or a pan, which clears on its moveend). */
 const USER_INPUT = ["wheel", "touchstart", "dblclick", "keydown", "mousedown", "pointerdown"];
+
+export type Crossed = NonNullable<WheelGlideHooks["crossed"]>;
 
 export function ZoomHandoff({
   tree,
@@ -68,7 +69,8 @@ export function ZoomHandoff({
   fitKey,
   armed,
   glide,
-  settle,
+  turnOf,
+  crossed,
   onViewChange,
 }: {
   tree: MapTree;
@@ -82,14 +84,16 @@ export function ZoomHandoff({
   armed: MutableRefObject<boolean>;
   /** P-06: marks the zoomstart of the canvas's own glide (CanvasGlide). */
   glide?: MutableRefObject<GlideControl>;
-  /** Q-02: told when a user zoom in settles without a handoff (MapZoomSettle). */
-  settle?: MutableRefObject<SettleControl>;
+  /** How far a view lies turned on screen, in degrees (R-123). */
+  turnOf?: (view: TreeView) => number;
+  /** Filled in here: whether a zoom that ended now, about this spot, would hand off. */
+  crossed?: MutableRefObject<Crossed | null>;
   onViewChange?: (view: TreeView, camera: ViewCamera) => void;
 }) {
   const map = useMap();
-  const latest = useRef({ tree, view, onViewChange });
+  const latest = useRef({ tree, view, turnOf, onViewChange });
   useEffect(() => {
-    latest.current = { tree, view, onViewChange };
+    latest.current = { tree, view, turnOf, onViewChange };
   });
 
   // A new fit request is the canvas's own move.
@@ -98,19 +102,34 @@ export function ZoomHandoff({
   }, [armed, fitKey]);
 
   useEffect(() => {
+    if (!crossed) return;
+    crossed.current = (at, direction) => {
+      const { tree: t, view: v, onViewChange: report } = latest.current;
+      if (!report) return false;
+      const { x: width, y: height } = map.getSize();
+      const opts = { direction, minZoom: map.getMinZoom(), maxZoom: CANVAS_MAX_ZOOM };
+      const spots = [map.containerPointToLatLng(at), map.getCenter()];
+      return spots.some((s) => {
+        const camera = { center: fromLatLng(viewHeight, s), zoom: map.getZoom() };
+        return nextView(t, v, camera, { width, height }, opts).kind === "handoff";
+      });
+    };
+    return () => {
+      crossed.current = null;
+    };
+  }, [map, viewHeight, crossed]);
+
+  useEffect(() => {
     armed.current = false;
     // The zoom in flight: its zoom and centre at zoomstart; null between zooms.
     // "glide": the canvas's own glide (P-06), which never hands off.
     let zoomFrom: { zoom: number; center: Point } | "glide" | null = null;
     // When the last user input came (performance.now()).
     let inputAt = -Infinity;
-    // The last input's DOM event type: a wheel step hands off one level at most (P-06).
-    let inputType = "";
     const el = map.getContainer();
-    const mark = (e: Event) => {
+    const mark = () => {
       armed.current = true;
       inputAt = performance.now();
-      inputType = e.type;
     };
     for (const e of USER_INPUT) el.addEventListener(e, mark, { capture: true, passive: true });
     // The first zoomstart of a zoom counts: a calm-mode pinch past a zoom limit
@@ -144,42 +163,36 @@ export function ZoomHandoff({
       const direction =
         from === null || from.zoom === zoom ? undefined : zoom > from.zoom ? "in" : "out";
       if (from !== null && direction === undefined) return;
-      // Q-02: a user zoom in that stays in this view settles (MapZoomSettle).
-      if (!handOff(from, zoom, direction) && direction === "in") settle?.current.zoomedIn?.();
+      handOff(from, zoom, direction);
     };
-    /** Hands off if the zoom crossed a threshold; whether it did. */
+    /** Hands off if the zoom crossed a threshold. */
     const handOff = (
       from: { zoom: number; center: Point } | null,
       zoom: number,
       direction: "in" | "out" | undefined,
-    ): boolean => {
-      const { tree: t, view: v, onViewChange: report } = latest.current;
-      if (!report) return false;
+    ) => {
+      const { tree: t, view: v, turnOf: turns, onViewChange: report } = latest.current;
+      if (!report) return;
       const size = map.getSize();
       const center = fromLatLng(viewHeight, map.getCenter());
-      // One wheel step (a notch, or a 40 ms trackpad batch) crosses one handoff at most.
-      const maxSteps = inputType === "wheel" ? 1 : undefined;
       const opts = {
         direction,
         minZoom: map.getMinZoom(),
         // Not this view's own ceiling: the enter zooms on the way up are other maps'.
         maxZoom: CANVAS_MAX_ZOOM,
-        maxSteps,
       } as const;
       // The anchor first (the ground under the pointer), then the centre.
-      const anchor = from && zoomAnchor(from.center, from.zoom, center, zoom, size);
+      const anchor = from && zoomAnchor(from.center, from.zoom, center, zoom, size, turns?.(v));
       if (anchor) {
         // Keeps the anchor's ground at the same screen offset from the centre.
-        const a = anchoredHandoff(t, v, anchor, zoom, size, opts);
+        const a = anchoredHandoff(t, v, anchor, zoom, size, opts, turns);
         if (a) {
           report(a.view, a.camera);
-          return true;
+          return;
         }
       }
       const r = anchoredHandoff(t, v, { point: center, offset: [0, 0] }, zoom, size, opts);
-      if (!r) return false;
-      report(r.view, r.camera);
-      return true;
+      if (r) report(r.view, r.camera);
     };
     const onZoomEnd = finish;
     // Leaflet fires zoomend before moveend; a pan has only moveend, which
@@ -209,7 +222,7 @@ export function ZoomHandoff({
       map.off("zoomend", onZoomEnd);
       map.off("moveend", onMoveEnd);
     };
-  }, [map, viewKey, viewHeight, armed, glide, settle]);
+  }, [map, viewKey, viewHeight, armed, glide]);
 
   return null;
 }

@@ -6,10 +6,12 @@
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
-import type { MapTree } from "../ocean/mapTree";
+import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import {
   enterZoom,
+  mapFitZoom,
   nextView,
+  offsetOf,
   type HandoffOptions,
   type TreeView,
   type ViewCamera,
@@ -28,10 +30,34 @@ import { CANVAS_MIN_ZOOM, oceanMinZoom } from "./OceanZoomLimit";
 export const INPUT_STOP_WINDOW_MS = 150;
 
 /**
- * The zoom limits `view` will have once shown: the ocean's floor
- * (`OceanZoomLimit`), else the canvas floor. Above, `maxZoom` on the ocean; a
- * map has its own `zoom.max`, never so low that it doesn't fit the screen or a
- * map inside it can't be entered.
+ * How far out the canvas goes, in the ocean's zoom: the fit of the ocean (`OceanZoomLimit`).
+ */
+export function oceanFloor(tree: MapTree, size: { x: number; y: number }): number | null {
+  if (!tree.ocean) return null;
+  const box = oceanFitBox(tree);
+  const w = box ? box.maxX - box.minX : tree.ocean.width;
+  const h = box ? box.maxY - box.minY : tree.ocean.height;
+  return oceanMinZoom(size, w, h);
+}
+
+/** The same for a map: the ocean's floor in the map's own zoom, so the outermost view is one. */
+export function mapFloor(tree: MapTree, node: MapTreeNode, size: { x: number; y: number }): number {
+  const floor = oceanFloor(tree, size);
+  if (floor === null) return CANVAS_MIN_ZOOM;
+  let offset = 0;
+  let n: MapTreeNode | undefined = node;
+  while (n) {
+    offset += offsetOf(n) ?? 0;
+    n = n.parentId === null ? undefined : tree.byId.get(n.parentId);
+  }
+  return floor + offset;
+}
+
+/**
+ * The zoom limits `view` will have once shown: the canvas's floor, and above
+ * `maxZoom` on the ocean; a map has its own `zoom.max`, never so low that it
+ * doesn't fit the screen, that one can't zoom into it, or that a map inside it
+ * can't be entered.
  */
 export function viewZoomLimits(
   tree: MapTree,
@@ -40,18 +66,48 @@ export function viewZoomLimits(
   maxZoom: number,
 ): [number, number] {
   if (view.kind === "ocean" && tree.ocean) {
-    const box = oceanFitBox(tree);
-    const w = box ? box.maxX - box.minX : tree.ocean.width;
-    const h = box ? box.maxY - box.minY : tree.ocean.height;
-    return [oceanMinZoom(size, w, h) ?? CANVAS_MIN_ZOOM, maxZoom];
+    return [oceanFloor(tree, size) ?? CANVAS_MIN_ZOOM, maxZoom];
   }
   const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
   if (!node) return [CANVAS_MIN_ZOOM, maxZoom];
-  const fit = Math.log2(Math.min(size.x / node.map.width, size.y / node.map.height));
   const vp = { width: size.x, height: size.y };
+  const fit = mapFitZoom(tree, node, vp);
   const enters = node.children.map((c) => enterZoom(tree, c, vp, { maxZoom }) ?? -Infinity);
   const needed = Math.min(maxZoom, Math.max(fit, ...enters));
-  return [CANVAS_MIN_ZOOM, Math.max(node.map.zoom?.max ?? maxZoom, needed)];
+  // Where a zoom in lands: it may not be thrown back from there.
+  const landing = tree.ocean
+    ? (enterZoom(tree, node, vp, { maxZoom }) ?? -Infinity) + (offsetOf(node) ?? 0)
+    : -Infinity;
+  return [mapFloor(tree, node, size), Math.max(node.map.zoom?.max ?? maxZoom, needed, landing)];
+}
+
+/**
+ * How close one may zoom in `view` at a point, in its own zoom: the limit of the
+ * deepest map a zoom in there leads to (R-123), so one pinch or wheel goes on
+ * through every map on the way.
+ */
+export function closestAt(
+  tree: MapTree,
+  view: TreeView,
+  point: Point,
+  size: { x: number; y: number },
+  maxZoom: number,
+): number {
+  const own = viewZoomLimits(tree, view, size, maxZoom)[1];
+  const far = 60;
+  const vp = { width: size.x, height: size.y };
+  const r = nextView(tree, view, { center: point, zoom: far }, vp, { direction: "in", maxZoom });
+  if (r.kind === "stay") return own;
+  const there = viewZoomLimits(tree, r.view, size, maxZoom)[1] - (r.camera.zoom - far);
+  return Math.max(own, there);
+}
+
+/** Turns an offset clockwise on screen by `turn` degrees. */
+function turned([x, y]: Point, turn: number): Point {
+  if (!turn) return [x, y];
+  const rad = (turn * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
+  return [x * cos - y * sin, x * sin + y * cos];
 }
 
 /**
@@ -61,7 +117,7 @@ export function viewZoomLimits(
  * screen offset from the centre. A zoom about the centre gives the centre.
  * Null when there is no such point on the screen (no zoom change, or a pan
  * moved the map during the zoom): the caller then uses the centre.
- * Screen px = view px * 2^zoom; both are measured from the centre.
+ * Screen px = view px * 2^zoom, turned by `turn`; both are measured from the centre.
  */
 export function zoomAnchor(
   c0: Point,
@@ -69,14 +125,16 @@ export function zoomAnchor(
   c1: Point,
   z1: number,
   size: { x: number; y: number },
+  turn = 0,
 ): { point: Point; offset: Point } | null {
   const d = 2 ** -z0 - 2 ** -z1;
   if (!Number.isFinite(d) || Math.abs(d) < 1e-12) return null;
-  const offset: Point = [(c1[0] - c0[0]) / d, (c1[1] - c0[1]) / d];
+  const inView: Point = [(c1[0] - c0[0]) / d, (c1[1] - c0[1]) / d];
+  const offset = turned(inView, turn);
   // A pixel of slack for rounding at the edge.
   if (Math.abs(offset[0]) > size.x / 2 + 1 || Math.abs(offset[1]) > size.y / 2 + 1) return null;
   const k0 = 2 ** -z0;
-  return { point: [c0[0] + offset[0] * k0, c0[1] + offset[1] * k0], offset };
+  return { point: [c0[0] + inView[0] * k0, c0[1] + inView[1] * k0], offset };
 }
 
 /**
@@ -92,6 +150,7 @@ export function anchoredHandoff(
   zoom: number,
   size: { x: number; y: number },
   opts: HandoffOptions,
+  turnOf: (view: TreeView) => number = () => 0,
 ): { view: TreeView; camera: ViewCamera } | null {
   const viewport = { width: size.x, height: size.y };
   const r = nextView(tree, view, { center: anchor.point, zoom }, viewport, opts);
@@ -100,8 +159,6 @@ export function anchoredHandoff(
   const z = Math.min(hi, Math.max(lo, r.camera.zoom));
   const k = 2 ** -z;
   const c = r.camera.center;
-  return {
-    view: r.view,
-    camera: { center: [c[0] - anchor.offset[0] * k, c[1] - anchor.offset[1] * k], zoom: z },
-  };
+  const [dx, dy] = turned(anchor.offset, -turnOf(r.view));
+  return { view: r.view, camera: { center: [c[0] - dx * k, c[1] - dy * k], zoom: z } };
 }

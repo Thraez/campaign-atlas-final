@@ -1571,6 +1571,7 @@ function Editor({
             camera={camera}
             onCameraChange={setCamera}
             glide={glide}
+            upright
             onEnterMap={clicking ? undefined : open}
             onViewChange={
               clicking

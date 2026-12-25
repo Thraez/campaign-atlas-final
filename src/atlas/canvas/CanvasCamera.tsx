@@ -6,6 +6,7 @@
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
 import { useEffect, useRef, type MutableRefObject } from "react";
+import type { ZoomPanOptions } from "leaflet";
 import { useMap } from "react-leaflet";
 import type { Point } from "../content/schema";
 import { whenMapHasSize } from "../map/whenMapHasSize";
@@ -92,7 +93,9 @@ export function CanvasCamera({
       }
       map.setView(toLatLng(viewHeight, target.center), zoom, {
         animate: !reduceMotion && !viewChanged,
-      });
+        // At the same zoom Leaflet would pan, which is in the old view's pixels.
+        ...(viewChanged && map.getZoom?.() === zoom ? { reset: true } : {}),
+      } as ZoomPanOptions);
     });
   }, [map, viewKey, viewHeight, cx, cy, zoom, reduceMotion, glide]);
 

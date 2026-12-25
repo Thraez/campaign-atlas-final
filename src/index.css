@@ -496,7 +496,7 @@ path.leaflet-interactive:focus-visible {
   z-index: 2 !important;
 }
 
-/* Shared canvas (P-07, src/atlas/canvas/CanvasLayers.tsx). Frames and map
+/* Shared canvas (P-07, R-123, src/atlas/canvas/SceneMarks.tsx). Outlines and map
    names answer hover (.is-hover) and press (.is-pressed); .atlas-canvas-eased
    adds the 150 ms ease and is never set under reduced motion or calm mode.
    These rules draw over the attributes Leaflet sets on the outline. */
@@ -511,16 +511,17 @@ path.leaflet-interactive:focus-visible {
   fill: var(--atlas-frame-ink);
 }
 .atlas-canvas .atlas-canvas-frame--child {
-  stroke-width: 1.5px;
-  stroke-opacity: 0.6;
-  stroke-dasharray: 6 6;
-  fill-opacity: 0.04;
+  /* --outline: how visible the mark is, by the map's size on screen (SceneMarks.tsx). The
+     dark edge is for light maps. */
+  stroke-width: 1.25px;
+  stroke-opacity: calc(0.85 * var(--outline, 1));
+  fill-opacity: calc(0.04 * var(--outline, 1));
+  filter: drop-shadow(0 0 1px rgb(20 14 6 / 0.9));
 }
 .atlas-canvas .atlas-canvas-frame--child.is-hover {
   stroke-width: 2.5px;
   stroke-opacity: 1;
-  stroke-dasharray: 12 0;
-  fill-opacity: 0.14;
+  fill-opacity: calc(0.05 + 0.09 * var(--outline, 1));
   filter: drop-shadow(0 0 3px rgba(244, 234, 210, 0.55));
 }
 .atlas-canvas .atlas-canvas-frame--ocean {
@@ -545,13 +546,11 @@ path.leaflet-interactive:focus-visible {
   fill: var(--atlas-frame-press);
   stroke-width: 3px;
   stroke-opacity: 1;
-  stroke-dasharray: 12 0;
   fill-opacity: 0.2;
   filter: drop-shadow(0 0 5px rgba(242, 196, 109, 0.7));
 }
 .atlas-canvas .atlas-canvas-frame.atlas-canvas-eased {
-  transition-property:
-    stroke, stroke-width, stroke-opacity, stroke-dasharray, fill, fill-opacity, filter;
+  transition-property: stroke, stroke-width, stroke-opacity, fill, fill-opacity, filter;
   transition-duration: 150ms;
   transition-timing-function: ease-out;
 }
@@ -569,6 +568,7 @@ path.leaflet-interactive:focus-visible {
   font-size: 13px;
   letter-spacing: 0.08em;
   white-space: nowrap;
+  opacity: var(--name, 1) !important; /* over Leaflet's own */
   color: #f8f1df;
   text-shadow:
     0 0 2px rgba(0, 0, 0, 0.95),
@@ -582,6 +582,19 @@ path.leaflet-interactive:focus-visible {
 }
 .atlas-canvas .atlas-canvas-label::before {
   display: none;
+}
+/* The sign that one can go in there: a glass with a plus. Beside the name, so the name stays centred. */
+.atlas-canvas .atlas-canvas-label::after {
+  content: "";
+  position: absolute;
+  left: calc(100% + 0.3em);
+  top: 50%;
+  width: 1.15em;
+  height: 1.15em;
+  transform: translateY(-50%);
+  opacity: var(--sign, 1);
+  background: center / contain no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linecap='round'%3E%3Cg stroke='%23120d06' stroke-width='4.5'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='M12.7 12.7 17 17M8.5 6.2v4.6M6.2 8.5h4.6'/%3E%3C/g%3E%3Cg stroke='%23f8f1df' stroke-width='1.8'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='M12.7 12.7 17 17M8.5 6.2v4.6M6.2 8.5h4.6'/%3E%3C/g%3E%3C/svg%3E");
 }
 .atlas-canvas .atlas-canvas-label.is-hover {
   color: #fff6dc;
@@ -598,7 +611,9 @@ path.leaflet-interactive:focus-visible {
   color: var(--atlas-frame-press);
 }
 .atlas-canvas .atlas-canvas-label.atlas-canvas-eased {
-  transition: color 150ms ease-out;
+  transition:
+    color 150ms ease-out,
+    opacity 150ms linear;
 }
 /* Leaflet zooms a tooltip or image overlay with a transform transition on
    .leaflet-zoom-animated, only while the map pane is .leaflet-zoom-anim
@@ -607,23 +622,50 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .leaflet-zoom-anim .atlas-canvas-label.atlas-canvas-eased {
   transition:
     transform 0.25s cubic-bezier(0, 0, 0.25, 1),
-    color 150ms ease-out;
+    color 150ms ease-out,
+    opacity 150ms linear;
 }
 
-/* Map pictures (src/atlas/canvas/pictureReveal.ts): hidden until loaded,
-   over a drawn chart paper; then a 250 ms fade (.is-revealing), or at once
-   under reduced motion and under a handoff ghost. The paper goes once every
+/* The scene (R-123, src/atlas/canvas/SceneLayer.tsx): one element with a box for every map
+   on screen, which it places, turns and sizes. Each box is a layer of its own for the
+   browser, so that one map's fade never draws another again. */
+.atlas-canvas .atlas-scene {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.atlas-canvas .atlas-scene__map {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+.atlas-canvas .atlas-scene__copies {
+  position: absolute;
+  inset: 0;
+}
+.atlas-canvas .atlas-scene img,
+.atlas-canvas .atlas-scene svg {
+  position: absolute;
+  max-width: none;
+}
+.atlas-canvas .atlas-scene svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Map pictures (src/atlas/canvas/pictureReveal.ts): hidden until loaded, a map on
+   the ocean over a drawn chart paper; then a 250 ms fade (.is-revealing), or at once
+   under reduced motion. The paper goes once every
    picture is in, after the fade. No stand-in images: maps stay lossless. */
 .atlas-canvas .atlas-canvas-picture.is-pending {
   opacity: 0 !important;
 }
 .atlas-canvas .atlas-canvas-picture.is-revealing {
   transition: opacity 250ms ease-out;
-}
-.atlas-canvas .leaflet-zoom-anim .atlas-canvas-picture.is-revealing {
-  transition:
-    transform 0.25s cubic-bezier(0, 0, 0.25, 1),
-    opacity 250ms ease-out;
 }
 .atlas-canvas .atlas-chart-paper__sheet {
   fill: var(--atlas-paper);
@@ -652,9 +694,6 @@ path.leaflet-interactive:focus-visible {
 
 /* A map's first visit (R-115, src/atlas/canvas/useMapReveal.ts, which has the same times): its
    paper lies over the pictures and fades, and its name comes and goes. Opacity only. */
-.atlas-canvas .is-cover {
-  z-index: 2 !important; /* over the pictures (Leaflet gives them 1), inside their own pane */
-}
 .atlas-canvas .is-lifting {
   animation: atlas-reveal-paper 900ms linear both;
 }

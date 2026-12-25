@@ -160,12 +160,12 @@ describe("what is in it", () => {
     // In the west of the isle: neither the reef nor the port is near.
     const west = scene(isle("isle"), { center: [300, 300], zoom: 1 });
     expect(west.maps.map((m) => m.id)).toEqual(["isle"]);
-    // In the cellar the isle would be 8 million px wide.
+    // In the cellar the town would be 600,000 px wide, the isle millions.
     const deep = scene(isle("cellar"), { center: [400, 400], zoom: 1 });
-    expect(deep.maps.map((m) => m.id)).toEqual(["town", "inn", "cellar"]);
+    expect(deep.maps.map((m) => m.id)).toEqual(["inn", "cellar"]);
     for (const m of deep.maps) expect(m.node.map.width * m.screen[0]).toBeLessThan(HUGE_PX);
     // Nothing of a town shows on the ocean, not even its mark.
-    const ocean = scene(OCEAN, { center: [5000, 3000], zoom: -3 });
+    const ocean = scene(OCEAN, { center: [5000, 3000], zoom: -3.5 });
     expect(ocean.maps.map((m) => m.id)).toEqual(["isle", "reef"]);
   });
 

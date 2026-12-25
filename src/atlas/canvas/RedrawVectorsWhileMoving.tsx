@@ -2,6 +2,8 @@ import L from "leaflet";
 import { useEffect } from "react";
 import { useMap } from "react-leaflet";
 
+const REDRAW_LEVELS = 0.25;
+
 /**
  * Q-02: vectors (child frames, the caller's routes and regions) drawn right
  * at every frame of a glide or pinch, not only when it lands.
@@ -16,7 +18,8 @@ import { useMap } from "react-leaflet";
  * From the second `zoom` event of a zoom on (the in-between frames of a glide
  * or pinch), outside Leaflet's own zoom animation, every renderer redraws:
  * re-projects and re-clips its paths for the current camera (`_reset`,
- * Leaflet 1.9's viewreset handler). The one `zoom` of a calm-mode jump and
+ * Leaflet 1.9's viewreset handler), as soon as the zoom has changed by `REDRAW_LEVELS`
+ * since the last time; in between Leaflet scales them. The one `zoom` of a calm-mode jump and
  * the one at the end of a wheel or button zoom's CSS transition are skipped:
  * Leaflet redraws those itself when the move ends.
  */
@@ -24,6 +27,7 @@ export function RedrawVectorsWhileMoving() {
   const map = useMap();
   useEffect(() => {
     let zooms = 0;
+    let drawnAt = NaN;
     const onZoomStart = () => {
       zooms = 0;
     };
@@ -31,6 +35,9 @@ export function RedrawVectorsWhileMoving() {
       if ((map as unknown as { _animatingZoom?: boolean })._animatingZoom) return;
       zooms += 1;
       if (zooms < 2) return;
+      const zoom = map.getZoom();
+      if (zooms > 2 && Math.abs(zoom - drawnAt) < REDRAW_LEVELS) return;
+      drawnAt = zoom;
       const each = (map as Partial<L.Map>).eachLayer;
       if (!each) return;
       each.call(map, (layer) => {
