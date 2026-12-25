@@ -24,7 +24,7 @@ import { deriveSecretsFromVault } from "../../../scripts/check-derived-secrets";
 import type { DevRoute } from "../../../scripts/vite-plugin-atlas-save";
 import { VAULT_MEMORY_FILE } from "../../../scripts/atlas/vaultMemory";
 import type { ImportCheck, ImportLine, ImportResult, ImportStatus } from "@/atlas/sync/importLine";
-import { lineReasons } from "@/editor/panels/importWords";
+import { lineReasons, notReadText } from "@/editor/panels/importWords";
 import { chooseFolders, forgetFolders, USUAL_FOLDERS } from "../helpers/vaultFolders";
 
 const REPO = path.resolve(__dirname, "../../..");
@@ -180,6 +180,32 @@ describe("the choice per folder", () => {
       expect((await check()).lines).toEqual([]);
       expect(await shipped()).not.toMatch(/The Oath|Sworn at/);
     }
+  });
+
+  it("says how many synced notes are no longer read, and what happens to them", async () => {
+    await sync();
+    expect((await check()).notRead).toBeUndefined();
+    choose({ ...USUAL_FOLDERS, "01_Lore": "skip", "03_Entities": "skip" });
+    const before = (await check()).notRead!;
+    expect(before).toEqual({ folders: ["01_Lore", "03_Entities"], count: 2, listed: 1, kept: 0 });
+    expect(notReadText(before)).toBe(
+      "2 notes in 01_Lore, 03_Entities are no longer read. They stay in the atlas. Players lose 1 of them only if you sync it ticked in the list.",
+    );
+    await sync();
+    expect(notReadText((await check()).notRead!)).toBe(
+      "2 notes in 01_Lore, 03_Entities are no longer read. They stay in the atlas, DM only.",
+    );
+  });
+
+  it("says that players keep a note you showed them, though its folder isn't read", async () => {
+    inVault(OATH, "---\nvisibility: dm\n---\nSworn at the ford.\n");
+    await sync();
+    edit(OATH_FILE, /^ {2}visibility: dm/m, "  visibility: player");
+    choose({ ...USUAL_FOLDERS, "01_Lore": "skip" });
+    const { notRead } = await check();
+    expect(notReadText(notRead!)).toBe(
+      "1 note in 01_Lore is no longer read. It stays in the atlas. Players keep it, because you showed it to them here.",
+    );
   });
 
   it("hides everything when no folder is read any more, and takes nothing as deleted", async () => {

@@ -1064,6 +1064,10 @@ async function finishPlan(
     });
   }
 
+  const unreadNow = source
+    ? countNotRead(atlas, syncMap, rows, new Set(notRead.map((h) => h.note.id)), source)
+    : undefined;
+
   for (const { note, path: vaultRelPath, sure } of notRead) {
     const file = byPath.get(note.relPath)!;
     const key = `hide:${vaultRelPath}`;
@@ -1161,7 +1165,12 @@ async function finishPlan(
   const { folders, defaultFolder } = engine.importConfig;
   const choices = new Set([...Object.values(folders), defaultFolder, ...engine.v2!.folders]);
   return {
-    check: { lines, unchanged, folders: [...choices].sort() },
+    check: {
+      lines,
+      unchanged,
+      folders: [...choices].sort(),
+      ...(unreadNow && { notRead: unreadNow }),
+    },
     atlas: { ...atlas, worldId },
     source,
     rows,
@@ -1275,6 +1284,41 @@ function hiddenByFolder(
     const asked = vaultAsks === undefined ? undefined : shown(askedVisibility(vaultAsks));
     return asked === false ? [] : [{ note, path: p, sure: asked === true }];
   });
+}
+
+/** See `ImportCheck.notRead`. `listed`: the ids with a line that takes them from players. */
+function countNotRead(
+  { notes, vaultFolders, worldId }: AtlasSide,
+  syncMap: SyncMap,
+  rows: ReadonlyMap<string, StagingRow>,
+  listed: ReadonlySet<string>,
+  { isThere }: SyncSource,
+): ImportCheck["notRead"] {
+  const read = new Set(
+    [...rows.values()].flatMap((r) => (r.takesPlaceOf === undefined ? [r.resolvedId] : [])),
+  );
+  const folders = new Set<string>();
+  const found = new Map<string, Note>();
+  for (const [p, { id }] of Object.entries(syncMap)) {
+    let folder = path.posix.dirname(p);
+    while (folder !== "." && chosenFor(vaultFolders, folder) === undefined) {
+      folder = path.posix.dirname(folder);
+    }
+    if (folder === "." || chosenFor(vaultFolders, folder) !== "skip") continue;
+    const note = notes.find((n) => n.id === id && worldOf(n.relPath) === worldId);
+    // One that is gone has a line of its own.
+    if (!note || read.has(id) || !isThere?.(p)) continue;
+    folders.add(folder);
+    found.set(id, note);
+  }
+  if (found.size === 0) return undefined;
+  const kept = [...found].filter(([id, n]) => !listed.has(id) && shown(visibilityOf(n)));
+  return {
+    folders: [...folders].sort(),
+    count: found.size,
+    listed: [...found.keys()].filter((id) => listed.has(id)).length,
+    kept: kept.length,
+  };
 }
 
 /** Some campaign's players may see it. */

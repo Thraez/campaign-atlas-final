@@ -33,7 +33,7 @@ import { setVaultFolders } from "../model/world";
 import type { EditorStore } from "../store";
 import { Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
 import { ImportDone, ImportList } from "./ImportList";
-import { notesCount, some, syncSummary } from "./importWords";
+import { notesCount, notReadText, some, syncSummary } from "./importWords";
 import { SkipList } from "./SkipList";
 import { foldersToRead, LostFolders, VaultFolderList, type ForgetQuestion } from "./VaultFolders";
 
@@ -459,6 +459,9 @@ export function SyncPanel({
               </Button>
             )}
           </div>
+        )}
+        {list?.check.notRead && (
+          <p className="break-words text-xs">{notReadText(list.check.notRead)}</p>
         )}
         {looseNotes && (
           <Hint>

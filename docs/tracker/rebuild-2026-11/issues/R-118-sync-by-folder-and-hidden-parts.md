@@ -120,9 +120,11 @@ A tester used Sync and the hidden parts list with an invented vault. Fixed, the 
   named. Undo says what it took back, and calls the older one "The sync before that". The words for a lost folder are shorter, and a deleted note
   is a quiet line with **Yes, it's gone**. Sync says when a part you had ticked changed.
 
-Left out of this round:
+Left out of this round (the first was done on `sync-leftovers`):
 
-- Sync doesn't say how many synced notes are in a folder that was just set to **Don't read**.
+- **Done.** Check says how many synced notes are in folders set to **Don't read** and are no longer read: DM only, or which players
+  still have (`notRead` in the check, `notReadText`). It says so at every Check while there are such notes. A note whose file is gone has
+  its own line and isn't counted.
 - A note for players that isn't in the list, because nothing in it changed, isn't named when a name in it becomes hidden. The publish stops on it and says which note.
 
 ### Provisional calls (for Isak's look)

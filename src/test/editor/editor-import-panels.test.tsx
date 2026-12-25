@@ -702,6 +702,18 @@ describe("Sync", () => {
     });
   });
 
+  it("says how many synced notes are no longer read (R-118)", async () => {
+    check.notRead = { folders: ["04_Plans"], count: 5, listed: 0, kept: 0 };
+    open();
+    await typeVault();
+    await press("Check");
+    expect(
+      await screen.findByText(
+        "5 notes in 04_Plans are no longer read. They stay in the atlas, DM only.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("warns on the line of a note that says a hidden name (R-118)", async () => {
     check.lines = [line({ visibility: "player", hiddenNames: ["Zorvane Kell"] })];
     open();
