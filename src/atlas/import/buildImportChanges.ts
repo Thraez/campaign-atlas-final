@@ -99,8 +99,10 @@ export async function buildImportChanges(
         baseType: row.baseType, // from sync-map (Phase 2); undefined → vault wins on type
       });
       // The vault's visibility wins only on an approved review of it: a
-      // secrecy increase, or a vault that keeps a player note from players.
+      // secrecy increase, or a vault that keeps a player note from players. Or
+      // when the note follows its folder (R-118).
       if (
+        row.follows ||
         row.needsReview?.reason === "secrecy-increase" ||
         row.needsReview?.reason === "vault-more-secret"
       ) {

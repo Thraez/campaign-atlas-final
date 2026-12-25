@@ -29,6 +29,8 @@ export interface VaultRecord {
   pictures?: Record<string, string>;
   /** Who the vault says may see it, as `SyncMapEntry.vaultAsks`. */
   asks?: string;
+  /** Who sees the atlas's note because the vault said so, as `SyncMapEntry.gave`. */
+  gave?: string;
   /**
    * How many links to DM-only vault notes Sync took out (R-81). Only a copy for
    * players has it: without it, nothing says its links are safe to read.
@@ -69,6 +71,26 @@ export async function withVaultRecord(text: string, record: VaultRecord): Promis
   return write(await hashWithoutRecord(write("")));
 }
 
+/**
+ * The note with who sees it changed and nothing else (R-118). What was edited in the atlas
+ * stays, and still counts as edited: `check` is the one of the text Sync wrote.
+ */
+export async function withVisibilityOnly(
+  text: string,
+  visibility: string,
+  asks: string,
+): Promise<string> {
+  const { data, content } = parseFrontmatter(text);
+  const atlas = isRecord(data.atlas) ? data.atlas : {};
+  const record = atlas[VAULT_RECORD_KEY];
+  const next = (r: unknown) =>
+    stringifyFrontmatter(content, { ...data, atlas: { ...atlas, visibility, ...(isRecord(r) && { [VAULT_RECORD_KEY]: r }) } }); // prettier-ignore
+  if (!isRecord(record)) return next(undefined);
+  const wasEdited = record.check !== (await hashWithoutRecord(text));
+  const changed = { ...record, asks, gave: visibility };
+  return next(wasEdited ? changed : { ...changed, check: await hashWithoutRecord(next(changed)) });
+}
+
 async function readVaultRecord(text: string): Promise<(VaultRecord & { edited: boolean }) | null> {
   let atlas: unknown;
   try {
@@ -79,7 +101,7 @@ async function readVaultRecord(text: string): Promise<(VaultRecord & { edited: b
   if (!isRecord(atlas) || !hasVaultSourceMarker(atlas)) return null;
   const r = atlas[VAULT_RECORD_KEY];
   if (!isRecord(r)) return null;
-  const { path, hash, type, pictures, asks, check } = r;
+  const { path, hash, type, pictures, asks, gave, check } = r;
   if (typeof path !== "string" || typeof hash !== "string" || typeof type !== "string") return null;
   return {
     path,
@@ -87,6 +109,7 @@ async function readVaultRecord(text: string): Promise<(VaultRecord & { edited: b
     type,
     ...(isRecord(pictures) ? { pictures: pictures as Record<string, string> } : {}),
     ...(typeof asks === "string" ? { asks } : {}),
+    ...(typeof gave === "string" ? { gave } : {}),
     edited: check !== (await hashWithoutRecord(text)),
   };
 }
@@ -119,6 +142,7 @@ export async function withVaultRecords(
       syncedFileHash: record.edited ? "edited" : await hashContent(text),
       ...(record.pictures ? { pictures: record.pictures } : {}),
       ...(record.asks ? { vaultAsks: record.asks } : {}),
+      ...(record.gave ? { gave: record.gave } : {}),
     };
   }
   return out;

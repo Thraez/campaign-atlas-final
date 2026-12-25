@@ -1,6 +1,6 @@
 /** The Sync and Paste notes panels, and the store's import steps (R-65). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import type {
@@ -16,6 +16,7 @@ import { ApiError, type EditorApi, type EditorNote } from "@/editor/api";
 import type { ImportApi } from "@/editor/importApi";
 import { makeIgnore } from "@/atlas/import/ignoreRules";
 import * as c from "@/editor/model/commands";
+import { setVaultFolders } from "@/editor/model/world";
 import { MapTreePanel } from "@/editor/panels/MapTreePanel";
 import { PasteNotesPanel } from "@/editor/panels/PasteNotesPanel";
 import { SyncPanel } from "@/editor/panels/SyncPanel";
@@ -71,10 +72,15 @@ const VAULT = {
   Sketches: ["Loose.md", "old/Kept.md"],
 };
 
+const insideOf = (name: string, files: readonly string[]) => [
+  ...new Set(files.filter((f) => f.includes("/")).map((f) => `${name}/${f.split("/")[0]}`)),
+];
+
 let status: ImportStatus;
 let check: ImportCheck;
 let notes: EditorNote[];
-let writes: number;
+/** Writes of this test's store: one that was still saving when its test ended has its own count. */
+let writes: { n: number };
 const run: ImportRunSummary = {
   id: "1-a",
   at: "2026-12-23T10:00:00.000Z",
@@ -102,7 +108,7 @@ beforeEach(async () => {
   status = { canSync: true, last: null };
   check = { lines: [line({})], unchanged: 0, folders: ["lore", "npcs"] };
   notes = [];
-  writes = 0;
+  const mine = (writes = { n: 0 });
   api = {
     status: vi.fn(async () => status),
     vaultFolders: vi.fn(async (_vault: string, ignore: readonly string[]) => {
@@ -111,10 +117,14 @@ beforeEach(async () => {
         name,
         noteCount: files.length,
         toRead: files.filter((f) => !ignored(`${name}/${f}`)).length,
+        inside: insideOf(name, files),
+        // One has only a picture in it.
+        all: [...insideOf(name, files), ...(name === "01_Lore" ? ["01_Lore/Images"] : [])],
       }));
     }),
     check: vi.fn(async (_req: ImportRequest) => check),
     commit: vi.fn(async (_req: ImportRequest, _picks: ImportPick[]) => result),
+    remember: vi.fn(async () => {}),
     undo: vi.fn(async (_id: string, undo: boolean) => ({ ...run, undone: undo })),
   };
   const files = [
@@ -132,8 +142,8 @@ beforeEach(async () => {
     source: async () => ({ hosting: "public", folders: [], files }),
     notes: async () => notes,
     write: async (list) => {
-      writes++;
-      return list.map((f) => ({ path: f.path, hash: `${f.path}${writes}` }));
+      mine.n++;
+      return list.map((f) => ({ path: f.path, hash: `${f.path}${mine.n}` }));
     },
     upload: () => Promise.reject(new Error("no")),
     aside: async () => {},
@@ -174,8 +184,11 @@ describe("Sync", () => {
     await waitFor(() => expect(box).toBeEnabled());
     fireEvent.change(box, { target: { value: '"C:\\Invented vault"' } });
     fireEvent.blur(box);
-    await screen.findByLabelText(/03_Entities/);
+    await screen.findByText(/^(Who gets the notes of each folder|Choose a world first\.)$/);
   };
+  /** Who gets a folder's notes. */
+  const who = (folder: string) => screen.getByRole("combobox", { name: folder });
+  const savedFolders = (world = "quessaly") => ready().set.worlds.get(world)!.vaultFolders;
   const press = async (name: string | RegExp) => {
     const b = await screen.findByRole("button", { name });
     await waitFor(() => expect(b).toBeEnabled());
@@ -198,9 +211,9 @@ describe("Sync", () => {
     const { onPlace } = open();
     await typeVault();
     expect(api.vaultFolders).toHaveBeenCalledWith("C:\\Invented vault", []);
-    expect(screen.getByLabelText(/01_Lore/)).toBeChecked();
-    expect(screen.getByLabelText(/01_Lore/).closest("label")).toHaveTextContent("Players");
-    expect(screen.getByLabelText(/Sketches/)).not.toBeChecked();
+    expect(who("01_Lore")).toHaveValue("players");
+    expect(who("03_Entities")).toHaveValue("dm");
+    expect(who("Sketches")).toHaveValue("skip");
     expect(screen.queryByLabelText(/10_DMNotes/)).toBeNull();
 
     await press("Check");
@@ -212,7 +225,7 @@ describe("Sync", () => {
     expect(api.commit).toHaveBeenCalledWith(
       {
         world: "quessaly",
-        vault: { root: "C:\\Invented vault", folders: ["03_Entities", "01_Lore"], ignore: [] },
+        vault: { root: "C:\\Invented vault", folders: [], ignore: [] },
       },
       [{ key: "03_Entities/Pip.md", stamp: "s1" }],
     );
@@ -222,7 +235,7 @@ describe("Sync", () => {
     expect(onPlace).toHaveBeenCalled();
     await press("Undo this sync");
     await waitFor(() => expect(api.undo).toHaveBeenCalledWith("1-a", true));
-    expect(ready().undo).toBeNull();
+    expect(ready().undo).toBe("Who gets your vault's folders");
   });
 
   it("asks if it is the right folder when none of the vault's notes are in it (R-97)", async () => {
@@ -396,16 +409,15 @@ describe("Sync", () => {
       ignoreGlobs: ["sketches"],
     };
     open();
-    const box = await screen.findByRole("checkbox", { name: /^Sketches/ });
-    await waitFor(() => expect(box).toBeDisabled());
-    expect(box).not.toBeChecked();
-    expect(box).toHaveAccessibleName(/Skipped: it is under Never read/);
+    await waitFor(() => expect(who("Sketches")).toBeDisabled());
+    expect(who("Sketches")).toHaveAccessibleDescription(/Skipped: it is under Never read/);
     await press("Check");
     await waitFor(() => expect(api.check).toHaveBeenCalled());
-    expect(api.check.mock.calls[0][0].vault.folders).toEqual(["01_Lore"]);
-    // Off the list, it is ticked again as it was.
+    expect(api.check.mock.calls[0][0].vault.ignore).toEqual(["sketches"]);
+    // Off the list, it is read again as it was.
     await press("Read sketches again");
-    await waitFor(() => expect(box).toBeChecked());
+    await waitFor(() => expect(who("Sketches")).toBeEnabled());
+    expect(who("Sketches")).toHaveValue("dm");
   });
 
   it("still reads a folder when only its loose notes are skipped (R-89)", async () => {
@@ -415,13 +427,413 @@ describe("Sync", () => {
       ignoreGlobs: ["Sketches/*.md"],
     };
     open();
-    const box = await screen.findByRole("checkbox", { name: /^Sketches/ });
-    await waitFor(() => expect(box).toBeEnabled());
-    expect(box).toBeChecked();
-    expect(box).toHaveAccessibleName(/1 note\. New ones/);
+    await screen.findByLabelText("Sketches");
+    await waitFor(() => expect(who("Sketches")).toBeEnabled());
+    expect(who("Sketches")).toHaveAccessibleDescription(/^1 note/);
+  });
+
+  describe("who gets each folder (R-118)", () => {
+    it("saves what it started with at the first check, before the server reads it", async () => {
+      open();
+      await typeVault();
+      expect(savedFolders()).toBeUndefined();
+      expect(writes.n).toBe(0);
+      api.check.mockImplementationOnce(async () => {
+        expect(writes.n).toBeGreaterThan(0);
+        return check;
+      });
+      await press("Check");
+      await screen.findByLabelText(/Pip Sorrel/);
+      expect(savedFolders()).toEqual({ "03_Entities": "dm", "01_Lore": "players", Sketches: "skip" }); // prettier-ignore
+      expect(api.check.mock.calls[0][0].vault).not.toHaveProperty("sees");
+    });
+
+    it("starts with what the world's notes remember, not with ticks of another time (R-118)", async () => {
+      saved.settings = { vaultPath: "/vault", candidateFolders: ["03_Entities"] };
+      status = { ...status, syncedFolders: { quessaly: { "01_Lore": "players" } } };
+      open();
+      await waitFor(() => expect(who("01_Lore")).toHaveDisplayValue("Players"));
+      await press("Check");
+      expect(savedFolders()).toMatchObject({ "01_Lore": "players", "03_Entities": "dm", Sketches: "skip" }); // prettier-ignore
+    });
+
+    it("can choose for a folder with only pictures, and forget a lost one", async () => {
+      store.run("x", setVaultFolders("quessaly", { "01_Lore": "players" }));
+      saved.settings = { vaultPath: "/vault", ignoreGlobs: ["01_Lore/Plots", "Old"] };
+      check = { ...check, lostFolders: ["01_Lore/Plots"], unsureFolders: ["01_Lore/Images"] };
+      open();
+      await waitFor(() => expect(who("01_Lore")).toBeInTheDocument());
+      await press("Check");
+      expect(await screen.findByText(/hidden folder 01_Lore\/Plots is gone.*01_Lore\/Images is DM only/)).toBeInTheDocument(); // prettier-ignore
+      expect(who("01_Lore/Images")).toHaveDisplayValue("DM only for now");
+      fireEvent.change(who("01_Lore/Images"), { target: { value: "players" } });
+      expect(savedFolders()).toEqual({ "01_Lore": "players", "01_Lore/Images": "players" });
+      expect(screen.queryByText(/Not in your vault now/)).toBeNull();
+      await press("Check");
+      await press("Forget 01_Lore/Plots");
+      api.check.mockImplementation(async (req: ImportRequest) =>
+        req.vault!.forget ? { ...check, lostFolders: undefined, unsureFolders: undefined } : check,
+      );
+      await press("Give them to players");
+      await waitFor(() => expect(api.check).toHaveBeenCalledTimes(5));
+      expect(api.check.mock.lastCall![0].vault).toMatchObject({ forget: ["01_Lore/Plots"] });
+      // What is never read stays so.
+      expect(saved.settings.ignoreGlobs).toEqual(["01_Lore/Plots", "Old"]);
+      await waitFor(() => expect(screen.queryByText(/hidden folder/)).toBeNull());
+      await act(async () => void (await store.saveFirst()));
+    });
+
+    it("saves a change as one undo step, and takes the old list away", async () => {
+      open();
+      await typeVault();
+      await press("Check");
+      await screen.findByLabelText(/Pip Sorrel/);
+      fireEvent.change(who("03_Entities"), { target: { value: "players" } });
+      expect(screen.queryByLabelText(/Pip Sorrel/)).toBeNull();
+      expect(savedFolders()).toMatchObject({ "03_Entities": "players" });
+      expect(savedFolders("skerrow")).toBeUndefined();
+      expect(ready().undo).toBe("Who gets 03_Entities");
+      await act(async () => void (await store.undo()));
+      expect(who("03_Entities")).toHaveValue("dm");
+    });
+
+    it("lets a folder inside follow the one above, or have its own", async () => {
+      open();
+      await typeVault();
+      expect(screen.queryByRole("combobox", { name: "03_Entities/minor" })).toBeNull();
+      await press(/Folders inside \(1\).*03_Entities/);
+      const minor = () => who("03_Entities/minor");
+      expect(minor()).toHaveDisplayValue("As above: DM only");
+      fireEvent.change(minor(), { target: { value: "players" } });
+      expect(savedFolders()).toMatchObject({ "03_Entities/minor": "players" });
+      // With its own choice it is always in sight.
+      expect(minor()).toHaveValue("players");
+      fireEvent.change(minor(), { target: { value: "" } });
+      expect(savedFolders()).not.toHaveProperty("03_Entities/minor");
+    });
+
+    it("shows a new folder as DM only, says a chosen one is gone, and a damaged setting as DM only", async () => {
+      store.run("x", setVaultFolders("quessaly", { "01_Tales": "players", Sketches: "dm" }));
+      open();
+      await typeVault();
+      expect(who("01_Lore")).toHaveValue("dm");
+      expect(who("01_Lore")).toHaveAccessibleDescription(/haven't chosen/);
+      expect(screen.getByText(/Not in your vault now: 01_Tales/)).toBeInTheDocument();
+      act(() => void store.run("x", setVaultFolders("quessaly", "players" as never)));
+      expect(who("01_Lore")).toHaveValue("dm");
+    });
+
+    it("writes no folder names in a public atlas, but checks with what was chosen", async () => {
+      status = { canSync: false, last: null };
+      open();
+      await typeVault();
+      fireEvent.change(who("03_Entities"), { target: { value: "players" } });
+      expect(who("03_Entities")).toHaveValue("players");
+      await press("Check");
+      await screen.findByLabelText(/Pip Sorrel/);
+      expect(api.check.mock.calls[0][0].vault.sees).toMatchObject({ "03_Entities": "players" });
+      expect(savedFolders()).toBeUndefined();
+      expect(writes.n).toBe(0);
+    });
+
+    describe("Forget (R-118)", () => {
+      const PLANS = "03_Entities/plans";
+      const MINOR = "03_Entities/minor";
+      const lost = {
+        lostFolders: [PLANS],
+        unsureFolders: [MINOR, `${MINOR}/deep`],
+        unsureNotes: 2,
+      };
+      const before = { "03_Entities": "players", [PLANS]: "dm" };
+      beforeEach(async () => {
+        store.run("x", setVaultFolders("quessaly", before as never));
+        await act(async () => void (await store.saveFirst()));
+        writes.n = 0;
+        api.check.mockImplementation(async (req: ImportRequest) =>
+          req.vault!.forget ? check : { ...check, ...lost },
+        );
+        open();
+        await typeVault();
+        await press("Check");
+        expect(
+          await screen.findByText(/hidden folder 03_Entities\/plans is gone.*03_Entities\/minor is DM only/), // prettier-ignore
+        ).toBeInTheDocument();
+        await press(`Forget ${PLANS}`);
+        await screen.findByRole("group", { name: `Forget ${PLANS}` });
+      });
+      afterEach(async () => {
+        await act(async () => void (await store.saveFirst()));
+      });
+      const asked = () => within(screen.getByRole("group", { name: `Forget ${PLANS}` }));
+      const forgets = () => api.check.mock.calls.filter(([r]) => r.vault!.forget);
+
+      it("changes nothing by itself: it says what players would get, and the safe answer is first", async () => {
+        expect(asked().getByRole("alert")).toHaveTextContent(
+          "If you forget it, 03_Entities/minor goes by 03_Entities, which is for players. 2 notes in it would go to players.",
+        );
+        expect(asked().getAllByRole("button").map((b) => b.textContent)).toEqual(["Keep them DM only", "Give them to players", "Cancel"]); // prettier-ignore
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "Keep them DM only" })).toHaveFocus(),
+        );
+        expect(savedFolders()).toEqual(before);
+        expect(writes.n).toBe(0);
+        expect(forgets()).toEqual([]);
+        await press("Cancel");
+        expect(screen.queryByRole("group", { name: `Forget ${PLANS}` })).toBeNull();
+        expect(savedFolders()).toEqual(before);
+      });
+
+      it("keeps the new folder DM only, as one undo step", async () => {
+        await press("Keep them DM only");
+        await waitFor(() => expect(forgets()).toHaveLength(1));
+        expect(savedFolders()).toEqual({ "03_Entities": "players", [MINOR]: "dm" });
+        expect(forgets()[0][0].vault!.forget).toEqual([PLANS]);
+        await waitFor(() => expect(screen.queryByText(/hidden folder/)).toBeNull());
+        await act(async () => void (await store.undo()));
+        expect(savedFolders()).toEqual(before);
+      });
+
+      it("gives them to players only when that is pressed", async () => {
+        await press("Give them to players");
+        await waitFor(() => expect(forgets()).toHaveLength(1));
+        expect(savedFolders()).toEqual({ "03_Entities": "players", [MINOR]: "players", [`${MINOR}/deep`]: "players" }); // prettier-ignore
+      });
+
+      it("asks again when the vault changed before the answer", async () => {
+        api.check.mockImplementation(async () => ({ ...check, ...lost, unsureNotes: 5 }));
+        await press("Give them to players");
+        expect(await screen.findByText(/5 notes in it would go to players/)).toBeInTheDocument();
+        expect(savedFolders()).toEqual(before);
+        expect(forgets()).toEqual([]);
+      });
+    });
+
+    describe("a folder that gets another name while the panel is open", () => {
+      const PLOTS = "01_Lore/Plots";
+      const vaultHas = (...inside: string[]) =>
+        api.vaultFolders.mockImplementation(async () => [
+          { name: "01_Lore", noteCount: 2, toRead: 2, inside, all: inside },
+        ]);
+      beforeEach(async () => {
+        store.run("x", setVaultFolders("quessaly", { "01_Lore": "players", [PLOTS]: "dm" }));
+        vaultHas(PLOTS);
+        open();
+        await typeVault();
+        vaultHas("01_Lore/Schemes");
+        check = { ...check, lostFolders: [PLOTS], unsureFolders: ["01_Lore/Schemes"] };
+        await press("Check");
+        await screen.findByRole("button", { name: `Forget ${PLOTS}` });
+      });
+      afterEach(async () => {
+        await act(async () => void (await store.saveFirst()));
+      });
+
+      it("has a row after Check, and the old name can be forgotten", async () => {
+        expect(who("01_Lore/Schemes")).toHaveDisplayValue("DM only for now");
+        await press(`Forget ${PLOTS}`);
+        await press("Keep them DM only");
+        await waitFor(() => expect(api.check).toHaveBeenCalledTimes(4));
+        expect(savedFolders()).toEqual({ "01_Lore": "players", "01_Lore/Schemes": "dm" });
+        expect(screen.queryByRole("combobox", { name: PLOTS })).toBeNull();
+      });
+
+      it("keeps its choice when it has its old name again before Forget", async () => {
+        vaultHas(PLOTS);
+        check = { ...check, lostFolders: undefined, unsureFolders: undefined };
+        await press(`Forget ${PLOTS}`);
+        await waitFor(() => expect(api.check).toHaveBeenCalledTimes(2));
+        await screen.findByRole("button", { name: "Sync 1 note" });
+        expect(screen.queryByRole("button", { name: "Give them to players" })).toBeNull();
+        expect(savedFolders()).toEqual({ "01_Lore": "players", [PLOTS]: "dm" });
+      });
+
+      it("keeps its choice when the vault is empty for a while", async () => {
+        vaultHas(PLOTS);
+        api.vaultFolders.mockResolvedValueOnce([]);
+        await press(`Forget ${PLOTS}`);
+        await screen.findByText(/no folders to read in there/);
+        expect(savedFolders()).toHaveProperty([PLOTS], "dm");
+        expect(api.check).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("can check again after the vault was empty for a while", async () => {
+      open();
+      await typeVault();
+      api.vaultFolders.mockResolvedValueOnce([]);
+      await press("Check");
+      expect(await screen.findByText(/no folders to read in there/)).toBeInTheDocument();
+      await press("Check");
+      await waitFor(() => expect(screen.queryByText(/no folders to read in there/)).toBeNull());
+      await act(async () => void (await store.saveFirst()));
+    });
+
+    it("says what is missing from the vault, and lets the DM say that this is all of it", async () => {
+      const notWhole = { why: "The last check didn't find Plans/Raid.md.", stops: true, canSay: true }; // prettier-ignore
+      check = { ...check, notWhole };
+      open();
+      await typeVault();
+      await press("Check");
+      expect(await screen.findByText(/didn't find Plans\/Raid\.md.*can't publish/)).toBeInTheDocument(); // prettier-ignore
+      check = { ...check, notWhole: undefined };
+      await press("This is my whole vault");
+      await waitFor(() => expect(api.check).toHaveBeenCalledTimes(2));
+      expect(api.check.mock.lastCall![0].vault).toMatchObject({ whole: true });
+      await waitFor(() => expect(screen.queryByText(/can't publish/)).toBeNull());
+      await act(async () => void (await store.saveFirst()));
+    });
+
+    it("names a note that is in no folder, and takes a deleted one calmly", async () => {
+      check = {
+        ...check,
+        looseNotes: ["Inbox.md"],
+        notWhole: { why: "Pip isn't in your vault any more.", stops: false, canSay: true, deleted: ["01_Lore/Pip.md"] }, // prettier-ignore
+      };
+      open();
+      await typeVault();
+      await press("Check");
+      expect(await screen.findByText("1 note is in no folder, so it isn't read: Inbox.md.")).toBeInTheDocument(); // prettier-ignore
+      expect(screen.getByText(/Pip isn't in your vault any more/)).not.toHaveTextContent(/publish/);
+      expect(screen.queryByRole("alert")).toBeNull();
+      await press("Yes, it's gone");
+      await waitFor(() => expect(api.check).toHaveBeenCalledTimes(2));
+      expect(api.check.mock.lastCall![0].vault).toMatchObject({ whole: true });
+      await act(async () => void (await store.saveFirst()));
+    });
+  });
+
+  it("says how many synced notes are no longer read (R-118)", async () => {
+    check.notRead = { folders: ["04_Plans"], count: 5, listed: 0, kept: 0 };
+    open();
+    await typeVault();
     await press("Check");
-    await waitFor(() => expect(api.check).toHaveBeenCalled());
-    expect(api.check.mock.calls[0][0].vault.folders).toEqual(["Sketches"]);
+    expect(
+      await screen.findByText(
+        "5 notes in 04_Plans are no longer read. They stay in the atlas, DM only.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("names a note without a line that says a hidden name (R-118)", async () => {
+    check.saysHidden = [{ title: "Lantern Road", names: ["Grey Duke"] }];
+    open();
+    await typeVault();
+    await press("Check");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      'Lantern Road says "Grey Duke", which players don\'t get. Change it in Obsidian, or publishing stops.',
+    );
+  });
+
+  it("warns on the line of a note that says a hidden name (R-118)", async () => {
+    check.lines = [line({ visibility: "player", hiddenNames: ["Zorvane Kell"] })];
+    open();
+    await typeVault();
+    await press("Check");
+    const box = await screen.findByLabelText(/Pip Sorrel/);
+    expect(box.closest("li")).toHaveTextContent(
+      /It says "Zorvane Kell"\. You can't publish while that name is hidden from players\. Change the sentence in Obsidian/,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Pip Sorrel says a name that may be hidden from players\. You can't publish while it is/,
+    );
+    fireEvent.click(box);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("puts what was DM only until now first, unticked when only a folder above decides (R-118)", async () => {
+    const moved = { what: "update", was: "dm", visibility: "player", ticked: false, folderAbove: "01_Lore" } as const; // prettier-ignore
+    check.lines = [line({ key: "a", title: "Bel" }), line({ key: "d", title: "Eda", ...moved })];
+    open();
+    await typeVault();
+    await press("Check");
+    const eda = await screen.findByLabelText(/Eda/);
+    expect(screen.getAllByRole("checkbox")[0]).toBe(eda);
+    expect(eda).not.toBeChecked();
+    expect(eda.closest("li")).toHaveTextContent(/It was DM only\. Its new folder goes by 01_Lore/);
+  });
+
+  it("Tick all leaves a note that was DM only to its own tick (R-118)", async () => {
+    const moved = { what: "update", was: "dm", visibility: "player", ticked: false } as const;
+    check.lines = [
+      line({ key: "a", title: "Bel", ticked: false }),
+      line({ key: "b", title: "Cor", ticked: false }),
+      line({ key: "c", title: "Dun", ...moved, folderAbove: "01_Lore" }),
+      line({ key: "d", title: "Eda", ...moved, leftOut: true }),
+      line({ key: "e", title: "Fen", ...moved, ticked: true }),
+    ];
+    open();
+    await typeVault();
+    await press("Check");
+    await screen.findByLabelText(/Bel/);
+    for (let i = 0; i < 2; i++) {
+      await press("Tick all");
+      for (const t of [/Bel/, /Cor/, /Fen/]) expect(screen.getByLabelText(t)).toBeChecked();
+      for (const t of [/Dun/, /Eda/]) expect(screen.getByLabelText(t)).not.toBeChecked();
+    }
+    fireEvent.click(screen.getByLabelText(/Dun/));
+    expect(screen.getByLabelText(/Dun/)).toBeChecked();
+  });
+
+  it("says that a name can stop the publish when the DM's own tick hides its note (R-118)", async () => {
+    check.lines = [
+      line({ key: "a", title: "Grey Duke", what: "update", was: "dm", visibility: "player" }),
+      line({ key: "b", title: "Bel" }),
+    ];
+    open();
+    await typeVault();
+    await press("Check");
+    const duke = await screen.findByLabelText(/Grey Duke/);
+    expect(screen.queryByText(/can stop the publish/)).toBeNull();
+    fireEvent.click(duke);
+    expect(
+      screen.getByText(
+        "Players won't get Grey Duke. A note for players that says that name can stop the publish.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says what players get and lose before it is saved, and follows the ticks (R-118)", async () => {
+    const lost = { what: "update", was: "player", visibility: "dm", hold: "vault-more-secret" } as const; // prettier-ignore
+    check.lines = [
+      line({ key: "a", title: "Bel", visibility: "player", mark: "m-a" }),
+      line({ key: "b", title: "Cor", visibility: "player" }),
+      line({ key: "c", title: "Dun", visibility: "dm" }),
+      line({ key: "d", title: "Eda", ...lost, mark: "m-d" }),
+      line({ key: "e", title: "Fen", ...lost, stopsPublish: ['The route "Gull Road" stops at it.'] }), // prettier-ignore
+    ];
+    open();
+    await typeVault();
+    await press("Check");
+    expect(
+      await screen.findByText("2 new for players, 2 taken away. 1 for you only."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/can't publish until you change what points at: Fen/)).toBeInTheDocument(); // prettier-ignore
+    expect(screen.getByText(/route "Gull Road" stops at it/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Eda/));
+    fireEvent.click(screen.getByLabelText(/Bel/));
+    expect(
+      screen.getByText("1 new for players, 1 taken away. 1 for you only."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Players keep 1 note that your vault hides.*: Eda\./)).toBeInTheDocument(); // prettier-ignore
+    await waitFor(() => expect(api.remember).toHaveBeenCalledTimes(2));
+    expect(api.remember.mock.calls).toEqual([
+      ["quessaly", { on: [], off: ["m-d"] }],
+      ["quessaly", { on: [], off: ["m-a"] }],
+    ]);
+  });
+
+  it("shows first what was left out before and players still have (R-118)", async () => {
+    check.lines = [
+      line({ key: "a", title: "Bel" }),
+      line({ key: "d", title: "Eda", what: "update", was: "player", visibility: "dm", hold: "vault-more-secret", ticked: false, leftOut: true }), // prettier-ignore
+    ];
+    open();
+    await typeVault();
+    await press("Check");
+    expect(await screen.findByText(/^Players still have these/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Eda/).closest("li")).toHaveTextContent(/players still have it/);
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes[0]).toHaveAccessibleName(/Eda/);
   });
 
   it("only checks while the atlas is public, and says what has to happen", async () => {
@@ -452,13 +864,59 @@ describe("Sync", () => {
     saved.settings = { vaultPath: "/vault", candidateFolders: ["Sketches"] };
     status = { canSync: true, last: run };
     open();
-    expect(await screen.findByLabelText(/Sketches/)).toBeChecked();
-    expect(screen.getByLabelText(/03_Entities/)).not.toBeChecked();
+    // As it was ticked before folders had a choice of their own.
+    await screen.findByLabelText("Sketches");
+    expect(who("Sketches")).toHaveValue("dm");
+    expect(who("03_Entities")).toHaveValue("skip");
     api.undo.mockRejectedValueOnce(
       new ApiError(409, "Can't undo this import: x.md changed since."),
     );
-    await press("Undo it");
+    await press("Undo this sync");
     expect(await screen.findByRole("alert")).toHaveTextContent("changed since");
+    status = { canSync: true, last: { ...run, id: "0-a", count: 3 } };
+    await press("Undo this sync");
+    expect(
+      await screen.findByText("Undone. The sync of 1 note is taken back."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo that one too" })).toBeInTheDocument();
+  });
+
+  it("takes 'Undone' away after Redo, and the sync that came back is the last again", async () => {
+    saved.settings = { vaultPath: "/vault" };
+    await store.importNotes("Sync 1 note", { world: "quessaly", drafts: [] }, []);
+    status = { canSync: true, last: run };
+    open();
+    await screen.findByText("Last sync");
+    status = {
+      canSync: true,
+      last: { ...run, id: "0-a", at: "2026-12-22T10:00:00.000Z", count: 3 },
+    };
+    await press("Undo this sync");
+    await screen.findByText("The sync before that");
+    await act(async () => void (await store.redo()));
+    expect(screen.queryByText(/^Undone/)).toBeNull();
+    expect(screen.getByText("Last sync")).toBeInTheDocument();
+    expect(screen.getByText(/^1 note, /)).toBeInTheDocument();
+    await press("Undo this sync");
+    await waitFor(() => expect(api.undo).toHaveBeenLastCalledWith("1-a", true));
+    await screen.findByText("Undone. The sync of 1 note is taken back.");
+  });
+
+  it("remembers which world the vault goes to", async () => {
+    saved.settings = { vaultPath: "/vault", world: "skerrow" };
+    open({ world: "" });
+    await waitFor(() => expect(screen.getByLabelText("Goes to the world")).toHaveValue("skerrow"));
+    await press("Check");
+    await screen.findByLabelText(/Pip Sorrel/);
+    expect(api.check.mock.calls[0][0].world).toBe("skerrow");
+    expect(saved.settings.world).toBe("skerrow");
+    cleanup();
+    // A world that is gone.
+    saved.settings = { vaultPath: "/vault", world: "elsewhere" };
+    open({ world: "" });
+    await screen.findByText("Choose a world first.");
+    expect(screen.getByLabelText("Goes to the world")).toHaveValue("");
+    await act(async () => void (await store.saveFirst()));
   });
 });
 
@@ -568,7 +1026,7 @@ describe("the store", () => {
     store.run("Rename", c.updateMap(c.allMaps(ready().set)[0].map.id, { name: "Renamed" }));
     notes = [note("pip", "Pip")];
     await store.importNotes("Sync 1 note", req, []);
-    expect(writes).toBe(1);
+    expect(writes.n).toBe(1);
     expect(ready().notes).toHaveLength(1);
     notes = [];
     expect(await store.undo()).toBeNull();

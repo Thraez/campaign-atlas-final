@@ -15,6 +15,8 @@ if (typeof window !== "undefined") {
   // passed. It stopped a publish on 2026-12-25. So what still waits at the end is stopped.
   const { afterAll } = await import("vitest");
   const realTimeout = globalThis.setTimeout;
+  // Kept too: a test that ends with fake timers would stop nothing with theirs.
+  const realClear = globalThis.clearTimeout;
   const waiting = new Set<ReturnType<typeof setTimeout>>();
   const tracked = (run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
     const id = realTimeout(() => {
@@ -27,7 +29,7 @@ if (typeof window !== "undefined") {
   globalThis.setTimeout = Object.assign(tracked, realTimeout) as typeof setTimeout;
   afterAll(() => {
     globalThis.setTimeout = realTimeout;
-    for (const id of waiting) clearTimeout(id);
+    for (const id of waiting) realClear(id);
     waiting.clear();
   });
 

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ImportLine, ImportResult, NoteChoice } from "@/atlas/sync/importLine";
+import { gainsPlayers, losesPlayers } from "@/atlas/sync/lineEffects";
 import type { EditorNote } from "../api";
 import { lineChanges } from "../history/lines";
 import { Lines } from "../history/WhatDiffers";
@@ -10,17 +11,29 @@ import { NoteChoices } from "./NoteChoices";
 import { typeName } from "./noteUi";
 import {
   isOverwrite,
+  isShown,
   leftOutText,
   lineReasons,
   notesCount,
   resultText,
+  some,
   whoText,
   type ImportKind,
 } from "./importWords";
 
 const GROUPS: { title: string; has: (l: ImportLine) => boolean }[] = [
+  {
+    title: "DM only until now, for players after this",
+    has: (l) => l.was !== undefined && gainsPlayers(l),
+  },
+  {
+    title: "Players still have these",
+    has: (l) => losesPlayers(l) && !l.ticked && (l.leftOut === true || l.what !== "gone"),
+  },
   { title: "Look at these first", has: (l) => l.hold !== undefined && !l.ticked },
-  { title: "New", has: (l) => l.what === "new" },
+  { title: "Look at the names in these", has: (l) => l.hiddenNames !== undefined },
+  { title: "New for players", has: (l) => l.what === "new" && isShown(l.visibility) },
+  { title: "New, for you only", has: (l) => l.what === "new" },
   { title: "Changed", has: (l) => l.what === "update" },
   { title: "Renamed", has: (l) => l.what === "rename" },
   { title: "Gone from your vault", has: (l) => l.what === "gone" },
@@ -52,9 +65,18 @@ export function ImportList({
     for (const l of mine) left.delete(l);
     return { title, lines: mine };
   }).filter((g) => g.lines.length > 0);
+  // Was DM only, would go to players, and isn't ticked by itself: only its own tick shows it.
+  const waits = (l: ImportLine) => l.was !== undefined && gainsPlayers(l) && !l.ticked;
   // Ticking everything never decides a note that has to be looked at, or removes one.
-  const plain = lines.filter((l) => l.canTick && !l.hold && l.what !== "gone");
+  const plain = lines.filter((l) => l.canTick && !l.hold && l.what !== "gone" && !waits(l));
   const overwrites = lines.filter(isOverwrite);
+  // Said once when it is the same for many notes.
+  const guessed = kind === "sync" ? lines.filter((l) => l.typeGuessed) : [];
+  const guessedTypes = [...new Set(guessed.map((l) => typeName(l.type)))].flatMap((type) => {
+    const count = guessed.filter((l) => typeName(l.type) === type).length;
+    return count > 3 ? [{ type, count }] : [];
+  });
+  const isSaid = (l: ImportLine) => guessedTypes.some(({ type }) => type === typeName(l.type));
   return (
     <div className="space-y-4">
       {plain.length > 1 && (
@@ -86,6 +108,11 @@ export function ImportList({
           </Hint>
         </div>
       )}
+      {guessedTypes.map(({ type, count }) => (
+        <Hint key={type}>
+          {notesCount(count)} don&apos;t say what kind of note they are, so they come in as {type}.
+        </Hint>
+      ))}
       {groups.map((g) => (
         <Group key={g.title} title={`${g.title} (${g.lines.length})`}>
           <ul className="space-y-3">
@@ -112,7 +139,7 @@ export function ImportList({
                   </span>
                 </label>
                 <div className="ml-6 space-y-1">
-                  {lineReasons(l, kind).map((r) => (
+                  {lineReasons(isSaid(l) ? { ...l, typeGuessed: undefined } : l, kind).map((r) => (
                     <p key={r} className="break-words text-xs">
                       {r}
                     </p>
@@ -186,14 +213,17 @@ const canChoose = (l: ImportLine) =>
 export function ImportDone({
   result,
   unplaced,
+  notTicked = [],
   undoLabel,
   busy,
   onPlace,
   onUndo,
 }: {
   result: ImportResult;
-  /** Of the notes just brought in, those on no map. */
+  /** Of the new notes just brought in, those on no map. */
   unplaced: readonly EditorNote[];
+  /** The titles of what was in the list and wasn't ticked. */
+  notTicked?: readonly string[];
   undoLabel: string;
   busy: boolean;
   onPlace: () => void;
@@ -201,7 +231,10 @@ export function ImportDone({
 }) {
   return (
     <Group title="Done">
-      <p role="status">{resultText(result)}.</p>
+      <p role="status">
+        {resultText(result)}.
+        {notTicked.length > 0 && ` ${notTicked.length} left out: ${some(notTicked)}.`}
+      </p>
       {result.skippedImages > 0 && (
         <Hint>
           {result.skippedImages === 1 ? "1 picture was" : `${result.skippedImages} pictures were`}{" "}

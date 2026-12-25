@@ -9,6 +9,7 @@
  * is false during dev.
  */
 import { Workbox } from "workbox-window";
+import { mayReloadByItself, onlyTab, reloadForUpdate, watchOpening } from "@/autoUpdate";
 import { logger } from "@/lib/logger";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
 import { PREVIEW_MARK } from "@/atlas/previewMark";
@@ -23,6 +24,10 @@ import {
 
 let wb: Workbox | null = null;
 let waitingWorker: ServiceWorker | null = null;
+/** The player pressed Refresh here. */
+let asked = false;
+/** The new version already runs the worker, and this page is still the old one. */
+let tookOver = false;
 const updateListeners = new Set<() => void>();
 const cacheStateListeners = new Set<() => void>();
 
@@ -52,7 +57,8 @@ export function shouldEnableServiceWorker(): boolean {
   return true;
 }
 
-export function registerServiceWorker(): void {
+/** `updateByItself`: a new version is taken without asking as the atlas is opened (R-120). */
+export function registerServiceWorker(updateByItself = false): void {
   if (!shouldEnableServiceWorker()) {
     // Defensive: unregister any leftover SWs from previous experiments
     // so the editor preview never serves stale content.
@@ -70,14 +76,27 @@ export function registerServiceWorker(): void {
   const swUrl = `${import.meta.env.BASE_URL}sw.js`;
   wb = new Workbox(swUrl, { scope: import.meta.env.BASE_URL });
 
+  if (updateByItself) watchOpening();
+  const tell = () => updateListeners.forEach((fn) => fn());
+
   wb.addEventListener("waiting", (event) => {
     waitingWorker = (event.sw ?? null) as ServiceWorker | null;
-    updateListeners.forEach((fn) => fn());
+    tookOver = false;
+    tell();
+    void takeByItself();
   });
 
   wb.addEventListener("controlling", () => {
-    // New SW took control → reload to pick up fresh assets.
-    window.location.reload();
+    // New SW took control → reload to pick up fresh assets. But another tab may
+    // have asked for it, or it came too late: then this page's reader decides.
+    if (asked || mayReloadByItself()) return reloadForUpdate();
+    tookOver = true;
+    // The old page's files are gone: opening a part not loaded yet needs the new one.
+    window.addEventListener("vite:preloadError", (e) => {
+      e.preventDefault();
+      reloadForUpdate();
+    });
+    tell();
   });
 
   // A service worker reaching "activated" has just filled its precache (the
@@ -99,7 +118,7 @@ export function registerServiceWorker(): void {
 export function onUpdateAvailable(fn: () => void): () => void {
   updateListeners.add(fn);
   // If an update is already waiting, fire immediately.
-  if (waitingWorker) queueMicrotask(fn);
+  if (waitingWorker || tookOver) queueMicrotask(fn);
   return () => updateListeners.delete(fn);
 }
 
@@ -114,11 +133,18 @@ export function onCacheStateChange(fn: () => void): () => void {
 }
 
 export function activateUpdate(): void {
-  if (!wb || !waitingWorker) {
-    window.location.reload();
+  if (!wb || !waitingWorker || tookOver) {
+    reloadForUpdate();
     return;
   }
+  asked = true;
   wb.messageSkipWaiting();
+}
+
+/** The page reloads once the new worker controls it, if it may still do so then. */
+async function takeByItself(): Promise<void> {
+  if (!mayReloadByItself() || !(await onlyTab())) return;
+  if (mayReloadByItself()) wb?.messageSkipWaiting();
 }
 
 /** Manually trigger a service-worker update check. */

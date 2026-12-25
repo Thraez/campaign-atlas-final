@@ -23,6 +23,7 @@ import { publishTips } from "./tips";
 import { tooBigFindings } from "./tooBig";
 import { notePassed } from "./passed";
 import { publishWarnings } from "./warnings";
+import { oldVaultNamesText, worldsWithOldVaultNames } from "../vaultNames";
 
 interface GreenCheck {
   root: string;
@@ -93,6 +94,14 @@ export async function runCheck(
   c.plan([READ]);
   c.step(READ);
   const content = readContent(root);
+  const oldNames = worldsWithOldVaultNames(root, content.cfg.contentRoot);
+  if (oldNames.length > 0) {
+    const name = (id: string) =>
+      content.loaded.model.worlds.find((w) => w.world.id === id)?.world.name ?? id;
+    throw new JobFailure(
+      oldNames.map((id) => ({ message: oldVaultNamesText(root, id, name(id)) })),
+    );
+  }
   const check: CheckResult = (c.job.check = {
     warnings: publishWarnings(content),
     tips: publishTips(content),

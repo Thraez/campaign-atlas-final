@@ -20,6 +20,7 @@ import { runSyncV2 } from "../../../scripts/atlas/syncV2Cli";
 import { isOverwrite } from "@/editor/panels/importWords";
 import { hashContent } from "@/atlas/save/localFsSave";
 import type { ImportLine, ImportRequest } from "@/atlas/sync/importLine";
+import { chooseFolders } from "../helpers/vaultFolders";
 
 const REPO = path.resolve(__dirname, "../../..");
 const PLOT = "10_DMNotesAndSecrets/Eel Bargain.md";
@@ -100,6 +101,7 @@ beforeEach(() => {
   fs.mkdirSync(root);
   fs.mkdirSync(vault);
   fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
+  chooseFolders(path.join(root, "content-next"));
   fs.copyFileSync(path.join(REPO, ".gitignore"), path.join(root, ".gitignore"));
   const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
   for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
@@ -315,6 +317,15 @@ describe("a publish on the computer that syncs", () => {
 });
 
 describe("the next Check", () => {
+  /** As on another computer, whose checks never found the DM's note. */
+  const neverSaw = () => {
+    fs.rmSync(path.join(root, ".local-atlas/vault-memory.json"), { force: true });
+    write(
+      ".local-atlas/vault-names.json",
+      JSON.stringify({ version: 1, worlds: { quessaly: [] } }),
+    );
+  };
+
   it("finds nothing new in a note whose copy has a link less", async () => {
     ferry("Sworn in [[Eel Bargain]].");
     await sync();
@@ -370,6 +381,9 @@ describe("the next Check", () => {
     ferry("Sworn in [[Eel Bargain]].");
     await sync();
     fs.rmSync(path.join(vault, PLOT));
+    // This computer remembers that the note was there: its name stays hidden, with nothing to ask.
+    expect(await lineOf(FERRY)).toBeUndefined();
+    neverSaw();
     const line = await lineOf(FERRY);
     expect(line).toMatchObject({
       hold: "names-missing",
@@ -400,6 +414,7 @@ describe("the next Check", () => {
     await sync();
     expect(read(FERRY_FILE)).toContain("Sworn in ….");
     fs.rmSync(path.join(vault, vane));
+    neverSaw();
     expect(await lineOf(FERRY)).toMatchObject({
       hold: "names-missing",
       lostNames: ["Mr.Vane"],

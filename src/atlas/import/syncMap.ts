@@ -26,6 +26,12 @@ export interface SyncMapEntry {
    * While it says the same, what the DM chose here is no difference to hold (R-73).
    */
   vaultAsks?: string;
+  /**
+   * Schema v2: who sees the atlas's note, when Sync set that by the vault's word and the DM
+   * chose nothing (R-118). Only then may a move to another folder show the note to players.
+   * Not there: nobody knows, and it stays hidden.
+   */
+  gave?: string;
 }
 
 /** Keyed by vault-relative POSIX path (e.g. "notes/corven.md"). */
@@ -100,6 +106,7 @@ export function recordSync(
   syncedFileHash?: string,
   pictures: Record<string, string> = {},
   vaultAsks?: string,
+  gave?: string,
 ): SyncMap {
   return {
     ...map,
@@ -110,6 +117,7 @@ export function recordSync(
       ...(syncedFileHash ? { syncedFileHash } : {}),
       ...(Object.keys(pictures).length > 0 ? { pictures } : {}),
       ...(vaultAsks ? { vaultAsks } : {}),
+      ...(gave ? { gave } : {}),
     },
   };
 }

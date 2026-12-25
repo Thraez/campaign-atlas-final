@@ -30,12 +30,14 @@ import {
   setBelongsTo,
   setNotePicture,
 } from "../model/noteCommands";
+import { partsOfNote } from "../model/hiddenParts";
 import { dateProblem, noteDate } from "../model/noteList";
 import { linkIndex, linkProblems, type LinkIndex } from "../model/noteLinks";
 import { noteBody, patchNote, withNoteBody, type NotePatch } from "../model/noteText";
 import { addSecret, changeSecret, placeSecret, removeSecret } from "../model/secrets";
 import { useCharacters } from "../useCharacters";
 import { Group, Hint, Panel, Problem, SELECT, SelectField, TextField } from "./fields";
+import { HiddenPartsOfNote } from "./HiddenParts";
 import { NoteBody } from "./NoteBody";
 import { NotePicture } from "./NotePicture";
 import { NoteSecrets, type SecretActions } from "./NoteSecrets";
@@ -311,6 +313,7 @@ function NoteEditor({
         }}
       />
       <LinkProblems note={note} index={index} view={view} actions={actions} />
+      <HiddenPartsOfNote note={note} view={view} actions={actions} characters={characters} />
       <NoteSecrets
         raw={raw}
         readOnly={synced}
@@ -384,8 +387,16 @@ function LinkProblems({
   actions: NoteActions;
 }) {
   const { set, notes } = view;
-  const problems = linkProblems(note, notes, index, set.atlas.campaigns, (c, id) =>
-    sees(view, c, id),
+  const shownParts = partsOfNote(set, note, view.isPublic).rows.flatMap((r) =>
+    r.to === "everyone" ? [r.part.text] : [],
+  );
+  const problems = linkProblems(
+    note,
+    notes,
+    index,
+    set.atlas.campaigns,
+    (c, id) => sees(view, c, id),
+    shownParts,
   );
   return (
     <>

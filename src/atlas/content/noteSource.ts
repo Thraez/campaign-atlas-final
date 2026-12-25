@@ -10,6 +10,7 @@ import { localBodyUrls } from "./bodyUrls";
 import { findDmMarkup, stripDmBlocks, stripDmFromShippingString } from "./dmMarkup";
 import { findWikilinks, type ResolveContext } from "./parseWikilinks";
 import { normaliseTags } from "./frontmatterRewrite";
+import { hiddenParts, type HiddenPart } from "./hiddenParts";
 import { hiddenTexts, secretsIn, type NoteSecret } from "./noteSecrets";
 import { readNote, type Note } from "./readNote";
 import { extractImageEmbedFilenames, resolveImageEmbeds } from "./renderEntityMarkdown";
@@ -98,6 +99,8 @@ export interface NoteEntry {
   secretPictures?: string[];
   /** Its secrets, to find one by: who it is for and what players see of it, never the hidden text. */
   secrets?: Pick<NoteSecret, "index" | "who" | "teaser">[];
+  /** Its `%%` parts, whoever gets them: the list of hidden parts shows them (R-118). */
+  hiddenParts?: HiddenPart[];
 
   /** When it happened, as written; `dateValue` overrules its place in the order. */
   date?: string;
@@ -114,7 +117,8 @@ function decoded(url: string): string {
 
 const UNRESOLVED: ResolveContext = { resolveByName: () => undefined };
 
-const targets = (text: string, withCode: boolean) => [
+/** `[[targets]]` in a text, as written, once each. */
+export const linkTargets = (text: string, withCode: boolean) => [
   ...new Set(
     findWikilinks(text, UNRESOLVED).flatMap(({ link, inCode }) =>
       (withCode || !inCode) && !link.target.startsWith("#") ? [link.target] : [],
@@ -151,6 +155,11 @@ function secretList({ atlas }: Note): Pick<NoteEntry, "secrets"> {
   return found.length > 0 ? { secrets: found } : {};
 }
 
+function partList(note: Note): Pick<NoteEntry, "hiddenParts"> {
+  const found = hiddenParts(note);
+  return found.length > 0 ? { hiddenParts: found } : {};
+}
+
 export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry {
   const images = note.atlas.images;
   const listed = (Array.isArray(images) ? images : [images]).filter(
@@ -170,11 +179,12 @@ export function noteEntry(note: Note, path: string, synced: boolean): NoteEntry 
     secret: note.isSecret,
     synced,
     ...(unreadable && { unreadable }),
-    links: targets(resolveImageEmbeds(note.body), false),
-    playerLinks: targets(stripDmBlocks(note.body).text, true),
+    links: linkTargets(resolveImageEmbeds(note.body), false),
+    playerLinks: linkTargets(stripDmBlocks(note.body).text, true),
     pictures: [...new Set([...listed.map(noteImagePath), ...embeds])],
     ...secretPictures(note),
     ...secretList(note),
+    ...partList(note),
     ...noteDate(note),
   };
 }

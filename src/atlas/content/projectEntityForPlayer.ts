@@ -7,6 +7,7 @@
  * Imports stay relative: the build runs this file under `tsx` from any
  * working directory, where the `@/` alias may not resolve.
  */
+import { isAttachment } from "./attachment";
 import { looseNameKey } from "./looseNameKey";
 import { markdownToHtml } from "./markdownCore";
 import type { Entity, EntityVisibility, ExcludedNoteName } from "./schema";
@@ -263,6 +264,28 @@ function redactSecretLinkSpans(
 /** A name, label or other short text with "…" for each link to a secret note. */
 export function redactSecretLinks(text: string, ctx: ProjectionContext) {
   return redactSecretLinkSpans(text, ctx, "all");
+}
+
+/**
+ * A shown `%%` part (R-118) with "…" for the links that what comes after doesn't take out. In a note
+ * from the vault: one that leads to no note here, since Sync never checked it, and GitHub can't tell
+ * that it names a DM note of the vault (`isVaultName`: this computer can). In a part that ships locked: one to a secret note.
+ */
+export function redactPartLinks(
+  text: string,
+  ctx: ProjectionContext,
+  is: { fromVault: boolean; locked: boolean; isVaultName?: (id: string) => boolean },
+): string {
+  let out = "";
+  let from = 0;
+  for (const { link, span } of findWikilinks(text, resolveContext(ctx))) {
+    const { resolvedId: id, target } = link;
+    const unknown = id === undefined ? !isAttachment(target) && !target.startsWith("#") : !!is.isVaultName?.(id);
+    if (!(is.fromVault && unknown) && !(is.locked && isSecretId(ctx, id))) continue;
+    out += text.slice(from, span.start) + "…";
+    from = span.end;
+  }
+  return out + text.slice(from);
 }
 
 function isSecretId(ctx: ProjectionContext, id: string | undefined): id is string {

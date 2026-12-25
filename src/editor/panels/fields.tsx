@@ -1,5 +1,5 @@
 /** Form pieces the editor's panels share. */
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,14 +9,26 @@ import { useDraft } from "./useDraft";
 export function Panel({
   title,
   onClose,
+  takesFocus = false,
   children,
 }: {
   title: string;
   onClose?: () => void;
+  /** The keyboard goes on from here when it opens. */
+  takesFocus?: boolean;
   children: ReactNode;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (takesFocus) panel.current?.focus();
+  }, [takesFocus]);
   return (
-    <section aria-label={title} className="flex h-full flex-col">
+    <section
+      ref={panel}
+      tabIndex={takesFocus ? -1 : undefined}
+      aria-label={title}
+      className="flex h-full flex-col focus:outline-none"
+    >
       <header className="flex h-12 shrink-0 items-center justify-between border-b px-4">
         <h2 className="truncate font-display text-base" title={title}>
           {title}

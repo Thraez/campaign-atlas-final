@@ -1,5 +1,4 @@
 /** What the DM may want to know before publishing, but that stops nothing (E12). */
-import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
 import { findWikilinks } from "../../../src/atlas/content/parseWikilinks";
 import { looseNameKey } from "../../../src/atlas/content/looseNameKey";
 import { resolveCampaign } from "../../../src/atlas/content/resolveCampaign";
@@ -8,6 +7,7 @@ import type { Finding } from "../../../src/editor/publish/types";
 import { notesShippingNowhere } from "../build/notesShippingNowhere";
 import { noteLinkContext } from "../noteLinks";
 import { readContentFiles } from "../readContentFiles";
+import { hiddenPartWarnings, playersText } from "./hiddenParts";
 import { secretWarnings } from "./secretWarnings";
 import { hiddenPinLabels, shippingNamesOf } from "../shippingNames";
 import { unknownVaultNames, worldsWithoutVaultNames } from "../vaultNames";
@@ -29,6 +29,7 @@ export function publishWarnings(c: Content): Finding[] {
   const read = notes.map((n) => n.note);
   const dmNames = unknownVaultNames(
     c.root,
+    c.cfg.contentRoot,
     [...read, ...excluded],
     () => shippingNamesOf(c.loaded).names,
   );
@@ -51,7 +52,7 @@ export function publishWarnings(c: Content): Finding[] {
   );
   const hiddenFrom = (campaigns: ReadonlySet<string>, target: string) =>
     [...campaigns].every((c) => hidden.get(c)?.has(looseNameKey(target)));
-  for (const { note } of notes) {
+  for (const { world, note } of notes) {
     const k = known({ kind: "note", note: note.id });
     if (!k || k.shipsTo.size === 0) continue;
     const at = { file: k.file, target: k.target };
@@ -59,7 +60,7 @@ export function publishWarnings(c: Content): Finding[] {
       out.push({ message: `${note.title} is a monument without a picture.`, ...at });
     }
     // A link to a note that is there but hidden comes from the build itself (`hiddenLinkWarnings`).
-    const text = stripDmBlocks(note.body).text;
+    const text = playersText(c, { world, note });
     const missing = findWikilinks(text, links)
       // `![[…]]` is a picture; the build checks those.
       .filter((f) => f.link.broken && !f.inCode && text[f.span.start - 1] !== "!")
@@ -75,7 +76,7 @@ export function publishWarnings(c: Content): Finding[] {
       });
     }
   }
-  out.push(...secretWarnings(c), ...leftOutWarnings(c));
+  out.push(...secretWarnings(c), ...hiddenPartWarnings(c), ...leftOutWarnings(c));
   for (const m of model.worlds.flatMap((w) => w.maps)) {
     const k = known({ kind: "map", mapId: m.id });
     if (k && k.shipsTo.size > 0 && m.scale?.unitLabel === NO_UNIT) {

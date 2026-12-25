@@ -1,13 +1,21 @@
 /** A failed build or scan in words the DM can act on, each with where to look. */
 import type { ResolvedKind, ShipReason } from "../../../src/atlas/content/resolveCampaign";
+import { scanContentFolder } from "../../../src/atlas/content/scanContentFolder";
+import { hasVaultSourceMarker } from "../../../src/atlas/import/vaultSourceMarker";
 import { says } from "../../../src/editor/model/campaignNames";
 import { reason } from "../../../src/editor/model/whyHidden";
 import type { Finding } from "../../../src/editor/publish/types";
+import { archivedOnly } from "../archivedNames";
+import { namesSaidToPlayers } from "../hiddenNames";
 import { playerResolution } from "../playerResolution";
 import { MISSING_ARTIFACT_MSG, MSG } from "../publishScan";
+import { readContentFiles } from "../readContentFiles";
 import { MISSING_ARTIFACT_EXIT } from "../scanRegistry";
 import type { ScanReport } from "../scanReport";
-import { locate, readText, type Content } from "./content";
+import { shippingNamesOf } from "../shippingNames";
+import { unknownVaultNames } from "../vaultNames";
+import { knownByTarget, locate, readText, type Content } from "./content";
+import { isPublic } from "./hiddenParts";
 
 /** The rest of a long list says nothing new. */
 const MAX_FINDINGS = 30;
@@ -104,6 +112,75 @@ function sharedName(c: Content, detail: string, campaign?: string): string | nul
   return `${what[0].toUpperCase()}${what.slice(1)} is hidden from ${players}, but ${called(shipped)}, which they see, has the name "${name}" too. ${why ?? ""} Show both to them, or give one of the two another name.`;
 }
 
+const saidIn = new WeakMap<Content, Map<string, ReturnType<typeof namesSaidToPlayers>>>();
+
+/** The hidden names each note says to its players, by the build's own rules. Read once for all findings. */
+function saidToPlayers(c: Content, campaign: string | undefined, withParts: boolean) {
+  const made = saidIn.get(c) ?? new Map<string, ReturnType<typeof namesSaidToPlayers>>();
+  saidIn.set(c, made);
+  const key = JSON.stringify([campaign, withParts]);
+  const known = made.get(key);
+  if (known) return known;
+  const { model, notes } = c.loaded;
+  const { contentRoot } = c.cfg;
+  const { excluded } = scanContentFolder(readContentFiles(contentRoot, contentRoot), c.cfg);
+  const all = [...notes.map((n) => n.note), ...excluded];
+  const worlds = withParts
+    ? model.worlds
+    : model.worlds.map((w) => ({ ...w, hiddenParts: undefined }));
+  const said = namesSaidToPlayers(
+    {
+      model: { ...model, worlds },
+      notes,
+      excluded,
+      isArchived: archivedOnly(contentRoot, contentRoot, c.cfg),
+      dmNames: unknownVaultNames(c.root, null, all, () => shippingNamesOf(c.loaded).names),
+      isPublic: isPublic(c),
+    },
+    notes.filter((n) => !n.note.isSecret),
+    campaign,
+  );
+  made.set(key, said);
+  return said;
+}
+
+/** The ids of the notes whose players read this name: a link to what is hidden is only "…". */
+const sayersOf = (c: Content, name: string, campaign: string | undefined, withParts = true) =>
+  new Set(
+    [...saidToPlayers(c, campaign, withParts)].flatMap(([note, names]) =>
+      names.some((n) => n.toLowerCase() === name.toLowerCase()) ? [note.id] : [],
+    ),
+  );
+
+/** Where a hidden name reaches players: the note that says it, what the name is of, and what to change. */
+function saidName(c: Content, detail: string, failed?: string): Partial<Finding> | null {
+  const name =
+    /: (?:title|id|alias) "(.+)"$/.exec(detail)?.[1] ??
+    /^DERIVED LEAK .* :: "(.+)" \((?:title|id|alias) of .*\)$/.exec(detail)?.[1];
+  if (!name) return null;
+  const sayers = sayersOf(c, name, failed);
+  const where = locate(c, detail, failed, sayers);
+  const { target } = where;
+  const gets = (k: { shipsTo: ReadonlySet<string> }) =>
+    failed === undefined ? k.shipsTo.size > 0 : k.shipsTo.has(failed);
+  const reader = target && knownByTarget(c.known)(target);
+  const at = c.loaded.notes.find((n) => target?.kind === "note" && n.note.id === target.note);
+  if (!at || !reader || !gets(reader) || !sayers.has(at.note.id)) return where;
+  const { note } = at;
+  const hidden = c.known.find((k) => !gets(k) && k.names.some((n) => n.toLowerCase() === name.toLowerCase())); // prettier-ignore
+  const kind = hidden?.target.kind;
+  const what = kind === undefined ? null : kind === "region" ? "area" : kind;
+  const whose = what ? `Players don't get that ${what}.` : "That name is hidden from players.";
+  const orShow = what ? `, or show them that ${what}` : "";
+  const there = hasVaultSourceMarker(note.atlas) ? " in Obsidian and sync again" : "";
+  // Only a ticked part has it: neither the open text nor the properties do.
+  const isPart = !sayersOf(c, name, failed, false).has(note.id);
+  const message = isPart
+    ? `A hidden part you ticked in ${note.title} says "${name}". ${whose} Take the tick off in Hidden parts, or change the sentence${there}${orShow}.`
+    : `The note ${note.title} says "${name}". ${whose} Change the sentence${there}${orShow}.`;
+  return { ...where, message };
+}
+
 /** Findings of a player build that ended with `code`. `campaign` when it built only that one. */
 export function explainBuild(
   c: Content,
@@ -131,12 +208,13 @@ export function explainBuild(
       const named = code === 12 ? campaignName(c, detail, failed) : null;
       if (named) return named;
       const shared = code === 10 ? sharedName(c, detail, failed) : null;
+      const said = code === 12 ? saidName(c, detail, failed) : null;
       const own = code === 8 ? VAULT_LINK.exec(detail)?.[1] : undefined;
       return {
-        message: own ?? shared ?? message,
+        message: own ?? shared ?? said?.message ?? message,
         ...(own ? {} : { detail }),
         campaign: c.campaigns.find((x) => x.id === failed)?.name,
-        ...locate(c, detail, failed),
+        ...(said ?? locate(c, detail, failed)),
       };
     }),
   );
@@ -188,6 +266,12 @@ function foggedTooBig(c: Content, line: string): string | null {
   return `The picture of ${name} is too big to publish with its fog on it: ${Number.parseFloat(size)} MB, and it may be ${Number.parseFloat(limit)} MB. Fog makes the file bigger. Use a picture with fewer pixels, or show the map without fog.`;
 }
 
+/** `check-vault-content` on what is kept of a tick, not on a note. */
+const choiceThatTells = (scan: string, line: string): string | null =>
+  scan === "check-vault-content" && /\/_atlas\/world\.yaml: /.test(line)
+    ? "The atlas is public, and a short hidden text could be guessed from what is kept of its tick. Open Hidden parts and press Forget, or take the tick off."
+    : null;
+
 /** Findings of one failed scan. */
 export function explainScan(c: Content, r: ScanReport): Finding[] {
   const campaign = c.campaigns.find((x) => x.id === r.campaign)?.name;
@@ -207,8 +291,10 @@ export function explainScan(c: Content, r: ScanReport): Finding[] {
           : /EDITOR LEAK/.test(l)
             ? "check-no-secrets-editor"
             : "check-no-secrets-dm";
-      const message = foggedTooBig(c, l) ?? MSG[scan];
-      return { message, detail: l.trim(), campaign, ...locate(c, l, r.campaign) };
+      const said = scan === "check-derived-secrets" ? saidName(c, l.trim(), r.campaign) : null;
+      const message =
+        foggedTooBig(c, l) ?? choiceThatTells(r.scan, l) ?? said?.message ?? MSG[scan];
+      return { ...(said ?? locate(c, l, r.campaign)), message, detail: l.trim(), campaign };
     }),
   );
 }

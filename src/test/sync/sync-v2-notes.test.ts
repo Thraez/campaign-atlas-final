@@ -18,6 +18,7 @@ import { planImport, planWrites } from "../../../scripts/atlas/editor-routes/imp
 import { applyImport, undoImport } from "../../../scripts/atlas/editor-routes/importRuns";
 import type { ImportLine, ImportRequest } from "@/atlas/sync/importLine";
 import { lineReasons } from "@/editor/panels/importWords";
+import { chooseFolders } from "../helpers/vaultFolders";
 
 const REPO = path.resolve(__dirname, "../../..");
 const PIP = "03_Entities/NPCs/Pip Sorrel.md";
@@ -72,10 +73,13 @@ beforeEach(() => {
   root = path.join(tmp, "repo");
   vault = path.join(tmp, "vault");
   fs.cpSync(path.join(REPO, "content-next"), disk(""), { recursive: true });
+  chooseFolders(disk(""));
   const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
   for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
     fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));
   }
+  // Every folder that was chosen for is there: one that is gone makes Sync careful (R-118).
+  fs.mkdirSync(path.join(vault, "04_Factions"), { recursive: true });
   inVault(PIP, "Sells rope by the ell.\n");
   inVault(TIDES, "---\ntitle: The Quiet Tides\n---\nThey come in twice.\n");
   inVault(QUAY, "---\ntitle: Low Quay\n---\nSmells of tar.\n");

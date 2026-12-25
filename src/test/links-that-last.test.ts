@@ -15,6 +15,7 @@ import { entityHref, parseDeepLink, serializeDeepLink } from "@/atlas/deepLink";
 import { currentAddress, FORMER_MARK, formerIdsOf } from "@/atlas/formerAddress";
 import { readNote } from "@/atlas/content/readNote";
 import type { AtlasProject } from "@/atlas/content/schema";
+import { chooseFolders } from "./helpers/vaultFolders";
 
 const REPO = path.resolve(__dirname, "../..");
 const FENNICK = "npcs/odd-fennick.md";
@@ -59,6 +60,7 @@ beforeEach(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "links-that-last-")));
   root = path.join(tmp, "repo");
   fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
+  chooseFolders(path.join(root, "content-next"));
   const cfg = JSON.parse(fs.readFileSync(path.join(REPO, "atlas.next.config.json"), "utf8"));
   for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
     fs.writeFileSync(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));

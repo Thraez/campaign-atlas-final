@@ -25,4 +25,7 @@ character, enter it under **Your secrets** in the menu (**Secrets** at the top o
 install** and press **Install as an app**. To use the atlas without a connection, open
 **Offline and install** once while you are online and press **Save the whole atlas**.
 
+**When your DM adds something**, you get it as you open the atlas. If you are already reading, it asks first:
+press **Refresh** when it suits you.
+
 **Too much movement or sound?** Turn on **Calm mode**. It stops the waves, the flights and the sound.

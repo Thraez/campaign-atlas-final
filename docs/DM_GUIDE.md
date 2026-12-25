@@ -89,7 +89,7 @@ Press **Settings of this pin** to change its name, who sees it or how it looks. 
 3. Fill in a **Summary** if you like.
 
 To keep a line to yourself inside a note that players read, select it and press **DM only**. It gets `%%`
-marks around it, and players never get it.
+marks around it, and players don't get it unless you tick it in the list of hidden parts.
 
 A link to another note is written `[[Note name]]`. A link to a note that players don't get doesn't show
 them its name.
@@ -140,7 +140,10 @@ Fog hides pins, not notes. A note set to **Players** can still be found by searc
 such notes under **Still under fog**. Set them to **DM only** if players shouldn't read them yet.
 
 A map under fog can have the same name as a note these players see. The panel then says that publishing stops,
-and what to do.
+and what to do. **Hide the note too** sets that note to **DM only** for this campaign, and **Undo** takes it
+back. An area linked to the note is then hidden too, with the maps and pins inside it: the panel names what else
+goes. When hiding the note is not enough, for example because another note or a map still says the name, there is
+no button and the panel says where to look.
 
 ## Hide an area
 
@@ -193,6 +196,26 @@ Make the repository private before you use this for a real secret
 
 Capitals and spaces count. A few words are safer than one. Your own files keep the text and password as you
 type them.
+
+## Show a hidden part to players
+
+Everything between `%%` marks is hidden. The list of hidden parts lets you show one of them, without changing the
+note or your vault.
+
+1. Press **Hidden parts** for a whole world, or open a note and scroll to **Hidden parts**.
+2. Find the part. Search for a word, or choose a note.
+3. Beside **Players see this**, choose who: everyone, or one character. Then tick it.
+4. Publish.
+
+**Everyone** means the players of every campaign that gets the note. In a note they don't get, a tick does nothing.
+
+If the text of a part changes, its tick goes off and the part is hidden again. The list says so. Tick the new text,
+and press **Forget the old tick**. While the repository is public, you can't publish before you do.
+
+One character needs a player key, and a private repository (see the next part). Only that character sees the text.
+
+Some parts can't be ticked, and the list says why: a `%%` that isn't closed or stands in code, a part inside another
+hidden part, two parts of one note with the same text. A link in a shown part to a note players don't get becomes "…".
 
 ## Keep a secret for one character
 
@@ -248,15 +271,49 @@ too. **Check** still works. The panel says how to turn Sync on: make the reposit
 [site with a sign-in](PRIVATE-HOSTING.md).
 
 1. Press **Sync**.
-2. Type the **Vault folder on this computer** and choose **Goes to the world**.
-3. Tick the folders under **Folders to read**. Press **Check**.
+2. Type the **Vault folder on this computer** and choose **Goes to the world**. The atlas remembers both.
+3. Under **Who gets the notes of each folder**, choose **Players**, **DM only** or **Don't read**. **Folders inside**
+   lets a folder deeper down have its own. The atlas remembers it, so you do this once. Press **Check**.
 4. Read the list. For each note you can **Read the text**, or change the type, who sees it or the folder.
-   A note you deleted, or moved to a folder for the DM, is ticked too: players lose it at the next publish. Sync leaves
-   it unticked and says why when you also changed it in the atlas, or when many notes are gone at once.
+   The first line says what it does, such as "3 new for players, 1 taken away. 5 for you only."
 5. Press **Sync** with the number of notes. **Undo this sync** takes it back.
 6. Press **Place them** to put the new notes on a map.
 
-To hide a part of a note, put `%%` before and after it. `#dm-only` or a `[!dm]` callout hides nothing here: Sync
+**The folder decides, so most notes need no click.** A note you move to a folder for players goes to them at the next
+publish. One you delete, or move to a folder for the DM, is taken from them. If you changed that note in the atlas, your text
+stays and only the players lose it. A new folder is DM only until you choose for it. One inside another goes by the folder it is in.
+
+Sync remembers which folders were hidden at the last **Check**, by your choice or under **Never read**. If one of them is gone, it may have another
+name. So new folders inside one for players are DM only until you choose for them. If you renamed the folder, choose **DM only** for the
+new name. Press **Forget** only if you deleted it. If notes would go to players then, it says how many and asks first.
+
+A note that was DM only and moves into a folder you never chose for stands first in the list, without a tick. Tick it if players may read it.
+
+If a note for players says the name of something hidden, the list says which name. You can't publish while that name is hidden:
+change the sentence in Obsidian and sync again, or let players see what has that name. **Hidden parts** says the same beside a part you ticked.
+
+After you change who gets a folder, press **Check** before you publish: Publish asks for it. If notes that only you have are missing
+then, Sync names them. Wait until your vault has finished downloading and check again. If you deleted or renamed them, press **Yes, it's gone**
+(**This is my whole vault** when there are many). Until then their names stay hidden from players.
+
+Sync leaves a note unticked and says why when:
+
+- many notes are gone at once: your vault may still be downloading;
+- a note is gone, and it may only have been renamed, was synced on another computer, or you changed it in the atlas;
+- a note is gone, and has settings of its own in the atlas, such as who sees it in each campaign;
+- you changed a note in Obsidian and in the atlas;
+- a picture in a note for players has a name that another picture in your vault has too, and one of them is yours only. Write
+  the one for players with its folder in Obsidian, such as `![[01_Lore/Images/map.png]]`;
+- a note is now in a folder for players, but the atlas can't tell whether you hid it yourself.
+
+A note you untick stays unticked until it changes in your vault. When that leaves players with a note your vault hides, it
+stands first in the list each time, under **Players still have these**.
+
+If a tie, an area or a route that players see points at a note they lose, you can't publish until you change that. The
+list says so before you sync, and what to change.
+
+To hide a part of a note, put `%%` before and after it. You can show it later with
+[Hidden parts](#show-a-hidden-part-to-players). `#dm-only` or a `[!dm]` callout hides nothing here: Sync
 asks you to look at such a note first.
 
 A note from your vault is changed in Obsidian and synced again. Sync never changes your vault. Its place and
@@ -305,7 +362,9 @@ A public site is at `https://<your GitHub name>.github.io/<repository name>/`. O
 phone too. Then send the link, with [the players' page](PLAYER_GUIDE.md) if you like. With a sign-in, send the address of that campaign's site.
 
 Players need no account for a public site. It works on a phone, and offline after the first visit. After
-you publish again, a player with the site open sees **Atlas update available** and presses **Refresh**.
+you publish again, a player gets the new version by itself when they next open the atlas. One who is already
+reading is asked, **The atlas has changed. Refresh to see it.**, and stays on their page until they press
+**Refresh**.
 
 ## Your first session
 
@@ -359,6 +418,7 @@ A player may still have what they already saw, and it stays in the history of a 
 | **Changed on disk by something else**          | Another program changed the same file. **Reload** takes that version. **Keep mine** takes yours.            |
 | **The editor can't open the atlas**            | It names the file. Undo your last change to it, or take the file from a full copy.                          |
 | **This can't be published yet**                | Read the first problem. **Show in editor** takes you there. Fix it and press **Check again**.               |
+| A tick for a hidden part blocks publishing     | Its text changed or its note is gone. Open **Hidden parts** and press **Forget**.                           |
 | A note synced from the vault blocks publishing | The repository is public. Make it private, or undo the sync and delete those notes.                         |
 | **Sync is off for now**                        | See [Bring in notes from Obsidian](#bring-in-notes-from-obsidian).                                          |
 | Sending to GitHub fails                        | The message says why: no network, not signed in to git, or other changes on this computer. Nothing is lost. |

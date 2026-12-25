@@ -3,6 +3,7 @@
  *   GET  import        what this computer may do, and the last import
  *   POST import/check  what an import would do; writes nothing
  *   POST import        write the ticked lines
+ *   POST import/ticks  remember what the DM unticked
  *   POST import/undo   take an import back, or do it again
  *
  * R-01: while hosting is public a vault may be checked, never written.
@@ -21,8 +22,8 @@ import type { DevRoute } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import { v2SyncAllowed } from "../v2VaultPort";
 import { editorReply, EditorRouteError, readEditorConfig } from "./contentRoot";
-import { saveVaultNames } from "../vaultNames";
-import { planImport, planWrites } from "./importPlan";
+import { LeftOutUnreadableError, saveLeftOut } from "../syncLeftOut";
+import { planImport, planWrites, rememberVault, syncedFolders } from "./importPlan";
 import { applyImport, lastRun, undoImport } from "./importRuns";
 
 const IMPORT_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
@@ -44,14 +45,21 @@ function readRequest(body: unknown): ImportRequest {
   const { world, vault, choices, drafts } = record(body);
   if (!isText(world) || !world) throw bad("Choose the world the notes go to.");
   if (vault !== undefined) {
-    const { root, folders, ignore } = record(vault);
+    const { root, folders, ignore, sees, forget, whole } = record(vault);
     if (!isText(root) || !path.isAbsolute(root)) {
       throw bad("Type the whole path of the vault folder, starting with the drive.");
     }
     if (!isTextList(folders) || !isTextList(ignore)) throw bad("vault folders must be a list");
     return {
       world,
-      vault: { root, folders, ignore },
+      vault: {
+        root,
+        folders,
+        ignore,
+        ...(sees !== undefined && { sees }),
+        ...(isTextList(forget) && { forget }),
+        ...(whole === true && { whole }),
+      },
       choices: Object.fromEntries(
         Object.entries(record(choices)).map(([key, c]) => [key, readChoice(c)]),
       ),
@@ -86,7 +94,12 @@ export const importStatusRoute: DevRoute = {
   handle: ({ root }) =>
     editorReply(async () => {
       readEditorConfig(root);
-      const status: ImportStatus = { canSync: v2SyncAllowed(root), last: lastRun(root) };
+      const status: ImportStatus = {
+        canSync: v2SyncAllowed(root),
+        last: lastRun(root),
+        // An atlas with a mistake in it: Check says which.
+        syncedFolders: await syncedFolders(root).catch(() => ({})),
+      };
       return { status: 200, json: { ...status } };
     }),
 };
@@ -99,12 +112,12 @@ export const importCheckRoute: DevRoute = {
   handle: ({ root, body }) =>
     editorReply(async () => {
       const req = readRequest(body);
-      const { check, vaultNames, seenBefore } = await planImport(root, req);
+      const planned = await planImport(root, req);
       // A renamed or deleted DM note is known without a sync that writes something, and so
       // are they all on a computer that finds nothing to sync because another one did. An
       // empty or wrong folder tells nothing (`seenBefore`).
-      if (vaultNames) saveVaultNames(root, req.world, vaultNames, { seenBefore });
-      return { status: 200, json: { ...check } };
+      const notWhole = rememberVault(root, planned);
+      return { status: 200, json: { ...planned.check, ...(notWhole && { notWhole }) } };
     }),
 };
 
@@ -128,18 +141,41 @@ export const importRoute: DevRoute = {
         world: req.world,
         kind: req.vault ? "sync" : "paste",
       });
-      const count = (what: string) => writes.picked.filter((l) => l.what === what).length;
+      const count = (what: string) =>
+        writes.picked.filter((l) => l.what === what && !l.hideOnly).length;
       const result: ImportResult = {
         run,
         created: count("new"),
         updated: count("update"),
         renamed: count("rename"),
         removed: count("gone"),
+        hidden: writes.picked.filter((l) => l.hideOnly).length,
         skippedImages: writes.skippedImages,
         leftOut: writes.leftOut,
         stale: writes.stale,
       };
       return { status: 200, json: { ...result } };
+    }),
+};
+
+/** Remember what the DM unticked, or ticked again, in a Sync (R-118). */
+export const importTicksRoute: DevRoute = {
+  method: "POST",
+  path: DEV_EDITOR_V2_PATHS.importTicks,
+  takesBuildLock: false,
+  body: { maxBytes: 1024 * 1024 },
+  handle: ({ root, body }) =>
+    editorReply(async () => {
+      const { world, on, off } = record(body);
+      if (!isText(world) || !world) throw bad("world is needed");
+      if (!isTextList(on) || !isTextList(off)) throw bad("on and off must be lists");
+      try {
+        saveLeftOut(root, world, { on, off });
+      } catch (e) {
+        if (e instanceof LeftOutUnreadableError) throw new EditorRouteError(409, "LeftOut", e.message); // prettier-ignore
+        throw e;
+      }
+      return { status: 200, json: {} };
     }),
 };
 

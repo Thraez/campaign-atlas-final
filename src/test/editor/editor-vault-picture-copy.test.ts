@@ -17,6 +17,7 @@ import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { createV2VaultPort } from "../../../scripts/atlas/v2VaultPort";
 import type { ImportCheck } from "@/atlas/sync/importLine";
 import { CAN_LINK_FILES, linkDir } from "@/test/helpers/links";
+import { chooseFolders } from "../helpers/vaultFolders";
 
 const REPO = process.cwd();
 const IMAGES = "quessaly/_atlas/images";
@@ -67,6 +68,7 @@ beforeEach(() => {
   root = path.join(tmp, "repo");
   vault = path.join(tmp, "vault");
   fs.cpSync(path.join(REPO, "content-next"), disk(""), { recursive: true });
+  chooseFolders(disk(""));
   for (const f of ["atlas.config.json", "atlas.next.config.json"]) {
     const cfg = JSON.parse(fs.readFileSync(path.join(REPO, f), "utf8"));
     put(path.join(root, f), JSON.stringify({ ...cfg, hosting: "private" }));

@@ -3,28 +3,48 @@
  * tick, Sync, and Undo. The rules are the server's (`editor-routes/import*`).
  * The vault path is kept in `.local-atlas/`, on this computer only.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { defaultVisibilityForVaultPath, isIgnoredPath } from "@/atlas/import/inferType";
+import { isIgnoredPath } from "@/atlas/import/inferType";
+import {
+  firstFolderChoices,
+  highestFolders,
+  wholeVaultButton,
+  withoutLost,
+  withFolderChoice,
+  type FolderSees,
+  type VaultFolders,
+} from "@/atlas/import/vaultFolders";
 import type {
   ImportCheck,
   ImportLine,
   ImportRequest,
   ImportResult,
+  ImportRunSummary,
   ImportStatus,
   NoteChoice,
 } from "@/atlas/sync/importLine";
+import { tickMarks } from "@/atlas/sync/lineEffects";
 import { loadSettings, saveSettings, type SyncSettings } from "@/atlas/sync/useSyncSettings";
 import type { EditorNote } from "../api";
 import { importApi, type ImportApi, type VaultFolder } from "../importApi";
+import { partsOfWorld } from "../model/hiddenParts";
+import { setVaultFolders } from "../model/world";
 import type { EditorStore } from "../store";
 import { Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
 import { ImportDone, ImportList } from "./ImportList";
-import { notesCount, whoSeesIt } from "./importWords";
+import { notesCount, notReadText, saysHiddenText, some, syncSummary } from "./importWords";
 import { SkipList } from "./SkipList";
+import { foldersToRead, LostFolders, VaultFolderList, type ForgetQuestion } from "./VaultFolders";
 
-/** Ticked the first time: the vault's own folders for the world (docs/GOALS.md). */
+/** Read the first time: the vault's own folders for the world (docs/GOALS.md). */
 const USUAL = ["01_lore", "02_regions", "03_entities", "04_factions"];
+
+/** As the world's file has it. Damaged: no choice at all, so every folder is DM only. */
+const asChoices = (saved: unknown): VaultFolders =>
+  typeof saved === "object" && saved !== null && !Array.isArray(saved)
+    ? (saved as VaultFolders)
+    : {};
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -51,14 +71,35 @@ export function SyncPanel({
   const [status, setStatus] = useState<ImportStatus | null>(null);
   const [vault, setVault] = useState("");
   const [folders, setFolders] = useState<VaultFolder[]>([]);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  /** The folder choices while the atlas is public: they can't be saved with it then. */
+  const [draft, setDraft] = useState<VaultFolders | null>(null);
   const [world, setWorld] = useState(startWorld || (worlds.length === 1 ? worlds[0].id : ""));
   /** The list, with the request it answers. */
   const [list, setList] = useState<{ req: ImportRequest; check: ImportCheck } | null>(null);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const [done, setDone] = useState<{ result: ImportResult; ids: ReadonlySet<string> } | null>(null);
+  const [done, setDone] = useState<{
+    result: ImportResult;
+    ids: ReadonlySet<string>;
+    /** Those that were new. */
+    added: ReadonlySet<string>;
+    notTicked: string[];
+  } | null>(null);
+  /** The sync that was just taken back here. */
+  const [undone, setUndone] = useState<ImportRunSummary | null>(null);
+  /** Every sync taken back here: Redo can bring one back, and then it is the last again. */
+  const [takenBack, setTakenBack] = useState<ImportRunSummary[]>([]);
+  const [question, setQuestion] = useState<ForgetQuestion | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+
+  /** What came of the last press: it is shown and has the keyboard, wherever the panel was. */
+  const outcome = useRef<HTMLDivElement>(null);
+  const [outcomes, setOutcomes] = useState(0);
+  useEffect(() => {
+    if (outcomes === 0) return;
+    outcome.current?.focus({ preventScroll: true });
+    outcome.current?.scrollIntoView?.({ block: "start" });
+  }, [outcomes]);
 
   const during = async (what: string, act: () => Promise<void>) => {
     setBusy(what);
@@ -75,29 +116,17 @@ export function SyncPanel({
   const [emptyVault, setEmptyVault] = useState(false);
   const listFolders = async (path: string, ignore: readonly string[] = []) => {
     const found = (await api.vaultFolders(path, ignore)).filter((f) => !isIgnoredPath(f.name));
-    setFolders(found);
+    // An empty one keeps the rows, so that Check can look again.
+    if (found.length > 0) setFolders(found);
     setEmptyVault(found.length === 0);
     return found;
   };
 
-  const openVault = async (
-    path: string,
-    {
-      candidateFolders: saved,
-      ignoreGlobs,
-    }: Pick<SyncSettings, "candidateFolders" | "ignoreGlobs">,
-  ) => {
+  const openVault = async (path: string, { ignoreGlobs }: Pick<SyncSettings, "ignoreGlobs">) => {
     setVault(path);
     setFolders([]);
     setEmptyVault(false);
-    const found = await listFolders(path, ignoreGlobs);
-    setChosen(
-      new Set(
-        found
-          .map((f) => f.name)
-          .filter((n) => (saved?.length ? saved.includes(n) : USUAL.includes(n.toLowerCase()))),
-      ),
-    );
+    await listFolders(path, ignoreGlobs);
   };
 
   useEffect(() => {
@@ -105,21 +134,53 @@ export function SyncPanel({
       const [now, saved] = await Promise.all([api.status(), loadSettings()]);
       setStatus(now);
       setSettings(saved);
+      if (saved.world && worlds.some((w) => w.id === saved.world)) setWorld(saved.world);
       if (saved.vaultPath) await openVault(saved.vaultPath, saved);
     });
     // Once, when the panel opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Folders where "Never read" leaves no note at all. */
-  const skipped = new Set(
-    folders.filter((f) => f.noteCount > 0 && f.toRead === 0).map((f) => f.name),
+  const state = useSyncExternalStore(store.subscribe, store.getState);
+  const saved = state.status === "ready" ? state.set.worlds.get(world)?.vaultFolders : undefined;
+  const canSave = status?.canSync === true;
+  // Until the first choice is saved, as Sync did before there was one.
+  const { candidateFolders: ticks } = settings;
+  const first = firstFolderChoices(
+    folders.map((f) => f.name),
+    (n) => (ticks?.length ? ticks.includes(n) : USUAL.includes(n.toLowerCase())),
+    status?.syncedFolders?.[world],
   );
-  const toRead = [...chosen].filter((n) => !skipped.has(n));
+  const choices = (canSave ? null : draft) ?? (saved === undefined ? first : asChoices(saved));
+
+  /** Says why it couldn't be saved, or null. */
+  const saveFolders = (label: string, next: VaultFolders) => {
+    if (canSave) return store.run(label, setVaultFolders(world, next));
+    // The names of the vault's folders would be public with the rest.
+    setDraft(next);
+    return null;
+  };
+  const chooseFolder = (folder: string, sees: FolderSees | null) => {
+    forget();
+    setProblem(saveFolders(`Who gets ${folder}`, withFolderChoice(choices, folder, sees)));
+  };
+
+  /** One after the other, so that the last tick counts. */
+  const remembering = useRef(Promise.resolve());
+  const tick = (next: ReadonlySet<string>) => {
+    const marks = tickMarks(lines, ticked, next);
+    setTicked(next);
+    if (marks.on.length + marks.off.length === 0) return;
+    remembering.current = remembering.current
+      .then(() => api.remember(world, marks))
+      .catch((e: unknown) => setProblem(`What you unticked isn't remembered. ${why(e)}`));
+  };
 
   const forget = () => {
     setList(null);
     setDone(null);
+    setUndone(null);
+    setQuestion(null);
     setProblem(null);
   };
 
@@ -153,20 +214,72 @@ export function SyncPanel({
       );
     });
 
-  const check = () =>
+  /** `said`: what the DM pressed a button for. The server keeps it, so it is asked once. */
+  const look = async (said: { forget?: string[]; whole?: boolean } = {}, sees = choices) => {
+    setDone(null);
+    setUndone(null);
+    setQuestion(null);
+    setList(null);
+    if (canSave) {
+      const failed =
+        saved === undefined ? saveFolders("Who gets your vault's folders", choices) : null;
+      if (failed) throw new Error(failed);
+      // The server reads the choices, and a note's own, from the files.
+      await store.saveFirst();
+    }
+    await remembering.current;
+    // A folder may have got another name since the panel opened.
+    const inVault = await listFolders(vault, settings.ignoreGlobs);
+    const req: ImportRequest = {
+      world,
+      vault: {
+        root: vault,
+        // The choices say what is read. All of it, so that a folder that is gone is noticed.
+        folders: [],
+        ignore: settings.ignoreGlobs ?? [],
+        ...(!canSave && { sees }),
+      },
+    };
+    const found = await api.check({ ...req, vault: { ...req.vault!, ...said } });
+    setList({ req, check: found });
+    setTicked(new Set(found.lines.filter((l) => l.ticked).map((l) => l.key)));
+    setOutcomes((n) => n + 1);
+    const next = {
+      ...settings,
+      vaultPath: vault,
+      world,
+      candidateFolders: foldersToRead(inVault, sees),
+    };
+    setSettings(next);
+    await saveSettings(next);
+    return found;
+  };
+  const check = (said?: { whole?: boolean }) =>
+    during("Checking", async () => void (await look(said)));
+
+  /**
+   * The DM says that this hidden folder is really gone. New folders then go by the one they are in,
+   * so their notes would go to players: that is asked first, about the vault as it is now, and again
+   * when it changed before the answer.
+   */
+  const forgetFolder = (folder: string, answer?: "dm" | "players") =>
     during("Checking", async () => {
-      setDone(null);
-      setList(null);
-      const req: ImportRequest = {
-        world,
-        vault: { root: vault, folders: toRead, ignore: settings.ignoreGlobs ?? [] },
-      };
-      const found = await api.check(req);
-      setList({ req, check: found });
-      setTicked(new Set(found.lines.filter((l) => l.ticked).map((l) => l.key)));
-      const next = { ...settings, vaultPath: vault, candidateFolders: [...chosen] };
-      setSettings(next);
-      await saveSettings(next);
+      const asked = question;
+      const inVault = await listFolders(vault, settings.ignoreGlobs);
+      if (inVault.length === 0) return; // Not there for now: it says nothing of what is gone.
+      const { lostFolders = [], unsureFolders = [], unsureNotes = 0 } = await look();
+      // It is back under its old name, and keeps its choice.
+      if (!lostFolders.includes(folder)) return;
+      const now = { folder, unsure: unsureFolders, notes: unsureNotes };
+      if (!answer || JSON.stringify(asked) !== JSON.stringify(now)) return setQuestion(now);
+      let next = withoutLost(choices, folder, inVault.flatMap((f) => [f.name, ...f.all])); // prettier-ignore
+      // Each of them for players, or a note that was moved into one still waits for a tick.
+      for (const f of answer === "dm" ? highestFolders(unsureFolders) : unsureFolders) {
+        next = withFolderChoice(next, f, answer);
+      }
+      const failed = saveFolders(`Forget ${folder}`, next);
+      if (failed) throw new Error(failed);
+      await look({ forget: [folder] }, next);
     });
 
   const sync = () =>
@@ -179,22 +292,45 @@ export function SyncPanel({
         picked.map(({ key, stamp }) => ({ key, stamp })),
       );
       setList(null);
-      setDone({ result, ids: new Set(picked.map((l) => l.id)) });
+      setDone({
+        result,
+        ids: new Set(picked.map((l) => l.id)),
+        added: new Set(picked.flatMap((l) => (l.what === "new" ? [l.id] : []))),
+        notTicked: list.check.lines
+          .filter((l) => !ticked.has(l.key) && !l.leftOut)
+          .map((l) => l.title || l.key),
+      });
+      setOutcomes((n) => n + 1);
       setStatus((s) => s && { ...s, last: result.run });
     });
 
-  const undo = (id: string) =>
+  const undo = (run: ImportRunSummary) =>
     during("Undoing", async () => {
-      const failed = await store.undoImport(id);
+      const failed = await store.undoImport(run.id);
       if (failed) throw new Error(failed);
       forget();
+      setUndone(run);
+      setTakenBack((t) => [...t, run]);
+      setOutcomes((n) => n + 1);
       setStatus(await api.status());
     });
 
   const lines = list?.check.lines ?? [];
-  const last = status?.last;
+  const summary = syncSummary(lines, ticked);
+  const last = [...(status?.last ? [status.last] : []), ...takenBack]
+    .filter((r) => !store.importUndone(r.id))
+    .reduce<ImportRunSummary | null>((a, r) => (a && a.at >= r.at ? a : r), null);
+  const isUndone = undone !== null && store.importUndone(undone.id);
+  const { lostFolders, unsureFolders = [], notWhole, looseNotes } = list?.check ?? {};
+  // Ticked parts of these notes whose text the sync changed.
+  const lostParts =
+    done && state.status === "ready"
+      ? partsOfWorld(state.set, state.notes, world, state.hosting === "public")
+          .filter((n) => n.lost.length > 0 && done.ids.has(n.note.id))
+          .map((n) => n.note.title)
+      : [];
   return (
-    <Panel title="Sync" onClose={onClose}>
+    <Panel title="Sync" onClose={onClose} takesFocus>
       {status?.canSync === false && (
         <div className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2 text-xs">
           <p>
@@ -207,7 +343,7 @@ export function SyncPanel({
           </p>
         </div>
       )}
-      <fieldset disabled={busy !== null} className="space-y-4">
+      <fieldset disabled={busy !== null} className="min-w-0 space-y-4">
         <TextField
           label="Vault folder on this computer"
           value={vault}
@@ -231,55 +367,32 @@ export function SyncPanel({
           ]}
           onChange={(w) => {
             forget();
+            setDraft(null);
             setWorld(w);
           }}
         />
-        {folders.length > 0 && (
-          <Group title="Folders to read">
-            <ul className="space-y-1">
-              {folders.map((f) => (
-                <li key={f.name}>
-                  <label className="flex items-start gap-2">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                      checked={chosen.has(f.name) && !skipped.has(f.name)}
-                      disabled={skipped.has(f.name)}
-                      onChange={(e) => {
-                        forget();
-                        const next = new Set(chosen);
-                        if (e.target.checked) next.add(f.name);
-                        else next.delete(f.name);
-                        setChosen(next);
-                      }}
-                    />
-                    <span className="min-w-0 flex-1 break-words">
-                      {f.name}
-                      <span className="block text-xs text-muted-foreground">
-                        {skipped.has(f.name)
-                          ? "Skipped: it is under Never read."
-                          : `${notesCount(f.toRead)}. New ones: ${whoSeesIt(defaultVisibilityForVaultPath(`${f.name}/x.md`))}`}
-                      </span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <Hint>A note that says itself who sees it keeps that.</Hint>
-          </Group>
+        {folders.length > 0 && world && (
+          <VaultFolderList
+            folders={folders}
+            choices={choices}
+            unsure={list?.check.unsureFolders}
+            disabled={status === null}
+            onChange={chooseFolder}
+          />
+        )}
+        {folders.length > 0 && world && !canSave && (
+          <Hint>What you choose here isn't kept while the files of this atlas are public.</Hint>
         )}
         {folders.length > 0 && <SkipList entries={settings.ignoreGlobs ?? []} onChange={skip} />}
         <Button
           type="button"
-          disabled={!vault || !world || toRead.length === 0}
+          disabled={!vault || !world || folders.length === 0}
           onClick={() => void check()}
         >
           Check
         </Button>
         {emptyVault && <Hint>There are no folders to read in there. Is it the right place?</Hint>}
-        {folders.length > 0 && (!world || toRead.length === 0) && (
-          <Hint>{world ? "Tick a folder first." : "Choose a world first."}</Hint>
-        )}
+        {folders.length > 0 && !world && <Hint>Choose a world first.</Hint>}
       </fieldset>
       {busy && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -288,28 +401,89 @@ export function SyncPanel({
       )}
       {problem && <Problem>{problem}</Problem>}
 
-      {list?.check.otherVault && (
-        <Problem>
-          None of the notes that came from your vault are in this folder. Is it the right one? If
-          your vault moved, choose its new place. Nothing is taken as deleted.
-        </Problem>
-      )}
-      {list?.check.unread && (
-        <Problem>
-          Not read, because they are larger than 1 MB or can't be opened:{" "}
-          {list.check.unread.join(", ")}. Split a long note in two in Obsidian, then check again.
-        </Problem>
-      )}
-      {list && !list.check.otherVault && !list.check.unread && lines.length === 0 && (
-        <p role="status">Nothing to do. Your vault and the atlas say the same.</p>
-      )}
+      <div ref={outcome} tabIndex={-1} className="space-y-3 focus:outline-none">
+        {list && lines.length > 0 && (
+          <div className="space-y-1">
+            <p role="status" className="font-medium">
+              {summary.counts}
+            </p>
+            {summary.kept && <p className="text-xs">{summary.kept}</p>}
+            {summary.stops && <Problem>{summary.stops}</Problem>}
+            {summary.says && <Problem>{summary.says}</Problem>}
+            {summary.hid && <p className="text-xs">{summary.hid}</p>}
+          </div>
+        )}
+        {list?.check.saysHidden && <Problem>{saysHiddenText(list.check.saysHidden)}</Problem>}
+        {list && !list.check.otherVault && !list.check.unread && lines.length === 0 && (
+          <p role="status">Nothing to do. Your vault and the atlas say the same.</p>
+        )}
+        {undone && isUndone && (
+          <p role="status">Undone. The sync of {notesCount(undone.count)} is taken back.</p>
+        )}
+        {list?.check.otherVault && (
+          <Problem>
+            None of the notes that came from your vault are in this folder. Is it the right one? If
+            your vault moved, choose its new place. Nothing is taken as deleted.
+          </Problem>
+        )}
+        {lostFolders && (
+          <LostFolders
+            lost={lostFolders}
+            unsure={unsureFolders}
+            choices={choices}
+            question={question}
+            disabled={busy !== null}
+            onForget={(folder) => void forgetFolder(folder)}
+            onAnswer={(sees) => void (question && forgetFolder(question.folder, sees))}
+            onCancel={() => setQuestion(null)}
+          />
+        )}
+        {notWhole && (
+          <div
+            className={`space-y-2 text-xs ${notWhole.stops || !notWhole.deleted ? "rounded border border-primary/50 bg-primary/10 p-2" : ""}`}
+          >
+            <p className="break-words">
+              {notWhole.why}{" "}
+              {notWhole.stops
+                ? "Until then you can't publish."
+                : `Until then ${notWhole.deleted?.length === 1 ? "its name stays" : "their names stay"} hidden from players.`}
+            </p>
+            {notWhole.canSay && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void check({ whole: true })}
+              >
+                {wholeVaultButton(notWhole.deleted)}
+              </Button>
+            )}
+          </div>
+        )}
+        {list?.check.notRead && (
+          <p className="break-words text-xs">{notReadText(list.check.notRead)}</p>
+        )}
+        {looseNotes && (
+          <Hint>
+            {notesCount(looseNotes.length)} {looseNotes.length === 1 ? "is" : "are"} in no folder,
+            so {looseNotes.length === 1 ? "it isn't" : "they aren't"} read: {some(looseNotes)}.
+          </Hint>
+        )}
+        {list?.check.unread && (
+          <Problem>
+            Not read, because they are larger than 1 MB or can't be opened:{" "}
+            {list.check.unread.join(", ")}. Split a long note in two in Obsidian, then check again.
+          </Problem>
+        )}
+      </div>
       {list && lines.length > 0 && (
-        <fieldset disabled={busy !== null} className="space-y-4">
+        <fieldset disabled={busy !== null} className="min-w-0 space-y-4">
           <ImportList
             lines={lines}
             kind="sync"
             ticked={ticked}
-            onTicked={setTicked}
+            onTicked={tick}
             choices={{
               of: list.req.choices ?? {},
               folders: list.check.folders,
@@ -321,6 +495,7 @@ export function SyncPanel({
               {notesCount(list.check.unchanged)} skipped: nothing changed since last time.
             </Hint>
           )}
+          <p className="text-xs">{summary.short}</p>
           <Button
             type="button"
             disabled={ticked.size === 0 || status?.canSync !== true}
@@ -335,15 +510,22 @@ export function SyncPanel({
       {done && !store.importUndone(done.result.run.id) && (
         <ImportDone
           result={done.result}
-          unplaced={unplaced.filter((n) => done.ids.has(n.id))}
+          unplaced={unplaced.filter((n) => done.added.has(n.id))}
+          notTicked={done.notTicked}
           undoLabel="Undo this sync"
           busy={busy !== null}
           onPlace={onPlace}
-          onUndo={() => void undo(done.result.run.id)}
+          onUndo={() => void undo(done.result.run)}
         />
       )}
-      {!done && !list && last?.kind === "sync" && !store.importUndone(last.id) && (
-        <Group title="Last sync">
+      {lostParts.length > 0 && (
+        <p className="break-words text-xs">
+          A hidden part you had ticked in {some(lostParts)} changed. Players don&apos;t get it until
+          you tick it again in Hidden parts.
+        </p>
+      )}
+      {!done && !list && last?.kind === "sync" && (
+        <Group title={isUndone ? "The sync before that" : "Last sync"}>
           <p>
             {notesCount(last.count)}, {new Date(last.at).toLocaleString()}
           </p>
@@ -351,9 +533,9 @@ export function SyncPanel({
             variant="outline"
             size="sm"
             disabled={busy !== null}
-            onClick={() => void undo(last.id)}
+            onClick={() => void undo(last)}
           >
-            Undo it
+            {isUndone ? "Undo that one too" : "Undo this sync"}
           </Button>
         </Group>
       )}

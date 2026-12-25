@@ -60,7 +60,8 @@ vi.mock("@/pwa", () => ({
   promptInstall: pwa.promptInstall,
 }));
 
-import { OfflineMenu, OfflineStatus, UpdateNotice } from "@/atlas/OfflineStatus";
+import { OfflineMenu, OfflineStatus } from "@/atlas/OfflineStatus";
+import { UpdateNotice } from "@/atlas/UpdateNotice";
 
 const SAVE = /save the whole atlas/i;
 const NOTES = "Works offline: the stories, and pictures you have opened";

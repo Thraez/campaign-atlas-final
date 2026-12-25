@@ -20,15 +20,9 @@ Decisions:
 - Secrets for one character: to have them on the site, put the players' keys on GitHub once
   (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
-- Updates that install themselves, or keep "ask first".
-- A map and its own note often share a name; fog over the map then stops a publish. Stay as strict (R-110)?
-- Private sites (R-111): payment details at Cloudflare for its free plan, a "we moved" page on the old address or not.
-- Should `#dm-only` and `> [!dm]` hide text, and how far? Today Sync only leaves such a note unticked (R-106).
-- A vault note moved to a DM-only folder: players keep the old copy until he ticks it as gone. Tick it by itself?
-- May the picture of a fogged map lose a little quality? One of 8192 x 6144 is 20 MB now (R-108).
-- What scheduled GitHub Actions may still spend (agent-retro/03).
-- A map reveal the first time a player enters a map: maybe, only over areas without fog of war. Check with him
-  before building.
+- Private sites (R-111): payment details at Cloudflare for its free plan.
+- Look at a fogged map both ways, sharp and with fewer colours, and say if the smaller one is good enough (R-121).
+- How a map reveals itself the first time a player enters it: the mock of R-115 shows A and B. Nothing is built before the answer.
 - Vite 8 with Vitest 5, after Tidemarrow (eval-2026-10/07).
 - arch-2026-11/03 (editor player lens): probably closed by the new editor and R-70; close it then.
 
@@ -38,7 +32,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-118, Sync goes by the folder (`sync-by-folder`). Everything up to R-113 is in `main`.
+Nothing big. Waiting for the owner's eye: R-115 (map reveal, A or B) and R-121 (fogged maps: 256 colours, or sharp but packed tighter). Everything up to R-120 is in `main`.
 
 ## 3. Next
 
@@ -52,6 +46,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 
 ## 4. Small fixes without a ticket (write one before building)
 
+- Hidden parts (R-118): no warning beside a part for one character. It needs to know which campaigns a character is in
+  (see the ticket).
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
 

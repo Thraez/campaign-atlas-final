@@ -26,6 +26,7 @@ import { slugify } from "../content/slugify";
 import { readNote, type Note } from "../content/readNote";
 import { lookupByPath, type SyncMap, type VaultNoteState } from "./syncMap";
 import { isPlayerVisible, isValidVisibility } from "../content/visibility";
+import type { FolderRule } from "./vaultFolders";
 import { detectExposureIncrease, resolveType } from "./mergeImportFrontmatter";
 
 /**
@@ -132,6 +133,10 @@ export interface StagingContext {
   idsInOtherWorlds?: ReadonlyMap<string, string>;
   /** Schema v2: a vault note with no type of its own gets its vault folder's (R-73). */
   typeFromVaultFolder?: boolean;
+  /** Schema v2: who gets the notes of each vault folder, as the DM chose it (R-118). */
+  folderRule?: FolderRule;
+  /** Schema v2: notes with settings of their own in the atlas (`notes:` in world.yaml). */
+  hasSettings?: (id: string) => boolean;
   /** entity id → { visibility, type, sourcePath } from the DM atlas. Used to detect exposure/type conflicts. */
   entityMeta?: ReadonlyMap<
     string,
@@ -181,6 +186,14 @@ export interface StagingRow {
    * tag of its own then counts as a change.
    */
   vaultAsks?: string;
+  /** Hidden till now and in a folder for players: ticking it shows it to them (R-118). */
+  follows?: boolean;
+  /** The vault showed it at the last sync and now hides it: ticked without asking (R-118). */
+  hidesAgain?: boolean;
+  /** Its folder is for players, it stays hidden, and nothing says whether the DM chose that. */
+  staysHidden?: boolean;
+  /** What `SyncMapEntry.gave` is once this row is written. */
+  gave?: string;
   /** Full file body (text). Preserved verbatim through the commit. */
   rawContent: string;
   /** Last-synced vault type for this entity (from sync-map, §3.6). Undefined on first sync. */
@@ -211,10 +224,20 @@ export interface StagingRow {
   vaultState?: VaultNoteState;
   /** The vault path this note had at its last sync, when it has moved since. */
   renamedFrom?: string;
+  /**
+   * The atlas's note came from this other one in the vault, which the scan didn't read:
+   * writing this row replaces it.
+   */
+  takesPlaceOf?: string;
   /** The atlas copy was written or edited in the atlas: writing this row replaces that. */
   localEdits?: boolean;
   /** A picture the note embeds is new or redrawn in the vault since the last sync. */
   pictureChanged?: boolean;
+  /**
+   * Schema v2: the pictures in the atlas's note, by their file there, that who gets the note has
+   * already. For players only those they can see in it now.
+   */
+  hadPictures?: string[];
   /**
    * Hash of the vault note's text (vault scans only), on schema v2 without the
    * links that are taken out of the atlas's copy (R-81).
@@ -312,6 +335,9 @@ function nextRowId(filename: string): string {
   return `staging-${rowIdCounter}-${slugify(filename) || "row"}`;
 }
 
+/** Who sees it, from what the vault asked: `folder:dm` is `dm`. */
+export const askedVisibility = (asks: string) => asks.replace(/^folder:/, "") as EntityVisibility;
+
 export function buildStagingRow(input: RawImportFile, ctx: StagingContext): StagingRow {
   const { note, type, typeWasExplicit, typeWasGuessed, frontmatterPath, frontmatterWarning } =
     extractStagingFields(
@@ -321,7 +347,7 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
     );
   const parseError = note.parseError;
   const own = ownVisibilityOf(note);
-  const vaultVisibility = own ?? defaultVisibilityForVaultPath(input.vaultRelPath);
+  const vaultVisibility = own ?? defaultVisibilityForVaultPath(input.vaultRelPath, ctx.folderRule);
   const vaultAsks = `${own === null ? "folder:" : ""}${vaultVisibility}`;
 
   // ── Identity resolution (§5.3 precedence) ──────────────────────────────────
@@ -354,6 +380,8 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
   // ── needsReview from DM-canon (§2.3) ────────────────────────────────────────
   // Only computed for update rows; create/collision rows are never auto-exposed.
   let needsReview: StagingRow["needsReview"] = undefined;
+  let follows = false;
+  let staysHidden = false;
   const meta = rowKind === "update" ? ctx.entityMeta?.get(resolvedId) : undefined;
   const otherWorld = rowKind !== "update" ? ctx.idsInOtherWorlds?.get(resolvedId) : undefined;
   if (otherWorld !== undefined) {
@@ -380,13 +408,40 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
       const { conflict } = resolveType({ diskType: meta.type, vaultType: type, baseType });
       if (conflict) needsReview = { reason: "type-conflict" };
     }
+    // Moved to a folder for players, or its folder became one (R-118). The folder decides, but
+    // only when the hidden visibility is the one Sync gave it for its folder before.
+    if (
+      ctx.folderRule &&
+      own === null &&
+      isPlayerVisible(vaultVisibility) &&
+      !isPlayerVisible(meta.visibility) &&
+      !askedBefore
+    ) {
+      const known = syncEntry?.id === resolvedId ? syncEntry : undefined;
+      const shownBefore =
+        known?.vaultAsks !== undefined && isPlayerVisible(askedVisibility(known.vaultAsks));
+      if (
+        known?.vaultAsks === "folder:dm" &&
+        known.gave === meta.visibility &&
+        !ctx.hasSettings?.(resolvedId)
+      ) {
+        follows = true;
+      } else if (known && !shownBefore) {
+        needsReview = { reason: "secrecy-increase" };
+      } else {
+        // The vault showed it and the atlas doesn't: the DM hid it here. With no memory: unsure.
+        staysHidden = !known;
+      }
+    }
   }
 
   // The visibility commit will write, which is what Staging shows:
   // an update keeps the atlas's own unless the DM approves a secrecy increase;
   // a new note gets what the vault asks for.
   const vaultVisibilityWins =
-    needsReview?.reason === "secrecy-increase" || needsReview?.reason === "vault-more-secret";
+    follows ||
+    needsReview?.reason === "secrecy-increase" ||
+    needsReview?.reason === "vault-more-secret";
   const resolvedVisibility = meta && !vaultVisibilityWins ? meta.visibility : vaultVisibility;
 
   // create and update default ON; path-collision requires explicit opt-in; needsReview rows default OFF
@@ -398,13 +453,21 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
     needsReview?.reason === "vault-more-secret" &&
     syncEntry?.id === resolvedId &&
     syncEntry.vaultAsks !== undefined &&
-    isPlayerVisible(syncEntry.vaultAsks.replace(/^folder:/, "") as EntityVisibility);
+    isPlayerVisible(askedVisibility(syncEntry.vaultAsks));
   const included =
     !parseError &&
     pathAllowed &&
     rowKind !== "path-collision" &&
     // A note that was only moved to a DM folder has the same text.
-    (hidesAgain || (!needsReview && input.vaultState !== "unchanged"));
+    (hidesAgain || (!needsReview && (follows || input.vaultState !== "unchanged")));
+
+  // Sync gives it this visibility, or gave it before and nobody changed it since.
+  const gave =
+    !meta ||
+    vaultVisibilityWins ||
+    (syncEntry?.id === resolvedId && syncEntry.gave === meta.visibility)
+      ? resolvedVisibility
+      : undefined;
 
   return {
     id: nextRowId(input.filename),
@@ -425,6 +488,10 @@ export function buildStagingRow(input: RawImportFile, ctx: StagingContext): Stag
     typeWasGuessed,
     resolvedVisibility,
     vaultAsks,
+    ...(follows ? { follows } : {}),
+    ...(hidesAgain ? { hidesAgain } : {}),
+    ...(staysHidden ? { staysHidden } : {}),
+    ...(ctx.folderRule && gave !== undefined ? { gave } : {}),
     rawContent: input.raw,
     baseType,
     needsReview,
