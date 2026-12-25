@@ -534,8 +534,13 @@ path.leaflet-interactive:focus-visible {
   fill-opacity: 0.06;
   filter: drop-shadow(0 0 3px rgba(244, 234, 210, 0.45));
 }
+/* A map blended into the sea has no edge: only its name answers (R-122). */
+.atlas-canvas .atlas-canvas-frame--blended {
+  stroke-opacity: 0;
+  fill-opacity: 0;
+}
 .atlas-canvas .atlas-canvas-frame:focus-visible,
-.atlas-canvas .atlas-canvas-frame.is-pressed {
+.atlas-canvas .atlas-canvas-frame.is-pressed:not(.atlas-canvas-frame--blended) {
   stroke: var(--atlas-frame-press);
   fill: var(--atlas-frame-press);
   stroke-width: 3px;

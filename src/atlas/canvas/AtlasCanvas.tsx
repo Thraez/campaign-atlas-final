@@ -53,12 +53,14 @@ import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { FlatCRS } from "../map/flatCRS";
 import { FitMapOnOpen } from "../map/FitMapOnOpen";
 import { OceanBackground } from "../ocean/OceanBackground";
+import type { SeaTint } from "../content/schema";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, OceanZoomLimit } from "./OceanZoomLimit";
 import {
   boxBounds,
   boxCentre,
+  isBlended,
   oceanFitBox,
   placementCorners,
   toLatLng,
@@ -68,7 +70,7 @@ import {
 import { ArrivalPulse, ArrivalWatch } from "./ArrivalPulse";
 import { CanvasCamera, type CanvasCameraState } from "./CanvasCamera";
 import { KeepCanvasSized } from "./KeepCanvasSized";
-import { ChildFrames, MapPictures, OceanMaps } from "./CanvasLayers";
+import { ChildFrames, MapPictures, OceanMaps, SeaTintPicture } from "./CanvasLayers";
 import { seaStyle, type SeaStyle } from "./seaStyle";
 import { ViewZoomCeiling } from "./ViewZoomCeiling";
 import { ZoomHandoff } from "./ZoomHandoff";
@@ -110,17 +112,15 @@ export interface AtlasCanvasProps {
   className?: string;
 }
 
-type Resolved =
-  | { kind: "ocean"; key: string; height: number; fit: Box; water: SeaStyle; label: string }
-  | {
-      kind: "map";
-      key: string;
-      height: number;
-      fit: Box;
-      water: SeaStyle;
-      label: string;
-      node: MapTreeNode;
-    };
+type Resolved = {
+  key: string;
+  height: number;
+  fit: Box;
+  water: SeaStyle;
+  /** The sea's colours round the blended maps (R-122). */
+  tint?: SeaTint;
+  label: string;
+} & ({ kind: "ocean" } | { kind: "map"; node: MapTreeNode });
 
 function resolveView(tree: MapTree, view: CanvasView): Resolved | null {
   if (view.kind === "ocean") {
@@ -131,7 +131,8 @@ function resolveView(tree: MapTree, view: CanvasView): Resolved | null {
       key: "ocean",
       height,
       fit: oceanFitBox(tree) ?? { minX: 0, minY: 0, maxX: width, maxY: height },
-      water: seaStyle(tree.ocean.sea),
+      water: seaStyle(tree.ocean.sea, tree.ocean.color),
+      tint: tree.ocean.tint,
       label: "Ocean",
     };
   }
@@ -144,6 +145,7 @@ function resolveView(tree: MapTree, view: CanvasView): Resolved | null {
     height,
     fit: { minX: 0, minY: 0, maxX: width, maxY: height },
     water: { oceanColor: node.map.oceanColor, water: node.map.water },
+    tint: node.map.tint,
     label: node.map.name,
     node,
   };
@@ -151,9 +153,13 @@ function resolveView(tree: MapTree, view: CanvasView): Resolved | null {
 
 const DEFAULT_SEA = "#18313f";
 
-/** Q-05: the frames a crumb or Reset lands on: the map's edge, or on the ocean every placed map. */
+/**
+ * Q-05: the frames a crumb or Reset lands on: the map's edge, or on the ocean every placed map.
+ * A map blended into the sea has no edge to show (R-122).
+ */
 function arrivalOutlines(tree: MapTree, r: Resolved): LatLngTuple[][] {
   if (r.kind === "map") {
+    if (isBlended(r.node.map)) return [];
     const { width: w, height: h } = r.node.map;
     const corners: [number, number][] = [
       [0, 0],
@@ -164,7 +170,9 @@ function arrivalOutlines(tree: MapTree, r: Resolved): LatLngTuple[][] {
     return [corners.map((pt) => toLatLng(r.height, pt))];
   }
   return tree.roots.flatMap((n) =>
-    n.placement ? [placementCorners(n.placement, n.map).map((pt) => toLatLng(r.height, pt))] : [],
+    n.placement && !isBlended(n.map)
+      ? [placementCorners(n.placement, n.map).map((pt) => toLatLng(r.height, pt))]
+      : [],
   );
 }
 
@@ -397,6 +405,13 @@ export function AtlasCanvas({
               reduceMotion={reduceMotion}
               control={crossfade}
             />
+            {resolved.tint && (
+              <SeaTintPicture
+                key={`tint ${resolved.key}`}
+                tint={resolved.tint}
+                viewHeight={resolved.height}
+              />
+            )}
             {resolved.kind === "ocean" ? (
               <OceanMaps
                 key={resolved.key}

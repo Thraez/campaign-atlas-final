@@ -25,11 +25,17 @@
  * when the map is on screen larger than the copy. In the map view the copy
  * stands in until the whole picture is there.
  *
+ * Blended maps (R-122): their pictures run over into the sea, so there is no
+ * chart paper and no outline round them (`isBlended`). The outline is still
+ * there to take the click and the hover, which the name shows. Under all the
+ * pictures of a view lies one small picture of the sea's colour (`SeaTintPicture`).
+ * All of it comes finished from the build: the browser only stacks pictures.
+ *
  * PLAYER-SAFE: the player viewer will mount this (R-33). Import nothing
  * editor- or viewer-only.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Polygon, SVGOverlay, Tooltip, useMap } from "react-leaflet";
+import { ImageOverlay, Polygon, SVGOverlay, Tooltip, useMap } from "react-leaflet";
 import type L from "leaflet";
 import type { PathOptions } from "leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
@@ -37,11 +43,12 @@ import type { MapTreeNode } from "../ocean/mapTree";
 import { MapImageLayers } from "../map/MapImageLayers";
 import { isPressKey, nameShape } from "../map/shapeKeys";
 import { normalizeAtlasAssetUrl } from "../url";
-import type { MapLayer, Point } from "../content/schema";
+import type { MapLayer, Point, SeaTint } from "../content/schema";
 import { SMALL_MAP_SIDE } from "../assets/imageEncoding";
 import {
   boxBounds,
   childFrame,
+  isBlended,
   oceanMapSvg,
   placementCorners,
   toLatLng,
@@ -73,6 +80,11 @@ const OCEAN_IDLE: PathOptions = {
   fillOpacity: 0,
 };
 const OCEAN_HOVER: PathOptions = { ...OCEAN_IDLE, opacity: 0.85, weight: 2, fillOpacity: 0.06 };
+/** A blended map has no edge: its outline is there for the click, and shows for the keyboard only. */
+const BLENDED: PathOptions = {
+  ...OCEAN_IDLE,
+  className: "atlas-canvas-frame atlas-canvas-frame--blended",
+};
 const FRAME_IDLE: PathOptions = {
   className: "atlas-canvas-frame atlas-canvas-frame--child",
   color: "#f4ead2",
@@ -376,6 +388,8 @@ const orderOf = (nodes: MapTreeNode[]) => nodes.map((n) => n.map.id).join(" ");
 
 /** The level Leaflet's own styles give every overlay of this kind. */
 const LOWEST = 200;
+/** Under a map's chart paper, which lies at 0. */
+const UNDER_ALL = -1;
 
 /**
  * True once the map is in view and larger on screen than its small copies have
@@ -454,6 +468,39 @@ function OceanPicture({
   );
 }
 
+/**
+ * The sea's colour round the blended maps of a view, under everything else on
+ * the canvas. It fades in like any picture; without it the sea is its base colour.
+ */
+export function SeaTintPicture({ tint, viewHeight }: { tint: SeaTint; viewHeight: number }) {
+  const motion = useRef(true);
+  const reduceMotion = useReduceMotion();
+  useLayoutEffect(() => {
+    motion.current = !reduceMotion;
+  }, [reduceMotion]);
+  const { src, x, y, width, height } = tint;
+  const box = { minX: x, minY: y, maxX: x + width, maxY: y + height };
+  const handlers = useMemo<L.LeafletEventHandlerFnMap>(
+    () => ({
+      load: (e) => {
+        const el = (e.target as L.ImageOverlay).getElement();
+        if (el) showLoadedPicture(el, () => motion.current);
+      },
+    }),
+    [],
+  );
+  return (
+    <ImageOverlay
+      url={normalizeAtlasAssetUrl(src)}
+      bounds={boxBounds(viewHeight, box)}
+      pane={CANVAS_IMAGE_PANE}
+      zIndex={UNDER_ALL}
+      className={PICTURE_START_CLASS}
+      eventHandlers={handlers}
+    />
+  );
+}
+
 /** One top-level map on the ocean: its paper, pictures and outline. */
 function OceanMap({
   node,
@@ -483,6 +530,7 @@ function OceanMap({
   const p = node.placement;
   const corners = placementCorners(p, node.map);
   const id = node.map.id;
+  const blended = isBlended(node.map);
   return (
     <>
       <SVGOverlay
@@ -506,14 +554,16 @@ function OceanMap({
             svg.rotation ? `rotate(${svg.rotation} ${svg.centre[0]} ${svg.centre[1]})` : undefined
           }
         >
-          <PaperSheet
-            x={p.x}
-            y={p.y}
-            w={node.map.width * p.scale}
-            h={node.map.height * p.scale}
-            done={done}
-            motion={motion}
-          />
+          {!blended && (
+            <PaperSheet
+              x={p.x}
+              y={p.y}
+              w={node.map.width * p.scale}
+              h={node.map.height * p.scale}
+              done={done}
+              motion={motion}
+            />
+          )}
           {svg.layers.map((l) => (
             <OceanPicture key={l.id} layer={l} whole={whole} onLoad={onLoad} onError={onError} />
           ))}
@@ -524,8 +574,8 @@ function OceanMap({
         id={id}
         name={node.map.name}
         positions={corners.map((pt) => toLatLng(oceanHeight, pt))}
-        idle={OCEAN_IDLE}
-        hover={OCEAN_HOVER}
+        idle={blended ? BLENDED : OCEAN_IDLE}
+        hover={blended ? BLENDED : OCEAN_HOVER}
         hovered={hovered}
         setHovered={setHovered}
         onEnterMap={onEnterMap}
@@ -569,6 +619,7 @@ export function OceanMaps({
 export function MapPictures({ node }: { node: MapTreeNode }) {
   const { map } = node;
   const offsets = map.wrapX ? [-map.width, 0, map.width] : [0];
+  const papers = isBlended(map) ? [] : offsets;
   const pictureKey = `${map.id}|${offsets.join()}|${map.layers.map((l) => l.id).join()}`;
   const { motion, done, onLoad, onError } = usePictureReveal(
     map.layers.length * offsets.length,
@@ -582,7 +633,7 @@ export function MapPictures({ node }: { node: MapTreeNode }) {
   );
   return (
     <>
-      {offsets.map((dx) => (
+      {papers.map((dx) => (
         <SVGOverlay
           key={`paper-${dx}`}
           bounds={boxBounds(map.height, {
