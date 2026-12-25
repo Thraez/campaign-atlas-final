@@ -423,4 +423,19 @@ describe("redactLayer: no colour survives under fog (R-18 review)", () => {
         expect([data[i * 4], data[i * 4 + 1], data[i * 4 + 2]]).toEqual([0, 0, 0]);
     }
   });
+
+  it("packs a smooth map tighter than a plain PNG, with every pixel the same", async () => {
+    const raw = Buffer.alloc(100 * 100 * 4);
+    for (let y = 0; y < 100; y++)
+      for (let x = 0; x < 100; x++) raw.set([x * 2, y * 2, x + y, 255], (y * 100 + x) * 4);
+    const input = await sharp(raw, { raw: { width: 100, height: 100, channels: 4 } })
+      .png()
+      .toBuffer();
+    const out = await redactLayer(input, map, fog, layerRect);
+    const plain = await sharp(out).png({ adaptiveFiltering: false }).toBuffer();
+    expect(out.length).toBeLessThan(plain.length * 0.8);
+    expect((await sharp(out).raw().toBuffer()).equals(await sharp(plain).raw().toBuffer())).toBe(
+      true,
+    );
+  });
 });

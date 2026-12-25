@@ -135,7 +135,7 @@ export async function redactLayer(
   }
 
   return sharp(px, { raw: { width: iw, height: ih, channels: 4 } })
-    .png()
+    .png({ adaptiveFiltering: true }) // the same pixels, packed tighter (R-121)
     .toBuffer();
 }
 
