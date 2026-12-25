@@ -14,6 +14,7 @@ import { useFocusBack } from "./focusBack";
 export function ConfirmDelete({
   name,
   what,
+  undo = "You can undo this.",
   submit,
   onDelete,
   onClose,
@@ -21,6 +22,7 @@ export function ConfirmDelete({
   name: string;
   /** What else goes, and what stays. */
   what: string;
+  undo?: string;
   submit: string;
   onDelete: () => void;
   onClose: () => void;
@@ -31,7 +33,9 @@ export function ConfirmDelete({
       <AlertDialogContent onCloseAutoFocus={back}>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
-          <AlertDialogDescription>{what} You can undo this.</AlertDialogDescription>
+          <AlertDialogDescription>
+            {what} {undo}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep it</AlertDialogCancel>

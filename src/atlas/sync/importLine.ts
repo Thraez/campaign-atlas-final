@@ -215,7 +215,8 @@ export interface ImportRunSummary {
   id: string;
   at: string;
   world: string;
-  kind: "sync" | "paste";
+  /** `removal`: every note from the vault was taken out of a public atlas. */
+  kind: "sync" | "paste" | "removal";
   /** How many lines were ticked. */
   count: number;
   undone: boolean;

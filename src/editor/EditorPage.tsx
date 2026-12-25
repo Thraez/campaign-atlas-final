@@ -1550,6 +1550,7 @@ function Editor({
             const note = notes.get(id);
             return !!note && hideNote(note, from);
           }}
+          onRemoveVault={(paths) => store.removeVaultNotes(paths)}
         />
       )}
       <div className="flex min-h-0 flex-1">

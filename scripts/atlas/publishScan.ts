@@ -40,7 +40,7 @@ export const MSG: Record<PublishScanReason["scan"], string> = {
   "check-player-files":
     "A file that isn't part of the player site (such as a world.yaml or a note) would have been published. Publishing is blocked.",
   "check-vault-content":
-    "A note synced from the Obsidian vault is in the atlas content while the repo is public. Publishing is blocked until hosting is private (H-04).",
+    "A note synced from the Obsidian vault is in the atlas content while the repo is public. Publishing is blocked until the atlas is private.",
   "audit-assets":
     "A file is too big to publish: a map's picture or a sound may be 25 MB, any other picture 4 MB. Make it smaller, then try again.",
 };

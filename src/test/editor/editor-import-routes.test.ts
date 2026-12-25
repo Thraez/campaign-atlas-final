@@ -15,6 +15,7 @@ import sharp from "sharp";
 import { createDevRouter } from "../../../scripts/vite-plugin-atlas-save";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
+import { run as checkVaultContent } from "../../../scripts/check-vault-content";
 import { loadAtlasModel } from "../../../scripts/atlas/loadAtlasModel";
 import type { ImportCheck, ImportLine, ImportResult } from "@/atlas/sync/importLine";
 import { chooseFolders } from "../helpers/vaultFolders";
@@ -358,6 +359,33 @@ describe("Sync", () => {
     inVault("Places/Tobin.md", "Mends sails.\n");
     c = await check();
     expect(c.lines).toMatchObject([{ type: "location", wasType: "person" }]);
+  });
+
+  it("takes every synced note out of an atlas that is public again, the archived ones too", async () => {
+    const own = snapshot();
+    const extra = "01_Lore/Oath.md";
+    inVault(extra, "An old oath, sworn twice.\n");
+    await sync();
+    fs.rmSync(path.join(vault, extra));
+    await sync();
+    expect(fs.existsSync(disk("quessaly/archive/lore/oath.md"))).toBe(true);
+    const before = snapshot();
+    const map = syncMap();
+    setHosting("public");
+    const blocked = () => checkVaultContent({ root, config: path.join(root, "atlas.next.config.json") }); // prettier-ignore
+    expect(await blocked()).toBe(19);
+    const r = await post(P.importRemoveVault, {});
+    expect(r).toMatchObject({ status: 200, body: { runs: [{ world: "quessaly", count: 3 }] } });
+    expect(snapshot()).toEqual(own);
+    expect(syncMap()).toEqual({});
+    expect(await blocked()).toBe(0);
+    // Nothing from the vault is written while the atlas is public, by Undo either (R-01).
+    expect(await undo(r.body.runs[0].id)).toMatchObject({ status: 403 });
+    expect(snapshot()).toEqual(own);
+    setHosting("private");
+    expect(await undo(r.body.runs[0].id)).toMatchObject({ status: 200 });
+    expect(snapshot()).toEqual(before);
+    expect(syncMap()).toEqual(map);
   });
 
   it("takes a note that is gone from the vault to the archive folder, ticked by itself (R-118)", async () => {

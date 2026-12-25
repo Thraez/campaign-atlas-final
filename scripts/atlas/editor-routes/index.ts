@@ -16,6 +16,7 @@ import { publishedRoute } from "./published";
 import { keysRoute, saveKeysRoute } from "./keys";
 import { imagesRoute, noteRoute, notesRoute } from "./notes";
 import { RESCUE_ROUTES } from "./rescue";
+import { removeVaultNotesRoute } from "./removeVaultNotes";
 import { sourceRoute } from "./source";
 import { startRoute } from "./start";
 import { writeRoute } from "./write";
@@ -35,6 +36,7 @@ export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
   importRoute,
   importTicksRoute,
   importUndoRoute,
+  removeVaultNotesRoute,
   ...PUBLISH_ROUTES,
   filesRoute,
   audioRoute,

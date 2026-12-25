@@ -99,7 +99,10 @@ export function lastRun(root: string): ImportRunSummary | null {
 
 export async function applyImport(
   root: string,
-  writes: ImportWrites,
+  writes: Pick<ImportWrites, "notes" | "syncMap" | "vaultNames" | "why" | "vaultChoices"> & {
+    images: ReadonlyMap<string, Buffer>;
+    picked: readonly unknown[];
+  },
   about: Pick<ImportRunSummary, "world" | "kind">,
 ): Promise<ImportRunSummary> {
   const now = new Date();

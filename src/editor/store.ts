@@ -38,6 +38,7 @@ import { noteEntry, noteProblem } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import { ApiError, type EditorApi, type EditorNote, type SourceReply } from "./api";
 import { importApi, type ImportApi } from "./importApi";
+import { forgetNote } from "./model/noteCommands";
 import { allMaps, CommandError, spelledOutFor, type Command } from "./model/commands";
 import { pictureUses } from "./model/pictures";
 import { layerPath } from "./model/tree";
@@ -407,6 +408,29 @@ export class EditorStore {
     this.patch({});
     await this.readNotes();
     return result;
+  }
+
+  /**
+   * Take out every note that came from the vault, first from the maps: `paths`, those the check
+   * named. Two undo steps or more. Resolves to why it couldn't, or null.
+   */
+  async removeVaultNotes(paths: ReadonlySet<string>): Promise<string | null> {
+    if (this.state.status !== "ready") return "The atlas isn't loaded.";
+    const notes = this.state.notes.filter((n) => paths.has(n.path));
+    const label = "Remove synced notes";
+    const problem = this.run(label, (set) => notes.reduce((s, n) => forgetNote(n)(s), set));
+    if (problem) return problem;
+    try {
+      await this.saveFirst();
+      const steps = (await this.imports.removeVault()).map((r) => ({ label, importId: r.id }));
+      this.undoSteps = [...this.undoSteps, ...steps].slice(-UNDO_LIMIT);
+      this.redoSteps = [];
+      this.patch({});
+      await this.readNotes();
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
   }
 
   /** Undo one import, whatever was done after it. Resolves to why it couldn't, or null. */

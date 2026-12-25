@@ -52,6 +52,7 @@ const props = () => ({
   onShow: vi.fn(),
   onBack: vi.fn(),
   onHideNote: vi.fn(() => true),
+  onRemoveVault: vi.fn(async (): Promise<string | null> => null),
 });
 const TWO = [
   { id: "main", name: "Lantern Road" },
@@ -70,6 +71,31 @@ const DONE = job("preview", {
     builtAt: "2026-12-23T12:04:00Z",
     scans: 16,
   },
+});
+
+describe("notes from the vault in a public atlas", () => {
+  it("are one box with their names and one button that removes them, then checks again", async () => {
+    const p = props();
+    const vaultNotes = [
+      { path: "quessaly/lore/a.md", title: "Quill Shilling" },
+      { path: "quessaly/lore/b.md", title: "The Salt Compact" },
+    ];
+    const message = "2 notes came from your vault, and this atlas is public.";
+    const check = { warnings: [], tips: [], passed: [], campaigns: null };
+    const { api, calls } = fakeApi({
+      check: job("check", { state: "failed", findings: [{ message, vaultNotes }], check }),
+    });
+    render(<PublishScreen {...HOSTED} api={api} {...p} />);
+    expect(await screen.findByText("Quill Shilling")).toBeInTheDocument();
+    // There is nothing under it yet.
+    expect(screen.queryByRole("heading", { name: "What changes for players" })).toBeNull();
+    fireEvent.click(button("Remove 2 synced notes"));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: /^Remove/ }),
+    );
+    await waitFor(() => expect(calls).toEqual(["start check", "start check"]));
+    expect(p.onRemoveVault).toHaveBeenCalledWith(new Set(vaultNotes.map((n) => n.path)));
+  });
 });
 
 describe("Preview as players", () => {

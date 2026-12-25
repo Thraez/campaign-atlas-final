@@ -123,6 +123,7 @@ beforeEach(async () => {
       }));
     }),
     check: vi.fn(async (_req: ImportRequest) => check),
+    removeVault: vi.fn(async () => []),
     commit: vi.fn(async (_req: ImportRequest, _picks: ImportPick[]) => result),
     remember: vi.fn(async () => {}),
     undo: vi.fn(async (_id: string, undo: boolean) => ({ ...run, undone: undo })),
@@ -822,7 +823,7 @@ describe("Sync", () => {
       ["quessaly", { on: [], off: ["m-a"] }],
     ]);
     await press("Sync 3 notes");
-    expect(await screen.findByText(/For players: 1 new, 1 taken away\.$/)).toBeInTheDocument();
+    await waitFor(() => screen.getByText(/For players: 1 new, 1 taken away\.$/));
   });
 
   it("shows first what was left out before and players still have (R-118)", async () => {
