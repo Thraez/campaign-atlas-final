@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * What "Commit and push for publishing" must never do, tried on a real
+ * What "Send to GitHub" must never do, tried on a real
  * repository with a bare remote on disk (review of phase 6).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -155,7 +155,8 @@ describe("only the checked content is sent", () => {
     for (const copy of copies) {
       git("add", "--force", copy);
       const said = (await push()).findings[0]?.message ?? "sent";
-      if (!said.startsWith("Git follows the file with the players' keys")) missed.push(copy);
+      if (!said.startsWith("The file with the players' keys would be sent along"))
+        missed.push(copy);
       git("reset", "--quiet", "--", copy);
     }
     expect(missed).toEqual([]);

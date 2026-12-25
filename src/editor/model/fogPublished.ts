@@ -30,9 +30,9 @@ export function publishedText(
   const on = (c: CampaignFileV2) => (Object.hasOwn(c.maps, mapId) ? c.maps[mapId] : undefined);
   const same = plain(on(read.value.file)) === plain(on(campaign));
   const last = r.at ? ` Players last got changes to this campaign on ${day(r.at)}.` : "";
-  const merged = r.at ? ` This campaign was last merged on ${day(r.at)}.` : "";
+  const merged = r.at ? ` This campaign last changed on GitHub on ${day(r.at)}.` : "";
   if (isPublic) {
     return `${same ? "Published as it is here." : "Your changes to this map aren't published yet."}${last}`;
   }
-  return `${same ? "Merged as it is here. Players get it when their site is sent." : "Your changes to this map aren't published yet."}${merged}`;
+  return `${same ? "GitHub has it as it is here. Players get it when you send their site." : "Your changes to this map aren't published yet."}${merged}`;
 }

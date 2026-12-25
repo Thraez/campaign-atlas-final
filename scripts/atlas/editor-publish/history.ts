@@ -34,7 +34,8 @@ interface Sent {
 async function sentTexts(root: string, from: string, folder: string): Promise<Sent[]> {
   const args = ["--format=", "--raw", "--no-abbrev", "--no-renames", "-z", `${from}..HEAD`];
   const log = await git(root, [...EVERY_COMMIT, ...args, "--", folder]);
-  if (log.ok === false) return fail("Git couldn't do it.", log.error.slice(-1500));
+  if (log.ok === false)
+    return fail("Git stopped with an error. What it said is below.", log.error.slice(-1500));
   // ":100644 100644 <old> <new> M", then the path. A merge has a mode and an old one for each parent.
   const parts = log.out.split("\0");
   const files: { file: string; sha: string }[] = [];
@@ -74,7 +75,7 @@ export async function nothingPrivate(
   } catch (e) {
     if (!(e instanceof SyncMapUnreadableError)) throw e;
     return fail(
-      "It can't be told which notes come from your vault, so nothing was sent.",
+      "The atlas can't tell which notes come from your vault, so nothing was sent.",
       e.message,
     );
   }
@@ -82,7 +83,7 @@ export async function nothingPrivate(
   for (const { file, text } of notes) if (await fromVault(text, file)) bad.push(file);
   if (bad.length > 0) {
     fail(
-      "A commit that isn't on main yet holds notes from your vault. They would be public, also when the files are deleted since, so nothing was sent. In git, make a new branch from main with only the atlas as it is now.",
+      "An earlier version that would be sent along holds notes from your vault. Everyone could read them, even if you deleted the files since, so nothing was sent. In git, make a new branch from main with only the atlas as it is now.",
       listed(bad),
     );
   }

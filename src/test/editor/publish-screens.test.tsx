@@ -183,7 +183,7 @@ const GREEN = job("check", {
     ],
   },
 });
-const SEND = "Commit and push for publishing";
+const SEND = "Send to GitHub";
 
 describe("Publish", () => {
   it("checks first, and sends only on the DM's click once all is green", async () => {
@@ -242,7 +242,7 @@ describe("Publish", () => {
     button("Set The Well to DM only for Lantern Road");
     // What was checked isn't what is there now.
     expect(button(SEND)).toBeDisabled();
-    screen.getByText(/You changed the atlas since/);
+    screen.getByText(/You changed something after this check/);
     fireEvent.click(button("Check again"));
     await screen.findByText("Every check passed.");
     expect(calls.filter((x) => x === "start check")).toHaveLength(2);
@@ -257,15 +257,15 @@ describe("Publish", () => {
         <PublishScreen {...HOSTED} api={api} {...props()} hosting="private" />,
       );
       await screen.findByText("Every check passed.");
-      screen.getByText(/after two more steps: merge the pull request, then send/);
-      screen.getByText(/Something merged there but not sent yet isn't listed/);
+      screen.getByText(/until you merge it on GitHub and send each campaign's site/);
+      screen.getByText(/merged something there but haven't sent the site yet/);
       fireEvent.click(button(SEND));
       expect(await screen.findByRole("link", { name: /Send a private site/ })).toHaveAttribute(
         "href",
         "https://gh/send",
       );
       expect(screen.getByText("sandbox")).toBeInTheDocument();
-      expect(screen.queryByText(/published already/)).toBeNull();
+      expect(screen.queryByText(/only change a player key/)).toBeNull();
       unmount();
     }
   });
@@ -273,7 +273,9 @@ describe("Publish", () => {
   it("says first when this copy is behind what is published", async () => {
     const behind = { ...GREEN, check: { ...GREEN.check!, behind: true as const } };
     render(<PublishScreen {...HOSTED} api={fakeApi({ check: behind }).api} {...props()} />);
-    expect(await screen.findByText(/This copy of the atlas is behind/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/GitHub has newer changes to the atlas than this computer/),
+    ).toBeInTheDocument();
   });
 
   it("gives tips and what passed, and the report to copy", async () => {

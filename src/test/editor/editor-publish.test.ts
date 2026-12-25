@@ -540,7 +540,7 @@ describe("what atlas:publish does before it builds", () => {
     const none = async (): Promise<never> => {
       throw new Error("nothing should be built");
     };
-    expect((await start(none)).said).toContain("isn't a git repository");
+    expect((await start(none)).said).toContain("isn't set up with git");
     initRepo();
     expect((await start(none)).said).toContain("is what is published");
     add();

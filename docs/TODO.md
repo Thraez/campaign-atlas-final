@@ -21,10 +21,9 @@ Decisions:
   (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
 - Updates that install themselves, or keep "ask first".
-- What is changed at the table reaches players after a publish of some minutes. Fast enough, or is a quicker way wanted (R-110)?
+
 - A map and its own note often share a name; fog over the map then stops a publish. Stay as strict (R-110)?
-- Private sites (R-111): payment details at Cloudflare for its free plan, how long players stay signed in (the guide says a
-  month), a "we moved" page on the old address or not.
+- Private sites (R-111): payment details at Cloudflare for its free plan, a "we moved" page on the old address or not.
 - Should `#dm-only` and `> [!dm]` hide text, and how far? Today Sync only leaves such a note unticked (R-106).
 - A vault note moved to a DM-only folder: players keep the old copy until he ticks it as gone. Tick it by itself?
 - May the picture of a fogged map lose a little quality? One of 8192 x 6144 is 20 MB now (R-108).

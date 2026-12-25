@@ -43,7 +43,7 @@ export function reportText(job: Job): string {
     "",
     ...section("What is wrong", job.findings.map(findingText)),
     ...section("What changes for players", [
-      ...(check?.behind ? ["This copy is behind main, which has newer changes to the atlas."] : []),
+      ...(check?.behind ? ["GitHub has newer changes to the atlas than this computer."] : []),
       ...(check?.noComparison ? [check.noComparison] : []),
       ...changes,
     ]),
