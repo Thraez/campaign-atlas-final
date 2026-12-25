@@ -1,6 +1,6 @@
 # R-110 The DM at the table
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: S
 Branch: `dm-at-the-table`

@@ -1,6 +1,6 @@
 # R-111 Private hosting, rehearsed
 
-Status: in-review
+Status: done (merged 2026-12-25)
 Blocked by: none
 Size: S
 Branch: `hosting-rehearsal`

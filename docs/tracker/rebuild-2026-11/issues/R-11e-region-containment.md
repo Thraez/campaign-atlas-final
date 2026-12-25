@@ -24,7 +24,7 @@ Add ADR-0004 rule 9 (addendum below) to the resolver.
 
 ## The rule (rule 9, "containment")
 
-**Hiding regions.** On a map that ships to the campaign, a *hiding region* is a region that
+**Hiding regions.** On a map that ships to the campaign, a _hiding region_ is a region that
 doesn't ship there for its own sake: reason `visibility` (its own value) or `link-hidden` (it links
 a note that doesn't ship). Not a hiding region:
 
@@ -41,14 +41,14 @@ neighbouring zones that only share an edge don't touch.
 
 Per item type, an item that ships by every other rule doesn't ship when:
 
-| Item | Geometry | Doesn't ship when | New reason |
-|---|---|---|---|
-| Pin | its point | the point is inside or on the edge of any hiding region on its map | `in-hidden-region` |
-| Route | the resolved polyline (written points and pin waypoints, as rule 3 resolves them) | any vertex is inside a hiding region, **or any segment crosses into, touches or runs along the edge of one** (a road through a dm zone with no waypoint inside still hides; an edge counts as inside, as for pins) | `in-hidden-region` |
-| Sound-only area | its polygon | it touches a hiding region and doesn't wholly contain it | `in-hidden-region` |
-| Ride-on sound area | its region | unchanged: it takes its region's verdict, so it hides when its region hides (including by this rule) | `region-hidden` |
-| Region (shipped on its own) | its polygon | it touches a hiding region and doesn't wholly contain it | `in-hidden-region` |
-| Frame / child map | the frame rectangle on the parent (both quads of `frameQuads` when rotated, as rule 4) | the frame touches a hiding region on the parent and doesn't wholly contain it; the child map doesn't ship, **with its whole subtree** (as rules 2 and 4) | `frame-in-hidden-region` |
+| Item                        | Geometry                                                                               | Doesn't ship when                                                                                                                                                                                                  | New reason               |
+| --------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| Pin                         | its point                                                                              | the point is inside or on the edge of any hiding region on its map                                                                                                                                                 | `in-hidden-region`       |
+| Route                       | the resolved polyline (written points and pin waypoints, as rule 3 resolves them)      | any vertex is inside a hiding region, **or any segment crosses into, touches or runs along the edge of one** (a road through a dm zone with no waypoint inside still hides; an edge counts as inside, as for pins) | `in-hidden-region`       |
+| Sound-only area             | its polygon                                                                            | it touches a hiding region and doesn't wholly contain it                                                                                                                                                           | `in-hidden-region`       |
+| Ride-on sound area          | its region                                                                             | unchanged: it takes its region's verdict, so it hides when its region hides (including by this rule)                                                                                                               | `region-hidden`          |
+| Region (shipped on its own) | its polygon                                                                            | it touches a hiding region and doesn't wholly contain it                                                                                                                                                           | `in-hidden-region`       |
+| Frame / child map           | the frame rectangle on the parent (both quads of `frameQuads` when rotated, as rule 4) | the frame touches a hiding region on the parent and doesn't wholly contain it; the child map doesn't ship, **with its whole subtree** (as rules 2 and 4)                                                           | `frame-in-hidden-region` |
 
 **Area items that wholly contain a hiding region still ship.** "Wholly contains" means the hiding
 region lies strictly inside the item, sharing no boundary: an area whose outline is identical to

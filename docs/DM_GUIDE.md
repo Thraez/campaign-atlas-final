@@ -223,6 +223,7 @@ Keys are saved on this computer only, and in your full copies. Send a key to its
   even when they are there. To be sure, open the secret on the real site with the key.
 - **Paste the text nowhere else.** Whoever has it can open every one of these secrets. GitHub never shows it
   again.
+- **Once your sites are private**, run **Send a private site** instead of **Publish Atlas**, with **send**.
 - **To stop:** delete the secret on GitHub, then run **Publish Atlas** there in the same way. The site then leaves these texts out again.
 - **The build is red and names `ATLAS_CHARACTER_KEYS`:** something else was pasted. Copy again and replace it.
 

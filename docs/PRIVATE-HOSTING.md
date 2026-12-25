@@ -139,7 +139,8 @@ Do all of this once for `main`, and then once for `sandbox`.
 
 **The empty site**
 
-1. Run the workflow: action **placeholder**, the campaign id, **atlas.next.config.json**.
+1. Run the workflow: action **placeholder**, the campaign id, **atlas.next.config.json**. A new
+   Cloudflare account may make only a few projects in its first two days: if the second one is refused, go on after that.
 2. Open the finished run and its last step. It says "The empty page is at" and the address. Write the address
    down. If your name was taken, Cloudflare added some letters to it. From here `<address>` means this one.
 
@@ -281,9 +282,13 @@ That is why no real secret may be in the repository before point 13.
   existing tokens**, or they stay in until their month ends. The others sign in again. What their
   device already stored stays there.
 - **A new campaign:** parts 4, 5 and 6, then **send**.
-- **You sent something wrong:** the quickest way to close a site is to delete all emails from its policy
-  and revoke the tokens. Then fix it and **send** again. Cloudflare keeps earlier uploads at addresses of
-  their own; only you can open those (part 5, point 14). To remove one, use the project's
+- **You changed a player key** (a secret for one character): give the keys to GitHub again
+  ([DM_GUIDE.md](DM_GUIDE.md#keep-a-secret-for-one-character)), then **send**. Where the guide or the editor says
+  **Publish Atlas**, that is **Send a private site** from now on.
+- **You sent something wrong:** close the site to players first. Take every email except your own out of its policy (a policy can't be
+  empty) and save. Then open the application and choose **Revoke existing tokens**. If that doesn't work, delete the project
+  in Cloudflare. Then fix the mistake, **send** again, and put the players' emails back. Cloudflare keeps earlier uploads for a time at
+  addresses of their own; only you can open those (part 5, point 14). To remove one, use the project's
   **Deployments** list.
 - **The new version is broken, but holds no secret:** in Cloudflare open the project, **Deployments**, the three dots at
   the version before, **Rollback to this deployment**
@@ -320,19 +325,19 @@ A text you can send:
 Open the run, then the step with the red cross, and read its last lines. If you don't understand them, give them to
 Claude. They never hold the key.
 
-| What you see                                                         | What it means and what to do                                                                                                 |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The run is grey, "skipped"                                           | `PRIVATE_HOSTING` isn't `on` (part 3, point 11), or you chose another branch than `main`.                                    |
-| "THE SITE WAS SENT AND STRANGERS MAY BE ABLE TO OPEN IT"             | **Delete the project in Cloudflare first**, and look for the reason later. Then parts 5 and 6 again.                         |
-| "The site was sent, but its sign-in could not be checked"            | The new address doesn't answer yet. Run **closed** in a few minutes. If that is red too, do as in the line above.            |
-| "Nothing was sent, because strangers could open the site"            | The address it names has no lock. Part 5 for that address.                                                                   |
-| Red in "Build and scan"                                              | Nothing was sent. A check found something in the content, and says what. Players still have the version before.              |
-| "the upload failed", or "Cloudflare doesn't list it"                 | Players still have the version before, or already the new one. It is locked either way. Run **closed**, then **send** again. |
-| "already holds an upload"                                            | **placeholder** worked the first time. Go on with part 5, point 3.                                                           |
-| "Cloudflare answered 401" or "403"                                   | The key or the account id is wrong, or the key ended. Part 3.                                                                |
-| "names no project for the campaign"                                  | The campaign id is typed wrong, or part 4 isn't merged.                                                                      |
-| `atlas.config.json has "hosting": "private" but this repo is public` | Part 9, points 10 and 11.                                                                                                    |
-| Runs don't start and GitHub speaks of billing                        | This month's free Actions are used up. The sites stay up. Wait for the next month.                                           |
+| What you see                                                         | What it means and what to do                                                                                                     |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| The run is grey, "skipped"                                           | `PRIVATE_HOSTING` isn't `on` (part 3, point 11), or you chose another branch than `main`.                                        |
+| "THE SITE WAS SENT AND STRANGERS MAY BE ABLE TO OPEN IT"             | **Delete the project in Cloudflare first**, and look for the reason later. Then parts 5 and 6 again.                             |
+| "The site was sent, but its sign-in could not be checked"            | The new address doesn't answer yet. Run **closed** in a few minutes. If that is red too, do as in the line above.                |
+| "Nothing was sent, because strangers could open the site"            | The address it names has no lock. Part 5 for that address.                                                                       |
+| Red in "Build and scan"                                              | Nothing was sent. A check found something in the content, and says what. Players still have the version before.                  |
+| "the upload failed", or "Cloudflare doesn't list it"                 | Players still have the version before, or already the new one. Run **closed** to be sure that it is locked, then **send** again. |
+| "already holds an upload"                                            | **placeholder** worked the first time. Go on with part 5, point 3.                                                               |
+| "Cloudflare answered 401" or "403"                                   | The key or the account id is wrong, or the key ended. Part 3.                                                                    |
+| "names no project for the campaign"                                  | The campaign id is typed wrong, or part 4 isn't merged.                                                                          |
+| `atlas.config.json has "hosting": "private" but this repo is public` | Part 9, points 10 and 11.                                                                                                        |
+| Runs don't start and GitHub speaks of billing                        | This month's free Actions are used up. The sites stay up. Wait for the next month.                                               |
 
 ## Where the facts come from (read 2026-12-25)
 
