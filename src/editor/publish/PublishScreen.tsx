@@ -135,8 +135,8 @@ export function PublishScreen({
             <Problem>
               GitHub has newer changes to the atlas than this computer. The list below shows only
               yours. You can still publish, and both are kept. If the same file was changed in both
-              places, GitHub asks which one to keep. To avoid that, get the newer changes first (git
-              pull), then press Check again.
+              places, GitHub asks which one to keep. To avoid that, get the newer changes first
+              (Pull origin in GitHub Desktop, or git pull), then press Check again.
             </Problem>
           )}
           {result && (
@@ -187,13 +187,15 @@ export function PublishScreen({
             >
               Send to GitHub
             </Button>
-            <Hint>
-              This sends your atlas and nothing else.{" "}
-              {isPrivate
-                ? "Players see nothing new until you merge it on GitHub and send each campaign's site."
-                : "Players see nothing new until you merge it on GitHub."}{" "}
-              The steps show up here.
-            </Hint>
+            {!sent && (
+              <Hint>
+                This sends your atlas and nothing else.{" "}
+                {isPrivate
+                  ? "Players see nothing new until you merge it on GitHub and send each campaign's site."
+                  : "Players see nothing new until you merge it on GitHub."}{" "}
+                The steps show up here.
+              </Hint>
+            )}
             {push.problem && <Problem>{push.problem}</Problem>}
             {push.job && !sent && <Steps job={push.job} />}
             {push.job && <Findings findings={push.job.findings} {...findings} />}
