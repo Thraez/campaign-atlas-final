@@ -50,7 +50,8 @@ export function landMask(picture: Pixels, recipe: BlendRecipe): Mask {
       : notBlue(picture, kind, unit, recipe.land);
 
   // A piece that touches what is left out is often a rest of the frame: it must be larger.
-  const area = unit * unit;
+  // The sea's own colours draw the coast closer to the land than "not blue" does, so pieces are smaller.
+  const area = unit * unit * (recipe.land === "auto" ? 0.7 : 1);
   eachPiece(notSea, width, height, (piece) => {
     if (piece.length <= 160 * area) return;
     if (piece.length < 500 * area && piece.some((i) => inside[i] < 2)) return;

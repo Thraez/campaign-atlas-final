@@ -48,6 +48,8 @@ export interface Water {
  */
 const DARKER = [0.94, 0.97];
 const FULLER = [1.18, 1.04];
+/** In radians: 9 degrees. */
+const BLUER = 0.157;
 /** A map that shows no sea at all: dark water, a little paler at its shore. */
 const PLAIN_DEEP: Rgb = [14, 32, 46];
 const PLAIN_SHORE: Rgb = [38, 66, 80];
@@ -101,7 +103,11 @@ function deepOf(open: Rgb): Rgb {
   const [light, a, b] = okLab(...open);
   const bright = smooth(0.35, 0.75, light);
   const [darker, fuller] = [DARKER, FULLER].map(([dark, pale]) => dark + (pale - dark) * bright);
-  return okRgb([light * darker, a * fuller, b * fuller]);
+  // A dark blue-green sea gets a little bluer with its depth, as real water does. No other colour turns.
+  const at = wrap(hue([light, a, b]));
+  const bluer = BLUER * (1 - bright) * smooth(3.3, 3.9, at) * (1 - smooth(4.35, 4.6, at));
+  const full = Math.hypot(a, b) * fuller;
+  return okRgb([light * darker, full * Math.cos(at + bluer), full * Math.sin(at + bluer)]);
 }
 
 /** The painted colour at each step; the gaps take the nearest step that has one. */

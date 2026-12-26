@@ -169,3 +169,26 @@ in the addendum of ADR-0009.
 - A recipe without `engine` means the newest one.
 - The map's colour `#18313f` counts as no choice, because the old editor wrote it by itself.
 - The moving waves are off where the sea has its own grain.
+
+## Part 4: what is built (a sea of any colour)
+
+Isak: "I can't pick one universal color it should adapt to the oceans in the image." How it works is in the addendum of
+ADR-0009.
+
+- **Engine 2** finds blue, cyan, green, red, pale and grey seas by itself, and the water keeps their hue and light. Engine 1
+  gives the bytes it always gave.
+- **Editor**: "Click on the sea" under "More". Each click is one undo step, "Forget the clicks" takes them all back. The
+  slider for how blue the sea is shows only where a number is set.
+- **Tests**: `findSea.test.ts`, and additions to `editor-blend.test.tsx`, `schemaV2.test.ts` and `hidden-markers.test.ts`.
+- Tried on ten maps by others (not in the repo) and on the six. Finding the sea takes about 1.5 to 2.5 s for each picture.
+
+## Open after part 4
+
+- Pale, rough shallows of a grey sea can stay as they are painted, and look like a light rim or a pale bay.
+- Drawn foam and hatching far out in the sea stays, as names do.
+- "Click on the sea" is tested as a command and a button, not yet tried in a browser.
+
+## Provisional calls in part 4
+
+- A sea the colour of sand isn't guessed: a map with no sea would lose its land.
+- With several seas the shared deep is the middle one, by how much sea there is of each.

@@ -115,6 +115,7 @@ none, and every new one, gets engine 2. The editor has a button that changes a p
 
 | File            | What it does                                                                                             |
 | --------------- | -------------------------------------------------------------------------------------------------------- |
+| `findSea.ts`    | which pixels are water, whatever its colour                                                              |
 | `shore.ts`      | which land shows, how far each spot is from its coast, the names in the sea, the fine lines at the shore |
 | `water.ts`      | the colours from shore to deep, from the maps' own sea by its distance to the coast                      |
 | `grain.ts`      | a small repeating picture made from a clean piece of a map's sea, with the ripples in other places       |
@@ -134,13 +135,27 @@ none, and every new one, gets engine 2. The editor has a button that changes a p
 - **Two rounds in the build.** First the coasts of all pictures of a map, then the pictures. The key of a kept picture
   holds what its neighbours give it, so moving or changing one of them makes the other anew.
 
-**Settings.** The same fields, no new ones. In engine 2 `fade` is how far out the water is as deep as it gets (0.33), `glow`
+**Settings.** The same fields, and `sea` for clicks on water. In engine 2 `fade` is how far out the water is as deep as it gets (0.33), `glow`
 is how light the shore is (0.6 is as painted), and `coast` is how rough a cut coast is. `ocean.color` is the deep colour,
 `ocean.texture` how much grain shows. `ocean.reach` counts for engine 1 only. A map's own `oceanColor` is its deep, apart
 from `#18313f`: the old editor wrote that into every map, so it is taken as no choice.
 
+**A sea of any colour** (Isak: "it should adapt to the oceans in the image"). There is no colour to choose.
+
+- `land: auto` learns the sea from the picture. The open sea is the calm colour that fills most of the picture's sides, and
+  blue or cyan counts for more. Its shallows and glows are the tones that hug it and are of its hue. What has those colours
+  and hangs together with no open sea is land: snow, a lake, a river. Colours are compared in OKLab.
+- A sea the colour of sand or earth is never guessed, as most land is. There, or where the guess is wrong, the DM presses
+  "Click on the sea": `sea` holds the clicks, the open sea first. A number for `land` still means "so much bluer than red".
+- The deep is the painted open sea a little darker and fuller, in its own hue. A bright sea stays bright.
+- Pictures on one map with like seas share one scale of colours. One with another sea has its own.
+- A canvas with several seas gets the middle one of their hues, of their light and of their fullness as its deep: a mean of
+  blue and red would be grey. On the way there each sea turns its hue, and from red to green it goes by blue, not by brown.
+
 **Player safety.** As above: per campaign, after fog, from what ships. Also:
 
+- The sea's colours are learned from pixels that are seen whole. A click under the fog counts for nothing, and clicks never
+  ship. `findSea.test.ts` compares the results byte for byte.
 - Only seen land beside seen sea is a coast, or land cut at the frame or at a left-out shape. Where the fog begins there is
   none, so no pale water shows that land goes on.
 - The place and size of the sea's picture come from coasts that are seen, and from the size of the canvas. Never from a

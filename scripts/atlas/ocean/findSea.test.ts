@@ -124,7 +124,7 @@ describe("the colours of the water", () => {
     const [was, now] = [okLab(...sea), okLab(...deep)];
     expect(now[0]).toBeLessThan(was[0]);
     expect(now[0]).toBeGreaterThan(was[0] * 0.9);
-    if (chroma(was) > 0.03) expect(apart(hueOf(deep), hueOf(sea))).toBeLessThan(8);
+    if (chroma(was) > 0.03) expect(apart(hueOf(deep), hueOf(sea))).toBeLessThan(10);
   });
 
   const RED = waterOf([95, 12, 14], [205, 165, 95]);
