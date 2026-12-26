@@ -8,7 +8,7 @@ import {
   parseCharacterKeys,
 } from "../../../src/atlas/secrets/characterKeysFile";
 import type { Content } from "./content";
-import { partCharacters } from "./hiddenParts";
+import { isPublic, partCharacters } from "./hiddenParts";
 
 /** The characters of a world that have a key. Never the keys. */
 function charactersOf(contentRoot: string, world: string): string[] {
@@ -46,6 +46,19 @@ export function secretWarnings(c: Content): Finding[] {
           },
         ]
       : [];
+    const locked = all.filter((s) => s.reveal.trim());
+    const password = locked.some((s) => s.password);
+    const readable: Finding[] =
+      locked.length > 0 && isPublic(c)
+        ? [
+            {
+              message: `This atlas is public: anyone can read ${locked.length === 1 ? "the secret" : "the secrets"} in ${note.title}${password ? " and the password" : ""} on GitHub.`,
+              detail:
+                "The site itself keeps it locked. Make the atlas private to hide it on GitHub.",
+              ...at,
+            },
+          ]
+        : [];
     const problems = all.flatMap((s): Finding[] => {
       const problem = secretProblem(s, all, characters);
       if (problem) {
@@ -63,6 +76,6 @@ export function secretWarnings(c: Content): Finding[] {
       detail: `${who} has no player key yet, so nobody could open it.`,
       ...at,
     }));
-    return [...onlyHere, ...problems, ...leftOut];
+    return [...readable, ...onlyHere, ...problems, ...leftOut];
   });
 }

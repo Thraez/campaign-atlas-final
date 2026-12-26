@@ -131,6 +131,9 @@ describe("CharacterKeysPanel — load/add/remove/persist contract (N36)", () => 
     fireEvent.change(name, { target: { value: "Aria " } });
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
     expect(screen.getByRole("alert")).toHaveTextContent("Two characters are called Aria.");
+    fireEvent.change(name, { target: { value: "aria" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Two characters are called aria.");
     expect(mockSave).not.toHaveBeenCalled();
     fireEvent.change(name, { target: { value: "Tamsin Reed" } });
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));

@@ -37,6 +37,10 @@ export const DEV_EDITOR_V2_PATHS = {
   /** GET one map image, POST a new one. */
   image: "/__atlas/v2/image",
   imageTrash: "/__atlas/v2/image-trash",
+  /** The live preview of a map blended into the sea (R-122): POST a recipe, get the picture. */
+  blendPicture: "/__atlas/v2/blend/picture",
+  /** The same for the sea's colour round the maps of one view. */
+  blendSea: "/__atlas/v2/blend/sea",
   write: "/__atlas/v2/write",
   /** POST the first campaign's name: an empty content folder becomes an atlas. */
   start: "/__atlas/v2/start",
@@ -45,6 +49,7 @@ export const DEV_EDITOR_V2_PATHS = {
   importCheck: "/__atlas/v2/import/check",
   importTicks: "/__atlas/v2/import/ticks",
   importUndo: "/__atlas/v2/import/undo",
+  importRemoveVault: "/__atlas/v2/import/remove-vault",
   /** The player preview and Publish (E11, E12): each POST starts one job, `job` tells how it goes. */
   preview: "/__atlas/v2/preview",
   publishCheck: "/__atlas/v2/publish-check",

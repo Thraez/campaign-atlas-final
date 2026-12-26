@@ -1,9 +1,9 @@
 # R-122 One sea: maps blend into the ocean
 
-Status: in progress (part 1 is built on the branch, not reviewed or merged; parts 2 to 4 are open)
+Status: in progress (part 1 is live; part 2 is built on `blend-controls`, not reviewed or merged; parts 3 and 4 are open)
 Blocked by: nothing
 Size: L, in four parts, each with its own PR
-Branch: `ocean-blend`
+Branch: `ocean-blend` (part 1), `blend-controls` (part 2)
 Model: Opus
 Design: `docs/adr/0009-one-sea-blended-maps.md`
 
@@ -81,4 +81,52 @@ continents, maps, etc into one huge world map." It must last, take new functions
 - `land: auto` is a fixed number (9), not measured per picture, so a small repaint can't move a coast.
 - A fogged blended picture stays `.fog.png`, because the fog scan only takes those.
 - `texture` is accepted and checked, but nothing reads it until part 3.
-- The editor's own canvas shows the source pictures until the live preview of part 2.
+
+## Part 2: what is built
+
+- **One switch**, "Blend into the sea", on a picture (map, "Its picture"). A map's only picture needs no picking first.
+  On writes `blend: { engine: 1 }`, off takes the whole recipe away. The status line under it says when it is working.
+- **"More"**, closed: how much of the edge to leave out, how softly it fades, how wide and rough the coast is, the light
+  along it, how blue the sea is (what tells land from sea), the shapes left out, and "Back to the usual settings", which
+  keeps the shapes. A slider saves once, when it is let go: one undo step.
+- **Shapes to leave out** are drawn with the layer that areas and sounds use. The whole picture shows while the DM draws.
+  Pointing at a shape in the list shows it on the map; its bin puts it back in the picture.
+- **The ocean** (its panel, "Colour of the sea"): from the maps or chosen, and how far the maps' colours reach.
+- **Live preview.** `scripts/atlas/editor-routes/blend.ts` has two POST routes on the save server that run the build's own
+  engine and `MapBlender`. While a slider moves the picture is 640 px, at rest it is whole. `src/editor/blend/previews.ts`
+  asks for one thing at a time, always the newest, and keeps the old picture until the next has loaded. A failure is said
+  under the switch, with "Try again", and the original shows. Placing a map or a picture shows it blended too.
+- With a campaign chosen at the top, the ocean takes no colour from maps that campaign doesn't get.
+- **Tests**: `editor-blend-routes.test.ts` (the preview is pixel for pixel what `runBuild` ships, the tints too; paths
+  outside and other sites are refused), `editor-blend.test.tsx` (the file on disk after switch, slider, undo and off; the
+  queue; a failure), and one more check in `player-import-graph.test.ts`.
+- **After the review**: a slider let go where it started ends its move too (the browser sends no `change` then); a shape
+  that covers nothing of the chosen picture is refused with the reason (`src/editor/model/shapeOverlap.ts`); a picture
+  whose path the preview refuses is left out of the sea like a missing one, and the message names it.
+
+## Part 2: measured (invented maps, Chrome, a busy computer)
+
+- 1448 x 1086 px: from a slider's move to the new small picture 122 to 175 ms, to the whole one 0.8 to 1.0 s, both
+  from the same move.
+- 8192 x 5460 px: 0.2 s to the small one (1.0 s the first time), 3.1 to 4.3 s to the preview's
+  largest (4096 px).
+- Moving the reach of the ocean's colours: a new sea about every 0.3 s.
+- 803 frames while a slider moved: none without a picture.
+- Looked at in headless Chrome at 1440x900 and 1280x720: switch, sliders, shapes, undo, redo, reload, a missing file, a
+  map with two pictures, placing a map, and the player preview of an open and of a fogged campaign.
+
+## Open after part 2
+
+- The full test run and the review have not run.
+- The preview is at most 4096 px on its longest side, so a larger map is a little softer in the editor than for players.
+- The small picture while a slider moves has slightly other nicks in its coast than the whole one: the noise follows the
+  size it is worked out at.
+- The save server works on one thing at a time. While it makes a very large picture, a save waits up to a few seconds.
+- After a reload of the page the pictures are asked for again. The server still has them, unless it was started again.
+
+## Provisional calls in part 2
+
+- The DM's view is without fog, so the coast there can differ in small nicks from a campaign's, where the fog is baked in
+  first. The player preview shows the real one.
+- The sliders for the edge and the fade go as far as the schema allows (30% and 50%), the one for the sea's blue to 60.
+- Preview results stay in memory and are never written, so trying sliders doesn't fill the cache of the build.

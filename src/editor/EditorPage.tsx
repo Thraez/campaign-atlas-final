@@ -29,6 +29,9 @@ import { editorApi, imageUrl, type EditorNote } from "./api";
 import { rememberCampaign, rememberedCampaign } from "./chosenCampaign";
 import { CantOpen } from "./start/CantOpen";
 import { UnreadableNotes } from "./shell/UnreadableNotes";
+import { DrawLeaveOut, LeaveOutPanel } from "./blend/LeaveOut";
+import { BlendContext, useBlend } from "./blend/useBlend";
+import { leaveOut } from "./model/blend";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
@@ -139,6 +142,7 @@ type Tool =
   /** `back`: the note to go back to. */
   | { kind: "keys"; world: string; back?: string }
   | { kind: "layers"; layerId: string | null }
+  | { kind: "leaveOut"; layerId: string; points: Point[] }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
 /** Tools that stay open while the DM goes to another map. */
@@ -372,6 +376,14 @@ function Editor({
       ? here.layers.find((l) => l.id === tool.layerId)
       : undefined;
   const placingId = placing?.id;
+  const leavingOut =
+    tool?.kind === "leaveOut" ? here?.layers.find((l) => l.id === tool.layerId) : undefined;
+  const blend = useBlend({
+    set,
+    viewId,
+    hidden: (id) => !!verdicts?.map(id),
+    plain: leavingOut ? viewId : null,
+  });
   const tree = useMemo(() => {
     const unseen = new Set(unseenMaps.split(" "));
     return buildEditorTree(set, imageUrl, {
@@ -381,8 +393,9 @@ function Editor({
       // The map on screen stays clear: it is being worked on.
       hidden: (id) => id !== viewId && !!verdicts?.map(id),
       unseen: (id) => id !== viewId && !verdicts && unseen.has(id),
+      blend: blend.tree,
     });
-  }, [set, omit, placingId, verdicts, viewId, unseenMaps, viewing.off]);
+  }, [set, omit, placingId, verdicts, viewId, unseenMaps, viewing.off, blend.tree]);
   const placed = useMemo(() => notesOnMaps(set, state.notes), [set, state.notes]);
   const unplaced = useMemo(
     () => state.notes.filter((n: EditorNote) => !placed.has(n.id)),
@@ -659,6 +672,14 @@ function Editor({
     }
   };
 
+  const finishLeaveOut = () => {
+    if (tool?.kind !== "leaveOut" || !here || tool.points.length < 3) return;
+    const { layerId, points } = tool;
+    if (!run("Leave a shape out", leaveOut(here.id, layerId, points))) return;
+    drawn();
+    setTool({ kind: "layers", layerId });
+  };
+
   const paint = (shape: Point[][]) => {
     if (tool?.kind !== "fog" || !here) return;
     const label = tool.how === "reveal" ? "Reveal" : "Cover";
@@ -672,6 +693,7 @@ function Editor({
     if (tool?.kind === "drawRoute") finishRoute();
     else if (tool?.kind === "drawArea") finishArea();
     else if (tool?.kind === "sound") finishSound();
+    else if (tool?.kind === "leaveOut") finishLeaveOut();
     else if (tool?.kind === "fog" && tool.points.length > 2) paint([tool.points]);
   };
 
@@ -787,6 +809,7 @@ function Editor({
         if (aside) setAside(null);
         else if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
         else if (align && align.mode === "drag") finishAlign(align.mapId);
+        else if (tool?.kind === "leaveOut") setTool({ kind: "layers", layerId: tool.layerId });
         else if (tool) setTool(align ? { ...align, mode: "drag" } : null);
         else setPicked(null);
       } else if (e.key === "Enter" && drawing && !typing && !el?.closest("button")) {
@@ -815,6 +838,7 @@ function Editor({
     !!placing ||
     !!painting ||
     !!drawingSound ||
+    !!leavingOut ||
     tool?.kind === "ruler" ||
     tool?.kind === "drawArea" ||
     tool?.kind === "drawRoute" ||
@@ -1359,7 +1383,19 @@ function Editor({
           run={run}
           onPick={(layerId) => setTool({ ...tool, layerId })}
           onImage={addImage}
+          onDraw={(layerId) => setTool({ kind: "leaveOut", layerId, points: [] })}
+          onMark={setMark}
           onClose={() => setTool(null)}
+        />
+      );
+    }
+    if (tool?.kind === "leaveOut" && leavingOut) {
+      return (
+        <LeaveOutPanel
+          points={tool.points}
+          onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
+          onFinish={finish}
+          onClose={() => setTool({ kind: "layers", layerId: tool.layerId })}
         />
       );
     }
@@ -1550,6 +1586,7 @@ function Editor({
             const note = notes.get(id);
             return !!note && hideNote(note, from);
           }}
+          onRemoveVault={(paths) => store.removeVaultNotes(paths)}
         />
       )}
       <div className="flex min-h-0 flex-1">
@@ -1618,7 +1655,7 @@ function Editor({
                 routeEdits={mapEdits.route(here.id)}
               />
             )}
-            {here && mark && (tool?.kind === "onMap" || tool?.kind === "fog") && (
+            {here && mark && ["onMap", "fog", "layers"].includes(tool?.kind ?? "") && (
               <MarkedShape height={here.height} mark={mark} />
             )}
             {here && (
@@ -1632,7 +1669,10 @@ function Editor({
             {here && viewing.smallMap && tree.byId.has(here.id) && (
               <SmallMap
                 map={tree.byId.get(here.id)!.map}
-                layers={drawnLayers(cmd.findMap(set, here.id)!.world, here, imageUrl)}
+                layers={blend.tree.layers(
+                  here.id,
+                  drawnLayers(cmd.findMap(set, here.id)!.world, here, imageUrl),
+                )}
                 stage={stage}
               />
             )}
@@ -1672,6 +1712,15 @@ function Editor({
                 onFinish={finish}
               />
             )}
+            {tool?.kind === "leaveOut" && leavingOut && here && (
+              <DrawLeaveOut
+                size={here}
+                layer={leavingOut}
+                points={tool.points}
+                onPoints={(points) => setTool({ ...tool, points })}
+                onFinish={finish}
+              />
+            )}
             {drawingSound && here && (
               <DrawPointsLayer
                 size={here}
@@ -1704,7 +1753,10 @@ function Editor({
               <AlignLayer
                 key={placing.id}
                 map={{ ...here, ...pictureOnly(placing) }}
-                imageUrl={(src) => imageUrl(layerPath(cmd.findMap(set, here.id)!.world, src))}
+                imageUrl={(src) =>
+                  blend.tools.picture(here.id, placing.id)?.url ??
+                  imageUrl(layerPath(cmd.findMap(set, here.id)!.world, src))
+                }
                 rect={{ ...placing, rotation: 0 }}
                 view={viewSize}
                 mode="drag"
@@ -1722,7 +1774,11 @@ function Editor({
               <AlignLayer
                 key={align.mapId}
                 map={aligned.map}
-                imageUrl={(src) => imageUrl(layerPath(aligned.world, src))}
+                imageUrl={(src) => {
+                  const layer = aligned.map.layers.find((l) => l.src === src);
+                  const blended = layer && blend.tools.picture(align.mapId, layer.id)?.url;
+                  return blended ?? imageUrl(layerPath(aligned.world, src));
+                }}
                 rect={rect}
                 view={viewSize}
                 mode={align.mode}
@@ -1764,7 +1820,7 @@ function Editor({
           data-wide={wide}
           className={`${wide ? "w-[28rem] xl:w-[34rem]" : "w-80 xl:w-[21rem]"} shrink-0 border-l bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
         >
-          {panel()}
+          <BlendContext.Provider value={blend.tools}>{panel()}</BlendContext.Provider>
         </aside>
       </div>
       {finding && (

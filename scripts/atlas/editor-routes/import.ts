@@ -24,7 +24,7 @@ import { v2SyncAllowed } from "../v2VaultPort";
 import { editorReply, EditorRouteError, readEditorConfig } from "./contentRoot";
 import { LeftOutUnreadableError, saveLeftOut } from "../syncLeftOut";
 import { planImport, planWrites, rememberVault, syncedFolders } from "./importPlan";
-import { applyImport, lastRun, undoImport } from "./importRuns";
+import { applyImport, lastRun, removedRuns, undoImport } from "./importRuns";
 
 const IMPORT_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
 
@@ -97,6 +97,7 @@ export const importStatusRoute: DevRoute = {
       const status: ImportStatus = {
         canSync: v2SyncAllowed(root),
         last: lastRun(root),
+        removed: removedRuns(root),
         // An atlas with a mistake in it: Check says which.
         syncedFolders: await syncedFolders(root).catch(() => ({})),
       };

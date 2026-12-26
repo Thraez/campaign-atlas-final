@@ -24,6 +24,9 @@ and says that the link leads to something the atlas doesn't show, whichever it i
     formerIds: [the-lamp-boy]
   ```
 
+- A synced note that gets another name in the vault gets a new id by itself, but only when it was never published and
+  nothing in the atlas points at it. Otherwise it keeps its id, and Sync says so. To change that id, give the vault note
+  another one (`atlas:`, `id:`) and sync. It comes in as a new note that the old link still opens. Then delete the old one.
 - If a note was renamed in the vault and its text changed before the same Sync, Sync sees a new note. Write the old id
   in `formerIds` yourself.
 

@@ -112,6 +112,7 @@ export async function buildImportChanges(
       if (!disk.idFromFrontmatter) {
         (merged.data.atlas as Record<string, unknown>).id = row.resolvedId;
       }
+      if (row.newId) (merged.data.atlas as Record<string, unknown>).id = row.newId;
       if (fromVault) {
         const atlas = merged.data.atlas as Record<string, unknown>;
         atlas[VAULT_SOURCE_KEY] = VAULT_SOURCE_VALUE;

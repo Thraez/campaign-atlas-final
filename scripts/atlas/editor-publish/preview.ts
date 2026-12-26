@@ -43,6 +43,8 @@ export const PREVIEW_STEPS = {
   scan: "Safety checks",
 };
 
+const REVEALED = "/atlas/revealed.json";
+
 let server: http.Server | null = null;
 
 /** Take the preview off its port. */
@@ -183,6 +185,12 @@ export async function buildPreview(
   const up = await listen((req, res, port) => {
     // Not in the page: the scans take nothing there that the site build doesn't write.
     res.setHeader("Server-Timing", PREVIEW_MARK);
+    // A site with nothing new in it has none, and the app asks for it: no error in the console.
+    if (req.url?.split("?")[0] === REVEALED && !fs.existsSync(path.join(site, REVEALED))) {
+      res.setHeader("Content-Type", "application/json");
+      res.end('{"ids":[]}');
+      return;
+    }
     serve(req, res, port);
   }, 0);
   up.unref();

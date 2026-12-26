@@ -755,6 +755,12 @@ function readBlend(r: Reader, o: Obj, p: string): BlendV2 | undefined {
   });
 }
 
+/** Validate one picture's recipe by itself: the editor's preview takes it before it is saved. */
+export function validateBlendV2(raw: unknown): SchemaV2Result<BlendV2> {
+  const r = new Reader();
+  return done(r, readBlend(r, { blend: raw ?? null }, ROOT));
+}
+
 function readLayer(r: Reader, v: unknown, p: string): LayerV2 | undefined {
   const o = r.obj(v, p, KEYS.layer);
   if (!o) return undefined;

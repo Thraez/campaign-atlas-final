@@ -85,13 +85,8 @@ export class MapBlender {
     const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
     const parts = await this.kept.get(["picture", hash, recipe, fogged, options], async () => {
       const { width: w = 0, height: h = 0 } = await sharp(shipped).metadata();
-      if (!fogged && Math.max(w, h) > WEBP_MAX_SIDE) {
-        throw new Error(
-          `it is ${w} x ${h} pixels, and a blended picture can be ${WEBP_MAX_SIDE} on a side at most`,
-        );
-      }
-      const seed = parseInt(hash.slice(0, 8), 16);
-      const plan = planBlend(await pixelsOf(shipped, WORK_SIDE), recipe, seed);
+      if (!fogged) refuseTooLarge(w, h);
+      const plan = planBlend(await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash));
       const whole = await pixelsOf(shipped);
       applyBlend(whole, plan);
       const image = imageOf(whole);
@@ -196,13 +191,24 @@ export class MapBlender {
   }
 }
 
+/** Throws when a picture without fog is larger than it can ship blended. */
+export function refuseTooLarge(width: number, height: number): void {
+  if (Math.max(width, height) <= WEBP_MAX_SIDE) return;
+  throw new Error(
+    `it is ${width} x ${height} pixels, and a blended picture can be ${WEBP_MAX_SIDE} on a side at most`,
+  );
+}
+
+/** The number a picture's coast is made with, from the hash (hex) of its bytes. */
+export const seedOf = (hash: string) => parseInt(hash.slice(0, 8), 16);
+
 /** A picture's RGBA, at most `side` long. */
-async function pixelsOf(bytes: Buffer, side?: number): Promise<Pixels> {
+export async function pixelsOf(bytes: Buffer, side?: number): Promise<Pixels> {
   let image = sharp(bytes).toColourspace("srgb").ensureAlpha();
   if (side) image = image.resize(side, side, { fit: "inside", withoutEnlargement: true });
   const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
   return { data, width: info.width, height: info.height };
 }
 
-const imageOf = ({ data, width, height }: Pixels) =>
+export const imageOf = ({ data, width, height }: Pixels) =>
   sharp(data, { raw: { width, height, channels: 4 } });
