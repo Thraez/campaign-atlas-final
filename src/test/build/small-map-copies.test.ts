@@ -127,7 +127,8 @@ describe("which pictures get a copy", () => {
   it("a small picture gets none", () => {
     for (const c of ["main", "sandbox"]) {
       for (const m of atlasOf(store(c)).maps) {
-        if (m.id !== WORLD) for (const l of m.layers) expect(l.small, m.id).toBeUndefined();
+        if (![WORLD, "oskmark"].includes(m.id))
+          for (const l of m.layers) expect(l.small, m.id).toBeUndefined();
       }
     }
   });

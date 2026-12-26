@@ -391,13 +391,15 @@ export default function AtlasViewer() {
   const urlReady = data !== null && (activeMapId !== null || data.tree.ocean !== null);
   useEffect(() => {
     if (!urlReady || window.location.pathname !== viewerPathRef.current) return;
+    // The newest, which the state (what this effect waits for) may be behind on.
+    const at = viewCenterRef.current;
     replaceViewerSearch(
       serializeDeepLink({
         campaign: campaignOf(data),
         mapId: activeMapId,
         entityId: openId,
-        center: viewCenter ? { x: viewCenter.x, y: viewCenter.y } : null,
-        zoom: viewCenter?.zoom ?? null,
+        center: at ? { x: at.x, y: at.y } : null,
+        zoom: at?.zoom ?? null,
       }),
     );
     shownSearchRef.current = window.location.search;
