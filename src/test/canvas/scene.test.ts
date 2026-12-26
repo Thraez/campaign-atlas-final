@@ -1,7 +1,6 @@
 // @vitest-environment node
 /**
- * R-123: the scene on an invented world four levels deep. `isle` lies turned on the ocean, `town`
- * turned in it, `inn` is a floor plan in the town and `cellar` lies in the inn.
+ * R-123: the scene on an invented world four levels deep (`deepWorld.ts`).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -17,49 +16,9 @@ import { apply } from "@/atlas/canvas/matrix";
 import { buildMapTree, worldTurn, type MapTree } from "@/atlas/ocean/mapTree";
 import { nextView, type TreeView, type ViewCamera } from "@/atlas/ocean/zoomHandoff";
 import type { MapDocument, Point } from "@/atlas/content/schema";
-import { makeLayer, makeMap, makeProject } from "../helpers/makeProject";
+import { deepTree as tree, deepWorldMap as map } from "../helpers/deepWorld";
+import { makeProject } from "../helpers/makeProject";
 
-const map = (id: string, width: number, height: number, over: Partial<MapDocument> = {}) =>
-  makeMap({
-    id,
-    name: id,
-    width,
-    height,
-    layers: [makeLayer({ id, src: `${id}.webp`, small: `${id}.small.webp`, width, height })],
-    ...over,
-  });
-const maps = [
-  map("isle", 4000, 3000),
-  map("reef", 1000, 1000),
-  map("town", 3000, 2001, {
-    parent: "isle",
-    frame: { x: 1500, y: 1100, width: 300, height: 200, rotation: 25 },
-  }),
-  map("port", 1500, 1000, {
-    parent: "isle",
-    frame: { x: 1900, y: 1100, width: 300, height: 200, rotation: 0 },
-  }),
-  map("inn", 900, 1400, {
-    parent: "town",
-    frame: { x: 1400, y: 900, width: 90, height: 140, rotation: -10 },
-  }),
-  map("cellar", 800, 800, {
-    parent: "inn",
-    frame: { x: 400, y: 600, width: 80, height: 80, rotation: 0 },
-  }),
-];
-const tree = buildMapTree({
-  ...makeProject({ maps }),
-  ocean: {
-    width: 10000,
-    height: 6000,
-    sea: "default",
-    onOcean: [
-      { map: "isle", x: 1000, y: 1000, scale: 1, rotation: 15 },
-      { map: "reef", x: 7000, y: 2000, scale: 1, rotation: 0 },
-    ],
-  },
-});
 const SCREENS = [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
