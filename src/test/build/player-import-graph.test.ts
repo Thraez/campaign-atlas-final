@@ -93,4 +93,12 @@ describe("player import graph", () => {
       .map((file) => importChain(file, graph));
     expect(leaks).toEqual([]);
   });
+
+  it("reaches no build, dev-server or sea engine module (R-122)", () => {
+    const folders = ["ocean", "build", "editor-routes"].map(
+      (d) => path.resolve(SRC, "../scripts/atlas", d) + path.sep,
+    );
+    const leaks = [...graph.keys()].filter((f) => folders.some((d) => f.startsWith(d)));
+    expect(leaks.map((file) => importChain(file, graph))).toEqual([]);
+  });
 });

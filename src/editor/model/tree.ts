@@ -3,7 +3,7 @@
  * `AtlasProject` with every map, whatever its visibility, and the map tree
  * built from it. The editor is the DM's tool, so nothing is filtered here.
  */
-import type { AtlasProject, MapDocument, MapLayer } from "@/atlas/content/schema";
+import type { AtlasProject, MapDocument, MapLayer, SeaTint } from "@/atlas/content/schema";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { placementCorners } from "@/atlas/canvas/canvasGeometry";
@@ -28,6 +28,14 @@ export const drawnLayers = (
     zIndex: l.zIndex ?? i + 1,
   }));
 
+/** The blended pictures there are, and the sea round the maps of the view. */
+export interface TreeBlend {
+  /** A map's pictures, the blended ones in place of their originals. */
+  layers: (mapId: string, layers: MapLayer[]) => MapLayer[];
+  /** Of a map, or of the ocean for null. */
+  seaOf: (mapId: string | null) => { color: string; tint?: SeaTint } | null;
+}
+
 export function buildEditorTree(
   set: SourceSet,
   imageUrl: (path: string) => string,
@@ -42,25 +50,30 @@ export function buildEditorTree(
     hidden?: (mapId: string) => boolean;
     /** Mark this map but don't fade it: no campaign sees it, while everything is shown. */
     unseen?: (mapId: string) => boolean;
+    /** Show pictures blended into the sea, and the sea's colours (R-122). */
+    blend?: TreeBlend;
   } = {},
 ): MapTree {
-  const { omit, omitLayer, noPictures, hidden, unseen } = opts;
+  const { omit, omitLayer, noPictures, hidden, unseen, blend } = opts;
   const maps = allMaps(set)
     .filter(({ map }) => map.id !== omit)
     .map(({ world, map }): MapDocument => {
       const { visibility: _v, pins: _p, regions: _r, routes: _t, sound: _s, ...rest } = map;
       const faded = !!hidden?.(map.id);
+      const layers =
+        map.id === noPictures
+          ? []
+          : drawnLayers(world, map, imageUrl, faded ? 0.4 : 1).filter(
+              (l) => map.id !== omitLayer?.mapId || l.id !== omitLayer.layerId,
+            );
+      const sea = blend?.seaOf(map.id);
       return {
         ...rest,
         name: faded || unseen?.(map.id) ? `${map.name} (hidden)` : map.name,
         worldId: world,
         water: set.worlds.get(world)?.water,
-        layers:
-          map.id === noPictures
-            ? []
-            : drawnLayers(world, map, imageUrl, faded ? 0.4 : 1).filter(
-                (l) => map.id !== omitLayer?.mapId || l.id !== omitLayer.layerId,
-              ),
+        layers: blend ? blend.layers(map.id, layers) : layers,
+        ...(sea && { oceanColor: map.oceanColor ?? sea.color, tint: sea.tint }),
       } as MapDocument;
     });
   const project: AtlasProject = {
@@ -69,6 +82,7 @@ export function buildEditorTree(
     worlds: [],
     ocean: {
       ...set.atlas.ocean,
+      ...blend?.seaOf(null),
       onOcean: set.atlas.onOcean.filter((p) => p.map !== omit),
     },
     maps,
