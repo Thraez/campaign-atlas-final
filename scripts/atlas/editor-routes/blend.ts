@@ -145,11 +145,17 @@ async function shrunk(s: Source, side: number): Promise<Pixels> {
   return pixels.get(key) ?? pixels.put(key, await pixelsOf(s.bytes(), side));
 }
 
+/** The last one made: a picture is asked for its coast first and painted with the rest right after. */
+let lastPlan: { key: string; plan: ShorePlan } | null = null;
+
 /** Engine 2: what a picture's coasts are, worked out at `side`. They are kept, the rest is large. */
 async function planSoft(s: Source, blend: BlendV2, side: number): Promise<ShorePlan> {
-  const made = planShore(await shrunk(s, side), blendRecipe(blend), seedOf(s.hash));
-  shores.put(`${sourceKey(s, blend)} ${side}`, made.shore);
-  return made;
+  const key = `${sourceKey(s, blend)} ${side}`;
+  if (lastPlan?.key === key) return lastPlan.plan;
+  const plan = planShore(await shrunk(s, side), blendRecipe(blend), seedOf(s.hash));
+  lastPlan = { key, plan };
+  shores.put(key, plan.shore);
+  return plan;
 }
 
 const shoreOf = async (s: Source, blend: BlendV2, side: number): Promise<Shore> =>
@@ -272,7 +278,7 @@ async function roundOf(
 }
 
 /** Nothing it is asked for here is kept on disk. */
-const blenderFor = (ocean: { color?: string; reach?: number; texture?: number }) =>
+const blenderFor = (ocean: Partial<SeaRequest["ocean"]>) =>
   new MapBlender({ worlds: [], ocean: ocean as never }, { get: (_, make) => make() });
 
 function checkOn(raw: unknown): PictureOn | null {
@@ -297,7 +303,7 @@ const isShare = (v: unknown) =>
 export interface SeaRequest {
   /** The map in view, or null for the ocean. */
   view: string | null;
-  ocean: { color?: string; reach?: number; texture?: number };
+  ocean: { width?: number; height?: number; color?: string; reach?: number; texture?: number };
   onOcean: OceanPlacement[];
   maps: {
     id: string;
@@ -314,10 +320,11 @@ const badBody = () => new EditorRouteError(400, "InvalidBody", "the sea can't be
 
 function checkSea(body: unknown): SeaRequest {
   const r = (body ?? {}) as SeaRequest;
-  const { reach, color, texture } = r.ocean ?? {};
+  const { reach, color, texture, width, height } = r.ocean ?? {};
   const good =
     Array.isArray(r.maps) &&
     Array.isArray(r.onOcean) &&
+    [width, height].every((v) => v === undefined || (Number.isFinite(v) && v > 0)) &&
     isShare(reach) &&
     isShare(texture) &&
     (color === undefined || typeof color === "string") &&

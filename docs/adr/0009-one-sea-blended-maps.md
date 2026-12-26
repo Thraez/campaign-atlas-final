@@ -101,3 +101,53 @@ costs nothing in the next build.
   longer be things of their own with a name, a story and visibility.
 - **A model that recognises maps.** Not repeatable, and a heavy dependency. Colour and shape are enough for the sketch's
   six pictures. Where they are not, the DM draws a shape.
+
+## Addendum, 2026-12-26: engine 2, the water is painted anew
+
+Isak looked at the first blend and wanted the sea "more consistent with the ocean", going evenly from the shore to the
+deep, with no sharp lines. Engine 1 keeps each picture's own sea and fades it, so two painters' seas stay visible as two.
+Engine 2 keeps only the land. The choices below are provisional calls by Claude.
+
+**Engine 1 stays as it is, to the byte** (`engineOne.test.ts`). A recipe that names engine 1 keeps it. A recipe that names
+none, and every new one, gets engine 2. The editor has a button that changes a picture over.
+
+**How it works.** Lengths are in thousandths of a picture's longest side.
+
+| File            | What it does                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
+| `shore.ts`      | which land shows, how far each spot is from its coast, the names in the sea, the fine lines at the shore |
+| `water.ts`      | the colours from shore to deep, from the maps' own sea by its distance to the coast                      |
+| `grain.ts`      | a small repeating picture made from a clean piece of a map's sea, with the ripples in other places       |
+| `paintShore.ts` | the picture: land, a sandy rim where land was cut, names, and the water close to the coast               |
+| `softSea.ts`    | the one picture of the sea under all of them, down to the deep                                           |
+| `softMaps.ts`   | (in `build/`) what the pictures of one map share: one set of colours, one grain, each other's coasts     |
+
+- **No line at a picture's frame.** A picture holds water only up to 32 thousandths from its coast and is clear beyond, and
+  always clear at its frame. Up to there both layers take their colours from the same scale. The canvas's own deep colour
+  comes in only further out, in the sea under the pictures.
+- **Several coasts add up softly**, so there is no crease in the middle of a strait.
+- **The sea's picture is 2560 px at most** and ends in exactly the canvas's plain colour. The grain is a repeating
+  background that Leaflet moves like any picture, so nothing is worked out while the map moves. With a grain the page draws
+  no moving waves.
+- **Two rounds in the build.** First the coasts of all pictures of a map, then the pictures. The key of a kept picture
+  holds what its neighbours give it, so moving or changing one of them makes the other anew.
+
+**Settings.** The same fields, no new ones. In engine 2 `fade` is how far out the water is as deep as it gets (0.33), `glow`
+is how light the shore is (0.6 is as painted), and `coast` is how rough a cut coast is. `ocean.color` is the deep colour,
+`ocean.texture` how much grain shows. `ocean.reach` counts for engine 1 only. A map's own `oceanColor` is its deep, apart
+from `#18313f`: the old editor wrote that into every map, so it is taken as no choice.
+
+**Player safety.** As above: per campaign, after fog, from what ships. Also:
+
+- Only seen land beside seen sea is a coast, or land cut at the frame or at a left-out shape. Where the fog begins there is
+  none, so no pale water shows that land goes on.
+- The place and size of the sea's picture come from coasts that are seen, and from the size of the canvas. Never from a
+  picture's frame.
+- A picture that shows nothing, or is drawn clear, gives nothing: no colour, no grain, no size.
+- The grain keeps the strength of the ripples and not their places, so no spot of a picture can be found in it.
+- `softSea.test.ts` and `soft-sea.test.ts` compare whole outputs byte for byte with and without a hidden map, land under
+  fog, a map nobody has seen, and an older build's kept results.
+
+**Known limits.** A picture with see-through parts gets no coast there, as they can't be told from fog. A coast of another
+map on the ocean that lies closer than 32 thousandths is not counted in the picture's own strip of water, only in the sea
+under it.

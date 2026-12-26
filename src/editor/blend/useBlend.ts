@@ -88,7 +88,7 @@ function seaRequest(
   const here = new Set(blended.map((m) => m.id));
   return {
     view: viewId,
-    ocean: { color, reach, texture },
+    ocean: { width: set.atlas.ocean.width, height: set.atlas.ocean.height, color, reach, texture },
     onOcean: viewId === null ? set.atlas.onOcean.filter((p) => here.has(p.map)) : [],
     maps: blended,
   };

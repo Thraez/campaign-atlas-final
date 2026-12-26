@@ -3,8 +3,8 @@
  * on it down to one deep colour. It is smooth, so it may be small; the grain
  * lies over it as a picture of its own that repeats.
  *
- * Its size and place come from the coasts that show, never from a picture's
- * frame, so it says nothing of a picture that shows none.
+ * Its size and place come from the coasts that show and from the canvas, never
+ * from a picture's frame, so it says nothing of a picture that shows none.
  */
 import { edgeNoise, smooth, type Pixels } from "./grid";
 import {
@@ -22,6 +22,8 @@ import { BAND, DEEP_AT, SOFT, waterAt, type Water } from "./water";
 
 /** The longest side of a sea, in pixels. */
 export const SEA_SIDE = 2560;
+/** How far past the maps' water it may go on, in parts of its longest side. */
+const MORE = 0.3;
 /** Its pixels are no finer than this many thousandths of the smallest picture. */
 const FINEST = 2;
 
@@ -39,12 +41,14 @@ export interface SoftSea extends Pixels {
 
 /**
  * `deep`: the canvas's sea far from every coast. `under`: the sea that engine 1
- * makes for the pictures on this canvas that name it.
+ * makes for the pictures on this canvas that name it. `canvas`: its size, so that
+ * the slow swells go on over the open sea and not only near the maps.
  */
 export function softSea(
   placed: SeaShore[],
   deep: Rgb,
   under: Tint["picture"] = null,
+  canvas?: { width: number; height: number },
 ): SoftSea | null {
   const shores = placed.flatMap((p) => {
     const reach = reachOf(p);
@@ -63,6 +67,14 @@ export function softSea(
     box.y0 = Math.min(box.y0, b.y0);
     box.x1 = Math.max(box.x1, b.x1);
     box.y1 = Math.max(box.y1, b.y1);
+  }
+  if (canvas) {
+    // Not further than this: a small map on a wide ocean keeps its fine colours.
+    const more = MORE * Math.max(box.x1 - box.x0, box.y1 - box.y0);
+    box.x0 = Math.min(box.x0, Math.max(0, box.x0 - more));
+    box.y0 = Math.min(box.y0, Math.max(0, box.y0 - more));
+    box.x1 = Math.max(box.x1, Math.min(canvas.width, box.x1 + more));
+    box.y1 = Math.max(box.y1, Math.min(canvas.height, box.y1 + more));
   }
   const w = box.x1 - box.x0;
   const h = box.y1 - box.y0;

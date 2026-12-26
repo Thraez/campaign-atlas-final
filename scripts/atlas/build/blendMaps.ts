@@ -91,12 +91,15 @@ export class MapBlender {
   private waters = new WeakMap<ReadonlyMap<MapLayer, Shore>, Map<MapDocument, MapWater>>();
   private recipes = new Map<string, BlendV2>();
   private sea: SeaRecipe;
+  /** How large the ocean is. */
+  private size?: { width: number; height: number };
 
   constructor(
     model: Pick<AtlasModel, "worlds" | "ocean">,
     private kept: KeptResults,
   ) {
     this.sea = seaRecipe(model.ocean ?? {});
+    if (model.ocean?.width && model.ocean.height) this.size = model.ocean;
     for (const w of model.worlds)
       for (const m of w.maps)
         for (const l of m.layers) if (l.blend) this.recipes.set(this.key(m.id, l.id), l.blend);
@@ -235,7 +238,7 @@ export class MapBlender {
     const soft = sides.flatMap((dx) => this.placedSoft(map, ([x, y]) => [x + dx, y]));
     if (soft.length > 0) {
       const own = map.oceanColor?.toLowerCase() === WRITTEN_DEFAULT ? null : hexRgb(map.oceanColor);
-      const sea = await this.softCanvas(soft, placed, own ?? this.sea.color, put);
+      const sea = await this.softCanvas(soft, placed, own ?? this.sea.color, map, put);
       if (sea) return sea;
     }
     const sea = await this.canvas(placed, put);
@@ -258,7 +261,7 @@ export class MapBlender {
       return map ? this.placedSoft(map, (at) => mapToOcean(p, map, at)) : [];
     });
     const sea =
-      (soft.length > 0 && (await this.softCanvas(soft, placed, this.sea.color, put))) ||
+      (soft.length > 0 && (await this.softCanvas(soft, placed, this.sea.color, this.size, put))) ||
       (await this.canvas(placed, put));
     // A colour the DM chose is the ocean's with or without a blended map.
     if (this.sea.color) return sea ?? { color: rgbHex(this.sea.color) };
@@ -303,13 +306,14 @@ export class MapBlender {
     soft: SeaShore[],
     beside: PlacedSea[],
     chosen: Rgb | null,
+    canvas: { width: number; height: number } | undefined,
     put: (bytes: Buffer, name: string) => string,
   ): Promise<CanvasSea> {
     // Whole numbers, as the page has its colour: the sea's picture ends in exactly this.
     const deep = chosen ?? hexRgb(rgbHex(meanDeep(soft)))!;
     const color = rgbHex(deep);
     const under = seaTint(beside, { ...this.sea, color: deep })?.picture ?? null;
-    const made = softSea(soft, deep, under);
+    const made = softSea(soft, deep, under, canvas);
     if (!made) return { color };
     const { x, y, w, h } = made;
     const round = (n: number) => Math.round(n * 100) / 100;

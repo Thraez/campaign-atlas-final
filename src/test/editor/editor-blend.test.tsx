@@ -9,7 +9,14 @@ import { BlendPanel } from "@/editor/blend/BlendPanel";
 import { BlendPreviews, type WantedPicture } from "@/editor/blend/previews";
 import { SeaPanel } from "@/editor/blend/SeaPanel";
 import { BlendContext, type BlendTools } from "@/editor/blend/useBlend";
-import { blendIntoSea, keepIn, leaveOut, leftOutShapes, setBlend } from "@/editor/model/blend";
+import {
+  blendIntoSea,
+  keepIn,
+  leaveOut,
+  leftOutShapes,
+  newerSea,
+  setBlend,
+} from "@/editor/model/blend";
 import { findMap } from "@/editor/model/commands";
 import { buildEditorTree } from "@/editor/model/tree";
 import { EditorStore } from "@/editor/store";
@@ -19,6 +26,12 @@ import { runCommand, testSet } from "../helpers/editorSet";
 const MAP = "quessaly-world";
 const YAML = "quessaly/_atlas/world.yaml";
 const layerIn = (set: ReturnType<typeof testSet>) => findMap(set, MAP)!.map.layers[0];
+
+/** As an atlas saved before engine 2 has it. */
+const setFirst: Parameters<EditorStore["run"]>[1] = (set) =>
+  setBlend(MAP, "base", { engine: 1, trim: 0.1, fade: 0.2 } as BlendV2)(
+    blendIntoSea(MAP, "base", true)(set),
+  );
 
 describe("the switch and the sliders", () => {
   let server: ReturnType<typeof editorServer>;
@@ -95,6 +108,17 @@ describe("the switch and the sliders", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
     // The first save lays the file out anew; what it says is the same.
     expect(yaml.load(await onDisk())).toEqual(yaml.load(before));
+  });
+
+  it("a picture of the first kind goes over to the softer sea with one press, and back with undo", async () => {
+    await act(async () => void store.run("first", setFirst));
+    expect(await onDisk()).toMatch(/engine: 1, trim: 0.1, fade: 0.2/);
+    screen.getByRole("slider", { name: /How softly it fades/ });
+    fireEvent.click(screen.getByRole("button", { name: "Use the softer sea" }));
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2, trim: 0.1 ?\}/);
+    expect(screen.queryByRole("button", { name: "Use the softer sea" })).toBeNull();
+    await undo();
+    expect(await onDisk()).toMatch(/engine: 1, trim: 0.1, fade: 0.2/);
   });
 
   it("a slider dragged away and back shows and previews what is saved again", async () => {

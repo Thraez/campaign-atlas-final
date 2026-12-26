@@ -10,10 +10,10 @@ import type { Rgb } from "./recipe";
 /** The side of the repeating picture, in pixels of the steps' size. */
 export const GRAIN_SIDE = 512;
 /** How much of the painted grain shows. */
-const STRENGTH = 0.7;
+const STRENGTH = 1.1;
 /** Its spread in levels of colour, held between these. */
 const LEAST = 1.2;
-const MOST = 10;
+const MOST = 11;
 /** What a sea without a clean piece gets. */
 const PLAIN = 5;
 

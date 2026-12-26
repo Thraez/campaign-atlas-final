@@ -47,10 +47,11 @@ export function SeaGrain({
     const share = (of: number) => `${(size / of) * 100}%`;
     // In parts of the element, so it grows and shrinks with it.
     el.style.backgroundSize = `${share(w + 2 * more)} ${share(h + 2 * more)}`;
+    // Leaflet gives this kind of overlay no height of its own.
+    el.style.zIndex = String(zIndex);
     // Leaflet's overlay for a given element: it takes any, whatever its type says.
     const overlay = L.svgOverlay(el as unknown as SVGElement, boxBounds(viewHeight, box), {
       pane,
-      zIndex,
       interactive: false,
     }).addTo(map);
     return () => {

@@ -62,6 +62,12 @@ export function mapWater(layers: readonly MapLayer[], shores: Shores, amount: nu
   return { water, grain, grainPixel: pixel, key };
 }
 
+/**
+ * The grain lies this much larger than it is painted, or it is gone as soon as
+ * a whole map is on the screen.
+ */
+const GRAIN_ZOOM = 1.25;
+
 /** A piece this large holds enough of the brushwork. */
 const GOOD_SIDE = 128;
 
@@ -72,7 +78,7 @@ function bestPatch(placed: readonly PlacedShore[]): { patch: Patch | null; pixel
   for (const p of placed) {
     const { patch, far } = p.shore;
     if (!patch && !far) continue;
-    const size = unitOf(toCanvas(p)) * p.shore.pixel;
+    const size = unitOf(toCanvas(p)) * p.shore.pixel * GRAIN_ZOOM;
     const [side, most] = [patch, best].map((p) => Math.min(GOOD_SIDE, p?.side ?? 0));
     if (side < most || (side === most && size <= pixel)) continue;
     best = patch;

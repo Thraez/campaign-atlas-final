@@ -10,7 +10,6 @@
  * is the same whatever lies under it. A picture that shows no coast gives the
  * sea nothing, not even its place.
  */
-import { coastLine } from "./edgeAlpha";
 import { cleanPatch, type Patch } from "./grain";
 import { exactDistance, FAR, spreadKnown } from "./distance";
 import { blur, distanceTo, edgeNoise, smooth, type Pixels } from "./grid";
@@ -71,7 +70,7 @@ export function planShore(picture: Pixels, recipe: BlendRecipe, seed: number): S
   const n = width * height;
   settlePieces(mask);
 
-  const cut = coastLine(mask, recipe, edgeNoise(width, height, unit, seed));
+  const cut = roughCoast(mask, recipe, seed);
   const land = shownLand(mask, cut);
   const rim = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -136,6 +135,21 @@ export function planShore(picture: Pixels, recipe: BlendRecipe, seed: number): S
     patch: cleanPatch(picture, clean, toLand),
   };
   return { width, height, unit, land, rim, toCoast, lines, signs, level, seen, shore };
+}
+
+/**
+ * Where land ends when it runs up to the frame: above 0 it stays. Like engine 1's
+ * coast (`coastLine`) with wider bays in it, as here no fading water hides
+ * how straight a cut is. The rougher, the further inside, so no bay reaches the frame.
+ */
+function roughCoast({ width, height, unit, inside }: Mask, recipe: BlendRecipe, seed: number) {
+  const { wide, fine } = edgeNoise(width, height, unit, seed);
+  const { wide: bays } = edgeNoise(width, height, 2.6 * unit, seed ^ 0x2f6e2b1);
+  const rough = recipe.coast * 2 * unit;
+  return Float32Array.from(
+    inside,
+    (d, i) => d - rough * (14 + 6 * bays[i] + 6 * wide[i] + 3 * fine[i]),
+  );
 }
 
 /**

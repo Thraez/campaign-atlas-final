@@ -293,9 +293,8 @@ describe("the parts", () => {
     const inside = step((i) => tile[i * S + 200] - tile[i * S + 199]);
     expect(seam).toBeLessThan(inside * 1.5);
     const p = grainPicture(tile, [14, 32, 46]);
-    let most = 0;
-    for (let i = 3; i < p.data.length; i += 4) most = Math.max(most, p.data[i]);
-    expect(most).toBeLessThan(200);
+    const alpha = p.data.filter((_, i) => i % 4 === 3);
+    expect(alpha.reduce((s, v) => s + v, 0) / alpha.length).toBeLessThan(40);
     expect(grainTile(null, 0).every((v) => v === 0)).toBe(true);
   });
 });

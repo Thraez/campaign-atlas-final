@@ -1,9 +1,9 @@
 # R-122 One sea: maps blend into the ocean
 
-Status: in progress (part 1 is live; part 2 is built on `blend-controls`, not reviewed or merged; parts 3 and 4 are open)
+Status: in progress (parts 1 and 2 are merged; part 3 is built on `blend-softer` as engine 2, not reviewed or merged; part 4 is open)
 Blocked by: nothing
 Size: L, in four parts, each with its own PR
-Branch: `ocean-blend` (part 1), `blend-controls` (part 2)
+Branch: `ocean-blend` (part 1), `blend-controls` (part 2), `blend-softer` (part 3)
 Model: Opus
 Design: `docs/adr/0009-one-sea-blended-maps.md`
 
@@ -130,3 +130,42 @@ continents, maps, etc into one huge world map." It must last, take new functions
   first. The player preview shows the real one.
 - The sliders for the edge and the fade go as far as the schema allows (30% and 50%), the one for the sea's blue to 60.
 - Preview results stay in memory and are never written, so trying sliders doesn't fill the cache of the build.
+
+## Part 3: what is built (the softer sea, engine 2)
+
+Isak, on the first blend: the sea should go evenly from the shore to the ocean, with no sharp lines. How it works and why is
+in the addendum of ADR-0009.
+
+- **Engine 2** keeps the land of each picture and paints the water anew. New recipes get it. Engine 1 gives the bytes it
+  always gave.
+- **Editor**: the preview is the build's own answer, also for a map with several pictures. "Use the softer sea" changes a
+  picture of the first kind over in one undo step. The fade slider says "How far out the water gets deep". The ocean's
+  reach shows only while a picture of the first kind is blended.
+- **Page**: the sea's picture, over it the repeating grain (`SeaGrain.tsx`), over that the maps.
+- **Tests**: `engineOne.test.ts`, `softSea.test.ts`, `src/test/build/soft-sea.test.ts`,
+  `src/test/editor/editor-soft-routes.test.ts`, and additions to `editor-blend.test.tsx`, `schemaV2.test.ts` and
+  `blended-maps.leaflet.test.tsx`.
+
+## Part 3: measured
+
+- Six pictures of about 1500 px: 33 s the first time, the sea 5 s. That is a little over this ticket's half minute.
+  A picture is 1.2 to 1.8 MB, the sea 0.5 MB, the grain 0.2 MB.
+- A picture of 8192 x 6144 px: 19 s and 1.4 GB at the peak (engine 1: 21 s and 1.5 GB).
+- The preview of a 1448 x 1086 px picture: about 0.7 s for the small one while a slider moves, 2.5 s for the whole one, 0.8 s
+  for the sea. Engine 1 is quicker.
+- Dragging the map in headless Chrome on a computer, at four zooms: 95% of the frames within 3.5 ms.
+
+## Open after part 3
+
+- The full gate and the review have not run. Not tried on a phone, nor in the editor in a browser.
+- Zoomed in very far, the grain is soft and blurry, like the pictures themselves.
+- Land cut at the frame can still look fairly straight in places, and a name at the edge can lose letters. `trim`, `coast`
+  and shapes to leave out help.
+- A letter or line of a compass or legend that a left-out shape misses stays in the sea. Draw the shape a little larger.
+- The build works out each picture's coast twice. Doing it once would save about a third.
+
+## Provisional calls in part 3
+
+- A recipe without `engine` means the newest one.
+- The map's colour `#18313f` counts as no choice, because the old editor wrote it by itself.
+- The moving waves are off where the sea has its own grain.
