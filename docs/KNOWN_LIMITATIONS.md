@@ -52,7 +52,7 @@ The atlas reads Obsidian-flavored markdown. Most Obsidian features work; a few d
 
 ## Soundscapes
 
-Ambient audio is added with **Sound** in the editor and plays when its area fills at least half of the player's screen. See [WORKFLOWS.md](WORKFLOWS.md#ambient-sound) for the authoring flow.
+Ambient audio is added with **Sound** in the editor and plays when its area fills at least half of the player's screen, or when the player zooms in on it as far as the map goes. See [WORKFLOWS.md](WORKFLOWS.md#ambient-sound) for the authoring flow.
 
 | Limitation                                     | Status                     | Notes                                                                                                                                                                                                                                    |
 | ---------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

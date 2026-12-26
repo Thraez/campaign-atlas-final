@@ -9,7 +9,7 @@ import { jobApi, type JobApi } from "./api";
 import { Findings, FullScreen, Steps, type ShowInEditor } from "./JobParts";
 import { HOW } from "./report";
 import { KeepReport, LastReport, Passed, Tips } from "./ReportParts";
-import type { CampaignChanges, Job, PushResult } from "./types";
+import type { CampaignChanges, Finding, Job, PushResult } from "./types";
 import { useJob } from "./useJob";
 
 export function PublishScreen({
@@ -19,6 +19,7 @@ export function PublishScreen({
   online,
   onBack,
   onHideNote,
+  onRemoveVault,
   api = jobApi,
   ...show
 }: {
@@ -31,6 +32,8 @@ export function PublishScreen({
   onBack: () => void;
   /** Set a note to DM only for one campaign; whether that was done. */
   onHideNote: (note: string, campaign: string) => boolean;
+  /** Take the vault's notes out of the atlas; why it couldn't, or null. */
+  onRemoveVault: (paths: ReadonlySet<string>) => Promise<string | null>;
   api?: JobApi;
 } & ShowInEditor) {
   const check = useJob(api, "check");
@@ -97,6 +100,15 @@ export function PublishScreen({
           },
   };
 
+  const [removing, setRemoving] = useState(false);
+  const removeVault = async (notes: NonNullable<Finding["vaultNotes"]>) => {
+    setRemoving(true);
+    const problem = await onRemoveVault(new Set(notes.map((n) => n.path)));
+    setRemoving(false);
+    if (!problem) void run();
+    return problem;
+  };
+
   return (
     <FullScreen
       title="Publish"
@@ -131,7 +143,11 @@ export function PublishScreen({
           {check.job?.state === "failed" && (
             <section aria-label="What is wrong" className="space-y-3">
               <Problem>This can&apos;t be published yet.</Problem>
-              <Findings findings={check.job.findings} {...findings} />
+              <Findings
+                findings={check.job.findings}
+                onRemoveVault={removing || running || sending ? null : removeVault}
+                {...findings}
+              />
             </section>
           )}
           {result?.behind && (
@@ -143,7 +159,7 @@ export function PublishScreen({
               on main itself: Pull origin). In git: git pull --no-rebase origin main.
             </Problem>
           )}
-          {result && (
+          {result && (result.campaigns || result.noComparison || running) && (
             <section aria-label="What changes for players" className="space-y-3">
               <h2 className="font-display text-lg">What changes for players</h2>
               {isPrivate && result.campaigns && (
@@ -190,6 +206,7 @@ export function PublishScreen({
             )}
             <Button
               className="w-full"
+              variant={green && !sending ? "default" : "secondary"}
               disabled={!green || sending}
               onClick={() => void push.start(async () => null)}
             >

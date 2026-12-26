@@ -184,6 +184,22 @@ describe("AtlasBrowse — URL filter state", () => {
     expect(screen.queryByText("Tideshore")).toBeNull();
   });
 
+  it("counts people under one filter, however their type is written", async () => {
+    const project = makeProject([
+      makeEntity({ id: "tideshore", title: "Tideshore", type: "location" }),
+      makeEntity({ id: "mira", title: "Mira", type: "npc" }),
+      makeEntity({ id: "osk", title: "Osk", type: "person" }),
+    ]);
+    renderBrowse("/atlas/browse?type=person", project);
+    expect(await screen.findByText("Osk")).toBeInTheDocument();
+    expect(screen.getByText("Mira")).toBeInTheDocument();
+    expect(screen.queryByText("Tideshore")).toBeNull();
+    const chips = screen.getAllByRole("button", { name: /^Person/ });
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent("2");
+    expect(chips[0]).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("clears type filter when clicking the 'all' chip", async () => {
     const project = makeProject([
       makeEntity({ id: "tideshore", title: "Tideshore", type: "location" }),

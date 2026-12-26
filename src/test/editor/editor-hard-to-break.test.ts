@@ -88,6 +88,12 @@ describe("the same atlas in two windows", () => {
     expect(nameOf(other)).toBe("Mine");
     expect(await kept(WORLD)).toContainEqual(expect.stringContaining("name: Unsaved"));
     expect(await kept(GILDA)).toContainEqual(expect.stringContaining("Typed there."));
+    // "Earlier versions" says of which things, for the one taken over and the one given up.
+    const named = (await versions()).flatMap((v) => (v.conflict ? [v.conflict] : []));
+    expect(named).toEqual([
+      expect.arrayContaining(["The Skerrow Isles", "Gilda Moth"]),
+      ["The Skerrow Isles"],
+    ]);
   });
 
   it("Reload changes nothing when what isn't saved can't be kept", async () => {

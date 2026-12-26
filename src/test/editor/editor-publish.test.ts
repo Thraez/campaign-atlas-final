@@ -100,6 +100,31 @@ async function finish(kind: JobKind, work: (c: JobControl) => Promise<void>): Pr
   return job;
 }
 
+describe("notes from the vault in a public repository", () => {
+  it("are one finding, with the ticks of other notes in another", () => {
+    const c = readContent(root);
+    const own = c.loaded.notes.slice(0, 3).map((n) => ({ ...n.note, file: n.file }));
+    const [a, b, other] = own;
+    const lines = [
+      "check-vault-content: 2 choice(s) for hidden parts that a public repository may not hold",
+      `  ✗ quessaly/_atlas/world.yaml: note "${a.id}": not in this folder, or from the vault`,
+      `  ✗ quessaly/_atlas/world.yaml: note "${other.id}": the text of 1 changed or is gone`,
+      'check-vault-content: 3 file(s) in content/ came from the vault while "hosting" is "public"',
+      `  ✗ ${a.file}`,
+      `  ✗ ${b.file}`,
+      "  ✗ content-next/quessaly/archive/lore/oath.md",
+      "  The repo is public.",
+    ];
+    const report = { scan: "check-vault-content", label: "x", code: 19, lines };
+    const found = explainScan(c, report as never);
+    expect(found).toHaveLength(2);
+    expect(found[0].message).toMatch(/^3 notes came from your vault, and this atlas is public\./);
+    expect(found[0].vaultNotes!.map((n) => n.title)).toEqual([a.title, b.title, "oath (in the archive)"]); // prettier-ignore
+    expect(found[1].names).toEqual([other.title]);
+    expect(JSON.stringify(found)).not.toMatch(/H-04|sync-map|world\.yaml/);
+  });
+});
+
 const atlasOf = (name: string, extra: object = {}) =>
   JSON.stringify({ campaign: { name }, maps: [], entities: [], placements: [], ...extra });
 
@@ -733,7 +758,12 @@ describe("a secret for one character", () => {
     );
     fs.mkdirSync(disk("quessaly/_dm"), { recursive: true });
     fs.writeFileSync(disk("quessaly/_dm/character-keys.yaml"), "Gilda: a-key-of-her-own\n");
-    const [found] = publishWarnings(readContent(root)).filter((f) => /secret/.test(f.message));
+    const [open, found] = publishWarnings(readContent(root)).filter((f) =>
+      /secret/.test(f.message),
+    );
+    expect(open.message).toMatch(
+      /^This atlas is public: anyone can read the secret in Plain Stone on GitHub\.$/,
+    );
     expect(found.message).toMatch(/^Plain Stone has a secret for Gilda\./);
     expect(found.message).toMatch(/can't see whether/);
     expect(found.detail).toMatch(/Copy for GitHub/);

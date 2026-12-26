@@ -1,4 +1,5 @@
 /** A failed build or scan in words the DM can act on, each with where to look. */
+import path from "node:path";
 import type { ResolvedKind, ShipReason } from "../../../src/atlas/content/resolveCampaign";
 import { scanContentFolder } from "../../../src/atlas/content/scanContentFolder";
 import { hasVaultSourceMarker } from "../../../src/atlas/import/vaultSourceMarker";
@@ -14,7 +15,7 @@ import { MISSING_ARTIFACT_EXIT } from "../scanRegistry";
 import type { ScanReport } from "../scanReport";
 import { shippingNamesOf } from "../shippingNames";
 import { unknownVaultNames } from "../vaultNames";
-import { knownByTarget, locate, readText, type Content } from "./content";
+import { contentFolder, knownByTarget, locate, readText, type Content } from "./content";
 import { isPublic } from "./hiddenParts";
 
 /** The rest of a long list says nothing new. */
@@ -266,11 +267,66 @@ function foggedTooBig(c: Content, line: string): string | null {
   return `The picture of ${name} is too big to publish with its fog on it: ${Number.parseFloat(size)} MB, and it may be ${Number.parseFloat(limit)} MB. Fog makes the file bigger. Use a picture with fewer pixels, or show the map without fog.`;
 }
 
-/** `check-vault-content` on what is kept of a tick, not on a note. */
-const choiceThatTells = (scan: string, line: string): string | null =>
-  scan === "check-vault-content" && /\/_atlas\/world\.yaml: /.test(line)
-    ? "The atlas is public, and a short hidden text could be guessed from what is kept of its tick. Open Hidden parts and press Forget, or take the tick off."
-    : null;
+/**
+ * `check-vault-content` in one box for each thing to do: the notes from the vault, the ticks of
+ * other notes that give a hidden text away, and what else it refuses. Null when it lists nothing.
+ */
+function vaultFindings(c: Content, lines: readonly string[]): Finding[] | null {
+  const items = lines.flatMap((l) => /^\s*✗ (.+)$/.exec(l)?.[1] ?? []);
+  if (items.length === 0) return null;
+  const folder = `${contentFolder(c.root, c.cfg)}/`;
+  const noteAt = new Map(c.loaded.notes.map((n) => [n.file.replaceAll("\\", "/"), n.note]));
+  const vaultNotes: NonNullable<Finding["vaultNotes"]> = [];
+  const ticks = new Set<string>();
+  const others: string[] = [];
+  const isNote = (i: string) => i.startsWith(folder) && /\.md$/i.test(i);
+  const linked = lines.findIndex((l) => /symlink\(s\) in content/.test(l));
+  const links = new Set(linked < 0 ? [] : lines.slice(linked).map((l) => l.trim().slice(2)));
+  for (const i of items.filter((x) => isNote(x) && !links.has(x))) {
+    const title = noteAt.get(i)?.title ?? `${path.posix.basename(i, ".md")} (in the archive)`;
+    vaultNotes.push({ path: i.slice(folder.length), title });
+  }
+  const theirs = new Set(vaultNotes.map((n) => noteAt.get(folder + n.path)?.id));
+  for (const i of items.filter((x) => !isNote(x) || links.has(x))) {
+    if (!/\/_atlas\/world\.yaml: /.test(i)) others.push(i);
+    else {
+      const id = /note "([^"]+)"/.exec(i)?.[1];
+      if (id === undefined) others.push(i);
+      // The ticks of the vault's notes go with them.
+      else if (!theirs.has(id))
+        ticks.add([...noteAt.values()].find((n) => n.id === id)?.title ?? id);
+    }
+  }
+  const count = vaultNotes.length;
+  return [
+    ...(count > 0
+      ? [
+          {
+            message: `${count === 1 ? "1 note" : `${count} notes`} came from your vault, and this atlas is public. Make it private, or remove ${count === 1 ? "it" : "them"}.`,
+            vaultNotes,
+          },
+        ]
+      : []),
+    ...(ticks.size > 0
+      ? [
+          {
+            message:
+              "The atlas is public, and a short hidden text could be guessed from what is kept of its tick. Open Hidden parts and press Forget, or take the tick off, in these notes:",
+            names: [...ticks],
+          },
+        ]
+      : []),
+    ...(others.length > 0
+      ? [
+          {
+            message:
+              "The atlas is public, and these can't be checked for notes from your vault. Whoever set the atlas up can help.",
+            detail: others.join("\n"),
+          },
+        ]
+      : []),
+  ];
+}
 
 /** Findings of one failed scan. */
 export function explainScan(c: Content, r: ScanReport): Finding[] {
@@ -278,6 +334,8 @@ export function explainScan(c: Content, r: ScanReport): Finding[] {
   if (r.code === MISSING_ARTIFACT_EXIT) {
     return [{ message: MISSING_ARTIFACT_MSG, detail: r.lines.join("\n").trim(), campaign }];
   }
+  const vault = r.scan === "check-vault-content" ? vaultFindings(c, r.lines) : null;
+  if (vault) return vault;
   const said = r.lines.filter(
     // The size check also lists what is only worth knowing.
     (l) => l.trim() && (r.scan !== "audit-assets" || /\(error\)|:: FAIL$/.test(l)),
@@ -292,8 +350,7 @@ export function explainScan(c: Content, r: ScanReport): Finding[] {
             ? "check-no-secrets-editor"
             : "check-no-secrets-dm";
       const said = scan === "check-derived-secrets" ? saidName(c, l.trim(), r.campaign) : null;
-      const message =
-        foggedTooBig(c, l) ?? choiceThatTells(r.scan, l) ?? said?.message ?? MSG[scan];
+      const message = foggedTooBig(c, l) ?? said?.message ?? MSG[scan];
       return { ...(said ?? locate(c, l, r.campaign)), message, detail: l.trim(), campaign };
     }),
   );

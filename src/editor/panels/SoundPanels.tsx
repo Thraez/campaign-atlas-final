@@ -236,7 +236,8 @@ export function SoundInspector({
     <Panel title={soundName(map, sound)} onClose={onClose}>
       {problem && <Problem>{problem}</Problem>}
       <Hint>
-        A sound on {map.name}. It plays when the place fills at least half of the screen.
+        A sound on {map.name}. It plays when the place fills at least half of the screen, or when
+        players zoom in on it as far as they can.
         {regionId === undefined &&
           " Drag a corner to move it, a small dot to add one; right-click a corner to remove it. The handle in the middle moves it all."}
       </Hint>

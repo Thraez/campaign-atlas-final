@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FilterChip } from "@/atlas/FilterChip";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
-import { playerTypeLabel } from "@/atlas/content/typeLabel";
+import { playerTypeLabel, typeGroup } from "@/atlas/content/typeLabel";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { compileQuery, entitySearchDoc, searchMatches, toSearchText } from "@/atlas/search/search";
 import {
@@ -55,7 +55,8 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   const reduceMotion = useReduceMotion();
 
   const filters = parseBrowseFilterParams(searchParams);
-  const { q: query, type: activeType, world: worldParam } = filters;
+  const { q: query, world: worldParam } = filters;
+  const activeType = filters.type && typeGroup(filters.type);
   const mine = mode === "browse" && !!filters.mine;
   const setFilter = (change: Partial<BrowseFilterState>) =>
     setSearchParams(
@@ -76,7 +77,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
       if (mine && !notes[e.id]?.text.trim()) return false;
       if (activeWorld && e.world !== activeWorld) return false;
       if (mode === "tag" && !e.tags.includes(facetDecoded)) return false;
-      if (mode === "type" && e.type !== facetDecoded) return false;
+      if (mode === "type" && typeGroup(e.type) !== typeGroup(facetDecoded)) return false;
       const doc = entitySearchDoc(e, project && whereIs(project, e));
       if (!mine) return searchMatches(doc, q);
       // Among my notes, what I wrote counts too.
@@ -86,21 +87,24 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   }, [project, mode, facetDecoded, query, activeWorld, mine, notes]);
 
   const entries = useMemo(
-    () => facetFilteredEntries.filter((e) => !activeType || e.type === activeType),
+    () => facetFilteredEntries.filter((e) => !activeType || typeGroup(e.type) === activeType),
     [facetFilteredEntries, activeType],
   );
 
   const facetOnlyCount = useMemo(() => {
     const all = project?.entities ?? [];
     if (mode === "tag") return all.filter((e) => e.tags.includes(facetDecoded)).length;
-    if (mode === "type") return all.filter((e) => e.type === facetDecoded).length;
+    if (mode === "type") {
+      return all.filter((e) => typeGroup(e.type) === typeGroup(facetDecoded)).length;
+    }
     return all.length;
   }, [project, mode, facetDecoded]);
 
   const allTypes = useMemo(() => {
     const m = new Map<string, number>();
     facetFilteredEntries.forEach((e) => {
-      m.set(e.type, (m.get(e.type) ?? 0) + 1);
+      const kind = typeGroup(e.type);
+      m.set(kind, (m.get(kind) ?? 0) + 1);
     });
     return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
   }, [facetFilteredEntries]);

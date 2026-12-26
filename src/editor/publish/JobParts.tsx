@@ -4,6 +4,7 @@ import { Check, Circle, Loader2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useFocusBack } from "../shell/focusBack";
+import { RemoveVaultNotes } from "./RemoveVaultNotes";
 import type { Finding, Job, JobStep, Target } from "./types";
 
 /** Covers the editor, which stays as it was underneath. */
@@ -170,10 +171,24 @@ function FoundNotes({
   );
 }
 
+function Names({ of }: { of: readonly string[] }) {
+  if (of.length === 0) return null;
+  return (
+    <ul className="max-h-60 list-disc overflow-y-auto pl-4 text-xs">
+      {of.map((name, i) => (
+        <li key={i} className="break-words">
+          {name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Findings({
   findings,
   quiet = false,
   hiding,
+  onRemoveVault,
   canShow,
   onShow,
 }: {
@@ -182,6 +197,8 @@ export function Findings({
   quiet?: boolean;
   /** For findings that list notes. */
   hiding?: HideNotes;
+  /** For a finding that lists the vault's notes: takes them out. Null while that can't be done. */
+  onRemoveVault?: ((notes: NonNullable<Finding["vaultNotes"]>) => Promise<string | null>) | null;
 } & ShowInEditor) {
   return (
     <ul className="space-y-2">
@@ -205,6 +222,13 @@ export function Findings({
                 hiding={hiding}
                 canShow={canShow}
                 onShow={onShow}
+              />
+            )}
+            <Names of={[...(f.names ?? []), ...(f.vaultNotes ?? []).map((n) => n.title)]} />
+            {f.vaultNotes && onRemoveVault !== undefined && (
+              <RemoveVaultNotes
+                notes={f.vaultNotes}
+                onRemove={onRemoveVault && (() => onRemoveVault(f.vaultNotes!))}
               />
             )}
             {f.detail && (

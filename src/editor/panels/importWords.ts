@@ -118,10 +118,26 @@ const GONE_WHY: Record<NonNullable<ImportLine["goneWhy"]>, string> = {
   "other-computer": "It was synced on another computer. Your vault here may not have it yet.",
 };
 
+/** A note with a new name whose id, which is in the players' files, keeps the old one. */
+const KEEPS_ID: Record<NonNullable<ImportLine["keepsId"]>, string> = {
+  taken: "another note has the new one.",
+  online:
+    "it may be online already, and links to it must still work. docs/LINKS.md says how to change it.",
+  used: "your maps, a tie or a setting use it. To change it too, untick this note, take those away and check again.",
+};
+
 /** Everything the DM should know about a line, a sentence or two each. */
 export function lineReasons(line: ImportLine, kind: ImportKind): string[] {
   const out: string[] = [];
   if (line.what === "rename") out.push(`Renamed or moved: it was ${line.renamedFrom}.`);
+  if (line.keepsId) {
+    out.push(`Its web address keeps the old name, ${line.id}: ${KEEPS_ID[line.keepsId]}`);
+  }
+  if (line.wasType && typeName(line.wasType) !== typeName(line.type)) {
+    out.push(
+      `Its kind of note changes to ${typeName(line.type)}. It was ${typeName(line.wasType)}.`,
+    );
+  }
   if (line.what === "gone") {
     out.push("It is no longer in your vault, or in a folder that isn't read.");
     if (line.hideOnly)
@@ -301,6 +317,8 @@ export function syncSummary(lines: readonly ImportLine[], ticked: ReadonlySet<st
       (mine > 0 ? ` ${mine} for you only.` : ""),
     /** The same, beside the button. */
     short: `For players: ${gets} new, ${loses} taken away.`,
+    /** The same once it is done; nothing when players got and lost nothing. */
+    changes: gets + loses > 0 ? `For players: ${gets} new, ${loses} taken away.` : undefined,
     /** Notes that may give a hidden name away. */
     says:
       says.length === 0

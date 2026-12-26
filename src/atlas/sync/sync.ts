@@ -888,7 +888,7 @@ export async function commitSync(
       syncMap = recordSync(
         syncMap,
         r.vaultRelPath!,
-        r.resolvedId,
+        r.newId ?? r.resolvedId,
         vaultType(r),
         r.vaultHash,
         syncedFileHash,

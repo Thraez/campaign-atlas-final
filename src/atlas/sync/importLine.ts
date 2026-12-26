@@ -32,6 +32,8 @@ export interface ImportLine {
   title: string;
   id: string;
   type: string;
+  /** The kind of note it is now, when ticking changes that. */
+  wasType?: string;
   /** Nothing in the note or its vault folder says the type. */
   typeGuessed?: boolean;
   /** The atlas file, from the content root. */
@@ -40,6 +42,8 @@ export interface ImportLine {
   from?: string;
   /** The vault path at the last sync, when the note has moved. */
   renamedFrom?: string;
+  /** The note has a new name, but its web address keeps the old one (`newAddress.ts`): why. */
+  keepsId?: StagingRow["keepsId"];
   hold?: HoldReason;
   /** With `id-in-other-world`: that world. */
   otherWorld?: string;
@@ -211,7 +215,8 @@ export interface ImportRunSummary {
   id: string;
   at: string;
   world: string;
-  kind: "sync" | "paste";
+  /** `removal`: every note from the vault was taken out of a public atlas. */
+  kind: "sync" | "paste" | "removal";
   /** How many lines were ticked. */
   count: number;
   undone: boolean;
@@ -236,6 +241,8 @@ export interface ImportStatus {
   /** False while hosting is public: Sync can check, not write (R-01). */
   canSync: boolean;
   last: ImportRunSummary | null;
+  /** The removals of synced notes from a public atlas that can be undone once it is private. */
+  removed?: ImportRunSummary[];
   /**
    * For each world where nobody chose yet who gets which vault folder: what its synced notes
    * remember of the top folders they came from.
