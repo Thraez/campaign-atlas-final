@@ -125,6 +125,8 @@ none, and every new one, gets engine 2. The editor has a button that changes a p
 - **No line at a picture's frame.** A picture holds water only up to 32 thousandths from its coast and is clear beyond, and
   always clear at its frame. Up to there both layers take their colours from the same scale. The canvas's own deep colour
   comes in only further out, in the sea under the pictures.
+- **Both engines on one canvas.** The sea that engine 1 makes for its pictures lies under engine 2's. When no picture of
+  engine 2 shows a coast there (only open sea is seen), engine 1's sea ships as it is, over engine 2's deep colour.
 - **Several coasts add up softly**, so there is no crease in the middle of a strait.
 - **The sea's picture is 2560 px at most** and ends in exactly the canvas's plain colour. The grain is a repeating
   background that Leaflet moves like any picture, so nothing is worked out while the map moves. With a grain the page draws

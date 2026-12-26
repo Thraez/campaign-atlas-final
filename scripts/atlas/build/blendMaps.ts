@@ -40,7 +40,7 @@ import { applyBlend, planBlend, WORK_SIDE } from "../ocean/blendPicture";
 import type { Pixels } from "../ocean/grid";
 import type { PlacedShore } from "../ocean/placed";
 import { blendRecipe, hexRgb, rgbHex, seaRecipe, type Rgb, type SeaRecipe } from "../ocean/recipe";
-import { seaTint, type PlacedSea, type SeaSample } from "../ocean/seaTint";
+import { seaTint, type PlacedSea, type SeaSample, type Tint } from "../ocean/seaTint";
 import { planShore, type Shore } from "../ocean/shore";
 import { softSea, type SeaShore } from "../ocean/softSea";
 import type { KeptResults } from "./keptResults";
@@ -312,9 +312,10 @@ export class MapBlender {
     // Whole numbers, as the page has its colour: the sea's picture ends in exactly this.
     const deep = chosen ?? hexRgb(rgbHex(meanDeep(soft)))!;
     const color = rgbHex(deep);
-    const under = seaTint(beside, { ...this.sea, color: deep })?.picture ?? null;
-    const made = softSea(soft, deep, under, canvas);
-    if (!made) return { color };
+    const under = seaTint(beside, { ...this.sea, color: deep });
+    const made = softSea(soft, deep, under?.picture, canvas);
+    // No coast shows. The sea of engine 1's pictures still flows out, over the same colour.
+    if (!made) return under ? this.tinted(under, put) : { color };
     const { x, y, w, h } = made;
     const round = (n: number) => Math.round(n * 100) / 100;
     const bytes = await imageOf(made).webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
@@ -339,7 +340,13 @@ export class MapBlender {
     put: (bytes: Buffer, name: string) => string,
   ): Promise<CanvasSea | null> {
     const made = seaTint(placed, this.sea);
-    if (!made) return null;
+    return made && this.tinted(made, put);
+  }
+
+  private async tinted(
+    made: Tint,
+    put: (bytes: Buffer, name: string) => string,
+  ): Promise<CanvasSea> {
     const color = rgbHex(made.color);
     if (!made.picture) return { color };
     const { x, y, w, h } = made.picture;

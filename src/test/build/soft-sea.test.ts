@@ -332,6 +332,36 @@ describe("canvases", () => {
     expect(r).toBeGreaterThan(g);
   }, 60_000);
 
+  it("a picture that shows open sea and no coast leaves the first kind's sea in place", async () => {
+    const old = { bytes: await png(500, 380, { sea: [64, 48, 108] }), blend: { engine: 1 } };
+    const open = { bytes: await png(500, 380, { islands: [], cape: false, letters: false }) };
+    const a: Drawn = { id: "old", pictures: [{ ...old, at: [0, 0, 1000, 760] }] };
+    const b: Drawn = { id: "new", pictures: [{ ...open, at: [0, 0, 1000, 760] }] };
+    // Alone it gives a colour and nothing more: it has sea, and no coast.
+    const alone = await sea([b]);
+    expect(alone.ocean).toEqual({ color: expect.any(String), colorFromMaps: true });
+
+    const [first, both] = [await sea([a]), await sea([a, b])];
+    expect(both.errors).toEqual([]);
+    const [was, is] = [first.ocean!.tint!, both.ocean!.tint!];
+    expect(is).toEqual(was);
+    // In the open sea of the first map it has that map's colour, and it is clear at its edge.
+    const tint = await rgba(both.of(is.src));
+    const [r, g] = await colourAt(both.of, is, 150, 380);
+    expect(r).toBeGreaterThan(g);
+    expect(tint.data[3]).toBe(0);
+
+    // One picture of each kind on the same map: over the map's own colour.
+    const pictures: Picture[] = [
+      { ...old, at: [0, 0, 1000, 760] },
+      { ...open, at: [1000, 0, 1000, 760] },
+    ];
+    const one = await sea([{ id: "m", pictures }]);
+    expect(one.seas[0]!.color).toBe(alone.ocean!.color);
+    const [r1, g1] = await colourAt(one.of, one.seas[0]!.tint!, 150, 380);
+    expect(r1).toBeGreaterThan(g1);
+  }, 60_000);
+
   it("is made anew for what changed only", async () => {
     const dir = path.join(temp(), "kept");
     const kept = keptResults(dir);
