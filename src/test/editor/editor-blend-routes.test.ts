@@ -152,11 +152,20 @@ describe("what the server refuses", () => {
     ];
     for (const p of outside) {
       const res = await post(P.blendPicture, { path: p, blend: {} });
-      expect([p, res.status, (await res.json()).error]).toEqual([p, 403, "PathRefused"]);
+      const said = await res.json();
+      expect([p, res.status, said.error]).toEqual([p, 403, "PathRefused"]);
+      // A sentence that names the file.
+      expect(said.detail).toMatch(/^The .*\.$/);
+      if (p) expect(said.detail).toContain(p);
       const layers = [{ id: "a", path: p, x: 0, y: 0, width: 1, height: 1, blend: {} }];
       const maps = [{ id: "m", width: 1, height: 1, layers }];
+      // Left out like a missing one: had it been read, there would be a colour.
       const sea = await post(P.blendSea, { view: "m", ocean: {}, onOcean: [], maps });
-      expect([p, sea.status]).toEqual([p, 403]);
+      expect([p, sea.status, await sea.json()]).toEqual([p, 200, { sea: null }]);
+      // And it takes nothing from the maps beside it.
+      layers.push({ ...layers[0], id: "b", path: ISLES });
+      const both = await post(P.blendSea, { view: "m", ocean: {}, onOcean: [], maps });
+      expect((await both.json()).sea?.color).toMatch(/^#/);
     }
   });
 

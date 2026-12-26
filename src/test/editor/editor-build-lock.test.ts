@@ -95,9 +95,11 @@ const alive = (pid: number) => {
 const writes = EDITOR_V2_ROUTES.filter((r) => r.method !== "GET");
 
 it("every route that writes takes the lock; the others are known", () => {
-  // A check of an import reads only, a full copy writes only its zip in backups/, and what is kept
+  // The preview of a blended map and a check of an import read only, a full copy writes only its zip in backups/, and what is kept
   // aside goes only under Earlier versions. What was unticked in Sync goes under .local-atlas. The rest starts or stops a job, which takes the lock itself.
   const free = [
+    P.blendPicture,
+    P.blendSea,
     P.importCheck,
     P.importTicks,
     P.fullCopy,

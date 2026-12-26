@@ -97,6 +97,43 @@ describe("the switch and the sliders", () => {
     expect(yaml.load(await onDisk())).toEqual(yaml.load(before));
   });
 
+  it("a slider dragged away and back shows and previews what is saved again", async () => {
+    fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
+    slide(/How much of its edge/, "0.1");
+    const slider = screen.getByRole<HTMLInputElement>("slider", { name: /How much of its edge/ });
+    // The browser sends no `change` when it is let go where it was.
+    for (const end of [
+      fireEvent.pointerUp,
+      fireEvent.pointerCancel,
+      fireEvent.keyUp,
+      fireEvent.blur,
+    ]) {
+      for (const value of ["0.2", "0.1"]) fireEvent.input(slider, { target: { value } });
+      expect(tryPicture.mock.lastCall![0]).not.toBeNull();
+      end(slider);
+      expect(tryPicture.mock.lastCall).toEqual([null]);
+    }
+    // None of that was a step to undo.
+    await undo();
+    expect(slider.value).toBe("0.05");
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 1 ?\}/);
+
+    const reach = screen.getByRole<HTMLInputElement>("slider", { name: /How far the maps/ });
+    const was = reach.value;
+    for (const value of ["0.9", was]) fireEvent.input(reach, { target: { value } });
+    fireEvent.pointerUp(reach);
+    expect(trySea.mock.lastCall).toEqual([null]);
+
+    // Let go somewhere else, `change` comes after the pointer: still one step.
+    fireEvent.input(slider, { target: { value: "0.2" } });
+    fireEvent.pointerUp(slider);
+    act(() => slider.onchange!(new Event("change")));
+    fireEvent.blur(slider);
+    expect(await onDisk()).toMatch(/engine: 1, trim: 0.2/);
+    await undo();
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 1 ?\}/);
+  });
+
   it("the ocean's colour and reach", async () => {
     const ATLAS = "_atlas/atlas.yaml";
     const before = await onDisk(ATLAS);
@@ -128,6 +165,30 @@ describe("shapes to leave out", () => {
     set = runCommand(set, blendIntoSea(MAP, "base", false));
     expect(set.worlds.get("quessaly")).toEqual(testSet().worlds.get("quessaly"));
     expect(() => leaveOut(MAP, "base", [[0, 0], [1, 0], [1, 1]])(set)).toThrow("isn't blended"); // prettier-ignore
+  });
+});
+
+describe("a shape beside the picture", () => {
+  it("is refused with a reason, also round a corner; one that reaches in is kept", () => {
+    const set = runCommand(testSet(), blendIntoSea(MAP, "base", true));
+    const { x, y, width: w, height: h } = layerIn(set);
+    const draw = (...parts: [number, number][]) =>
+      leaveOut(MAP, "base", parts.map(([a, b]) => [x + a * w, y + b * h])); // prettier-ignore
+    const beside = [
+      draw([1.1, 0.2], [1.4, 0.2], [1.4, 0.6]),
+      draw([-0.5, -0.5], [-0.2, -0.5], [-0.2, -0.1]),
+      // Cut to the edge point by point, this one would take the corner away.
+      draw([2, 0.5], [2, 2], [0.5, 2]),
+      // All the way round three sides.
+      draw([-0.1, 0], [-0.1, 1.1], [1.1, 1.1], [1.1, 0], [1.2, 0], [1.2, 1.2], [-0.2, 1.2], [-0.2, 0]), // prettier-ignore
+    ];
+    for (const c of beside) expect(() => c(set)).toThrow("Pick the picture it is painted on first");
+    for (const c of [
+      draw([0.9, 0.2], [1.4, 0.2], [1.4, 0.6]),
+      draw([-1, -1], [2, -1], [2, 2], [-1, 2]),
+    ]) {
+      expect(layerIn(runCommand(set, c)).blend!.leaveOut).toHaveLength(1);
+    }
   });
 });
 
