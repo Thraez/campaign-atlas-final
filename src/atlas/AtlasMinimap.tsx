@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
 import type { MapDocument, MapLayer } from "@/atlas/content/schema";
@@ -34,34 +34,32 @@ export function AtlasMinimap({ map, layers, width = 180, className }: Props) {
   const parent = useMap();
   const reduceMotion = useReduceMotion();
   const ref = useRef<HTMLDivElement>(null);
-  const [vp, setVp] = useState<{ x: number; y: number; w: number; h: number }>({
-    x: 0,
-    y: 0,
-    w: 0,
-    h: 0,
-  });
+  const rect = useRef<HTMLDivElement>(null);
   const height = minimapHeightFor(map, width);
   const sx = width / map.width;
   const sy = height / map.height;
 
+  // Written straight to the element: a zoom fires these every frame, and React would draw the
+  // whole minimap again each time (R-123).
   useEffect(() => {
     const update = () => {
+      const el = rect.current;
+      if (!el) return;
       const b = parent.getBounds();
       // Bounds in flat CRS lat = height - y, lng = x.
       const sw = b.getSouthWest();
       const ne = b.getNorthEast();
-      const x = sw.lng;
-      const y = map.height - ne.lat;
-      const w = ne.lng - sw.lng;
-      const h = ne.lat - sw.lat;
-      setVp({ x, y, w, h });
+      el.style.left = `${Math.max(0, sw.lng * sx)}px`;
+      el.style.top = `${Math.max(0, (map.height - ne.lat) * sy)}px`;
+      el.style.width = `${Math.min(width, (ne.lng - sw.lng) * sx)}px`;
+      el.style.height = `${Math.min(height, (ne.lat - sw.lat) * sy)}px`;
     };
     update();
-    parent.on("move zoom moveend zoomend", update);
+    parent.on("move moveend zoomend", update);
     return () => {
-      parent.off("move zoom moveend zoomend", update);
+      parent.off("move moveend zoomend", update);
     };
-  }, [parent, map.height]);
+  }, [parent, map.height, width, height, sx, sy]);
 
   const panFromEvent = (clientX: number, clientY: number) => {
     const el = ref.current;
@@ -125,12 +123,9 @@ export function AtlasMinimap({ map, layers, width = 180, className }: Props) {
           />
         ))}
       <div
+        ref={rect}
         style={{
           position: "absolute",
-          left: Math.max(0, vp.x * sx),
-          top: Math.max(0, vp.y * sy),
-          width: Math.min(width, vp.w * sx),
-          height: Math.min(height, vp.h * sy),
           border: "1.5px solid hsl(var(--primary))",
           background: "hsl(var(--primary) / 0.12)",
           pointerEvents: "none",

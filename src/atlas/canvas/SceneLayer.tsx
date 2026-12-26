@@ -108,19 +108,22 @@ function setStyle(
 
 const px = (n: number) => `${+n.toFixed(3)}px`;
 
-/** Puts a box of `w` x `h` map pixels where `m` has it, at its size on screen. */
+/**
+ * Puts a box of `w` x `h` map pixels where `m` has it, at its size on screen. The browser draws
+ * a picture on whole pixels of its box, which moves its far edge by up to one: so the box has a
+ * whole size, and a scale of almost nothing makes up the rest.
+ */
 function putBox(el: HTMLElement, m: Matrix, w: number, h: number) {
   const s = scaleOf(m);
-  const [cos, sin] = [+(m[0] / s).toFixed(9), +(m[1] / s).toFixed(9)];
-  setStyle(el, "width", px(w * s));
-  setStyle(el, "height", px(h * s));
-  const at = `${px(m[4])}, ${px(m[5])}`;
-  const turned = sin !== 0 || cos !== 1;
-  setStyle(
-    el,
-    "transform",
-    turned ? `translate(${at}) matrix(${cos}, ${sin}, ${-sin}, ${cos}, 0, 0)` : `translate(${at})`,
-  );
+  const [cos, sin] = [m[0] / s, m[1] / s];
+  const [bw, bh] = [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
+  const [sx, sy] = [(w * s) / bw, (h * s) / bh];
+  setStyle(el, "width", px(bw));
+  setStyle(el, "height", px(bh));
+  const by = [cos * sx, sin * sx, -sin * sy, cos * sy].map((n) => +n.toFixed(9));
+  const at = `translate(${px(m[4])}, ${px(m[5])})`;
+  const plain = by[0] === 1 && !by[1] && !by[2] && by[3] === 1;
+  setStyle(el, "transform", plain ? at : `${at} matrix(${by.join(", ")}, 0, 0)`);
 }
 
 const useNow = <T,>(value: T) => {
