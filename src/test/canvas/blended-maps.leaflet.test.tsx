@@ -142,6 +142,26 @@ it("a sea of engine 2 has its grain over all of it, under every map, and no movi
   expect(bad.all(".atlas-sea-grain")).toHaveLength(0);
 });
 
+it("the sea's colour comes later in the editor, and lies under everything then too", async () => {
+  const grain = { src: "atlas/assets/maps/grain-ocean.webp", size: 256 };
+  const canvas = (ocean: object) => (
+    <AtlasCanvas
+      tree={buildMapTree(parseAtlasProject(project(ocean) as never))}
+      view={{ kind: "ocean" }}
+      camera="fit"
+    />
+  );
+  const { container, rerender } = render(canvas({ tint: undefined }));
+  await act(async () => {});
+  rerender(canvas({ color: "#304050", tint: { ...tint("sea-ocean"), grain } }));
+  await act(async () => {});
+  const sea = container.querySelector<HTMLElement>(".atlas-canvas")!;
+  expect(sea.style.background).toBe("rgb(48, 64, 80)");
+  expect(container.querySelector<HTMLElement>(".leaflet-container")!.style.background).toBe(
+    "transparent",
+  );
+});
+
 it("a damaged colour or tint in the atlas is left out", async () => {
   const d = await draw(
     { kind: "ocean" },

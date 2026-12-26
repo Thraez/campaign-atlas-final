@@ -73,7 +73,6 @@ function pictureOn(
 
 function seaRequest(
   set: SourceSet,
-  viewId: string | null,
   maps: FoundMap[],
   ocean: SeaSettings,
   trying: Trying,
@@ -87,14 +86,17 @@ function seaRequest(
   const { color, reach, texture } = ocean;
   const here = new Set(blended.map((m) => m.id));
   return {
-    view: viewId,
+    view: null,
     ocean: { width: set.atlas.ocean.width, height: set.atlas.ocean.height, color, reach, texture },
-    onOcean: viewId === null ? set.atlas.onOcean.filter((p) => here.has(p.map)) : [],
+    onOcean: set.atlas.onOcean.filter((p) => here.has(p.map)),
     maps: blended,
   };
 }
 
 /**
+ * The canvas is one scene (R-123): it shows the maps round the one in view and inside it, all on
+ * the ocean's sea. So the pictures and the sea are the same in every view.
+ *
  * `hidden`: the chosen campaign doesn't get this map, so its sea isn't in their
  * ocean either. `plain`: show this map's originals, to draw on them.
  */
@@ -114,21 +116,20 @@ export function useBlend({
   const [trying, tryPicture] = useState<Trying>(null);
   const [seaTried, trySea] = useState<SeaSettings | null>(null);
 
-  // The maps whose pictures this view draws.
-  const inView = useMemo(() => {
-    const maps = allMaps(set);
-    if (viewId !== null) return maps.filter(({ map }) => map.id === viewId);
-    const placed = new Set(set.atlas.onOcean.map((p) => p.map));
-    return maps.filter(({ map }) => placed.has(map.id));
+  // The one in view first: its pictures are made first.
+  const maps = useMemo(() => {
+    const all = allMaps(set);
+    const here = all.filter(({ map }) => map.id === viewId);
+    return [...here, ...all.filter(({ map }) => map.id !== viewId)];
   }, [set, viewId]);
-  const giving = inView
-    .filter(({ map }) => viewId !== null || !hidden(map.id))
-    .map(({ map }) => map.id)
+  const giving = set.atlas.onOcean
+    .map((p) => p.map)
+    .filter((id) => !hidden(id))
     .join(" ");
 
   useEffect(() => {
     const { texture } = set.atlas.ocean;
-    const pictures = inView.flatMap(({ world, map }) =>
+    const pictures = maps.flatMap(({ world, map }) =>
       blendedLayers(world, map, trying).map(({ id, path, blend }): WantedPicture => {
         const slot = slotOf(map.id, id);
         const moving = trying?.mapId === map.id && trying.layerId === id;
@@ -137,10 +138,11 @@ export function useBlend({
       }),
     );
     const gives = new Set(giving.split(" "));
-    const maps = inView.filter(({ map }) => gives.has(map.id));
+    // In the file's order, which is the same from every view.
+    const giver = allMaps(set).filter(({ map }) => gives.has(map.id));
     const ocean = seaTried ?? set.atlas.ocean;
-    previews.want(pictures, seaRequest(set, viewId, maps, ocean, trying));
-  }, [previews, set, viewId, inView, giving, trying, seaTried]);
+    previews.want(pictures, seaRequest(set, giver, ocean, trying));
+  }, [previews, set, maps, giving, trying, seaTried]);
   useEffect(() => () => previews.stop(), [previews]);
 
   const { pictures, sea, seaProblem } = shown;
@@ -153,9 +155,9 @@ export function useBlend({
               const url = pictures.get(slotOf(mapId, l.id))?.url;
               return url ? { ...l, src: url, blended: true } : l;
             }),
-      seaOf: (mapId) => (mapId === viewId ? sea : null),
+      seaOf: (mapId) => (mapId === null ? sea : null),
     }),
-    [pictures, sea, viewId, plain],
+    [pictures, sea, plain],
   );
   const picture = useCallback(
     (mapId: string, layerId: string) => pictures.get(slotOf(mapId, layerId)),

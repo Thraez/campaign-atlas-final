@@ -287,7 +287,14 @@ export function AtlasCanvas({
   return (
     <div
       className={`atlas-canvas ${className ?? ""}`}
-      style={{ position: "relative", width: "100%", height: "100%" }}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        // Not on the map's own element, which keeps the style it began with: in the editor the
+        // sea's colour comes later.
+        background: waterOff ? (water.oceanColor ?? DEFAULT_SEA) : undefined,
+      }}
       data-canvas-view={resolved ? resolved.key : "none"}
       data-arrival-pulse={showPulse ? "" : undefined}
       role="region"
@@ -315,7 +322,7 @@ export function AtlasCanvas({
         style={{
           width: "100%",
           height: "100%",
-          background: waterOff ? (water.oceanColor ?? DEFAULT_SEA) : "transparent",
+          background: "transparent",
         }}
       >
         <KeepCanvasSized />
