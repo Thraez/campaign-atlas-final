@@ -8,7 +8,7 @@ import { smooth, type Pixels } from "./grid";
 import { after, backwards, stepsAt, toCanvas, type PlacedShore } from "./placed";
 import type { Rgb } from "./recipe";
 import type { ShorePlan } from "./shore";
-import { BAND, SOFT, waterAt, type Water } from "./water";
+import { BAND, SOFT, sayOf, waterAt, type Water } from "./water";
 
 /** The beach of land that was cut. */
 const SAND: Rgb = [92, 78, 54];
@@ -54,7 +54,8 @@ function waterRound(plan: ShorePlan, { own, water, beside }: Surroundings) {
       const edge = Math.min(x, width - 1 - x, y, height - 1 - y);
       let w = (1 - smooth(WHOLE, BAND, mine)) * smooth(0, 10 * unit, edge);
       let near = Math.exp(-mine / SOFT);
-      let lit = near * shore.light;
+      let says = sayOf(mine);
+      let lit = says * shore.light;
       for (const { shore: other, move, part } of moves) {
         const u = (x + 0.5) / unit;
         const v = (y + 0.5) / unit;
@@ -66,15 +67,16 @@ function waterRound(plan: ShorePlan, { own, water, beside }: Surroundings) {
         if (at === null) continue;
         // The land of a picture below this one isn't flooded.
         w *= smooth(-3, 3, at);
-        const e = Math.exp(-Math.abs(at) / SOFT);
-        near += e;
-        lit += e * other.light;
-        if (part) part[i] += e;
+        near += Math.exp(-Math.abs(at) / SOFT);
+        const say = sayOf(at);
+        says += say;
+        lit += say * other.light;
+        if (part) part[i] += say;
       }
       whole[i] = w;
       step[i] = Math.max(0, -SOFT * Math.log(near));
-      light[i] = lit / near;
-      for (const part of others.values()) part[i] /= near;
+      light[i] = lit / says;
+      for (const part of others.values()) part[i] /= says;
     }
   }
   return { whole, step, light, others: [...others] };

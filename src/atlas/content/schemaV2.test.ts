@@ -579,6 +579,7 @@ describe("a picture's blend recipe (R-122)", () => {
       coast: 0.5,
       glow: 0.6,
       land: 12,
+      sea: [[0.8, 0.1]],
     });
     expect(validateWorldFileV2(whole)).toEqual({ ok: true, value: whole });
     for (const recipe of [{}, { engine: 2 }, { land: "auto" }])
@@ -607,6 +608,7 @@ describe("a picture's blend recipe (R-122)", () => {
       coast: "rough",
       glow: -0.1,
       land: "blue",
+      sea: [[0.5, 0.5], [0.5, 40]],
       soft: true,
     });
     expect(errorsOf(validateWorldFileV2(bad)).map((e) => `${e.path} ${e.message}`)).toEqual([
@@ -614,6 +616,7 @@ describe("a picture's blend recipe (R-122)", () => {
       `${at}.engine must be 1 or 2, got number 3`,
       `${at}.leaveOut[0] needs at least 3 points, got 2`,
       `${at}.leaveOut[1][1] must be a part of the picture: both numbers from 0 to 1`,
+      `${at}.sea[1] must be a part of the picture: both numbers from 0 to 1`,
       `${at}.land must be auto or a number, got "blue"`,
       `${at}.trim must be from 0 to 0.3, got 0.4`,
       `${at}.fade must be from 0 to 0.5, got 1`,

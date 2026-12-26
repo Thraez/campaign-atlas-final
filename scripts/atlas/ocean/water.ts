@@ -19,6 +19,13 @@ export const BAND = 32;
 /** How softly the nearness of several coasts adds up. */
 export const SOFT = 22;
 
+/**
+ * How much a coast this far off has to say about the colour between several. By the ratio of
+ * the distances, so that the change from one sea to the next takes up the whole way between them.
+ */
+export const sayOf = (steps: number) =>
+  Math.max(0, (Math.abs(steps) + 2) ** -3 - (DEEP_AT + 2) ** -3);
+
 /** How the sea is painted, by its distance to the coast in thousandths of the picture. */
 export interface PaintedSea {
   /** For each step from the coast: the sums of red, green and blue, and how much there is. */

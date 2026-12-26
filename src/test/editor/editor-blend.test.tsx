@@ -13,6 +13,9 @@ import {
   blendIntoSea,
   keepIn,
   leaveOut,
+  seaClicks,
+  showSea,
+  usualBlend,
   leftOutShapes,
   newerSea,
   setBlend,
@@ -46,7 +49,9 @@ describe("the switch and the sliders", () => {
     seaProblem: undefined,
     retry: () => {},
   };
+  const onSea = vi.fn();
   beforeEach(async () => {
+    onSea.mockClear();
     server = editorServer();
     store = new EditorStore(server.api, async () => "img");
     await store.load();
@@ -61,7 +66,7 @@ describe("the switch and the sliders", () => {
             layer={layerIn(s.set)}
             run={run}
             onDraw={() => {}}
-            onSea={() => {}}
+            onSea={onSea}
             onMark={() => {}}
           />
           <SeaPanel ocean={s.set.atlas.ocean} blended flows run={run} />
@@ -96,9 +101,10 @@ describe("the switch and the sliders", () => {
     slide(/How much of its edge/, "0.1", "0.15", "0.2");
     expect(tryPicture.mock.calls.map(([t]) => t?.blend.trim)).toEqual([0.1, 0.15, 0.2, undefined]);
     expect(await onDisk()).toMatch(/engine: 2, trim: 0.2/);
-    slide(/How blue the sea is/, "20");
-    expect(await onDisk()).toMatch(/land: 20/);
-    await undo();
+    // The sea is found by its own colour: there is no number to set, only the sea to click on.
+    expect(screen.queryByRole("slider", { name: /How blue the sea is/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Click on the sea" }));
+    expect(onSea).toHaveBeenCalledOnce();
     expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2, trim: 0.2 ?\}/);
     await undo();
     expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
@@ -115,6 +121,10 @@ describe("the switch and the sliders", () => {
     await act(async () => void store.run("first", setFirst));
     expect(await onDisk()).toMatch(/engine: 1, trim: 0.1, fade: 0.2/);
     screen.getByRole("slider", { name: /How softly it fades/ });
+    expect(screen.queryByRole("button", { name: "Click on the sea" })).toBeNull();
+    slide(/How blue the sea is/, "20");
+    expect(await onDisk()).toMatch(/land: 20/);
+    await undo();
     fireEvent.click(screen.getByRole("button", { name: "Use the softer sea" }));
     expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2, trim: 0.1 ?\}/);
     expect(screen.queryByRole("button", { name: "Use the softer sea" })).toBeNull();
@@ -190,6 +200,22 @@ describe("shapes to leave out", () => {
     set = runCommand(set, blendIntoSea(MAP, "base", false));
     expect(set.worlds.get("quessaly")).toEqual(testSet().worlds.get("quessaly"));
     expect(() => leaveOut(MAP, "base", [[0, 0], [1, 0], [1, 1]])(set)).toThrow("isn't blended"); // prettier-ignore
+  });
+});
+
+describe("clicks on the sea", () => {
+  it("are kept as parts of the picture, and take the place of a number for its blue", () => {
+    let set = runCommand(testSet(), blendIntoSea(MAP, "base", true));
+    set = runCommand(set, setBlend(MAP, "base", { land: 20 }));
+    set = runCommand(set, showSea(MAP, "base", [[300, 100]])); // prettier-ignore
+    expect(layerIn(set).blend).toEqual({ engine: 2, sea: [[0.5, 0.25]] });
+    expect(seaClicks(layerIn(set))).toEqual([[300, 100]]);
+    // They are work: the usual settings leave them, and they have their own way out.
+    set = runCommand(set, usualBlend(MAP, "base"));
+    expect(layerIn(set).blend!.sea).toHaveLength(1);
+    set = runCommand(set, showSea(MAP, "base", []));
+    expect(layerIn(set).blend).toEqual({ engine: 2 });
+    expect(() => showSea(MAP, "base", [[-30, 5]])(set)).toThrow("Click on the picture itself");
   });
 });
 

@@ -214,6 +214,18 @@ function openSea(soft: Float32Array[], at: number[], round: Round) {
     rim[of[i]]++;
     rims++;
   }
+  /** A group and its like lie along the sides, and there is something else in the picture. */
+  const fillsRim = (g: number) => {
+    let along = 0;
+    let other = 0;
+    for (let i = 0; i < m; i++) {
+      let d = 0;
+      for (let k = 0; k < 3; k++) d += (rows[i * 4 + k] - centres[g * 4 + k]) ** 2;
+      if (d > 0.1 ** 2) other++;
+      if (d < 0.15 ** 2 && inside[at[i]] < RIM * unit) along++;
+    }
+    return along > 0.15 * rims && other > 0.05 * m;
+  };
   let best = -1;
   if (clicks.length > 0) {
     const spot = soft.map((a) =>
@@ -226,8 +238,7 @@ function openSea(soft: Float32Array[], at: number[], round: Round) {
       if (count[g] === 0) continue;
       const [, a, b, rough] = centres.subarray(g * 4, g * 4 + 4);
       const share = count[g] / m;
-      const other = () => far(rows, centres, g) > 0.05 * m;
-      if (!isBlue(a, b) && !(mayBeSea(a, b, rough) && rim[g] > 0.15 * rims && other())) continue;
+      if (!isBlue(a, b) && !(mayBeSea(a, b, rough) && fillsRim(g))) continue;
       const blue = 1 + 0.8 * Math.max(-1, Math.min(1, -b / 0.05));
       const score = ((rims ? rim[g] / rims : 0) + 0.3 * share) * Math.exp(-6 * rough) * blue;
       if (score <= top) continue;
@@ -273,17 +284,6 @@ const isBlue = (a: number, b: number) => b < -0.01 || (a < -0.02 && b < 0.01);
 function mayBeSea(a: number, b: number, rough: number): boolean {
   const hue = (Math.atan2(b, a) * 180) / Math.PI;
   return rough < CALM && !(Math.hypot(a, b) > 0.02 && hue > 45 && hue < 115);
-}
-
-/** How many of the rows have quite another colour than a group: a sea has something in it. */
-function far(rows: Float32Array, centres: Float32Array, g: number): number {
-  let count = 0;
-  for (let i = 0; i < rows.length; i += 4) {
-    let d = 0;
-    for (let k = 0; k < 3; k++) d += (rows[i + k] - centres[g * 4 + k]) ** 2;
-    if (d > 0.15 ** 2) count++;
-  }
-  return count;
 }
 
 /**

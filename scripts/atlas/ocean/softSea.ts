@@ -18,7 +18,7 @@ import {
 } from "./placed";
 import type { Rgb } from "./recipe";
 import type { Tint } from "./seaTint";
-import { BAND, DEEP_AT, SOFT, waterTo, type Water } from "./water";
+import { BAND, DEEP_AT, SOFT, sayOf, waterTo, type Water } from "./water";
 
 /** The longest side of a sea, in pixels. */
 export const SEA_SIDE = 2560;
@@ -100,14 +100,19 @@ export function softSea(
     }
   };
   const near = new Float32Array(width * height);
-  for (const s of shores) each(s, (i, steps) => (near[i] += Math.exp(-steps / SOFT)));
+  const says = new Float32Array(width * height);
+  for (const s of shores)
+    each(s, (i, steps) => {
+      near[i] += Math.exp(-steps / SOFT);
+      says[i] += sayOf(steps);
+    });
   const sums = [0, 1, 2].map(() => new Float32Array(width * height));
   const stepsOf = (e: number) => (e > 0 ? Math.max(0, -SOFT * Math.log(e)) : DEEP_AT);
   for (const s of shores) {
     // Its own scale; far from the coast the canvas's deep comes in for its own.
     const colour = waterTo(s.water, s.shore.light, deep);
     each(s, (i, steps) => {
-      const share = Math.exp(-steps / SOFT) / near[i];
+      const share = sayOf(steps) / says[i];
       const at = stepsOf(near[i]);
       for (let c = 0; c < 3; c++) sums[c][i] += share * colour(c, at);
     });
