@@ -18,7 +18,7 @@ import {
 } from "./placed";
 import type { Rgb } from "./recipe";
 import type { Tint } from "./seaTint";
-import { BAND, DEEP_AT, SOFT, waterAt, type Water } from "./water";
+import { BAND, DEEP_AT, SOFT, waterTo, type Water } from "./water";
 
 /** The longest side of a sea, in pixels. */
 export const SEA_SIDE = 2560;
@@ -28,7 +28,7 @@ const MORE = 0.3;
 const FINEST = 2;
 
 export interface SeaShore extends PlacedShore {
-  /** The water of its map. */
+  /** The water of its own sea. */
   water: Water;
 }
 
@@ -104,18 +104,17 @@ export function softSea(
   const sums = [0, 1, 2].map(() => new Float32Array(width * height));
   const stepsOf = (e: number) => (e > 0 ? Math.max(0, -SOFT * Math.log(e)) : DEEP_AT);
   for (const s of shores) {
+    // Its own scale; far from the coast the canvas's deep comes in for its own.
+    const colour = waterTo(s.water, s.shore.light, deep);
     each(s, (i, steps) => {
       const share = Math.exp(-steps / SOFT) / near[i];
       const at = stepsOf(near[i]);
-      // Its own scale; far from the coast the canvas's deep comes in for the map's.
-      const out = smooth(BAND, DEEP_AT, at);
-      for (let c = 0; c < 3; c++) {
-        const v = waterAt(s.water, c, at, s.shore.light) - s.water.deep[c] * out;
-        sums[c][i] += share * v;
-      }
+      for (let c = 0; c < 3; c++) sums[c][i] += share * colour(c, at);
     });
   }
 
+  // Fainter on a bright sea, where the same share of the light is more to see.
+  const faint = 1 - 0.6 * smooth(60, 190, (deep[0] + deep[1] + deep[2]) / 3);
   const swell = swells(shores, w, h);
   const data = new Uint8Array(width * height * 4);
   for (let r = 0, i = 0; r < height; r++) {
@@ -126,12 +125,17 @@ export function softSea(
       const edge =
         Math.min(c + 0.5, width - c - 0.5, r + 0.5, height - r - 0.5) / Math.max(width, height);
       const move =
-        1 + smooth(BAND, 100, at) * smooth(0, 0.06, edge) * swell((c + 0.5) * dx, (r + 0.5) * dy);
+        1 +
+        faint *
+          smooth(BAND, 100, at) *
+          smooth(0, 0.06, edge) *
+          swell((c + 0.5) * dx, (r + 0.5) * dy);
       for (let k = 0; k < 3; k++) {
         const far = under
           ? underAt(under, box.x0 + (c + 0.5) * dx, box.y0 + (r + 0.5) * dy, k, deep)
           : deep[k];
-        const v = (sums[k][i] + far * out) * move;
+        // Round the maps the deep is in the sums already; only what lies under it is still to come.
+        const v = (near[i] > 0 ? sums[k][i] + (far - deep[k]) * out : far) * move;
         data[i * 4 + k] = Math.min(255, Math.max(0, Math.round(v)));
       }
       data[i * 4 + 3] = 255;

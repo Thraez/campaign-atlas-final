@@ -11,6 +11,7 @@
  * the land only and paints the water anew: one even way from the shore's
  * colours down to the deep (`shore.ts`, `water.ts`, `softSea.ts`).
  */
+import type { Point } from "../../../src/atlas/content/schema";
 import type { BlendV2, OceanV2 } from "../../../src/atlas/content/schemaV2";
 
 /** The engine of a new recipe, and of one that names none. */
@@ -20,12 +21,14 @@ export const FADE = 0.33;
 /** The usual light. In engine 2 it leaves the shore's colours as they are painted. */
 export const GLOW = 0.6;
 
-export type BlendRecipe = Required<Omit<BlendV2, "land">> & {
-  /** How much bluer than red a pixel must be to count as sea. */
-  land: number;
+export type BlendRecipe = Required<Omit<BlendV2, "land" | "sea">> & {
+  /** How much bluer than red a pixel must be to count as sea. `auto`: the picture says it (engine 2). */
+  land: number | "auto";
+  /** Engine 2 only, and only when the DM clicked on water. */
+  sea?: Point[];
 };
 
-/** What `land: auto` means: found on six painted maps, dark and light. */
+/** What `land: auto` means in engine 1: found on six painted maps, dark and light. */
 const LAND_AUTO = 9;
 
 export function blendRecipe(b: BlendV2): BlendRecipe {
@@ -37,7 +40,8 @@ export function blendRecipe(b: BlendV2): BlendRecipe {
     fade: b.fade ?? (engine === 1 ? 0.07 : FADE),
     coast: b.coast ?? 0.5,
     glow: b.glow ?? GLOW,
-    land: b.land === undefined || b.land === "auto" ? LAND_AUTO : b.land,
+    land: b.land === undefined || b.land === "auto" ? (engine === 1 ? LAND_AUTO : "auto") : b.land,
+    ...(engine !== 1 && b.sea?.length && { sea: b.sea }),
   };
 }
 

@@ -61,6 +61,7 @@ describe("the switch and the sliders", () => {
             layer={layerIn(s.set)}
             run={run}
             onDraw={() => {}}
+            onSea={() => {}}
             onMark={() => {}}
           />
           <SeaPanel ocean={s.set.atlas.ocean} blended flows run={run} />

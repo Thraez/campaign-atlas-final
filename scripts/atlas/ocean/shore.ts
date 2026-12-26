@@ -13,7 +13,8 @@
 import { cleanPatch, type Patch } from "./grain";
 import { exactDistance, FAR, spreadKnown } from "./distance";
 import { blur, distanceTo, edgeNoise, smooth, type Pixels } from "./grid";
-import { eachPiece, LAND, landMask, LEFT_OUT, SEA, UNSEEN, type Mask } from "./landMask";
+import { LAND, landMask, LEFT_OUT, SEA, UNSEEN, type Mask } from "./landMask";
+import { eachPiece } from "./pieces";
 import { FADE, GLOW, type BlendRecipe } from "./recipe";
 import { DEEP_AT, STEPS, type PaintedSea } from "./water";
 

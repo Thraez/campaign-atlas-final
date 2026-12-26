@@ -43,6 +43,7 @@ import { blendRecipe, hexRgb, rgbHex, seaRecipe, type Rgb, type SeaRecipe } from
 import { seaTint, type PlacedSea, type SeaSample, type Tint } from "../ocean/seaTint";
 import { planShore, type Shore } from "../ocean/shore";
 import { softSea, type SeaShore } from "../ocean/softSea";
+import { sharedDeep } from "../ocean/water";
 import type { KeptResults } from "./keptResults";
 import { makeSmallCopy, SMALL_COPY_KEY } from "./smallMap";
 import {
@@ -119,7 +120,7 @@ export class MapBlender {
       const { width: w = 0, height: h = 0 } = await sharp(shipped).metadata();
       refuseTooLarge(w, h);
     }
-    const parts = await this.kept.get(["shore", hash, recipe], async () =>
+    const parts = await this.kept.get(["shore 2", hash, recipe], async () =>
       shoreParts(planShore(await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash)).shore),
     );
     return shoreFrom(parts);
@@ -149,7 +150,7 @@ export class MapBlender {
     const hash = sha256(shipped);
     const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
     const { round, key } = this.roundOf(on, layer);
-    const parts = await this.kept.get(["soft", hash, recipe, fogged, options, key], async () => {
+    const parts = await this.kept.get(["soft 2", hash, recipe, fogged, options, key], async () => {
       const whole = await pixelsOf(shipped);
       paintSoft(whole, await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash), round);
       return { bytes: await blendedBytes(whole, fogged) };
@@ -289,10 +290,10 @@ export class MapBlender {
       return far !== null || painted.all[3] > 0;
     });
     if (giving.length === 0) return [];
-    const { water } = this.waterOf({ map, shores: this.shores });
+    const { waters } = this.waterOf({ map, shores: this.shores });
     return giving.map((l) => ({
       shore: this.shores.get(l)!,
-      water,
+      water: waters.get(l)!,
       corners: [
         on([l.x, l.y]),
         on([l.x + l.width, l.y]),
@@ -320,7 +321,7 @@ export class MapBlender {
     const round = (n: number) => Math.round(n * 100) / 100;
     const bytes = await imageOf(made).webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
     const src = put(bytes, SEA_TINT_NAME);
-    const grain = canvasGrain(soft, deep, this.sea.grain);
+    const grain = canvasGrain(soft, middleOf(soft, deep), this.sea.grain);
     const grainBytes = await imageOf(grain.picture).webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
     return {
       color,
@@ -359,15 +360,20 @@ export class MapBlender {
 
 /** The deep of the maps on a canvas, by how much sea each shows there. */
 function meanDeep(soft: SeaShore[]): Rgb {
-  const sum = [0, 0, 0, 0];
-  for (const { shore, water, corners } of soft) {
+  const seas = soft.map(({ shore, water, corners }) => {
     const [o, r, d] = corners;
     const area = Math.abs((r[0] - o[0]) * (d[1] - o[1]) - (r[1] - o[1]) * (d[0] - o[0]));
     const weight = ((shore.painted.all[3] + 1) * area) / (shore.width * shore.height);
-    for (let c = 0; c < 3; c++) sum[c] += water.deep[c] * weight;
-    sum[3] += weight;
-  }
-  return [sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3]];
+    return { deep: water.deep, weight };
+  });
+  return sharedDeep(seas);
+}
+
+/** The grain lies over all of the seas: its strength is made for the middle of them. */
+function middleOf(soft: SeaShore[], deep: Rgb): Rgb {
+  const all = [...new Set(soft.map((s) => s.water.deep))];
+  const mean = (c: number) => all.reduce((sum, d) => sum + d[c], 0) / all.length;
+  return [0, 1, 2].map((c) => Math.max(deep[c], (mean(c) + deep[c]) / 2)) as unknown as Rgb;
 }
 
 const blendedBytes = (whole: Pixels, fogged: boolean) =>

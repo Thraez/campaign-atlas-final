@@ -8,6 +8,7 @@
  * the picture is shown on; only beyond it does the canvas's own deep come in.
  * That is why no line shows where a picture ends.
  */
+import { chroma, okLab, okRgb, type Lab } from "./colour";
 import { blur, smooth } from "./grid";
 import type { Rgb } from "./recipe";
 
@@ -33,8 +34,13 @@ export interface Water {
   deep: Rgb;
 }
 
-/** Darker, and bluer with it, than the painted open sea: the land is what is lit. */
-const DARKER: Rgb = [0.78, 0.88, 1];
+/**
+ * The deep is a little darker and fuller than the painted open sea, whatever its
+ * colour: the land is what is lit. By how it looks, so red stays red; and less so
+ * for a bright sea, which stays bright.
+ */
+const DARKER = [0.94, 0.97];
+const FULLER = [1.18, 1.04];
 /** A map that shows no sea at all: dark water, a little paler at its shore. */
 const PLAIN_DEEP: Rgb = [14, 32, 46];
 const PLAIN_SHORE: Rgb = [38, 66, 80];
@@ -56,9 +62,7 @@ export function makeWater(seas: PaintedSea[]): Water {
   }
   const near = paintedNear(steps);
   const open = openSea(steps, all);
-  const deep: Rgb = open
-    ? [open[0] * DARKER[0], open[1] * DARKER[1], open[2] * DARKER[2]]
-    : PLAIN_DEEP;
+  const deep = open ? deepOf(open) : PLAIN_DEEP;
 
   const scale = new Float32Array(LENGTH * 3);
   for (let c = 0; c < 3; c++) {
@@ -84,6 +88,13 @@ export function makeWater(seas: PaintedSea[]): Water {
     }
   }
   return { scale, deep };
+}
+
+function deepOf(open: Rgb): Rgb {
+  const [light, a, b] = okLab(...open);
+  const bright = smooth(0.35, 0.75, light);
+  const [darker, fuller] = [DARKER, FULLER].map(([dark, pale]) => dark + (pale - dark) * bright);
+  return okRgb([light * darker, a * fuller, b * fuller]);
 }
 
 /** The painted colour at each step; the gaps take the nearest step that has one. */
@@ -119,9 +130,100 @@ function openSea(steps: Float64Array, all: Float64Array): Rgb | null {
  * painted, 0 no paler at the shore than in the deep.
  */
 export function waterAt(water: Water, c: number, distance: number, light: number): number {
+  return water.deep[c] + (between(water.scale, c, distance) - water.deep[c]) * light;
+}
+
+function between(scale: Float32Array, c: number, distance: number): number {
   const at = Math.min(LENGTH - 1.001, distance * QUARTERS);
   const i = Math.floor(at);
-  const a = water.scale[i * 3 + c];
-  const v = a + (water.scale[i * 3 + 3 + c] - a) * (at - i);
-  return water.deep[c] + (v - water.deep[c]) * light;
+  const a = scale[i * 3 + c];
+  return a + (scale[i * 3 + 3 + c] - a) * (at - i);
+}
+
+/** The open sea that was painted, or null where none is seen. */
+export function openOf({ steps, all }: PaintedSea): Rgb | null {
+  return openSea(steps, all);
+}
+
+/**
+ * The water's colours on the way to another sea's deep. Up to `BAND` they are its
+ * own. From there light, fullness and hue each go over evenly: straight across, the way
+ * from red to green would lead through grey.
+ */
+export function waterTo(water: Water, light: number, far: Rgb): (c: number, at: number) => number {
+  const from = okLab(...water.deep);
+  const to = okLab(...far);
+  // None where one of the two is grey.
+  let turn = turnTo(hue(from), hue(to));
+  turn *= smooth(0.002, 0.012, Math.min(chroma(from), chroma(to)));
+  const scale = new Float32Array(LENGTH * 3);
+  for (let i = 0; i < LENGTH; i++) {
+    const own = [0, 1, 2].map((c) => waterAt(water, c, i / QUARTERS, light));
+    const out = smooth(BAND, DEEP_AT, i / QUARTERS);
+    let made: ArrayLike<number> = own;
+    if (out > 0) {
+      const lab = okLab(own[0], own[1], own[2]);
+      const full = Math.max(0, chroma(lab) + (chroma(to) - chroma(from)) * out);
+      const at = hue(lab) + turn * out;
+      made = okRgb([lab[0] + (to[0] - from[0]) * out, full * Math.cos(at), full * Math.sin(at)]);
+    }
+    // In the end it is that deep to the number.
+    const end = smooth(0.9, 1, out);
+    for (let c = 0; c < 3; c++) scale[i * 3 + c] = made[c] + (far[c] - made[c]) * end;
+  }
+  return (c, at) => between(scale, c, at);
+}
+
+const hue = (v: Lab) => Math.atan2(v[2], v[1]);
+
+/** Between red and green lie the colours of sand and mud. */
+const MUD = Math.PI / 2;
+const ROUND = 2 * Math.PI;
+const wrap = (v: number) => ((v % ROUND) + ROUND) % ROUND;
+
+/** From one hue to another: the short way, but a long one not through mud. From red to green it is blue between. */
+function turnTo(from: number, to: number): number {
+  const up = wrap(to - from);
+  const short = up > Math.PI ? up - ROUND : up;
+  if (Math.abs(short) < 1.75) return short;
+  const mud = wrap(MUD - from);
+  const crosses = short > 0 ? mud < short : mud > ROUND + short;
+  if (!crosses) return short;
+  return short > 0 ? short - ROUND : short + ROUND;
+}
+
+/**
+ * The deep of a canvas with several seas: the middle one of their hues, of their light
+ * and of their fullness, by how much sea there is of each. A mean of blue and red is
+ * grey; the middle one is always a colour that one of them has.
+ */
+export function sharedDeep(seas: { deep: Rgb; weight: number }[]): Rgb {
+  const all = seas.map(({ deep, weight }) => {
+    const lab = okLab(...deep);
+    return { light: lab[0], full: chroma(lab), hue: wrap(hue(lab)), weight };
+  });
+  const coloured = all.filter((s) => s.full > 0.012);
+  // The circle of hues is cut open where none of them is, at mud if that is free.
+  const hues = coloured.map((s) => s.hue).sort((a, b) => a - b);
+  let cut = 0;
+  let widest = -1;
+  hues.forEach((from, i) => {
+    const gap = i + 1 < hues.length ? hues[i + 1] - from : hues[0] + ROUND - from;
+    const width = gap + (wrap(MUD - from) < gap ? 1.5 : 0);
+    if (width <= widest) return;
+    widest = width;
+    cut = from + gap / 2;
+  });
+  const at = cut + middle(coloured.map((s) => ({ value: wrap(s.hue - cut), weight: s.weight })));
+  const light = middle(all.map((s) => ({ value: s.light, weight: s.weight })));
+  const full = middle(all.map((s) => ({ value: s.full, weight: s.weight })));
+  return okRgb([light, full * Math.cos(at), full * Math.sin(at)]);
+}
+
+/** The value with half of the weight below it. */
+function middle(all: { value: number; weight: number }[]): number {
+  const sorted = [...all].sort((a, b) => a.value - b.value);
+  let left = sorted.reduce((sum, s) => sum + s.weight, 0) / 2;
+  for (const { value, weight } of sorted) if ((left -= weight) <= 1e-9) return value;
+  return 0;
 }

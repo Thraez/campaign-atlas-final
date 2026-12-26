@@ -106,6 +106,7 @@ describe("where a picture is added", () => {
         onPick={() => {}}
         onImage={onImage}
         onDraw={() => {}}
+        onSea={() => {}}
         onMark={() => {}}
         onClose={() => {}}
       />,

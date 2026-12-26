@@ -46,6 +46,7 @@ export function LayersPanel({
   onPick,
   onImage,
   onDraw,
+  onSea,
   onMark,
   onClose,
 }: {
@@ -62,6 +63,7 @@ export function LayersPanel({
   onImage: (file: File, layerId: string | null) => Promise<string | null>;
   /** Draw a shape to leave out of this picture. */
   onDraw: (layerId: string) => void;
+  onSea: (layerId: string) => void;
   /** Show a shape on the map. */
   onMark: (mark: Mark | null) => void;
   onClose: () => void;
@@ -208,6 +210,7 @@ export function LayersPanel({
             layer={layer}
             run={run}
             onDraw={() => onDraw(layer.id)}
+            onSea={() => onSea(layer.id)}
             onMark={onMark}
           />
           <RangeField

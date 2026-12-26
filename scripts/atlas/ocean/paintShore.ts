@@ -19,24 +19,30 @@ const FAINT = 12;
 const CLEAR = 45;
 
 export interface Surroundings {
+  /** The water of this picture's own sea. */
   water: Water;
   grain: Float32Array;
   /** How many pixels of the grain lie in one of the plan's. */
   grainStep: number;
   /** This picture on its map, and the others there that are near it. */
   own: PlacedShore;
-  beside: PlacedShore[];
+  beside: (PlacedShore & { water: Water })[];
 }
 
 /** For each pixel of the plan: how much water it holds, at which step, and how light. */
-function waterRound(plan: ShorePlan, { own, beside }: Surroundings) {
+function waterRound(plan: ShorePlan, { own, water, beside }: Surroundings) {
   const { width, height, unit, toCoast, seen, shore } = plan;
   const n = width * height;
   const whole = new Float32Array(n);
   const step = new Float32Array(n);
   const light = new Float32Array(n).fill(shore.light);
+  /** Where the sea of a picture beside this one has another colour: how much of it is here. */
+  const others = new Map<Water, Float32Array>();
+  for (const p of beside)
+    if (p.water !== water && !others.has(p.water)) others.set(p.water, new Float32Array(n));
   const moves = beside.map((p) => ({
     shore: p.shore,
+    part: others.get(p.water),
     move: after(toCanvas({ shore, corners: own.corners }), backwards(toCanvas(p))),
   }));
   for (let y = 0, i = 0; y < height; y++) {
@@ -49,7 +55,7 @@ function waterRound(plan: ShorePlan, { own, beside }: Surroundings) {
       let w = (1 - smooth(WHOLE, BAND, mine)) * smooth(0, 10 * unit, edge);
       let near = Math.exp(-mine / SOFT);
       let lit = near * shore.light;
-      for (const { shore: other, move } of moves) {
+      for (const { shore: other, move, part } of moves) {
         const u = (x + 0.5) / unit;
         const v = (y + 0.5) / unit;
         const at = stepsAt(
@@ -63,19 +69,21 @@ function waterRound(plan: ShorePlan, { own, beside }: Surroundings) {
         const e = Math.exp(-Math.abs(at) / SOFT);
         near += e;
         lit += e * other.light;
+        if (part) part[i] += e;
       }
       whole[i] = w;
       step[i] = Math.max(0, -SOFT * Math.log(near));
       light[i] = lit / near;
+      for (const part of others.values()) part[i] /= near;
     }
   }
-  return { whole, step, light };
+  return { whole, step, light, others: [...others] };
 }
 
 /** Paints the picture in place. A pixel that shows nothing is zeroed whole. */
 export function paintShore(picture: Pixels, plan: ShorePlan, round: Surroundings): void {
   const { data, width, height } = picture;
-  const { whole, step, light } = waterRound(plan, round);
+  const { whole, step, light, others } = waterRound(plan, round);
   const { land, rim, lines, signs, level } = plan;
   const { water, grain } = round;
   const w = plan.width;
@@ -132,10 +140,13 @@ export function paintShore(picture: Pixels, plan: ShorePlan, round: Surroundings
             : 0;
         for (let k = 0; k < 3; k++) {
           const painted = data[p + k];
-          const sea =
-            waterAt(water, k, at, lit) +
-            ripple +
-            (line > 0 ? line * (painted - readAt(spot, level[k])) : 0);
+          const own = waterAt(water, k, at, lit);
+          let tone = own;
+          for (const [w, part] of others) {
+            const share = readAt(spot, part);
+            if (share > 0) tone += share * (waterAt(w, k, at, lit) - own);
+          }
+          const sea = tone + ripple + (line > 0 ? line * (painted - readAt(spot, level[k])) : 0);
           const ground = painted + (SAND[k] - painted) * sand;
           data[p + k] = byte((ground * solid + sea * wet) / both);
         }

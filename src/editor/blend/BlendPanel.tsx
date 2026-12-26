@@ -1,5 +1,5 @@
 /** Blending one picture into the sea (R-122): one switch, and the rest under "More". */
-import { RotateCcw, Spline, Trash2 } from "lucide-react";
+import { Droplets, RotateCcw, Spline, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BlendV2, LayerV2 } from "@/atlas/content/schemaV2";
 import { blendRecipe } from "../../../scripts/atlas/ocean/recipe";
@@ -9,6 +9,7 @@ import {
   keepIn,
   leftOutShapes,
   newerSea,
+  showSea,
   setBlend,
   usualBlend,
   type BlendSettings,
@@ -22,6 +23,7 @@ import { useBlendTools } from "./useBlend";
 const MOST_BLUE = 60;
 
 type Setting = keyof BlendSettings;
+type Slider = Exclude<Setting, "land">;
 const SETTINGS: readonly Setting[] = ["trim", "fade", "coast", "glow", "land"];
 
 export function BlendPanel({
@@ -29,12 +31,14 @@ export function BlendPanel({
   layer,
   run,
   onDraw,
+  onSea,
   onMark,
 }: {
   mapId: string;
   layer: LayerV2;
   run: (label: string, c: Command) => boolean;
   onDraw: () => void;
+  onSea: () => void;
   onMark: (mark: Mark | null) => void;
 }) {
   const tools = useBlendTools();
@@ -77,6 +81,7 @@ export function BlendPanel({
             blend={blend}
             run={run}
             onDraw={onDraw}
+            onSea={onSea}
             onMark={onMark}
           />
         </Fold>
@@ -91,6 +96,7 @@ function Settings({
   blend,
   run,
   onDraw,
+  onSea,
   onMark,
 }: {
   mapId: string;
@@ -98,14 +104,15 @@ function Settings({
   blend: BlendV2;
   run: (label: string, c: Command) => boolean;
   onDraw: () => void;
+  onSea: () => void;
   onMark: (mark: Mark | null) => void;
 }) {
   const { tryPicture } = useBlendTools();
   const now = blendRecipe(blend);
   const layerId = layer.id;
   const first = now.engine === 1;
-  const slider = (key: Setting) => ({
-    value: now[key],
+  const slider = <K extends Slider | "land">(key: K, value: number) => ({
+    value,
     onMove: (v: number | null) =>
       tryPicture(v === null ? null : { mapId, layerId, blend: { ...blend, [key]: v } }),
     onCommit: (v: number) =>
@@ -134,32 +141,62 @@ function Settings({
         label="How much of its edge to leave out"
         max={0.3}
         step={0.01}
-        {...slider("trim")}
+        {...slider("trim", now.trim)}
       />
       <BlendSlider
         label={first ? "How softly it fades" : "How far out the water gets deep"}
         max={0.5}
         step={0.01}
-        {...slider("fade")}
+        {...slider("fade", now.fade)}
       />
       <BlendSlider
         label="How wide and rough the coast is"
         max={1}
         step={0.05}
-        {...slider("coast")}
+        {...slider("coast", now.coast)}
       />
-      <BlendSlider label="Light along the coast" max={1} step={0.05} {...slider("glow")} />
       <BlendSlider
-        label="How blue the sea is"
-        max={MOST_BLUE}
-        step={1}
-        say={String}
-        {...slider("land")}
+        label="Light along the coast"
+        max={1}
+        step={0.05}
+        {...slider("glow", now.glow)}
       />
-      <Hint>
-        Is some of the sea cut out like land? Then make it less blue. Is some of the land gone? Then
-        make it bluer.
-      </Hint>
+      {now.land !== "auto" && (
+        <>
+          <BlendSlider
+            label="How blue the sea is"
+            max={MOST_BLUE}
+            step={1}
+            say={String}
+            {...slider("land", now.land)}
+          />
+          <Hint>
+            Is some of the sea cut out like land? Then make it less blue. Is some of the land gone?
+            Then make it bluer.
+          </Hint>
+        </>
+      )}
+      {!first && (
+        <Group title="The sea in the picture">
+          <Button variant="outline" size="sm" className="w-full" onClick={onSea}>
+            <Droplets /> Click on the sea
+          </Button>
+          {blend.sea && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => run("Find the sea without clicks", showSea(mapId, layerId, []))}
+            >
+              Forget the clicks
+            </Button>
+          )}
+          <Hint>
+            It is found by its colour. Is some of the sea cut out like land, or some of the land
+            gone? Then show where the sea is.
+          </Hint>
+        </Group>
+      )}
       <Group title="Left out">
         {shapes.length > 0 && (
           <ul className="space-y-1">

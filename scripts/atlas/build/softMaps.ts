@@ -16,16 +16,18 @@ import { paintShore, type Surroundings } from "../ocean/paintShore";
 import { after, backwards, reachOf, toCanvas, unitOf, type PlacedShore } from "../ocean/placed";
 import type { BlendRecipe, Rgb } from "../ocean/recipe";
 import { planShore, type Shore } from "../ocean/shore";
-import { makeWater, type Water } from "../ocean/water";
+import { okLab } from "../ocean/colour";
+import { makeWater, openOf, type Water } from "../ocean/water";
 import type { Parts } from "./keptResults";
 
 /** The water of one map: its colours and its grain. */
 export interface MapWater {
-  water: Water;
+  /** By layer. Pictures with like seas have the same one. */
+  waters: ReadonlyMap<MapLayer, Water>;
   grain: Float32Array;
   /** One pixel of the grain, on the map. */
   grainPixel: number;
-  /** Of all numbers above: part of the key of what is made with them. */
+  /** Of the grain: part of the key of what is made with it. */
   key: string;
 }
 
@@ -50,16 +52,70 @@ const shows = (l: MapLayer) => l.opacity !== 0;
 export const sidesOf = (map: Pick<MapDocument, "width" | "wrapX">) =>
   map.wrapX ? [-map.width, 0, map.width] : [0];
 
+/** Seas no further apart than this (in OKLab) are one sea, painted by the same hand. */
+const ALIKE = 0.1;
+
+/**
+ * The water of each picture. Those with like seas share one scale of colours, made from
+ * all of them. A red sea beside a blue one keeps its own.
+ */
+function watersOf(all: { layer: MapLayer; shore: Shore }[]): Map<MapLayer, Water> {
+  const seas = all.flatMap(({ layer, shore }) => {
+    const open = openOf(shore.painted);
+    return open ? [{ layer, shore, at: okLab(...open), family: -1 }] : [];
+  });
+  const families: (typeof seas)[] = [];
+  for (const start of seas) {
+    if (start.family >= 0) continue;
+    start.family = families.length;
+    const family = [start];
+    for (const one of family)
+      for (const other of seas) {
+        const apart = Math.hypot(...one.at.map((v, k) => v - other.at[k]));
+        if (other.family >= 0 || apart > ALIKE) continue;
+        other.family = start.family;
+        family.push(other);
+      }
+    families.push(family);
+  }
+  const waters = new Map<MapLayer, Water>();
+  const size = (f: typeof seas) =>
+    f.reduce((sum, { layer: l, shore }) => {
+      const area = (l.width * l.height) / (shore.width * shore.height);
+      return sum + shore.painted.all[3] * area;
+    }, 0);
+  let largest: Water | undefined;
+  let most = -1;
+  for (const family of families) {
+    // In the order of the layers: the sums are the same to the last bit then.
+    const inOrder = seas.filter((s) => family.includes(s));
+    const water = makeWater(inOrder.map((s) => s.shore.painted));
+    for (const { layer } of family) waters.set(layer, water);
+    if (size(inOrder) <= most) continue;
+    most = size(inOrder);
+    largest = water;
+  }
+  // A picture without any sea of its own lies in the largest one.
+  largest ??= makeWater([]);
+  for (const { layer } of all) if (!waters.has(layer)) waters.set(layer, largest);
+  return waters;
+}
+
 export function mapWater(layers: readonly MapLayer[], shores: Shores, amount: number): MapWater {
   const all = layers.flatMap((l) => {
     const shore = shores.get(l);
-    return shore && shows(l) ? [placeShore(shore, l)] : [];
+    return shore && shows(l) ? [{ ...placeShore(shore, l), layer: l }] : [];
   });
-  const water = makeWater(all.map((p) => p.shore.painted));
+  // One that is drawn clear is painted all the same.
+  const given = layers.flatMap((layer) => {
+    const shore = shores.get(layer);
+    return shore ? [{ layer, shore }] : [];
+  });
+  const shown = watersOf(all);
+  const waters = shown.size === given.length ? shown : new Map([...watersOf(given), ...shown]);
   const { patch, pixel } = bestPatch(all);
   const grain = tileOf(patch, amount);
-  const key = hashOf(water.scale, Float64Array.from(water.deep), grain);
-  return { water, grain, grainPixel: pixel, key };
+  return { waters, grain, grainPixel: pixel, key: hashOf(grain) };
 }
 
 /**
@@ -101,14 +157,16 @@ export function surroundings(
   map: Pick<MapDocument, "layers" | "width" | "wrapX">,
   layer: MapLayer,
   shores: Shores,
-  { water, grain, grainPixel, key }: MapWater,
+  { waters, grain, grainPixel, key }: MapWater,
 ): { round: Surroundings; key: unknown[] } {
   const own = placeShore(shores.get(layer)!, layer);
+  const water = waters.get(layer)!;
+  const keyOf = (w: Water) => hashOf(w.scale, Float64Array.from(w.deep));
   // Without any grain of the map there is no coast to paint either.
   const step = grainPixel > 0 ? (unitOf(toCanvas(own)) * own.shore.pixel) / grainPixel : 1;
   const grainStep = Math.round(step * 1e4) / 1e4;
   const back = backwards(toCanvas(own));
-  const beside: PlacedShore[] = [];
+  const beside: Surroundings["beside"] = [];
   const near: unknown[] = [];
   for (const dx of sidesOf(map)) {
     for (const l of map.layers) {
@@ -118,14 +176,18 @@ export function surroundings(
       const r = reachOf(p);
       if (!r || r.x1 <= layer.x || r.x0 >= layer.x + layer.width) continue;
       if (r.y1 <= layer.y || r.y0 >= layer.y + layer.height) continue;
-      beside.push(p);
+      const its = waters.get(l)!;
+      beside.push({ ...p, water: its });
       // Seen from the picture itself: moving both of them together makes nothing anew.
       const move = after(toCanvas(p), back).map((v) => Math.round(v * 1e4) / 1e4);
       const { far, stretch, light } = shore;
-      near.push([hashOf(far!.data), far!.width, far!.pad, stretch, light, move]);
+      near.push([hashOf(far!.data), far!.width, far!.pad, stretch, light, move, keyOf(its)]);
     }
   }
-  return { round: { water, grain, grainStep, own, beside }, key: [key, grainStep, near] };
+  return {
+    round: { water, grain, grainStep, own, beside },
+    key: [keyOf(water), key, grainStep, near],
+  };
 }
 
 /** Paints `whole` from the same picture at the steps' size. */

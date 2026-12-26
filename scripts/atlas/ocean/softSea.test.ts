@@ -216,7 +216,8 @@ describe("the water", () => {
     const plan = planShore(paintedMap(W, H, { cape: false, letters: false }), RECIPE, 5);
     const water = makeWater([plan.shore.painted]);
     const grain = grainTile(null, 1);
-    const draw = (beside: PlacedShore[]) => {
+    const draw = (near: PlacedShore[]) => {
+      const beside = near.map((s) => ({ ...s, water }));
       const p = paintedMap(W, H, { cape: false, letters: false });
       paintShore(p, plan, { water, grain, grainStep: 1, own: place(plan.shore), beside });
       return at(p, 230 + 74, 197)[3];
