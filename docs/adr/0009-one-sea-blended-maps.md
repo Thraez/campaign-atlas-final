@@ -149,6 +149,7 @@ from `#18313f`: the old editor wrote that into every map, so it is taken as no c
   "Click on the sea": `sea` holds the clicks, the open sea first. A number for `land` still means "so much bluer than red".
 - The deep is the painted open sea a little darker and fuller, in its own hue. A bright sea stays bright.
 - Pictures on one map with like seas share one scale of colours. One with another sea has its own.
+- Seas whose hues lie far apart, such as red and green, meet in blue: no middle one would suit them all. Half of the way there lies in the third nearest the coast.
 - A canvas with several seas gets the middle one of their hues, of their light and of their fullness as its deep: a mean of
   blue and red would be grey. On the way there each sea turns its hue, and from red to green it goes by blue, not by brown.
 

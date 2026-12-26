@@ -10,7 +10,7 @@ import { LAND, landMask, SEA } from "./landMask";
 import { blendRecipe, type Rgb } from "./recipe";
 import { planShore } from "./shore";
 import { softSea } from "./softSea";
-import { DEEP_AT, makeWater, sharedDeep, waterAt, waterTo } from "./water";
+import { DEEP_AT, makeWater, outward, sharedDeep, waterAt, waterTo } from "./water";
 
 const W = 500;
 const H = 380;
@@ -141,15 +141,22 @@ describe("the colours of the water", () => {
     const least = Math.min(chroma(okLab(...from.water.deep)), chroma(okLab(...to)));
     for (let d = 25; d < DEEP_AT; d++) {
       expect(chroma(okLab(...colour(d)))).toBeGreaterThan(least * 0.6);
-      for (let c = 0; c < 3; c++) expect(Math.abs(at(c, d + 1) - at(c, d))).toBeLessThan(5);
+      for (let c = 0; c < 3; c++) expect(Math.abs(at(c, d + 1) - at(c, d))).toBeLessThan(6);
     }
+    // Half of the way lies in the nearer third, so no colour stays whole and then turns in a ring.
+    expect(outward(DEEP_AT / 3)).toBeGreaterThan(0.45);
     colour(DEEP_AT).forEach((v, c) => expect(v).toBeCloseTo(to[c], 3));
   });
 
-  it("a canvas with several seas has the colour of one of them, never a grey mean", () => {
+  it("seas far apart in colour, such as red and green, meet in blue, never in a grey mean", () => {
     const seas: Rgb[] = [[90, 10, 12], [8, 84, 50], [20, 90, 190]]; // prettier-ignore
     const deep = sharedDeep(seas.map((d) => ({ deep: d, weight: 1 })));
-    expect(Math.min(...seas.map((s) => apart(hueOf(s), hueOf(deep))))).toBeLessThan(1);
+    expect(deep[2]).toBeGreaterThan(deep[1]);
+    expect(deep[1]).toBeGreaterThan(deep[0]);
+    // Two blues have one of the two.
+    const blues: Rgb[] = [[10, 40, 90], [20, 70, 100]]; // prettier-ignore
+    const blue = sharedDeep(blues.map((d) => ({ deep: d, weight: 1 })));
+    expect(Math.min(...blues.map((s) => apart(hueOf(s), hueOf(blue))))).toBeLessThan(4);
     expect(chroma(okLab(...deep))).toBeGreaterThan(0.08);
     // Alone, or beside its own like, a sea is itself.
     sharedDeep([{ deep: seas[1], weight: 3 }]).forEach((v, c) => expect(v).toBeCloseTo(seas[1][c], 2)); // prettier-ignore

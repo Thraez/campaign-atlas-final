@@ -191,4 +191,4 @@ ADR-0009.
 ## Provisional calls in part 4
 
 - A sea the colour of sand isn't guessed: a map with no sea would lose its land.
-- With several seas the shared deep is the middle one, by how much sea there is of each.
+- With several seas the shared deep is the middle one, by how much sea there is of each; seas far apart in colour, such as red and green, meet in blue. The way from a map's own water to it begins near the coast.

@@ -18,7 +18,7 @@ import {
 } from "./placed";
 import type { Rgb } from "./recipe";
 import type { Tint } from "./seaTint";
-import { BAND, DEEP_AT, SOFT, sayOf, waterTo, type Water } from "./water";
+import { BAND, DEEP_AT, outward, SOFT, sayOf, waterTo, type Water } from "./water";
 
 /** The longest side of a sea, in pixels. */
 export const SEA_SIDE = 2560;
@@ -125,7 +125,7 @@ export function softSea(
   for (let r = 0, i = 0; r < height; r++) {
     for (let c = 0; c < width; c++, i++) {
       const at = stepsOf(near[i]);
-      const out = near[i] > 0 ? smooth(BAND, DEEP_AT, at) : 1;
+      const out = near[i] > 0 ? outward(at) : 1;
       // Nothing at the edge: there the canvas's plain colour goes on.
       const edge =
         Math.min(c + 0.5, width - c - 0.5, r + 0.5, height - r - 0.5) / Math.max(width, height);

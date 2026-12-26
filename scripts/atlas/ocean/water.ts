@@ -172,7 +172,7 @@ export function waterTo(water: Water, light: number, far: Rgb): (c: number, at: 
   const scale = new Float32Array(LENGTH * 3);
   for (let i = 0; i < LENGTH; i++) {
     const own = [0, 1, 2].map((c) => waterAt(water, c, i / QUARTERS, light));
-    const out = smooth(BAND, DEEP_AT, i / QUARTERS);
+    const out = outward(i / QUARTERS);
     let made: ArrayLike<number> = own;
     if (out > 0) {
       const lab = okLab(own[0], own[1], own[2]);
@@ -187,8 +187,21 @@ export function waterTo(water: Water, light: number, far: Rgb): (c: number, at: 
   return (c, at) => between(scale, c, at);
 }
 
+/**
+ * How far a map's own water has gone over into the ocean's, 0 to 1. It starts
+ * right beyond the picture's strip of water and slows down towards the deep: half
+ * of the way lies near the coast. An even S would keep red red for long and then
+ * turn it in a narrow ring.
+ */
+export function outward(at: number): number {
+  const t = Math.min(1, Math.max(0, (at - BAND) / (DEEP_AT - BAND)));
+  return (1 - (1 - t) ** 2.6) * smooth(0, 0.12, t);
+}
+
 const hue = (v: Lab) => Math.atan2(v[2], v[1]);
 
+/** Seas whose hues spread wider than this have no middle one that suits them all. */
+const APART = 1.4;
 /** Between red and green lie the colours of sand and mud. */
 const MUD = Math.PI / 2;
 const ROUND = 2 * Math.PI;
@@ -208,7 +221,8 @@ function turnTo(from: number, to: number): number {
 /**
  * The deep of a canvas with several seas: the middle one of their hues, of their light
  * and of their fullness, by how much sea there is of each. A mean of blue and red is
- * grey; the middle one is always a colour that one of them has.
+ * grey; the middle one is always a colour that one of them has. Seas too far
+ * apart for that, such as red and green, meet in blue.
  */
 export function sharedDeep(seas: { deep: Rgb; weight: number }[]): Rgb {
   const all = seas.map(({ deep, weight }) => {
@@ -220,14 +234,19 @@ export function sharedDeep(seas: { deep: Rgb; weight: number }[]): Rgb {
   const hues = coloured.map((s) => s.hue).sort((a, b) => a - b);
   let cut = 0;
   let widest = -1;
+  let free = 0;
   hues.forEach((from, i) => {
     const gap = i + 1 < hues.length ? hues[i + 1] - from : hues[0] + ROUND - from;
+    free = Math.max(free, gap);
     const width = gap + (wrap(MUD - from) < gap ? 1.5 : 0);
     if (width <= widest) return;
     widest = width;
     cut = from + gap / 2;
   });
-  const at = cut + middle(coloured.map((s) => ({ value: wrap(s.hue - cut), weight: s.weight })));
+  const at =
+    ROUND - free > APART && hues.length > 1
+      ? hue(okLab(...PLAIN_DEEP))
+      : cut + middle(coloured.map((s) => ({ value: wrap(s.hue - cut), weight: s.weight })));
   const light = middle(all.map((s) => ({ value: s.light, weight: s.weight })));
   const full = middle(all.map((s) => ({ value: s.full, weight: s.weight })));
   return okRgb([light, full * Math.cos(at), full * Math.sin(at)]);
