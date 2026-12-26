@@ -10,6 +10,9 @@
  * show in a coast line, a light or a colour, and there is nothing here that
  * needs to know what is hidden.
  *
+ * Engine 2 (`softMaps.ts`) looks at the pictures of a map together, and still at
+ * nothing but what ships to this campaign.
+ *
  * The recipe stays here: players get `blended: true` on the layer.
  */
 import crypto from "node:crypto";
@@ -18,6 +21,7 @@ import {
   BLENDED_FOG_PNG_OPTIONS,
   BLENDED_MAP_NAME,
   BLENDED_MAP_WEBP_OPTIONS,
+  SEA_GRAIN_NAME,
   SEA_TINT_NAME,
   WEBP_MAX_SIDE,
 } from "../../../src/atlas/assets/imageEncoding";
@@ -34,10 +38,23 @@ import type { BlendV2 } from "../../../src/atlas/content/schemaV2";
 import { mapToOcean } from "../../../src/atlas/ocean/mapTree";
 import { applyBlend, planBlend, WORK_SIDE } from "../ocean/blendPicture";
 import type { Pixels } from "../ocean/grid";
-import { blendRecipe, rgbHex, seaRecipe, type SeaRecipe } from "../ocean/recipe";
+import type { PlacedShore } from "../ocean/placed";
+import { blendRecipe, hexRgb, rgbHex, seaRecipe, type Rgb, type SeaRecipe } from "../ocean/recipe";
 import { seaTint, type PlacedSea, type SeaSample } from "../ocean/seaTint";
+import { planShore, type Shore } from "../ocean/shore";
+import { softSea, type SeaShore } from "../ocean/softSea";
 import type { KeptResults } from "./keptResults";
 import { makeSmallCopy, SMALL_COPY_KEY } from "./smallMap";
+import {
+  canvasGrain,
+  mapWater,
+  paintSoft,
+  shoreFrom,
+  shoreParts,
+  sidesOf,
+  surroundings,
+  type MapWater,
+} from "./softMaps";
 
 const sha256 = (b: Buffer) => crypto.createHash("sha256").update(b).digest("hex");
 
@@ -49,9 +66,29 @@ export interface CanvasSea {
   tint?: SeaTint;
 }
 
+/** What a blended picture gives the sea: engine 1 its colours, engine 2 its coasts. */
+export type Gives = { sea: SeaSample } | { shore: Shore };
+
+/** A map with the coasts of those of its pictures that engine 2 blends. */
+export interface OnMap {
+  map: MapDocument;
+  shores: ReadonlyMap<MapLayer, Shore>;
+}
+
+export const isSoft = (blend: BlendV2) => blendRecipe(blend).engine !== 1;
+
+/**
+ * The colour the old editor wrote on every map. It is nobody's choice, so in
+ * engine 2 such a map has the ocean's sea, and nothing jumps on the way in.
+ */
+const WRITTEN_DEFAULT = "#18313f";
+
 export class MapBlender {
   /** The sea of each blended layer, by the layer as it ships. */
   private seas = new Map<MapLayer, SeaSample>();
+  private shores = new Map<MapLayer, Shore>();
+  /** The water of each map, by what it is made of. */
+  private waters = new WeakMap<ReadonlyMap<MapLayer, Shore>, Map<MapDocument, MapWater>>();
   private recipes = new Map<string, BlendV2>();
   private sea: SeaRecipe;
 
@@ -71,15 +108,69 @@ export class MapBlender {
     return this.recipes.get(this.key(map, layer));
   }
 
+  /** Engine 2, first round: the coasts of `shipped`. Throws when it can't be blended. */
+  async shore(shipped: Buffer, blend: BlendV2, fogged: boolean): Promise<Shore> {
+    const recipe = blendRecipe(blend);
+    const hash = sha256(shipped);
+    if (!fogged) {
+      const { width: w = 0, height: h = 0 } = await sharp(shipped).metadata();
+      refuseTooLarge(w, h);
+    }
+    const parts = await this.kept.get(["shore", hash, recipe], async () =>
+      shoreParts(planShore(await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash)).shore),
+    );
+    return shoreFrom(parts);
+  }
+
+  private waterOf({ map, shores }: OnMap): MapWater {
+    let of = this.waters.get(shores);
+    if (!of) this.waters.set(shores, (of = new Map()));
+    let made = of.get(map);
+    if (!made) of.set(map, (made = mapWater(map.layers, shores, this.sea.grain)));
+    return made;
+  }
+
+  /** Engine 2, second round: what the picture of `layer` is painted with. */
+  roundOf(on: OnMap, layer: MapLayer) {
+    return surroundings(on.map, layer, on.shores, this.waterOf(on));
+  }
+
+  private async soft(
+    shipped: Buffer,
+    blend: BlendV2,
+    fogged: boolean,
+    layer: MapLayer,
+    on: OnMap,
+  ): Promise<{ bytes: Buffer; name: string; gives: Gives }> {
+    const recipe = blendRecipe(blend);
+    const hash = sha256(shipped);
+    const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
+    const { round, key } = this.roundOf(on, layer);
+    const parts = await this.kept.get(["soft", hash, recipe, fogged, options, key], async () => {
+      const whole = await pixelsOf(shipped);
+      paintSoft(whole, await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash), round);
+      return { bytes: await blendedBytes(whole, fogged) };
+    });
+    return {
+      bytes: parts.bytes,
+      name: fogged ? ".fog.png" : BLENDED_MAP_NAME,
+      gives: { shore: on.shores.get(layer)! },
+    };
+  }
+
   /**
    * `shipped` blended. A fogged one stays a PNG named as every fogged picture
    * is: the fog scan reads those, and takes no other. Throws when it can't.
+   * `layer` and `on` are for engine 2, which needs the pictures beside it.
    */
   async picture(
     shipped: Buffer,
     blend: BlendV2,
     fogged: boolean,
-  ): Promise<{ bytes: Buffer; name: string; sea: SeaSample }> {
+    layer: MapLayer,
+    on: OnMap,
+  ): Promise<{ bytes: Buffer; name: string; gives: Gives }> {
+    if (isSoft(blend)) return this.soft(shipped, blend, fogged, layer, on);
     const recipe = blendRecipe(blend);
     const hash = sha256(shipped);
     const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
@@ -89,10 +180,7 @@ export class MapBlender {
       const plan = planBlend(await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash));
       const whole = await pixelsOf(shipped);
       applyBlend(whole, plan);
-      const image = imageOf(whole);
-      const bytes = fogged
-        ? await image.png(BLENDED_FOG_PNG_OPTIONS).toBuffer()
-        : await image.webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
+      const bytes = await blendedBytes(whole, fogged);
       const { width, height, data } = plan.sea;
       return {
         bytes,
@@ -104,7 +192,7 @@ export class MapBlender {
     return {
       bytes: parts.bytes,
       name: fogged ? ".fog.png" : BLENDED_MAP_NAME,
-      sea: { data: parts.sea, width, height },
+      gives: { sea: { data: parts.sea, width, height } },
     };
   }
 
@@ -133,17 +221,26 @@ export class MapBlender {
     }
   }
 
-  /** Remembers the sea of a layer that ships blended, for the tints. */
-  ships(layer: MapLayer, sea: SeaSample): void {
-    this.seas.set(layer, sea);
+  /** Remembers what a layer that ships blended gives the sea. */
+  ships(layer: MapLayer, gives: Gives): void {
+    if ("sea" in gives) this.seas.set(layer, gives.sea);
+    else this.shores.set(layer, gives.shore);
   }
 
   /** The sea of a map's own view; null when none of its pictures is blended. */
   async mapSea(map: MapDocument, put: (bytes: Buffer, name: string) => string) {
     // A map that goes round shows its pictures at each side of it too, and their sea with them.
-    const sides = map.wrapX ? [-map.width, 0, map.width] : [0];
+    const sides = sidesOf(map);
     const placed = sides.flatMap((dx) => this.placed(map, ([x, y]) => [x + dx, y]));
-    return this.canvas(placed, put);
+    const soft = sides.flatMap((dx) => this.placedSoft(map, ([x, y]) => [x + dx, y]));
+    if (soft.length > 0) {
+      const own = map.oceanColor?.toLowerCase() === WRITTEN_DEFAULT ? null : hexRgb(map.oceanColor);
+      const sea = await this.softCanvas(soft, placed, own ?? this.sea.color, put);
+      if (sea) return sea;
+    }
+    const sea = await this.canvas(placed, put);
+    // The map's own colour wins.
+    return sea && { ...sea, color: map.oceanColor ?? sea.color };
   }
 
   /** The sea of the ocean, from the maps on it that ship. */
@@ -156,7 +253,13 @@ export class MapBlender {
       const map = maps.find((m) => m.id === p.map);
       return map ? this.placed(map, (at) => mapToOcean(p, map, at)) : [];
     });
-    const sea = await this.canvas(placed, put);
+    const soft = onOcean.flatMap((p) => {
+      const map = maps.find((m) => m.id === p.map);
+      return map ? this.placedSoft(map, (at) => mapToOcean(p, map, at)) : [];
+    });
+    const sea =
+      (soft.length > 0 && (await this.softCanvas(soft, placed, this.sea.color, put))) ||
+      (await this.canvas(placed, put));
     // A colour the DM chose is the ocean's with or without a blended map.
     if (this.sea.color) return sea ?? { color: rgbHex(this.sea.color) };
     return sea && { ...sea, colorFromMaps: true };
@@ -175,6 +278,58 @@ export class MapBlender {
     });
   }
 
+  /** The pictures of a map that engine 2 blends and that show some sea or coast, each with its map's water. */
+  private placedSoft(map: MapDocument, on: (at: Point) => Point): SeaShore[] {
+    const layers = (map.layers ?? []).filter((l) => this.shores.has(l) && l.opacity !== 0);
+    const giving = layers.filter((l) => {
+      const { far, painted } = this.shores.get(l)!;
+      return far !== null || painted.all[3] > 0;
+    });
+    if (giving.length === 0) return [];
+    const { water } = this.waterOf({ map, shores: this.shores });
+    return giving.map((l) => ({
+      shore: this.shores.get(l)!,
+      water,
+      corners: [
+        on([l.x, l.y]),
+        on([l.x + l.width, l.y]),
+        on([l.x, l.y + l.height]),
+      ] as PlacedShore["corners"],
+    }));
+  }
+
+  /** The sea of a canvas with pictures of engine 2; `beside` are those of engine 1 on it. */
+  private async softCanvas(
+    soft: SeaShore[],
+    beside: PlacedSea[],
+    chosen: Rgb | null,
+    put: (bytes: Buffer, name: string) => string,
+  ): Promise<CanvasSea> {
+    // Whole numbers, as the page has its colour: the sea's picture ends in exactly this.
+    const deep = chosen ?? hexRgb(rgbHex(meanDeep(soft)))!;
+    const color = rgbHex(deep);
+    const under = seaTint(beside, { ...this.sea, color: deep })?.picture ?? null;
+    const made = softSea(soft, deep, under);
+    if (!made) return { color };
+    const { x, y, w, h } = made;
+    const round = (n: number) => Math.round(n * 100) / 100;
+    const bytes = await imageOf(made).webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
+    const src = put(bytes, SEA_TINT_NAME);
+    const grain = canvasGrain(soft, deep, this.sea.grain);
+    const grainBytes = await imageOf(grain.picture).webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
+    return {
+      color,
+      tint: {
+        src,
+        x: round(x),
+        y: round(y),
+        width: round(w),
+        height: round(h),
+        grain: { src: put(grainBytes, SEA_GRAIN_NAME), size: round(grain.size) },
+      },
+    };
+  }
+
   private async canvas(
     placed: PlacedSea[],
     put: (bytes: Buffer, name: string) => string,
@@ -190,6 +345,24 @@ export class MapBlender {
     return { color, tint: { src, x: round(x), y: round(y), width: round(w), height: round(h) } };
   }
 }
+
+/** The deep of the maps on a canvas, by how much sea each shows there. */
+function meanDeep(soft: SeaShore[]): Rgb {
+  const sum = [0, 0, 0, 0];
+  for (const { shore, water, corners } of soft) {
+    const [o, r, d] = corners;
+    const area = Math.abs((r[0] - o[0]) * (d[1] - o[1]) - (r[1] - o[1]) * (d[0] - o[0]));
+    const weight = ((shore.painted.all[3] + 1) * area) / (shore.width * shore.height);
+    for (let c = 0; c < 3; c++) sum[c] += water.deep[c] * weight;
+    sum[3] += weight;
+  }
+  return [sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3]];
+}
+
+const blendedBytes = (whole: Pixels, fogged: boolean) =>
+  fogged
+    ? imageOf(whole).png(BLENDED_FOG_PNG_OPTIONS).toBuffer()
+    : imageOf(whole).webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
 
 /** Throws when a picture without fog is larger than it can ship blended. */
 export function refuseTooLarge(width: number, height: number): void {

@@ -581,7 +581,7 @@ describe("a picture's blend recipe (R-122)", () => {
       land: 12,
     });
     expect(validateWorldFileV2(whole)).toEqual({ ok: true, value: whole });
-    for (const recipe of [{}, { land: "auto" }])
+    for (const recipe of [{}, { engine: 2 }, { land: "auto" }])
       expect(validateWorldFileV2(withBlend(recipe))).toEqual({
         ok: true,
         value: withBlend(recipe),
@@ -590,7 +590,7 @@ describe("a picture's blend recipe (R-122)", () => {
 
   it("names what is wrong", () => {
     const bad = withBlend({
-      engine: 2,
+      engine: 3,
       trim: 0.4,
       leaveOut: [
         [
@@ -611,7 +611,7 @@ describe("a picture's blend recipe (R-122)", () => {
     });
     expect(errorsOf(validateWorldFileV2(bad)).map((e) => `${e.path} ${e.message}`)).toEqual([
       `${at}.soft unknown field`,
-      `${at}.engine must be 1, got number 2`,
+      `${at}.engine must be 1 or 2, got number 3`,
       `${at}.leaveOut[0] needs at least 3 points, got 2`,
       `${at}.leaveOut[1][1] must be a part of the picture: both numbers from 0 to 1`,
       `${at}.land must be auto or a number, got "blue"`,

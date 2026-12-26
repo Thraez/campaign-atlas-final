@@ -32,7 +32,7 @@ export const drawnLayers = (
 export interface TreeBlend {
   /** A map's pictures, the blended ones in place of their originals. */
   layers: (mapId: string, layers: MapLayer[]) => MapLayer[];
-  /** Of a map, or of the ocean for null. */
+  /** Of a map, or of the ocean for null. A colour the map has of its own is in it already. */
   seaOf: (mapId: string | null) => { color: string; tint?: SeaTint } | null;
 }
 
@@ -73,7 +73,7 @@ export function buildEditorTree(
         worldId: world,
         water: set.worlds.get(world)?.water,
         layers: blend ? blend.layers(map.id, layers) : layers,
-        ...(sea && { oceanColor: map.oceanColor ?? sea.color, tint: sea.tint }),
+        ...(sea && { oceanColor: sea.color, tint: sea.tint }),
       } as MapDocument;
     });
   const project: AtlasProject = {

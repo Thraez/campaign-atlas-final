@@ -15,7 +15,7 @@ import { noteOfMap } from "../model/noteCommands";
 import { routePoints } from "../model/routePoints";
 import type { Verdicts } from "../model/verdicts";
 import { resizeOcean } from "../model/world";
-import { hasBlended } from "../model/blend";
+import { hasBlended, hasFlowing } from "../model/blend";
 import { SeaPanel } from "../blend/SeaPanel";
 import { RouteLength } from "./DrawRoutePanel";
 import { AREA_COLOR } from "../canvas/Area";
@@ -172,7 +172,12 @@ function OceanInspector({ set, actions }: Props) {
           </ul>
         </Group>
       )}
-      <SeaPanel ocean={set.atlas.ocean} blended={hasBlended(set)} run={actions.run} />
+      <SeaPanel
+        ocean={set.atlas.ocean}
+        blended={hasBlended(set)}
+        flows={hasFlowing(set)}
+        run={actions.run}
+      />
       <Fold title="Size of the ocean">
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Width" value={width} onCommit={(w) => resize(w, height)} />

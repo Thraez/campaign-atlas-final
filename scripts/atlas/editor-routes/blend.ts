@@ -1,7 +1,8 @@
 /**
  * The live preview of maps that blend into the sea (R-122, ADR-0009). It runs
- * the build's own engine: `planBlend` and `applyBlend` for a picture, and
- * `MapBlender` for the sea's colour. So what the DM tunes is what is built.
+ * the build's own engine: `planBlend` and `applyBlend` for a picture (engine 2:
+ * `planShore` and `paintShore`), and `MapBlender` for the sea's colour. So what
+ * the DM tunes is what is built.
  *
  * The recipe comes with the request, saved or not. Nothing is written: what is
  * made stays in memory, for as long as there is room.
@@ -17,6 +18,7 @@ import { readMapImagePath } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
 import {
   imageOf,
+  isSoft,
   MapBlender,
   pixelsOf,
   refuseTooLarge,
@@ -26,8 +28,10 @@ import {
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import { applyBlend, planBlend, WORK_SIDE, type BlendPlan } from "../ocean/blendPicture";
 import type { Pixels } from "../ocean/grid";
+import { paintShore } from "../ocean/paintShore";
 import { blendRecipe } from "../ocean/recipe";
 import type { SeaSample } from "../ocean/seaTint";
+import { planShore, type Shore, type ShorePlan } from "../ocean/shore";
 import { stripImageMetadata } from "../pngMetadata";
 import { editorReply, EditorRouteError, hashOf, insideRoot, readEditorConfig } from "./contentRoot";
 
@@ -80,6 +84,8 @@ const sources = new Kept<Source>(200);
 const pixels = new Kept<Pixels>(80 * MB, (p) => p.data.length);
 const pictures = new Kept<Buffer>(160 * MB, (b) => b.length);
 const seas = new Kept<SeaSample>(400);
+/** Engine 2: the coasts of a picture, each a megabyte or two. */
+const shores = new Kept<Shore>(200 * MB, (s) => 1000 + (s.far?.data.byteLength ?? 0) + 2 * (s.patch?.data.length ?? 0)); // prettier-ignore
 
 /** This one can't be shown blended; the others can. */
 const NO_PICTURE = ["CantBlend", "NotFound", "PathRefused"];
@@ -128,15 +134,30 @@ function readBlend(raw: unknown): BlendV2 {
 
 const sourceKey = (s: Source, blend: BlendV2) => JSON.stringify([s.hash, blendRecipe(blend)]);
 
-/** The steps' result for a picture, worked out at `side`. Its sea is kept. */
-async function plan(s: Source, blend: BlendV2, side: number): Promise<BlendPlan> {
+/** The picture at `side` at most, for the steps. */
+async function shrunk(s: Source, side: number): Promise<Pixels> {
   try {
     refuseTooLarge(s.width, s.height);
   } catch (e) {
     throw refuse(`This picture can't be blended: ${(e as Error).message}.`);
   }
   const key = `${s.hash} ${side}`;
-  const small = pixels.get(key) ?? pixels.put(key, await pixelsOf(s.bytes(), side));
+  return pixels.get(key) ?? pixels.put(key, await pixelsOf(s.bytes(), side));
+}
+
+/** Engine 2: what a picture's coasts are, worked out at `side`. They are kept, the rest is large. */
+async function planSoft(s: Source, blend: BlendV2, side: number): Promise<ShorePlan> {
+  const made = planShore(await shrunk(s, side), blendRecipe(blend), seedOf(s.hash));
+  shores.put(`${sourceKey(s, blend)} ${side}`, made.shore);
+  return made;
+}
+
+const shoreOf = async (s: Source, blend: BlendV2, side: number): Promise<Shore> =>
+  shores.get(`${sourceKey(s, blend)} ${side}`) ?? (await planSoft(s, blend, side)).shore;
+
+/** The steps' result for a picture, worked out at `side`. Its sea is kept. */
+async function plan(s: Source, blend: BlendV2, side: number): Promise<BlendPlan> {
+  const small = await shrunk(s, side);
   const made = planBlend(small, blendRecipe(blend), seedOf(s.hash));
   if (side === WORK_SIDE) seas.put(sourceKey(s, blend), made.sea);
   return made;
@@ -144,21 +165,29 @@ async function plan(s: Source, blend: BlendV2, side: number): Promise<BlendPlan>
 
 /** One picture blended, as a PNG: at its own size up to `FULL_SIDE`, or `quick` and small. */
 export async function handleBlendPicture(root: string, body: unknown): Promise<DevRouteReply> {
-  const { path: rel, blend: raw, quick } = (body ?? {}) as Record<string, unknown>;
+  const { path: rel, blend: raw, quick, on } = (body ?? {}) as Record<string, unknown>;
   const blend = readBlend(raw);
-  const source = await readSource(readEditorConfig(root).contentRoot, rel);
+  const { contentRoot } = readEditorConfig(root);
+  const source = await readSource(contentRoot, rel);
   const side = quick === true ? QUICK_SIDE : FULL_SIDE;
-  const key = `${sourceKey(source, blend)} ${side}`;
+  const planSide = Math.min(side, WORK_SIDE);
+  let key = `${sourceKey(source, blend)} ${side}`;
+  let paint: (whole: Pixels) => Promise<void>;
+  if (isSoft(blend)) {
+    const { round, key: with_ } = await roundOf(contentRoot, source, blend, planSide, on);
+    key += JSON.stringify(with_);
+    paint = async (whole) => paintShore(whole, await planSoft(source, blend, planSide), round);
+  } else paint = async (whole) => applyBlend(whole, await plan(source, blend, planSide));
   let bytes = pictures.get(key);
   if (!bytes) {
-    const found = await plan(source, blend, Math.min(side, WORK_SIDE));
+    await shrunk(source, planSide);
     // A picture no larger than the steps work at is already here, whole.
     const small = Math.max(source.width, source.height) <= WORK_SIDE;
     const kept = pixels.get(`${source.hash} ${small ? Math.min(side, WORK_SIDE) : side}`);
     const whole = kept
       ? { ...kept, data: Uint8Array.from(kept.data) }
       : await pixelsOf(source.bytes(), side);
-    applyBlend(whole, found);
+    await paint(whole);
     // Quick to pack, not small: it only goes to this computer's own browser.
     bytes = pictures.put(key, await imageOf(whole).png({ compressionLevel: 1 }).toBuffer());
   }
@@ -173,27 +202,111 @@ export async function handleBlendPicture(root: string, body: unknown): Promise<D
   };
 }
 
+/** A blended picture and its place on its map. `path` is the picture's, in the content folder. */
+export interface BlendedLayer {
+  id: string;
+  path: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  opacity?: number;
+  blend: BlendV2;
+  /** Its recipe is changing right now: a rough sea soon, not the right one later. */
+  quick?: boolean;
+}
+
+/** Engine 2: the map a picture lies on, as its other pictures change its water. */
+export interface PictureOn {
+  /** The picture's own id. */
+  layer: string;
+  /** How much of the grain shows (`OceanV2`). */
+  texture?: number;
+  map: { width: number; wrapX?: boolean; layers: BlendedLayer[] };
+}
+
+/** What a picture of engine 2 is painted with: the build's own answer for this map. */
+async function roundOf(
+  contentRoot: string,
+  source: Source,
+  blend: BlendV2,
+  side: number,
+  asked: unknown,
+) {
+  const {
+    layer: id,
+    texture,
+    map,
+  } = checkOn(asked) ?? {
+    layer: "",
+    texture: undefined,
+    map: {
+      width: source.width,
+      layers: [
+        { id: "", path: "", x: 0, y: 0, width: source.width, height: source.height, blend },
+      ] as BlendedLayer[],
+    },
+  };
+  const blender = blenderFor({ texture });
+  const found = new Map<MapLayer, Shore>();
+  const layers: MapLayer[] = [];
+  let own: MapLayer | undefined;
+  for (const l of map.layers) {
+    const layer = l as unknown as MapLayer;
+    layers.push(layer);
+    if (l.id === id) {
+      own = layer;
+      found.set(layer, await shoreOf(source, blend, side));
+      continue;
+    }
+    const recipe = readBlend(l.blend);
+    if (!isSoft(recipe)) continue;
+    try {
+      found.set(layer, await shoreOf(await readSource(contentRoot, l.path), recipe, WORK_SIDE));
+    } catch (e) {
+      if (!(e instanceof EditorRouteError) || !NO_PICTURE.includes(e.code)) throw e;
+    }
+  }
+  if (!own) throw badBody();
+  return blender.roundOf({ map: { ...map, layers } as unknown as MapDocument, shores: found }, own);
+}
+
+/** Nothing it is asked for here is kept on disk. */
+const blenderFor = (ocean: { color?: string; reach?: number; texture?: number }) =>
+  new MapBlender({ worlds: [], ocean: ocean as never }, { get: (_, make) => make() });
+
+function checkOn(raw: unknown): PictureOn | null {
+  if (raw === undefined || raw === null) return null;
+  const on = raw as PictureOn;
+  const good =
+    typeof on.layer === "string" &&
+    isShare(on.texture) &&
+    numbers(on.map, "width") &&
+    Array.isArray(on.map.layers) &&
+    on.map.layers.every((l) => numbers(l, "x", "y", "width", "height"));
+  if (!good) throw badBody();
+  return on;
+}
+
+const numbers = (o: unknown, ...keys: string[]) =>
+  !!o && keys.every((k) => Number.isFinite((o as Record<string, unknown>)[k]));
+const isShare = (v: unknown) =>
+  v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1);
+
 /** What the sea of one view is made of: its maps, with where their blended pictures lie. */
 export interface SeaRequest {
   /** The map in view, or null for the ocean. */
   view: string | null;
-  ocean: { color?: string; reach?: number };
+  ocean: { color?: string; reach?: number; texture?: number };
   onOcean: OceanPlacement[];
   maps: {
     id: string;
     width: number;
     height: number;
     wrapX?: boolean;
-    /** Only the blended ones. `path` is the picture's, in the content folder. */
-    layers: {
-      id: string;
-      path: string;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      blend: BlendV2;
-    }[];
+    oceanColor?: string;
+    /** Only the blended ones. */
+    layers: BlendedLayer[];
   }[];
 }
 
@@ -201,18 +314,18 @@ const badBody = () => new EditorRouteError(400, "InvalidBody", "the sea can't be
 
 function checkSea(body: unknown): SeaRequest {
   const r = (body ?? {}) as SeaRequest;
-  const numbers = (o: unknown, ...keys: string[]) =>
-    !!o && keys.every((k) => Number.isFinite((o as Record<string, unknown>)[k]));
-  const { reach, color } = r.ocean ?? {};
+  const { reach, color, texture } = r.ocean ?? {};
   const good =
     Array.isArray(r.maps) &&
     Array.isArray(r.onOcean) &&
-    (reach === undefined || (Number.isFinite(reach) && reach >= 0 && reach <= 1)) &&
+    isShare(reach) &&
+    isShare(texture) &&
     (color === undefined || typeof color === "string") &&
     r.onOcean.every((p) => numbers(p, "x", "y", "scale", "rotation")) &&
     r.maps.every(
       (m) =>
         numbers(m, "width", "height") &&
+        (m.oceanColor === undefined || typeof m.oceanColor === "string") &&
         Array.isArray(m.layers) &&
         m.layers.every((l) => numbers(l, "x", "y", "width", "height")),
     );
@@ -224,11 +337,7 @@ function checkSea(body: unknown): SeaRequest {
 export async function handleBlendSea(root: string, body: unknown): Promise<DevRouteReply> {
   const { view, ocean, onOcean, maps } = checkSea(body);
   const { contentRoot } = readEditorConfig(root);
-  // Nothing it is asked for here is kept on disk.
-  const blender = new MapBlender(
-    { worlds: [], ocean: ocean as never },
-    { get: (_, make) => make() },
-  );
+  const blender = blenderFor(ocean ?? {});
   const docs: MapDocument[] = [];
   for (const m of maps) {
     const layers: MapLayer[] = [];
@@ -237,8 +346,13 @@ export async function handleBlendSea(root: string, body: unknown): Promise<DevRo
       const layer = l as unknown as MapLayer;
       try {
         const source = await readSource(contentRoot, l.path);
-        const kept = seas.get(sourceKey(source, blend));
-        blender.ships(layer, kept ?? (await plan(source, blend, WORK_SIDE)).sea);
+        if (isSoft(blend)) {
+          const side = l.quick === true ? QUICK_SIDE : WORK_SIDE;
+          blender.ships(layer, { shore: await shoreOf(source, blend, side) });
+        } else {
+          const kept = seas.get(sourceKey(source, blend));
+          blender.ships(layer, { sea: kept ?? (await plan(source, blend, WORK_SIDE)).sea });
+        }
       } catch (e) {
         // Its original shows, and the picture's own request says why.
         if (!(e instanceof EditorRouteError) || !NO_PICTURE.includes(e.code)) throw e;

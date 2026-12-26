@@ -57,6 +57,7 @@ export const WEBP_MAX_SIDE = 16383;
 export const BLENDED_FOG_PNG_OPTIONS = { adaptiveFiltering: true } as const;
 export const BLENDED_MAP_NAME = "blended.webp";
 export const SEA_TINT_NAME = "sea.webp";
+export const SEA_GRAIN_NAME = "grain.webp";
 
 /**
  * The small copy of a world map, for the ocean view (R-91): its longest side in

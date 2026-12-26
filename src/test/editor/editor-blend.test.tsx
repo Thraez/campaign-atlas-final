@@ -50,7 +50,7 @@ describe("the switch and the sliders", () => {
             onDraw={() => {}}
             onMark={() => {}}
           />
-          <SeaPanel ocean={s.set.atlas.ocean} blended run={run} />
+          <SeaPanel ocean={s.set.atlas.ocean} blended flows run={run} />
         </BlendContext.Provider>
       );
     }
@@ -76,22 +76,22 @@ describe("the switch and the sliders", () => {
     const before = await onDisk();
     expect(before).not.toContain("blend");
     fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
-    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 1 ?\}/);
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
 
     // Many places on the way, one of them saved.
     slide(/How much of its edge/, "0.1", "0.15", "0.2");
     expect(tryPicture.mock.calls.map(([t]) => t?.blend.trim)).toEqual([0.1, 0.15, 0.2, undefined]);
-    expect(await onDisk()).toMatch(/engine: 1, trim: 0.2/);
+    expect(await onDisk()).toMatch(/engine: 2, trim: 0.2/);
     slide(/How blue the sea is/, "20");
     expect(await onDisk()).toMatch(/land: 20/);
     await undo();
-    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 1, trim: 0.2 ?\}/);
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2, trim: 0.2 ?\}/);
     await undo();
-    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 1 ?\}/);
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
 
-    slide(/How softly/, "0.2");
+    slide(/How far out/, "0.2");
     fireEvent.click(screen.getByRole("button", { name: "Back to the usual settings" }));
-    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 1 ?\}/);
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
     fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
     // The first save lays the file out anew; what it says is the same.
     expect(yaml.load(await onDisk())).toEqual(yaml.load(before));
@@ -116,7 +116,7 @@ describe("the switch and the sliders", () => {
     // None of that was a step to undo.
     await undo();
     expect(slider.value).toBe("0.05");
-    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 1 ?\}/);
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
 
     const reach = screen.getByRole<HTMLInputElement>("slider", { name: /How far the maps/ });
     const was = reach.value;
@@ -129,9 +129,9 @@ describe("the switch and the sliders", () => {
     fireEvent.pointerUp(slider);
     act(() => slider.onchange!(new Event("change")));
     fireEvent.blur(slider);
-    expect(await onDisk()).toMatch(/engine: 1, trim: 0.2/);
+    expect(await onDisk()).toMatch(/engine: 2, trim: 0.2/);
     await undo();
-    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 1 ?\}/);
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
   });
 
   it("the ocean's colour and reach", async () => {
@@ -155,13 +155,13 @@ describe("shapes to leave out", () => {
     set = runCommand(set, setBlend(MAP, "base", { fade: 0.1 }));
     set = runCommand(set, leaveOut(MAP, "base", [[-30, 0], [300, 0], [300, 100]])); // prettier-ignore
     expect(layerIn(set).blend).toEqual({
-      engine: 1,
+      engine: 2,
       fade: 0.1,
       leaveOut: [[[0, 0], [0.5, 0], [0.5, 0.25]]], // prettier-ignore
     });
     expect(leftOutShapes(layerIn(set))).toEqual([[[0, 0], [300, 0], [300, 100]]]); // prettier-ignore
     set = runCommand(set, keepIn(MAP, "base", 0));
-    expect(layerIn(set).blend).toEqual({ engine: 1, fade: 0.1 });
+    expect(layerIn(set).blend).toEqual({ engine: 2, fade: 0.1 });
     set = runCommand(set, blendIntoSea(MAP, "base", false));
     expect(set.worlds.get("quessaly")).toEqual(testSet().worlds.get("quessaly"));
     expect(() => leaveOut(MAP, "base", [[0, 0], [1, 0], [1, 1]])(set)).toThrow("isn't blended"); // prettier-ignore

@@ -1874,7 +1874,7 @@ export async function buildAtlas(
       maps.map(async (m) => {
         const sea = await blender.mapSea(m, put);
         if (!sea) return m;
-        return { ...m, oceanColor: m.oceanColor ?? sea.color, ...(sea.tint && { tint: sea.tint }) };
+        return { ...m, oceanColor: sea.color, ...(sea.tint && { tint: sea.tint }) };
       }),
     );
     for (const ref of bodyImageRefs) {

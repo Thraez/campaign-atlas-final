@@ -73,9 +73,9 @@ export interface OceanV2 {
   sea: string;
   /** The sea far from every map: a hex colour, or `auto`, taken from the blended maps (ADR-0009). */
   color?: string;
-  /** How far a blended map's sea colour flows out, 0 to 1. */
+  /** How far a blended map's sea colour flows out, 0 to 1. Engine 1 only: engine 2 has `fade`. */
   reach?: number;
-  /** How much the water shows, 0 to 1. Kept for R-122 part 3: nothing reads it yet. */
+  /** How much the water's grain shows, 0 to 1. Engine 2 only. */
   texture?: number;
 }
 
@@ -110,12 +110,15 @@ export interface AtlasFileV2 {
  */
 export interface BlendV2 {
   /** The engine the recipe was made for, so that a later one never changes an old map. */
-  engine?: 1;
+  engine?: 1 | 2;
   /** How much of each side is frame, as a part of the picture's longest side. */
   trim?: number;
   /** Shapes to leave out (title, legend, compass); points are fractions of the picture. */
   leaveOut?: Point[][];
-  /** How wide the sea fades at the edge, as a part of the longest side. */
+  /**
+   * As a part of the longest side. Engine 1: how wide the sea fades at the edge.
+   * Engine 2: how far from the coast the water is as deep as it gets.
+   */
   fade?: number;
   /** How rough the coast is where land was cut; 0 is a straight cut. */
   coast?: number;
@@ -734,8 +737,8 @@ function readBlend(r: Reader, o: Obj, p: string): BlendV2 | undefined {
   const b = r.sub(o, "blend", p, false, KEYS.blend);
   if (!b) return undefined;
   const bp = join(p, "blend");
-  if (b.engine !== undefined && b.engine !== 1) {
-    r.fail(join(bp, "engine"), `must be 1, got ${describe(b.engine)}`);
+  if (b.engine !== undefined && b.engine !== 1 && b.engine !== 2) {
+    r.fail(join(bp, "engine"), `must be 1 or 2, got ${describe(b.engine)}`);
   }
   const leaveOut = r.list(b, "leaveOut", bp, false, (v, vp) => readLeftOut(r, v, vp));
   if (leaveOut && leaveOut.length > MAX_LEFT_OUT) {
@@ -745,7 +748,7 @@ function readBlend(r: Reader, o: Obj, p: string): BlendV2 | undefined {
     r.fail(join(bp, "land"), `must be auto or a number, got ${JSON.stringify(b.land)}`);
   }
   return compact<BlendV2>({
-    engine: b.engine as 1 | undefined,
+    engine: b.engine as BlendV2["engine"],
     trim: r.within(b, "trim", bp, 0, 0.3),
     leaveOut,
     fade: r.within(b, "fade", bp, 0, 0.5),

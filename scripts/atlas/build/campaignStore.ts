@@ -32,7 +32,8 @@ import { stripImageMetadata } from "../pngMetadata";
 import { redactLayer } from "../redactFogMap";
 import { REVEALED_FILE } from "../revealed";
 import type { MustNotShip } from "../../../src/atlas/content/resolveCampaign";
-import type { MapBlender } from "./blendMaps";
+import type { Shore } from "../ocean/shore";
+import { isSoft, type MapBlender } from "./blendMaps";
 import { renameHeld } from "./renameHeld";
 import { smallMapCopy } from "./smallMap";
 
@@ -118,7 +119,8 @@ const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
  * R-122: a picture with a blend recipe ships blended (`blender`), made from the
  * file that would have shipped, so after the fog. The checks on fogged originals
  * then look at the picture before the blending too: its pixels are new, and what
- * it shows is not.
+ * it shows is not. Engine 2 paints the pictures of a map as one, so all of them are
+ * read, and their fog painted out, before the first ships.
  */
 export async function planMapImages(
   maps: MapDocument[],
@@ -143,17 +145,36 @@ export async function planMapImages(
     const fog = m.fog?.enabled ? m.fog : undefined;
     const dir = assetDirOf(m.worldId);
     const layers: MapLayer[] = [];
-    /** Puts a layer's picture in the store, with its small copy. */
+    /** What is left to do for each layer, in their order. */
+    const todo: (() => Promise<void>)[] = [];
+    const shores = new Map<MapLayer, Shore>();
+    const cantBlend = (layer: MapLayer, e: unknown) => {
+      errors.push(
+        `map "${m.id}" layer "${layer.id}": image "${layer.src}" can't be blended into the sea: ${(e as Error).message}`,
+      );
+      layers.push(layer);
+    };
+    /** Ships a layer's picture once the coasts of every picture of the map are known. */
     const ship = async (layer: MapLayer, whole: Buffer, name: string, original?: Fogged) => {
+      const recipe = blender?.recipeOf(m.id, layer.id);
+      if (recipe && isSoft(recipe)) {
+        try {
+          shores.set(layer, await blender!.shore(whole, recipe, !!fog));
+        } catch (e) {
+          todo.push(async () => cantBlend(layer, e));
+          return;
+        }
+      }
+      todo.push(() => store(layer, whole, name, original));
+    };
+    /** Puts a layer's picture in the store, with its small copy. */
+    const store = async (layer: MapLayer, whole: Buffer, name: string, original?: Fogged) => {
       const recipe = blender?.recipeOf(m.id, layer.id);
       let blend: Awaited<ReturnType<MapBlender["picture"]>> | undefined;
       try {
-        blend = recipe && (await blender?.picture(whole, recipe, !!fog));
+        blend = recipe && (await blender?.picture(whole, recipe, !!fog, layer, { map: m, shores }));
       } catch (e) {
-        errors.push(
-          `map "${m.id}" layer "${layer.id}": image "${layer.src}" can't be blended into the sea: ${(e as Error).message}`,
-        );
-        layers.push(layer);
+        cantBlend(layer, e);
         return;
       }
       const bytes = blend?.bytes ?? whole;
@@ -179,25 +200,25 @@ export async function planMapImages(
         ...(small ? { small: put(small, fog ? ext : "small.webp") } : {}),
         ...(blend ? { blended: true } : {}),
       };
-      if (blend) blender!.ships(next, blend.sea);
+      if (blend) blender!.ships(next, blend.gives);
       layers.push(next);
     };
     for (const layer of m.layers ?? []) {
       const where = `map "${m.id}" layer "${layer.id}"`;
       if (layer.tileSrc) {
         errors.push(`${where}: tiled layers aren't published per campaign yet`);
-        layers.push(layer);
+        todo.push(async () => void layers.push(layer));
         continue;
       }
       if (!layer.src || isExternal(layer.src)) {
         if (fog) errors.push(`${where}: a fogged map's image must be a local file to be redacted`);
-        layers.push(layer);
+        todo.push(async () => void layers.push(layer));
         continue;
       }
       const abs = dir ? fileInside(dir, layer.src) : null;
       if (!abs) {
         errors.push(`${where}: image "${layer.src}" is not inside its world's _atlas folder`);
-        layers.push(layer);
+        todo.push(async () => void layers.push(layer));
         continue;
       }
       let bytes: Buffer;
@@ -205,7 +226,7 @@ export async function planMapImages(
         bytes = fs.readFileSync(abs);
       } catch {
         errors.push(`${where}: image "${layer.src}" can't be read`);
-        layers.push(layer);
+        todo.push(async () => void layers.push(layer));
         continue;
       }
       if (!fog) {
@@ -214,7 +235,7 @@ export async function planMapImages(
           // An SVG can hold comments and hidden layers; nothing here takes them out.
           const why = stripped?.reason ?? "it must be a PNG, JPEG or WebP picture";
           errors.push(`${where}: image "${layer.src}" can't ship: ${why}`);
-          layers.push(layer);
+          todo.push(async () => void layers.push(layer));
           continue;
         }
         await ship(layer, stripped.bytes, layer.src);
@@ -227,11 +248,12 @@ export async function planMapImages(
         baked = await redactLayer(bytes, { width: m.width, height: m.height }, fog, layer);
       } catch (e) {
         errors.push(`${where}: fog can't be baked into "${layer.src}": ${(e as Error).message}`);
-        layers.push(layer);
+        todo.push(async () => void layers.push(layer));
         continue;
       }
       await ship(layer, baked, ".fog.png", original);
     }
+    for (const next of todo) await next();
     const next = m.layers ? { ...m, layers } : { ...m };
     if (fog) next.fog = { mapId: m.id, enabled: true } as FogOverlay;
     out.push(next);

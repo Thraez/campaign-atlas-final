@@ -8,6 +8,7 @@ import {
   blendIntoSea,
   keepIn,
   leftOutShapes,
+  newerSea,
   setBlend,
   usualBlend,
   type BlendSettings,
@@ -62,7 +63,7 @@ export function BlendPanel({
         // Said once it is on: before that there is nothing to follow.
         <p role={blend && "status"} className="text-xs text-muted-foreground">
           {!blend
-            ? "The picture loses its edge, and its sea runs over into the ocean."
+            ? "Its land stays, and its sea becomes one with the ocean."
             : shown?.busy
               ? "Working on it."
               : "The picture's file stays as it is."}
@@ -102,6 +103,7 @@ function Settings({
   const { tryPicture } = useBlendTools();
   const now = blendRecipe(blend);
   const layerId = layer.id;
+  const first = now.engine === 1;
   const slider = (key: Setting) => ({
     value: now[key],
     onMove: (v: number | null) =>
@@ -112,13 +114,34 @@ function Settings({
   const shapes = leftOutShapes(layer);
   return (
     <>
+      {first && (
+        <Group title="The first kind of sea">
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => run("Use the softer sea", newerSea(mapId, layerId))}
+          >
+            Use the softer sea
+          </Button>
+          <Hint>
+            The water is painted anew and goes evenly from the shore to the deep. The shapes you
+            left out stay.
+          </Hint>
+        </Group>
+      )}
       <BlendSlider
         label="How much of its edge to leave out"
         max={0.3}
         step={0.01}
         {...slider("trim")}
       />
-      <BlendSlider label="How softly it fades" max={0.5} step={0.01} {...slider("fade")} />
+      <BlendSlider
+        label={first ? "How softly it fades" : "How far out the water gets deep"}
+        max={0.5}
+        step={0.01}
+        {...slider("fade")}
+      />
       <BlendSlider
         label="How wide and rough the coast is"
         max={1}

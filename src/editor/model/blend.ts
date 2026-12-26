@@ -2,6 +2,7 @@
 import type { Point } from "@/atlas/content/schema";
 import type { BlendV2, LayerV2, OceanV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { blendRecipe, ENGINE } from "../../../scripts/atlas/ocean/recipe";
 import { allMaps, CommandError, needMap, round, withMap, type Command } from "./commands";
 import { shareCovered } from "./shapeOverlap";
 
@@ -34,7 +35,7 @@ const needBlend = (b: BlendV2 | undefined): BlendV2 => {
 
 /** The switch. Off takes the whole recipe away; the engine is written so a later one never changes this map. */
 export const blendIntoSea = (mapId: string, layerId: string, on: boolean): Command =>
-  withBlend(mapId, layerId, (b) => (on ? (b ?? { engine: 1 }) : undefined));
+  withBlend(mapId, layerId, (b) => (on ? (b ?? { engine: ENGINE }) : undefined));
 
 export const setBlend = (mapId: string, layerId: string, patch: BlendSettings): Command =>
   withBlend(mapId, layerId, (b) => ({ ...needBlend(b), ...patch }));
@@ -42,8 +43,18 @@ export const setBlend = (mapId: string, layerId: string, patch: BlendSettings): 
 /** The usual settings again. The drawn shapes stay: they are work, and have their own way out. */
 export const usualBlend = (mapId: string, layerId: string): Command =>
   withBlend(mapId, layerId, (b) => {
-    const { engine = 1, leaveOut } = needBlend(b);
+    const { engine = ENGINE, leaveOut } = needBlend(b);
     return { engine, ...(leaveOut && { leaveOut }) };
+  });
+
+/**
+ * From the first engine to the one with water painted anew. What finds the land
+ * stays; how it faded and its light go, as they meant something else.
+ */
+export const newerSea = (mapId: string, layerId: string): Command =>
+  withBlend(mapId, layerId, (b) => {
+    const { fade: _fade, glow: _glow, ...rest } = needBlend(b);
+    return { ...rest, engine: ENGINE };
   });
 
 const MAX_SHAPES = 50;
@@ -92,6 +103,12 @@ export const leftOutShapes = (layer: LayerV2): Point[][] =>
 /** Whether some picture is blended into the sea. */
 export const hasBlended = (set: SourceSet): boolean =>
   allMaps(set).some(({ map }) => map.layers.some((l) => l.blend));
+
+/** Whether some picture is blended the first way, where the ocean says how far its colours reach. */
+export const hasFlowing = (set: SourceSet): boolean =>
+  allMaps(set).some(({ map }) =>
+    map.layers.some((l) => l.blend && blendRecipe(l.blend).engine === 1),
+  );
 
 /** The sea's own settings. `color: undefined` takes the colour from the maps. */
 export const setSea =

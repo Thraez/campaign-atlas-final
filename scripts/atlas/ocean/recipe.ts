@@ -6,10 +6,19 @@
  * ENGINE is part of the key of every kept result. A change that alters how a
  * map looks is a new engine beside the old one, never a change to it: a recipe
  * names the engine it was made for.
+ *
+ * Engine 1 keeps the picture's own sea and fades it at the edge. Engine 2 keeps
+ * the land only and paints the water anew: one even way from the shore's
+ * colours down to the deep (`shore.ts`, `water.ts`, `softSea.ts`).
  */
 import type { BlendV2, OceanV2 } from "../../../src/atlas/content/schemaV2";
 
-export const ENGINE = 1;
+/** The engine of a new recipe, and of one that names none. */
+export const ENGINE = 2;
+/** Engine 2: how far from the coast the water is as deep as it gets, as a part of the longest side. */
+export const FADE = 0.33;
+/** The usual light. In engine 2 it leaves the shore's colours as they are painted. */
+export const GLOW = 0.6;
 
 export type BlendRecipe = Required<Omit<BlendV2, "land">> & {
   /** How much bluer than red a pixel must be to count as sea. */
@@ -20,13 +29,14 @@ export type BlendRecipe = Required<Omit<BlendV2, "land">> & {
 const LAND_AUTO = 9;
 
 export function blendRecipe(b: BlendV2): BlendRecipe {
+  const engine = b.engine ?? ENGINE;
   return {
-    engine: b.engine ?? ENGINE,
+    engine,
     trim: b.trim ?? 0.05,
     leaveOut: b.leaveOut ?? [],
-    fade: b.fade ?? 0.07,
+    fade: b.fade ?? (engine === 1 ? 0.07 : FADE),
     coast: b.coast ?? 0.5,
-    glow: b.glow ?? 0.6,
+    glow: b.glow ?? GLOW,
     land: b.land === undefined || b.land === "auto" ? LAND_AUTO : b.land,
   };
 }
@@ -36,11 +46,20 @@ export type Rgb = readonly [number, number, number];
 export interface SeaRecipe {
   /** The sea far from every map; null takes it from the maps. */
   color: Rgb | null;
+  /** Engine 1 only: how far a picture's sea flows out. In engine 2 its `fade` says it. */
   reach: number;
+  /** Engine 2 only: how much of the water's grain shows, 1 for the usual. */
+  grain: number;
 }
 
-export function seaRecipe(o: Pick<OceanV2, "color" | "reach">): SeaRecipe {
-  return { color: hexRgb(o.color), reach: o.reach ?? 0.5 };
+const TEXTURE = 0.4;
+
+export function seaRecipe(o: Pick<OceanV2, "color" | "reach" | "texture">): SeaRecipe {
+  return {
+    color: hexRgb(o.color),
+    reach: o.reach ?? 0.5,
+    grain: (o.texture ?? TEXTURE) / TEXTURE,
+  };
 }
 
 /** `#18313f` as numbers; null for anything else (`auto`, or nothing written). */

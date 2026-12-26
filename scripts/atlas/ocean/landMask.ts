@@ -111,7 +111,7 @@ function fillShape(out: Uint8Array, width: number, height: number, shape: Point[
 }
 
 /** Calls `visit` with the pixels of each connected piece of `marked`. The list is reused: don't keep it. */
-function eachPiece(
+export function eachPiece(
   marked: Uint8Array,
   width: number,
   height: number,
