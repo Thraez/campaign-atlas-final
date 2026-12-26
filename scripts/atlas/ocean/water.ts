@@ -166,9 +166,9 @@ export function openOf({ steps, all }: PaintedSea): Rgb | null {
 export function waterTo(water: Water, light: number, far: Rgb): (c: number, at: number) => number {
   const from = okLab(...water.deep);
   const to = okLab(...far);
-  // None where one of the two is grey.
-  let turn = turnTo(hue(from), hue(to));
-  turn *= smooth(0.002, 0.012, Math.min(chroma(from), chroma(to)));
+  const turn = turnTo(hue(from), hue(to));
+  // A grey has no hue of its own to turn: it goes the straight way.
+  const round = smooth(0.01, 0.03, Math.min(chroma(from), chroma(to)));
   const scale = new Float32Array(LENGTH * 3);
   for (let i = 0; i < LENGTH; i++) {
     const own = [0, 1, 2].map((c) => waterAt(water, c, i / QUARTERS, light));
@@ -178,7 +178,12 @@ export function waterTo(water: Water, light: number, far: Rgb): (c: number, at: 
       const lab = okLab(own[0], own[1], own[2]);
       const full = Math.max(0, chroma(lab) + (chroma(to) - chroma(from)) * out);
       const at = hue(lab) + turn * out;
-      made = okRgb([lab[0] + (to[0] - from[0]) * out, full * Math.cos(at), full * Math.sin(at)]);
+      const [a, b] = [1, 2].map((k) => {
+        const straight = lab[k] + (to[k] - from[k]) * out;
+        const turned = full * (k === 1 ? Math.cos(at) : Math.sin(at));
+        return straight + (turned - straight) * round;
+      });
+      made = okRgb([lab[0] + (to[0] - from[0]) * out, a, b]);
     }
     // In the end it is that deep to the number.
     const end = smooth(0.9, 1, out);
@@ -230,6 +235,14 @@ export function sharedDeep(seas: { deep: Rgb; weight: number }[]): Rgb {
     return { light: lab[0], full: chroma(lab), hue: wrap(hue(lab)), weight };
   });
   const coloured = all.filter((s) => s.full > 0.012);
+  if (coloured.length === 0) {
+    // Greys only: their mean is a grey too.
+    const sum = seas.reduce((n, s) => n + s.weight, 0);
+    const mean = [0, 1, 2].map((k) =>
+      seas.reduce((n, s) => n + (okLab(...s.deep)[k] * s.weight) / sum, 0),
+    );
+    return okRgb(mean as unknown as Lab);
+  }
   // The circle of hues is cut open where none of them is, at mud if that is free.
   const hues = coloured.map((s) => s.hue).sort((a, b) => a - b);
   let cut = 0;

@@ -148,6 +148,25 @@ describe("the colours of the water", () => {
     colour(DEEP_AT).forEach((v, c) => expect(v).toBeCloseTo(to[c], 3));
   });
 
+  it.each<[string, Rgb]>([
+    ["neutral", [100, 100, 100]],
+    ["warm", [104, 102, 97]],
+  ])("a %s grey sea goes over into blue by no other colour", (_, grey) => {
+    const from = { ...RED.water, deep: grey, scale: RED.water.scale.map((_v, i) => grey[i % 3]) };
+    const to: Rgb = [30, 90, 170];
+    const at = waterTo(from, 1, to);
+    for (let d = 0; d <= DEEP_AT; d++) {
+      const [r, g, b] = [at(0, d), at(1, d), at(2, d)];
+      expect(r).toBeLessThan(g + 6);
+      expect(g).toBeLessThan(b + 6);
+    }
+  });
+
+  it("a grey sea alone stays itself", () => {
+    const deep = sharedDeep([{ deep: [60, 64, 68], weight: 2 }]);
+    [60, 64, 68].forEach((v, c) => expect(deep[c]).toBeCloseTo(v, 1));
+  });
+
   it("seas far apart in colour, such as red and green, meet in blue, never in a grey mean", () => {
     const seas: Rgb[] = [[90, 10, 12], [8, 84, 50], [20, 90, 190]]; // prettier-ignore
     const deep = sharedDeep(seas.map((d) => ({ deep: d, weight: 1 })));
