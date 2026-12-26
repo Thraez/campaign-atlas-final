@@ -100,6 +100,9 @@ continents, maps, etc into one huge world map." It must last, take new functions
 - **Tests**: `editor-blend-routes.test.ts` (the preview is pixel for pixel what `runBuild` ships, the tints too; paths
   outside and other sites are refused), `editor-blend.test.tsx` (the file on disk after switch, slider, undo and off; the
   queue; a failure), and one more check in `player-import-graph.test.ts`.
+- **After the review**: a slider let go where it started ends its move too (the browser sends no `change` then); a shape
+  that covers nothing of the chosen picture is refused with the reason (`src/editor/model/shapeOverlap.ts`); a picture
+  whose path the preview refuses is left out of the sea like a missing one, and the message names it.
 
 ## Part 2: measured (invented maps, Chrome, a busy computer)
 

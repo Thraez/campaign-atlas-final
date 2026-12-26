@@ -3,6 +3,7 @@ import type { Point } from "@/atlas/content/schema";
 import type { BlendV2, LayerV2, OceanV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { allMaps, CommandError, needMap, round, withMap, type Command } from "./commands";
+import { shareCovered } from "./shapeOverlap";
 
 /** What the sliders set. `engine` and the drawn shapes aren't among them. */
 export type BlendSettings = Omit<BlendV2, "engine" | "leaveOut">;
@@ -46,6 +47,8 @@ export const usualBlend = (mapId: string, layerId: string): Command =>
   });
 
 const MAX_SHAPES = 50;
+/** Of the picture. A shape that covers less leaves nothing out that shows. */
+const LEAST_SHARE = 1e-6;
 
 /** Leave a shape out, drawn in the map's own pixels. What lies beside the picture is cut to its edge. */
 export const leaveOut =
@@ -56,12 +59,17 @@ export const leaveOut =
     if ((layer.blend?.leaveOut?.length ?? 0) >= MAX_SHAPES) {
       throw new CommandError(`A picture can leave out ${MAX_SHAPES} shapes at most.`);
     }
-    const part = (v: number, from: number, size: number) =>
-      round(Math.min(1, Math.max(0, (v - from) / size)), 4);
-    const points = shape.map(([x, y]): Point => [
-      part(x, layer.x, layer.width),
-      part(y, layer.y, layer.height),
+    const parts = shape.map(([x, y]): Point => [
+      (x - layer.x) / layer.width,
+      (y - layer.y) / layer.height,
     ]);
+    if (shareCovered(parts) < LEAST_SHARE) {
+      throw new CommandError(
+        "That shape leaves nothing of this picture out. Pick the picture it is painted on first.",
+      );
+    }
+    const edge = (v: number) => round(Math.min(1, Math.max(0, v)), 4);
+    const points = parts.map(([x, y]): Point => [edge(x), edge(y)]);
     return withBlend(mapId, layerId, (b) => {
       const was = needBlend(b);
       return { ...was, leaveOut: [...(was.leaveOut ?? []), points] };

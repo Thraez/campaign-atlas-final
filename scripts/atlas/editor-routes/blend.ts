@@ -82,13 +82,16 @@ const pictures = new Kept<Buffer>(160 * MB, (b) => b.length);
 const seas = new Kept<SeaSample>(400);
 
 /** This one can't be shown blended; the others can. */
-const NO_PICTURE = ["CantBlend", "NotFound"];
+const NO_PICTURE = ["CantBlend", "NotFound", "PathRefused"];
 const refuse = (why: string) => new EditorRouteError(422, "CantBlend", why);
 
 /** The picture at `rel`, which is checked here: a map image inside the content folder. */
 async function readSource(contentRoot: string, rel: unknown): Promise<Source> {
   if (typeof rel !== "string" || !readMapImagePath(rel)) {
-    throw new EditorRouteError(403, "PathRefused", "that isn't a map image");
+    const why = rel
+      ? `The picture ${String(rel)} isn't a file in its world's images folder, so it can't be blended.`
+      : "The picture has no file.";
+    throw new EditorRouteError(403, "PathRefused", why);
   }
   const abs = insideRoot(contentRoot, rel);
   const file = fs.statSync(abs, { throwIfNoEntry: false });

@@ -24,6 +24,15 @@ export function BlendSlider({
   const [draft, setDraft] = useState<number | null>(null);
   const now = draft ?? value;
   const moving = draft !== null;
+  // Where it is on its way. Two ends can come before the next render: only the first one counts.
+  const at = useRef<number | null>(null);
+  const letGo = () => {
+    const v = at.current;
+    if (v === null) return;
+    at.current = null;
+    if (v !== value) onCommit(v);
+    setDraft(null);
+  };
   // Taken off the page while it moves: nothing was saved, so the preview goes back too.
   const latest = useRef(onMove);
   useEffect(() => {
@@ -42,17 +51,18 @@ export function BlendSlider({
           value={now}
           onChange={(e) => {
             const v = Number(e.target.value);
+            at.current = v;
             setDraft(v);
             onMove(v);
           }}
+          // Let go where it was, the browser sends no `change`.
+          onPointerUp={letGo}
+          onPointerCancel={letGo}
+          onKeyUp={letGo}
+          onBlur={letGo}
           ref={(el) => {
             // React's onChange is the browser's `input`; `change` comes once, at the end.
-            if (!el) return;
-            el.onchange = () => {
-              const v = Number(el.value);
-              if (v !== value) onCommit(v);
-              setDraft(null);
-            };
+            if (el) el.onchange = letGo;
           }}
           className="w-full accent-primary"
         />
