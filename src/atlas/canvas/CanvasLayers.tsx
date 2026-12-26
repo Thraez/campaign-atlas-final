@@ -397,7 +397,7 @@ const orderOf = (nodes: MapTreeNode[]) => nodes.map((n) => n.map.id).join(" ");
 /** The level Leaflet's own styles give every overlay of this kind. */
 const LOWEST = 200;
 /** Under a map's chart paper, which lies at 0. */
-const UNDER_ALL = -1;
+export const UNDER_ALL = -1;
 
 /**
  * True once the map is in view and larger on screen than its small copies have
@@ -486,7 +486,7 @@ export function SeaTintPicture({ tint, viewHeight }: { tint: SeaTint; viewHeight
   useLayoutEffect(() => {
     motion.current = !reduceMotion;
   }, [reduceMotion]);
-  const { src, x, y, width, height } = tint;
+  const { src, x, y, width, height, grain } = tint;
   const box = { minX: x, minY: y, maxX: x + width, maxY: y + height };
   const handlers = useMemo<L.LeafletEventHandlerFnMap>(
     () => ({
@@ -502,7 +502,7 @@ export function SeaTintPicture({ tint, viewHeight }: { tint: SeaTint; viewHeight
       url={normalizeAtlasAssetUrl(src)}
       bounds={boxBounds(viewHeight, box)}
       pane={CANVAS_IMAGE_PANE}
-      zIndex={UNDER_ALL}
+      zIndex={grain ? UNDER_ALL - 1 : UNDER_ALL}
       className={PICTURE_START_CLASS}
       eventHandlers={handlers}
     />

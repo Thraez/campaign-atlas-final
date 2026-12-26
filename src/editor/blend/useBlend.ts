@@ -10,14 +10,18 @@ import {
 } from "react";
 import type { BlendV2, OceanV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { blendRecipe } from "../../../scripts/atlas/ocean/recipe";
 import { allMaps, type FoundMap } from "../model/commands";
 import { layerPath, type TreeBlend } from "../model/tree";
-import { blendApi, type SeaRequest } from "./api";
+import { blendApi, type PictureOn, type SeaRequest } from "./api";
 import { BlendPreviews, type ShownPicture, type WantedPicture } from "./previews";
 
 const slotOf = (mapId: string, layerId: string) => JSON.stringify([mapId, layerId]);
 
-type SeaSettings = Pick<OceanV2, "color" | "reach">;
+type SeaSettings = Pick<OceanV2, "color" | "reach" | "texture">;
+
+type Trying = { mapId: string; layerId: string; blend: BlendV2 } | null;
+const isSoft = (b: BlendV2) => blendRecipe(b).engine !== 1;
 
 /** For the panels: what a slider passes on its way, and how the preview is doing. */
 export interface BlendTools {
@@ -42,29 +46,49 @@ export const BlendContext = createContext<BlendTools>({
 });
 export const useBlendTools = () => useContext(BlendContext);
 
+/** A map's blended pictures; the one under a moving slider with the recipe it passes. */
+function blendedLayers(world: string, map: FoundMap["map"], trying: Trying) {
+  return map.layers.flatMap(({ id, src, x, y, width, height, opacity, blend: saved }) => {
+    if (!saved) return [];
+    const moving = trying?.mapId === map.id && trying.layerId === id;
+    const blend = moving ? trying.blend : saved;
+    const place = { id, path: layerPath(world, src), x, y, width, height, opacity };
+    return [{ ...place, blend, ...(moving && isSoft(blend) && { quick: true }) }];
+  });
+}
+
+/** The map of a picture of engine 2, with those of its pictures that change its water. */
+function pictureOn(
+  world: string,
+  map: FoundMap["map"],
+  layer: string,
+  texture?: number,
+): PictureOn {
+  // The picture's own recipe goes beside this, and those next to it are asked for once a slider rests.
+  const layers = blendedLayers(world, map, null)
+    .filter((l) => l.id === layer || isSoft(l.blend))
+    .map((l) => (l.id === layer ? { ...l, blend: {} } : l));
+  return { layer, texture, map: { width: map.width, wrapX: map.wrapX, layers } };
+}
+
 function seaRequest(
   set: SourceSet,
   viewId: string | null,
   maps: FoundMap[],
   ocean: SeaSettings,
-  recipeOf: (mapId: string, layer: { id: string; blend?: BlendV2 }) => BlendV2 | undefined,
+  trying: Trying,
 ): SeaRequest | null {
   const blended = maps.flatMap(({ world, map }) => {
-    const layers = map.layers.flatMap(({ id, src, x, y, width, height, blend }) => {
-      const recipe = recipeOf(map.id, { id, blend });
-      return recipe
-        ? [{ id, path: layerPath(world, src), x, y, width, height, blend: recipe }]
-        : [];
-    });
-    const { id, width, height, wrapX } = map;
-    return layers.length > 0 ? [{ id, width, height, wrapX, layers }] : [];
+    const layers = blendedLayers(world, map, trying);
+    const { id, width, height, wrapX, oceanColor } = map;
+    return layers.length > 0 ? [{ id, width, height, wrapX, oceanColor, layers }] : [];
   });
   if (blended.length === 0) return null;
-  const { color, reach } = ocean;
+  const { color, reach, texture } = ocean;
   const here = new Set(blended.map((m) => m.id));
   return {
     view: viewId,
-    ocean: { color, reach },
+    ocean: { width: set.atlas.ocean.width, height: set.atlas.ocean.height, color, reach, texture },
     onOcean: viewId === null ? set.atlas.onOcean.filter((p) => here.has(p.map)) : [],
     maps: blended,
   };
@@ -87,11 +111,7 @@ export function useBlend({
 }): { tree: TreeBlend; tools: BlendTools } {
   const [previews] = useState(() => new BlendPreviews(blendApi));
   const shown = useSyncExternalStore(previews.subscribe, previews.getShown);
-  const [trying, tryPicture] = useState<{
-    mapId: string;
-    layerId: string;
-    blend: BlendV2;
-  } | null>(null);
+  const [trying, tryPicture] = useState<Trying>(null);
   const [seaTried, trySea] = useState<SeaSettings | null>(null);
 
   // The maps whose pictures this view draws.
@@ -107,21 +127,19 @@ export function useBlend({
     .join(" ");
 
   useEffect(() => {
-    const recipeOf = (mapId: string, l: { id: string; blend?: BlendV2 }) =>
-      l.blend && trying?.mapId === mapId && trying.layerId === l.id ? trying.blend : l.blend;
+    const { texture } = set.atlas.ocean;
     const pictures = inView.flatMap(({ world, map }) =>
-      map.layers.flatMap((l): WantedPicture[] => {
-        const blend = recipeOf(map.id, l);
-        if (!blend) return [];
-        const slot = slotOf(map.id, l.id);
-        const moving = trying?.mapId === map.id && trying.layerId === l.id;
-        return [{ slot, path: layerPath(world, l.src), blend, moving }];
+      blendedLayers(world, map, trying).map(({ id, path, blend }): WantedPicture => {
+        const slot = slotOf(map.id, id);
+        const moving = trying?.mapId === map.id && trying.layerId === id;
+        const on = isSoft(blend) ? pictureOn(world, map, id, texture) : undefined;
+        return { slot, path, blend, on, moving };
       }),
     );
     const gives = new Set(giving.split(" "));
     const maps = inView.filter(({ map }) => gives.has(map.id));
     const ocean = seaTried ?? set.atlas.ocean;
-    previews.want(pictures, seaRequest(set, viewId, maps, ocean, recipeOf));
+    previews.want(pictures, seaRequest(set, viewId, maps, ocean, trying));
   }, [previews, set, viewId, inView, giving, trying, seaTried]);
   useEffect(() => () => previews.stop(), [previews]);
 

@@ -72,8 +72,16 @@ import {
 } from "./canvasGeometry";
 import { ArrivalPulse, ArrivalWatch } from "./ArrivalPulse";
 import { CanvasCamera, type CanvasCameraState } from "./CanvasCamera";
+import { SeaGrain } from "./SeaGrain";
 import { KeepCanvasSized } from "./KeepCanvasSized";
-import { ChildFrames, MapPictures, OceanMaps, SeaTintPicture } from "./CanvasLayers";
+import {
+  CANVAS_IMAGE_PANE,
+  ChildFrames,
+  MapPictures,
+  OceanMaps,
+  SeaTintPicture,
+  UNDER_ALL,
+} from "./CanvasLayers";
 import type { RevealRequest, SeenMaps } from "./useMapReveal";
 import { seaStyle, type SeaStyle } from "./seaStyle";
 import { ViewZoomCeiling } from "./ViewZoomCeiling";
@@ -279,7 +287,10 @@ export function AtlasCanvas({
     });
 
   const showPulse = !reduceMotion && !!resolved && pulse?.key === resolved.key;
-  const water = resolved?.water ?? {};
+  // Water with its own grain has no drawn waves: they would end where its picture does.
+  const water: SeaStyle = resolved?.tint?.grain
+    ? { ...resolved.water, water: { ...resolved.water.water, enabled: false } }
+    : (resolved?.water ?? {});
   const waterOff = water.water?.enabled === false;
 
   return (
@@ -423,6 +434,16 @@ export function AtlasCanvas({
                 key={`tint ${resolved.key}`}
                 tint={resolved.tint}
                 viewHeight={resolved.height}
+              />
+            )}
+            {resolved.tint?.grain && (
+              <SeaGrain
+                key={`grain ${resolved.key}`}
+                tint={resolved.tint}
+                around={resolved.fit}
+                viewHeight={resolved.height}
+                pane={CANVAS_IMAGE_PANE}
+                zIndex={UNDER_ALL}
               />
             )}
             {resolved.kind === "ocean" ? (

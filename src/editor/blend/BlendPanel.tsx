@@ -1,5 +1,5 @@
 /** Blending one picture into the sea (R-122): one switch, and the rest under "More". */
-import { RotateCcw, Spline, Trash2 } from "lucide-react";
+import { Droplets, RotateCcw, Spline, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BlendV2, LayerV2 } from "@/atlas/content/schemaV2";
 import { blendRecipe } from "../../../scripts/atlas/ocean/recipe";
@@ -8,6 +8,8 @@ import {
   blendIntoSea,
   keepIn,
   leftOutShapes,
+  newerSea,
+  showSea,
   setBlend,
   usualBlend,
   type BlendSettings,
@@ -21,6 +23,7 @@ import { useBlendTools } from "./useBlend";
 const MOST_BLUE = 60;
 
 type Setting = keyof BlendSettings;
+type Slider = Exclude<Setting, "land">;
 const SETTINGS: readonly Setting[] = ["trim", "fade", "coast", "glow", "land"];
 
 export function BlendPanel({
@@ -28,12 +31,14 @@ export function BlendPanel({
   layer,
   run,
   onDraw,
+  onSea,
   onMark,
 }: {
   mapId: string;
   layer: LayerV2;
   run: (label: string, c: Command) => boolean;
   onDraw: () => void;
+  onSea: () => void;
   onMark: (mark: Mark | null) => void;
 }) {
   const tools = useBlendTools();
@@ -62,7 +67,7 @@ export function BlendPanel({
         // Said once it is on: before that there is nothing to follow.
         <p role={blend && "status"} className="text-xs text-muted-foreground">
           {!blend
-            ? "The picture loses its edge, and its sea runs over into the ocean."
+            ? "Its land stays, and its sea becomes one with the ocean."
             : shown?.busy
               ? "Working on it."
               : "The picture's file stays as it is."}
@@ -76,6 +81,7 @@ export function BlendPanel({
             blend={blend}
             run={run}
             onDraw={onDraw}
+            onSea={onSea}
             onMark={onMark}
           />
         </Fold>
@@ -90,6 +96,7 @@ function Settings({
   blend,
   run,
   onDraw,
+  onSea,
   onMark,
 }: {
   mapId: string;
@@ -97,13 +104,15 @@ function Settings({
   blend: BlendV2;
   run: (label: string, c: Command) => boolean;
   onDraw: () => void;
+  onSea: () => void;
   onMark: (mark: Mark | null) => void;
 }) {
   const { tryPicture } = useBlendTools();
   const now = blendRecipe(blend);
   const layerId = layer.id;
-  const slider = (key: Setting) => ({
-    value: now[key],
+  const first = now.engine === 1;
+  const slider = <K extends Slider | "land">(key: K, value: number) => ({
+    value,
     onMove: (v: number | null) =>
       tryPicture(v === null ? null : { mapId, layerId, blend: { ...blend, [key]: v } }),
     onCommit: (v: number) =>
@@ -112,31 +121,82 @@ function Settings({
   const shapes = leftOutShapes(layer);
   return (
     <>
+      {first && (
+        <Group title="The first kind of sea">
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => run("Use the softer sea", newerSea(mapId, layerId))}
+          >
+            Use the softer sea
+          </Button>
+          <Hint>
+            The water is painted anew and goes evenly from the shore to the deep. The shapes you
+            left out stay.
+          </Hint>
+        </Group>
+      )}
       <BlendSlider
         label="How much of its edge to leave out"
         max={0.3}
         step={0.01}
-        {...slider("trim")}
+        {...slider("trim", now.trim)}
       />
-      <BlendSlider label="How softly it fades" max={0.5} step={0.01} {...slider("fade")} />
+      <BlendSlider
+        label={first ? "How softly it fades" : "How far out the water gets deep"}
+        max={0.5}
+        step={0.01}
+        {...slider("fade", now.fade)}
+      />
       <BlendSlider
         label="How wide and rough the coast is"
         max={1}
         step={0.05}
-        {...slider("coast")}
+        {...slider("coast", now.coast)}
       />
-      <BlendSlider label="Light along the coast" max={1} step={0.05} {...slider("glow")} />
       <BlendSlider
-        label="How blue the sea is"
-        max={MOST_BLUE}
-        step={1}
-        say={String}
-        {...slider("land")}
+        label="Light along the coast"
+        max={1}
+        step={0.05}
+        {...slider("glow", now.glow)}
       />
-      <Hint>
-        Is some of the sea cut out like land? Then make it less blue. Is some of the land gone? Then
-        make it bluer.
-      </Hint>
+      {now.land !== "auto" && (
+        <>
+          <BlendSlider
+            label="How blue the sea is"
+            max={MOST_BLUE}
+            step={1}
+            say={String}
+            {...slider("land", now.land)}
+          />
+          <Hint>
+            Is some of the sea cut out like land? Then make it less blue. Is some of the land gone?
+            Then make it bluer.
+          </Hint>
+        </>
+      )}
+      {!first && (
+        <Group title="The sea in the picture">
+          <Button variant="outline" size="sm" className="w-full" onClick={onSea}>
+            <Droplets /> Click on the sea
+          </Button>
+          {blend.sea && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => run("Find the sea without clicks", showSea(mapId, layerId, []))}
+            >
+              Forget the clicks
+            </Button>
+          )}
+          <Hint>
+            It is found by its colour. Is some of the sea cut out like land, or some of the land
+            gone? Then show where the sea is.
+          </Hint>
+        </Group>
+      )}
       <Group title="Left out">
         {shapes.length > 0 && (
           <ul className="space-y-1">

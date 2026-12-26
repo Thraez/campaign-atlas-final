@@ -8,13 +8,15 @@
  * has loaded. When one can't be made, its original shows and `problem` says why.
  */
 import type { BlendV2 } from "@/atlas/content/schemaV2";
-import type { BlendApi, Sea, SeaRequest } from "./api";
+import type { BlendApi, PictureOn, Sea, SeaRequest } from "./api";
 
 export interface WantedPicture {
   /** Which picture of which map. */
   slot: string;
   path: string;
   blend: BlendV2;
+  /** Engine 2: the map it lies on. Its other pictures change this one's water. */
+  on?: PictureOn;
   /** Being changed right now: a small one first. */
   moving: boolean;
 }
@@ -39,7 +41,7 @@ const KEPT = 24;
 const KEPT_SEAS = 24;
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const keyOf = (w: WantedPicture) => JSON.stringify([w.path, w.blend]);
+const keyOf = (w: WantedPicture) => JSON.stringify([w.path, w.blend, w.on]);
 
 interface Slot {
   /** What `url` was made from; `whole` when it isn't the small one. */
@@ -216,7 +218,7 @@ export class BlendPreviews {
     this.current = { slot: w.slot, key, quick, stop };
     let url: string | undefined;
     try {
-      const blob = await this.api.picture(w.path, w.blend, quick, stop.signal);
+      const blob = await this.api.picture(w.path, w.blend, quick, stop.signal, w.on);
       url = URL.createObjectURL(blob);
       await this.ready(url);
       const here = this.slots.get(w.slot) === s;

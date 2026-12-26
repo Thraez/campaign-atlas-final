@@ -1,4 +1,4 @@
-/** R-122: the four steps of the sea engine, on small invented maps drawn here. */
+/** R-122: the four steps of engine 1 of the sea, on small invented maps drawn here. */
 import sharp from "sharp";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { BlendV2 } from "../../../src/atlas/content/schemaV2";
@@ -19,7 +19,7 @@ const pixels = async (bytes: Buffer): Promise<Pixels> => {
   return { data, width: info.width, height: info.height };
 };
 const copyOf = (p: Pixels): Pixels => ({ ...p, data: Uint8Array.from(p.data) });
-const RECIPE: BlendV2 = { leaveOut: [PLATE] };
+const RECIPE: BlendV2 = { engine: 1, leaveOut: [PLATE] };
 const SEED = 1234;
 
 let map: Pixels;
@@ -108,13 +108,15 @@ describe("edgeAlpha and coastGlow", () => {
     expect([r, g, b]).toEqual([74, 122, 134]);
     const mask = landMask(map, blendRecipe(RECIPE));
     const noise = edgeNoise(map.width, map.height, mask.unit, SEED);
-    expect(coastGlow(mask, blendRecipe({ glow: 0 }), noise).every((v) => v === 0)).toBe(true);
+    expect(coastGlow(mask, blendRecipe({ engine: 1, glow: 0 }), noise).every((v) => v === 0)).toBe(
+      true,
+    );
   });
 
   it("each step gives numbers from 0 to 1, whatever the recipe", () => {
     for (const r of [
-      { trim: 0, fade: 0, coast: 0 },
-      { trim: 0.3, fade: 0.5, coast: 1, glow: 1 },
+      { engine: 1 as const, trim: 0, fade: 0, coast: 0 },
+      { engine: 1 as const, trim: 0.3, fade: 0.5, coast: 1, glow: 1 },
     ]) {
       const recipe = blendRecipe(r);
       const mask = landMask(map, recipe);
@@ -194,7 +196,9 @@ describe("applyBlend", () => {
 
   it("refuses to work on a picture that wasn't shrunk", () => {
     const data = new Uint8Array(2000 * 4);
-    expect(() => planBlend({ data, width: 2000, height: 1 }, blendRecipe({}), 1)).toThrow(/shrink/);
+    expect(() =>
+      planBlend({ data, width: 2000, height: 1 }, blendRecipe({ engine: 1 }), 1),
+    ).toThrow(/shrink/);
   });
 });
 

@@ -13,11 +13,14 @@ const PLAIN_SEA = "#18313f";
 export function SeaPanel({
   ocean,
   blended,
+  flows,
   run,
 }: {
   ocean: OceanV2;
   /** Some picture is blended into the sea. */
   blended: boolean;
+  /** Some of them the first way, whose colours flow out. */
+  flows: boolean;
   run: (label: string, c: Command) => boolean;
 }) {
   const { trySea, seaColor, seaProblem } = useBlendTools();
@@ -44,7 +47,7 @@ export function SeaPanel({
           )}
         </Field>
       )}
-      {blended ? (
+      {flows ? (
         <BlendSlider
           label="How far the maps' colours reach"
           value={reach}
@@ -53,6 +56,11 @@ export function SeaPanel({
           onMove={(v) => trySea(v === null ? null : { ...ocean, reach: v })}
           onCommit={(v) => void run("Change the sea", setSea({ reach: v }))}
         />
+      ) : blended ? (
+        <Hint>
+          How far the pale water goes out from a coast is set on the map: open it, press Its picture
+          and look under More.
+        </Hint>
       ) : (
         <Hint>
           No map gives the sea its colour yet. Open a map, press Its picture and tick Blend into the

@@ -73,9 +73,9 @@ export interface OceanV2 {
   sea: string;
   /** The sea far from every map: a hex colour, or `auto`, taken from the blended maps (ADR-0009). */
   color?: string;
-  /** How far a blended map's sea colour flows out, 0 to 1. */
+  /** How far a blended map's sea colour flows out, 0 to 1. Engine 1 only: engine 2 has `fade`. */
   reach?: number;
-  /** How much the water shows, 0 to 1. Kept for R-122 part 3: nothing reads it yet. */
+  /** How much the water's grain shows, 0 to 1. Engine 2 only. */
   texture?: number;
 }
 
@@ -110,19 +110,27 @@ export interface AtlasFileV2 {
  */
 export interface BlendV2 {
   /** The engine the recipe was made for, so that a later one never changes an old map. */
-  engine?: 1;
+  engine?: 1 | 2;
   /** How much of each side is frame, as a part of the picture's longest side. */
   trim?: number;
   /** Shapes to leave out (title, legend, compass); points are fractions of the picture. */
   leaveOut?: Point[][];
-  /** How wide the sea fades at the edge, as a part of the longest side. */
+  /**
+   * As a part of the longest side. Engine 1: how wide the sea fades at the edge.
+   * Engine 2: how far from the coast the water is as deep as it gets.
+   */
   fade?: number;
   /** How rough the coast is where land was cut; 0 is a straight cut. */
   coast?: number;
   /** Light along that coast. */
   glow?: number;
-  /** How much bluer than red a pixel must be to count as sea, or `auto`. */
+  /** How much bluer than red a pixel must be to count as sea, or `auto`: the picture's own sea colours. */
   land?: "auto" | number;
+  /**
+   * Where the DM clicked on water, when `auto` got it wrong: fractions of the
+   * picture, the open sea first. Engine 2 only.
+   */
+  sea?: Point[];
 }
 
 /** One image stacked on a map. v1's `MapLayer`, with `opacity` and `zIndex` optional. */
@@ -371,6 +379,8 @@ const SEA_COLOR = /^(auto|#[0-9a-fA-F]{6})$/;
 /** What one picture may leave out: more is a mistake, and slow to work out. */
 const MAX_LEFT_OUT = 50;
 const MAX_LEFT_OUT_POINTS = 500;
+/** Clicks on water in one picture. */
+const MAX_SEA_POINTS = 50;
 const GRID_KINDS: readonly GridKind[] = ["square", "hex"];
 /** Keys that would reach an object's prototype; never valid as a user-chosen id. */
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
@@ -418,7 +428,7 @@ export const KEYS = {
     "sound",
   ],
   layer: ["id", "src", "x", "y", "width", "height", "opacity", "zIndex", "rotation", "tileSrc", "name", "blend"],
-  blend: ["engine", "trim", "leaveOut", "fade", "coast", "glow", "land"],
+  blend: ["engine", "trim", "leaveOut", "fade", "coast", "glow", "land", "sea"],
   scale: ["unitsPerPixel", "unitLabel"],
   zoom: ["min", "max"],
   grid: ["kind", "size", "color", "enabled"],
@@ -730,28 +740,40 @@ function readLeftOut(r: Reader, v: unknown, p: string): Point[] | undefined {
   return r.fail(idx(p, off), "must be a part of the picture: both numbers from 0 to 1");
 }
 
+/** A spot of a picture, as parts of it. */
+function readPart(r: Reader, v: unknown, p: string): Point | undefined {
+  const at = r.point(v, p);
+  if (!at || at.every((n) => n >= 0 && n <= 1)) return at;
+  return r.fail(p, "must be a part of the picture: both numbers from 0 to 1");
+}
+
 function readBlend(r: Reader, o: Obj, p: string): BlendV2 | undefined {
   const b = r.sub(o, "blend", p, false, KEYS.blend);
   if (!b) return undefined;
   const bp = join(p, "blend");
-  if (b.engine !== undefined && b.engine !== 1) {
-    r.fail(join(bp, "engine"), `must be 1, got ${describe(b.engine)}`);
+  if (b.engine !== undefined && b.engine !== 1 && b.engine !== 2) {
+    r.fail(join(bp, "engine"), `must be 1 or 2, got ${describe(b.engine)}`);
   }
   const leaveOut = r.list(b, "leaveOut", bp, false, (v, vp) => readLeftOut(r, v, vp));
   if (leaveOut && leaveOut.length > MAX_LEFT_OUT) {
     r.fail(join(bp, "leaveOut"), `can have at most ${MAX_LEFT_OUT} shapes, got ${leaveOut.length}`);
   }
+  const sea = r.list(b, "sea", bp, false, (v, vp) => readPart(r, v, vp));
+  if (sea && sea.length > MAX_SEA_POINTS) {
+    r.fail(join(bp, "sea"), `can have at most ${MAX_SEA_POINTS} points, got ${sea.length}`);
+  }
   if (typeof b.land === "string" && b.land !== "auto") {
     r.fail(join(bp, "land"), `must be auto or a number, got ${JSON.stringify(b.land)}`);
   }
   return compact<BlendV2>({
-    engine: b.engine as 1 | undefined,
+    engine: b.engine as BlendV2["engine"],
     trim: r.within(b, "trim", bp, 0, 0.3),
     leaveOut,
     fade: r.within(b, "fade", bp, 0, 0.5),
     coast: r.within(b, "coast", bp, 0, 1),
     glow: r.within(b, "glow", bp, 0, 1),
     land: typeof b.land === "string" ? (b.land as "auto") : r.within(b, "land", bp, 0, 255),
+    sea,
   });
 }
 
