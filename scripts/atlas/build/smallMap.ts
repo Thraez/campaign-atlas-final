@@ -1,7 +1,8 @@
 /**
- * Stage: the small copy of a world map (R-91). The ocean shows every world at
- * once, a hand's width each; players' phones fetched each one's whole picture
- * for that. The copy is for that view, and stands in while the whole one loads.
+ * Stage: the small copy of a map (R-91). The ocean shows every world at once, a
+ * hand's width each, and a map shows the maps inside it the same way (R-123);
+ * players' phones fetched each one's whole picture for that. The copy is for
+ * that view, and stands in while the whole one loads.
  *
  * It is made from the picture as it ships, so after the fog is painted out and
  * the metadata left out, never from the DM's file. A fogged one has the fog

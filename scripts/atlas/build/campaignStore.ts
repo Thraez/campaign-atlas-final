@@ -113,8 +113,8 @@ const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
  * error, and so is any store file whose bytes are a fogged layer's original
  * (an open map sharing the image would ship it): fail closed.
  *
- * R-91: a map with no parent lies on the ocean, so its big pictures also get a
- * small copy (`layer.small`), made from the file that ships and named the same way.
+ * R-91: a map shows small on the one round it long before it is entered, so its big pictures
+ * also get a small copy (`layer.small`), made from the file that ships and named the same way.
  *
  * R-122: a picture with a blend recipe ships blended (`blender`), made from the
  * file that would have shipped, so after the fog. The checks on fogged originals
@@ -189,11 +189,7 @@ export async function planMapImages(
       onCopied?.(m.worldId, layer.src, src);
       if (blend && !original) unblended.push([src.slice(STORE_DIR.length + 1), whole]);
       const under = fog && { fog, map: m, layer };
-      const small = m.parent
-        ? null
-        : blend
-          ? await blender!.small(bytes, under)
-          : await smallMapCopy(bytes, under);
+      const small = blend ? await blender!.small(bytes, under) : await smallMapCopy(bytes, under);
       const next: MapLayer = {
         ...layer,
         src,

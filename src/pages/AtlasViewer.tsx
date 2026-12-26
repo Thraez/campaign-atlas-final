@@ -1,4 +1,5 @@
 import {
+  startTransition,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -375,8 +376,9 @@ export default function AtlasViewer() {
 
   const handleViewChange = useCallback((cx: number, cy: number, cz: number) => {
     const vc = { x: cx, y: cy, zoom: cz };
-    setViewCenter(vc);
     viewCenterRef.current = vc;
+    // Only the address waits for this: it may not cost the zoom a frame (R-123).
+    startTransition(() => setViewCenter(vc));
   }, []);
 
   // The viewer's own path, and the query string it last wrote or applied.
@@ -676,7 +678,8 @@ export default function AtlasViewer() {
   const onCanvasCamera = useCallback(
     (c: CanvasCameraState) => {
       viewMemory.current.set(viewKeyOf(activeMapIdRef.current), c);
-      setCamera(c);
+      // The canvas is there already: the page follows when it has time (R-123).
+      startTransition(() => setCamera(c));
       handleViewChange(c.center[0], c.center[1], c.zoom);
     },
     [handleViewChange],

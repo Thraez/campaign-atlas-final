@@ -508,6 +508,9 @@ path.leaflet-interactive:focus-visible {
   fill-opacity: calc(0.04 * var(--outline, 1));
   filter: drop-shadow(0 0 1px rgb(20 14 6 / 0.9));
 }
+.atlas-canvas .atlas-canvas-frame--child.is-unseen {
+  filter: none;
+}
 .atlas-canvas .atlas-canvas-frame--child.is-hover {
   stroke-width: 2.5px;
   stroke-opacity: 1;

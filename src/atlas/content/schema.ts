@@ -279,7 +279,7 @@ export interface FogOverlay {
 export interface MapLayer {
   id: string;
   src: string;
-  /** Player builds: a small copy of `src` for the ocean view, when it has one (R-91). */
+  /** Player builds: a small copy of `src` for where the map shows small, when it has one (R-91). */
   small?: string;
   /** Player builds: this picture runs over into the sea, so it has no edge to show (R-122). */
   blended?: boolean;

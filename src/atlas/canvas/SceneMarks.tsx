@@ -81,14 +81,16 @@ type Marks = MutableRefObject<Map<string, L.Polygon>>;
 
 /** Shows a mark as far as the scene has it; a map the scene doesn't have has none. */
 export function paintMark(mark: L.Polygon, at: SceneMap | undefined): void {
-  const outline = String(+(at?.outline ?? 0).toFixed(3));
+  const outline = String(+(at?.outline ?? 0).toFixed(2));
   const path = mark.getElement() as SVGElement | undefined;
   if (path && path.style.getPropertyValue("--outline") !== outline) {
     path.style.setProperty("--outline", outline);
+    // An outline that doesn't show has no dark edge to draw either.
+    path.classList.toggle("is-unseen", outline === "0");
   }
   const label = mark.getTooltip()?.getElement();
   if (!label) return;
-  const name = String(+(at?.name ?? 0).toFixed(3));
+  const name = String(+(at?.name ?? 0).toFixed(2));
   if (label.style.getPropertyValue("--name") !== name) label.style.setProperty("--name", name);
   const sign = at?.node.parentId === null ? "1" : outline;
   if (label.style.getPropertyValue("--sign") !== sign) label.style.setProperty("--sign", sign);
