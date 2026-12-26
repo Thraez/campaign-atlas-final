@@ -55,3 +55,28 @@ copy. What is off screen, or far too small or too large, is not in the page.
 - The crossfade of P-05 goes once the scene is drawn on both sides of a handoff.
 - `CanvasLayers.tsx` splits: the scene (which maps, where, how visible) becomes a pure function with tests; drawing follows it.
 - Fitting a map, deep links, search and the breadcrumb work as before.
+
+## Decided while building part 1 (R-123, 2026-12-26)
+
+- **The scene does not know the current map.** `scene.ts` works from the ground under the camera and the screen, so a handoff
+  gives the same list. A rule that asks "is this the current map?" is a jump on screen.
+- **The world has one up.** A map that lies turned in the world stays turned when one is in it. In the editor the map being
+  worked on stands straight, so there a handoff into a turned map still turns.
+- **One shape for a map in its frame:** one scale, whole and centred. A frame with other proportions no longer stretches it.
+- **When what shows.** A map's picture comes in over one and a half zoom levels and is whole a quarter of a level before the
+  zoom at which a zoom out leaves it. Outline and sign go with it, the name a little later. A map on the ocean always has its picture.
+- **Leaving a map.** Its own `zoom.min` can put that off by at most one and a half levels, or a map would stay the ruler far out.
+- **Beside the map one is in**, a zoom in goes to the neighbour or the parent under the pointer.
+- **Limits.** Furthest out is the ocean's fit from every map. Closest is the limit of the deepest map under the pointer, so one
+  wheel or pinch goes on through all of them.
+- **One sea.** With an ocean, its colour and the maps' colours in it lie under every map. A map's own water counts only in an
+  atlas without an ocean. The editor's preview does the same.
+- **Copies beside a map that wraps** come only as the map fills the screen: on the ocean they would lie over its neighbours.
+- **What is in the page:** maps within 0.3 of a screen, from 4 pixels to half a million wide, and at most 40.
+- **Every large picture has a small copy**, also of a map inside another. The whole one is asked for when the map is larger
+  on screen than the copy, and stays from then on.
+- **The wheel is one movement** that runs on over handoffs. With reduced motion it goes in steps.
+  A pinch ends as the fingers lift, so that the next one is heard.
+- **While the map moves the waves rest**, and the page (address, menus) follows when the browser has time.
+- The crossfade and the settling after a handoff (`HandoffCrossfade`, `MapZoomSettle`) are gone.
+- The keyboard stops only at the maps directly inside the view. Those deeper down can be pressed, but are no tab stop.

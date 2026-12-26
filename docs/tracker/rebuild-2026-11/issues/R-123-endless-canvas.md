@@ -1,6 +1,6 @@
 # R-123 One endless canvas
 
-Status: in progress (part 1)
+Status: part 1 built, waiting for review; parts 2 to 5 open
 Blocked by: nothing
 Size: XL, in five parts, each with its own PR
 Branch: `zoom-world`
@@ -30,3 +30,43 @@ canvas, without a click, a jump or a loading screen.
 - No request and no element for a map that is far off screen or hidden.
 - With the processor slowed 4 times, 95% of the frames while zooming stay under 25 ms.
 - Address, breadcrumb, Back, search, keyboard and reduced motion work as before.
+
+## Part 1: built (2026-12-26)
+
+- `src/atlas/canvas/scene.ts` decides which maps are on screen, where and how visible. `SceneLayer.tsx`, `ScenePicture.tsx` and
+  `SceneMarks.tsx` draw it. `wheelGlide.ts` makes the wheel one movement. `ViewTurn.tsx` turns the map.
+- A handoff keeps every picture element where it is. The crossfade and the settling are gone.
+- An outline and a small sign on every map one can go into; both go as its picture comes in.
+- Maps inside other maps get a small copy in the build too. Without it the ocean asked for their whole pictures.
+- Pinches one right after another all count (`quickPinch.ts`). Leaflet dropped each that came within a quarter of a second of the last.
+- The editor uses the same canvas: its map stands straight, and its blend preview shows one sea in every view.
+- The decisions are in ADR-0010, "Decided while building part 1".
+
+## Part 1: measured
+
+In headless Chrome with the invented world, four levels deep: a turned map, a town in it and a floor plan in the town. All of
+it at 1440x900 with the wheel and at 390x844.
+
+- **Handoffs**, four in and four out: the maps' boxes move at most 0.05 px. Compared by picture, blocks of 96 px shift at most
+  0.44 px on the computer and 0.28 px on the phone's size. At most 1% of the pixels change visibly in any of them.
+- **Frames with the processor slowed 4 times**: the pinch has 98.4 to 99.5% under 25 ms (its frames come faster there, so more of them count). The wheel has 94 to 97%
+  once the maps have been seen, and 89 to 93.5% on the very first zoom in. A game ran on the same computer, and runs differ by some
+  points. So the goal of 95% is met with the pinch, about met with the wheel, and **not on the first zoom in**.
+- What is slow there: the first frame or two of each handoff (100 to 200 ms, slowed) when React draws the new view's pins, names and
+  panel for the first time.
+- **Requests**: on the ocean only small copies, or the picture itself where it is no larger than one. A town's picture is
+  asked for when it shows in the land round it, the inn's when it shows in the town. Off screen or far too large: not in the page.
+  Nothing in the site's files names the hidden map of the test world.
+
+## Part 1: open
+
+- The first zoom in (above). Next to try: the new view's pins and names a frame after the handoff.
+- Not tried on a real phone, a trackpad or in Safari.
+- Dragging onto a neighbour does not make it the current map until one zooms, so its pins are not there yet (part 2).
+- Names can lie over each other (part 2).
+- In the editor a handoff into a turned map turns the screen.
+
+## Part 1: provisional calls
+
+- The numbers in ADR-0010 for when a picture, outline and name show are a first choice. Isak looks at them.
+- Small copies make the published site somewhat larger: one light WebP for each large map inside another.

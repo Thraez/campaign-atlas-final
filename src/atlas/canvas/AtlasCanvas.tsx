@@ -75,6 +75,7 @@ import { ViewZoomCeiling } from "./ViewZoomCeiling";
 import { mapFloor } from "./zoomAnchor";
 import { ZoomHandoff, type Crossed } from "./ZoomHandoff";
 import { GlideRequest } from "./CanvasGlide";
+import { useQuickPinch } from "./quickPinch";
 import { RedrawVectorsWhileMoving } from "./RedrawVectorsWhileMoving";
 import { CANVAS_WHEEL_PX_PER_ZOOM_LEVEL, useCanvasWheelZoom } from "./canvasWheel";
 import {
@@ -177,14 +178,15 @@ function arrivalOutlines(tree: MapTree, r: Resolved): LatLngTuple[][] {
   );
 }
 
-/** The canvas's wheel zoom (P-06, `canvasWheel.ts`) in place of Leaflet's. */
-function CanvasWheelZoom({
+/** The canvas's wheel zoom (P-06, `canvasWheel.ts`) and pinch in place of Leaflet's. */
+function CanvasZoom({
   crossed,
   armed,
 }: {
   crossed: MutableRefObject<Crossed | null>;
   armed: MutableRefObject<boolean>;
 }) {
+  useQuickPinch();
   useCanvasWheelZoom({
     crossed: (at, direction) => crossed.current?.(at, direction) ?? false,
     resumed: () => {
@@ -327,7 +329,7 @@ export function AtlasCanvas({
       >
         <KeepCanvasSized />
         <QuietWhileMoving />
-        <CanvasWheelZoom crossed={crossed} armed={armed} />
+        <CanvasZoom crossed={crossed} armed={armed} />
         {resolved && (
           <>
             {/* First: reads the camera still on screen before any other effect moves it. */}

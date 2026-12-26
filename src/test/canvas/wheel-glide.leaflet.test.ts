@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-/** R-123 on a real Leaflet map: the wheel as one movement, and a map that lies turned. */
+/** R-123 on a real Leaflet map: the wheel as one movement, pinches one after another, and a map that lies turned. */
 import L from "leaflet";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { turnedCRS } from "@/atlas/canvas/ViewTurn";
+import { endPinchAtOnce } from "@/atlas/canvas/quickPinch";
 import { WheelGlide, type WheelGlideHooks } from "@/atlas/canvas/wheelGlide";
 
 // Leaflet takes a page without transforms (jsdom) for one that only has whole zoom levels.
@@ -89,6 +90,26 @@ it("a press stops it where it is, and it ends properly", () => {
   vi.advanceTimersByTime(2000);
   expect(map.getZoom()).toBe(at);
   expect(log).toEqual(["zoomstart", "zoomend"]);
+});
+
+it("a pinch is over as the fingers lift, so the next one is heard", () => {
+  map.options.zoomAnimation = true;
+  const TouchZoom = (L.Map as unknown as { TouchZoom: new (m: L.Map) => L.Handler }).TouchZoom;
+  const pinch = new TouchZoom(map) as L.Handler & Record<string, (e: unknown) => void>;
+  endPinchAtOnce(map, pinch);
+  const fingers = (apart: number) => ({
+    touches: [500 - apart / 2, 500 + apart / 2].map((clientX) => ({ clientX, clientY: 300 })),
+    preventDefault: () => {},
+  });
+  for (const zoom of [1, 2]) {
+    pinch._onTouchStart(fingers(100));
+    pinch._onTouchMove(fingers(200));
+    vi.advanceTimersByTime(20);
+    pinch._onTouchEnd({});
+    // At once: no time passes before the next pinch.
+    expect(map.getZoom()).toBeCloseTo(zoom, 6);
+  }
+  expect(map.options.zoomAnimation).toBe(true);
 });
 
 it("a turned map lies turned clockwise, and gives back the point it was given", () => {
