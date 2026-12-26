@@ -49,6 +49,7 @@ import { MapContainer } from "react-leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { FlatCRS } from "../map/flatCRS";
 import { FitMapOnOpen } from "../map/FitMapOnOpen";
+import { QuietWhileMoving } from "./QuietWhileMoving";
 import { OceanBackground } from "../ocean/OceanBackground";
 import { worldTurn, type MapTree, type MapTreeNode } from "../ocean/mapTree";
 import { mapFitZoom, type TreeView } from "../ocean/zoomHandoff";
@@ -309,6 +310,7 @@ export function AtlasCanvas({
         }}
       >
         <KeepCanvasSized />
+        <QuietWhileMoving />
         <CanvasWheelZoom crossed={crossed} armed={armed} />
         {resolved && (
           <>

@@ -26,6 +26,7 @@ import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { isBlended, toLatLng } from "./canvasGeometry";
 import { apply } from "./matrix";
+import { steadyLabel } from "./steadyLabel";
 import { EASED_CLASS } from "./pictureReveal";
 import { placeInView, type SceneMap } from "./scene";
 
@@ -208,6 +209,11 @@ function Outline({
       map.off("dragstart", release);
     };
   }, [map]);
+
+  useEffect(() => {
+    const label = layer.current?.getTooltip();
+    if (label) steadyLabel(label);
+  }, []);
 
   // Leaflet centres a label by its width when it opens; the display font may
   // land after that, so centre it again once the page's fonts are in.

@@ -321,18 +321,10 @@
   background: linear-gradient(180deg, hsl(var(--card) / 0.96), hsl(var(--background) / 0.92));
   box-shadow: 0 10px 30px hsl(220 30% 3% / 0.32);
   /* Stacking: above Leaflet (1-2) and the map overlays, below dialogs (z-50
-     portals). The blur lives on ::before: backdrop-filter on the header itself
-     would make it the containing block of the editor menu's fixed backdrop. */
+     portals). No backdrop-filter: the bar is all but solid, and a blur is drawn again in
+     every frame the map moves (R-123). */
   position: relative;
   z-index: var(--z-chrome);
-}
-.atlas-toolbar::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  backdrop-filter: blur(18px);
 }
 /* While the editor menu is open, sit above the z-[500] map overlays too. */
 .atlas-toolbar[data-menu-open="true"] {
@@ -357,7 +349,6 @@
     hsl(var(--background) / 0.98)
   );
   box-shadow: -18px 0 44px hsl(220 30% 3% / 0.35);
-  backdrop-filter: blur(18px);
 }
 .atlas-list-card {
   border: 1px solid hsl(var(--border));
@@ -372,7 +363,6 @@
   border-radius: 8px;
   background: hsl(var(--card) / 0.88);
   box-shadow: 0 18px 44px hsl(220 30% 3% / 0.42);
-  backdrop-filter: blur(14px);
 }
 .atlas-minimap svg {
   border-radius: 5px;
@@ -624,6 +614,15 @@ path.leaflet-interactive:focus-visible {
     transform 0.25s cubic-bezier(0, 0, 0.25, 1),
     color 150ms ease-out,
     opacity 150ms linear;
+}
+
+/* While the map moves (QuietWhileMoving.tsx): the sea stands still, and marks follow the zoom
+   itself. Not in Leaflet's own zoom, whose transition the names need. */
+.atlas-canvas[data-moving] [class^="ocean-wave-"] {
+  animation-play-state: paused !important;
+}
+.atlas-canvas[data-moving] .leaflet-map-pane:not(.leaflet-zoom-anim) .atlas-canvas-eased {
+  transition: none;
 }
 
 /* The scene (R-123, src/atlas/canvas/SceneLayer.tsx): one element with a box for every map
