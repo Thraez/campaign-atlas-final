@@ -1,6 +1,7 @@
 // @vitest-environment node
 /**
- * R-122: maps that blend into one sea, in the player build. A temp copy of the
+ * R-122: maps that blend into one sea, in the player build, the first way (engine 1;
+ * engine 2 has `soft-sea.test.ts`). A temp copy of the
  * test world gets drawn pictures and recipes: `quessaly-world` lies on the
  * ocean in both campaigns, `oskmark` is inside it and fogged in `sandbox`, and
  * `skerrow-isles` ships to `main` only.
@@ -312,7 +313,15 @@ it("the small copy of a blended picture is blended too, open and fogged", async 
     if (i % 4 !== 3) data[i] = Math.min(255, data[i] + (seed & 15));
   }
   await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png({ compressionLevel: 1 }).toFile(path.join(dir, "big.png")); // prettier-ignore
-  const layer = { id: "base", src: "big.png", x: 0, y: 0, width: 100, height: 75, blend: {} };
+  const layer = {
+    id: "base",
+    src: "big.png",
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 75,
+    blend: { engine: 1 },
+  };
   const map = (id: string) => ({ id, worldId: "w", width: 100, height: 75, layers: [layer] });
   const reveals = [[[0, 0], [50, 0], [50, 75], [0, 75]]]; // prettier-ignore
   const maps = [
@@ -371,7 +380,7 @@ it.each([
     const bytes = await drawnMap({ width, height });
     const reveal: [number, number, number, number] = [width / 2, height / 2, size, size];
     const plain = await planned("reveal-plain", bytes, { reveal });
-    const blended = await planned("reveal-blended", bytes, { reveal, blend: {} });
+    const blended = await planned("reveal-blended", bytes, { reveal, blend: { engine: 1 } });
     expect([...plain.errors, ...blended.errors]).toEqual([]);
     const [a, b] = [await rgba(plain.bytes!), await rgba(blended.bytes!)];
     let lit = 0;
@@ -384,7 +393,7 @@ it.each([
 
 it("a picture too large to blend is an error that names the map, and stops nothing else", async () => {
   const wide = await drawnMap({ width: 16400, height: 300 });
-  const { errors } = await planned("too-wide", wide, { blend: {} });
+  const { errors } = await planned("too-wide", wide, { blend: { engine: 1 } });
   expect(errors).toEqual([expect.stringMatching(/^map "too-wide" layer "base": .*16383/)]);
   expect((await planned("too-wide", wide, {})).errors).toEqual([]);
 }, 60_000);

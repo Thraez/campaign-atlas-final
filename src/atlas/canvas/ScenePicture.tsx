@@ -265,6 +265,7 @@ export function ScenePicture({
   return (
     <div ref={ref} className={`atlas-scene__map${rising}`} data-canvas-map={id}>
       {tint && map.tint && <Sea tint={map.tint} style={placeIn(map.tint, w, h)} />}
+      {tint && map.tint && <SeaGrain tint={map.tint} style={placeIn(map.tint, w, h)} />}
       {paper && !blended && (
         // Gone at once after a first visit: eased, it would come back for a moment.
         <PaperSheet w={w} h={h} done={done && !covered} motion={motion && !cover?.over} />
@@ -313,12 +314,41 @@ function Sea({ tint, style }: { tint: SeaTint; style: CSSProperties }) {
   );
 }
 
+/** How far the grain goes on past the sea's colours on each side, in their own size. */
+const GRAIN_PAST = 1;
+
+/**
+ * The grain of the water (R-122, engine 2): one small picture, repeated over the sea's colours
+ * and far past them, so that its end is never seen. Its size is in parts of the sea's, so it
+ * moves and grows with it and nothing is worked out on the way.
+ */
+function SeaGrain({ tint, style }: { tint: SeaTint; style: CSSProperties }) {
+  const { grain, width, height } = tint;
+  if (!grain?.src || !grain.size) return null;
+  const all = 1 + 2 * GRAIN_PAST;
+  const share = (of: number) => `${(grain.size / (of * all)) * 100}%`;
+  return (
+    <div style={{ position: "absolute", pointerEvents: "none", ...style }}>
+      <div
+        className="atlas-sea-grain"
+        style={{
+          position: "absolute",
+          inset: `${-100 * GRAIN_PAST}%`,
+          backgroundImage: `url(${JSON.stringify(normalizeAtlasAssetUrl(grain.src))})`,
+          backgroundSize: `${share(width)} ${share(height)}`,
+        }}
+      />
+    </div>
+  );
+}
+
 /** The ocean's colours, under every map of the scene. */
 export function SeaPicture({ tint, box, boxKey }: { tint: SeaTint; box: Box; boxKey: string }) {
   const ref = useCallback((el: HTMLElement | null) => box(boxKey, el), [box, boxKey]);
   return (
     <div ref={ref} className="atlas-scene__map">
       <Sea key={tint.src} tint={tint} style={{ inset: 0, width: "100%", height: "100%" }} />
+      <SeaGrain tint={tint} style={{ inset: 0, width: "100%", height: "100%" }} />
     </div>
   );
 }

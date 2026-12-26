@@ -95,7 +95,17 @@ describe("a marker in every hidden field", () => {
   it.each(CAMPAIGNS)("%s gets the blended picture and not its recipe", (c) => {
     const text = fs.readFileSync(path.join(storeOf(root, c), "atlas.json"), "utf8");
     expect(text).toContain('"blended":true');
-    for (const n of ["0.05234", "0.21234", "0.07234", "0.51235", "0.61234", "0.51234", "0.41234"])
+    for (const n of [
+      "0.05234",
+      "0.21234",
+      "0.07234",
+      "0.51235",
+      "0.61234",
+      "0.51234",
+      "0.41234",
+      "0.31236",
+      "0.71236",
+    ])
       expect(text).not.toContain(n);
     expect(text).not.toMatch(/"(blend|leaveOut|reach|texture|trim)"/);
   });

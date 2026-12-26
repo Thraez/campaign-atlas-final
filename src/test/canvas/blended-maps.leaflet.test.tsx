@@ -123,6 +123,25 @@ it("the tint fades in when it has loaded, like any picture", async () => {
   expect(d.tints[0].classList.contains("is-revealing")).toBe(true);
 });
 
+it("a sea of engine 2 has its grain over all of it, under every map, and no moving waves", async () => {
+  const grain = { src: "atlas/assets/maps/grain-ocean.webp", size: 256 };
+  const waves = (d: Awaited<ReturnType<typeof draw>>) => d.all('[data-testid="ocean-wave"]').length; // prettier-ignore
+  const d = await draw({ kind: "ocean" }, { tint: { ...tint("sea-ocean"), grain } });
+  const [g] = d.all(".atlas-sea-grain");
+  expect(g.style.backgroundImage).toContain("grain-ocean.webp");
+  expect(parseFloat(g.style.backgroundSize)).toBeGreaterThan(0);
+  // Drawn in this order: the sea's colours, their grain, the maps.
+  const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); // prettier-ignore
+  expect(after(d.tints[0], g)).toBe(true);
+  for (const m of d.all(".atlas-scene [data-canvas-map]")) expect(after(g, m)).toBe(true);
+  expect(waves(d)).toBe(0);
+  cleanup();
+  // A damaged grain leaves the sea without it.
+  const bad = await draw({ kind: "ocean" }, { tint: { ...tint("sea-ocean"), grain: { src: "x", size: 0 } } }); // prettier-ignore
+  expect(bad.tints).toHaveLength(1);
+  expect(bad.all(".atlas-sea-grain")).toHaveLength(0);
+});
+
 it("a damaged colour or tint in the atlas is left out", async () => {
   const d = await draw(
     { kind: "ocean" },

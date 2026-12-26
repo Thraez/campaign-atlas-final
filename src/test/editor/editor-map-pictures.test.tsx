@@ -85,6 +85,7 @@ describe("the pictures panel", () => {
           onPick={setPicked}
           onImage={onImage}
           onDraw={() => {}}
+          onSea={() => {}}
           onMark={() => {}}
           onClose={() => {}}
         />

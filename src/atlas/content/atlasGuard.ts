@@ -82,7 +82,14 @@ function validOcean(v: unknown): boolean {
   );
 }
 
+/** Without a sound grain a tint is still good: only the grain goes. */
 function validTint(v: unknown): boolean {
+  if (isRecord(v) && v.grain !== undefined) {
+    const { grain } = v;
+    const good =
+      isRecord(grain) && typeof grain.src === "string" && isNum(grain.size) && grain.size > 0;
+    if (!good) delete v.grain;
+  }
   return (
     isRecord(v) &&
     typeof v.src === "string" &&

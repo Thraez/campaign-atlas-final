@@ -29,9 +29,10 @@ import { editorApi, imageUrl, type EditorNote } from "./api";
 import { rememberCampaign, rememberedCampaign } from "./chosenCampaign";
 import { CantOpen } from "./start/CantOpen";
 import { UnreadableNotes } from "./shell/UnreadableNotes";
+import { ClickSea, ClickSeaPanel } from "./blend/ClickSea";
 import { DrawLeaveOut, LeaveOutPanel } from "./blend/LeaveOut";
 import { BlendContext, useBlend } from "./blend/useBlend";
-import { leaveOut } from "./model/blend";
+import { leaveOut, seaClicks, showSea } from "./model/blend";
 import { AlignLayer, type AlignMode } from "./canvas/AlignLayer";
 import { MapItems, SOUND_COLOR, type Selection } from "./canvas/MapItems";
 import { AREA_COLOR, AreaHatch } from "./canvas/Area";
@@ -143,6 +144,7 @@ type Tool =
   | { kind: "keys"; world: string; back?: string }
   | { kind: "layers"; layerId: string | null }
   | { kind: "leaveOut"; layerId: string; points: Point[] }
+  | { kind: "clickSea"; layerId: string }
   | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
 
 /** Tools that stay open while the DM goes to another map. */
@@ -378,11 +380,13 @@ function Editor({
   const placingId = placing?.id;
   const leavingOut =
     tool?.kind === "leaveOut" ? here?.layers.find((l) => l.id === tool.layerId) : undefined;
+  const clickingSea =
+    tool?.kind === "clickSea" ? here?.layers.find((l) => l.id === tool.layerId) : undefined;
   const blend = useBlend({
     set,
     viewId,
     hidden: (id) => !!verdicts?.map(id),
-    plain: leavingOut ? viewId : null,
+    plain: leavingOut || clickingSea ? viewId : null,
   });
   const tree = useMemo(() => {
     const unseen = new Set(unseenMaps.split(" "));
@@ -809,7 +813,8 @@ function Editor({
         if (aside) setAside(null);
         else if (tool?.kind === "fog" && tool.points.length > 0) setTool({ ...tool, points: [] });
         else if (align && align.mode === "drag") finishAlign(align.mapId);
-        else if (tool?.kind === "leaveOut") setTool({ kind: "layers", layerId: tool.layerId });
+        else if (tool?.kind === "leaveOut" || tool?.kind === "clickSea")
+          setTool({ kind: "layers", layerId: tool.layerId });
         else if (tool) setTool(align ? { ...align, mode: "drag" } : null);
         else setPicked(null);
       } else if (e.key === "Enter" && drawing && !typing && !el?.closest("button")) {
@@ -839,6 +844,7 @@ function Editor({
     !!painting ||
     !!drawingSound ||
     !!leavingOut ||
+    !!clickingSea ||
     tool?.kind === "ruler" ||
     tool?.kind === "drawArea" ||
     tool?.kind === "drawRoute" ||
@@ -1384,6 +1390,7 @@ function Editor({
           onPick={(layerId) => setTool({ ...tool, layerId })}
           onImage={addImage}
           onDraw={(layerId) => setTool({ kind: "leaveOut", layerId, points: [] })}
+          onSea={(layerId) => setTool({ kind: "clickSea", layerId })}
           onMark={setMark}
           onClose={() => setTool(null)}
         />
@@ -1395,6 +1402,14 @@ function Editor({
           points={tool.points}
           onUndoPoint={() => setTool({ ...tool, points: tool.points.slice(0, -1) })}
           onFinish={finish}
+          onClose={() => setTool({ kind: "layers", layerId: tool.layerId })}
+        />
+      );
+    }
+    if (tool?.kind === "clickSea" && clickingSea) {
+      return (
+        <ClickSeaPanel
+          layer={clickingSea}
           onClose={() => setTool({ kind: "layers", layerId: tool.layerId })}
         />
       );
@@ -1719,6 +1734,18 @@ function Editor({
                 points={tool.points}
                 onPoints={(points) => setTool({ ...tool, points })}
                 onFinish={finish}
+              />
+            )}
+            {clickingSea && here && (
+              <ClickSea
+                size={here}
+                layer={clickingSea}
+                onPick={(p) =>
+                  run(
+                    "Click on the sea",
+                    showSea(here.id, clickingSea.id, [...seaClicks(clickingSea), p]),
+                  )
+                }
               />
             )}
             {drawingSound && here && (

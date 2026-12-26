@@ -272,7 +272,16 @@ export function AtlasCanvas({
     });
 
   const showPulse = !reduceMotion && !!resolved && pulse?.key === resolved.key;
-  const water = resolved?.water ?? {};
+  const sea = tree.ocean
+    ? tree.ocean.tint
+    : resolved?.kind === "map"
+      ? resolved.node.map.tint
+      : undefined;
+  // Water with its own grain has no drawn waves: they would end where its picture does.
+  const water: SeaStyle =
+    sea?.grain && resolved
+      ? { ...resolved.water, water: { ...resolved.water.water, enabled: false } }
+      : (resolved?.water ?? {});
   const waterOff = water.water?.enabled === false;
 
   return (

@@ -170,6 +170,12 @@ export interface SeaTint {
   y: number;
   width: number;
   height: number;
+  /** Engine 2: the grain of the water, a small picture that repeats. The page then draws no waves. */
+  grain?: {
+    src: string;
+    /** The side of the square it fills, in the canvas's own pixels. */
+    size: number;
+  };
 }
 
 export interface WaterConfig {

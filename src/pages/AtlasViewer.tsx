@@ -542,7 +542,7 @@ export default function AtlasViewer() {
       m.layers.flatMap((l) => (!l.small ? [l.src] : activeMap ? [l.src, l.small] : [l.small])),
     );
     const tint = activeMap ? activeMap.tint : data?.tree.ocean?.tint;
-    if (tint) layerSrcs.push(tint.src);
+    if (tint) layerSrcs.push(tint.src, ...(tint.grain ? [tint.grain.src] : []));
     return { key: [activeMap?.id ?? "", ...layerSrcs].join("\n"), layerSrcs };
   }, [activeMap, data]);
   useEffect(() => setOfflineMap(offlineMap), [offlineMap]);
