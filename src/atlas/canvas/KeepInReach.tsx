@@ -52,7 +52,7 @@ export function KeepInReach({
   armed: MutableRefObject<boolean>;
   /** A pan leads to no other view. */
   keepView: boolean;
-  onViewChange?: (view: TreeView, camera: ViewCamera) => void;
+  onViewChange?: (view: TreeView, camera: ViewCamera, byPan: true) => void;
 }) {
   const map = useMap();
   const report = useRef(keepView ? undefined : onViewChange);
@@ -94,7 +94,7 @@ export function KeepInReach({
         return;
       }
       const to = report.current && viewAfterPan(tree, here, camera, size, CANVAS_MAX_ZOOM);
-      if (to) report.current?.(to.view, to.camera);
+      if (to) report.current?.(to.view, to.camera, true);
     };
     const look = () => {
       wait();

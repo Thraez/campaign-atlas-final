@@ -46,6 +46,8 @@ const tree = buildMapTree({
 });
 const OCEAN: CanvasView = { kind: "ocean" };
 let handoffs: number;
+/** What the canvas said of the last one. */
+let panned: boolean | undefined;
 /** The view on screen. */
 let now: CanvasView;
 /** Every place the map came to rest at. */
@@ -67,8 +69,9 @@ async function show(center: [number, number], view = OCEAN, roam = false, keepVi
         roam={roam}
         keepView={keepView}
         onCameraChange={(camera) => setAt((o) => ({ ...o, camera }))}
-        onViewChange={(v, camera) => {
+        onViewChange={(v, camera, byPan) => {
           handoffs++;
+          panned = byPan;
           setAt({ view: v, camera });
         }}
       />
@@ -171,6 +174,7 @@ describe("lost at sea", () => {
     // The same ground: 500, 500 of the reef.
     expect([spot.lng, map.getCenter().lng]).toEqual([6500, 500]);
     expect(handoffs).toBe(1);
+    expect(panned).toBe(true);
   });
 
   it("asked to keep the view, it slides back but stays in the map one drew on", async () => {
