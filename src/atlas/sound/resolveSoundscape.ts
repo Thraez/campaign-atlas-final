@@ -6,10 +6,9 @@
  * else none. It asks every map, never "is this the current one?", and measures on the screen: a
  * handoff moves nothing there, so one hears nothing of it.
  */
-import { CANVAS_MAX_ZOOM } from "@/atlas/canvas/OceanZoomLimit";
 import { apply, multiply } from "@/atlas/canvas/matrix";
 import { placeInView, shownRoots, viewToScreen, type SceneCamera } from "@/atlas/canvas/scene";
-import { closestAt } from "@/atlas/canvas/zoomAnchor";
+import { depthAt } from "@/atlas/canvas/zoomDepth";
 import type { MapDocument, Point, SoundArea, SoundBed } from "@/atlas/content/schema";
 import {
   type BBox,
@@ -202,7 +201,7 @@ export function soundAt(
     return [{ id: key, points: shape, bbox, bboxArea: rectArea(bbox) }];
   });
   const size = { x: width, y: height };
-  const closest = closestAt(tree, view, camera.center, size, CANVAS_MAX_ZOOM);
+  const closest = depthAt(tree, view, camera.center, size);
   const key = selectActiveBed(
     areas,
     width / 2,

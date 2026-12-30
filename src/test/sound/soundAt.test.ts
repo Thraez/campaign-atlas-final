@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { placeInView, type SceneCamera } from "@/atlas/canvas/scene";
 import { apply, invert, multiply, scaleOf } from "@/atlas/canvas/matrix";
 import { viewAfterPan } from "@/atlas/canvas/viewAfterPan";
-import { closestAt } from "@/atlas/canvas/zoomAnchor";
+import { depthAt } from "@/atlas/canvas/zoomDepth";
 import type { AtlasProject, MapDocument, Point, SoundscapeConfig } from "@/atlas/content/schema";
 import { buildMapTree, worldTurn, type MapTree } from "@/atlas/ocean/mapTree";
 import { nextView, type TreeView, type ViewCamera } from "@/atlas/ocean/zoomHandoff";
@@ -135,7 +135,7 @@ describe("soundAt", () => {
     const tree = world({ reef: one("reef.ogg", box(499, 499, 501, 501)) });
     const view = at("reef");
     const size = { x: VP.width, y: VP.height };
-    const zoom = closestAt(tree, view, [500, 500], size, 4);
+    const zoom = depthAt(tree, view, [500, 500], size);
     const play = (z: number) =>
       soundAt(atlasSounds(tree), tree, view, { center: [500, 500], zoom: z, turn: 0 }, VP, null);
     expect(play(zoom)?.bed.src).toBe("reef.ogg");
@@ -231,7 +231,7 @@ describe("a handoff is not heard", () => {
       const place = invert(placeInView(tree, OCEAN, "town")!);
       const onPort = apply(multiply(place, placeInView(tree, OCEAN, "port")!), [700, 500]);
       const camera = { center: onPort, zoom: -1.4, turn: turnOf(tree, view) };
-      const to = viewAfterPan(tree, view, camera, VP, 4);
+      const to = viewAfterPan(tree, view, camera, VP);
       expect(to?.view).not.toEqual(view);
       same(tree, { view, camera }, to!);
     });
