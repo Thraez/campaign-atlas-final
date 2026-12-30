@@ -83,6 +83,15 @@ Open after step 7:
 - Nothing in the test world has a pin inside the town it opens; the walk had two added in a copy.
 - Not tried on a real phone, a trackpad or in Safari, nor with a real screen reader.
 
+## Three towns in the real world (branch `one-mark`)
+
+- Three of Isak's pictures lie on the real lands, DM only: no pin, not in `main.yaml`. Showing one takes `visibility` and the campaign's
+  `state: open`. The player build is the same as without them, but for its time.
+- A town on a coast works with what there is: lay the two coasts on each other, and `leaveOut` the painted sea.
+- The six lands have `zoom.max: 2` now.
+
+Open: one city has a working title, which is long and covers the name of its neighbour when zoomed out.
+
 ## Done when
 
 - A town picture put on land has no visible straight edge, on a computer and a phone, and nothing hidden shows through.
