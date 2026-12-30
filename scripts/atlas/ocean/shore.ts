@@ -10,7 +10,6 @@
  * is the same whatever lies under it. A picture that shows no coast gives the
  * sea nothing, not even its place.
  */
-import { cleanPatch, type Patch } from "./grain";
 import { exactDistance, FAR, spreadKnown } from "./distance";
 import { blur, distanceTo, edgeNoise, smooth, type Pixels } from "./grid";
 import { LAND, landMask, LEFT_OUT, SEA, UNSEEN, type Mask } from "./landMask";
@@ -23,8 +22,6 @@ export interface Shore {
   /** The picture's size in thousandths of its longest side: every length here is in them. */
   width: number;
   height: number;
-  /** One pixel of the steps' size. */
-  pixel: number;
   /**
    * How far each spot is from the coast, in eighths, below 0 on land; from `-pad`
    * on, `CELL` apart. Null when no coast is seen.
@@ -36,7 +33,6 @@ export interface Shore {
   stretch: number;
   light: number;
   painted: PaintedSea;
-  patch: Patch | null;
 }
 
 /** How far apart the kept distances are. */
@@ -116,16 +112,9 @@ export function planShore(picture: Pixels, recipe: BlendRecipe, seed: number): S
     signs[i] = kind[i] === SEA ? within * Math.min(1, 4 * signs[i]) : 0;
   }
 
-  const clean = (i: number) =>
-    kind[i] === SEA &&
-    toSign[i] > 6 * unit &&
-    toLand[i] > 22 * unit &&
-    inside[i] > 12 * unit &&
-    toUnseen[i] > 3 * unit;
   const shore: Shore = {
     width: width / unit,
     height: height / unit,
-    pixel: 1 / unit,
     far: toCoastWide && keepFar(toCoastWide, shown, { width, height, pad, unit }),
     box: box
       ? { x0: box.x0 / unit, y0: box.y0 / unit, x1: box.x1 / unit, y1: box.y1 / unit }
@@ -133,7 +122,6 @@ export function planShore(picture: Pixels, recipe: BlendRecipe, seed: number): S
     stretch: (DEEP_AT / 1000) * (1 / Math.max(0.03, recipe.fade)),
     light: recipe.glow / GLOW,
     painted: paintedSea(picture, mask, { toLand, toSign, toUnseen }),
-    patch: cleanPatch(picture, clean, toLand),
   };
   return { width, height, unit, land, rim, toCoast, lines, signs, level, seen, shore };
 }

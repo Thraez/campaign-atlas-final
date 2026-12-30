@@ -127,7 +127,11 @@ it("a sea of engine 2 has its grain over all of it, under every map, and no movi
   const grain = { src: "atlas/assets/maps/grain-ocean.webp", size: 256 };
   const waves = (d: Awaited<ReturnType<typeof draw>>) => d.all('[data-testid="ocean-wave"]').length; // prettier-ignore
   const d = await draw({ kind: "ocean" }, { tint: { ...tint("sea-ocean"), grain } });
-  const [g] = d.all(".atlas-sea-grain");
+  const sizes = d.all(".atlas-sea-grain");
+  const shown = sizes.filter((e) => e.style.visibility === "visible");
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.length).toBeLessThan(3);
+  const [g] = shown;
   expect(g.style.backgroundImage).toContain("grain-ocean.webp");
   expect(parseFloat(g.style.backgroundSize)).toBeGreaterThan(0);
   // Drawn in this order: the sea's colours, their grain, the maps.

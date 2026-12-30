@@ -1,9 +1,9 @@
 /**
  * Engine 2, one picture's own pixels: its land, and the water close to its
- * coast. The water stands whole at the shore and goes clear by `BAND`, over the
- * same colours in the sea below it (`softSea.ts`), so it has no end to see.
+ * coast. The water is thin at the shore and goes clear by `BAND`, over the same
+ * colours in the sea below it (`softSea.ts`), so it has no end to see. It is
+ * smooth: the ripples lie on the sea below and show through it.
  */
-import { grainAt } from "./grain";
 import { smooth, type Pixels } from "./grid";
 import { after, backwards, stepsAt, toCanvas, type PlacedShore } from "./placed";
 import type { Rgb } from "./recipe";
@@ -12,8 +12,10 @@ import { BAND, SOFT, sayOf, waterAt, type Water } from "./water";
 
 /** The beach of land that was cut. */
 const SAND: Rgb = [92, 78, 54];
-/** The water is whole up to here. */
-const WHOLE = 6;
+/** The water stands as thick as it gets up to here. */
+const WHOLE = 2;
+/** So thick: the rest is the sea below it, with its ripples. The painted lines at the shore are whole. */
+const THICK = 0.6;
 /** A thing in the open sea shows as far as it stands out from the water round it. */
 const FAINT = 12;
 const CLEAR = 45;
@@ -21,9 +23,6 @@ const CLEAR = 45;
 export interface Surroundings {
   /** The water of this picture's own sea. */
   water: Water;
-  grain: Float32Array;
-  /** How many pixels of the grain lie in one of the plan's. */
-  grainStep: number;
   /** This picture on its map, and the others there that are near it. */
   own: PlacedShore;
   beside: (PlacedShore & { water: Water })[];
@@ -87,12 +86,11 @@ export function paintShore(picture: Pixels, plan: ShorePlan, round: Surroundings
   const { data, width, height } = picture;
   const { whole, step, light, others } = waterRound(plan, round);
   const { land, rim, lines, signs, level } = plan;
-  const { water, grain } = round;
+  const { water } = round;
   const w = plan.width;
   const cols = between(width, w);
   const rows = between(height, plan.height);
   const spot: Spot = { tl: 0, tr: 0, bl: 0, br: 0, fx: 0, fy: 0 };
-  const toGrain = (w / width) * round.grainStep;
   for (let y = 0, p = 0; y < height; y++) {
     const top = rows.at[y] * w;
     const low = rows.next[y] * w;
@@ -124,7 +122,9 @@ export function paintShore(picture: Pixels, plan: ShorePlan, round: Surroundings
       }
       solid *= own / 255;
       // Only where the picture is seen whole: the soft edge of fog is no shore.
-      const wet = own === 255 ? readAt(spot, whole) * (1 - solid) : 0;
+      const line = readAt(spot, lines);
+      const thick = THICK + (1 - THICK) * line;
+      const wet = own === 255 ? readAt(spot, whole) * thick * (1 - solid) : 0;
       const both = solid + wet;
       const alpha = Math.round(both * 255);
       if (alpha === 0) {
@@ -135,11 +135,6 @@ export function paintShore(picture: Pixels, plan: ShorePlan, round: Surroundings
       if (wet > 0) {
         const at = readAt(spot, step);
         const lit = readAt(spot, light);
-        const line = readAt(spot, lines);
-        const ripple =
-          line < 1
-            ? (1 - line) * grainAt(grain, (x + 0.5) * toGrain - 0.5, (y + 0.5) * toGrain - 0.5)
-            : 0;
         for (let k = 0; k < 3; k++) {
           const painted = data[p + k];
           const own = waterAt(water, k, at, lit);
@@ -148,7 +143,7 @@ export function paintShore(picture: Pixels, plan: ShorePlan, round: Surroundings
             const share = readAt(spot, part);
             if (share > 0) tone += share * (waterAt(w, k, at, lit) - own);
           }
-          const sea = tone + ripple + (line > 0 ? line * (painted - readAt(spot, level[k])) : 0);
+          const sea = tone + (line > 0 ? line * (painted - readAt(spot, level[k])) : 0);
           const ground = painted + (SAND[k] - painted) * sand;
           data[p + k] = byte((ground * solid + sea * wet) / both);
         }

@@ -173,7 +173,7 @@ export interface SeaTint {
   /** Engine 2: the grain of the water, a small picture that repeats. The page then draws no waves. */
   grain?: {
     src: string;
-    /** The side of the square it fills, in the canvas's own pixels. */
+    /** The side of the square it fills, in the canvas's own pixels. The page halves and doubles it with the zoom. */
     size: number;
   };
 }

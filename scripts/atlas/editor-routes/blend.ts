@@ -89,7 +89,7 @@ const pixels = new Kept<Pixels>(80 * MB, (p) => p.data.length);
 const pictures = new Kept<Buffer>(160 * MB, (b) => b.length);
 const seas = new Kept<SeaSample>(400);
 /** Engine 2: the coasts of a picture, each a megabyte or two. */
-const shores = new Kept<Shore>(200 * MB, (s) => 1000 + (s.far?.data.byteLength ?? 0) + 2 * (s.patch?.data.length ?? 0)); // prettier-ignore
+const shores = new Kept<Shore>(200 * MB, (s) => 1000 + (s.far?.data.byteLength ?? 0)); // prettier-ignore
 
 /** This one can't be shown blended; the others can. */
 const NO_PICTURE = ["CantBlend", "NotFound", "PathRefused"];

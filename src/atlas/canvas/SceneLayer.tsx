@@ -38,6 +38,7 @@ import { SceneMarks, paintMark } from "./SceneMarks";
 import { PinLayer, type CanvasPins, type PinDriver } from "./PinLayer";
 import { PaperSheet } from "./PaperSheet";
 import { ScenePicture, SeaPicture } from "./ScenePicture";
+import { showGrain } from "./seaGrain";
 import { SceneShapes, type RenderMap, type ShapeDriver } from "./SceneShapes";
 import type { RevealRequest } from "./useMapReveal";
 
@@ -283,8 +284,9 @@ export function SceneLayer({
         if (copies) setStyle(copies, "opacity", String(+(by.get(id)?.copies ?? 0).toFixed(4)));
       }
       for (const [id, mark] of marks.current) paintMark(mark, by.get(id));
+      showGrain(root, scene.groundZoom, fades ? WITH_ZOOM : "");
     },
-    [now],
+    [now, root],
   );
 
   /** Tells the pins and names where the camera is, or is going (`from`: a zoom transition). */
