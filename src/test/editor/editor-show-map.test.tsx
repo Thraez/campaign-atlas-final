@@ -140,14 +140,14 @@ describe("the button on a pin", () => {
 
   it("asks for the campaign that has the pin but not the map, and only that one", () => {
     const onShowMap = open(testSet());
-    expect(screen.queryByRole("button", { name: /to Lantern Road too/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show Brindlecross to Sandbox too…" }));
+    expect(screen.queryByRole("button", { name: /Show the map to Lantern Road/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show the map to Sandbox…" }));
     expect(onShowMap).toHaveBeenCalledWith("sandbox", B);
   });
 
   it("is a reason instead when showing can't be enough", () => {
     open(runCommand(testSet(), c.setPinOpens(Q, 0, "tallowford")));
-    expect(screen.queryByRole("button", { name: /too…/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Show the map/ })).toBeNull();
     expect(screen.getByText(/Sandbox can't get it yet\./)).toBeTruthy();
   });
 

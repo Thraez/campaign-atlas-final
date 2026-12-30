@@ -109,10 +109,7 @@ export function PinOpensMap({
                 title="You see first what players will get"
                 onClick={() => onShowMap(c.id, target.id)}
               >
-                <Eye />{" "}
-                <span className="truncate">
-                  Show {target.name} to {c.name} too…
-                </span>
+                <Eye /> <span className="truncate">Show the map to {c.name}…</span>
               </Button>
             );
           })}
