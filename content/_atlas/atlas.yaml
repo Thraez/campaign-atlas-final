@@ -1,16 +1,42 @@
 # Schema v2 (ADR-0003), written by atlas:migrate-v2.
 schemaVersion: 2
 ocean:
-  width: 200000
-  height: 150000
+  # One unit is 0.5 miles. Ten times as many would be too many to zoom out from.
+  width: 20000
+  height: 15000
   sea: default
 worlds:
   - astrath-deeprealm
 campaigns:
   - main
 onOcean:
-  - map: astrath-deeprealm-overview
-    x: 0
-    'y': 0
-    scale: 1
+  - map: eloria
+    x: 15927.6
+    'y': 945.7
+    scale: 2.883702
+    rotation: 0
+  - map: edoran
+    x: 14000
+    'y': 6000
+    scale: 3.801796
+    rotation: 0
+  - map: the-depths
+    x: 7798.1
+    'y': 3348.2
+    scale: 4.276934
+    rotation: 0
+  - map: the-northlands
+    x: 10000
+    'y': -390.6
+    scale: 2.158149
+    rotation: 0
+  - map: elyssria
+    x: 1000
+    'y': 8300
+    scale: 1.705801
+    rotation: 0
+  - map: morrowind
+    x: 500
+    'y': 4000
+    scale: 2.56326
     rotation: 0

@@ -363,9 +363,9 @@ describe("buildFullWorldYaml — comment preservation", () => {
       "\n" +
       "schemaVersion: 1\n" +
       "maps:\n" +
-      "  - id: astrath-deeprealm-overview\n";
+      "  - id: eloria\n";
     const out = buildFullWorldYaml({
-      maps: [makeMap({ id: "astrath-deeprealm-overview", name: "Overview" })],
+      maps: [makeMap({ id: "eloria", name: "Eloria" })],
       schemaVersion: 1,
       existing,
     });

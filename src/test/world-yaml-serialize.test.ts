@@ -76,7 +76,7 @@ describe("captureLeadingCommentBlock", () => {
       "\n" +
       "schemaVersion: 1\n" +
       "maps:\n" +
-      "  - id: astrath-deeprealm-overview\n";
+      "  - id: eloria\n";
     const captured = captureLeadingCommentBlock(existing);
     // 9 comment lines + one blank separator.
     expect(captured.split("\n").length).toBe(11); // 9 content lines + 1 blank + trailing "" from final \n
