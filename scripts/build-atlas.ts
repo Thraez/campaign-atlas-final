@@ -1420,7 +1420,7 @@ export async function buildAtlas(
         .filter((r) => {
           const v = verdict(r);
           if (v?.ships) return true;
-          if (v?.reason !== "fogged") regionsExcluded += 1;
+          if (v?.reason !== "fogged" && v?.reason !== "ground-fogged") regionsExcluded += 1;
           return false;
         })
         // Region names ship to players; strip any %% blocks the DM left behind.

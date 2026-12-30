@@ -24,20 +24,29 @@ const WHY: Partial<Record<ShipReason, string>> = {
   "waypoint-hidden": "It passes through a pin hidden from this campaign.",
 };
 
-/** Why something isn't shown, in a sentence for the DM. `over`: the verdict's own, for a map. */
+/** Why something isn't shown, in a sentence for the DM. `over`: the verdict's own, when it has one. */
 export const reason = (r: ShipReason, over?: HiddenGround) =>
   over ? onGround(over) : (WHY[r] ?? "Hidden from this campaign.");
 
-/** A map kept out by what a map above it hides (R-124): where, and what the DM can do. */
-function onGround({ mapName, area, picture, copy }: HiddenGround): string {
-  const what =
-    area === undefined
-      ? `ground under fog on ${mapName}`
-      : `${area} on ${mapName}, an area hidden from this campaign`;
+/** Hidden ground on a map above, by name. */
+export const groundName = ({ mapName, area }: HiddenGround) =>
+  area === undefined
+    ? `ground under fog on ${mapName}`
+    : `${area} on ${mapName}, an area hidden from this campaign`;
+
+/** The setting that draws a map again beside itself, by its name in the map's settings. */
+const WRAPS = '"East and west meet, as on a globe"';
+
+/** Kept out by what a map above hides (R-124): where, and what the DM can do. */
+function onGround(over: HiddenGround): string {
+  const { picture, copy, pin } = over;
+  const what = groundName(over);
   if (copy) {
-    return `It wraps, and the copy beside it lies over ${what}. Turn off "East and west meet, as on a globe" in its settings, or move the map.`;
+    return picture
+      ? `It wraps, and the copy beside it lies over ${what}. Turn off ${WRAPS} in its settings, or move the map.`
+      : `Its map wraps, and on the copy beside that map it lies over ${what}. Turn off ${WRAPS} in the map's settings, or move it off.`;
   }
   return picture
     ? `Its picture goes past its edge, over ${what}. Make the picture smaller, or move the map.`
-    : `Part of it lies over ${what}. Move it off, or show that ground.`;
+    : `${pin ? "It" : "Part of it"} lies over ${what}. Move it off, or show that ground.`;
 }

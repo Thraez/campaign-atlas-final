@@ -44,6 +44,11 @@ All three cases were real, also the third: with a city drawn round a hidden lair
   Publish check has a line for each, for example "Tinker Lane is left out. Part of it lies over ground under fog on Oskmark.
   Move it off, or show that ground."
 - `check-fog-safety` looks for it by itself (`scripts/atlas/mapOverFog.ts`, `clipper-lib`), exit 15.
+- **What sits on a map that ships** (pins, areas, routes, sounds) is tested on every map above too (`placesOn` in `ground.ts`,
+  `onGroundAbove` in the resolver), by the same rules as on its own map and with the same two reasons: what counts as touching,
+  an area drawn round a hidden one, a route that stops at a hidden pin, a sound that rides on an area, and what becomes of a
+  pin's note. So a pin of a city drawn round a hidden lair is out when it lies on the lair. The editor and the Publish check
+  list these with the map they are on. The scan tests them against the fog of every map above: exit 15, a sound 21.
 
 ## Decisions
 
@@ -58,12 +63,18 @@ All three cases were real, also the third: with a city drawn round a hidden lair
   lies on the hidden ground, the reason says so and that wrapping can be turned off (`copy` in `over`).
 - The scan stops with an error that names the map when fog lies too far out for `clipper-lib` to count. The publish then fails.
 - **Off a map further up is not under its fog.** Only a frame wholly off its own fogged parent still counts as fogged, as before.
-- Quads carried through several maps are drawn in by a millionth of a pixel, so rounding hides no map that only shares an edge.
+- **Things on a map that wraps count on its copies too**, since the flat map draws them there. The same goes for the copies of the
+  map above.
+- What lies on its map's own box skips the fog test above: that map ships, so its whole box was found lit there. Likewise it is
+  only tested against hidden areas that come near that box. Without this the work grew faster than the atlas (R-84).
+- An area hidden only because of a map above hides nothing itself, as with rule 9 on its own map.
+- Quads carried through several maps are drawn in by a millionth of a pixel, so rounding hides no map or area that only shares an edge.
 
 No verdict changed in `content/`, `content-next/` or the v2 fixtures.
 
 ## Not covered
 
-- Pins, areas, routes and sounds on a map that ships are tested on their own map only. One placed past its map's edge can still
-  lie over what a map above hides.
+- The size of a pin's mark or name: a pin beside hidden ground ships, and its name can be drawn over that ground, as on its own
+  map. For R-123 part 2 to weigh.
+- The scan tests fog only. Nothing apart from the resolver checks the hidden areas of the maps above, nor did it before.
 - Two maps beside each other: one that reaches over its neighbour's hidden ground is not tested against it.

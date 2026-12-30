@@ -8,7 +8,7 @@ import { apply } from "@/atlas/canvas/matrix";
 import { buildMapTree } from "@/atlas/ocean/mapTree";
 import type { AtlasProject, Point } from "./schema";
 import { resolveCampaign, type CampaignResolverModel, type WorldNote } from "./resolveCampaign";
-import type { CampaignMapV2, FrameV2, LayerV2, MapV2, RegionV2, VisibilityValue } from "./schemaV2";
+import type { CampaignMapV2, FrameV2, LayerV2, MapV2, RegionV2, RouteV2, VisibilityValue } from "./schemaV2";
 
 const SIZE = 1000;
 const OPEN: CampaignMapV2 = { state: "open" };
@@ -305,4 +305,251 @@ it("an area hidden only by its note hides a map two levels down too", () => {
   const far = rect(0, 0, 10, 10);
   expect(resolve(maps, "top", far, "area", note("dm")).a.of("town").over?.area).toBe("gate");
   expect(resolve(maps, "top", far, "area", note("player")).a.of("town").ships).toBe(true);
+});
+
+// Pins, areas, routes and sounds of a map that ships ------------------------------------------
+
+const player = (id: string): WorldNote => ({
+  world: "w",
+  note: { id, title: `Note ${id}`, aliases: [], visibility: "player", atlas: {} },
+});
+const NOTES = ["on", "off"].map(player);
+const pin = (note: string, x: number, y: number) => ({ note, x, y, visibility: "player" as const });
+const line = (id: string, waypoints: RouteV2["waypoints"]): RouteV2 => ({
+  id,
+  name: `Route ${id}`,
+  visibility: "player",
+  waypoints,
+});
+const area = (id: string, points: Point[], extra: Partial<RegionV2> = {}): RegionV2 => ({
+  id,
+  name: `Area ${id}`,
+  points,
+  visibility: "player",
+  ...extra,
+});
+const sound = (id: string, extra: object) => ({
+  id,
+  name: `Sound ${id}`,
+  visibility: "player" as const,
+  bed: { src: "audio/s.ogg" },
+  ...extra,
+});
+
+/** One of each on the spot (x, y) of a map, and one of each at (100, 100). */
+const itemsAt = (x: number, y: number): Partial<MapV2> => {
+  const round = (px: number, py: number, by: number) => rect(px - by, py - by, px + by, py + by);
+  return {
+    pins: [pin("on", x, y), pin("off", 100, 100)],
+    regions: [
+      area("on", round(x, y, 20), { entityId: "on" }),
+      area("off", round(100, 100, 20)),
+    ],
+    routes: [
+      line("on", [[100, 100], [x, y + 5], [100, 200]]), // prettier-ignore
+      line("across", [[x - 300, y], [x + 300, y]]), // prettier-ignore
+      line("stops", [{ entityId: "on" }, [100, 100]]),
+      line("off", [{ entityId: "off" }, [100, 200]]),
+    ],
+    sound: [
+      sound("on", { points: round(x, y, 20) }),
+      sound("rides", { regionId: "on" }),
+      sound("off", { points: round(100, 100, 20) }),
+    ],
+  };
+};
+type Resolution = ReturnType<typeof resolve>["a"]["r"];
+const reasonsOn = (r: Resolution, on: string) => ({
+  pins: r.pins.filter((v) => v.map === on).map((v) => v.reason),
+  regions: r.regions.filter((v) => v.map === on).map((v) => v.reason),
+  routes: r.routes.filter((v) => v.map === on).map((v) => v.reason),
+  sound: r.sound.filter((v) => v.map === on).map((v) => v.reason),
+});
+const allShip = (r: Resolution, on: string) =>
+  Object.values(reasonsOn(r, on)).flat().every((x) => x === "ships"); // prettier-ignore
+
+/** The things on the spot are out, for this ground; those beside it are not. */
+function expectOnlyOnIsOut(r: Resolution, on: string, hides: Hides, over: string) {
+  const why = hides === "fog" ? "ground-fogged" : "ground-in-hidden-region";
+  expect(reasonsOn(r, on)).toEqual({
+    pins: [why, "ships"],
+    regions: [why, "ships"],
+    routes: [why, why, "waypoint-hidden", "ships"],
+    sound: [why, "region-hidden", "ships"],
+  });
+  const ground = hiddenBy(hides, over).over;
+  const said = (list: readonly { id?: string; map: string; over?: unknown }[], id = "on") =>
+    list.find((v) => v.map === on && (v.id ?? "on") === id)!.over;
+  expect(said(r.pins)).toEqual({ ...ground, pin: true });
+  for (const list of [r.regions, r.routes, r.sound]) expect(said(list)).toEqual(ground);
+  expect(r.mustNotShip.ids).toEqual(expect.arrayContaining(["on", "across", "stops", "rides"]));
+  expect(r.mustNotShip.ids).not.toContain("off");
+  // The note itself still ships, so the area's note is no secret name; its place is.
+  expect(r.mustNotShip.names).not.toContain("Note on");
+  expect(r.mustNotShip.pinLocations.map((p) => p.note)).toContain("on");
+  expect(r.searchOnlyNotes).toEqual(["on"]);
+  expect(r.hiddenPinNotes).toEqual(
+    hides === "fog" ? [] : [{ note: "on", regions: [{ map: over, region: "lair" }] }],
+  );
+}
+
+describe.each(WAYS)("what sits on a map past its edge, over %s of a map above", (hides) => {
+  // The town is 200..300 of land, and its spot (2000, 500) is land's (400, 250).
+  const land = map("land");
+  const town = child("town", "land", frame(200, 200, 100), itemsAt(2000, 500));
+  const ZONE = rect(395, 245, 405, 255);
+
+  it("stays out, with what goes with it; the other campaign gets it all", () => {
+    const { a, b } = resolve([land, town], "land", ZONE, hides, NOTES);
+    expect(a.of("town").ships).toBe(true);
+    expectOnlyOnIsOut(a.r, "town", hides, "land");
+    expect(allShip(b.r, "town")).toBe(true);
+  });
+
+  it("is found from any depth", () => {
+    const top = map("top");
+    // The spot is land's (1200, 250), past its edge as well: top's (620, 525).
+    const inTop = child("land", "top", frame(500, 500, 100));
+    const far = child("town", "land", frame(200, 200, 100), itemsAt(10000, 500));
+    const { a, b } = resolve([top, inTop, far], "top", rect(619.5, 524.5, 620.5, 525.5), hides, NOTES);
+    expect(a.of("town").ships).toBe(true);
+    expectOnlyOnIsOut(a.r, "town", hides, "top");
+    expect(allShip(b.r, "town")).toBe(true);
+  });
+
+  it("ships beside the zone, and past the edge of the map above", () => {
+    expect(allShip(resolve([land, town], "land", rect(600, 600, 700, 700), hides, NOTES).a.r, "town")).toBe(true);
+    const edge = child("town", "land", frame(850, 200, 100), itemsAt(2000, 500)); // (1050, 250)
+    expect(allShip(resolve([land, edge], "land", rect(500, 500, 600, 600), hides, NOTES).a.r, "town")).toBe(true);
+  });
+
+  it("counts on the copies beside a map that wraps, its own and the ground's", () => {
+    const own = child("town", "land", frame(300, 200, 100), { ...itemsAt(500, 500), wrapX: true });
+    const beside = rect(445, 245, 455, 255); // the copy of (500, 500) to the right
+    const { a, b } = resolve([land, own], "land", beside, hides, NOTES);
+    expect(a.r.pins[0].over).toEqual({ ...hiddenBy(hides, "land").over, pin: true, copy: true });
+    expect(a.r.pins[1].ships && b.r.pins[0].ships).toBe(true);
+
+    const globe = map("land", { wrapX: true });
+    const edge = child("town", "land", frame(850, 200, 100), itemsAt(2000, 500)); // (1050, 250) is (50, 250)
+    const strip = rect(40, 240, 60, 260);
+    expect(resolve([land, edge], "land", strip, hides, NOTES).a.r.pins[0].ships).toBe(true);
+    const round = resolve([globe, edge], "land", strip, hides, NOTES);
+    expect(round.a.r.pins.map((v) => v.ships)).toEqual([false, true]);
+    expect(round.b.r.pins.every((v) => v.ships)).toBe(true);
+  });
+
+  it("stays out when its place can't be read", () => {
+    const bad = child("town", "land", frame(200, 200, 100), {
+      pins: [pin("on", NaN, 1)],
+      regions: [area("on", [[NaN, 0], [1, 0], [1, 1]])], // prettier-ignore
+      sound: [sound("on", { points: [[0, 0], [1, NaN], [1, 1]] })], // prettier-ignore
+    });
+    const { a, b } = resolve([land, bad], "land", ZONE, hides, NOTES);
+    expect(Object.values(reasonsOn(a.r, "town")).flat()).not.toContain("ships");
+    expect(b.r.pins[0].ships).toBe(true);
+  });
+});
+
+describe("what sits on a map that is drawn round a hidden area", () => {
+  // The city is 300..700 of land and the lair 450..550, which is 375..625 of the city.
+  const land = map("land");
+  const LAIR = rect(450, 450, 550, 550);
+  const city = (extra: Partial<MapV2>) => child("city", "land", frame(300, 300, 400), extra);
+
+  it("stays out where it lies on the hidden ground, on the city and on a map further in", () => {
+    const { a, b } = resolve([land, city(itemsAt(500, 500))], "land", LAIR, "area", NOTES);
+    expect(a.of("city").ships).toBe(true);
+    expectOnlyOnIsOut(a.r, "city", "area", "land");
+    expect(allShip(b.r, "city")).toBe(true);
+
+    const ward = child("ward", "city", frame(200, 200, 600), itemsAt(500, 500));
+    const deep = resolve([land, city({}), ward], "land", LAIR, "area", NOTES);
+    expect(deep.a.of("ward").ships).toBe(true);
+    expectOnlyOnIsOut(deep.a.r, "ward", "area", "land");
+    expect(allShip(deep.b.r, "ward")).toBe(true);
+  });
+
+  it("counts a pin on its edge as in it, and lets an area drawn round it ship", () => {
+    const { r } = resolve(
+      [
+        land,
+        city({
+          pins: [pin("on", 375, 500), pin("off", 374, 500)],
+          regions: [
+            area("wall", rect(300, 300, 700, 700)),
+            area("quarter", rect(300, 300, 500, 500)),
+            area("next", rect(100, 375, 375, 625)),
+          ],
+        }),
+      ],
+      "land",
+      LAIR,
+      "area",
+      NOTES,
+    ).a;
+    expect(r.pins.map((v) => v.ships)).toEqual([false, true]);
+    const ships = Object.fromEntries(r.regions.map((v) => [v.id, v.ships]));
+    expect(ships).toEqual({ lair: false, wall: true, quarter: false, next: true });
+  });
+
+  it("an area so hidden hides nothing itself", () => {
+    const { r } = resolve(
+      [land, city({ regions: [area("quarter", rect(100, 100, 500, 500))], pins: [pin("off", 200, 200)] })],
+      "land",
+      LAIR,
+      "area",
+      NOTES,
+    ).a;
+    expect(r.regions.find((v) => v.id === "quarter")!.ships).toBe(false);
+    expect(r.pins[0].ships).toBe(true);
+  });
+});
+
+it.each(WAYS)("a pin is tested where the canvas draws it, on a turned map over %s", (hides) => {
+  const maps = [
+    map("top", { width: 2000, height: 1500 }),
+    child("land", "top", frame(600, 400, 500, 300, 33), { width: 1200, height: 800 }),
+    child("town", "land", frame(300, 300, 300, 300, -70), {
+      width: 900,
+      height: 600,
+      pins: [pin("on", 1566, 2927)],
+    }),
+  ];
+  const tree = buildMapTree({
+    maps: maps.map((m) => ({ ...m, regions: undefined, layers: [] })),
+    ocean: {
+      width: 9000,
+      height: 9000,
+      sea: "default",
+      onOcean: [{ map: "top", x: 0, y: 0, scale: 1 }],
+    },
+  } as unknown as AtlasProject);
+  const [x, y] = apply(placeInView(tree, { kind: "map", mapId: "top" }, "town")!, [1566, 2927]);
+  const near = (dx: number) =>
+    resolve(maps, "top", rect(x + dx - 1, y - 1, x + dx + 1, y + 1), hides, NOTES).a;
+  expect(near(0).of("town").ships).toBe(true);
+  expect(near(0).r.pins[0].ships).toBe(false);
+  for (const dx of [-1.5, 1.5]) expect(near(dx).r.pins[0].ships).toBe(true);
+});
+
+it("rounding hides no area or sound that only shares an edge with hidden ground", () => {
+  for (let i = 1; i <= 40; i++) {
+    const side = 300 / (i + 7);
+    const field = rect(1300, 100, 1600, 900);
+    const maps = [
+      map("top"),
+      child("land", "top", frame(0.1, 0.1, side), { width: 997, height: 997 }),
+      child("town", "land", frame(0, 0, 997), {
+        regions: [area("field", field)],
+        sound: [sound("wind", { points: field })],
+      }),
+    ];
+    // Between the town's edge and the field, which starts where this ends.
+    const between = rect(0.1 + side * 1.2, 0, 0.1 + side * 1.3, SIZE);
+    for (const hides of WAYS) {
+      const { a } = resolve(maps, "top", between, hides);
+      expect(allShip(a.r, "town"), `${hides} ${i}`).toBe(true);
+    }
+  }
 });

@@ -86,7 +86,9 @@ const ORDER: readonly (readonly (ShipReason | null)[])[] = [
 const LAST: readonly (ShipReason | null)[] = ["waypoint-hidden", "parent-hidden", "map-hidden"];
 const turnOf = (x: Thing, before: Verdicts) => {
   const why = x.why?.(before) ?? null;
-  const first = ORDER.findIndex((some) => some.includes(why));
+  // What lies on an area of a map further out is no map: it waits for the areas, like what is in one.
+  const onArea = why === "ground-in-hidden-region" && x.what !== "map";
+  const first = onArea ? -1 : ORDER.findIndex((some) => some.includes(why));
   if (first >= 0) return first;
   return ORDER.length + (LAST.includes(why) ? 1 : 0);
 };
@@ -298,7 +300,11 @@ export function planShow(
         });
       }
       // What would have come with it is worth saying only when that keeps it hidden.
-      if (!failed.some((x) => v.why("pin", mapId, x.index) === "in-hidden-region")) along.clear();
+      const inArea = failed.some(({ index }) => {
+        const why = v.why("pin", mapId, index);
+        return why === "in-hidden-region" || why === "ground-in-hidden-region";
+      });
+      if (!inArea) along.clear();
       active = active.filter((x) => !failed.includes(x));
       continue;
     }

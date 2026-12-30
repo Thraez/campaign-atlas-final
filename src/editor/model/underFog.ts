@@ -14,7 +14,7 @@ export function underFog(
   set: SourceSet,
   map: MapV2,
   verdicts: Verdicts,
-  pinName: (index: number) => string,
+  pinName: (index: number, on: MapV2) => string,
 ): string[] {
   const { why } = verdicts;
   const maps = allMaps(set).map((m) => m.map);
@@ -41,11 +41,40 @@ export function underFog(
     );
   });
   const whole = "shown once all of it is clear";
+  /** The same for what sits on a map further in and lies over this one's fog (R-124). */
+  const further = maps.flatMap((m) => {
+    const over = (kind: "pin" | "route" | "region" | "sound", item: number | string) =>
+      why(kind, m.id, item) === "ground-fogged" && verdicts.over(kind, m.id, item)?.map === map.id;
+    const covered = gone.flatMap((g) => g.further.filter((f) => f.map === m.id));
+    const on = `on ${m.name}`;
+    return [
+      ...(m.pins ?? []).flatMap((_, i) =>
+        over("pin", i) && !covered.some((c) => c.pins.includes(i))
+          ? [`${pinName(i, m)} (pin ${on})`]
+          : [],
+      ),
+      ...(m.routes ?? []).flatMap((r) =>
+        over("route", r.id) && !covered.some((c) => c.routes.includes(r.id))
+          ? [`${r.name} (route ${on}, ${whole})`]
+          : [],
+      ),
+      ...(m.regions ?? []).flatMap((r) =>
+        over("region", r.id) && !covered.some((c) => c.regions.includes(r.id))
+          ? [`${r.name} (area ${on}, ${whole})`]
+          : [],
+      ),
+      ...(m.sound ?? []).flatMap((s) =>
+        over("sound", s.id) && !covered.some((c) => c.sounds.includes(s.id))
+          ? [`${soundName(m, s)} (sound ${on}, ${whole})`]
+          : [],
+      ),
+    ];
+  });
   return [
-    ...pins.flatMap((_, i) => (fogged(i) ? [pinName(i)] : [])),
+    ...pins.flatMap((_, i) => (fogged(i) ? [pinName(i, map)] : [])),
     ...maps.flatMap((m) =>
       ((m.parent === map.id && why("map", m.id) === "frame-fogged") ||
-        (why("map", m.id) === "ground-fogged" && verdicts.over(m.id)?.map === map.id)) &&
+        (why("map", m.id) === "ground-fogged" && verdicts.over("map", m.id)?.map === map.id)) &&
       !gone.some((g) => g.maps.includes(m.id))
         ? [`${m.name} (map, ${whole})`]
         : [],
@@ -61,5 +90,6 @@ export function underFog(
         ? [`${soundName(map, s)} (sound, ${whole})`]
         : [],
     ),
+    ...further,
   ];
 }

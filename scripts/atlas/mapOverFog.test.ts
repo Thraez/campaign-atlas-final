@@ -8,7 +8,7 @@ import type { FogOverlay, Point } from "../../src/atlas/content/schema";
 import type { CampaignMapV2, MapV2 } from "../../src/atlas/content/schemaV2";
 import { resolveCampaign } from "../../src/atlas/content/resolveCampaign";
 import { childToParent } from "../../src/atlas/geometry/mapPlace";
-import { mapsOverFog, overFog } from "./mapOverFog";
+import { fogAbove, mapsOverFog, overFog, pathOverFog, pointOverFog } from "./mapOverFog";
 
 const box = (x0: number, y0: number, x1: number, y1: number): Point[] => [
   [x0, y0],
@@ -55,6 +55,32 @@ describe("a shape over fog", () => {
   });
 });
 
+describe("a pin or a route over fog", () => {
+  const lit = fogOf("m", [box(400, 400, 500, 500)]);
+
+  it("is a spot on the map that nothing lights, its border as just inside it", () => {
+    expect(pointOverFog([450, 450], lit, SIZE)).toBe(true);
+    for (const p of [
+      [399, 399],
+      [1000, 1000],
+      [1001, 5],
+      [0, 0],
+    ] as Point[])
+      // prettier-ignore
+      expect(pointOverFog(p, lit, SIZE), String(p)).toBe(false);
+    expect(pointOverFog([NaN, 5], lit, SIZE)).toBe(true);
+  });
+
+  it("is any stretch of a route in it, not one that only runs beside it or off the map", () => {
+    expect(pathOverFog([[300, 450], [600, 450]], lit, SIZE)).toBe(true); // prettier-ignore
+    expect(pathOverFog([[300, 390], [600, 390], [600, 900]], lit, SIZE)).toBe(false); // prettier-ignore
+    expect(pathOverFog([[1100, 0], [1100, 900]], lit, SIZE)).toBe(false); // prettier-ignore
+    expect(pathOverFog([[450, 440], [450, 450]], lit, SIZE)).toBe(true); // prettier-ignore
+    expect(pathOverFog([[450, 450], [450, 450]], lit, SIZE)).toBe(true); // prettier-ignore
+    expect(pathOverFog([[NaN, 0], [1, 1]], lit, SIZE)).toBe(true); // prettier-ignore
+  });
+});
+
 describe("maps over the fog of a map above", () => {
   const fogs = new Map([["top", fogOf("top", [box(500, 0, 600, 1000)])]]);
 
@@ -86,7 +112,7 @@ describe("maps over the fog of a map above", () => {
   it("stops, and names the map, on fog too far out to work out", () => {
     const far = new Map([["top", fogOf("top", [box(0, 0, 1e15, 1e15)])]]);
     const maps = [map("top"), child("land", "top", [0, 0, 100])];
-    expect(() => mapsOverFog(maps, far)).toThrow(/"land".*"top"/);
+    expect(() => mapsOverFog(maps, far)).toThrow(/"land".*"top".*too far out/);
   });
 
   it("finds the copies beside a map that wraps", () => {
@@ -152,5 +178,69 @@ describe("maps over the fog of a map above", () => {
     }
     expect(hidden).toBeGreaterThan(40);
     expect(shown).toBeGreaterThan(200);
+  });
+});
+
+describe("what sits on a map, over the fog of a map above", () => {
+  it("says the same as the resolver over many chains of maps", () => {
+    let seed = 6;
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const some = (from: number, to: number) => from + next() * (to - from);
+    const count = { true: 0, false: 0 };
+    for (let i = 0; i < 3000; i++) {
+      const at = () => [some(0, 800), some(0, 800), some(50, 200), i % 2 ? some(0, 359) : 0];
+      const spot = () => [some(-3000, 4000), some(-3000, 4000)] as Point;
+      const [x, y] = spot();
+      const [w, h] = [some(50, 900), some(50, 900)];
+      const visibility = "player" as const;
+      const town = child("town", "land", at(), {
+        layers: [],
+        wrapX: i % 7 === 0,
+        pins: [{ note: "n", x, y, visibility }],
+        routes: [{ id: "way", name: "Way", visibility, waypoints: [[x, y], spot(), spot()] }],
+        regions: [{ id: "yard", name: "Yard", visibility, points: box(x, y, x + w, y + h) }],
+        sound: [
+          {
+            id: "bell",
+            visibility,
+            points: [[x, y], [x + w, y], [x, y + h]], // prettier-ignore
+            bed: { src: "a.ogg" },
+          },
+        ],
+      });
+      const land = child("land", "top", at(), { layers: [] });
+      const maps = [map("top", { wrapX: i % 5 === 0 }), land, town];
+      const [fx, fy] = childToParent(land.frame!, land, childToParent(town.frame!, town, [x, y]));
+      const side = some(5, 80);
+      const conceals = [box(fx - side, fy - side, fx + some(-4, 60), fy + some(-4, 60))];
+      const open: CampaignMapV2 = { state: "open" };
+      const state: CampaignMapV2 = { state: "fogged", reveals: [ALL], conceals };
+      const note = { id: "n", title: "N", aliases: [], visibility, atlas: {} };
+      const r = resolveCampaign(
+        {
+          worlds: [{ world: { id: "w", name: "W" }, maps }],
+          campaigns: [
+            { id: "a", name: "A", notes: "vault", maps: { top: state, land: open, town: open } },
+          ],
+        },
+        [{ world: "w", note }],
+        "a",
+      );
+      if (!r.maps.every((m) => m.ships)) continue;
+      const above = fogAbove(maps, new Map([["top", fogOf("top", conceals)]]), "town");
+      const found = {
+        pin: above.some((a) => a.pin([x, y])),
+        route: above.some((a) => a.path(town.routes![0].waypoints as Point[])),
+        region: above.some((a) => a.area(town.regions![0].points)),
+        sound: above.some((a) => a.area(town.sound![0].points!)),
+      };
+      const says = { pin: r.pins[0], route: r.routes[0], region: r.regions[0], sound: r.sound[0] };
+      for (const k of ["pin", "route", "region", "sound"] as const) {
+        expect(found[k], `${i} ${k}: ${says[k].reason}`).toBe(says[k].reason === "ground-fogged");
+        count[`${found[k]}`]++;
+      }
+    }
+    expect(count.true).toBeGreaterThan(100);
+    expect(count.false).toBeGreaterThan(100);
   });
 });

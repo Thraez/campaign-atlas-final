@@ -719,6 +719,42 @@ describe("what a hidden place does to the things in it", () => {
     expect(said("Lantern Road").join()).not.toContain("Mirefold Cellars");
   });
 
+  it("says what is left out of a map for the ground it lies on, on a map further out", () => {
+    expect(said("Lantern Road").join()).not.toContain("left out of Brindlecross");
+    // Brindlecross is 80..180 of Oskmark; (400, 800) on it is (180, 260), in The Murkwater.
+    edit("quessaly/_atlas/world.yaml", (t) =>
+      t.replace(
+        "      - { note: gilda-moth, x: 200, y: 150, visibility: player }\n",
+        [
+          "      - { note: gilda-moth, x: 400, y: 800, visibility: player }",
+          "    routes:",
+          "      - id: mud-lane",
+          "        name: Mud Lane",
+          "        waypoints: [[20, 20], [400, 800]]",
+          "        visibility: player",
+          "    sound:",
+          "      - id: mud",
+          "        points: [[390, 790], [410, 790], [410, 810]]",
+          "        visibility: player",
+          "        bed: { src: audio/frog-chorus.ogg }",
+          "",
+        ].join("\n"),
+      ),
+    );
+    const main = publishWarnings(readContent(root)).filter((f) => f.campaign === "Lantern Road");
+    expect(main.map((f) => f.message)).toContain(
+      "What lies over The Murkwater on Oskmark, an area hidden from this campaign, is left out of Brindlecross: Gilda Moth (pin), Mud Lane (route) and a sound.",
+    );
+    expect(main.flatMap((f) => f.notes?.list ?? [])).toContainEqual({
+      note: "gilda-moth",
+      title: "Gilda Moth",
+      where: "its pin is in a hidden area, The Murkwater",
+    });
+    expect(publishTips(readContent(root)).map((f) => f.message)).toContain(
+      "Nobody hears a sound on Brindlecross. It lies over an area hidden from them, on a map above.",
+    );
+  });
+
   it("lists the notes players can still find, once their pins are in a hidden area or under fog", () => {
     const main = publishWarnings(readContent(root)).filter((f) => f.campaign === "Lantern Road");
     const found = main.filter((f) => f.notes);

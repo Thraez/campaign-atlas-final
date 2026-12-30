@@ -20,7 +20,9 @@
  * "Inside fog" means outside every reveal or inside a fog shape (`conceals`),
  * which loadWorldConfig carries through (R-07b). Checks 15 and 21 use the
  * resolver's own tests, so what lies past the map's border is left out, and
- * something wholly off a fogged map is under fog.
+ * something wholly off a fogged map is under fog. What sits on a map is asked
+ * of the fog of every map above it too (R-124), off which it is on no ground;
+ * that is worked out apart from the resolver, in `atlas/mapOverFog.ts`.
  *
  * The artifact dir is the built site (`dist`, atlas.json in `dist/atlas/`) or
  * the source store (`public/atlas`); see `atlas/playerArtifact.ts`. The scan
@@ -89,7 +91,7 @@ import {
   type FogMapSize,
 } from "../src/atlas/content/resolveCampaign";
 import { frameQuads } from "../src/atlas/geometry/mapPlace";
-import { mapsOverFog } from "./atlas/mapOverFog";
+import { fogAbove, mapsOverFog, type FogAbove } from "./atlas/mapOverFog";
 import { loadAtlasModel, type LoadAtlasModelConfig } from "./atlas/loadAtlasModel";
 import { V1_CAMPAIGN_ID } from "../src/atlas/content/v1Model";
 import type { FogOverlay, Point } from "../src/atlas/content/schema";
@@ -179,6 +181,8 @@ interface SourceFog {
   foggedImages: Array<{ map: string; file: string }>;
   /** v2: maps that lie on the fog of a map above them, and their subtrees (rule 4). */
   fogHidden: Set<string>;
+  /** The fogged maps above a map, to ask of what sits on it (R-124). */
+  above: (mapId: string) => FogAbove[];
   /** v2: the image files of the fog-hidden maps. */
   fogHiddenImages: Array<{ map: string; file: string }>;
 }
@@ -277,6 +281,12 @@ function loadSourceFog(
     },
     foggedImages: v2 ? imagesOf(new Set(fogs.keys())) : [],
     fogHidden,
+    above: (mapId) =>
+      fogAbove(
+        maps.map((m) => m.map),
+        fogs,
+        mapId,
+      ),
     fogHiddenImages: imagesOf(fogHidden),
   };
 }
@@ -636,6 +646,30 @@ export async function run(opts: RunOpts): Promise<number> {
           message: `route "${t.id}" on map "${m.id}" has part of its path inside fog by source geometry`,
         });
       }
+    }
+  }
+
+  // ----- 15 and 21: what sits on a map, over the fog of a map above it (R-124) -----
+  // The canvas draws it there too. A map between them need not be fogged itself.
+  for (const m of source ? outputMaps : []) {
+    for (const { upper, pin, path: route, area } of source!.above(m.id)) {
+      const on = `on map "${m.id}"`;
+      const lies = `lies over the fog of map "${upper}" above it by source geometry`;
+      for (const p of atlas.placements ?? []) {
+        if (p.mapId === m.id && pin([p.x, p.y]))
+          findings.push({ code: 15, message: `placement "${p.entityId}" ${on} ${lies}` });
+      }
+      for (const r of m.regions ?? []) {
+        if (area(r.points)) findings.push({ code: 15, message: `region "${r.id}" ${on} ${lies}` });
+      }
+      for (const t of m.routes ?? []) {
+        if (t.resolvedPoints && route(t.resolvedPoints))
+          findings.push({ code: 15, message: `route "${t.id}" ${on} ${lies}` });
+      }
+      (m.soundscape?.areas ?? []).forEach((a, i) => {
+        if (!a.regionId && area(a.points ?? []))
+          findings.push({ code: 21, message: `sound area #${i} ${on} ${lies}` });
+      });
     }
   }
 

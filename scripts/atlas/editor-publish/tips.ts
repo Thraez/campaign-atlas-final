@@ -9,6 +9,8 @@ const SILENT: Record<string, string> = {
   fogged: "Part of it is under fog.",
   "region-hidden": "Its area is hidden from them.",
   "in-hidden-region": "It is inside an area hidden from them.",
+  "ground-fogged": "It lies over fog, on a map above.",
+  "ground-in-hidden-region": "It lies over an area hidden from them, on a map above.",
 };
 
 export function publishTips(c: Content): Finding[] {

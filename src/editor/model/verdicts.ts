@@ -13,15 +13,13 @@ import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import { reason } from "./whyHidden";
 
+type ItemKind = "map" | "pin" | "route" | "region" | "sound";
+
 export interface Verdicts {
   /** The build's own word for why something doesn't ship. `item`: a pin's index, or an id. */
-  why: (
-    kind: "map" | "pin" | "route" | "region" | "sound",
-    mapId: string,
-    item?: number | string,
-  ) => ShipReason | null;
-  /** The ground of a map above that keeps this map out, if that is why. */
-  over: (mapId: string) => HiddenGround | null;
+  why: (kind: ItemKind, mapId: string, item?: number | string) => ShipReason | null;
+  /** The ground of a map above that keeps it out, if that is why. Asked as `why`. */
+  over: (kind: ItemKind, mapId: string, item?: number | string) => HiddenGround | null;
   /** null when it ships; otherwise why not. */
   map: (mapId: string) => string | null;
   pin: (mapId: string, index: number) => string | null;
@@ -88,28 +86,27 @@ function resolveVerdicts(set: SourceSet, notes: readonly EditorNote[], campaign:
   );
   const hidden = new Map<string, ShipReason>();
   const over = new Map<string, HiddenGround>();
-  for (const v of r.maps) {
-    if (!v.ships) hidden.set(`map ${v.id}`, v.reason);
-    if (v.over) over.set(v.id, v.over);
-  }
-  for (const v of r.pins) if (!v.ships) hidden.set(`pin ${v.map} ${v.index}`, v.reason);
-  for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, v.reason);
-  for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, v.reason);
-  for (const v of r.sound) if (!v.ships) hidden.set(`sound ${v.map} ${v.id}`, v.reason);
+  const add = (key: string, v: { ships: boolean; reason: ShipReason; over?: HiddenGround }) => {
+    if (!v.ships) hidden.set(key, v.reason);
+    if (v.over) over.set(key, v.over);
+  };
+  for (const v of r.maps) add(`map ${v.id}`, v);
+  for (const v of r.pins) add(`pin ${v.map} ${v.index}`, v);
+  for (const v of r.routes) add(`route ${v.map} ${v.id}`, v);
+  for (const v of r.regions) add(`region ${v.map} ${v.id}`, v);
+  for (const v of r.sound) add(`sound ${v.map} ${v.id}`, v);
   for (const v of r.notes) if (!v.ships) hidden.set(`note ${v.id}`, v.reason);
   const searchOnly = new Set(r.searchOnlyNotes);
   const words = (key: string) => {
     const why = hidden.get(key);
-    return why ? reason(why) : null;
+    return why ? reason(why, over.get(key)) : null;
   };
+  const keyOf = (kind: ItemKind, id: string, item?: number | string) =>
+    kind === "map" ? `map ${id}` : `${kind} ${id} ${item}`;
   return {
-    why: (kind, id, item) =>
-      hidden.get(kind === "map" ? `map ${id}` : `${kind} ${id} ${item}`) ?? null,
-    over: (id) => over.get(id) ?? null,
-    map: (id) => {
-      const why = hidden.get(`map ${id}`);
-      return why ? reason(why, over.get(id)) : null;
-    },
+    why: (kind, id, item) => hidden.get(keyOf(kind, id, item)) ?? null,
+    over: (kind, id, item) => over.get(keyOf(kind, id, item)) ?? null,
+    map: (id) => words(`map ${id}`),
     pin: (map, i) => words(`pin ${map} ${i}`),
     route: (map, id) => words(`route ${map} ${id}`),
     region: (map, id) => words(`region ${map} ${id}`),

@@ -152,6 +152,29 @@ describe("what is still under fog", () => {
     );
   });
 
+  it("has what sits on a map further in, past its edge", () => {
+    const B = "brindlecross"; // 80..180 of Oskmark, whose fog starts at 300
+    const item = { visibility: "player" as const };
+    const s = c.withMap(testSet(), B, (m) => ({
+      ...m,
+      visibility: "player",
+      pins: [...m.pins!, { note: "haskel-thimbleby", x: 1000, y: 10, ...item }],
+      routes: [{ id: "out", name: "Out Road", waypoints: [[5, 5], [1000, 5]], ...item }], // prettier-ignore
+      regions: [
+        { id: "far", name: "Far Field", points: [[990, 5], [1010, 5], [1010, 20]], ...item }, // prettier-ignore
+      ],
+    }));
+    const list = names(s).filter((x) => x.includes("Brindlecross"));
+    expect(list).toEqual([
+      "pin 1 (pin on Brindlecross)",
+      "Out Road (route on Brindlecross, shown once all of it is clear)",
+      "Far Field (area on Brindlecross, shown once all of it is clear)",
+    ]);
+    expect(campaignVerdicts(s, TEST_NOTES, "sandbox").pin(B, 1)).toBe(
+      "It lies over ground under fog on Oskmark. Move it off, or show that ground.",
+    );
+  });
+
   it("has a map that wraps, for the copy beside it", () => {
     const B = "brindlecross";
     const s = runCommand(

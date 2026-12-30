@@ -7,6 +7,7 @@ import type { MapV2 } from "@/atlas/content/schemaV2";
 import { checkSourceSet, checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
 import { areaContents } from "@/editor/model/areas";
 import * as c from "@/editor/model/commands";
+import { stillFound } from "@/editor/model/stillFound";
 import { newlyShown } from "@/editor/model/newlyShown";
 import { campaignVerdicts } from "@/editor/model/verdicts";
 import { editorNote } from "@/test/helpers/editorNote";
@@ -143,6 +144,61 @@ describe("areas", () => {
     expect(is.map("gate")).toBe(
       "Part of it lies over Moat on Oskmark, an area hidden from this campaign. Move it off, or show that ground.",
     );
+  });
+
+  it("lists what lies on it on a map drawn round it, as the build then hides it", () => {
+    const B = "brindlecross"; // 80..180 by 60..135 of Oskmark, four times as large itself
+    const item = { visibility: "player" as const };
+    const full = c.withMap(set, B, (m) => ({
+      ...m,
+      // Its one pin, Gilda Moth, is at Oskmark's (130, 97).
+      pins: [...m.pins!, { note: "marra-quillon", x: 5, y: 5, ...item }],
+      regions: [
+        { id: "forge", name: "Forge", points: [[180, 130], [220, 130], [220, 170]], ...item }, // prettier-ignore
+        { id: "green", name: "Green", points: [[5, 5], [40, 5], [40, 40]], ...item }, // prettier-ignore
+        { id: "town", name: "Town", points: [[5, 5], [395, 5], [395, 295], [5, 295]], ...item }, // prettier-ignore
+      ],
+      routes: [
+        { id: "main-street", name: "Main Street", waypoints: [[5, 150], [390, 150]], ...item }, // prettier-ignore
+        { id: "wall-walk", name: "Wall Walk", waypoints: [[5, 5], [390, 5]], ...item }, // prettier-ignore
+      ],
+      sound: [
+        { id: "hammers", regionId: "forge", bed: { src: "audio/reed-whisper.ogg" } },
+        { id: "geese", regionId: "green", bed: { src: "audio/reed-whisper.ogg" } },
+        {
+          id: "bell",
+          points: [[190, 140], [210, 140], [210, 160]], // prettier-ignore
+          bed: { src: "audio/reed-whisper.ogg" },
+          ...item,
+        },
+      ],
+    }));
+    const lair: Point[] = [[115, 80], [145, 80], [145, 115], [115, 115]]; // prettier-ignore
+    const next = run(full, c.addRegion("oskmark", "lair", "The Lair", lair, new Set(["main"])));
+    const all = c.allMaps(next).map((m) => m.map);
+    const listed = areaContents(osk(next), all, { id: "lair", points: lair });
+    expect(listed.maps).toEqual([]);
+    expect(listed.further).toEqual([
+      {
+        map: B,
+        pins: [0],
+        routes: ["main-street"],
+        regions: ["forge"],
+        sounds: ["hammers", "bell"],
+      },
+    ]);
+    const lost = sees(full, "main").filter((x) => !sees(next, "main").includes(x));
+    expect(lost.filter((x) => x.startsWith(B)).sort()).toEqual(
+      ["area forge", "pin gilda-moth", "route main-street", "sound bell", "sound hammers"].map(
+        (x) => `${B} ${x}`,
+      ),
+    );
+    const v = campaignVerdicts(next, NOTES, "main");
+    const over = "lies over The Lair on Oskmark, an area hidden from this campaign.";
+    expect(v.pin(B, 0)).toBe(`It ${over} Move it off, or show that ground.`);
+    expect(v.region(B, "forge")).toBe(`Part of it ${over} Move it off, or show that ground.`);
+    // Gilda is found by search only; Marra's other pin is still there.
+    expect(stillFound(next, "oskmark", listed.pins, [v], listed.further)).toEqual(["gilda-moth"]);
   });
 
   it("the list of what an area hides is what the build then hides", () => {

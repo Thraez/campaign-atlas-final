@@ -1,7 +1,7 @@
 /**
- * The ground a map covers on each map above it, in that map's own pixels (R-124). The canvas draws
- * a map on all of them (ADR-0010), so the resolver (rules 4 and 9), and the editor's list of what
- * an area hides, test it on all of them. Geometry only: what hides is the resolver's to say.
+ * The ground a map, and each thing on it, covers on each map above it, in that map's own pixels
+ * (R-124). The canvas draws a map on all of them (ADR-0010), so the resolver (rules 3, 4 and 9),
+ * and the editor's list of what an area hides, test it on all of them. Geometry only: what hides is the resolver's to say.
  */
 import { polygonContainsStrictly, polygonsTouch } from "../geometry/polygon";
 import { childToParent, frameQuads, type MapSize } from "../geometry/mapPlace";
@@ -54,6 +54,17 @@ function drawnIn(quad: Quad): Quad {
   return quad.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
 }
 
+/** How far aside a map is drawn: once, and for one that wraps also on the copies beside it. */
+const sidesOf = ({ width, wrapX }: Pick<GroundMap, "width" | "wrapX">) =>
+  wrapX ? [0, -width, width] : [0];
+
+/** A point of `chain[from]`, in the pixels of the last map of the chain. Every map but that one has a frame. */
+function lifted(chain: readonly GroundMap[], from: number, point: Point): Point {
+  let at = point;
+  for (let i = from; i < chain.length - 1; i++) at = childToParent(chain[i].frame!, chain[i], at);
+  return at;
+}
+
 const box = (x0: number, y0: number, x1: number, y1: number): Quad => [
   [x0, y0],
   [x1, y0],
@@ -63,8 +74,7 @@ const box = (x0: number, y0: number, x1: number, y1: number): Quad => [
 
 /** The parts of a map's pictures that are drawn past its own edge, in its own pixels. */
 function picturesPastEdge({ width, height, wrapX, layers }: GroundMap): Ground["pictures"] {
-  const sides = wrapX ? [0, -width, width] : [0];
-  return sides.flatMap((side) =>
+  return sidesOf({ width, wrapX }).flatMap((side) =>
     layers.flatMap(({ x, y, width: w, height: h }) => {
       const [x0, x1, y1] = [x + side, x + w + side, y + h];
       // Written so that a number that isn't one counts as past the edge.
@@ -92,14 +102,7 @@ function picturesPastEdge({ width, height, wrapX, layers }: GroundMap): Ground["
  */
 export function groundOn(chain: readonly GroundMap[]): Ground | null {
   const upper = chain[chain.length - 1];
-  /** From the pixels of `chain[from]` to the upper map's. */
-  const lift = (quad: Quad, from: number): Quad => {
-    let at = quad;
-    for (let i = from; i < chain.length - 1; i++) {
-      at = at.map((p) => childToParent(chain[i].frame!, chain[i], p));
-    }
-    return at;
-  };
+  const lift = (quad: Quad, from: number) => quad.map((p) => lifted(chain, from, p));
   const own: Quad[][] = [];
   for (let i = 0; i < chain.length - 1; i++) {
     const quads = chain[i].frame ? frameQuads(chain[i].frame!) : null;
@@ -110,7 +113,7 @@ export function groundOn(chain: readonly GroundMap[]): Ground | null {
   const past = picturesPastEdge(chain[0]).map((p) => ({ ...p, quad: lift(p.quad, 0) }));
 
   const ground: Ground = { frames: [], pictures: [] };
-  for (const side of upper.wrapX ? [0, -upper.width, upper.width] : [0]) {
+  for (const side of sidesOf(upper)) {
     const put = (quad: Quad) => drawnIn(quad.map(([x, y]) => [x + side, y]));
     const around = between.flat().map(put);
     if (chain.length > 2 || side !== 0) {
@@ -124,6 +127,40 @@ export function groundOn(chain: readonly GroundMap[]): Ground | null {
   ];
   return all.flat(2).every(Number.isFinite) ? ground : null;
 }
+
+/** One place where what sits on a map is drawn on a map above it. */
+export interface Place {
+  /** The points of a pin or a route there. A point that isn't one stays as it is. */
+  path: (points: readonly unknown[]) => unknown[];
+  /** The outline of an area there, drawn in as a map's is. */
+  area: (points: readonly unknown[]) => unknown[];
+  /** It is on the copy beside its own map, which wraps. */
+  copy: boolean;
+}
+
+/**
+ * Where the things on the first map of `chain` are drawn on the last one, for a map that ships (so
+ * all of them can be placed). The things on a map that wraps are drawn on its copies too.
+ */
+export function placesOn(chain: readonly GroundMap[]): Place[] {
+  return sidesOf(chain[0]).flatMap((own) =>
+    sidesOf(chain[chain.length - 1]).map((side): Place => {
+      const put = ([x, y]: Point): Point => {
+        const [px, py] = lifted(chain, 0, [x + own, y]);
+        return [px + side, py];
+      };
+      const path = (points: readonly unknown[]) => points.map((p) => (isPoint(p) ? put(p) : p));
+      return {
+        path,
+        area: (points) => (points.every(isPoint) ? drawnIn(points.map(put)) : [...points]),
+        copy: own !== 0,
+      };
+    }),
+  );
+}
+
+const isPoint = (p: unknown): p is Point =>
+  Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 
 /**
  * What of the ground lies on an area hidden for its own sake (rule 9), or null. A map may be drawn
