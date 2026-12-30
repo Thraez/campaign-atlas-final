@@ -78,6 +78,12 @@ export const addMaps =
     }, set);
   };
 
+/** A pin that a new map starts from, and the pins of its map at that moment. */
+export interface PinPlace {
+  pin: PinV2;
+  was: readonly PinV2[];
+}
+
 /** The shorter side of a place's map on the map round it: zoomed in all the way, it fills the screen. */
 const PLACE_SIDE = 90;
 
@@ -95,22 +101,24 @@ export function placeFrame(
 
 /**
  * Where a pin is now. It has no id, and since `was` it may have been moved or named, or another
- * deleted before it: the pin itself, or else the only one of its note that has changed.
+ * deleted before it: the pin itself, or else the only one of its note that has changed. With two
+ * of them missing nothing says which this one became.
  */
 function pinNow(map: MapV2, pin: PinV2, was: readonly PinV2[]): number {
   const pins = map.pins ?? [];
   const same = pins.indexOf(pin);
   if (same >= 0) return same;
+  const missing = was.filter((p) => p.note === pin.note && !pins.includes(p));
   const changed = pins.flatMap((p, i) => (p.note === pin.note && !was.includes(p) ? [i] : []));
-  return changed.length === 1 ? changed[0] : -1;
+  return missing.length === 1 && changed.length === 1 ? changed[0] : -1;
 }
 
 /**
  * A new map of the place a pin marks: it lies at the pin, and the pin opens it. `was`: the pins of
- * that map when this was asked, as its picture takes a while to upload.
+ * that map when this was asked, as the DM fills in a panel and the picture takes a while to upload.
  */
 export const addMapAtPin =
-  (map: NewMapImage, parentId: string, pin: PinV2, was: readonly PinV2[] = []): Command =>
+  (map: NewMapImage, parentId: string, { pin, was }: PinPlace): Command =>
   (set) => {
     const { map: parent } = needMap(set, parentId);
     const index = pinNow(parent, pin, was);

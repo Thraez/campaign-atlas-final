@@ -108,6 +108,7 @@ import { TopBar } from "./shell/TopBar";
 import { refuse, say, saved, sayUnsaved, settled } from "./shell/say";
 import { sayWithUndo, takeStep, warnNewlyShown } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
+import type { PinPlace } from "./model/addMaps";
 import { uploadMaps, type AddMapsRequest } from "./uploadMaps";
 import { useMapEdits } from "./useMapEdits";
 import { useUnfinished } from "./useUnfinished";
@@ -119,7 +120,7 @@ const unfound = (v: Verdicts, map: string) => v.why("map", map) === "unknown-sta
 
 type Tool =
   /** `place`: a map of the place this pin marks, on the map in view. */
-  | { kind: "addMap"; place?: { pin: PinV2; name: string } }
+  | { kind: "addMap"; place?: PinPlace & { name: string } }
   /** A task for one map, picked on the ocean: it starts once a map is open. */
   | { kind: "whichMap"; task: Task }
   | { kind: "tree"; toUnplaced?: boolean }
@@ -491,9 +492,11 @@ function Editor({
     const names = [...plan.shows, ...plan.along.filter((x) => x.comes)].map((x) => x.name);
     if (carryOut(`Show ${names.length} to ${to}`, names, to, plan)) done();
   };
+  const isPublic = state.hosting === "public";
   const planMap = useCallback(
-    (campaign: string, mapId: string) => planShowMap({ set, notes: state.notes }, campaign, mapId),
-    [set, state.notes],
+    (campaign: string, mapId: string) =>
+      planShowMap({ set, notes: state.notes, isPublic }, campaign, mapId),
+    [set, state.notes, isPublic],
   );
   const mapPlan = useMemo(() => {
     if (!showingMap || !set.campaigns.has(showingMap.campaign)) return null;
@@ -581,7 +584,7 @@ function Editor({
     if ("problem" in done) return done.problem;
     for (const words of done.grown) toast.warning(words, { duration: Infinity, closeButton: true });
     if (done.ids.length === 1)
-      startAlign(done.ids[0], r.where.kind === "inside" && r.where.pin !== undefined);
+      startAlign(done.ids[0], r.where.kind === "inside" && r.where.place !== undefined);
     else {
       open(parent);
       setTool(null);
@@ -1520,7 +1523,10 @@ function Editor({
             const map = cmd.findMap(set, mapId)?.map;
             const index = map?.pins?.indexOf(pin) ?? -1;
             if (map && index >= 0)
-              setTool({ kind: "addMap", place: { pin, name: pinName(map, index) } });
+              setTool({
+                kind: "addMap",
+                place: { pin, was: map.pins!, name: pinName(map, index) },
+              });
           },
           planMap,
           showMap: (to, mapId) => setShowingMap({ mapId, campaign: to }),

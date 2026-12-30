@@ -7,13 +7,13 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { PinV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { bigMapWords, pictureSize } from "../model/bigPicture";
 import { allMaps } from "../model/commands";
 import { readNumber } from "../model/number";
 import { NO_SCALE, UNITS } from "../model/scale";
 import { DEFAULT_SVG_SIDE, isSvg, MAX_SVG_SIDE, svgToPng } from "../model/svgMap";
+import type { PinPlace } from "../model/addMaps";
 import type { AddMapsRequest } from "../uploadMaps";
 import { BigPicture } from "./BigPicture";
 import {
@@ -62,7 +62,7 @@ export function AddMapPanel({
   /** The map on screen: a new map goes inside it unless the DM says otherwise. */
   here: string | null;
   /** The pin of `here` this is a map of, by its name. */
-  place?: { pin: PinV2; name: string };
+  place?: PinPlace & { name: string };
   isPublic: boolean;
   /** Resolves to why it failed, or null. */
   onAdd: (r: AddMapsRequest) => Promise<string | null>;
@@ -161,7 +161,7 @@ export function AddMapPanel({
       scaleFor: (px) =>
         across === null ? NO_SCALE : { unitsPerPixel: across / px, unitLabel: unit },
       where: parent
-        ? { kind: "inside", parent, pin: place?.pin }
+        ? { kind: "inside", parent, place: place && { pin: place.pin, was: place.was } }
         : {
             kind: "ocean",
             world: world === NEW ? { newName: worldName.trim() } : { id: world },
