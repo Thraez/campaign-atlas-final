@@ -41,12 +41,13 @@ import type { BlendV2 } from "../../../src/atlas/content/schemaV2";
 import { mapToOcean } from "../../../src/atlas/ocean/mapTree";
 import { applyBlend, planBlend, WORK_SIDE } from "../ocean/blendPicture";
 import type { Pixels } from "../ocean/grid";
-import { fadingSides, landEdge } from "../ocean/landEdge";
+import { fadingGround, landEdge, type FadingMap } from "../ocean/landEdge";
 import type { PlacedShore } from "../ocean/placed";
 import {
   blendRecipe,
   hexRgb,
   landRecipe,
+  type LandRecipe,
   rgbHex,
   seaRecipe,
   type Rgb,
@@ -193,17 +194,13 @@ export class MapBlender {
     if (!recipe) return null;
     const hash = sha256(shipped);
     const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
-    const sides = fadingSides(map, layer);
-    const key = ["land 1", hash, recipe, sides, fogged, options];
+    const ground = fadingGround(map, layer);
+    const key = ["land 2", hash, recipe, ground, map.id, fogged, options];
     const { bytes } = await this.kept.get(key, async () => {
       const { width: w = 0, height: h = 0 } = await sharp(shipped).metadata();
       if (!fogged) refuseTooLarge(w, h);
       const whole = await pixelsOf(shipped);
-      const by = Math.min(1, WORK_SIDE / Math.max(whole.width, whole.height));
-      const [width, height] = [whole.width, whole.height].map((v) =>
-        Math.max(1, Math.round(v * by)),
-      );
-      applyBlend(whole, landEdge(width, height, recipe, sides, seedOf(hash)));
+      fadeEdge(whole, recipe, map, layer);
       return { bytes: await blendedBytes(whole, fogged) };
     });
     return { bytes, name: fogged ? ".fog.png" : BLENDED_MAP_NAME };
@@ -436,6 +433,22 @@ export function refuseTooLarge(width: number, height: number): void {
   throw new Error(
     `it is ${width} x ${height} pixels, and a blended picture can be ${WEBP_MAX_SIDE} on a side at most`,
   );
+}
+
+/**
+ * `into: land`: fades the edge of a picture's own pixels, in place. The unevenness comes from the
+ * map's id, which ships with it, so all pictures of a map have the same.
+ */
+export function fadeEdge(
+  whole: Pixels,
+  recipe: LandRecipe,
+  map: FadingMap & Pick<MapDocument, "id">,
+  layer: FadingMap["layers"][number],
+): void {
+  const by = Math.min(1, WORK_SIDE / Math.max(whole.width, whole.height));
+  const [width, height] = [whole.width, whole.height].map((v) => Math.max(1, Math.round(v * by)));
+  const seed = seedOf(sha256(Buffer.from(map.id)));
+  applyBlend(whole, landEdge(width, height, recipe, fadingGround(map, layer), seed));
 }
 
 /** The number a picture's coast is made with, from the hash (hex) of its bytes. */

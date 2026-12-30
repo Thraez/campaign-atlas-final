@@ -514,4 +514,10 @@ describe("a picture that fades into the map round it (R-125)", () => {
     const { errors } = await planned("land-too-wide", wide, { blend: { into: "land" } });
     expect(errors).toEqual([expect.stringMatching(/can't fade into the map round it: .*16383/)]);
   }, 60_000);
+
+  it("a picture of which nothing would be left says so and doesn't ship", async () => {
+    const long = await drawnMap({ width: 1200, height: 60 });
+    const { errors } = await planned("land-nothing", long, { blend: { into: "land", trim: 0.03 } });
+    expect(errors).toEqual([expect.stringMatching(/into the map round it: nothing of it is left/)]);
+  }, 60_000);
 });
