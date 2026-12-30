@@ -4,6 +4,8 @@
  * `planShore` and `paintShore`), and `MapBlender` for the sea's colour. So what
  * the DM tunes is what is built.
  *
+ * With `into: land` it is `fadeEdge` for a picture, and nothing for the sea.
+ *
  * The recipe comes with the request, saved or not. Nothing is written: what is
  * made stays in memory, for as long as there is room.
  *
@@ -17,6 +19,7 @@ import { validateBlendV2, type BlendV2 } from "../../../src/atlas/content/schema
 import { readMapImagePath } from "../../../src/atlas/content/v2SourceSet";
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
 import {
+  fadeEdge,
   imageOf,
   isSoft,
   MapBlender,
@@ -29,7 +32,8 @@ import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import { applyBlend, planBlend, WORK_SIDE, type BlendPlan } from "../ocean/blendPicture";
 import type { Pixels } from "../ocean/grid";
 import { paintShore } from "../ocean/paintShore";
-import { blendRecipe } from "../ocean/recipe";
+import { fadingGround, type FadingMap } from "../ocean/landEdge";
+import { blendRecipe, landRecipe } from "../ocean/recipe";
 import type { SeaSample } from "../ocean/seaTint";
 import { planShore, type Shore, type ShorePlan } from "../ocean/shore";
 import { stripImageMetadata } from "../pngMetadata";
@@ -179,7 +183,18 @@ export async function handleBlendPicture(root: string, body: unknown): Promise<D
   const planSide = Math.min(side, WORK_SIDE);
   let key = `${sourceKey(source, blend)} ${side}`;
   let paint: (whole: Pixels) => Promise<void>;
-  if (isSoft(blend)) {
+  const land = landRecipe(blend);
+  if (land) {
+    const { map, layer } = checkFades(on);
+    key = JSON.stringify([source.hash, "land", land, map.id, fadingGround(map, layer), side]);
+    paint = async (whole) => {
+      try {
+        fadeEdge(whole, land, map, layer);
+      } catch (e) {
+        throw refuse(`It can't fade like this: ${(e as Error).message}.`);
+      }
+    };
+  } else if (isSoft(blend)) {
     const { round, key: with_ } = await roundOf(contentRoot, source, blend, planSide, on);
     key += JSON.stringify(with_);
     paint = async (whole) => paintShore(whole, await planSoft(source, blend, planSide), round);
@@ -294,6 +309,25 @@ function checkOn(raw: unknown): PictureOn | null {
   return on;
 }
 
+/** `into: land`: the picture's own id, and its map with all its pictures, which say what fades. */
+export interface FadesOn {
+  layer: string;
+  map: Omit<FadingMap, "layers"> & {
+    id: string;
+    layers: (FadingMap["layers"][number] & { id: string })[];
+  };
+}
+
+function checkFades(raw: unknown) {
+  const on = (raw ?? {}) as FadesOn;
+  const layers = Array.isArray(on.map?.layers) ? on.map.layers : [];
+  const layer = layers.find((l) => l?.id === on.layer);
+  const sized = [on.map, ...layers].every((o) => numbers(o, "width", "height") && o.width > 0 && o.height > 0); // prettier-ignore
+  const good = typeof on.map?.id === "string" && sized && layers.every((l) => numbers(l, "x", "y"));
+  if (!good || !layer) throw badBody();
+  return { map: on.map, layer };
+}
+
 const numbers = (o: unknown, ...keys: string[]) =>
   !!o && keys.every((k) => Number.isFinite((o as Record<string, unknown>)[k]));
 const isShare = (v: unknown) =>
@@ -350,6 +384,8 @@ export async function handleBlendSea(root: string, body: unknown): Promise<DevRo
     const layers: MapLayer[] = [];
     for (const l of m.layers) {
       const blend = readBlend(l.blend);
+      // It lies on land, and gives the sea nothing.
+      if (landRecipe(blend)) continue;
       const layer = l as unknown as MapLayer;
       try {
         const source = await readSource(contentRoot, l.path);

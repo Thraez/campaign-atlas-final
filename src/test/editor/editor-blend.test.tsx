@@ -11,6 +11,9 @@ import { SeaPanel } from "@/editor/blend/SeaPanel";
 import { BlendContext, type BlendTools } from "@/editor/blend/useBlend";
 import {
   blendIntoSea,
+  fadeIntoMap,
+  hasBlended,
+  hasFlowing,
   keepIn,
   leaveOut,
   seaClicks,
@@ -20,7 +23,7 @@ import {
   newerSea,
   setBlend,
 } from "@/editor/model/blend";
-import { findMap } from "@/editor/model/commands";
+import { addMap, findMap, moveToOcean, nestMap } from "@/editor/model/commands";
 import { buildEditorTree } from "@/editor/model/tree";
 import { EditorStore } from "@/editor/store";
 import { editorServer } from "../helpers/editorServer";
@@ -240,6 +243,85 @@ describe("a shape beside the picture", () => {
     ]) {
       expect(layerIn(runCommand(set, c)).blend!.leaveOut).toHaveLength(1);
     }
+  });
+});
+
+describe("an edge that fades into the map round it (R-125)", () => {
+  const TOWN = "oskmark";
+  const recipe = (set: ReturnType<typeof testSet>, id = TOWN) => findMap(set, id)!.map.layers[0].blend; // prettier-ignore
+
+  it("one switch turns the other off, and the shapes left out go along", () => {
+    let set = runCommand(testSet(), blendIntoSea(TOWN, "base", true));
+    set = runCommand(set, setBlend(TOWN, "base", { trim: 0.1, glow: 0.2, land: 20 }));
+    set = runCommand(set, leaveOut(TOWN, "base", [[0, 0], [300, 0], [300, 100]])); // prettier-ignore
+    const shapes = recipe(set)!.leaveOut;
+    set = runCommand(set, fadeIntoMap(TOWN, "base", true));
+    expect(recipe(set)).toEqual({ into: "land", leaveOut: shapes });
+    expect([hasBlended(set), hasFlowing(set)]).toEqual([false, false]);
+    set = runCommand(set, blendIntoSea(TOWN, "base", true));
+    expect(recipe(set)).toEqual({ engine: 2, leaveOut: shapes });
+    expect(hasBlended(set)).toBe(true);
+    expect(recipe(runCommand(set, fadeIntoMap(TOWN, "base", false)))).toBeUndefined();
+  });
+
+  it("the usual settings stay on land, and the sea's settings are never written", () => {
+    let set = runCommand(testSet(), fadeIntoMap(TOWN, "base", true));
+    set = runCommand(set, setBlend(TOWN, "base", { fade: 0.2, coast: 1, trim: 0.1 }));
+    expect(recipe(set)).toEqual({ into: "land", fade: 0.2, coast: 1, trim: 0.1 });
+    for (const c of [
+      setBlend(TOWN, "base", { glow: 1 }),
+      setBlend(TOWN, "base", { land: 9 }),
+      showSea(TOWN, "base", [[9, 9]]),
+      newerSea(TOWN, "base"),
+    ])
+      // prettier-ignore
+      expect(() => c(set)).toThrow("isn't blended into the sea");
+    set = runCommand(set, usualBlend(TOWN, "base"));
+    expect(recipe(set)).toEqual({ into: "land" });
+  });
+
+  it("is on for a new map inside another, and off for the ones there are, wherever they go", () => {
+    const made = (where: Parameters<typeof addMap>[0]["where"]) =>
+      runCommand(testSet(), addMap({ id: "town", name: "Town", image: { src: "images/town.png", width: 800, height: 600 }, scale: { unitsPerPixel: 1, unitLabel: "px" }, where })); // prettier-ignore
+    const town = made({ kind: "inside", parent: MAP });
+    expect(recipe(town, "town")).toEqual({ into: "land" });
+    expect(recipe(made({ kind: "ocean", world: { id: "quessaly" } }), "town")).toBeUndefined();
+    // On the ocean there is no map round it; back inside it is a map there was.
+    const atSea = runCommand(town, moveToOcean("town"));
+    expect(findMap(atSea, "town")!.map.layers[0]).not.toHaveProperty("blend");
+    expect(recipe(runCommand(atSea, nestMap("town", MAP)), "town")).toBeUndefined();
+    // A sea one stays, both ways.
+    const island = runCommand(town, blendIntoSea("town", "base", true));
+    const sea = runCommand(island, moveToOcean("town"));
+    expect(recipe(sea, "town")).toEqual({ engine: 2 });
+    expect(recipe(runCommand(sea, nestMap("town", MAP)), "town")).toEqual({ engine: 2 });
+  });
+
+  it("the panel shows its own settings, and nothing of the sea", () => {
+    const run = vi.fn(() => true);
+    const panel = (inside: boolean, blend?: BlendV2) => {
+      cleanup();
+      const layer = { ...layerIn(testSet()), blend };
+      const none = () => {};
+      render(<BlendPanel mapId={MAP} inside={inside} layer={layer} run={run} onDraw={none} onSea={none} onMark={none} />); // prettier-ignore
+      const box = (name: RegExp) => screen.queryByRole<HTMLInputElement>("checkbox", { name });
+      return [box(/^Fade its edge/)?.checked, box(/^Blend into the sea/)?.checked];
+    };
+    expect(panel(false)).toEqual([undefined, false]);
+    expect(panel(true)).toEqual([false, false]);
+    expect(panel(true, { engine: 2 })).toEqual([false, true]);
+    expect(panel(true, { into: "land", trim: 0.1 })).toEqual([true, false]);
+    const sliders = screen.getAllByRole("slider").map((s) => s.getAttribute("aria-label") ?? (s as HTMLInputElement).labels![0].textContent); // prettier-ignore
+    expect(sliders.map((s) => s!.replace(/: \d+%/, ""))).toEqual([
+      "How wide",
+      "How uneven",
+      "Cut off the border",
+    ]);
+    expect(screen.queryByRole("button", { name: "Click on the sea" })).toBeNull();
+    expect(screen.queryByText(/ocean|coast/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the usual settings" }));
+    expect(run).toHaveBeenCalledOnce();
+    cleanup();
   });
 });
 

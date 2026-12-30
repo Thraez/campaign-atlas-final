@@ -22,6 +22,8 @@ import { drawnMap, PLATE } from "../helpers/drawnMap";
 const REPO = path.resolve(__dirname, "../../..");
 const WORLD = "quessaly/_atlas/images/quessaly-world.png";
 const ISLES = "skerrow/_atlas/images/skerrow-isles.png";
+const TOWN = "quessaly/_atlas/images/oskmark.png";
+const LAND = { into: "land", trim: 0.02, leaveOut: [PLATE] };
 const RECIPE = { engine: 1, trim: 0.08, leaveOut: [PLATE] };
 
 let root: string;
@@ -40,16 +42,17 @@ beforeAll(async () => {
   }
   fs.writeFileSync(at(WORLD), await drawnMap({ width: 1000, height: 700 }));
   fs.writeFileSync(at(ISLES), await drawnMap({ width: 500, height: 500, sea: "#40306c" }));
-  for (const [file, id] of [
-    ["quessaly", "quessaly-world"],
-    ["skerrow", "skerrow-isles"],
-  ]) {
+  for (const [file, id, recipe] of [
+    ["quessaly", "quessaly-world", RECIPE],
+    ["quessaly", "oskmark", LAND],
+    ["skerrow", "skerrow-isles", RECIPE],
+  ] as const) {
     // prettier-ignore
     const yaml = at(`${file}/_atlas/world.yaml`);
     const text = fs.readFileSync(yaml, "utf8");
     const next = text.replace(
       new RegExp(`(src: images/${id}\\.png, [^}]*?) }`),
-      `$1, blend: ${JSON.stringify(RECIPE)} }`,
+      `$1, blend: ${JSON.stringify(recipe)} }`,
     );
     expect(next).not.toBe(text);
     fs.writeFileSync(yaml, next);
@@ -104,6 +107,36 @@ describe("the preview is what is built", () => {
     const other = await post(P.blendPicture, { path: WORLD, blend: { ...RECIPE, trim: 0.2 } });
     const wide = await pixels(Buffer.from(await other.arrayBuffer()));
     expect(wide.data.equals(built.data)).toBe(false);
+  }, 60_000);
+
+  it("a picture that fades into the map round it, and it gives the sea nothing (R-125)", async () => {
+    const { id, width, height, layers } = atlas().maps.find((m) => m.id === "oskmark")!;
+    const own = { id: "base", x: 0, y: 0, width: layers[0].width, height: layers[0].height };
+    const on = { layer: "base", map: { id, width, height, layers: [own] } };
+    const ask = (blend: unknown, more = {}) => post(P.blendPicture, { path: TOWN, blend, on, ...more }); // prettier-ignore
+    const res = await ask(LAND);
+    expect(res.status).toBe(200);
+    const made = await pixels(Buffer.from(await res.arrayBuffer()));
+    const built = await pixels(shippedFile(layers[0].src));
+    expect(made.data.equals(built.data)).toBe(true);
+    expect(made.data[3]).toBe(0);
+    // The quick one has the same edge, only smaller.
+    const quick = await pixels(Buffer.from(await (await ask(LAND, { quick: true })).arrayBuffer()));
+    expect(quick.data[3]).toBe(0);
+
+    const none = await ask({ into: "land", leaveOut: [[[0, 0], [1, 0], [1, 1], [0, 1]]] }); // prettier-ignore
+    expect(none.status).toBe(422);
+    expect((await none.json()).detail).toMatch(/^It can't fade like this: nothing of it is left/);
+    for (const bad of [
+      undefined,
+      { ...on, layer: "gone" },
+      { ...on, map: { ...on.map, width: 0 } },
+    ])
+      expect((await ask(LAND, { on: bad })).status).toBe(400);
+
+    const maps = [{ id, width, height, layers: [{ ...own, path: TOWN, blend: LAND }] }];
+    const sea = await post(P.blendSea, { view: id, ocean: {}, onOcean: [], maps });
+    expect(await sea.json()).toEqual({ sea: null });
   }, 60_000);
 
   it("the sea of the ocean and of a map", async () => {

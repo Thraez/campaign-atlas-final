@@ -8,15 +8,15 @@
  * has loaded. When one can't be made, its original shows and `problem` says why.
  */
 import type { BlendV2 } from "@/atlas/content/schemaV2";
-import type { BlendApi, PictureOn, Sea, SeaRequest } from "./api";
+import type { BlendApi, FadesOn, PictureOn, Sea, SeaRequest } from "./api";
 
 export interface WantedPicture {
   /** Which picture of which map. */
   slot: string;
   path: string;
   blend: BlendV2;
-  /** Engine 2: the map it lies on. Its other pictures change this one's water. */
-  on?: PictureOn;
+  /** Engine 2: the map it lies on. Its other pictures change this one's water. Into land: they say what fades. */
+  on?: PictureOn | FadesOn;
   /** Being changed right now: a small one first. */
   moving: boolean;
 }

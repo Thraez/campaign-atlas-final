@@ -1,8 +1,8 @@
-/** How pictures blend into the sea (R-122), as commands (`commands.ts`). */
+/** How pictures blend into the sea (R-122) or fade into the map round them (R-125), as commands (`commands.ts`). */
 import type { Point } from "@/atlas/content/schema";
 import type { BlendV2, LayerV2, OceanV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
-import { blendRecipe, ENGINE } from "../../../scripts/atlas/ocean/recipe";
+import { blendRecipe, ENGINE, landRecipe } from "../../../scripts/atlas/ocean/recipe";
 import { allMaps, CommandError, needMap, round, withMap, type Command } from "./commands";
 import { shareCovered } from "./shapeOverlap";
 
@@ -29,21 +29,47 @@ function withBlend(
 }
 
 const needBlend = (b: BlendV2 | undefined): BlendV2 => {
-  if (!b) throw new CommandError("That picture isn't blended into the sea.");
+  if (!b) throw new CommandError("That picture isn't blended.");
   return b;
 };
+const needSea = (b: BlendV2 | undefined): BlendV2 => {
+  const blend = needBlend(b);
+  if (intoLand(blend)) throw new CommandError("That picture isn't blended into the sea.");
+  return blend;
+};
+
+/** Its edge fades into the map round it; otherwise it blends into the sea. */
+export const intoLand = (b: BlendV2 | undefined): boolean => !!b && landRecipe(b) !== null;
+
+/** A picture does one or the other. The shapes left out go along: they are work, and mean the same in both. */
+const usual = (land: boolean, leaveOut: BlendV2["leaveOut"]): BlendV2 => ({
+  ...(land ? { into: "land" as const } : { engine: ENGINE }),
+  ...(leaveOut && { leaveOut }),
+});
+const blendInto = (land: boolean) => (mapId: string, layerId: string, on: boolean) =>
+  withBlend(mapId, layerId, (b) => {
+    if (!on) return undefined;
+    return b && intoLand(b) === land ? b : usual(land, b?.leaveOut);
+  });
 
 /** The switch. Off takes the whole recipe away; the engine is written so a later one never changes this map. */
-export const blendIntoSea = (mapId: string, layerId: string, on: boolean): Command =>
-  withBlend(mapId, layerId, (b) => (on ? (b ?? { engine: ENGINE }) : undefined));
+export const blendIntoSea: (mapId: string, layerId: string, on: boolean) => Command =
+  blendInto(false);
+/** The other switch, for a picture that lies on land. */
+export const fadeIntoMap: (mapId: string, layerId: string, on: boolean) => Command =
+  blendInto(true);
 
 export const setBlend = (mapId: string, layerId: string, patch: BlendSettings): Command =>
-  withBlend(mapId, layerId, (b) => ({ ...needBlend(b), ...patch }));
+  withBlend(mapId, layerId, (b) => {
+    const ofTheSea = patch.glow !== undefined || patch.land !== undefined;
+    return { ...(ofTheSea ? needSea(b) : needBlend(b)), ...patch };
+  });
 
 /** The usual settings again. The drawn shapes and the clicks on water stay: they are work, and have their own way out. */
 export const usualBlend = (mapId: string, layerId: string): Command =>
   withBlend(mapId, layerId, (b) => {
     const { engine = ENGINE, leaveOut, sea } = needBlend(b);
+    if (intoLand(b)) return usual(true, leaveOut);
     return { engine, ...(leaveOut && { leaveOut }), ...(sea && { sea }) };
   });
 
@@ -53,7 +79,7 @@ export const usualBlend = (mapId: string, layerId: string): Command =>
  */
 export const newerSea = (mapId: string, layerId: string): Command =>
   withBlend(mapId, layerId, (b) => {
-    const { fade: _fade, glow: _glow, ...rest } = needBlend(b);
+    const { fade: _fade, glow: _glow, ...rest } = needSea(b);
     return { ...rest, engine: ENGINE };
   });
 
@@ -117,7 +143,7 @@ export const showSea =
       throw new CommandError("Click on the picture itself, not beside it.");
     }
     return withBlend(mapId, layerId, (b) => {
-      const { sea: _sea, land, ...rest } = needBlend(b);
+      const { sea: _sea, land, ...rest } = needSea(b);
       if (sea.length > 0) return { ...rest, sea };
       return land === undefined ? rest : { ...rest, land };
     })(set);
@@ -135,12 +161,12 @@ export const leftOutShapes = (layer: LayerV2): Point[][] =>
 
 /** Whether some picture is blended into the sea. */
 export const hasBlended = (set: SourceSet): boolean =>
-  allMaps(set).some(({ map }) => map.layers.some((l) => l.blend));
+  allMaps(set).some(({ map }) => map.layers.some((l) => l.blend && !intoLand(l.blend)));
 
 /** Whether some picture is blended the first way, where the ocean says how far its colours reach. */
 export const hasFlowing = (set: SourceSet): boolean =>
   allMaps(set).some(({ map }) =>
-    map.layers.some((l) => l.blend && blendRecipe(l.blend).engine === 1),
+    map.layers.some((l) => l.blend && !intoLand(l.blend) && blendRecipe(l.blend).engine === 1),
   );
 
 /** The sea's own settings. `color: undefined` takes the colour from the maps. */

@@ -1,11 +1,11 @@
 /** The live preview of maps blended into the sea: the calls to its two routes. */
 import type { SeaTint } from "@/atlas/content/schema";
 import type { BlendV2 } from "@/atlas/content/schemaV2";
-import type { PictureOn, SeaRequest } from "../../../scripts/atlas/editor-routes/blend";
+import type { FadesOn, PictureOn, SeaRequest } from "../../../scripts/atlas/editor-routes/blend";
 import { DEV_EDITOR_V2_PATHS as PATHS } from "../../../scripts/atlas/devRoutes";
 import { ApiError, post } from "../api";
 
-export type { PictureOn, SeaRequest };
+export type { FadesOn, PictureOn, SeaRequest };
 /** A view's sea: its colour, and the picture of the maps' own colours over it. */
 export interface Sea {
   color: string;
@@ -13,13 +13,13 @@ export interface Sea {
 }
 
 export interface BlendApi {
-  /** The blended picture. `quick`: a small one, soon. `on`: its map, for engine 2. */
+  /** The blended picture. `quick`: a small one, soon. `on`: its map, for engine 2 and to fade into land. */
   picture(
     path: string,
     blend: BlendV2,
     quick: boolean,
     signal: AbortSignal,
-    on?: PictureOn,
+    on?: PictureOn | FadesOn,
   ): Promise<Blob>;
   sea(request: SeaRequest): Promise<Sea | null>;
 }

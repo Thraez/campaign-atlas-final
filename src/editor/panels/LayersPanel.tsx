@@ -207,6 +207,7 @@ export function LayersPanel({
           <BlendPanel
             key={`blend ${layer.id}`}
             mapId={map.id}
+            inside={map.parent !== undefined}
             layer={layer}
             run={run}
             onDraw={() => onDraw(layer.id)}
