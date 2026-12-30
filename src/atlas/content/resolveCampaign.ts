@@ -99,6 +99,7 @@ import type {
   MapId,
   NoteId,
   NoteOverride,
+  OceanV2,
   WorldId,
 } from "./schemaV2";
 import { isPlayerVisible, isValidVisibility, noteIsSecret } from "./visibility";
@@ -350,6 +351,11 @@ export function visibilityFor(value: unknown, campaign: CampaignId): EntityVisib
 /** True when a written visibility ships to this campaign. */
 export function shipsIn(value: unknown, campaign: CampaignId): boolean {
   return isPlayerVisible(visibilityFor(value, campaign));
+}
+
+/** True when the ocean has a sound and it ships to this campaign (R-123). */
+export function oceanSoundShips(ocean: OceanV2 | null, campaign: CampaignId): boolean {
+  return !!ocean?.sound && shipsIn(ocean.sound.visibility, campaign);
 }
 
 // ---------------------------------------------------------------------------

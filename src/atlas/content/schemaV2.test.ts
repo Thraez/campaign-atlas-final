@@ -179,6 +179,27 @@ describe("validateAtlasFileV2", () => {
     ]);
   });
 
+  it("takes a sound for the ocean (R-123), and names what is wrong with one", () => {
+    const heard = (sound: unknown) => ({
+      ...atlasSample(),
+      ocean: { ...atlasSample().ocean, sound },
+    });
+    const bed = { src: "audio/sea.ogg", srcFallback: "audio/sea.m4a", gain: 0.5 };
+    // A missing visibility stays missing: the resolver makes it dm.
+    for (const good of [
+      { world: "astrath-deeprealm", visibility: { main: "player" }, bed },
+      { world: "astrath-deeprealm", bed: { src: "audio/sea.ogg" } },
+    ]) {
+      expect(validateAtlasFileV2(heard(good))).toEqual({ ok: true, value: heard(good) });
+    }
+    expect(paths(validateAtlasFileV2(heard({ bed: { src: "" }, name: "Hum" })))).toEqual([
+      "ocean.sound.name",
+      "ocean.sound.world",
+      "ocean.sound.bed.src",
+    ]);
+    expect(paths(validateAtlasFileV2(heard("audio/sea.ogg")))).toEqual(["ocean.sound"]);
+  });
+
   it("rejects a non-mapping file", () => {
     expect(paths(validateAtlasFileV2(["schemaVersion", 2]))).toEqual(["(root)"]);
   });

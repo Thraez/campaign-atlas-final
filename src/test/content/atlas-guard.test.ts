@@ -105,6 +105,18 @@ describe("parseAtlasProject: optional schema v2 fields", () => {
     expect(parseAtlasProject(v2({ ocean: bad })).ocean).toBeUndefined();
   });
 
+  it.each([
+    ["a file name", "sea.ogg"],
+    ["no bed", { world: "vale" }],
+    ["an empty src", { bed: { src: "" } }],
+    ["a fallback that isn't text", { bed: { src: "a.ogg", srcFallback: 1 } }],
+    ["a loudness that isn't one", { bed: { src: "a.ogg", gain: "loud" } }],
+  ])("drops a malformed ocean sound alone (%s), and keeps a good one (R-123)", (_n, bad) => {
+    expect(parseAtlasProject(v2({ ocean: { ...ocean, sound: bad } })).ocean).toEqual(ocean);
+    const good = { ...ocean, sound: { bed: { src: "a.ogg", gain: 0.5 } } };
+    expect(parseAtlasProject(v2({ ocean: good })).ocean).toEqual(good);
+  });
+
   it("drops only the malformed entries of onOcean", () => {
     const good = ocean.onOcean[0];
     const out = parseAtlasProject(

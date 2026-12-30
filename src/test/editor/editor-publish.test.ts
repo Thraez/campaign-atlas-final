@@ -4,6 +4,7 @@
  * own, with a bare remote on disk. The child processes are played by `fakeRun`;
  * the preview's real build is in editor-preview.test.ts.
  */
+import { dump, load } from "js-yaml";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -1008,6 +1009,26 @@ describe("what a failure is about", () => {
       edit("quessaly/_atlas/world.yaml", (t) =>
         t.replace(/(- id: oskmark\n[\s\S]*?visibility: )[^\n]+/, "$1dm"),
       );
+      expect(names()).toEqual([]);
+    });
+
+    it("names the ocean's sound, for the campaigns that hear it (R-123)", () => {
+      put("content-next/quessaly/_atlas/audio/sea.ogg", Buffer.alloc(LIMIT + 1));
+      const ids = readContent(root).loaded.model.campaigns.map((x) => x.id);
+      const hear = (visibility: string) =>
+        edit("_atlas/atlas.yaml", (t) => {
+          const y = load(t) as { ocean: Record<string, unknown> };
+          y.ocean.sound = {
+            world: "quessaly",
+            visibility: { [ids[0]]: visibility },
+            bed: { src: "audio/sea.ogg" },
+          };
+          return dump(y);
+        });
+      hear("player");
+      expect(names(ids[0])).toEqual([["The sound of the ocean is too big to publish", undefined]]);
+      expect(names(ids[1])).toEqual([]);
+      hear("dm");
       expect(names()).toEqual([]);
     });
 

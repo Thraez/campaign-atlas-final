@@ -21,6 +21,9 @@ import { DM_CONTENT_SENTINELS } from "./check-no-secrets";
 import { findDmMarkup } from "../src/atlas/content/dmMarkup";
 import { FORMER_MARK } from "../src/atlas/formerAddress";
 
+/** A sound's address in player data: a web address, or a file under its hashed name. */
+const SHIPPED_SOUND = /^(https?:\/\/|\/?atlas\/assets\/audio\/[0-9a-f]{8}\.[a-z0-9]+$)/i;
+
 export interface ShapeViolation {
   entityId?: string;
   field: string;
@@ -59,6 +62,26 @@ function checkFormer(out: ShapeViolation[], entityId: string, item: Record<strin
     !former.every((x) => typeof x === "string" && FORMER_MARK.test(x))
   ) {
     out.push({ entityId, field: "former", message: "former holds something else than marks" });
+  }
+}
+
+/**
+ * The ocean's sound is a bed and nothing else (R-123): no world, no
+ * visibility, and its files by their hashed names.
+ */
+function checkOceanSound(out: ShapeViolation[], ocean: unknown): void {
+  const sound = (ocean as { sound?: unknown } | null | undefined)?.sound;
+  if (sound === undefined) return;
+  const bad = (field: string, message: string) => out.push({ field: `ocean.${field}`, message });
+  const { bed, ...more } = (sound ?? {}) as Record<string, unknown>;
+  for (const k of Object.keys(more)) bad(`sound.${k}`, `"${k}" must not ship in player builds`);
+  if (!bed || typeof bed !== "object") return void bad("sound.bed", "is not a sound");
+  const { src, srcFallback, gain: _, ...rest } = bed as Record<string, unknown>;
+  for (const k of Object.keys(rest)) bad(`sound.bed.${k}`, `"${k}" must not ship in player builds`);
+  for (const [k, v] of Object.entries({ src, srcFallback })) {
+    if (v === undefined && k === "srcFallback") continue;
+    if (typeof v === "string" && SHIPPED_SOUND.test(v)) continue;
+    bad(`sound.bed.${k}`, `"${v}" is not a sound file's hashed name`);
   }
 }
 
@@ -224,6 +247,7 @@ export function scanArtifactShape(atlas: unknown): ShapeResult {
     }
   }
 
+  checkOceanSound(violations, a.ocean);
   checkEveryString(violations, atlas, "atlas");
   return { violations };
 }

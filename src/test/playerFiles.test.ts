@@ -12,7 +12,11 @@ import path from "node:path";
 import type { ResolvedConfig } from "vite";
 import { prunePlayerFilesPlugin } from "../../scripts/vite-plugin-prune-player-files";
 import { run as checkPlayerFiles } from "../../scripts/check-player-files";
-import { isAllowedPlayerFile, readPlayerAudioRefs } from "../../scripts/atlas/playerFiles";
+import {
+  disallowedPlayerFiles,
+  isAllowedPlayerFile,
+  readPlayerAudioRefs,
+} from "../../scripts/atlas/playerFiles";
 
 let root: string;
 
@@ -137,6 +141,19 @@ describe("readPlayerAudioRefs", () => {
       "assets/audio/33a29b91.ogg",
       "assets/audio/82635d4e.m4a",
       "assets/audio/ce5af482.opus",
+    ]);
+  });
+});
+
+describe("the ocean's sound (R-123)", () => {
+  it("is one of the sounds a player build may ship", () => {
+    const bed = { src: "atlas/assets/audio/0a1b2c3d.ogg", srcFallback: "atlas/assets/audio/4e5f6a7b.m4a" }; // prettier-ignore
+    write("dist/atlas/atlas.json", JSON.stringify({ maps: [], ocean: { sound: { bed } } }));
+    write("dist/atlas/assets/audio/0a1b2c3d.ogg");
+    write("dist/atlas/assets/audio/4e5f6a7b.m4a");
+    write("dist/atlas/assets/audio/deadbeef.ogg");
+    expect(disallowedPlayerFiles(path.join(root, "dist/atlas"))).toEqual([
+      "assets/audio/deadbeef.ogg",
     ]);
   });
 });

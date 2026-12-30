@@ -57,25 +57,26 @@ export function isAllowedPlayerFile(
 
 /**
  * The audio paths (relative to `atlasDir`) the player `atlas.json` there
- * references: every map's sound-area bed `src` and `srcFallback`. Empty when
- * there is no `atlas.json`; throws, naming the file, when it is not valid JSON.
+ * references: the bed `src` and `srcFallback` of every map's sound areas and
+ * of the ocean. Empty when there is no `atlas.json`; throws, naming the file, when it is not valid JSON.
  */
 export function readPlayerAudioRefs(atlasDir: string): Set<string> {
   const refs = new Set<string>();
   const file = path.join(atlasDir, "atlas.json");
   if (!fs.existsSync(file)) return refs;
-  let atlas: { maps?: { soundscape?: { areas?: { bed?: Record<string, unknown> }[] } }[] };
+  type Heard = { bed?: Record<string, unknown> };
+  let atlas: { maps?: { soundscape?: { areas?: Heard[] } }[]; ocean?: { sound?: Heard } };
   try {
     atlas = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (err) {
     throw new Error(`player JSON ${file} is not valid JSON: ${(err as Error).message}`);
   }
-  for (const map of atlas.maps ?? []) {
-    for (const area of map.soundscape?.areas ?? []) {
-      for (const src of [area.bed?.src, area.bed?.srcFallback]) {
-        const p = typeof src === "string" ? toAssetPath(src) : null;
-        if (p) refs.add(p);
-      }
+  const heard = (atlas.maps ?? []).flatMap((map) => map.soundscape?.areas ?? []);
+  if (atlas.ocean?.sound) heard.push(atlas.ocean.sound);
+  for (const { bed } of heard) {
+    for (const src of [bed?.src, bed?.srcFallback]) {
+      const p = typeof src === "string" ? toAssetPath(src) : null;
+      if (p) refs.add(p);
     }
   }
   return refs;
