@@ -116,7 +116,8 @@ import { rememberWhere, whereLeft } from "./whereLeft";
 const unfound = (v: Verdicts, map: string) => v.why("map", map) === "unknown-state";
 
 type Tool =
-  | { kind: "addMap" }
+  /** `place`: a map of the place this pin marks, on the map in view. */
+  | { kind: "addMap"; place?: { pin: PinV2; name: string } }
   /** A task for one map, picked on the ocean: it starts once a map is open. */
   | { kind: "whichMap"; task: Task }
   | { kind: "tree"; toUnplaced?: boolean }
@@ -145,7 +146,8 @@ type Tool =
   | { kind: "layers"; layerId: string | null }
   | { kind: "leaveOut"; layerId: string; points: Point[] }
   | { kind: "clickSea"; layerId: string }
-  | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number };
+  /** `fromPin`: the map was made for the pin that opens it, so back to that one. */
+  | { kind: "align"; mapId: string; mode: AlignMode; matchStep: number; fromPin?: boolean };
 
 /** Tools that stay open while the DM goes to another map. */
 const STAYS: readonly Tool["kind"][] = [
@@ -505,7 +507,7 @@ function Editor({
 
   /** Show the map on what it sits on, with the handles. */
   const startAlign = useCallback(
-    (mapId: string) => {
+    (mapId: string, fromPin = false) => {
       const now = store.getState();
       if (now.status !== "ready") return;
       const parent = cmd.findMap(now.set, mapId)?.map.parent;
@@ -514,14 +516,17 @@ function Editor({
       setPicked(null);
       setView(parent === undefined ? { kind: "ocean" } : { kind: "map", mapId: parent });
       setCamera(cameraOn(r, stage.current));
-      setTool({ kind: "align", mapId, mode: "drag", matchStep: 0 });
+      setTool({ kind: "align", mapId, mode: "drag", matchStep: 0, fromPin });
     },
     [store],
   );
 
   const finishAlign = (mapId: string) => {
+    const opener = align?.fromPin ? (here?.pins ?? []).findIndex((p) => p.opensMap === mapId) : -1;
     setTool(null);
-    setPicked({ kind: "map", mapId });
+    setPicked(
+      here && opener >= 0 ? { kind: "pin", mapId: here.id, index: opener } : { kind: "map", mapId },
+    );
   };
 
   const setRect = (r: Rect): boolean => {
@@ -548,7 +553,8 @@ function Editor({
     const done = await uploadMaps(store, r, at);
     if ("problem" in done) return done.problem;
     for (const words of done.grown) toast.warning(words, { duration: Infinity, closeButton: true });
-    if (done.ids.length === 1) startAlign(done.ids[0]);
+    if (done.ids.length === 1)
+      startAlign(done.ids[0], r.where.kind === "inside" && r.where.pin !== undefined);
     else {
       open(parent);
       setTool(null);
@@ -1049,7 +1055,7 @@ function Editor({
       return (
         <AlignPanel
           map={aligned.map}
-          parentName={here?.name ?? null}
+          parent={here}
           rect={rect}
           stacking={stackingOf(set, align.mapId)}
           mode={align.mode}
@@ -1061,6 +1067,7 @@ function Editor({
           onEnterZoom={(enterZoom) =>
             run("Set where it opens", cmd.updateMap(align.mapId, { enterZoom }))
           }
+          onScale={(scale) => run("Set scale", cmd.updateMap(align.mapId, { scale }))}
           onStack={(to) =>
             run(to === "front" ? "Bring to front" : "Send to back", stackMap(align.mapId, to))
           }
@@ -1073,6 +1080,7 @@ function Editor({
         <AddMapPanel
           set={set}
           here={viewId}
+          place={tool.place}
           isPublic={state.hosting === "public"}
           onAdd={addMaps}
           onClose={() => setTool(null)}
@@ -1481,6 +1489,12 @@ function Editor({
           select: setPicked,
           edits: mapEdits,
           list: () => setTool({ kind: "onMap" }),
+          addMap: (mapId, pin) => {
+            const map = cmd.findMap(set, mapId)?.map;
+            const index = map?.pins?.indexOf(pin) ?? -1;
+            if (map && index >= 0)
+              setTool({ kind: "addMap", place: { pin, name: pinName(map, index) } });
+          },
           show: (mapId, pin, to) =>
             setShowing({ mapId, pins: [pin], campaign: to, done: () => {} }),
           remove,

@@ -61,6 +61,8 @@ export interface InspectorActions {
   edits: MapEdits;
   /** Open the list of what is on the map in view. */
   list: () => void;
+  /** Add a map of the place this pin marks. */
+  addMap: (mapId: string, pin: PinV2) => void;
   /** Ask to show a pin and its note to a campaign's players. */
   show: (mapId: string, pin: PinV2, campaign: string) => void;
   /** Delete what is picked, asking first where it takes other things with it. */
@@ -404,6 +406,7 @@ function PinInspector({
           actions.run("Change the map a pin opens", cmd.setPinOpens(map.id, index, id))
         }
         onOpen={actions.open}
+        onAdd={() => actions.addMap(map.id, pin)}
       />
       <WhoSees
         title="Who sees the pin"

@@ -1,4 +1,5 @@
-/** The map a pin opens, if any, and which players don't get that map (R-83). */
+/** The map a pin opens, if any, and which players don't get that map (R-83). A new one starts here too (R-125). */
+import { ImagePlus } from "lucide-react";
 import type { MapV2, PinV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ export function PinOpensMap({
   verdictsFor,
   onChange,
   onOpen,
+  onAdd,
 }: {
   set: SourceSet;
   map: MapV2;
@@ -24,9 +26,16 @@ export function PinOpensMap({
   /** undefined: it opens no map. */
   onChange: (mapId: string | undefined) => void;
   onOpen: (mapId: string) => void;
+  /** Add a map of the place the pin marks. */
+  onAdd: () => void;
 }) {
   const others = allMaps(set).filter((m) => m.map.id !== map.id);
-  if (others.length === 0) return null;
+  const add = (
+    <Button variant="secondary" size="sm" className="w-full" onClick={onAdd}>
+      <ImagePlus /> Add a map of this place…
+    </Button>
+  );
+  if (others.length === 0) return add;
   const worlds = new Set(others.map((m) => m.world));
   const target = others.find((m) => m.map.id === pin.opensMap)?.map;
   const plainFor = target
@@ -52,6 +61,7 @@ export function PinOpensMap({
           })),
         ]}
       />
+      {!target && add}
       {target && (
         <>
           <Hint>

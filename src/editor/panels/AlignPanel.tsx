@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { AlignMode } from "../canvas/AlignLayer";
 import type { Rect } from "../model/rect";
+import { hasScale, widthByParent } from "../model/scale";
 import type { Stacking } from "../model/stacking";
 import { Group, Hint, NumberField, Panel } from "./fields";
 
@@ -15,7 +16,7 @@ const MATCH_STEPS = [
 
 export function AlignPanel({
   map,
-  parentName,
+  parent,
   rect,
   stacking,
   mode,
@@ -25,12 +26,13 @@ export function AlignPanel({
   onOpacity,
   onRect,
   onEnterZoom,
+  onScale,
   onStack,
   onDone,
 }: {
   map: MapV2;
   /** null: the map sits on the ocean. */
-  parentName: string | null;
+  parent: MapV2 | null;
   rect: Rect;
   /** Maps beside it that it overlaps. */
   stacking: Stacking;
@@ -41,10 +43,13 @@ export function AlignPanel({
   onOpacity: (n: number) => void;
   onRect: (r: Rect) => boolean;
   onEnterZoom: (z: number) => boolean;
+  onScale: (scale: MapV2["scale"]) => boolean;
   onStack: (to: "front" | "back") => void;
   onDone: () => void;
 }) {
   const { over, under } = stacking;
+  const parentName = parent && parent.name;
+  const guess = parent && !hasScale(map.scale) ? widthByParent(rect, parent) : null;
   const resize = (width: number | undefined) =>
     width !== undefined && width > 0
       ? onRect({ ...rect, width, height: (rect.height * width) / rect.width })
@@ -103,6 +108,23 @@ export function AlignPanel({
           />
         </div>
       </Group>
+      {guess && (
+        <Group title="How wide it is, for distances">
+          <p>
+            About {guess.across} {guess.unit} wide by the map round it.
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              onScale({ unitsPerPixel: guess.across / map.width, unitLabel: guess.unit })
+            }
+          >
+            Use it
+          </Button>
+          <Hint>Towns are often drawn larger than they are. You can set it later.</Hint>
+        </Group>
+      )}
       {(over.length > 0 || under.length > 0) && (
         <Group title="Where maps overlap">
           <p aria-live="polite">
