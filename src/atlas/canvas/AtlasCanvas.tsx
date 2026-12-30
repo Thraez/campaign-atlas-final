@@ -348,6 +348,8 @@ export function AtlasCanvas({
         zoomControl
         // A pinch stops at the limit, and does not spring back to it.
         bounceAtZoomLimits={false}
+        // No box to zoom to (shift and drag): it would go by the limit of the screen's middle.
+        boxZoom={false}
         keyboard
         keyboardPanDelta={80}
         renderer={renderer}

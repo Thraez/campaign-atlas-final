@@ -177,6 +177,33 @@ describe("already at the limit, away from the map inside", () => {
     expect(plus()).toHaveClass("leaflet-disabled");
     pinchAt(600);
     expect(plus()).not.toHaveClass("leaflet-disabled");
+    // Leaflet listens on the page for the end of it, also for a map that is gone.
+    fireEvent.touchEnd(document, { touches: [] });
+  });
+
+  it("a pinch let go before its last bit is drawn ends where the fingers were (R-125)", async () => {
+    await panned(270);
+    const box = document.querySelector(".leaflet-container")!;
+    // The spot under them lies at 600 - 400 px right of the middle: 305 on the isle, in the cove.
+    const fingers = (half: number) => ({
+      touches: [600 - half, 600 + half].map((clientX) => ({ clientX, clientY: 300 })),
+    });
+    fireEvent.touchStart(box, fingers(20));
+    fireEvent.touchMove(document, fingers(24));
+    fireEvent.touchEnd(box, { touches: [] });
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    const zoom = 2.5 + Math.log2(24 / 20);
+    expect(shown).toEqual({ view: { kind: "map", mapId: "cove" }, zoom: expect.closeTo(zoom - 1, 6) }); // prettier-ignore
+    // The cove's px are half the isle's, and it begins at 300.
+    const under = leaflet.getCenter().lng + 200 / 2 ** (zoom - 1);
+    expect(under).toBeCloseTo((270 + 200 / 2 ** 2.5 - 300) * 2, 0);
+    // By the middle again, once the fingers are off.
+    expect(leaflet.getMaxZoom()).toBeCloseTo(leaflet.getZoom(), 6);
+  });
+
+  it("shift and drag draws no box to zoom to (R-125)", async () => {
+    await panned(270);
+    expect(leaflet.boxZoom.enabled()).toBe(false);
   });
 
   it("a resize there leaves the zoom button on", async () => {

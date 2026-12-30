@@ -2,6 +2,11 @@ import type { AtlasProject } from "@/atlas/content/schema";
 import type { Box } from "@/atlas/canvas/canvasGeometry";
 import type { DeepLinkState } from "@/atlas/deepLink";
 
+/** A centre this near to the ocean's edge, in screen px, is on it: a pan ends on whole px. */
+const EDGE_PX = 4;
+/** The canvas goes no further out (`CANVAS_MIN_ZOOM`), whatever a link says. */
+const FURTHEST_ZOOM = -6;
+
 export interface DeepLinkFly {
   x: number;
   y: number;
@@ -45,7 +50,7 @@ export interface ResolveDeepLinkOptions {
  * - v2 (`ocean` option): the ocean is the fallback, so "no map" means the ocean (`mapId`
  *   null) and an unknown map id opens it, centre dropped, without saying whether the
  *   id exists elsewhere. A centre on no sea of this ocean is dropped too: it is from before the
- *   ocean had this size, and would show nothing.
+ *   ocean had this size, and would show nothing. One a few screen px off it is held to its edge.
  * - Fly: to the kept center on the chosen map; else to the entity's
  *   placement on that map, if it has one there.
  */
@@ -81,18 +86,22 @@ export function resolveDeepLink(
   // The center belongs to the URL's map. v1: kept when that map exists or no entity is
   // named. v2: also kept for no map at all (an ocean camera) while the view stays the
   // ocean; a map id the output doesn't have drops it, whatever else the link says.
-  const onSea = ({ x, y }: { x: number; y: number }) => {
+  const onSea = (at: { x: number; y: number }) => {
     const r = ocean?.reach;
-    return !r || (x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY);
+    if (!r) return at;
+    const x = Math.min(r.maxX, Math.max(r.minX, at.x));
+    const y = Math.min(r.maxY, Math.max(r.minY, at.y));
+    const off = Math.hypot(at.x - x, at.y - y) * 2 ** Math.max(FURTHEST_ZOOM, link.zoom ?? 0);
+    return off <= EDGE_PX ? { x, y } : null;
   };
   const center = ocean
-    ? (
-        link.mapId != null
-          ? mapExists(link.mapId)
-          : mapId === null && !!link.center && onSea(link.center)
-      )
-      ? link.center
-      : null
+    ? link.mapId != null
+      ? mapExists(link.mapId)
+        ? link.center
+        : null
+      : mapId === null && link.center
+        ? onSea(link.center)
+        : null
     : mapExists(link.mapId) || !openId
       ? link.center
       : null;

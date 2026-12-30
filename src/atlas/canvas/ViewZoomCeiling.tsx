@@ -87,7 +87,18 @@ export function ViewZoomCeiling({
       const [a, b] = [e.touches[0], e.touches[1]];
       aimAt((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, Infinity);
     };
-    /** The fingers have lifted, or a key or a press takes over: by the middle again. */
+    /**
+     * The fingers have lifted. Leaflet still has to draw the pinch's last bit, and holds its zoom to
+     * the limit but not its centre: aimed before that, the picture shifts. Its moveend aims; the
+     * timer is for two fingers that did not pinch.
+     */
+    const onTouchEnd = () => {
+      if (!hand.current) return;
+      hand.current = null;
+      clearTimeout(rest);
+      rest = setTimeout(aim);
+    };
+    /** A key or a press takes over: by the middle again. */
     const letGo = () => {
       if (!hand.current) return;
       hand.current = null;
@@ -104,7 +115,7 @@ export function ViewZoomCeiling({
       map.on("moveend", onMoveEnd);
       box.addEventListener("wheel", onWheel, { capture: true, passive: true });
       box.addEventListener("touchstart", onTouch, { capture: true, passive: true });
-      box.addEventListener("touchend", letGo, { capture: true, passive: true });
+      box.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
       box.addEventListener("keydown", letGo, { capture: true });
       box.addEventListener("pointerdown", letGo, { capture: true });
       box.addEventListener("dblclick", onDoubleClick, { capture: true });
@@ -116,7 +127,7 @@ export function ViewZoomCeiling({
       map.off("moveend", onMoveEnd);
       box.removeEventListener("wheel", onWheel, { capture: true });
       box.removeEventListener("touchstart", onTouch, { capture: true });
-      box.removeEventListener("touchend", letGo, { capture: true });
+      box.removeEventListener("touchend", onTouchEnd, { capture: true });
       box.removeEventListener("keydown", letGo, { capture: true });
       box.removeEventListener("pointerdown", letGo, { capture: true });
       box.removeEventListener("dblclick", onDoubleClick, { capture: true });

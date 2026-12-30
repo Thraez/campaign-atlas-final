@@ -9,7 +9,14 @@
 import { V1_ZOOM } from "../content/v1Zoom";
 import type { MapDocument, Point } from "../content/schema";
 import { childToParent, mapToOcean, type MapTree, type MapTreeNode } from "../ocean/mapTree";
-import { enterZoom, mapFitZoom, nextView, offsetOf, type TreeView } from "../ocean/zoomHandoff";
+import {
+  HUGE_PX,
+  enterZoom,
+  mapFitZoom,
+  nextView,
+  offsetOf,
+  type TreeView,
+} from "../ocean/zoomHandoff";
 import { pointInPolygon } from "../geometry/polygon";
 import { gap } from "./panBack";
 import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
@@ -105,7 +112,8 @@ function apart(node: MapTreeNode, p: Point): number {
  * How close one can zoom in on a spot, in the zoom of `view`. The spot is in the view's own px: under
  * the pointer, between the fingers, or the middle of the screen.
  * Beside a map one gets on towards it until its edge is `NEAR_PX` away, so the stop is always the
- * same one, however large the steps are.
+ * same one, however large the steps are. It ends before the picture of the map round it begins to go
+ * for its size: there is no land beside the town then.
  */
 export function depthAt(tree: MapTree, view: TreeView, spot: Point, size: Size): number {
   const vp = { width: size.x, height: size.y };
@@ -114,11 +122,13 @@ export function depthAt(tree: MapTree, view: TreeView, spot: Point, size: Size):
   /** The zoom of the layer there, less that of the view. */
   const off = there.camera.zoom - FAR;
   let depth = groundDepth(tree, there.view, size) - off;
+  const round = there.view.kind === "map" ? tree.byId.get(there.view.mapId)?.map : undefined;
+  const fades = round ? Math.log2(HUGE_PX / 2 / Math.max(round.width, round.height)) : Infinity;
   for (const node of insideOf(tree, there.view)) {
     const more = offsetOf(node);
     if (more === null) continue;
     const far = apart(node, there.camera.center);
-    const near = Math.log2(NEAR_PX / far) - off;
+    const near = Math.min(Math.log2(NEAR_PX / far), fades) - off;
     depth = Math.max(depth, Math.min(mapDepth(tree, node, size) - more - off, near));
   }
   return depth;

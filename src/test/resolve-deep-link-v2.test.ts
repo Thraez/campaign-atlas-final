@@ -25,7 +25,7 @@ describe("resolveDeepLink, v2 (ocean)", () => {
     const at = (x: number, y: number) =>
       resolveDeepLink(link({ center: { x, y }, zoom: -1 }), project, opts).fly;
     expect(at(1200, 900)).not.toBeNull();
-    expect([at(1201, 5), at(5, 901), at(-1, 5), at(5, -1)]).toEqual([null, null, null, null]);
+    expect([at(1210, 5), at(5, 910), at(-10, 5), at(5, -10)]).toEqual([null, null, null, null]);
   });
   it("an unknown map opens the ocean and drops the camera", () => {
     const r = resolveDeepLink(
@@ -34,6 +34,13 @@ describe("resolveDeepLink, v2 (ocean)", () => {
       opts,
     );
     expect(r).toMatchObject({ mapId: null, fly: null });
+  });
+  it("a camera a few screen px past the ocean's edge is held to it (R-125)", () => {
+    const at = (x: number, y: number, zoom: number | null) =>
+      resolveDeepLink(link({ center: { x, y }, zoom }), project, opts).fly;
+    expect(at(1202, 5, -3)).toEqual({ x: 1200, y: 5, height: 900, zoom: -3 });
+    expect(at(5, -3, null)).toEqual({ x: 5, y: 0, height: 900 });
+    expect(at(1202, 5, 3)).toBeNull();
   });
   it("a map the tree lacks counts as unknown", () => {
     const r = resolveDeepLink(link({ mapId: "b" }), project, {

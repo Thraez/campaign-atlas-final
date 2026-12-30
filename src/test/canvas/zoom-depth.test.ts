@@ -2,7 +2,7 @@
 /** R-125: how close one can zoom in goes by the deepest layer under the spot; the sea is one too. */
 import { describe, expect, it } from "vitest";
 import { apply, scaleOf } from "@/atlas/canvas/matrix";
-import { placeInView } from "@/atlas/canvas/scene";
+import { placeInView, sceneFor } from "@/atlas/canvas/scene";
 import { deepestZoom, depthAt, mapDepth, NEAR_PX, seaDepth } from "@/atlas/canvas/zoomDepth";
 import type { MapDocument, OceanPlacement, Point } from "@/atlas/content/schema";
 import { buildMapTree } from "@/atlas/ocean/mapTree";
@@ -123,6 +123,24 @@ describe("at a spot", () => {
     expect(at(510)).toBeCloseTo(own2(tree) + Math.log2(20), 9);
   });
   const own2 = (tree: typeof deepTree) => mapDepth(tree, tree.byId.get("thorp")!, size);
+
+  it("beside a small town on a large land it ends while the land's picture is whole", () => {
+    for (const [side, town] of [
+      [5000, 90],
+      [8192, 40],
+    ]) {
+      const hamlet = deepWorldMap("hamlet", 400, 400, {
+        parent: "l0",
+        frame: { x: 500, y: 500, width: town, height: town, rotation: 0 },
+      });
+      const tree = lands([1], { width: side, height: side }, [hamlet]);
+      const center: Point = [500 + town + 0.2, 520];
+      const zoom = depthAt(tree, inMap("l0"), center, size);
+      expect(zoom).toBeGreaterThan(4);
+      const scene = sceneFor(tree, inMap("l0"), { center, zoom, turn: 0 }, { width: 1440, height: 900 }); // prettier-ignore
+      expect(scene.maps.find((m) => m.node.map.id === "l0")!.picture).toBeCloseTo(1, 6);
+    }
+  });
 
   it("the view can be shown as close as the deepest map round it, for a drag away from it", () => {
     const most = own("cellar") - inOcean("cellar");
