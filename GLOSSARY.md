@@ -13,6 +13,7 @@ The atlas's words. Use these in tickets, tests, UI text and commit messages. Cod
 - **Content-folder scan** [`scanContentFolder`]: the build's pass over atlas content, applying `include` and `exclude` from `atlas.config.json`. The derived-secrets scan uses the same one.
 - **Excluded note**: a note the content-folder scan leaves out (a `_dm/`, `_drafts/`, `archive/` or `deprecated/` folder, or missed by `include`). Never built, and secret whatever its tag: a player link to one is redacted and its names are guarded.
 - **Placement**: an entity's position on a map. _Avoid:_ "marker" for the data (marker is the drawn pin).
+- **Size on the map** [`Rank`, from `pin.priority`]: a pin's rank, big, medium or small: how early it shows as one zooms in, and whose name goes first. Not its size in pixels.
 - **Map / layer**: a map is an image with its own coordinate space; a layer is one image stacked on a map (for example a floor or a revealed overlay).
 - **Fog**: the parts of a map players can't see yet. Baked into player images at build time, never just hidden by CSS.
 

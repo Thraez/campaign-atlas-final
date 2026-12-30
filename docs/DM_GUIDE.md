@@ -86,6 +86,10 @@ A new note and its pin are two steps, so **Ctrl+Z** takes back the pin first, th
 
 Press **Settings of this pin** to change its name, who sees it or how it looks. Drag a pin to move it.
 
+**Size on the map**, under **Look**, says how early a pin shows as you zoom in. A **Big** pin shows from
+furthest out, then **Medium**, then **Small**. Where names crowd each other the bigger pin keeps its name; the others show
+theirs when you zoom in or point at them. **Automatic** goes by what the pin is about, one step bigger when it leads to a map.
+
 ## Write a note
 
 1. Press **Write note**, or open one from its pin with **Open the note**.

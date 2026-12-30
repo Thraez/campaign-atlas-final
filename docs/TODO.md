@@ -36,8 +36,8 @@ and four vault notes with an unclosed DM block (named in this file's history).
 R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Part 1, the scene (#206), and R-124, hidden
 ground (#207), are merged. Next, in this order:
 
-1. R-123 part 2: names and pins by size. Being built on `names-and-pins`, by the plan in
-   `docs/tracker/rebuild-2026-11/assets/R-123-part-2-plan.md`.
+1. R-123 part 2: names and pins by size. Built on `names-and-pins`; next the review, the gate and the merge. What is open and
+   what Isak looks at is in the ticket.
 2. R-123 part 3: sound.
 3. R-123 part 4, together with R-122 part 4: the recipes for the six real maps, and the continents as maps of their own. Isak looks
    before it goes live.
