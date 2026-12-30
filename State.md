@@ -10,7 +10,7 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
 - **The editor** at `/atlas/edit` is the new one. Everything up to R-120 is in `main` (PRs #181 to #198): Sync goes by the
   vault's folders, and all hidden parts are in one list (R-118).
 - **One sea and one canvas:** maps can blend into the ocean (R-122, PRs #202 to #205; no real map uses it yet), and one zooms from
-  the ocean into the deepest map without a door (R-123 part 1, ADR-0010). For Isak's look: the zoom, and when a map's
+  the ocean into the deepest map without a door, with the pins and names of every map in sight (R-123, #206, #208). For Isak's look: the zoom, and when a map's
   outline, name and picture appear.
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
