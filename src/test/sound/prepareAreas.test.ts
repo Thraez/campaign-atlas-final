@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { prepareAreas } from "@/atlas/sound/resolveSoundscape";
 import type { MapDocument } from "@/atlas/content/schema";

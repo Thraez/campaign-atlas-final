@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { selectActiveBed, type PreparedArea } from "@/atlas/sound/resolveSoundscape";
 import type { BBox } from "@/atlas/geometry/polygon";

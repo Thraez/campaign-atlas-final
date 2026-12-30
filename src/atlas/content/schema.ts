@@ -146,6 +146,13 @@ export interface OceanPlacement {
   rotation: number;
 }
 
+/** What plays wherever no map's own sound does (R-123). */
+export interface OceanSound {
+  /** DM builds: the world whose folder holds the file. */
+  world?: string;
+  bed: SoundBed;
+}
+
 /** The ocean in a schema v2 atlas: its size and sea, and the placements of top-level maps that ship. */
 export interface AtlasOcean {
   width: number;
@@ -156,6 +163,7 @@ export interface AtlasOcean {
   /** Player builds: `color` is the mean of the maps' own sea, not the DM's choice. */
   colorFromMaps?: true;
   tint?: SeaTint;
+  sound?: OceanSound;
   onOcean: OceanPlacement[];
 }
 

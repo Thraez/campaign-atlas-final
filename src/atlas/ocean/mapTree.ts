@@ -24,6 +24,7 @@ import type {
   MapDocument,
   MapFrame,
   OceanPlacement,
+  OceanSound,
   Point,
   SeaTint,
 } from "../content/schema";
@@ -37,6 +38,7 @@ export interface MapTreeOcean {
   /** Player builds: the base colour of the sea, and its colours round the blended maps (R-122). */
   color?: string;
   tint?: SeaTint;
+  sound?: OceanSound;
   /** Spots the ocean's fit counts besides the maps. The editor's, for a map it is placing. */
   keepInView?: Point[];
 }
@@ -191,8 +193,15 @@ export function buildMapTree(project: AtlasProject): MapTree {
   };
 }
 
-function treeOcean({ width, height, sea, color, tint }: AtlasOcean): MapTreeOcean {
-  return { width, height, sea, ...(color && { color }), ...(tint && { tint }) };
+function treeOcean({ width, height, sea, color, tint, sound }: AtlasOcean): MapTreeOcean {
+  return {
+    width,
+    height,
+    sea,
+    ...(color && { color }),
+    ...(tint && { tint }),
+    ...(sound && { sound }),
+  };
 }
 
 /** The chain ocean (v2 only) > top-level map > ... > the map. Empty for an id not in the tree. */
