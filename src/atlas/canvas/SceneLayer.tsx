@@ -9,6 +9,7 @@
  *   step or a button through Leaflet's own zoom transition, in a pinch or a glide every
  *   frame. When a move ends, or has gone past `LAYOUT_LEVELS`, every box gets its new size,
  *   which draws the pictures sharp again.
+ * - The pins and names of all these maps (`PinLayer`) are told the same scene and camera.
  * - Places are measured from the corner of the screen, not in the view's pixels. A zoom
  *   handoff gives the same numbers, so it writes nothing to the page: the same elements stay,
  *   and only the ruler changes.
@@ -34,6 +35,7 @@ import { invert, multiply, scaleOf, type Matrix } from "./matrix";
 import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import { CurrentReveal, type Cover } from "./CurrentReveal";
 import { SceneMarks, paintMark } from "./SceneMarks";
+import { PinLayer, type CanvasPins, type PinDriver } from "./PinLayer";
 import { PaperSheet } from "./PaperSheet";
 import { ScenePicture, SeaPicture } from "./ScenePicture";
 import type { RevealRequest } from "./useMapReveal";
@@ -142,6 +144,7 @@ export function SceneLayer({
   turn,
   reduceMotion,
   reveal,
+  pins,
   onEnterMap,
   onFrameHover,
 }: {
@@ -154,6 +157,8 @@ export function SceneLayer({
   turn: number;
   reduceMotion: boolean;
   reveal: RevealRequest;
+  /** Keep it the same object while nothing in it changes. */
+  pins?: CanvasPins;
   onEnterMap?: (mapId: string) => void;
   onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
 }) {
@@ -177,11 +182,18 @@ export function SceneLayer({
     const all = sceneFor(tree, view, { center: [0, 0], zoom: 0, turn }, { width: 0, height: 0 });
     return { key: "stand-in", maps: all.maps.map(castOf) };
   });
+  const standIn = useMemo(
+    () => (live ? undefined : cast.maps.filter((c) => c.drawn).map((c) => c.id)),
+    [live, cast],
+  );
 
   const now = useNow({ tree, view, viewHeight, turn, reduceMotion, order });
   /** The boxes in the page, by map id (and the sea, and the paper over a map). */
   const boxes = useRef(new Map<string, HTMLElement>());
   const marks = useRef(new Map<string, L.Polygon>());
+  /** The maps' names in the page, by map id. */
+  const names = useRef(new Map<string, HTMLElement>());
+  const pinDriver = useRef<PinDriver>(null);
   /** The camera of the last layout. */
   const base = useRef<SceneCamera | null>(null);
   /** The scene on screen, or the one a zoom transition is on its way to. */
@@ -266,6 +278,24 @@ export function SceneLayer({
     [now],
   );
 
+  /** Tells the pins and names where the camera is, or is going (`from`: a zoom transition). */
+  const showPins = useCallback(
+    (scene: Scene, cam: SceneCamera, how: { rest: boolean; from?: number }) => {
+      const world = worldToView(now.current.tree, now.current.view);
+      if (!world) return;
+      const size = screen();
+      pinDriver.current?.show({
+        scene,
+        toScreen: multiply(viewToScreen(cam, size), world),
+        screen: size,
+        pane: L.DomUtil.getPosition(map.getPanes().mapPane) ?? new L.Point(0, 0),
+        reduceMotion: now.current.reduceMotion,
+        ...how,
+      });
+    },
+    [map, now, screen],
+  );
+
   /** Gives every box its place and size for the camera of the last layout. */
   const putAll = useCallback(() => {
     const cam = base.current;
@@ -299,7 +329,8 @@ export function SceneLayer({
     moveTo(cam);
     putAll();
     paint(scene, false);
-  }, [camera, sceneAt, setMaps, moveTo, putAll, paint]);
+    showPins(scene, cam, { rest: true });
+  }, [camera, sceneAt, setMaps, moveTo, putAll, paint, showPins]);
 
   useEffect(() => {
     if (!live) return;
@@ -315,6 +346,7 @@ export function SceneLayer({
       shown.current = scene;
       moveTo(to);
       paint(scene, true);
+      showPins(scene, to, { rest: false, from: before.groundZoom });
       setMaps(joined(before.maps.map(castOf), scene.maps.map(castOf)));
     };
     /** A frame of a pinch, a glide or a drag. */
@@ -327,6 +359,7 @@ export function SceneLayer({
       shown.current = scene;
       moveTo(cam);
       paint(scene, false);
+      showPins(scene, cam, { rest: false });
       setMaps(joined((old ?? scene).maps.map(castOf), scene.maps.map(castOf)));
     };
     const onEnd = () => {
@@ -340,7 +373,7 @@ export function SceneLayer({
       map.off("move", onMove);
       map.off("moveend resize", onEnd);
     };
-  }, [live, map, now, camera, sceneAt, setMaps, moveTo, paint, layout]);
+  }, [live, map, now, camera, sceneAt, setMaps, moveTo, paint, layout, showPins]);
   // The elements stay where they are until the new view's camera is set, which the effects of
   // the canvas's other parts do before this component's own.
   useLayoutEffect(() => {
@@ -440,12 +473,23 @@ export function SceneLayer({
           onCover={setCover}
         />
       )}
+      <PinLayer
+        tree={tree}
+        pins={pins}
+        named={nodes.filter((n) => n.marked).map((n) => n.node)}
+        names={names}
+        currentId={currentId}
+        standIn={standIn}
+        reduceMotion={reduceMotion}
+        driver={pinDriver}
+      />
       <SceneMarks
         tree={tree}
         view={view}
         viewHeight={viewHeight}
         maps={nodes.filter((n) => n.marked).map((n) => n.node)}
         marks={marks}
+        names={names}
         onEnterMap={onEnterMap}
         onFrameHover={onFrameHover}
       />

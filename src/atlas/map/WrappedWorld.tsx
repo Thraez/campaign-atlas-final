@@ -42,6 +42,8 @@ export interface WrappedWorldProps {
    * caller passing this as the canvas's children sets it to false (R-31).
    */
   showImageLayers?: boolean;
+  /** Draw the pins (default). `AtlasCanvas` has its own (`pins`). */
+  showPins?: boolean;
   /** Extra popup content for a region with no note of its own: who and what is in it. */
   regionStory?: (region: Region) => ReactNode;
   ways?: PinWays;
@@ -61,6 +63,7 @@ export const WrappedWorld = memo(function WrappedWorld({
   peekEnabled,
   rulerActive,
   showImageLayers = true,
+  showPins = true,
   regionStory,
   ways,
 }: WrappedWorldProps) {
@@ -194,19 +197,21 @@ export const WrappedWorld = memo(function WrappedWorld({
   return (
     <>
       {shapes}
-      <PlacementMarkers
-        dx={dx}
-        H={H}
-        wrapWidth={map.wrapX ? map.width : 0}
-        placements={placements}
-        entityById={entityById}
-        onOpenEntity={onOpenEntity}
-        visited={visited}
-        openId={openId}
-        onPinPeek={onPinPeek}
-        onPinPeekLeave={onPinPeekLeave}
-        ways={ways}
-      />
+      {showPins && (
+        <PlacementMarkers
+          dx={dx}
+          H={H}
+          wrapWidth={map.wrapX ? map.width : 0}
+          placements={placements}
+          entityById={entityById}
+          onOpenEntity={onOpenEntity}
+          visited={visited}
+          openId={openId}
+          onPinPeek={onPinPeek}
+          onPinPeekLeave={onPinPeekLeave}
+          ways={ways}
+        />
+      )}
     </>
   );
 });

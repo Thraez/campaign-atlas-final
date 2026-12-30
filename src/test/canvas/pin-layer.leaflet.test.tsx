@@ -1,0 +1,468 @@
+/** R-123 on the real Leaflet map: the pins and names of every map on screen. */
+import { useState } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import L from "leaflet";
+import { useMap } from "react-leaflet";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CanvasPins, CanvasView } from "@/atlas/canvas/AtlasCanvas";
+import { apply } from "@/atlas/canvas/matrix";
+import { placeInView } from "@/atlas/canvas/scene";
+import type { MapPlacement } from "@/atlas/content/schema";
+import { buildMapTree, type MapTree } from "@/atlas/ocean/mapTree";
+import { nextView, type ViewCamera } from "@/atlas/ocean/zoomHandoff";
+import { deepTree, deepWorldMap } from "../helpers/deepWorld";
+import { makeEntity, makePlacement, makeProject } from "../helpers/makeProject";
+import { screenSpot } from "../helpers/pinSpots";
+
+// Leaflet looks for SVG support as it loads, and jsdom lacks this one method.
+vi.hoisted(() => {
+  (SVGElement.prototype as unknown as { createSVGRect: () => object }).createSVGRect = () => ({});
+});
+vi.mock("@/hooks/use-reduce-motion", async (original) => ({
+  ...(await original<object>()),
+  useReduceMotion: () => true,
+}));
+const { AtlasCanvas } = await import("@/atlas/canvas/AtlasCanvas");
+
+// Leaflet takes a page without transforms (jsdom) for one that only has whole zoom levels.
+(L.Browser as { any3d: boolean }).any3d = true;
+
+const VP = { width: 1000, height: 700 };
+const OCEAN: CanvasView = { kind: "ocean" };
+const on = (mapId: string): CanvasView => ({ kind: "map", mapId });
+
+let mouse: boolean;
+beforeEach(() => {
+  mouse = true;
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "Date",
+      "performance",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
+  });
+  vi.stubGlobal("matchMedia", () => ({ matches: mouse }));
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(VP.width);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(VP.height);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(document, "elementsFromPoint");
+});
+
+/** A capital, so a pin of the first rank, whose name always wants to stand. */
+const pin = (
+  title: string,
+  mapId: string,
+  x: number,
+  y: number,
+  more: Partial<MapPlacement> = {},
+) => ({
+  entity: makeEntity({ id: title.toLowerCase(), title, type: "capital" }),
+  placement: makePlacement({
+    id: `${title.toLowerCase()}@${mapId}`,
+    entityId: title.toLowerCase(),
+    mapId,
+    x,
+    y,
+    ...more,
+  }),
+});
+type Pin = ReturnType<typeof pin>;
+
+function source(list: Pin[], more: Partial<CanvasPins> = {}) {
+  return {
+    placements: list.map((p) => p.placement),
+    entityById: new Map(list.map((p) => [p.entity.id, p.entity])),
+    onOpen: vi.fn(),
+    onEnter: vi.fn(),
+    ...more,
+  };
+}
+
+/** All that waits for a free moment, done. */
+const settle = () => act(async () => void (await vi.runAllTimersAsync()));
+
+let map: L.Map;
+let go: (view: CanvasView, camera: ViewCamera) => Promise<void>;
+let view: CanvasView;
+function Hold() {
+  map = useMap();
+  return null;
+}
+async function show(tree: MapTree, pins: CanvasPins, first: CanvasView, camera: ViewCamera) {
+  function Page() {
+    const [at, setAt] = useState({ view: first, camera });
+    view = at.view;
+    go = async (v, c) => {
+      act(() => setAt({ view: v, camera: c }));
+      await settle();
+    };
+    return (
+      <AtlasCanvas
+        tree={tree}
+        view={at.view}
+        camera={at.camera}
+        onCameraChange={(c) => setAt((o) => ({ ...o, camera: c }))}
+        onViewChange={(v, c) => setAt({ view: v, camera: c })}
+        pins={pins}
+      >
+        <Hold />
+      </AtlasCanvas>
+    );
+  }
+  render(<Page />);
+  await settle();
+}
+
+const marks = () => [...document.querySelectorAll<HTMLElement>(".atlas-viewer-pin")];
+const named = (title: string) => marks().find((m) => m.title.startsWith(title));
+/** The element that holds a pin at its spot. */
+const holder = (title: string) => named(title)!.parentElement!;
+const visible = (title: string) => !!named(title) && Number(holder(title).style.opacity) > 0;
+/** The names that stand, without the pointer or the focus. */
+const standing = () =>
+  [...document.querySelectorAll(".is-named > .atlas-pin-label")].map((l) => l.textContent).sort();
+const tabStops = () =>
+  marks()
+    .filter((m) => m.tabIndex === 0)
+    .map((m) => m.title.split(",")[0]);
+
+const mouseOn = (el: Element, type: string, clientX: number) =>
+  act(
+    () =>
+      void el.dispatchEvent(
+        new MouseEvent(type, { clientX, clientY: 300, bubbles: true, which: 1 } as MouseEventInit),
+      ),
+  );
+
+const WORLD = [
+  pin("Mill", "isle", 1000, 800),
+  pin("Lighthouse", "reef", 500, 500),
+  pin("Market", "town", 1400, 1000),
+  pin("Bar", "inn", 420, 620),
+  pin("Barrel", "cellar", 400, 400),
+];
+const ground = (mapId: string, x: number, y: number) =>
+  apply(placeInView(deepTree, OCEAN, mapId)!, [x, y]);
+
+describe("round a zoom handoff", () => {
+  it("every pin and name is the same element at the same place, all the way down", async () => {
+    let at: ViewCamera = { center: ground("cellar", 400, 400), zoom: -3 };
+    await show(deepTree, source(WORLD), OCEAN, at);
+    const passed: string[] = [];
+    for (let i = 0; i < 300 && passed.length < 4; i++) {
+      at = { ...at, zoom: at.zoom + 0.1 };
+      const r = nextView(deepTree, view, at, VP, { direction: "in", maxZoom: 4 });
+      if (r.kind === "stay") continue;
+      await go(view, at);
+      const all = () => [
+        ...document.querySelectorAll<HTMLElement>(".atlas-pins__pin, .atlas-pins__name"),
+      ];
+      const before = all();
+      const spots = before.map(screenSpot);
+      const looks = before.map((e) => `${e.style.opacity} ${e.className}`);
+      expect(marks().length).toBeGreaterThan(0);
+
+      at = r.camera;
+      await go(r.view, at);
+      expect(all()).toEqual(before);
+      all().forEach((e, n) => {
+        const [x, y] = screenSpot(e);
+        expect(Math.hypot(x - spots[n][0], y - spots[n][1])).toBeLessThan(0.1);
+      });
+      expect(all().map((e) => `${e.style.opacity} ${e.className}`)).toEqual(looks);
+      passed.push(r.view.kind === "map" ? r.view.mapId : "ocean");
+    }
+    expect(passed).toEqual(["isle", "town", "inn", "cellar"]);
+  });
+
+  it("a map's pins show before one is in it, and one can press them there", async () => {
+    const pins = source(WORLD);
+    const into = placeInView(deepTree, on("isle"), "town")!;
+    await show(deepTree, pins, on("isle"), { center: apply(into, [1400, 1000]), zoom: 0.2 });
+    // As far in as one gets without entering the town.
+    let at: ViewCamera = { center: apply(into, [1400, 1000]), zoom: 0.2 };
+    const next = () => ({ ...at, zoom: at.zoom + 0.05 });
+    while (
+      nextView(deepTree, on("isle"), next(), VP, { direction: "in", maxZoom: 4 }).kind === "stay"
+    )
+      at = next();
+    await go(on("isle"), at);
+    expect(view).toEqual(on("isle"));
+    expect(visible("Market")).toBe(true);
+    fireEvent.click(named("Market")!, { detail: 1 });
+    expect(pins.onOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ entityId: "market", mapId: "town" }),
+    );
+  });
+
+  it("the Tab key goes to the pins of the map one is in, the most important first", async () => {
+    const mill = pin("Old Mill", "isle", 1900, 700, { pin: { priority: 2 } });
+    const isle = { center: [1800, 1100] as [number, number], zoom: 0.5 };
+    await show(deepTree, source([mill, ...WORLD]), on("isle"), isle);
+    expect(tabStops()).toEqual(["Mill", "Old Mill"]);
+    expect(screen.getByRole("group", { name: "isle" })).toContainElement(named("Mill")!);
+    expect(document.querySelector('[data-pins="town"]')).toHaveAttribute("aria-hidden", "true");
+
+    // A pin with the focus keeps it, and its place in the tab order, until it is left.
+    act(() => named("Mill")!.focus());
+    await go(OCEAN, { center: ground("isle", 1800, 1100), zoom: -0.5 });
+    expect(document.activeElement).toBe(named("Mill"));
+    act(() => named("Mill")!.blur());
+    await settle();
+    expect(tabStops()).toEqual([]);
+  });
+});
+
+describe("a map beside the current one", () => {
+  it("shows its pins once the canvas is dragged there, and a press opens their story", async () => {
+    const pins = source(WORLD);
+    await show(deepTree, pins, on("isle"), { center: [3800, 1500], zoom: -1.3 });
+    expect(visible("Lighthouse")).toBe(false);
+    const pane = map.getPanes().mapPane;
+    mouseOn(pane, "mousedown", 900);
+    mouseOn(pane, "mousemove", 500);
+    mouseOn(pane, "mousemove", 100);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(400))); // no run-on
+    mouseOn(pane, "mouseup", 100);
+    await settle();
+    expect(visible("Lighthouse")).toBe(true);
+    const light = named("Lighthouse")!;
+    mouseOn(light, "mousedown", 500);
+    mouseOn(light, "mouseup", 500);
+    fireEvent.click(light, { detail: 1 });
+    expect(pins.onOpen).toHaveBeenCalledWith(expect.objectContaining({ mapId: "reef" }));
+    expect(view).toEqual(on("isle"));
+  });
+});
+
+describe("a pin, by pointer and by key", () => {
+  const HOME = { center: [1000, 800] as [number, number], zoom: -0.5 };
+
+  it("opens its story by a click, Enter or Space, and the map hears nothing of the click", async () => {
+    const pins = source(WORLD);
+    await show(deepTree, pins, on("isle"), HOME);
+    const onMap = vi.fn();
+    map.on("click", onMap);
+    const mill = named("Mill")!;
+    fireEvent.click(mill, { detail: 1 });
+    fireEvent.keyDown(mill, { key: "Enter" });
+    fireEvent.keyDown(mill, { key: " " });
+    expect(pins.onOpen).toHaveBeenCalledTimes(3);
+    // A key held down is one press.
+    fireEvent.keyDown(mill, { key: "Enter", repeat: true });
+    fireEvent.keyDown(mill, { key: "a" });
+    expect(pins.onOpen).toHaveBeenCalledTimes(3);
+    expect(onMap).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the press has dragged the map", async () => {
+    const pins = source(WORLD);
+    await show(deepTree, pins, on("isle"), HOME);
+    const mill = named("Mill")!;
+    mouseOn(mill, "mousedown", 500);
+    mouseOn(mill, "mousemove", 540);
+    mouseOn(mill, "mousemove", 580);
+    mouseOn(mill, "mouseup", 580);
+    fireEvent.click(mill, { detail: 1 });
+    expect(pins.onOpen).not.toHaveBeenCalled();
+    // A screen reader's press has no drag before it.
+    fireEvent.click(mill, { detail: 0 });
+    expect(pins.onOpen).toHaveBeenCalledTimes(1);
+    await settle();
+    mouseOn(mill, "mousedown", 500);
+    mouseOn(mill, "mouseup", 500);
+    fireEvent.click(mill, { detail: 1 });
+    expect(pins.onOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("one that opens a map goes there, and says so; without that map it is plain", async () => {
+    const gate = pin("Gate", "isle", 1000, 800, { opensMapId: "town" });
+    const gone = pin("Well", "isle", 1200, 900, { opensMapId: "not-here" });
+    const pins = source([gate, gone], { opens: (id) => (id === "town" ? "Town" : undefined) });
+    await show(deepTree, pins, on("isle"), HOME);
+    expect(named("Gate")).toHaveAccessibleName("Gate, Capital, opens the map Town");
+    expect(holder("Gate")).toHaveTextContent("GateOpens Town");
+    act(() => named("Gate")!.focus());
+    fireEvent.keyDown(named("Gate")!, { key: "Enter" });
+    expect(pins.onEnter).toHaveBeenCalledWith("town", "gate");
+    // The pin goes with this view.
+    expect(document.activeElement).toBe(map.getContainer());
+
+    expect(named("Well")).toHaveAccessibleName("Well, Capital");
+    expect(document.body.innerHTML).not.toContain("not-here");
+    fireEvent.click(named("Well")!, { detail: 1 });
+    expect(pins.onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("comes into view with the focus", async () => {
+    await show(deepTree, source(WORLD), on("isle"), { center: [1700, 800], zoom: 0 });
+    expect(screenSpot(holder("Mill"))[0]).toBeLessThan(0);
+    act(() => named("Mill")!.focus());
+    await settle();
+    expect(screenSpot(holder("Mill"))[0]).toBeGreaterThanOrEqual(22);
+  });
+
+  it("tells its caller when the pointer comes and goes", async () => {
+    const pins = source(WORLD, { onPeek: vi.fn(), onPeekLeave: vi.fn() });
+    await show(deepTree, pins, on("isle"), HOME);
+    fireEvent.mouseOver(named("Mill")!);
+    expect(pins.onPeek).toHaveBeenCalledWith(
+      expect.objectContaining({ entityId: "mill" }),
+      expect.any(MouseEvent),
+    );
+    fireEvent.mouseOut(named("Mill")!);
+    expect(pins.onPeekLeave).toHaveBeenCalledTimes(1);
+  });
+
+  describe("where the areas for a finger overlap (R-91)", () => {
+    /** The Inn's middle at 100, the Mill's at 115, both 44 wide, the Mill on top. */
+    async function crowded(x: number, { detail = 1, finger = true } = {}) {
+      mouse = !finger;
+      const pins = source([pin("Inn", "isle", 1000, 800), pin("Mill", "isle", 1020, 800)]);
+      await show(deepTree, pins, on("isle"), HOME);
+      const [inn, mill] = [named("Inn")!, named("Mill")!];
+      const area = (left: number) => ({ x: left, y: 78, width: 44, height: 44 }) as DOMRect;
+      inn.getBoundingClientRect = () => area(78);
+      mill.getBoundingClientRect = () => area(93);
+      document.elementsFromPoint = () => [mill, inn, document.body];
+      fireEvent.click(mill, { clientX: x, clientY: 100, detail });
+      return vi.mocked(pins.onOpen).mock.calls.map(([p]) => p.entityId);
+    }
+    it("a press opens the pin whose middle is nearest, once", async () => {
+      expect(await crowded(101)).toEqual(["inn"]);
+    });
+    it("and the one on top when that is the nearest", async () => {
+      expect(await crowded(112)).toEqual(["mill"]);
+    });
+    it("a press without a place, as a screen reader's, is for its own pin", async () => {
+      expect(await crowded(0, { detail: 0 })).toEqual(["mill"]);
+    });
+    it("a mouse opens the pin that lit up", async () => {
+      expect(await crowded(101, { finger: false })).toEqual(["mill"]);
+    });
+  });
+});
+
+describe("names", () => {
+  const near = [
+    pin("Hamlet", "isle", 1020, 800, { pin: { priority: 5 } }),
+    pin("Crown", "isle", 1000, 800),
+  ];
+
+  it("where two would overlap the more important stands; further in both do", async () => {
+    await show(deepTree, source(near), on("isle"), { center: [1000, 800], zoom: -0.5 });
+    expect(standing()).toEqual(["Crown"]);
+    const crown = holder("Crown");
+    await go(on("isle"), { center: [1000, 800], zoom: 3 });
+    expect(standing()).toEqual(["Crown", "Hamlet"]);
+    await go(on("isle"), { center: [1000, 800], zoom: -0.5 });
+    expect(standing()).toEqual(["Crown"]);
+    expect(holder("Crown")).toBe(crown);
+  });
+
+  it("two pins of one note, which share an id, are two pins, and one gives way", async () => {
+    const twice = [1000, 1020].map((x) => pin("Hamlet", "isle", x, 800));
+    await show(deepTree, source(twice), on("isle"), { center: [1000, 800], zoom: -0.5 });
+    expect(marks()).toHaveLength(2);
+    expect(standing()).toEqual(["Hamlet"]);
+  });
+
+  it("until it is known which stand there are pins and no names; the old answer stays until a new one", async () => {
+    const pins = source(near);
+    render(
+      <AtlasCanvas
+        tree={deepTree}
+        view={on("isle")}
+        camera={{ center: [1000, 800], zoom: -0.5 }}
+        pins={pins}
+      >
+        <Hold />
+      </AtlasCanvas>,
+    );
+    await act(async () => {});
+    expect(marks().length).toBeGreaterThan(0);
+    expect(standing()).toEqual([]);
+    await settle();
+    expect(standing()).toEqual(["Crown"]);
+    // The screen gets another size: the names are worked out again.
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
+    act(() => void map.invalidateSize({ animate: false }));
+    expect(standing()).toEqual(["Crown"]);
+    await settle();
+    expect(standing()).toEqual(["Crown"]);
+  });
+});
+
+describe("many pins", () => {
+  it("come a few at a time, the most important first, and never more than 600", async () => {
+    const list = Array.from({ length: 700 }, (_, i) =>
+      pin(`Farm${i}`, "isle", 100 + (i % 70) * 50, 100 + Math.floor(i / 70) * 250, {
+        pin: { priority: 7 },
+      }),
+    );
+    list.push(pin("Crown", "isle", 1800, 1200));
+    const waiting: IdleRequestCallback[] = [];
+    vi.stubGlobal("requestIdleCallback", (run: IdleRequestCallback) => waiting.push(run));
+    vi.stubGlobal("cancelIdleCallback", (id: number) => (waiting[id - 1] = () => {}));
+    /** One free moment of the browser's. */
+    const pump = () =>
+      act(async () =>
+        waiting.splice(0).forEach((run) => run({ didTimeout: false, timeRemaining: () => 8 })),
+      );
+    render(
+      <AtlasCanvas
+        tree={deepTree}
+        view={on("isle")}
+        camera={{ center: [2000, 1500], zoom: -2 }}
+        pins={source(list)}
+      />,
+    );
+    await act(async () => {});
+    expect(named("Crown")).toBeDefined();
+    let had = marks().length;
+    expect(had).toBeLessThanOrEqual(40);
+    while (waiting.length > 0) {
+      await pump();
+      expect(marks().length - had).toBeLessThanOrEqual(20);
+      had = marks().length;
+    }
+    expect(had).toBe(600);
+  });
+});
+
+describe("a map that wraps", () => {
+  it("has its pins on the copies beside it too; those are no second stops for the Tab key", async () => {
+    const tree = buildMapTree({
+      ...makeProject({ maps: [deepWorldMap("globe", 1000, 800, { wrapX: true })] }),
+      ocean: {
+        width: 4000,
+        height: 3000,
+        sea: "default",
+        onOcean: [{ map: "globe", x: 1500, y: 1000, scale: 1, rotation: 0 }],
+      },
+    });
+    const pins = source([pin("Crown", "globe", 100, 400)]);
+    await show(tree, pins, on("globe"), { center: [900, 400], zoom: 0.5 });
+    const all = marks();
+    expect(all).toHaveLength(3);
+    expect(tabStops()).toEqual(["Crown"]);
+    const xs = all.map((m) => screenSpot(m.parentElement!)[0]).sort((a, b) => a - b);
+    const width = 1000 * 2 ** map.getZoom();
+    expect(xs[1] - xs[0]).toBeCloseTo(width, 1);
+    expect(xs[2] - xs[1]).toBeCloseTo(width, 1);
+    fireEvent.click(
+      all.find((m) => m.tabIndex === -1)!,
+      { detail: 1 },
+    );
+    expect(pins.onOpen).toHaveBeenCalledTimes(1);
+  });
+});

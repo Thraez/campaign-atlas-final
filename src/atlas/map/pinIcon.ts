@@ -10,6 +10,8 @@
  * PLAYER-SAFE: the player bundle imports this file. Import nothing editor-only.
  */
 import L from "leaflet";
+import { playerTypeLabel } from "@/atlas/content/typeLabel";
+import type { Entity } from "@/atlas/content/schema";
 import { pinSvg, type PinPreset } from "@/atlas/pins/presets";
 
 export interface PinIconState {
@@ -31,24 +33,38 @@ const OPENS_MAP_BADGE =
 const MAX_CACHED = 5000;
 const cache = new Map<string, L.DivIcon>();
 
+/** What a pin is called for a screen reader and the pointer. `opens`: the map it opens. */
+export function pinTitle(ent: Pick<Entity, "title" | "type">, opens?: string): string {
+  const type = playerTypeLabel(ent.type);
+  const what = type ? `${ent.title}, ${type}` : ent.title;
+  return opens ? `${what}, opens the map ${opens}` : what;
+}
+
+/** What is in a pin's box: its mark, and the arrow of one that opens a map. */
+export function pinHtml(
+  style: Pick<PinPreset, "color" | "shape">,
+  state: Omit<PinIconState, "extraClass"> = {},
+): string {
+  const svg = pinSvg({ color: style.color, shape: style.shape }, { dim: state.dim });
+  // Inject role + aria-label into the SVG so screen readers announce the pin name.
+  const named = state.ariaLabel
+    ? svg.replace(
+        "<svg ",
+        `<svg role="img" aria-label="${state.ariaLabel.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" `,
+      )
+    : svg;
+  return named + (state.opensMap ? OPENS_MAP_BADGE : "");
+}
+
 function buildIcon(style: Pick<PinPreset, "color" | "shape">, state: PinIconState): L.DivIcon {
   // iconSize defines the hit area Leaflet uses for click/touch dispatch. The
   // visual SVG is smaller (~22px) but we expose a 44x44 hit area so mobile
   // touch targets meet WCAG 2.5.5 (Target Size, Level AAA). The SVG centers
   // visually inside the box via the `atlas-viewer-pin` CSS rule.
   const cls = state.extraClass ? `atlas-viewer-pin ${state.extraClass}` : "atlas-viewer-pin";
-  const svgHtml = pinSvg({ color: style.color, shape: style.shape }, { dim: state.dim });
-  // Inject role + aria-label into the SVG so screen readers announce the pin name.
-  const html = state.ariaLabel
-    ? svgHtml.replace(
-        "<svg ",
-        `<svg role="img" aria-label="${state.ariaLabel.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" `,
-      )
-    : svgHtml;
-  const badge = state.opensMap ? OPENS_MAP_BADGE : "";
   return L.divIcon({
     className: cls,
-    html: html + badge,
+    html: pinHtml(style, state),
     iconSize: [44, 44],
     // The glyph (~20px, centred in the box) has its bottom edge on the
     // point, as the editor's pin icon does, so a DM's placement and the

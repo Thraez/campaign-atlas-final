@@ -21,11 +21,12 @@ export function guessSize({ text, opens }: LabelText): LabelSize {
   return { width: longest * 7 + 18, height: opens ? 35 : 21 };
 }
 
-/** The size of each, in order; null when nothing could be laid out. `labelClass` and `opensClass` are what the real ones wear. */
+/** The size of each, in order; null when nothing could be laid out. `labelClass` and `opensClass` are what the real ones wear, and `parent` is where they get their style. */
 export function measureLabels(
   labels: readonly LabelText[],
   labelClass: string,
   opensClass: string,
+  parent: HTMLElement = document.body,
 ): LabelSize[] | null {
   const box = document.createElement("div");
   box.setAttribute("aria-hidden", "true");
@@ -43,7 +44,7 @@ export function measureLabels(
     box.appendChild(el);
     return el;
   });
-  document.body.appendChild(box);
+  parent.appendChild(box);
   const sizes = els.map((el) => ({ width: el.offsetWidth, height: el.offsetHeight }));
   box.remove();
   return sizes.some((s) => s.width === 0) ? null : sizes;

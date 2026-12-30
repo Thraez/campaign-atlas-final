@@ -4,6 +4,7 @@ import L from "leaflet";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildMapTree } from "@/atlas/ocean/mapTree";
 import { makeMap, makeProject } from "../helpers/makeProject";
+import { screenSpot } from "../helpers/pinSpots";
 
 // Leaflet looks for SVG support as it loads, and jsdom lacks this one method.
 vi.hoisted(() => {
@@ -15,15 +16,27 @@ vi.mock("@/hooks/use-reduce-motion", async (original) => ({
 }));
 const { AtlasCanvas } = await import("@/atlas/canvas/AtlasCanvas");
 
+// Leaflet takes a page without transforms (jsdom) for one that only has whole zoom levels.
+(L.Browser as { any3d: boolean }).any3d = true;
+
 const treeWithIsleAt = (x: number) =>
   buildMapTree({
-    ...makeProject({ maps: [makeMap({ id: "isle", name: "Isle", width: 800, height: 600 })] }),
+    ...makeProject({
+      maps: [
+        makeMap({ id: "isle", name: "Isle", width: 800, height: 600 }),
+        makeMap({ id: "far", name: "Far", width: 800, height: 600 }),
+      ],
+    }),
     schemaVersion: 2,
     ocean: {
       width: 4000,
       height: 3000,
       sea: "default",
-      onOcean: [{ map: "isle", x, y: 0, scale: 1, rotation: 0 }],
+      onOcean: [
+        { map: "isle", x, y: 0, scale: 1, rotation: 0 },
+        // So that the canvas can be zoomed out.
+        { map: "far", x: 3200, y: 2400, scale: 1, rotation: 0 },
+      ],
     },
   } as Parameters<typeof buildMapTree>[0]);
 
@@ -33,26 +46,24 @@ afterEach(() => {
 });
 
 it("moves a map's name with the map", async () => {
-  const opened: L.Tooltip[] = [];
-  const add = L.Tooltip.prototype.onAdd;
-  vi.spyOn(L.Tooltip.prototype, "onAdd").mockImplementation(function (this: L.Tooltip, map) {
-    opened.push(this);
-    return add.call(this, map);
-  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
   const canvas = (x: number) => (
     <AtlasCanvas
       tree={treeWithIsleAt(x)}
       view={{ kind: "ocean" }}
-      camera={{ center: [1500, 2000], zoom: 0 }}
+      camera={{ center: [1700, 300], zoom: -1 }}
       onViewChange={() => {}}
     />
   );
-  const { rerender } = render(canvas(0));
+  const { rerender, getByText } = render(canvas(1300));
   await act(async () => {});
-  const middle = () => opened.at(-1)?.getLatLng()?.lng;
-  expect(middle()).toBeCloseTo(400);
+  // Half the size on screen.
+  const at = () => screenSpot(getByText("Isle").parentElement!);
+  const before = at();
 
-  rerender(canvas(2000));
+  rerender(canvas(1600));
   await act(async () => {});
-  expect(middle()).toBeCloseTo(2400);
+  expect(at()[0] - before[0]).toBeCloseTo(150);
+  expect(at()[1]).toBeCloseTo(before[1]);
 });

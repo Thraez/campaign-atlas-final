@@ -1,0 +1,658 @@
+/**
+ * The pins and the names on the canvas (R-123): those of every map in the scene, not only of
+ * the current one. They keep their size on screen while the maps grow, so they are elements of
+ * our own over the pictures, each at its spot, and `SceneLayer` says where the camera is.
+ *
+ * - One element holds them all. A pin's place in it is worked out from the ground, for a zoom
+ *   and a turn: a pan moves only that one element, and a zoom handoff, which keeps the
+ *   ground, writes nothing. With a wheel step or a button they go along in Leaflet's own zoom
+ *   transition (`leaflet-zoom-animated`).
+ * - No pin hears of the view, the camera or the zoom through React. How visible each is, and
+ *   whether its name stands, is written on its element.
+ * - A pin comes into the page before it shows, a few at a time while the browser is free, and
+ *   leaves it only when the map stands still (`pinsWanted`). So the zoom that brings a map near
+ *   does no work for its pins in one go.
+ * - Which names stand is worked out ahead for all zooms, in slices (`standingNames`): until
+ *   the first answer there are pins and no names, and later the old answer stays until the
+ *   new one is there. A name that doesn't stand shows while its pin has the pointer or the focus.
+ * - Only the pins of the current map are stops for the Tab key and a screen reader.
+ *
+ * PLAYER-SAFE: import nothing editor- or viewer-only.
+ */
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type Ref,
+} from "react";
+import { createPortal } from "react-dom";
+import L from "leaflet";
+import { useMap } from "react-leaflet";
+import { useNearestPin } from "../map/nearestPin";
+import { pinHtml, pinTitle } from "../map/pinIcon";
+import type { MapPlacement, Point } from "../content/schema";
+import type { MapTree, MapTreeNode } from "../ocean/mapTree";
+import type { Viewport } from "../ocean/zoomHandoff";
+import type { LabelSize } from "../pins/labelLayout";
+import { guessSize, measureLabels, type LabelText } from "../pins/measureLabels";
+import { isBlended } from "./canvasGeometry";
+import { apply, invert, scaleOf, type Matrix } from "./matrix";
+import { pinSeen } from "./names";
+import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
+import {
+  inSlices,
+  mapNameKey,
+  middleOf,
+  MAX_PINS,
+  pinHere,
+  pinModel,
+  pinsKey,
+  pinsWanted,
+  standingNames,
+  textOf,
+  whenIdle,
+  type PinHere,
+  type PinMap,
+  type PinSource,
+  type ScenePin,
+} from "./pins";
+import { EASED_CLASS } from "./pictureReveal";
+import type { Scene, SceneMap } from "./scene";
+
+/** A pin with its map: what the caller hears of. */
+export type PressedPin = Pick<MapPlacement, "entityId" | "mapId" | "x" | "y">;
+
+/** The pins of the atlas and what they do. Keep it the same object while nothing in it changes. */
+export interface CanvasPins extends PinSource {
+  /** Classes for a pin's look by its note: discovered or not, its story is open. */
+  lookOf?: (entityId: string) => string;
+  onOpen: (pin: PressedPin) => void;
+  /** A pin that opens a map: `opens` gave it a name. */
+  onEnter?: (mapId: string, entityId: string) => void;
+  onPeek?: (pin: PressedPin, ev: MouseEvent) => void;
+  onPeekLeave?: () => void;
+}
+
+/** The camera, as `SceneLayer` has it. */
+export interface PinShot {
+  scene: Scene;
+  /** The ground's pixels to the screen's, from its top left. */
+  toScreen: Matrix;
+  screen: Viewport;
+  /** Where Leaflet has moved its pane to. */
+  pane: { x: number; y: number };
+  reduceMotion: boolean;
+  /** The ground's zoom a zoom transition starts from. */
+  from?: number;
+  /** The map stands still. */
+  rest: boolean;
+}
+
+export interface PinDriver {
+  show(shot: PinShot): void;
+}
+
+/** Pins that come into the page in one go, and those that come at once on an empty page. */
+const BATCH = 20;
+const FIRST = 40;
+/** From here on the holding element is so far off that its pins get places nearer to it. */
+const FAR_PX = 20000;
+const LABEL_CLASS = "atlas-pin-label";
+const OPENS_CLASS = "atlas-pin-label__opens";
+/** A map's name; its look is in `src/index.css`. */
+export const MAP_LABEL_CLASS = "atlas-canvas-label";
+const PIN = ".atlas-viewer-pin";
+
+interface Placed {
+  el: HTMLElement;
+  at: Point;
+  here?: PinHere;
+  /** What was written last. */
+  place?: string;
+  seen?: string;
+}
+type Register = (key: string, el: HTMLElement | null, at: Point, here?: PinHere) => void;
+type Names = MutableRefObject<Map<string, HTMLElement>>;
+
+const PinMark = memo(function PinMark({
+  here,
+  look,
+  register,
+}: {
+  here: PinHere;
+  look: string;
+  register: Register;
+}) {
+  const { pin, id } = here;
+  const { ent, opens } = pin;
+  const ref = useCallback(
+    (el: HTMLElement | null) => register(id, el, here.at, here),
+    [register, id, here],
+  );
+  const title = pinTitle(ent, opens);
+  const html = useMemo(
+    () => ({
+      __html: pinHtml(pin.style, {
+        dim: ent.visibility === "rumor",
+        opensMap: !!opens,
+        ariaLabel: title,
+      }),
+    }),
+    [pin, ent, opens, title],
+  );
+  return (
+    <div ref={ref} className="atlas-pins__pin leaflet-zoom-animated">
+      <div
+        className={`leaflet-marker-icon leaflet-interactive atlas-viewer-pin ${look}`}
+        role="button"
+        title={title}
+        data-pin={id}
+        dangerouslySetInnerHTML={html}
+      />
+      {pin.style.labelMode !== "never" && (
+        <div
+          className={`leaflet-tooltip leaflet-tooltip-top ${LABEL_CLASS} ${LABEL_CLASS}--${ent.visibility}`}
+          aria-hidden="true"
+        >
+          {pin.text}
+          {opens && <span className={OPENS_CLASS}>{textOf(pin).opens}</span>}
+        </div>
+      )}
+    </div>
+  );
+});
+
+/** The pins of one map (or of its copy) that are in the page, the most important first. */
+const PinGroup = memo(function PinGroup({ map, pins, lookOf, register }: GroupProps) {
+  const { mapId, copy } = pins[0];
+  return (
+    <div role="group" aria-label={map.node.map.name} data-pins={mapId} data-copy={copy}>
+      {pins.map((here) => (
+        <PinMark
+          key={here.id}
+          here={here}
+          look={lookOf?.(here.pin.p.entityId) ?? ""}
+          register={register}
+        />
+      ))}
+    </div>
+  );
+}, sameGroup);
+
+type GroupProps = {
+  map: PinMap;
+  pins: PinHere[];
+  lookOf: CanvasPins["lookOf"];
+  register: Register;
+};
+function sameGroup(a: GroupProps, b: GroupProps): boolean {
+  return (
+    a.map === b.map &&
+    a.lookOf === b.lookOf &&
+    a.register === b.register &&
+    a.pins.length === b.pins.length &&
+    a.pins.every((p, i) => p === b.pins[i])
+  );
+}
+
+/** A press where pins overlap goes to the nearest one. */
+function NearestPin() {
+  useNearestPin(useMap());
+  return null;
+}
+
+const MapName = memo(function MapName({
+  map,
+  motion,
+  register,
+  names,
+}: {
+  map: PinMap;
+  motion: boolean;
+  register: Register;
+  names: Names;
+}) {
+  const { id, name } = map.node.map;
+  const ref = useCallback(
+    (el: HTMLElement | null) => {
+      if (el) names.current.set(id, el);
+      else names.current.delete(id);
+      register(mapNameKey(id), el, middleOf(map));
+    },
+    [register, names, id, map],
+  );
+  const look = `${MAP_LABEL_CLASS}${isBlended(map.node.map) ? ` ${MAP_LABEL_CLASS}--blended` : ""}`;
+  return (
+    // The outline it belongs to says the name to a screen reader.
+    <div ref={ref} className="atlas-pins__name leaflet-zoom-animated" aria-hidden="true">
+      <div className={motion ? `${look} ${EASED_CLASS}` : look}>{name}</div>
+    </div>
+  );
+});
+
+/** Whether the press now ending has moved the map. Leaflet's own check, which its types leave out. */
+const moved = (handler: L.Handler | undefined) =>
+  !!(handler as (L.Handler & { moved?: () => boolean }) | undefined)?.moved?.();
+const byId = (scene: Scene) => new Map(scene.maps.map((m) => [m.id, m]));
+const num = (n: number) => String(+n.toFixed(3));
+
+export function PinLayer({
+  tree,
+  pins,
+  named,
+  names,
+  currentId,
+  standIn,
+  reduceMotion,
+  driver,
+}: {
+  tree: MapTree;
+  pins?: CanvasPins;
+  /** The maps whose name is in the page. */
+  named: MapTreeNode[];
+  /** Their names' elements, by map id. */
+  names: Names;
+  currentId: string | null;
+  /** Without a real map (tests): the maps whose pins are all there. */
+  standIn?: string[];
+  reduceMotion: boolean;
+  driver: Ref<PinDriver>;
+}) {
+  const map = useMap();
+  const [root] = useState(() => {
+    const el = document.createElement("div");
+    el.className = "atlas-pins leaflet-zoom-animated";
+    return el;
+  });
+  useLayoutEffect(() => {
+    map.getPane("markerPane")?.appendChild(root);
+    return () => root.remove();
+  }, [map, root]);
+  useLayoutEffect(() => {
+    root.classList.toggle("is-still", reduceMotion);
+  }, [root, reduceMotion]);
+
+  const { placements, entityById, leads, opens } = pins ?? {};
+  const model = useMemo(
+    () => pinModel(tree, placements && entityById && { placements, entityById, leads, opens }),
+    [tree, placements, entityById, leads, opens],
+  );
+
+  /** The pins in the page. */
+  const [here, setHere] = useState<{ ids: ReadonlySet<string> }>(() => ({ ids: new Set() }));
+  const hereRef = useRef(here.ids);
+  const groups = useMemo(() => {
+    const ids = here.ids;
+    const out: { key: string; map: PinMap; pins: PinHere[] }[] = [];
+    for (const [mapId, m] of model) {
+      for (const copy of [0, -1, 1] as const) {
+        const list = m.pins.flatMap((pin): PinHere[] => {
+          const one = pinHere(m, pin, copy);
+          return (standIn ? !copy && standIn.includes(mapId) : ids.has(one.id)) ? [one] : [];
+        });
+        if (list.length) out.push({ key: `${mapId}@${copy}`, map: m, pins: list });
+      }
+    }
+    return out;
+  }, [model, here, standIn]);
+
+  const placed = useRef(new Map<string, Placed>());
+  const fresh = useRef(new Set<string>());
+  const register = useCallback<Register>((key, el, at, pin) => {
+    if (el) {
+      placed.current.set(key, { el, at, here: pin });
+      fresh.current.add(key);
+    } else {
+      placed.current.delete(key);
+      fresh.current.delete(key);
+    }
+  }, []);
+
+  const shot = useRef<PinShot | null>(null);
+  /** The zoom and turn the pins have their places for, and the spot these are measured from. */
+  const base = useRef<{ m: Matrix; from: Point } | null>(null);
+  const starts = useRef<ReadonlyMap<string, number>>(new Map());
+  const current = useRef({ model, currentId, pins });
+  useLayoutEffect(() => {
+    current.current = { model, currentId, pins };
+  });
+
+  const place = useCallback((p: Placed) => {
+    const { m, from } = base.current!;
+    const [x, y] = apply([m[0], m[1], m[2], m[3], 0, 0], [p.at[0] - from[0], p.at[1] - from[1]]);
+    const to = `translate3d(${num(x)}px, ${num(y)}px, 0)`;
+    if (p.place === to) return;
+    p.el.style.transform = p.place = to;
+  }, []);
+
+  const paint = useCallback(
+    (key: string, p: Placed, maps: Map<string, SceneMap>, stands: number, step: boolean) => {
+      const stand = (starts.current.get(p.here?.pin.id ?? key) ?? Infinity) <= stands;
+      if (!p.here) {
+        const m = maps.get(key.slice(mapNameKey("").length));
+        const able = num(m?.name ?? 0);
+        const sign = m?.node.parentId === null ? "1" : num(m?.outline ?? 0);
+        const now = `${able} ${stand} ${sign}`;
+        if (p.seen === now) return;
+        p.seen = now;
+        p.el.style.setProperty("--able", able);
+        p.el.style.setProperty("--name", stand ? able : "0");
+        p.el.style.setProperty("--sign", sign);
+        return;
+      }
+      const { pin, mapId, copy } = p.here;
+      const m = maps.get(mapId);
+      let seen = m?.drawn ? m.picture * pinSeen(pin.rank, m.zoom, m.leave, step) : 0;
+      if (copy) seen *= m?.copies ?? 0;
+      for (const id of pin.under) {
+        const over = maps.get(id);
+        if (over?.drawn) seen *= 1 - over.picture;
+      }
+      const now = `${num(seen)} ${stand}`;
+      if (p.seen === now) return;
+      p.seen = now;
+      const unseen = +num(seen) === 0;
+      if (unseen && p.el.contains(document.activeElement)) {
+        map.getContainer().focus({ preventScroll: true });
+      }
+      p.el.style.opacity = num(seen);
+      p.el.classList.toggle("is-unseen", unseen);
+      p.el.classList.toggle("is-named", stand);
+    },
+    [map],
+  );
+
+  /** A name lies over the marks beside it; else the pin nearer to one lies over the one behind. */
+  const stack = useCallback((p: Placed) => {
+    if (!p.here || !base.current) return;
+    const { m, from } = base.current;
+    const y = Math.round(m[1] * (p.at[0] - from[0]) + m[3] * (p.at[1] - from[1]));
+    const named = p.el.classList.contains("is-named");
+    const z = String(
+      named ? 100000 + p.here.pin.priority : Math.min(90000, Math.max(0, 45000 + y)),
+    );
+    if (p.el.style.zIndex !== z) p.el.style.zIndex = z;
+  }, []);
+
+  const attend = useCallback((group: HTMLElement) => {
+    const main = group.dataset.pins === current.current.currentId && group.dataset.copy === "0";
+    const held = !main && group.contains(document.activeElement);
+    if (main) group.removeAttribute("aria-hidden");
+    else if (!held) group.setAttribute("aria-hidden", "true");
+    for (const pin of group.querySelectorAll<HTMLElement>(PIN))
+      if (!held || !pin.hasAttribute("tabindex")) pin.tabIndex = main ? 0 : -1;
+  }, []);
+  const groupEls = useCallback(
+    () => [...root.querySelectorAll<HTMLElement>(":scope > [data-pins]")],
+    [root],
+  );
+
+  const paintAll = useCallback(() => {
+    const s = shot.current;
+    if (!s || !base.current) return;
+    const maps = byId(s.scene);
+    const stands = Math.min(s.from ?? Infinity, s.scene.groundZoom) + 1e-6;
+    for (const [key, p] of placed.current) paint(key, p, maps, stands, s.reduceMotion);
+    if (s.rest) for (const p of placed.current.values()) stack(p);
+  }, [paint, stack]);
+
+  // --- Which pins are in the page ---
+  const key = useRef("");
+  const stopGrowing = useRef<(() => void) | null>(null);
+  const grow = useCallback((most: number) => {
+    const s = shot.current;
+    stopGrowing.current?.();
+    stopGrowing.current = null;
+    if (!s) return;
+    const now = hereRef.current;
+    const wanted = pinsWanted(current.current.model, s.scene, s.toScreen, s.screen, s.rest ? now : undefined); // prettier-ignore
+    const ids = new Set(wanted.map((w) => w.id));
+    const gone = s.rest ? [...now].filter((id) => !ids.has(id)).slice(0, most) : [];
+    const room = MAX_PINS - now.size + gone.length;
+    const come = wanted.filter((w) => !now.has(w.id)).slice(0, Math.min(most, room));
+    if (!gone.length && !come.length) return;
+    const next = new Set(now);
+    gone.forEach((id) => next.delete(id));
+    come.forEach((w) => next.add(w.id));
+    hereRef.current = next;
+    setHere({ ids: next });
+  }, []);
+  const growSoon = useCallback(() => {
+    stopGrowing.current ??= whenIdle(() => grow(BATCH));
+  }, [grow]);
+  // Each batch asks for the next.
+  useEffect(() => {
+    if (here.ids.size || model) growSoon();
+  }, [here, model, growSoon]);
+  useEffect(
+    () => () => {
+      stopGrowing.current?.();
+      stopGrowing.current = null;
+    },
+    [],
+  );
+
+  // --- Which names stand ---
+  const sizes = useRef(new Map<string, LabelSize>());
+  const worked = useRef("");
+  const stopWork = useRef<(() => void) | null>(null);
+  const [fonts, setFonts] = useState(() => (document.fonts ? 0 : 1));
+  useEffect(() => {
+    const set = document.fonts;
+    if (!set) return;
+    let alive = true;
+    const again = () => {
+      if (!alive) return;
+      sizes.current.clear();
+      setFonts((n) => n + 1);
+    };
+    set.ready.then(again);
+    set.addEventListener?.("loadingdone", again);
+    return () => {
+      alive = false;
+      set.removeEventListener?.("loadingdone", again);
+    };
+  }, []);
+  const workNames = useCallback(() => {
+    const s = shot.current;
+    if (!s || !fonts) return;
+    const turn = (Math.atan2(s.toScreen[1], s.toScreen[0]) * 180) / Math.PI;
+    const now = `${s.screen.width} ${s.screen.height} ${turn.toFixed(2)}`;
+    if (worked.current === now) return;
+    worked.current = now;
+    const measure = (labels: LabelText[], kind: "pin" | "map") => {
+      const of = (t: LabelText) => `${kind}|${t.text}|${t.opens ?? ""}`;
+      const unknown = labels.filter((t) => !sizes.current.has(of(t)));
+      const found =
+        unknown.length > 0 &&
+        measureLabels(
+          unknown,
+          kind === "pin" ? LABEL_CLASS : MAP_LABEL_CLASS,
+          OPENS_CLASS,
+          map.getContainer(),
+        );
+      if (found) unknown.forEach((t, i) => sizes.current.set(of(t), found[i]));
+      return labels.map((t) => sizes.current.get(of(t)) ?? guessSize(t));
+    };
+    stopWork.current?.();
+    stopWork.current = inSlices(
+      standingNames(tree, model, s.screen, { turn, maxZoom: CANVAS_MAX_ZOOM }, measure),
+      (found) => {
+        stopWork.current = null;
+        starts.current = found;
+        paintAll();
+      },
+    );
+  }, [map, tree, model, fonts, paintAll]);
+  useEffect(() => {
+    worked.current = "";
+    workNames();
+    return () => {
+      stopWork.current?.();
+      stopWork.current = null;
+    };
+  }, [workNames]);
+
+  useImperativeHandle(
+    driver,
+    () => ({
+      show(s) {
+        shot.current = s;
+        const m = s.toScreen;
+        const b = base.current;
+        const off = b && apply(m, b.from);
+        const same = b && [0, 1, 2, 3].every((i) => Math.abs(m[i] - b.m[i]) <= 1e-7 * scaleOf(m));
+        if (!same || Math.max(Math.abs(off![0]), Math.abs(off![1])) > FAR_PX) {
+          const middle: Point = [s.screen.width / 2, s.screen.height / 2];
+          base.current = { m, from: apply(invert(m), middle) };
+          for (const p of placed.current.values()) place(p);
+        }
+        const [x, y] = apply(m, base.current!.from);
+        const to = `translate3d(${num(x - s.pane.x)}px, ${num(y - s.pane.y)}px, 0)`;
+        if (root.style.transform !== to) root.style.transform = to;
+        paintAll();
+        const k = pinsKey(s.scene);
+        if (k !== key.current || s.rest) {
+          key.current = k;
+          if (hereRef.current.size === 0) grow(FIRST);
+          else growSoon();
+        }
+        workNames();
+      },
+    }),
+    [root, place, paintAll, grow, growSoon, workNames],
+  );
+
+  // What has just come into the page gets its place and look before the browser draws it.
+  useLayoutEffect(() => {
+    if (!fresh.current.size) return;
+    const come = [...fresh.current];
+    fresh.current.clear();
+    const s = shot.current;
+    if (s && base.current) {
+      const maps = byId(s.scene);
+      const stands = Math.min(s.from ?? Infinity, s.scene.groundZoom) + 1e-6;
+      for (const k of come) {
+        const p = placed.current.get(k)!;
+        place(p);
+        paint(k, p, maps, stands, s.reduceMotion);
+        stack(p);
+        // One that comes late, where it should be seen already, comes in softly.
+        if (p.here && !s.reduceMotion && +p.el.style.opacity > 0) p.el.classList.add("is-late");
+      }
+    }
+    for (const g of groupEls()) attend(g);
+  });
+
+  // After a handoff the Tab key goes to the pins of the new map. Not in the handoff itself, and
+  // not while one of the old ones has the focus.
+  useEffect(() => {
+    const stops: (() => void)[] = [];
+    stops.push(
+      whenIdle(() => {
+        for (const g of groupEls()) {
+          attend(g);
+          if (g.contains(document.activeElement)) {
+            const later = () => stops.push(whenIdle(() => attend(g)));
+            g.addEventListener("focusout", later, { once: true });
+            stops.push(() => g.removeEventListener("focusout", later));
+          }
+        }
+      }),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [currentId, attend, groupEls]);
+
+  // --- Pointer and keys, as Leaflet's own markers have them ---
+  useEffect(() => {
+    const pinOf = (e: Event) => {
+      const el = (e.target as Element).closest?.<HTMLElement>(PIN);
+      const p = el && placed.current.get(el.dataset.pin!)?.here;
+      return p ? { el, pin: p.pin } : null;
+    };
+    const press = (pin: ScenePin) => {
+      const { pins: now } = current.current;
+      if (pin.opens && now?.onEnter) now.onEnter(pin.p.opensMapId!, pin.p.entityId);
+      else now?.onOpen(pin.p);
+    };
+    const click = (e: MouseEvent) => {
+      const hit = pinOf(e);
+      if (!hit) return;
+      // Not the map's, which would take it for a press beside the pin.
+      e.stopPropagation();
+      // (A screen reader's press has no button going down first, which would end the last drag.)
+      if (e.detail !== 0 && (moved(map.dragging) || moved(map.boxZoom))) return;
+      if (e.type === "click") press(hit.pin);
+    };
+    const keydown = (e: KeyboardEvent) => {
+      const hit = pinOf(e);
+      if (!hit || e.repeat || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      // The pin goes with this view: keep the focus on the map.
+      if (hit.pin.opens) map.getContainer().focus({ preventScroll: true });
+      press(hit.pin);
+    };
+    const over = (e: MouseEvent) => {
+      const hit = pinOf(e);
+      if (!hit || hit.el.contains(e.relatedTarget as Node | null)) return;
+      if (e.type === "mouseover") current.current.pins?.onPeek?.(hit.pin.p, e);
+      else current.current.pins?.onPeekLeave?.();
+    };
+    const focus = (e: FocusEvent) => {
+      const hit = pinOf(e);
+      const s = shot.current;
+      const p = hit && placed.current.get(hit.el.dataset.pin!);
+      if (!p || !s) return;
+      const at = map.containerPointToLatLng(L.point(apply(s.toScreen, p.at)));
+      map.panInside(at, {
+        paddingTopLeft: [22, 32],
+        paddingBottomRight: [22, 12],
+        animate: s.reduceMotion ? false : undefined,
+      });
+    };
+    root.addEventListener("click", click);
+    root.addEventListener("dblclick", click);
+    root.addEventListener("keydown", keydown);
+    root.addEventListener("mouseover", over);
+    root.addEventListener("mouseout", over);
+    root.addEventListener("focusin", focus);
+    return () => {
+      root.removeEventListener("click", click);
+      root.removeEventListener("dblclick", click);
+      root.removeEventListener("keydown", keydown);
+      root.removeEventListener("mouseover", over);
+      root.removeEventListener("mouseout", over);
+      root.removeEventListener("focusin", focus);
+    };
+  }, [map, root]);
+
+  return createPortal(
+    <>
+      {pins && <NearestPin />}
+      {groups.map((g) => (
+        <PinGroup key={g.key} map={g.map} pins={g.pins} lookOf={pins?.lookOf} register={register} />
+      ))}
+      {named.map((n) => {
+        const m = model.get(n.map.id);
+        return (
+          m && (
+            <MapName
+              key={n.map.id}
+              map={m}
+              motion={!reduceMotion}
+              register={register}
+              names={names}
+            />
+          )
+        );
+      })}
+    </>,
+    root,
+  );
+}

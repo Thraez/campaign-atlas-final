@@ -41,6 +41,8 @@ import { apply, invert, matrixOf, multiply, scaleOf, IDENTITY, type Matrix } fro
 /** The picture fades in over this many zoom levels, and is whole this far below the leave zoom. */
 export const FADE_LEVELS = 1.5;
 export const WHOLE_BEFORE = 0.25;
+/** The marks on a map (the maps in it) begin to come this far below its leave zoom. */
+export const MARKS_BEFORE = 0.5;
 /** How far round the screen a map still counts as near, in screens. */
 export const MARGIN = 0.3;
 /** Longest side on screen, in px: smaller is no picture, larger is left out (it fades before). */
@@ -258,11 +260,8 @@ export function sceneFor(
     const side = Math.max(node.map.width, node.map.height) * 2 ** zoom;
     const picture = side < TINY_PX ? 0 : seen * notHuge(side, step);
     const outline = top ? 0 : room * (1 - seen);
-    const enter = enterZoom(tree, node, viewport, opts);
-    const entered = enter === null ? null : enter + (offsetOf(node) ?? 0);
-    // The name of a map on the ocean stays until it is about to fill the screen.
-    const nameGone = top ? (entered ?? leave) - 0.05 : leave - 0.1;
-    const name = room && room * (1 - ramp(zoom, nameGone - 0.5, nameGone, step));
+    const gone = nameGone(tree, node, viewport, opts);
+    const name = room && room * (1 - ramp(zoom, gone - 0.5, gone, step));
     const longest = Math.max(
       0,
       ...node.map.layers.flatMap((l) => (l.small ? [Math.max(l.width, l.height)] : [])),
@@ -292,7 +291,8 @@ export function sceneFor(
     }
     // Nothing on this map can be seen: nor can what lies in it.
     if (seen === 0) return;
-    const inside = seen * (top && !tree.ocean ? 1 : ramp(zoom, leave - 0.5, leave - 0.05, step));
+    const inside =
+      seen * (top && !tree.ocean ? 1 : ramp(zoom, leave - MARKS_BEFORE, leave - 0.05, step));
     for (const child of node.children) visit(child, place, inside, seen);
   };
   for (const root of shownRoots(tree, view)) visit(root, world, tree.ocean ? 1 : 0, 1);
@@ -320,6 +320,19 @@ export function sceneFor(
   };
 }
 
+/** A map's own zoom at which its name has gone: one on the ocean keeps it until it is about to fill the screen. */
+export function nameGone(
+  tree: MapTree,
+  node: MapTreeNode,
+  vp: Viewport,
+  opts: { maxZoom?: number },
+): number {
+  const leave = leaveZoom(tree, node, vp, opts);
+  if (node.parentId !== null) return leave - 0.1;
+  const enter = enterZoom(tree, node, vp, opts);
+  return (enter === null ? leave : enter + (offsetOf(node) ?? 0)) - 0.05;
+}
+
 /** The top-level maps of the world one is in. Without an ocean each is a world of its own. */
 export function shownRoots(tree: MapTree, view: TreeView): MapTreeNode[] {
   if (tree.ocean) return tree.roots;
@@ -340,9 +353,15 @@ export function copiesSeen(
   step = false,
 ): number {
   if (!node.map.wrapX) return 0;
-  if (!tree.ocean) return 1;
-  const fill = Math.log2(Math.min(vp.width, vp.height) / Math.min(node.map.width, node.map.height));
-  return ramp(zoom, fill - 0.6, fill - 0.1, step);
+  const from = copiesFrom(tree, node, vp);
+  return ramp(zoom, from, from + 0.5, step);
+}
+
+/** The own zoom of a map that wraps from which its copies begin to show. */
+export function copiesFrom(tree: MapTree, node: MapTreeNode, vp: Viewport): number {
+  if (!tree.ocean) return -Infinity;
+  const { width, height } = node.map;
+  return Math.log2(Math.min(vp.width, vp.height) / Math.min(width, height)) - 0.6;
 }
 
 function unsized(tree: MapTree, view: TreeView, world: Matrix): Scene {

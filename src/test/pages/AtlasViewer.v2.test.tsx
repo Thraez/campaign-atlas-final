@@ -18,7 +18,6 @@ vi.mock("react-leaflet", async () => {
   const json = (v: unknown) => JSON.stringify(v ?? null);
   return {
     ...base,
-    // The canvas's frame and map names are Tooltips with this class; regions' are not.
     Tooltip: ({ children, className }: { children?: React.ReactNode; className?: string }) => (
       <span data-leaflet="Tooltip" className={className}>
         {children}
@@ -142,11 +141,9 @@ const frameLabels = () =>
   [...document.querySelectorAll(".atlas-canvas-label")].map((t) => t.textContent);
 
 const archPin = () =>
-  [...document.querySelectorAll<HTMLElement>('[data-leaflet="Marker"]')].find((m) =>
-    m.textContent!.includes("Lantern Arch"),
-  )!;
+  document.querySelector<HTMLElement>('.atlas-viewer-pin[title^="The Lantern Arch"]')!;
 /** The page can be up a moment before its pins are. */
-const seeArchPin = () => waitFor(() => expect(archPin()).toBeDefined());
+const seeArchPin = () => waitFor(() => expect(archPin()).not.toBeNull());
 const urlParam = (name: string) => new URLSearchParams(window.location.search).get(name);
 const searchFor = async (text: string) => {
   fireEvent.click(screen.getByRole("button", { name: /search atlas/i }));
@@ -456,7 +453,8 @@ describe("AtlasViewer, v2 output", () => {
   it("main: a pin that opens a map takes one click and one Back step, with its story (R-83)", async () => {
     await open("main", "/?map=quessaly-world");
     await seeArchPin();
-    expect(archPin().textContent).toContain("Opens Brindlecross");
+    expect(archPin()).toHaveAccessibleName(/opens the map Brindlecross/i);
+    expect(archPin().parentElement).toHaveTextContent("Opens Brindlecross");
     const push = vi.spyOn(window.history, "pushState");
     fireEvent.click(archPin());
     await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
@@ -555,6 +553,28 @@ describe("AtlasViewer, v2 output", () => {
     await waitFor(() => expect(window.location.search).toContain("entity=the-lantern-arch"));
     expect(canvasView()).toBe("map:quessaly-world");
     expect(document.body.innerHTML).not.toMatch(/brindlecross|opens the map|open the map/i);
+  });
+
+  it("a pin pressed from the ocean opens its story, and the map stays as it was (R-123)", async () => {
+    // This campaign has no Brindlecross: there the arch opens no map.
+    await open("sandbox");
+    expect(canvasView()).toBe("ocean");
+    await seeArchPin();
+    const { camera } = canvasProps;
+    fireEvent.click(archPin());
+    await waitFor(() => expect(urlParam("entity")).toBe("the-lantern-arch"));
+    expect(canvasView()).toBe("ocean");
+    expect(canvasProps.camera).toBe(camera);
+  });
+
+  it("while measuring, a pin takes no one to another map: it opens its story (R-123)", async () => {
+    await open("main", "/?map=quessaly-world");
+    await seeArchPin();
+    fireEvent.click(screen.getByRole("button", { name: /distance ruler/i }));
+    expect(archPin()).not.toHaveAccessibleName(/opens the map/i);
+    fireEvent.click(archPin());
+    await waitFor(() => expect(urlParam("entity")).toBe("the-lantern-arch"));
+    expect(canvasView()).toBe("map:quessaly-world");
   });
 
   it("a map in the URL opens it with its crumbs, and the Ocean crumb goes back, pushing history", async () => {

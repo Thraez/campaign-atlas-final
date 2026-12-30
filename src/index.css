@@ -549,8 +549,7 @@ path.leaflet-interactive:focus-visible {
 }
 
 /* Map names: the display font, letter-spaced like the app's headings, with a
-   dark halo so they read on sea and map art alike. Leaflet's tooltip box is
-   turned off. */
+   dark halo so they read on sea and map art alike. */
 .atlas-canvas .atlas-canvas-label {
   background: transparent;
   border: 0;
@@ -561,7 +560,9 @@ path.leaflet-interactive:focus-visible {
   font-size: 13px;
   letter-spacing: 0.08em;
   white-space: nowrap;
-  opacity: var(--name, 1) !important; /* over Leaflet's own */
+  position: absolute;
+  transform: translate(-50%, -50%);
+  opacity: var(--name, 1);
   color: #f8f1df;
   text-shadow:
     0 0 2px rgba(0, 0, 0, 0.95),
@@ -572,9 +573,6 @@ path.leaflet-interactive:focus-visible {
   .atlas-canvas .atlas-canvas-label {
     font-size: 14px;
   }
-}
-.atlas-canvas .atlas-canvas-label::before {
-  display: none;
 }
 /* The sign that one can go in there: a glass with a plus. Beside the name, so the name stays centred. */
 .atlas-canvas .atlas-canvas-label::after {
@@ -589,7 +587,9 @@ path.leaflet-interactive:focus-visible {
   background: center / contain no-repeat
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linecap='round'%3E%3Cg stroke='%23120d06' stroke-width='4.5'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='M12.7 12.7 17 17M8.5 6.2v4.6M6.2 8.5h4.6'/%3E%3C/g%3E%3Cg stroke='%23f8f1df' stroke-width='1.8'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='M12.7 12.7 17 17M8.5 6.2v4.6M6.2 8.5h4.6'/%3E%3C/g%3E%3C/svg%3E");
 }
+/* Pointed at, it also shows where it gives way to another. */
 .atlas-canvas .atlas-canvas-label.is-hover {
+  opacity: var(--able, 1);
   color: #fff6dc;
 }
 /* The name alone says that a blended map can be opened (R-122). */
@@ -608,23 +608,92 @@ path.leaflet-interactive:focus-visible {
     color 150ms ease-out,
     opacity 150ms linear;
 }
-/* Leaflet zooms a tooltip or image overlay with a transform transition on
-   .leaflet-zoom-animated, only while the map pane is .leaflet-zoom-anim
-   (leaflet.css). A transition set here replaces Leaflet's, so the zoom one is
-   listed again for that moment, or names and pictures jump ahead of the map. */
-.atlas-canvas .leaflet-zoom-anim .atlas-canvas-label.atlas-canvas-eased {
+/* Leaflet zooms what is .leaflet-zoom-animated with a transform transition, only while the
+   map pane is .leaflet-zoom-anim (leaflet.css). A transition set here replaces Leaflet's, so
+   the zoom one is listed again, or pins jump ahead of the map. They fade as the pictures do. */
+.atlas-canvas .leaflet-zoom-anim .atlas-pins__pin {
   transition:
     transform 0.25s cubic-bezier(0, 0, 0.25, 1),
-    color 150ms ease-out,
-    opacity 150ms linear;
+    opacity 0.25s linear,
+    visibility 0.25s linear;
 }
 
 /* While the map moves (QuietWhileMoving.tsx): the sea stands still, and marks follow the zoom
-   itself. Not in Leaflet's own zoom, whose transition the names need. */
+   itself, but in Leaflet's own zoom, where they are told only once. */
 .atlas-canvas[data-moving] [class^="ocean-wave-"] {
   animation-play-state: paused !important;
 }
 .atlas-canvas[data-moving] .leaflet-map-pane:not(.leaflet-zoom-anim) .atlas-canvas-eased {
+  transition: none;
+}
+
+/* The pins and names of the canvas (R-123, src/atlas/canvas/PinLayer.tsx): one element holds
+   them, over what else is in its pane; in it each is a point with its mark and its name round
+   it. A name shows when there is room for it (.is-named), or for the pointer and the keyboard. */
+.atlas-canvas .atlas-pins {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 100000;
+}
+.atlas-canvas .atlas-pins__pin,
+.atlas-canvas .atlas-pins__name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.atlas-canvas .atlas-pins__name {
+  z-index: 200000;
+  pointer-events: none;
+}
+.atlas-canvas .atlas-pins__pin.is-unseen {
+  visibility: hidden;
+}
+.atlas-canvas .atlas-pins__pin.is-late {
+  animation: atlas-pin-late 150ms linear backwards;
+}
+@keyframes atlas-pin-late {
+  from {
+    opacity: 0;
+  }
+}
+/* Its spot on the ground is the lower edge of the mark (pinIcon.ts). */
+.atlas-canvas .atlas-pins .atlas-viewer-pin {
+  left: -22px;
+  top: -32px;
+  width: 44px;
+  height: 44px;
+}
+.atlas-canvas .atlas-pins .atlas-pin-label {
+  left: 0;
+  bottom: 30px;
+  margin: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%);
+  transition:
+    opacity 150ms linear,
+    visibility 0s linear 150ms;
+}
+.atlas-canvas .atlas-pins__pin.is-named > .atlas-pin-label,
+.atlas-canvas .atlas-viewer-pin:hover + .atlas-pin-label,
+.atlas-canvas .atlas-viewer-pin:focus-visible + .atlas-pin-label {
+  opacity: 0.95;
+  visibility: inherit;
+  transition: opacity 150ms linear;
+}
+.atlas-canvas .atlas-pins__pin.is-named > .atlas-pin-label--rumor,
+.atlas-canvas .atlas-viewer-pin:hover + .atlas-pin-label--rumor,
+.atlas-canvas .atlas-viewer-pin:focus-visible + .atlas-pin-label--rumor {
+  opacity: 0.7;
+}
+.atlas-canvas .atlas-pins__pin:hover,
+.atlas-canvas .atlas-pins__pin:focus-within {
+  z-index: 300000 !important; /* over the one it has among the others */
+}
+.atlas-canvas .atlas-pins.is-still .atlas-pin-label {
   transition: none;
 }
 

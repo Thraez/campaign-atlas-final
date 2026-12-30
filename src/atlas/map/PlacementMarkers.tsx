@@ -1,6 +1,6 @@
 /**
- * The player map's pins: one Marker per placement, styled from its pin preset,
- * with a permanent or hover label.
+ * The pins of a v1 atlas (a v2 atlas has `canvas/PinLayer.tsx`): one Marker per placement,
+ * styled from its pin preset, with a permanent or hover label.
  *
  * Built so a viewer change that doesn't touch a pin doesn't touch its Leaflet
  * marker: icons come from the `pinIcon` cache, each pin is a memoised
@@ -15,7 +15,6 @@ import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Marker, Tooltip, useMap } from "react-leaflet";
 import type L from "leaflet";
 import type { Entity, MapPlacement } from "@/atlas/content/schema";
-import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { resolvePinStyle, type PinOverride, type PinPreset } from "@/atlas/pins/presets";
 import {
   LABEL_RISE_PX,
@@ -25,7 +24,8 @@ import {
 } from "@/atlas/pins/labelLayout";
 import { guessSize, measureLabels, placeBySize } from "@/atlas/pins/measureLabels";
 import { pinDiscoveryClass } from "@/atlas/wander/pinDiscoveryClass";
-import { pinIcon } from "./pinIcon";
+import { pinIcon, pinTitle } from "./pinIcon";
+import { useNearestPin } from "./nearestPin";
 
 /** Pins that open another map (`opensMapId`, R-83). Without it they are plain pins. */
 export interface PinWays {
@@ -133,40 +133,6 @@ function usePinsInGroups(placements: MapPlacement[], total: number): number {
     return () => clearTimeout(next);
   }, [placements, count, total]);
   return count;
-}
-
-const PIN = ".atlas-viewer-pin";
-
-/**
- * A press where the areas of several pins overlap goes to the pin whose middle
- * is nearest: the area for a finger is twice the mark, so on a crowded map the
- * one on top would take presses on its neighbours' marks. A mouse has a smaller
- * area (index.css); there the pin that lights up is the one that opens.
- */
-function useNearestPin(map: L.Map) {
-  useEffect(() => {
-    const box = map.getContainer();
-    const press = (e: MouseEvent) => {
-      const hit = (e.target as Element).closest?.(PIN);
-      // A press by keyboard or a screen reader is meant for the pin it is on.
-      if (!hit || e.detail === 0 || matchMedia("(hover: hover) and (pointer: fine)").matches) {
-        return;
-      }
-      const far = (pin: Element) => {
-        const r = pin.getBoundingClientRect();
-        return Math.hypot(r.x + r.width / 2 - e.clientX, r.y + r.height / 2 - e.clientY);
-      };
-      const nearest = document
-        .elementsFromPoint(e.clientX, e.clientY)
-        .filter((el) => el.matches(PIN))
-        .reduce((a, b) => (far(b) < far(a) ? b : a), hit);
-      if (nearest === hit) return;
-      e.stopImmediatePropagation();
-      nearest.dispatchEvent(new MouseEvent("click", e));
-    };
-    box.addEventListener("click", press, true);
-    return () => box.removeEventListener("click", press, true);
-  }, [map]);
 }
 
 interface PlacementMarkersProps {
@@ -281,9 +247,7 @@ const PinMarker = memo(function PinMarker({
 }: PinMarkerProps) {
   const map = useMap();
   const dim = ent.visibility === "rumor";
-  const typeLabel = playerTypeLabel(ent.type);
-  const what = typeLabel ? `${ent.title}, ${typeLabel}` : ent.title;
-  const a11yLabel = opens ? `${what}, opens the map ${opens}` : what;
+  const a11yLabel = pinTitle(ent, opens);
   const icon = pinIcon(style, {
     dim,
     extraClass: active ? `${discoveryClass} atlas-viewer-pin--active` : discoveryClass,
