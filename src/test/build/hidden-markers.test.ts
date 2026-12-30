@@ -107,7 +107,7 @@ describe("a marker in every hidden field", () => {
       "0.71236",
     ])
       expect(text).not.toContain(n);
-    expect(text).not.toMatch(/"(blend|leaveOut|reach|texture|trim)"/);
+    expect(text).not.toMatch(/"(blend|into|leaveOut|reach|texture|trim)"/);
   });
 
   it.each(CAMPAIGNS)("%s gets none of the words it may not see", (c) => {

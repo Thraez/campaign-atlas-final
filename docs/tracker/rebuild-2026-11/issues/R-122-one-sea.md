@@ -192,3 +192,23 @@ ADR-0009.
 
 - A sea the colour of sand isn't guessed: a map with no sea would lose its land.
 - With several seas the shared deep is the middle one, by how much sea there is of each; seas far apart in colour, such as red and green, meet in blue. The way from a map's own water to it begins near the coast.
+
+## Part 4: small fixes after the six real maps (branch `islets-and-towns`)
+
+Judged on the six pictures with the recipes made for them. Engine 1 still gives the bytes it always gave.
+
+- **Tiny islands** (`islets.ts`): a small round patch that is no lighter than land, with pale water round it, is land from 17 square
+  thousandths on. 38 more islands show whole, and none of them is a letter.
+- **Thin letters** (`shore.ts`): a stroke was dropped as foam for being small by itself. Now it stays when it is part of a sign
+  that is large enough. "Foothills" is whole. No frame, hatching or foam came back.
+- **The raven** (`findSea.ts`): with the frame a few thousandths wider or narrower, a purple raven on Eloria became water, in part or whole, in 7 of the 10
+  frames tried. A patch by itself whose hue is far from the sea's is now no sea: 0 of 10. The other five pictures come out byte
+  for byte as before. A grey sea has no hue, so there this doesn't help.
+- The kept results have a new key (`shore 3`, `soft 3`).
+
+Open:
+
+- The ship's masts and the ends of the crab's legs on Morrowind lose strokes. They are as thin and as brown as the brushwork of the sea, so
+  what would keep them brings foam back.
+- An island under 17 square thousandths still goes, or leaves its pale ring (Morrowind at 883, 531 and 670, 927).
+- Which small lakes and bays count as water still changes a little with the frame on every picture.

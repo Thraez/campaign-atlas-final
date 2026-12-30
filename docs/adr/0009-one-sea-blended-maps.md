@@ -169,3 +169,22 @@ from `#18313f`: the old editor wrote that into every map, so it is taken as no c
 **Known limits.** A picture with see-through parts gets no coast there, as they can't be told from fog. A coast of another
 map on the ocean that lies closer than 32 thousandths is not counted in the picture's own strip of water, only in the sea
 under it.
+
+## Addition: into the land (R-125)
+
+A town's picture lies on land, not in the sea. `blend: { into: land }` fades its edge into the map it lies in. Without `into`, or with
+`into: sea`, all is as above.
+
+- **A second kind of the same recipe.** `trim`, `leaveOut`, `fade` (how wide the strip is, 0.12) and `coast` (how uneven it is, 0.5) keep
+  their names. `sea`, `glow` and `land` are errors with it. The default `trim` is 0.
+- **`landEdge.ts`** gives the opacity: exactly 0 at the outer pixel, 1 past the strip, uneven between them, round at the corners and
+  round shapes left out. `applyBlend` lays it on. No light, sand or paint.
+- **Which sides.** A picture alone on its map fades on all four. Of several only the sides on the map's own border do, so no seam
+  shows, and none of one that is turned. `trim` cuts only the sides that fade.
+- **Not in the browser**, for the reasons above: masks are heavy on phones, and the whole picture would ship.
+
+**Player safety.** As for the sea: made per campaign from the bytes that would have shipped, after the fog, and multiplied by the picture's
+own transparency. The strip doesn't look at the picture at all, only at its size, its place on the map and the hash of those bytes. A pixel that
+fades out whole is zeroed. A fogged picture stays a `.fog.png`, which the scans read, and the original of an open one is still looked
+for. The recipe never ships. The picture gives no colour, tint or coast to any sea. `blended-maps.test.ts` compares the output
+with other pixels under the fog, and with and without the recipe.
