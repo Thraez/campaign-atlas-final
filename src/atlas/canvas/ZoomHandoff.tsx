@@ -30,10 +30,12 @@
  * centre and the zoom dead-ended at max zoom with the frame under the cursor.
  * `nextView` is asked about the zoom's anchor (`zoomAnchor`: the ground that
  * stayed put on screen), and the handoff keeps that ground under the same
- * screen point. A zoom about the centre (keyboard, buttons) has the centre as
- * its anchor. The centre has a say only when there is no anchor: with one near
- * a map's edge the two lie on different maps, and each would take the zoom
- * back from the other at every step (R-123).
+ * screen point. A pinch's anchor is the ground under the fingers as they lift
+ * (`pinchedGround`): fingers that move along leave nothing put. A zoom about
+ * the centre (keyboard, buttons) has the centre as its anchor. The centre has
+ * a say only when there is no anchor: with one near a map's edge the two lie
+ * on different maps, and each would take the zoom back from the other at every
+ * step (R-123).
  *
  * A zoom hands off as many levels as it crossed (R-123): nothing on screen
  * moves, and the view is the map one is really in. A
@@ -54,6 +56,7 @@ import type { Point } from "../content/schema";
 import { fromLatLng } from "./canvasGeometry";
 import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import { INPUT_STOP_WINDOW_MS, anchoredHandoff, zoomAnchor } from "./zoomAnchor";
+import { pinchedGround } from "./quickPinch";
 import type { GlideControl } from "./canvasMotion";
 import type { WheelGlideHooks } from "./wheelGlide";
 
@@ -164,6 +167,13 @@ export function ZoomHandoff({
       if (from !== null && direction === undefined) return;
       handOff(from, zoom, direction);
     };
+    const pinched = (): { point: Point; offset: Point } | null => {
+      const ground = pinchedGround(map);
+      if (!ground) return null;
+      // Not `latLngToContainerPoint`, which rounds: the picture would jump by that.
+      const { x, y } = map.project(ground).subtract(map.project(map.getCenter()));
+      return { point: fromLatLng(viewHeight, ground), offset: [x, y] };
+    };
     /** Hands off if the zoom crossed a threshold. */
     const handOff = (
       from: { zoom: number; center: Point } | null,
@@ -180,12 +190,12 @@ export function ZoomHandoff({
         // Not this view's own ceiling: the enter zooms on the way up are other maps'.
         maxZoom: CANVAS_MAX_ZOOM,
       } as const;
-      // The ground under the pointer, or the centre when nothing stayed put.
-      const anchor = (from &&
-        zoomAnchor(from.center, from.zoom, center, zoom, size, turns?.(v))) || {
-        point: center,
-        offset: [0, 0] as Point,
-      };
+      // The ground under the fingers or the pointer, or the centre when nothing stayed put.
+      const anchor = pinched() ??
+        (from && zoomAnchor(from.center, from.zoom, center, zoom, size, turns?.(v))) ?? {
+          point: center,
+          offset: [0, 0] as Point,
+        };
       const r = anchoredHandoff(t, v, anchor, zoom, size, opts, turns);
       if (r) report(r.view, r.camera);
     };

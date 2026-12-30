@@ -128,39 +128,39 @@ const expectWhole = () => {
 };
 const centre = () => fromLatLng(SEA_HEIGHT, map.getCenter()).map(Math.round);
 
-describe("a zoom in with the pointer near a map's edge", () => {
-  /** Turns the wheel in at a spot of the view, notch by notch. */
-  const wheelIn = async (spot: [number, number], height: number, notches: number) => {
-    const at = map.latLngToContainerPoint([height - spot[1], spot[0]]);
-    vi.useFakeTimers({
-      toFake: [
-        "setTimeout",
-        "clearTimeout",
-        "requestAnimationFrame",
-        "cancelAnimationFrame",
-        "performance",
-        "Date",
-      ],
-    });
-    for (let i = 0; i < notches; i++) {
-      await act(async () => {
-        map.getContainer().dispatchEvent(
-          new WheelEvent("wheel", {
-            deltaY: -60,
-            clientX: at.x,
-            clientY: at.y,
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
-        await vi.advanceTimersByTimeAsync(200);
-      });
-    }
+/** Turns the wheel in at a spot of the view, notch by notch. */
+const wheelIn = async (spot: [number, number], height: number, notches: number) => {
+  const at = map.latLngToContainerPoint([height - spot[1], spot[0]]);
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "performance",
+      "Date",
+    ],
+  });
+  for (let i = 0; i < notches; i++) {
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      map.getContainer().dispatchEvent(
+        new WheelEvent("wheel", {
+          deltaY: -60,
+          clientX: at.x,
+          clientY: at.y,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(200);
     });
-  };
+  }
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(800);
+  });
+};
 
+describe("a zoom in with the pointer near a map's edge", () => {
   it("goes into the map under the pointer once, though the centre lies in the sea", async () => {
     render(<Page view={OCEAN} camera={{ center: [500, 1500], zoom: -1.2 }} />);
     await arrived(-1.2);
@@ -271,18 +271,23 @@ describe("a page that follows late", () => {
 
 describe("a pinch", () => {
   type Pinch = Record<"_onTouchStart" | "_onTouchMove" | "_onTouchEnd", (e: unknown) => void>;
-  const fingers = (apart: number) => ({
-    touches: [700 - apart / 2, 700 + apart / 2].map((clientX) => ({ clientX, clientY: 300 })),
+  const fingers = (apart: number, x: number, y: number) => ({
+    touches: [x - apart / 2, x + apart / 2].map((clientX) => ({ clientX, clientY: y })),
     preventDefault: () => {},
   });
   const frame = () => act(() => new Promise<void>((r) => setTimeout(r, 40)));
-  /** Fingers `from` apart move to `to` apart, and lift once that is drawn. */
-  const pinch = async (from: number, to: number) => {
+  /** Fingers `from` apart about `a` move to `to` apart about `b`, and lift once that is drawn. */
+  const pinch = async (
+    from: number,
+    to: number,
+    a: [number, number] = [700, 300],
+    b: [number, number] = a,
+  ) => {
     const touch = map.touchZoom as unknown as Pinch;
     await act(async () => {
       map.getContainer().dispatchEvent(new Event("touchstart"));
-      touch._onTouchStart(fingers(from));
-      touch._onTouchMove(fingers(to));
+      touch._onTouchStart(fingers(from, ...a));
+      touch._onTouchMove(fingers(to, ...b));
     });
     await frame();
     await act(async () => touch._onTouchEnd({}));
@@ -302,6 +307,46 @@ describe("a pinch", () => {
       `zoomend ${twice}`,
       `moveend ${twice}`,
     ]);
+  });
+
+  /** The ground at a spot of the screen, in the isle's pixels. */
+  const groundAt = (spot: [number, number], height: number) =>
+    fromLatLng(height, map.containerPointToLatLng(spot));
+
+  it("goes into the map the fingers end on, also when they moved, and nothing on screen moves", async () => {
+    render(<Page view={ISLE} camera={{ center: [430, 500], zoom: 0 }} />);
+    await arrived(0);
+    const [from, to]: [number, number][] = [
+      [920, 350],
+      [820, 380],
+    ];
+    const [x, y] = groundAt(from, 1000);
+    await pinch(60, 240, from, to);
+    expect(handoffs).toEqual(["town"]);
+    const [tx, ty] = groundAt(to, 300);
+    expect(tx + 350).toBeCloseTo(x, 0);
+    expect(ty + 350).toBeCloseTo(y, 0);
+    expect(map.getZoom()).toBeCloseTo(2, 6);
+  });
+
+  it("stays in a map the fingers never left, though they moved", async () => {
+    render(
+      <Page view={{ kind: "map", mapId: "town" }} camera={{ center: [80, 150], zoom: 1.3 }} />,
+    );
+    await arrived(1.3);
+    await pinch(60, 180, [530, 350], [660, 350]);
+    expect(handoffs).toEqual([]);
+  });
+
+  it("is forgotten once it is over: a wheel after it zooms about its own pointer", async () => {
+    render(<Page view={ISLE} camera={{ center: [430, 500], zoom: 0 }} />);
+    await arrived(0);
+    // On the town, but not far enough to go in; then in beside it.
+    await pinch(100, 150, [820, 350]);
+    expect(handoffs).toEqual([]);
+    await wheelIn([343, 500], 1000, 5);
+    expect(map.getZoom()).toBeGreaterThan(1.5);
+    expect(handoffs).toEqual([]);
   });
 
   it("all the way out settles on the whole ocean", async () => {
