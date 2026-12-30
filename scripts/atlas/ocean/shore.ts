@@ -309,10 +309,17 @@ function seaLevel(picture: Pixels, mask: Mask) {
   const level = meanSea(picture, sea, width, height, unit);
   const out = new Uint8Array(n);
   for (let i = 0; i < n; i++) out[i] = kind[i] === SEA && off(level, i) > STANDS ? 1 : 0;
+  const area = unit * unit;
+  // Letters that touch are one piece here, so it is larger than a fleck of foam.
+  const sign = new Uint8Array(n);
+  eachPiece(notSea, width, height, (piece) => {
+    if (piece.length >= 17 * area) for (const i of piece) sign[i] = 1;
+  });
   const standing = new Float32Array(n);
   eachPiece(out, width, height, (piece) => {
-    // Less is brushwork.
-    if (piece.length >= Math.max(4, 6 * unit * unit)) for (const i of piece) standing[i] = 1;
+    // Less is brushwork, unless it is part of a sign: the stroke of an I is ten pixels.
+    if (piece.length < Math.max(4, 6 * area) && !piece.some((i) => sign[i])) return;
+    for (const i of piece) standing[i] = 1;
   });
   return { level, standing };
 }

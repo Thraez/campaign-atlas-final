@@ -240,6 +240,21 @@ describe("the picture", () => {
     expect(at(shown, 300, 120)).toEqual([0, 0, 0, 0]);
   });
 
+  it("a stroke as thin as an I stays, a fleck of foam as large doesn't", () => {
+    const sea = paintedMap(1000, 760, { cape: false, letters: false });
+    // Five pixels each: too few to be seen as a sign by their number alone.
+    const draw = (x: number, c: number[]) => {
+      for (let y = 100; y < 105; y++) sea.data.set(c, (y * 1000 + x) * 4);
+    };
+    for (const x of [0, 2, 4, 6, 8]) {
+      draw(200 + x, [240, 230, 208]);
+      draw(300 + x, [74, 112, 136]);
+    }
+    const { shown } = made(sea);
+    expect(at(shown, 204, 102)).toEqual([240, 230, 208, 255]);
+    expect(at(shown, 304, 102)).toEqual([0, 0, 0, 0]);
+  });
+
   it("land that was cut ends inside the picture, in a beach", () => {
     let x = 999;
     while (d.plan.land[500 * 1000 + x] < 0.5) x--;
