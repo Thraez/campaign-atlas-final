@@ -28,6 +28,7 @@ import { runBuild } from "../../../scripts/build-atlas";
 import { planMapImages } from "../../../scripts/atlas/build/campaignStore";
 import { tinyOgg } from "@/test/helpers/tinyOgg";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
+import { squareTowns } from "../helpers/squareTowns";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const tmps: string[] = [];
@@ -189,6 +190,7 @@ async function cityWorld(): Promise<string> {
   tmps.push(root);
   fs.cpSync(path.join(ROOT, "content-next"), path.join(root, "content-next"), { recursive: true });
   fs.copyFileSync(path.join(ROOT, "atlas.next.config.json"), path.join(root, "atlas.config.json"));
+  squareTowns(root);
   edit(
     root,
     "quessaly/_atlas/world.yaml",
