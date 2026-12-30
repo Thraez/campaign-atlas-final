@@ -54,39 +54,39 @@ describe("how pins, areas and routes look", () => {
     expect(saved()).toBeNull();
   });
 
-  const size = () => screen.getByLabelText<HTMLSelectElement>("Size on the map");
-  const sizeNow = () => size().selectedOptions[0].textContent;
+  const when = () => screen.getByLabelText<HTMLSelectElement>("How early it shows");
+  const whenNow = () => when().selectedOptions[0].textContent;
 
-  it("a pin's size is its kind's until the DM picks one, also when that is the same", () => {
+  it("when a pin shows is its kind's until the DM picks one, also when that is the same", () => {
     show();
-    expect(sizeNow()).toBe("Automatic (Medium)");
-    choose("Size on the map", "medium");
+    expect(whenNow()).toBe("Automatic (Medium)");
+    choose("How early it shows", "medium");
     expect(saved()).toEqual({ priority: 5 });
-    expect(sizeNow()).toBe("Medium");
+    expect(whenNow()).toBe("Medium");
     // A choice stays through a change of something else, and shows whatever the name does.
     choose("Shape", "star");
     choose("Show its name", "never");
     expect(saved()).toEqual({ shape: "star", labelMode: "never", priority: 5 });
-    choose("Size on the map", "big");
+    choose("How early it shows", "big");
     expect(saved().priority).toBe(9);
-    choose("Size on the map", "auto");
+    choose("How early it shows", "auto");
     expect(saved()).toEqual({ shape: "star", labelMode: "never" });
     choose("Shape", "teardrop");
     choose("Show its name", "auto");
     expect(saved()).toBeNull();
   });
 
-  it("a pin that leads to a map is a size larger by itself", () => {
+  it("a pin that leads to a map shows a step earlier by itself", () => {
     show(true);
-    expect(sizeNow()).toBe("Automatic (Big)");
+    expect(whenNow()).toBe("Automatic (Early)");
   });
 
-  it("an old number shows as its size, and stays until another is picked", () => {
+  it("an old number shows as its step, and stays until another is picked", () => {
     show(false, { priority: 4 });
-    expect(sizeNow()).toBe("Medium");
+    expect(whenNow()).toBe("Medium");
     choose("Shape", "star");
     expect(saved()).toEqual({ shape: "star", priority: 4 });
-    choose("Size on the map", "small");
+    choose("How early it shows", "small");
     expect(saved()).toEqual({ shape: "star", priority: 2 });
   });
 

@@ -31,7 +31,7 @@ const LABELS: { value: PinLabelMode; label: string }[] = [
   { value: "never", label: "Never" },
 ];
 
-const RANK_NAMES: Record<Rank, string> = { big: "Big", medium: "Medium", small: "Small" };
+const RANK_NAMES: Record<Rank, string> = { big: "Early", medium: "Medium", small: "Late" };
 
 export function PinLook({
   pin,
@@ -96,7 +96,7 @@ export function PinLook({
         onChange={(labelMode) => change({ labelMode: labelMode as PinLabelMode })}
       />
       <SelectField
-        label="Size on the map"
+        label="How early it shows"
         value={own?.priority === undefined ? "auto" : rankOf(own.priority)}
         options={[
           { value: "auto", label: `Automatic (${RANK_NAMES[automatic]})` },
@@ -107,7 +107,8 @@ export function PinLook({
         }
       />
       <Hint>
-        Bigger pins show from further out, and where names crowd each other theirs come first.
+        An early pin shows from further out, and where names crowd each other its name comes first.
+        The pin itself stays the same size.
       </Hint>
       {own && (
         <Button variant="ghost" size="sm" onClick={() => onStyle(undefined)}>
