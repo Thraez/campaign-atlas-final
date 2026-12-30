@@ -50,7 +50,7 @@ let handoffs: number;
 let rests: number[];
 
 /** Zoom 0, so an ocean px is one on screen; `screen` 1440 x 700, `isle` 1000..2000. */
-async function show(center: [number, number], view = OCEAN) {
+async function show(center: [number, number], view = OCEAN, roam = false) {
   function Page() {
     const [at, setAt] = useState<{ view: CanvasView; camera: CanvasCamera }>({
       view,
@@ -61,6 +61,7 @@ async function show(center: [number, number], view = OCEAN) {
         tree={tree}
         view={at.view}
         camera={at.camera}
+        roam={roam}
         onCameraChange={(camera) => setAt((o) => ({ ...o, camera }))}
         onViewChange={(v, camera) => {
           handoffs++;
@@ -185,6 +186,13 @@ describe("lost at sea", () => {
     mouse("mouseup", 650);
     await pass(2000);
     expect(x()).toBeLessThan(held);
+  });
+
+  it("lets the editor work far out", async () => {
+    await show([2300, 1500], OCEAN, true);
+    await drag(-900);
+    await pass(2000);
+    expect(x()).toBe(3200);
   });
 
   it("is for the user's own pans only", async () => {

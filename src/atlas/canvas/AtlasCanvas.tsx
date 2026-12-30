@@ -112,6 +112,8 @@ export interface AtlasCanvasProps {
   seenMaps?: SeenMaps;
   /** Stand the current map straight, and turn everything round it. For the editor. */
   upright?: boolean;
+  /** Let the user stay out at sea, with no map in sight. For the editor. */
+  roam?: boolean;
   /** Caller layers, drawn inside the map pane above the canvas's own. */
   children?: ReactNode;
   className?: string;
@@ -209,6 +211,7 @@ export function AtlasCanvas({
   glide = 0,
   seenMaps,
   upright = false,
+  roam = false,
   children,
   className,
 }: AtlasCanvasProps) {
@@ -429,14 +432,16 @@ export function AtlasCanvas({
                   );
               }}
             />
-            <KeepInReach
-              tree={tree}
-              view={view}
-              viewHeight={resolved.height}
-              turn={turn}
-              reduceMotion={reduceMotion}
-              armed={armed}
-            />
+            {!roam && (
+              <KeepInReach
+                tree={tree}
+                view={view}
+                viewHeight={resolved.height}
+                turn={turn}
+                reduceMotion={reduceMotion}
+                armed={armed}
+              />
+            )}
             <RedrawVectorsWhileMoving />
             {showPulse && pulse && (
               <ArrivalPulse
