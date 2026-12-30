@@ -1,6 +1,10 @@
 /** A failed build or scan in words the DM can act on, each with where to look. */
 import path from "node:path";
-import type { ResolvedKind, ShipReason } from "../../../src/atlas/content/resolveCampaign";
+import type {
+  HiddenGround,
+  ResolvedKind,
+  ShipReason,
+} from "../../../src/atlas/content/resolveCampaign";
 import { scanContentFolder } from "../../../src/atlas/content/scanContentFolder";
 import { hasVaultSourceMarker } from "../../../src/atlas/import/vaultSourceMarker";
 import { says } from "../../../src/editor/model/campaignNames";
@@ -100,8 +104,10 @@ function sharedName(c: Content, detail: string, campaign?: string): string | nul
   const called = ({ kind, id }: { kind: ResolvedKind; id: string }) =>
     `the ${NOUN[kind] ?? kind} ${title(kind, id) ?? id}`;
   const players = `the players of ${c.campaigns.find((x) => x.id === campaign)?.name ?? campaign}`;
-  const whyOf = (list: readonly { id: string; ships: boolean; reason: ShipReason }[], id: string) =>
-    list.flatMap((v) => (v.id === id && !v.ships ? [reason(v.reason)] : []))[0];
+  const whyOf = (
+    list: readonly { id: string; ships: boolean; reason: ShipReason; over?: HiddenGround }[],
+    id: string,
+  ) => list.flatMap((v) => (v.id === id && !v.ships ? [reason(v.reason, v.over)] : []))[0];
   if (hidden.kind === "layer") {
     const id = hidden.id.slice(0, hidden.id.indexOf("/"));
     const other = maps.find((m) => m.id === id)?.name ?? id;

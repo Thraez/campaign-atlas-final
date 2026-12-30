@@ -42,10 +42,13 @@ decides visibility.
 3. Fog: on a map whose state is `fogged`, a pin under fog doesn't ship; a region, route or
    sound-only area with any part under fog doesn't ship: a region's or sound area's whole area,
    a route's whole path, so fog between lit corners or lit waypoints counts. Ride-on sound areas
-   take their region's verdict.
+   take their region's verdict. The fog of every map above counts by the same tests (R-124), since
+   the canvas draws a map on all of them. What lies off a map further up is on none of its ground.
 4. **A frame under fog hides the child.** A child map whose frame has any part of its area under
    its parent's fog (the region rule of rule 3, applied to the frame's rectangle) doesn't ship to that campaign, with its whole subtree (as rule 2). Dropping only the frame
-   would ship a city the party can't have reached.
+   would ship a city the party can't have reached. The canvas draws a map on every map above it
+   (ADR-0010), so the fog of each of those counts too, for the frame and for any picture that goes
+   past its map's edge (R-124). What lies off a map further up is on none of its ground.
 5. **Worlds.** A world ships to a campaign only if at least one of its maps ships there. Otherwise
    it is left out of that campaign's `worlds` and `ocean`, its id and name join that campaign's
    must-not-ship set, and none of its notes (entities whose world is that world) ship there either,
@@ -57,7 +60,7 @@ decides visibility.
    against; if they differ, or `basedOn` is missing, the entry resolves to `dm` for every campaign
    and the Publish Check flags it. The campaign's note default (below) then applies.
 7. A pin ships only if its note and its map ship in that campaign, it is not under fog and it is
-   not hidden by rule 9.
+   not hidden by rule 9, on its own map or any map above it.
 8. **Name collisions fail the build.** When an item or note that doesn't ship to a campaign (hidden,
    fogged, or under a hidden map) has the same name, title or alias as a note that ships there, the
    player build for that campaign fails and names both. Otherwise the shipped note would carry the
@@ -79,6 +82,12 @@ decides visibility.
    the player build. Items hidden by this rule join must-not-ship as in rule 8; a note stays
    decided by rule 6, with a build warning when all its pins are hidden this way. A pin hidden by
    this rule adds its location to must-not-ship, not its note's name.
+   A hidden region also hides a map that lies on it from further down (R-124), as in rule 4. There
+   "wholly containing" is asked of the map's frame and of every map between: a city drawn round a
+   hidden lair ships, a map in that city lying on the lair doesn't. A picture past its map's edge
+   has no such exception.
+   Pins, routes, regions and sound areas are tested against the hidden regions of every map above
+   too, by the same tests as on their own map. An item hidden so hides nothing itself.
    Geometry is in the map's pixels, even-odd, on the points as written. A point on a hiding
    region's edge is inside. Two areas *touch* when they share interior: a vertex of one strictly
    inside the other, two edges properly crossing, an edge of one running through the other's
@@ -181,3 +190,7 @@ own store as the atlas dir.
   the same day: "touches" also covers an edge running through the other's interior via its
   corners, a hiding region with no area counts as malformed, and v1 regions the world loader
   drops (unless marked player) fail the player build too.
+- 2026-12-30: R-124 widened rules 4 and 9 for child maps from the direct parent to every map above,
+  since the endless canvas (ADR-0010) draws a map on all of them. Decided by the agent: a picture past
+  its map's edge is tested, not clipped. The same day also rules 3, 7 and 9 for the pins, regions, routes
+  and sound areas on a map that ships.

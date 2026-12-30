@@ -71,7 +71,7 @@ A code review, a player-safety review and a playtest in headless Chrome. Fixed, 
 - A map picked in search left the old note open.
 - A pinch whose fingers also moved could pick the wrong map. It goes by the ground under the fingers now.
 
-Safety: nothing hidden newly reaches a player's build. What a map two levels up hides is R-124.
+Safety: nothing hidden newly reaches a player's build. What a map two levels up hides was R-124, now built.
 
 ## Part 1: open
 

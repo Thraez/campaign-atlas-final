@@ -1269,12 +1269,12 @@ function Editor({
               onHide={(note) => hideNote(note, campaign)}
             />
           }
-          underFog={verdicts ? underFog(set, here, verdicts, (i) => pinName(here, i)) : []}
+          underFog={verdicts ? underFog(set, here, verdicts, (i, on) => pinName(on, i)) : []}
           stillFound={
             verdicts && (
               <StillFound
                 notes={notes}
-                ids={stillFound(set, here.id, foggedPins(here), [verdicts])}
+                ids={stillFound(set, here.id, foggedPins(here), [verdicts], foggedFurther(here))}
               />
             )
           }
@@ -1499,6 +1499,18 @@ function Editor({
   /** The pins the chosen campaign doesn't see because of fog. */
   const foggedPins = (map: MapV2): number[] =>
     (map.pins ?? []).flatMap((_, i) => (verdicts?.why("pin", map.id, i) === "fogged" ? [i] : []));
+
+  /** The pins on other maps that it doesn't see because of the fog on this one. */
+  const foggedFurther = (map: MapV2) =>
+    (set ? cmd.allMaps(set) : []).map(({ map: m }) => ({
+      map: m.id,
+      pins: (m.pins ?? []).flatMap((_, i) =>
+        verdicts?.why("pin", m.id, i) === "ground-fogged" &&
+        verdicts.over("pin", m.id, i)?.map === map.id
+          ? [i]
+          : [],
+      ),
+    }));
 
   /** The notes with a pin here that the chosen campaign finds only by search or a link. */
   const searchOnlyHere =

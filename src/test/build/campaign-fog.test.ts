@@ -15,6 +15,9 @@
  * - The fog scan, reading sandbox's campaign file: clean on the store; a
  *   dropped fog marker is 26, main's original image in the store is 13, and
  *   the city's map entry planted back is 15.
+ * - A lane past the edge of its yard, over sandbox's fog on oskmark, is kept out
+ *   of sandbox alone, and planted back is 15 (R-124). So is what sits on the yard
+ *   past its edge, over the same fog (a sound: 21).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -111,6 +114,75 @@ const CITY_WORDS = [
   "Tallowford Vaults",
 ];
 
+/** On the yard but past its edge, at x 435 and on of oskmark, whose fog in sandbox starts at 300. */
+const PAST_THE_YARD = [
+  "    pins:",
+  "      - { note: haskel-thimbleby, x: 800, y: 50, visibility: player }",
+  "    regions:",
+  "      - id: kiln-shed",
+  "        name: Kiln Shed",
+  "        points: [[790, 20], [850, 20], [850, 80], [790, 80]]",
+  "        visibility: player",
+  "    routes:",
+  "      - id: clay-path",
+  "        name: Clay Path",
+  "        waypoints: [[20, 50], [900, 50]]",
+  "        visibility: player",
+  "    sound:",
+  "      - id: kiln-roar",
+  "        name: Kiln Roar",
+  "        points: [[790, 20], [850, 20], [850, 80]]",
+  "        visibility: player",
+  "        bed: { src: audio/tallow-bells.ogg }",
+  "",
+].join("\n");
+
+/** A yard in oskmark's lit half, and a lane in the yard that goes on into sandbox's fog (R-124). */
+async function addLane(root: string) {
+  const at = (id: string, name: string, parent: string, frame: string) =>
+    [
+      `  - id: ${id}`,
+      `    name: ${name}`,
+      "    width: 200",
+      "    height: 100",
+      "    visibility: player",
+      `    parent: ${parent}`,
+      `    frame: { ${frame}, rotation: 0 }`,
+      "    enterZoom: 2",
+      "    layers:",
+      `      - { id: base, src: images/${id}.png, x: 0, y: 0, width: 200, height: 100 }`,
+      "    scale: { unitsPerPixel: 0.01, unitLabel: mi }",
+      "    zoom: { min: 0, max: 4 }",
+      "",
+    ].join("\n");
+  edit(
+    root,
+    "quessaly/_atlas/world.yaml",
+    "  - id: mirefold\n",
+    at("wicker-yard", "Wicker Yard", "oskmark", "x: 200, y: 60, width: 60, height: 30") +
+      PAST_THE_YARD +
+      at("tinker-lane", "Tinker Lane", "wicker-yard", "x: 190, y: 0, width: 400, height: 200") +
+      "  - id: mirefold\n",
+  );
+  for (const c of ["main", "sandbox"]) {
+    edit(
+      root,
+      `_atlas/campaigns/${c}.yaml`,
+      "  tallowford:\n",
+      "  wicker-yard:\n    state: open\n  tinker-lane:\n    state: open\n  tallowford:\n",
+    );
+  }
+  for (const [id, r] of [
+    ["wicker-yard", 40],
+    ["tinker-lane", 170],
+  ] as const) {
+    const background = { r, g: 80, b: 60, alpha: 1 };
+    await sharp({ create: { width: 200, height: 100, channels: 4, background } })
+      .png()
+      .toFile(content(root, `quessaly/_atlas/images/${id}.png`));
+  }
+}
+
 /** content-next with a region, route, sound area and child map on tallowford. */
 async function cityWorld(): Promise<string> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-r18-"));
@@ -180,6 +252,7 @@ describe("R-18: fog baked per campaign", () => {
 
   beforeAll(async () => {
     root = await cityWorld();
+    await addLane(root);
     original = fs.readFileSync(content(root, "quessaly/_atlas/images/oskmark.png"));
     silence();
     const r = await runBuild({ player: true, strict: true }, root);
@@ -294,6 +367,30 @@ describe("R-18: fog baked per campaign", () => {
     }
   });
 
+  it("a map past its parent's edge, over fog further up, ships to main only", () => {
+    const [main, sandbox] = ["main", "sandbox"].map((c) => storeOf(root, c));
+    const ids = (store: string) => readAtlas(store).maps.map((m) => m.id);
+    expect(ids(main)).toEqual(expect.arrayContaining(["wicker-yard", "tinker-lane"]));
+    expect(ids(sandbox)).toContain("wicker-yard");
+    expect(wordsIn(sandbox, ["tinker-lane", "Tinker Lane"])).toEqual([]);
+    const picture = fs.readFileSync(content(root, "quessaly/_atlas/images/tinker-lane.png"));
+    expect([main, sandbox].map((store) => bytesInDir(store, picture))).toEqual([true, false]);
+  });
+
+  it("what sits on a map past its edge, over fog further up, ships to main only", () => {
+    const [main, sandbox] = ["main", "sandbox"].map((c) => storeOf(root, c));
+    const yard = mapOf(readAtlas(main), "wicker-yard")!;
+    expect(yard.regions?.map((r) => r.id)).toEqual(["kiln-shed"]);
+    expect(yard.routes?.map((r) => r.id)).toEqual(["clay-path"]);
+    expect(yard.soundscape?.areas).toHaveLength(1);
+    const pins = (store: string) =>
+      readAtlas(store).placements.filter((p) => p.mapId === "wicker-yard");
+    expect(pins(main)).toHaveLength(1);
+    expect(pins(sandbox)).toEqual([]);
+    expect(wordsIn(sandbox, ["kiln-shed", "Kiln Shed", "clay-path", "Clay Path"])).toEqual([]);
+    expect(mapOf(readAtlas(sandbox), "wicker-yard")!.soundscape?.areas ?? []).toEqual([]);
+  });
+
   describe("the fog scan reads sandbox's fog from source", () => {
     const config = () => path.join(root, "atlas.config.json");
     function copyOfSandbox(label: string): { dir: string; atlas: Atlas; save: (a: Atlas) => void } {
@@ -351,6 +448,35 @@ describe("R-18: fog baked per campaign", () => {
       const { dir, atlas, save } = copyOfSandbox("vaults");
       const vaults = mapOf(readAtlas(storeOf(root, "main")), "tallowford-vaults")!;
       atlas.maps.push({ ...vaults, layers: [] });
+      save(atlas);
+      expect(await scan(dir)).toBe(15);
+    });
+
+    it("a thing past its map's edge planted back over fog further up is 15, a sound 21", async () => {
+      const from = readAtlas(storeOf(root, "main"));
+      const theirs = mapOf(from, "wicker-yard")!;
+      const put: [string, number, (a: Atlas, yard: AtlasMap) => void][] = [
+        [
+          "pin",
+          15,
+          (a) => a.placements.push(...from.placements.filter((p) => p.mapId === "wicker-yard")),
+        ],
+        ["area", 15, (_, yard) => (yard.regions = theirs.regions)],
+        ["route", 15, (_, yard) => (yard.routes = theirs.routes)],
+        ["sound", 21, (_, yard) => (yard.soundscape = theirs.soundscape)],
+      ];
+      for (const [what, code, plant] of put) {
+        const { dir, atlas, save } = copyOfSandbox(`yard-${what}`);
+        plant(atlas, mapOf(atlas, "wicker-yard")!);
+        save(atlas);
+        expect(await scan(dir), what).toBe(code);
+      }
+    });
+
+    it("a map over fog further up planted back is 15", async () => {
+      const { dir, atlas, save } = copyOfSandbox("lane");
+      const lane = mapOf(readAtlas(storeOf(root, "main")), "tinker-lane")!;
+      atlas.maps.push({ ...lane, layers: [] });
       save(atlas);
       expect(await scan(dir)).toBe(15);
     });

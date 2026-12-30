@@ -4,7 +4,7 @@ import type { Point } from "@/atlas/content/schema";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
-import { areaContents, type AreaContents } from "../model/areas";
+import { areaContents, type AreaContents, type MapItems } from "../model/areas";
 import { allMaps } from "../model/commands";
 import { soundName } from "../model/sound";
 import { stillFound } from "../model/stillFound";
@@ -17,22 +17,35 @@ function names(
   map: MapV2,
   c: AreaContents,
 ): string[] {
-  const maps = new Map(allMaps(set).map(({ map: m }) => [m.id, m.name]));
-  return [
-    ...c.pins.map((i) => {
-      const pin = map.pins![i];
-      return `${pin.label ?? notes.get(pin.note)?.title ?? pin.note} (pin)`;
+  const maps = new Map(allMaps(set).map(({ map: m }) => [m.id, m]));
+  /** `on`: the map they are on, when it isn't the one looked at. */
+  const itemsOf = (m: MapV2, items: MapItems, on = "") => ({
+    pins: items.pins.map((i) => {
+      const pin = m.pins![i];
+      return `${pin.label ?? notes.get(pin.note)?.title ?? pin.note} (pin${on})`;
     }),
-    ...c.maps.map((id) => `${maps.get(id)} (map, with everything on it)`),
-    ...c.routes.map((id) => `${map.routes!.find((r) => r.id === id)!.name} (route)`),
-    ...c.regions.map((id) => `${map.regions!.find((r) => r.id === id)!.name} (area)`),
-    ...c.sounds.map(
-      (id) =>
-        `${soundName(
-          map,
-          map.sound!.find((s) => s.id === id)!,
-        )} (sound)`,
-    ),
+    others: [
+      ...items.routes.map((id) => `${m.routes!.find((r) => r.id === id)!.name} (route${on})`),
+      ...items.regions.map((id) => `${m.regions!.find((r) => r.id === id)!.name} (area${on})`),
+      ...items.sounds.map(
+        (id) =>
+          `${soundName(
+            m,
+            m.sound!.find((s) => s.id === id)!,
+          )} (sound${on})`,
+      ),
+    ],
+  });
+  const here = itemsOf(map, c);
+  return [
+    ...here.pins,
+    ...c.maps.map((id) => `${maps.get(id)!.name} (map, with everything on it)`),
+    ...here.others,
+    ...c.further.flatMap((f) => {
+      const m = maps.get(f.map)!;
+      const { pins, others } = itemsOf(m, f, ` on ${m.name}`);
+      return [...pins, ...others];
+    }),
   ];
 }
 
@@ -53,7 +66,7 @@ export function InsideList({
   const children = allMaps(set).map((m) => m.map);
   const contents = areaContents(map, children, area);
   const inside = names(set, notes, map, contents);
-  const found = stillFound(set, map.id, contents.pins, hides);
+  const found = stillFound(set, map.id, contents.pins, hides, contents.further);
   return (
     <>
       {inside.length > 0 && (

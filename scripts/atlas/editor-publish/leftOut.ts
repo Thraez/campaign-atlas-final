@@ -7,17 +7,25 @@
 import {
   visibilityFor,
   type CampaignResolution,
+  type HiddenGround,
   type ItemVerdict,
   type ShipReason,
 } from "../../../src/atlas/content/resolveCampaign";
 import { isPlayerVisible } from "../../../src/atlas/content/visibility";
+import { groundName, reason } from "../../../src/editor/model/whyHidden";
 import type { Finding } from "../../../src/editor/publish/types";
 import type { Content } from "./content";
 
 const FEW = 5;
 
 /** A map hidden for one of these takes the maps in it along: that is said once, or is only fog. */
-const SAID = new Set<ShipReason>(["parent-hidden", "frame-in-hidden-region", "frame-fogged"]);
+const SAID = new Set<ShipReason>([
+  "parent-hidden",
+  "frame-in-hidden-region",
+  "frame-fogged",
+  "ground-in-hidden-region",
+  "ground-fogged",
+]);
 
 /** `a, b and c`, or the first few and how many more. */
 export function nameList(names: readonly string[]): string {
@@ -72,6 +80,7 @@ function onMap<T extends { map: string }>(list: readonly T[]): (mapId: string) =
 function lostParts(c: Content, look: LookUps, r: CampaignResolution): Finding[] {
   const { maps, mapOf, titleOf } = look;
   const reasonOf = new Map(r.maps.map((m) => [m.id, m.reason]));
+  const overOf = new Map(r.maps.flatMap((m) => (m.over ? [[m.id, m.over] as const] : [])));
   const states = c.loaded.model.campaigns.find((x) => x.id === r.campaign)?.maps ?? {};
   const at = (mapId: string) =>
     ({ file: look.mapFiles.get(mapId), target: { kind: "map", mapId } }) as const;
@@ -84,6 +93,14 @@ function lostParts(c: Content, look: LookUps, r: CampaignResolution): Finding[] 
   }
   const out: Finding[] = [];
   for (const m of maps) {
+    const over = overOf.get(m.id);
+    // On hidden ground of a map further out: seldom meant, so said also for fog.
+    if (over) {
+      out.push({
+        message: `${m.name} is left out. ${reason(reasonOf.get(m.id)!, over)}`,
+        ...at(m.id),
+      });
+    }
     if (m.parent !== undefined && reasonOf.get(m.id) === "parent-hidden") {
       // The resolver looks at the parent first: only a map these players would get else.
       const state = Object.hasOwn(states, m.id) ? states[m.id].state : "unknown";
@@ -120,6 +137,30 @@ function lostParts(c: Content, look: LookUps, r: CampaignResolution): Finding[] 
         ...at(m.id),
       });
     }
+    // The same for what lies on ground hidden on a map further out: said for each such ground.
+    const byGround = new Map<string, string[]>();
+    const onGround = (over: HiddenGround | undefined, name: string) => {
+      if (!over) return;
+      const ground = `${groundName(over)}${over.area === undefined ? "" : ","}`;
+      byGround.set(ground, [...(byGround.get(ground) ?? []), name]);
+    };
+    for (const p of pins(m.id) as CampaignResolution["pins"])
+      onGround(p.over, `${m.pins?.[p.index]?.label ?? titleOf(p.note)} (pin)`);
+    for (const v of regions(m.id) as readonly ItemVerdict[])
+      onGround(v.over, `${named(m.regions, v.id)} (area)`);
+    for (const v of routes(m.id) as readonly ItemVerdict[])
+      onGround(v.over, `${named(m.routes, v.id)} (route)`);
+    for (const v of sound(m.id)) onGround(v.over, "a sound");
+    for (const [ground, names] of byGround) {
+      const others = names.filter((n) => n !== "a sound");
+      const heard = names.length - others.length;
+      if (heard > 0) others.push(heard === 1 ? "a sound" : `${heard} sounds`);
+      out.push({
+        message: `What lies over ${ground} is left out of ${m.name}: ${nameList(others)}.`,
+        ...(others.length > FEW + 1 ? { detail: others.join("\n") } : {}),
+        ...at(m.id),
+      });
+    }
     for (const id of lost(routes, "waypoint-hidden")) {
       out.push({
         message: `The route ${named(m.routes, id)} on ${m.name} is left out, because it stops at a pin hidden from them.`,
@@ -135,6 +176,7 @@ const PIN_IS: Partial<Record<ShipReason, string>> = {
   visibility: "its pin is DM only",
   fogged: "its pin is under fog",
   "map-hidden": "its pin is on a map they don't get",
+  "ground-fogged": "its pin lies over fog, on a map above",
 };
 
 /** One line, with the notes as a list: it is meant to be read, not to stop anything. */
@@ -152,13 +194,15 @@ function stillReadable(look: LookUps, r: CampaignResolution): Finding[] {
   const pins = new Map<string, Set<ShipReason>>();
   for (const p of r.pins) pins.set(p.note, (pins.get(p.note) ?? new Set()).add(p.reason));
   const where = (note: string) =>
-    [...(pins.get(note) ?? [])]
-      .flatMap((why) =>
-        why === "in-hidden-region"
-          ? [`its pin is in a hidden area, ${nameList(areas.get(note) ?? [])}`]
-          : (PIN_IS[why] ?? []),
-      )
-      .join("; ");
+    [
+      ...new Set(
+        [...(pins.get(note) ?? [])].flatMap((why) =>
+          why === "in-hidden-region" || why === "ground-in-hidden-region"
+            ? [`its pin is in a hidden area, ${nameList(areas.get(note) ?? [])}`]
+            : (PIN_IS[why] ?? []),
+        ),
+      ),
+    ].join("; ");
   const list = r.searchOnlyNotes
     .map((note) => ({ note, title: titleOf(note), where: where(note) }))
     .sort((a, b) => a.title.localeCompare(b.title));

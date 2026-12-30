@@ -4,6 +4,7 @@
 
 # Who gets what
 src/atlas/content/resolveCampaign.test.ts
+src/atlas/content/hiddenGround.test.ts
 src/test/content/projectEntityForPlayer.test.ts
 src/test/content/projectEntityForPlayer-gaps.test.ts
 src/test/content/projectEntityForPlayer-strict.test.ts
@@ -31,6 +32,7 @@ src/test/sentinel-scan.test.ts
 src/test/artifact-shape.test.ts
 src/test/campaign-isolation-scan.test.ts
 src/test/fog/check-fog-safety.test.ts
+scripts/atlas/mapOverFog.test.ts
 src/test/check-image-privacy.test.ts
 src/test/secrets/check-player-secrets.test.ts
 src/test/playerFiles.test.ts

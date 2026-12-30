@@ -136,6 +136,60 @@ describe("what is still under fog", () => {
     expect(list).not.toContain("Mirefold");
   });
 
+  it("has a map whose picture goes past its edge into the fog", () => {
+    const B = "brindlecross"; // 80..180 of Oskmark, whose fog starts at 300
+    const wide = (width: number) => (s: SourceSet) =>
+      c.withMap(s, B, (m) => ({ ...m, layers: m.layers.map((x) => ({ ...x, width })) }));
+    const shown = runCommand(
+      testSet(),
+      c.setVisibility({ kind: "map", mapId: B }, "sandbox", "player"),
+    );
+    expect(names(runCommand(shown, wide(800))).join()).not.toContain("Brindlecross");
+    const past = runCommand(shown, wide(1200));
+    expect(names(past)).toContain("Brindlecross (map, shown once all of it is clear)");
+    expect(campaignVerdicts(past, TEST_NOTES, "sandbox").map(B)).toBe(
+      "Its picture goes past its edge, over ground under fog on Oskmark. Make the picture smaller, or move the map.",
+    );
+  });
+
+  it("has what sits on a map further in, past its edge", () => {
+    const B = "brindlecross"; // 80..180 of Oskmark, whose fog starts at 300
+    const item = { visibility: "player" as const };
+    const s = c.withMap(testSet(), B, (m) => ({
+      ...m,
+      visibility: "player",
+      pins: [...m.pins!, { note: "haskel-thimbleby", x: 1000, y: 10, ...item }],
+      routes: [{ id: "out", name: "Out Road", waypoints: [[5, 5], [1000, 5]], ...item }], // prettier-ignore
+      regions: [
+        { id: "far", name: "Far Field", points: [[990, 5], [1010, 5], [1010, 20]], ...item }, // prettier-ignore
+      ],
+    }));
+    const list = names(s).filter((x) => x.includes("Brindlecross"));
+    expect(list).toEqual([
+      "pin 1 (pin on Brindlecross)",
+      "Out Road (route on Brindlecross, shown once all of it is clear)",
+      "Far Field (area on Brindlecross, shown once all of it is clear)",
+    ]);
+    expect(campaignVerdicts(s, TEST_NOTES, "sandbox").pin(B, 1)).toBe(
+      "It lies over ground under fog on Oskmark. Move it off, or show that ground.",
+    );
+  });
+
+  it("has a map that wraps, for the copy beside it", () => {
+    const B = "brindlecross";
+    const s = runCommand(
+      testSet(),
+      c.setVisibility({ kind: "map", mapId: B }, "sandbox", "player"),
+    );
+    // 150..250 of Oskmark, so the copy to its right is on the fog that starts at 300.
+    const at = (wrapX: boolean) =>
+      c.withMap(s, B, (m) => ({ ...m, wrapX, frame: { ...m.frame!, x: 150 } }));
+    expect(campaignVerdicts(at(false), TEST_NOTES, "sandbox").map(B)).toBeNull();
+    expect(campaignVerdicts(at(true), TEST_NOTES, "sandbox").map(B)).toBe(
+      'It wraps, and the copy beside it lies over ground under fog on Oskmark. Turn off "East and west meet, as on a globe" in its settings, or move the map.',
+    );
+  });
+
   it("is what clearing all fog would show", () => {
     const cover = c.paintFog("sandbox", O, [[[0, 0], [600, 0], [600, 400], [0, 400]]], "cover"); // prettier-ignore
     const dark = runCommand(testSet(), cover);

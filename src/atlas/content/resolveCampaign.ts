@@ -19,12 +19,19 @@
  *      a fogged strip between lit corners counts), nor a route with any part
  *      of its path under fog (`pathUnderFog`: every segment, so a fog gap
  *      between lit waypoints counts). Ride-on sound areas follow their region.
- *      Points are tested with `isLit` (`src/atlas/fog/effectiveLit.ts`). Only
+ *      The canvas draws them on every map above theirs as well, so the fog of
+ *      each of those counts too (`ground-fogged`, R-124), off which there is no
+ *      ground. Points are tested with `isLit` (`src/atlas/fog/effectiveLit.ts`). Only
  *      the part on the map is tested, and the map's border counts as the map
  *      just inside it; nothing on the map at all is under fog (`litOnMap`).
  *   4. A child map whose frame has any part of its area under its fogged
  *      parent's fog doesn't ship, with its subtree. Tested over the frame's
- *      whole area (`frameUnderFog`), not only its corners.
+ *      whole area (`frameUnderFog`), not only its corners. The canvas draws a
+ *      map on every map above it, so the same holds for the fog of each of
+ *      those (`ground-fogged`, R-124): the frame is carried up through the maps
+ *      between (`ground.ts`), and so is any picture of the map that goes past
+ *      its own edge. What lies off a map further up is on none of its ground;
+ *      a frame wholly off its own fogged parent still counts as under fog.
  *   5. A world ships only if one of its maps ships; otherwise none of its notes
  *      ship.
  *   6. Notes: the frontmatter value (`noteIsSecret`, `visibility.ts`) can only be
@@ -51,7 +58,14 @@
  *      wholly containing it (`polygonContainsStrictly`: an identical area or
  *      one sharing any boundary is no container). A frame (either quad of a
  *      rotated one) that touches it without wholly containing it hides its
- *      child map with `frame-in-hidden-region`, and the subtree with it.
+ *      child map with `frame-in-hidden-region`, and the subtree with it. The
+ *      hiding regions of every map further up count too, as in rule 4
+ *      (`ground-in-hidden-region`); there "wholly containing it" asks it of the
+ *      frame and of every map between, so a map inside a city drawn round a
+ *      hidden lair may not lie on the lair. What a picture draws past its map's
+ *      edge has no such exception. A pin, route, area or sound on a map that
+ *      ships is held to them in the same way as to those of its own map
+ *      (`ground-in-hidden-region`), also where that map goes round the area.
  *      Hidden wins over any shipped region covering the same point. Geometry
  *      is even-odd, in the map's pixels (`src/atlas/geometry/polygon.ts`). A
  *      hiding region with fewer than 3 finite points, or no area, is reported in
@@ -65,6 +79,7 @@
  */
 import { vaultNameOf } from "./vaultFileName";
 import { isLit } from "../fog/effectiveLit";
+import { frameQuads } from "../geometry/mapPlace";
 import {
   pathReachesPolygon,
   pointInOrOnPolygon,
@@ -73,6 +88,7 @@ import {
   polygonHasArea,
   polygonsTouch,
 } from "../geometry/polygon";
+import { groundOn, groundTouches, placesOn, type Ground, type GroundPart, type Place } from "./ground";
 import { slugify } from "./slugify";
 import type { MapModel, ModelNote, WorldModel } from "./atlasModel";
 import type { Note } from "./readNote";
@@ -80,7 +96,6 @@ import type { EntityVisibility, FogOverlay, Point } from "./schema";
 import type {
   CampaignFileV2,
   CampaignId,
-  FrameV2,
   MapId,
   NoteId,
   NoteOverride,
@@ -167,7 +182,26 @@ export type ShipReason =
   /** Inside, on the edge of, or reaching into a region hidden for its own sake (rule 9). */
   | "in-hidden-region"
   /** The frame touches a hiding region on the parent without wholly containing it (rule 9). */
-  | "frame-in-hidden-region";
+  | "frame-in-hidden-region"
+  /** It lies on ground under the fog of a map above, seen in `over` (rules 3 and 4). */
+  | "ground-fogged"
+  /** It lies on an area hidden on a map above, seen in `over` (rule 9). */
+  | "ground-in-hidden-region";
+
+/** The hidden ground a map, or a thing on a map, lies on. DM-only, like every verdict on what doesn't ship. */
+export interface HiddenGround {
+  /** The map whose fog or area it is. */
+  map: MapId;
+  mapName: string;
+  /** The hidden area's name, or its id; absent for fog. */
+  area?: string;
+  /** Only a picture that goes past the map's own edge lies there, not the map itself. */
+  picture: boolean;
+  /** It is that picture, or the thing, on the copy beside the map, which is there because the map wraps. */
+  copy?: true;
+  /** It is a pin, which lies there whole. */
+  pin?: true;
+}
 
 export interface Verdict {
   ships: boolean;
@@ -180,18 +214,24 @@ export interface WorldVerdict extends Verdict {
 export interface MapVerdict extends Verdict {
   id: MapId;
   world: WorldId;
+  /** With `ground-fogged` and `ground-in-hidden-region` only. */
+  over?: HiddenGround;
 }
 /** A child map's frame on its parent. Ships exactly when the child ships. */
 export interface FrameVerdict extends Verdict {
   map: MapId;
   parent: MapId;
+  over?: HiddenGround;
 }
 export interface ItemVerdict extends Verdict {
   id: string;
   map: MapId;
+  /** With `ground-fogged` and `ground-in-hidden-region` only, as on a map. */
+  over?: HiddenGround;
 }
 export interface PinVerdict extends Verdict {
   map: MapId;
+  over?: HiddenGround;
   /** The pin's index in its map's `pins` list. */
   index: number;
   note: NoteId;
@@ -458,33 +498,6 @@ export function areaUnderFog(
   return (faces === "none" ? outline : faces) !== "lit";
 }
 
-/**
- * The frame's corners in the parent's pixels. The pivot of `rotation`
- * (degrees, clockwise on screen) isn't fixed by ADR-0003 yet, so a rotated
- * frame is tested twice, turned about its centre and about its top-left
- * corner; fog over either hides the child (fail closed).
- */
-export function frameQuads(frame: FrameV2): Point[][] | null {
-  const { x, y, width, height, rotation } = frame;
-  const nums = [x, y, width, height, rotation ?? 0];
-  if (!nums.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
-  if (width <= 0 || height <= 0) return null;
-  const rect: Point[] = [
-    [x, y],
-    [x + width, y],
-    [x + width, y + height],
-    [x, y + height],
-  ];
-  const turns = ((rotation ?? 0) % 360) + 0;
-  if (turns === 0) return [rect];
-  const rad = (turns * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const turn = (cx: number, cy: number): Point[] =>
-    rect.map(([px, py]) => [cx + (px - cx) * cos - (py - cy) * sin, cy + (px - cx) * sin + (py - cy) * cos]);
-  return [turn(x + width / 2, y + height / 2), turn(x, y)];
-}
-
 type Segment = [Point, Point];
 
 const EPS = 1e-9;
@@ -496,6 +509,28 @@ const EPS = 1e-9;
 export function frameUnderFog(quad: readonly Point[], fog: FogOverlay | null, size: FogMapSize): boolean {
   if (!fog?.enabled) return false;
   return facesFog(quad, fog, size) !== "lit";
+}
+
+/**
+ * What of a map's ground on a map further up is under that map's fog (rule 4), or null. Off the
+ * upper map there is no ground of it. A shape with no area can't be tested, so it counts.
+ */
+function groundUnderFog(ground: Ground, fog: FogOverlay, size: FogMapSize): GroundPart | null {
+  const under = (quad: readonly Point[]) => ["fogged", "none"].includes(facesFog(quad, fog, size));
+  if (ground.frames.some((f) => under(f.quad))) return "frame";
+  return ground.pictures.find(({ quad }) => under(quad))?.part ?? null;
+}
+
+type ItemKind = "pin" | "path" | "area";
+
+/** What sits on a map, on the fog of a map further up (rule 3). Off that map there is no ground of it. */
+function itemUnderFog(kind: ItemKind, points: readonly unknown[], fog: FogOverlay, size: FogMapSize): boolean {
+  if (!fog.enabled) return false;
+  if (points.length === 0 || !points.every(isFinitePoint)) return true;
+  const pts = points as Point[];
+  if (kind === "pin") return pts.some(([x, y]) => onMapRect(x, y, size) && !litOnMap(x, y, fog, size));
+  if (kind === "path") return pathFog(pts, fog, size) === "fogged";
+  return facesFog(pts, fog, size) === "fogged" || pathFog([...pts, pts[0]], fog, size) === "fogged";
 }
 
 /**
@@ -611,10 +646,30 @@ interface MapEntry {
 
 type RegionModel = NonNullable<MapModel["regions"]>[number];
 
+type Decision = Verdict & { over?: HiddenGround };
+
+/** A map above, with what may be on hidden ground there. */
+interface Upper {
+  upper: MapEntry;
+  fog: () => FogOverlay | null;
+  ground: () => Ground | null;
+  places: () => Place[];
+  /** Of the regions hiding things there, those that can reach what lies on the map's own box. */
+  near: (hiding: readonly HidingRegion[]) => HidingRegion[];
+}
+
 /** A region hiding things on its map (rule 9); `points` is null when it can't be tested. */
 interface HidingRegion {
   region: RegionModel;
   points: Point[] | null;
+}
+
+/** True when the boxes round two shapes come within a pixel of each other: more than any rounding. */
+function boxesMeet(a: readonly Point[], b: readonly Point[]): boolean {
+  return ([0, 1] as const).every((k) => {
+    const [p, q] = [a.map((at) => at[k]), b.map((at) => at[k])];
+    return Math.min(...p) <= Math.max(...q) + 1 && Math.min(...q) <= Math.max(...p) + 1;
+  });
 }
 
 /** At least 3 points, each a pair of finite numbers, enclosing some area; otherwise null. */
@@ -695,9 +750,11 @@ export function resolveCampaign(
   // hidden linked note, which needs note verdicts, world verdicts (rule 5)
   // and map verdicts. So maps, worlds, notes and region own-verdicts are
   // decided in a pass, then frames are tested against their parent's hiding
-  // regions; a frame so hidden hides its map, and the pass runs again until no
-  // frame is newly hidden. Each pass only hides more, so it ends.
-  const frameHidden = new Set<MapEntry>();
+  // regions, and the map's ground against those of every map above; a map so
+  // hidden stays hidden, and the pass runs again until none is newly hidden.
+  // Each pass only hides more, so it ends.
+  const uppers = new Map<MapEntry, Upper[]>();
+  const frameHidden = new Map<MapEntry, Decision>();
   let pass = decidePass(frameHidden);
   for (;;) {
     let grew = false;
@@ -706,9 +763,12 @@ export function resolveCampaign(
       const parent = (mapsById.get(entry.map.parent) ?? [])[0];
       const hiding = parent ? pass.hiding.get(parent) : undefined;
       const quads = entry.map.frame ? frameQuads(entry.map.frame) : null;
-      if (!hiding || hiding.length === 0) continue;
-      if (!quads || quads.some((q) => areaHiddenBy(q, hiding).length > 0)) {
-        frameHidden.add(entry);
+      const inArea = hiding && hiding.length > 0 && (!quads || quads.some((q) => areaHiddenBy(q, hiding).length > 0));
+      const v: Decision | null = inArea
+        ? { ships: false, reason: "frame-in-hidden-region" }
+        : onHiddenArea(entry, pass.hiding);
+      if (v) {
+        frameHidden.set(entry, v);
         grew = true;
       }
     }
@@ -719,19 +779,133 @@ export function resolveCampaign(
     pass;
   const { staleEntries, orphanEntries, warnings } = pass;
 
+  /** The maps above one whose parents are known to be sound, the nearest first, with its ground and its things on each. */
+  function uppersOf(entry: MapEntry): Upper[] {
+    let list = uppers.get(entry);
+    if (list) return list;
+    list = [];
+    const chain = [entry.map];
+    for (let at = entry; at.map.parent !== undefined; ) {
+      at = mapsById.get(at.map.parent)![0];
+      chain.push(at.map);
+      const upTo = [...chain];
+      let ground: Ground | null | undefined;
+      let places: Place[] | undefined;
+      const { id } = at.map;
+      let fog: FogOverlay | null | undefined;
+      const reaching = new Map<readonly HidingRegion[], HidingRegion[]>();
+      list.push({
+        upper: at,
+        fog: () => (fog === undefined ? (fog = campaignFog(id, campaign)) : fog),
+        ground: () => (ground === undefined ? (ground = groundOn(upTo)) : ground),
+        places: () => (places ??= placesOn(upTo)),
+        near(hiding) {
+          let near = reaching.get(hiding);
+          if (!near) {
+            const { width, height } = entry.map;
+            const corners = [[0, 0], [width, 0], [width, height], [0, height]]; // prettier-ignore
+            const boxes = (places ??= placesOn(upTo)).map((place) => place.path(corners) as Point[]);
+            near = hiding.filter((h) => !h.points || boxes.some((b) => boxesMeet(b, h.points!)));
+            reaching.set(hiding, near);
+          }
+          return near;
+        },
+      });
+    }
+    uppers.set(entry, list);
+    return list;
+  }
+
+  /** Rule 4 on every map above: the nearest whose fog covers any of this map's ground. */
+  function onFoggedGround(entry: MapEntry): Decision | null {
+    for (const { upper, ground, ...above } of uppersOf(entry)) {
+      const fog = above.fog();
+      if (!fog) continue;
+      const at = ground();
+      const part = at ? groundUnderFog(at, fog, upper.map) : "frame";
+      if (part) return { ships: false, reason: "ground-fogged", over: hiddenGround(upper, part) };
+    }
+    return null;
+  }
+
+  /** Rule 9 on every map above: the nearest with a hiding region under any of this map's ground. */
+  function onHiddenArea(entry: MapEntry, hiding: ReadonlyMap<MapEntry, HidingRegion[]>): Decision | null {
+    for (const { upper, ground } of uppersOf(entry)) {
+      for (const h of hiding.get(upper) ?? []) {
+        const at = ground();
+        const part = at && h.points ? groundTouches(at, h.points) : "frame";
+        if (part) return { ships: false, reason: "ground-in-hidden-region", over: hiddenGround(upper, part, h.region) };
+      }
+    }
+    return null;
+  }
+
+  function hiddenGround({ map }: MapEntry, part: GroundPart, region?: RegionModel): HiddenGround {
+    return {
+      map: map.id,
+      mapName: map.name,
+      ...(region && { area: region.name || region.id }),
+      picture: part !== "frame",
+      ...(part === "copy" && { copy: true as const }),
+    };
+  }
+
+  /**
+   * Rules 3 and 9 for a thing on a map that ships, on every map above it: the canvas draws it there
+   * too. The tests are those of its own map, fog first, but off a map further up there is no ground.
+   * What lies on its map's own box needs no fog test but on the copies beside it: the map ships, so
+   * that box was found lit on every map above. `by` has the hiding regions it lies on, for a pin's note.
+   */
+  function onGroundAbove(
+    entry: MapEntry,
+    kind: ItemKind,
+    points: readonly unknown[],
+    hiding: ReadonlyMap<MapEntry, HidingRegion[]>,
+  ): { v: Decision; by: { map: MapId; region: string }[] } | null {
+    const said = (upper: MapEntry, { copy }: Place, region?: RegionModel): HiddenGround => ({
+      ...hiddenGround(upper, "frame", region),
+      ...(copy && { copy: true as const }),
+      ...(kind === "pin" && { pin: true as const }),
+    });
+    const at = (place: Place) => (kind === "area" ? place.area(points) : place.path(points));
+    const past = !points.every((p) => isFinitePoint(p) && onMapRect(p[0], p[1], entry.map));
+    for (const { upper, places, ...above } of past || entry.map.wrapX ? uppersOf(entry) : []) {
+      const fog = above.fog();
+      const hit = fog && places().find((place) => (past || place.copy) && itemUnderFog(kind, at(place), fog, upper.map));
+      if (hit) return { v: { ships: false, reason: "ground-fogged", over: said(upper, hit) }, by: [] };
+    }
+    const hits = uppersOf(entry).flatMap(({ upper, places, ...above }) => {
+      const all = hiding.get(upper) ?? [];
+      const areas = past || all.length === 0 ? all : above.near(all);
+      if (areas.length === 0) return [];
+      return places().flatMap((place) => {
+        const on = at(place);
+        const by =
+          kind === "pin" ? pointHiddenBy(on[0], areas) : kind === "path" ? pathHiddenBy(on, areas) : areaHiddenBy(on, areas);
+        return by.map(({ region }) => ({ upper, place, region }));
+      });
+    });
+    if (hits.length === 0) return null;
+    const [{ upper, place, region }] = hits;
+    return {
+      v: { ships: false, reason: "ground-in-hidden-region", over: said(upper, place, region) },
+      by: hits.map((h) => ({ map: h.upper.map.id, region: h.region.id })),
+    };
+  }
+
   /**
    * One pass over maps (rules 2, 4 and 9 for frames), worlds (rule 5), notes
    * (rules 5 and 6) and each region's own verdict (visibility, link, fog), with
-   * each shipped map's hiding regions (rule 9). `frameHidden` lists the maps
-   * whose frame an earlier pass found touching a hiding region on the parent.
+   * each shipped map's hiding regions (rule 9). `frameHidden` has the maps
+   * an earlier pass found on a hiding region of a map above, and what it said.
    */
-  function decidePass(frameHidden: ReadonlySet<MapEntry>) {
+  function decidePass(frameHidden: ReadonlyMap<MapEntry, Decision>) {
     const warnings: string[] = [];
 
     // --- Maps (rules 2, 4 and 9) ---------------------------------------------
-    const mapVerdict = new Map<MapEntry, Verdict>();
+    const mapVerdict = new Map<MapEntry, Decision>();
     const resolving = new Set<MapEntry>();
-    const resolveMap = (entry: MapEntry): Verdict => {
+    const resolveMap = (entry: MapEntry): Decision => {
       const done = mapVerdict.get(entry);
       if (done) return done;
       if (resolving.has(entry)) return { ships: false, reason: "bad-parent" }; // a cycle
@@ -741,7 +915,7 @@ export function resolveCampaign(
       mapVerdict.set(entry, v);
       return v;
     };
-    const decideMap = (entry: MapEntry): Verdict => {
+    const decideMap = (entry: MapEntry): Decision => {
       const { map, world } = entry;
       if ((mapsById.get(map.id)?.length ?? 0) !== 1 || (worldCounts.get(world.world.id) ?? 0) !== 1) {
         return { ships: false, reason: "duplicate-id" };
@@ -763,7 +937,8 @@ export function resolveCampaign(
         const parentFog = campaignFog(map.parent, campaign);
         const parentMap = mapsById.get(map.parent)![0].map; // exactly one: checked above
         if (quads.some((q) => frameUnderFog(q, parentFog, parentMap))) return { ships: false, reason: "frame-fogged" };
-        if (frameHidden.has(entry)) return { ships: false, reason: "frame-in-hidden-region" };
+        const hidden = onFoggedGround(entry) ?? frameHidden.get(entry);
+        if (hidden) return hidden;
       }
       return { ships: true, reason: "ships" };
     };
@@ -944,30 +1119,38 @@ export function resolveCampaign(
     const onMap = mapShips.get(entry) === true;
     const fog = onMap ? campaignFog(map.id, campaign) : null;
     const hidingHere = hiding.get(entry) ?? [];
+    /** What its own map lets ship, once the maps above are asked too. */
+    const above = (kind: ItemKind, points: readonly unknown[] | undefined): Decision =>
+      onGroundAbove(entry, kind, points ?? [], hiding)?.v ?? { ships: true, reason: "ships" };
 
     const pinShips: boolean[] = [];
     (map.pins ?? []).forEach((pin, index) => {
-      let v: Verdict;
+      let v: Decision;
       let hitBy: HidingRegion[] = [];
+      const by: { map: MapId; region: string }[] = [];
       if (!onMap) v = { ships: false, reason: "map-hidden" };
       else if (!shipsIn(pin.visibility, campaignId)) v = { ships: false, reason: "visibility" };
       else if (!noteIdShips(pin.note)) v = { ships: false, reason: "note-hidden" };
       else if (pointUnderFog([pin.x, pin.y], fog, map)) v = { ships: false, reason: "fogged" };
       else if ((hitBy = pointHiddenBy([pin.x, pin.y], hidingHere)).length > 0) v = IN_HIDDEN;
-      else v = { ships: true, reason: "ships" };
+      else {
+        const hit = onGroundAbove(entry, "pin", [[pin.x, pin.y]], hiding);
+        v = hit?.v ?? { ships: true, reason: "ships" };
+        by.push(...(hit?.by ?? []));
+      }
       pinShips.push(v.ships);
       pins.push({ map: map.id, index, note: pin.note, ...v });
       if (!v.ships) pinLocations.push({ map: map.id, index, note: pin.note, x: pin.x, y: pin.y });
       const seen = pinsByNote.get(pin.note) ?? { anyShips: false, hiddenBy: [] };
       seen.anyShips ||= v.ships;
-      for (const h of hitBy) seen.hiddenBy.push({ map: map.id, region: h.region.id });
+      seen.hiddenBy.push(...hitBy.map((h) => ({ map: map.id, region: h.region.id })), ...by);
       pinsByNote.set(pin.note, seen);
     });
 
     const regionShips = new Map<string, boolean>();
     for (const r of map.regions ?? []) {
-      let v = regionOwn.get(r)!;
-      if (v.ships && areaHiddenBy(r.points, hidingHere).length > 0) v = IN_HIDDEN;
+      let v: Decision = regionOwn.get(r)!;
+      if (v.ships) v = areaHiddenBy(r.points, hidingHere).length > 0 ? IN_HIDDEN : above("area", r.points);
       regionShips.set(r.id, (regionShips.get(r.id) ?? true) && v.ships);
       regions.push({ id: r.id, map: map.id, ...v });
       if (v.ships && r.entityId !== undefined) shownAreaNotes.add(r.entityId);
@@ -984,7 +1167,7 @@ export function resolveCampaign(
     }
 
     for (const route of map.routes ?? []) {
-      let v: Verdict;
+      let v: Decision;
       if (!onMap) v = { ships: false, reason: "map-hidden" };
       else if (!shipsIn(route.visibility, campaignId)) v = { ships: false, reason: "visibility" };
       else {
@@ -1008,13 +1191,13 @@ export function resolveCampaign(
         else if (points.length < 2) v = { ships: false, reason: "no-geometry" };
         else if (pathUnderFog(points, fog, map)) v = { ships: false, reason: "fogged" };
         else if (pathHiddenBy(points, hidingHere).length > 0) v = IN_HIDDEN;
-        else v = { ships: true, reason: "ships" };
+        else v = above("path", points);
       }
       routes.push({ id: route.id, map: map.id, ...v });
     }
 
     for (const area of map.sound ?? []) {
-      let v: Verdict;
+      let v: Decision;
       if (!onMap) v = { ships: false, reason: "map-hidden" };
       else if (area.regionId !== undefined) {
         v = regionShips.get(area.regionId) === true ? { ships: true, reason: "ships" } : { ships: false, reason: "region-hidden" };
@@ -1022,7 +1205,7 @@ export function resolveCampaign(
       else if (!area.points || area.points.length === 0) v = { ships: false, reason: "no-geometry" };
       else if (areaUnderFog(area.points, fog, map)) v = { ships: false, reason: "fogged" };
       else if (areaHiddenBy(area.points, hidingHere).length > 0) v = IN_HIDDEN;
-      else v = { ships: true, reason: "ships" };
+      else v = above("area", area.points);
       sound.push({ id: area.id, map: map.id, ...v });
     }
   }
