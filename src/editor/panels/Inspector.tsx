@@ -47,6 +47,7 @@ import { RoutePoints, RouteWords } from "./RoutePoints";
 import { SoundInspector } from "./SoundPanels";
 import { WhoSees } from "./WhoSees";
 import { WhoSeesNote } from "./WhoSeesNote";
+import type { MapPlan } from "../model/showMap";
 import { say } from "../shell/say";
 
 export interface InspectorActions {
@@ -63,6 +64,10 @@ export interface InspectorActions {
   list: () => void;
   /** Add a map of the place this pin marks. */
   addMap: (mapId: string, pin: PinV2) => void;
+  /** What showing a map to a campaign would do, or why it can't. */
+  planMap: (campaign: string, mapId: string) => MapPlan | { why: string };
+  /** Ask to show a map to a campaign's players. */
+  showMap: (campaign: string, mapId: string) => void;
   /** Ask to show a pin and its note to a campaign's players. */
   show: (mapId: string, pin: PinV2, campaign: string) => void;
   /** Delete what is picked, asking first where it takes other things with it. */
@@ -407,6 +412,8 @@ function PinInspector({
         }
         onOpen={actions.open}
         onAdd={() => actions.addMap(map.id, pin)}
+        planMap={actions.planMap}
+        onShowMap={actions.showMap}
       />
       <WhoSees
         title="Who sees the pin"

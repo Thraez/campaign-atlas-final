@@ -31,6 +31,8 @@ function open(set: SourceSet) {
       onChange={onChange}
       onOpen={onOpen}
       onAdd={onAdd}
+      planMap={() => ({ why: "Not asked here." })}
+      onShowMap={vi.fn()}
     />,
   );
   return {

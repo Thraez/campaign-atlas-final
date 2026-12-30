@@ -85,6 +85,8 @@ import { PublishScreen } from "./publish/PublishScreen";
 import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
 import type { ShowPlan } from "./model/showMany";
+import { planShowMap, type MapPlan } from "./model/showMap";
+import { ShowMapDialog } from "./panels/ShowMapDialog";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
 import { HelpPanel } from "./panels/HelpPanel";
@@ -285,6 +287,8 @@ function Editor({
     /** Untick them, once they are shown. */
     done: () => void;
   } | null>(null);
+  /** The map a pin opens, while the DM reads what showing it does. */
+  const [showingMap, setShowingMap] = useState<{ mapId: string; campaign: string } | null>(null);
   /** The kind of the last new note: the next is often one more of them. */
   const [lastType, setLastType] = useState<string | undefined>();
   const [screen, setScreen] = useState<"preview" | "publish" | null>(null);
@@ -458,7 +462,12 @@ function Editor({
     [store],
   );
   /** The plan is of the atlas as it was drawn: never carry it out on another. */
-  const showMany = (plan: ShowPlan, to: string, done: () => void) => {
+  const carryOut = (
+    label: string,
+    names: string[],
+    to: string,
+    plan: Pick<ShowPlan, "command"> & Partial<Pick<ShowPlan, "texts">>,
+  ) => {
     const now = store.getState();
     const same =
       now.status === "ready" &&
@@ -467,17 +476,35 @@ function Editor({
       now.texts === state.texts;
     if (!same) {
       refuse("The atlas changed just now, so nothing is shown. Try again.");
-      return;
+      return false;
     }
-    const names = [...plan.shows, ...plan.along.filter((x) => x.comes)].map((x) => x.name);
-    const problem = store.run(`Show ${names.length} to ${to}`, plan.command, plan.texts);
+    const problem = store.run(label, plan.command, plan.texts);
     if (problem) {
       refuse(problem);
-      return;
+      return false;
     }
     settled();
-    done();
     sayDeleted(`${to} gets ${names.join(", ")} the next time you publish.`);
+    return true;
+  };
+  const showMany = (plan: ShowPlan, to: string, done: () => void) => {
+    const names = [...plan.shows, ...plan.along.filter((x) => x.comes)].map((x) => x.name);
+    if (carryOut(`Show ${names.length} to ${to}`, names, to, plan)) done();
+  };
+  const planMap = useCallback(
+    (campaign: string, mapId: string) => planShowMap({ set, notes: state.notes }, campaign, mapId),
+    [set, state.notes],
+  );
+  const mapPlan = useMemo(() => {
+    if (!showingMap || !set.campaigns.has(showingMap.campaign)) return null;
+    if (!cmd.findMap(set, showingMap.mapId)) return null;
+    const plan = planMap(showingMap.campaign, showingMap.mapId);
+    return "why" in plan ? null : plan;
+  }, [showingMap, set, planMap]);
+  const showMap = (plan: MapPlan, to: string) => {
+    const more = plan.along.length;
+    const names = [plan.map.name, ...(more > 0 ? [`and ${more} more that came with it`] : [])];
+    carryOut(`Show ${plan.map.name} to ${to}`, names, to, plan);
   };
   const goTo = useGoTo(stage, open, (to, at) => {
     setTool(null);
@@ -796,7 +823,7 @@ function Editor({
         if (!e.repeat) void saveNow(el);
         return;
       }
-      if (asking || askingCampaign || showing || finding || screen) return;
+      if (asking || askingCampaign || showing || mapPlan || finding || screen) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         // Leaving a field saves what is typed in it.
@@ -1495,6 +1522,8 @@ function Editor({
             if (map && index >= 0)
               setTool({ kind: "addMap", place: { pin, name: pinName(map, index) } });
           },
+          planMap,
+          showMap: (to, mapId) => setShowingMap({ mapId, campaign: to }),
           show: (mapId, pin, to) =>
             setShowing({ mapId, pins: [pin], campaign: to, done: () => {} }),
           remove,
@@ -1895,6 +1924,14 @@ function Editor({
             open(mapId);
           }}
           onClose={() => setShowing(null)}
+        />
+      )}
+      {showingMap && mapPlan && (
+        <ShowMapDialog
+          plan={mapPlan}
+          to={set.campaigns.get(showingMap.campaign)!.name}
+          onShow={(plan) => showMap(plan, set.campaigns.get(showingMap.campaign)!.name)}
+          onClose={() => setShowingMap(null)}
         />
       )}
       {asking && asked && (
