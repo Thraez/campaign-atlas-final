@@ -14,6 +14,9 @@
  *   enters it. A map on the ocean always shows its picture.
  * - Its mark (outline and sign) goes as the picture comes in, and its name a little later.
  *   Marks come with the map they lie on, once that is large enough to be the current one.
+ * - What lies on a map (its areas and routes) comes over the last level before the leave zoom,
+ *   and goes as the pictures of the maps inside come to cover the screen. Its pins and names
+ *   have zooms of their own (`names.ts`).
  * - With reduced motion each is there or not.
  *
  * What is off screen (`MARGIN` of a screen away), smaller than `TINY_PX` or larger than
@@ -60,6 +63,13 @@ export interface SceneMap {
   picture: number;
   outline: number;
   name: number;
+  /** log2 of screen px per map px; and that below which a zoom out leaves the map. */
+  zoom: number;
+  leave: number;
+  /** The share of the screen under the pictures of the maps in it. */
+  covered: number;
+  /** How visible its areas and routes are. */
+  detail: number;
   /** The copies beside a map that wraps. */
   copies: number;
   /** Its picture is drawn. */
@@ -77,6 +87,8 @@ export interface Scene {
   ocean: Matrix | null;
   /** How visible the ocean's own colours are. */
   sea: number;
+  /** log2 of screen px per px of the ground: the ocean, or without one the outermost map. */
+  groundZoom: number;
 }
 
 export interface SceneOptions {
@@ -87,7 +99,8 @@ export interface SceneOptions {
 }
 
 /** 0 at `from` and below, 1 at `to` and above; with no motion a step halfway. */
-function ramp(z: number, from: number, to: number, step: boolean): number {
+export function ramp(z: number, from: number, to: number, step: boolean): number {
+  if (to === -Infinity) return 1;
   const t = (z - from) / (to - from);
   if (step) return t >= 0.5 ? 1 : 0;
   return Math.min(1, Math.max(0, t));
@@ -184,11 +197,34 @@ function nearArea(b: Box, vp: Viewport): number {
   return w > 0 && h > 0 ? w * h : 0;
 }
 
+/**
+ * The share of the screen that lies under `boxes`, each as far as it is seen. Where two overlap,
+ * the ground counts once: the screen is cut up along all their edges.
+ */
+function shareCovered(boxes: readonly { box: Box; seen: number }[], vp: Viewport): number {
+  const cuts = (max: number, ends: number[]) =>
+    [...new Set([0, max, ...ends.map((v) => Math.min(max, Math.max(0, v)))])].sort((a, b) => a - b);
+  const xs = cuts(vp.width, boxes.flatMap(({ box }) => [box.minX, box.maxX])); // prettier-ignore
+  const ys = cuts(vp.height, boxes.flatMap(({ box }) => [box.minY, box.maxY])); // prettier-ignore
+  let sum = 0;
+  for (let i = 1; i < xs.length; i++) {
+    const [x0, x1] = [xs[i - 1], xs[i]];
+    const across = boxes.filter(({ box }) => box.minX <= x0 && box.maxX >= x1);
+    for (let j = 1; across.length > 0 && j < ys.length; j++) {
+      const [y0, y1] = [ys[j - 1], ys[j]];
+      let free = 1;
+      for (const { box, seen } of across) if (box.minY <= y0 && box.maxY >= y1) free *= 1 - seen;
+      sum += (1 - free) * (x1 - x0) * (y1 - y0);
+    }
+  }
+  return Math.min(1, sum / (vp.width * vp.height));
+}
+
 /** Fades what is about to be left out for its size. */
 const notHuge = (side: number, step: boolean) =>
   side >= HUGE_PX ? 0 : 1 - ramp(Math.log2(side), Math.log2(HUGE_PX) - 1, Math.log2(HUGE_PX), step);
 
-const EMPTY: Scene = { maps: [], ocean: null, sea: 0 };
+const EMPTY: Scene = { maps: [], ocean: null, sea: 0, groundZoom: 0 };
 
 /** The scene for a camera. Without a sized screen: only the maps at the view itself, all whole. */
 export function sceneFor(
@@ -205,7 +241,7 @@ export function sceneFor(
   if (!sized) return unsized(tree, view, world);
   const toScreen = viewToScreen(camera, viewport);
   const opts = { maxZoom };
-  const found: { map: SceneMap; area: number }[] = [];
+  const found: { map: SceneMap; area: number; box: Box }[] = [];
 
   /** `room`: how visible the marks on the parent are; `below`: how visible the parent's picture. */
   const visit = (node: MapTreeNode, parent: Matrix, room: number, below: number) => {
@@ -234,6 +270,7 @@ export function sceneFor(
     if (area > 0) {
       found.push({
         area,
+        box,
         map: {
           id: node.map.id,
           node,
@@ -242,6 +279,10 @@ export function sceneFor(
           picture,
           outline,
           name,
+          zoom,
+          leave,
+          covered: 0,
+          detail: picture * ramp(zoom, leave - 1, leave - 0.1, step),
           copies: copiesSeen(tree, node, zoom, viewport, step),
           drawn: picture > 0,
           marked: room > 0 && (picture > 0 || outline > 0 || name > 0),
@@ -259,6 +300,13 @@ export function sceneFor(
   // The largest on screen first, when there are more than the page should hold.
   const drawn = found.filter((f) => f.map.drawn).sort((a, b) => b.area - a.area);
   for (const f of drawn.slice(MAX_MAPS)) f.map.drawn = false;
+  for (const { map } of found) {
+    if (map.detail === 0) continue;
+    const over = found.filter((f) => f.map.drawn && f.map.node.parentId === map.id);
+    if (over.length === 0) continue;
+    map.covered = shareCovered(over.map((f) => ({ box: f.box, seen: f.map.picture })), viewport); // prettier-ignore
+    map.detail *= 1 - ramp(map.covered, 0.5, 0.95, step);
+  }
   const ocean = tree.ocean ? multiply(toScreen, world) : null;
   const seaSide = tree.ocean
     ? Math.max(tree.ocean.tint?.width ?? 0, tree.ocean.tint?.height ?? 0)
@@ -268,6 +316,7 @@ export function sceneFor(
     maps: found.map((f) => f.map).filter((m) => m.drawn || m.marked),
     ocean: sea > 0 ? ocean : null,
     sea,
+    groundZoom: camera.zoom + Math.log2(scaleOf(world)),
   };
 }
 
@@ -307,6 +356,10 @@ function unsized(tree: MapTree, view: TreeView, world: Matrix): Scene {
       picture: 1,
       outline: drawn ? 0 : 1,
       name: 1,
+      zoom: 0,
+      leave: -Infinity,
+      covered: 0,
+      detail: drawn ? 1 : 0,
       copies: 1,
       drawn,
       marked: !drawn || view.kind === "ocean",
@@ -317,5 +370,5 @@ function unsized(tree: MapTree, view: TreeView, world: Matrix): Scene {
   const maps = here
     ? [at(here, true), ...here.children.map((c) => at(c, false))]
     : tree.roots.map((r) => at(r, true));
-  return { maps, ocean: tree.ocean ? world : null, sea: 1 };
+  return { maps, ocean: tree.ocean ? world : null, sea: 1, groundZoom: 0 };
 }
