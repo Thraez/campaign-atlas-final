@@ -71,11 +71,13 @@ export function SoundscapeLayer({ map: mapDoc, tree }: { map: MapDocument; tree:
         activeId.current = next;
         if (next === null) setAmbiencePlaying(false);
         // Announce playback only once the bed has really started.
-        void engine.crossfadeTo(prepared.find((a) => a.id === next) ?? null).then((result) => {
-          // "paused" (context suspended while muted or hidden) still counts as
-          // the bed being active; SoundControl hides the label while muted.
+        const bed = prepared.find((a) => a.id === next)?.bed;
+        const play = bed ? { ...bed, gain: bed.gain ?? 0.7 } : null;
+        void engine.crossfadeTo(play).then((result) => {
+          // A bed counts while the context is suspended (muted or hidden) too;
+          // SoundControl hides the label while muted.
           if (!cancelled && activeId.current === next)
-            setAmbiencePlaying(result === "playing" || result === "paused");
+            setAmbiencePlaying(result !== "locked" && engine.hasBed);
         });
       }, DEBOUNCE_MS);
     };

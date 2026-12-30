@@ -328,7 +328,7 @@ describe("AudioEngine.crossfadeTo results", () => {
     const { deps, started } = makeDeps();
     const engine = new AudioEngine(deps);
     expect(await engine.unlock()).toBe(true);
-    const [area] = prepareAreas(mapDoc);
+    const area = { src: prepareAreas(mapDoc)[0].bed.src, gain: 0.7 };
 
     const results = await Promise.all([engine.crossfadeTo(area), engine.crossfadeTo(area)]);
 
@@ -339,7 +339,7 @@ describe("AudioEngine.crossfadeTo results", () => {
   it("reports locked before unlock and paused while the context is suspended", async () => {
     const { deps } = makeDeps({ resume: "ignored" });
     const engine = new AudioEngine(deps);
-    const [area] = prepareAreas(mapDoc);
+    const area = { src: prepareAreas(mapDoc)[0].bed.src, gain: 0.7 };
 
     expect(await engine.crossfadeTo(area)).toBe("locked");
     expect(await engine.unlock()).toBe(false);

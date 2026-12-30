@@ -1,4 +1,3 @@
-import type { PreparedArea } from "@/atlas/sound/resolveSoundscape";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
 
 export interface AudioDeps {
@@ -8,26 +7,75 @@ export interface AudioDeps {
   canPlay: (src: string) => boolean;
 }
 
+/** What to play: the file, and how loud in the end (0 to 1; the player's volume comes on top). */
+export interface PlayBed {
+  src: string;
+  /** For a browser that can't play `src`. */
+  srcFallback?: string;
+  gain: number;
+}
+
 /**
  * What crossfadeTo did:
  * - "playing": the bed is set up and the AudioContext is running.
  * - "paused": the bed is set up but the context is suspended (muted, or the
  *   tab is hidden); it plays as soon as the context resumes.
  * - "locked": no AudioContext yet (unlock() hasn't run); nothing happened.
- * - "silence": crossfaded to no bed.
- * - "failed": the bed could not be fetched or decoded.
+ * - "silence": faded out to no bed.
+ * - "failed": the bed could not be fetched or decoded; what played goes on.
  * - "superseded": a newer crossfade (to another bed, or to silence) was asked
  *   for while this one decoded; this one started nothing.
  */
 export type CrossfadeResult = "playing" | "paused" | "locked" | "silence" | "failed" | "superseded";
 
 const CROSSFADE_S = 1.0;
+const MASTER_RAMP_S = 0.2;
 const BUFFER_CAP = 4;
+/** Unpacked audio is large (4 minutes is about 90 MB): so much is kept besides the bed that plays. */
+const IDLE_BYTES = 64 * 1024 * 1024;
+
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+const bytesOf = (b: AudioBuffer) => b.length * b.numberOfChannels * 4;
+
+/**
+ * Fades of one gain node. Web Audio's ramp runs from the *previous scheduled event*, not from now, so
+ * a fade a minute later would start almost at its end. This remembers its last fade and starts the
+ * next from the value that has now. Not read from `param.value`, nor held by `cancelAndHoldAtTime`:
+ * browsers differ in both.
+ */
+class Fade {
+  private last: { from: number; to: number; start: number; end: number };
+
+  constructor(
+    private param: AudioParam,
+    value: number,
+  ) {
+    param.value = value;
+    this.last = { from: value, to: value, start: 0, end: 0 };
+  }
+
+  private at(t: number): number {
+    const { from, to, start, end } = this.last;
+    if (t >= end) return to;
+    return t <= start ? from : from + ((to - from) * (t - start)) / (end - start);
+  }
+
+  to(value: number, now: number, seconds: number): void {
+    const from = this.at(now);
+    this.last = { from, to: value, start: now, end: now + seconds };
+    this.param.cancelScheduledValues(now);
+    this.param.setValueAtTime(from, now);
+    this.param.linearRampToValueAtTime(value, now + seconds);
+  }
+}
 
 interface ActiveBed {
-  id: string;
+  /** Its `src`: the same file is the same sound, whichever place asks for it. */
+  key: string;
+  peak: number;
   source: AudioBufferSourceNode;
   gain: GainNode;
+  fade: Fade;
 }
 
 const AUDIO_DIR_PREFIX = "atlas/assets/audio/";
@@ -46,6 +94,7 @@ function audioUrl(src: string): string {
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private masterFade: Fade | null = null;
   private buffers = new Map<string, AudioBuffer>();
   private lru: string[] = [];
   private active: ActiveBed | null = null;
@@ -54,8 +103,8 @@ export class AudioEngine {
   private decoding = new Map<string, Promise<AudioBuffer | null>>();
   /** Request counter: bumped by every crossfadeTo, so a call can tell it is stale. */
   private requests = 0;
-  /** What the newest crossfadeTo asked for (a bed id, or null for silence). */
-  private newestTarget: string | null = null;
+  /** What the newest crossfadeTo asked for (null for silence). */
+  private newest: PlayBed | null = null;
 
   constructor(private deps: AudioDeps) {}
 
@@ -68,7 +117,7 @@ export class AudioEngine {
     if (!this.ctx) {
       this.ctx = this.deps.createContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : this.masterGain;
+      this.masterFade = new Fade(this.master.gain, this.muted ? 0 : this.masterGain);
       this.master.connect(this.ctx.destination);
     }
     await this.resume();
@@ -90,17 +139,12 @@ export class AudioEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.ctx && this.master) {
-      this.master.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.master.gain.linearRampToValueAtTime(
-        muted ? 0 : this.masterGain,
-        this.ctx.currentTime + 0.2,
-      );
-    }
+    if (this.ctx)
+      this.masterFade?.to(muted ? 0 : this.masterGain, this.ctx.currentTime, MASTER_RAMP_S);
   }
 
   setMasterGain(g: number): void {
-    this.masterGain = Math.min(1, Math.max(0, g));
+    this.masterGain = clamp01(g);
     if (!this.muted) this.setMuted(false);
   }
 
@@ -108,37 +152,47 @@ export class AudioEngine {
     return this.running ? "playing" : "paused";
   }
 
-  /** Crossfade to the given area's bed, or to silence when area is null. */
-  async crossfadeTo(area: PreparedArea | null): Promise<CrossfadeResult> {
+  /** Whether a bed is set up, also while the context is suspended. */
+  get hasBed(): boolean {
+    return this.active !== null;
+  }
+
+  /**
+   * Crossfade to the bed, or fade to silence for null. What plays goes on until the new file is
+   * ready, and for good when that can't be had. The file that plays already isn't started again;
+   * only its loudness glides.
+   */
+  async crossfadeTo(bed: PlayBed | null): Promise<CrossfadeResult> {
     if (!this.ctx || !this.master) return "locked";
-    const targetId = area?.id ?? null;
     const request = ++this.requests;
-    this.newestTarget = targetId;
-    if (this.active?.id === targetId) return this.active ? this.bedResult() : "silence";
+    this.newest = bed;
 
-    const out = this.active;
-    this.active = null;
-    if (out) this.fadeOutAndStop(out);
+    if (!bed) {
+      this.leaveActive(this.ctx.currentTime);
+      this.trim();
+      return "silence";
+    }
+    if (this.active?.key === bed.src) return this.glide(this.active, bed.gain);
 
-    if (!area) return "silence";
-
-    const src =
-      this.deps.canPlay(area.bed.src) || !area.bed.srcFallback
-        ? area.bed.src
-        : area.bed.srcFallback;
+    const src = this.deps.canPlay(bed.src) || !bed.srcFallback ? bed.src : bed.srcFallback;
     const buffer = await this.loadBuffer(src);
-    // Only the newest request may start a bed. A stale call to the same bed as
+    // Only the newest request may start a bed. A stale call for the same file as
     // the newest one goes on: both share one decode, and whichever resumes
     // first starts the bed for both.
-    if (request !== this.requests && this.newestTarget !== area.id) return "superseded";
+    if (request !== this.requests && this.newest?.src !== bed.src) {
+      this.trim();
+      return "superseded";
+    }
     if (!buffer || !this.ctx || !this.master) return "failed";
-    // A call to this same bed already started it while we decoded.
-    // (TS narrowed this.active to null above; the await may have changed it.)
-    const started = this.active as ActiveBed | null;
-    if (started) return started.id === area.id ? this.bedResult() : "superseded";
+    const { gain: loudness } = this.newest ?? bed;
+    // A call for this same file already started it while we decoded.
+    if (this.active?.key === bed.src) return this.glide(this.active, loudness);
 
+    const now = this.ctx.currentTime;
+    this.leaveActive(now);
+    const peak = clamp01(loudness);
     const gain = this.ctx.createGain();
-    gain.gain.value = 0;
+    const fade = new Fade(gain.gain, 0);
     gain.connect(this.master);
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
@@ -147,18 +201,28 @@ export class AudioEngine {
     source.loopEnd = buffer.duration;
     source.connect(gain);
     source.start();
-    const peak = Math.min(1, area.bed.gain ?? 0.7);
-    gain.gain.setValueAtTime(0, this.ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(peak, this.ctx.currentTime + CROSSFADE_S);
-    this.active = { id: area.id, source, gain };
+    fade.to(peak, now, CROSSFADE_S);
+    this.active = { key: bed.src, peak, source, gain, fade };
+    this.trim();
     return this.bedResult();
   }
 
-  private fadeOutAndStop(bed: ActiveBed): void {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    bed.gain.gain.cancelScheduledValues(t);
-    bed.gain.gain.linearRampToValueAtTime(0, t + CROSSFADE_S);
+  private glide(bed: ActiveBed, loudness: number): CrossfadeResult {
+    const peak = clamp01(loudness);
+    if (this.ctx && peak !== bed.peak) {
+      bed.peak = peak;
+      bed.fade.to(peak, this.ctx.currentTime, CROSSFADE_S);
+    }
+    return this.bedResult();
+  }
+
+  private leaveActive(now: number): void {
+    if (this.active) this.fadeOutAndStop(this.active, now);
+    this.active = null;
+  }
+
+  private fadeOutAndStop(bed: ActiveBed, t: number): void {
+    bed.fade.to(0, t, CROSSFADE_S);
     try {
       bed.source.stop(t + CROSSFADE_S + 0.05);
     } catch {
@@ -189,6 +253,7 @@ export class AudioEngine {
       try {
         const bytes = await this.deps.fetchAudio(audioUrl(src));
         const buf = await this.ctx!.decodeAudioData(bytes.slice(0));
+        if (!this.ctx) return null;
         this.buffers.set(src, buf);
         this.touch(src);
         return buf;
@@ -205,26 +270,31 @@ export class AudioEngine {
   private touch(src: string): void {
     this.lru = this.lru.filter((s) => s !== src);
     this.lru.push(src);
-    while (this.lru.length > BUFFER_CAP) {
-      const evict = this.lru.shift()!;
-      if (this.active && this.buffers.get(evict) === this.active.source.buffer) {
-        // Keep the active buffer tracked (moved to the tail) so it isn't
-        // silently dropped from the LRU while still in use; evict the next
-        // genuinely inactive entry instead.
-        this.lru.push(evict);
-        continue;
-      }
-      this.buffers.delete(evict);
+    this.trim(src);
+  }
+
+  /** Drops the oldest unused files over the limits; never the one that plays, nor `keep`. */
+  private trim(keep?: string): void {
+    const playing = this.active?.source.buffer;
+    const idle = this.lru.filter((s) => s !== keep && this.buffers.get(s) !== playing);
+    let bytes = idle.reduce((sum, s) => sum + bytesOf(this.buffers.get(s)!), 0);
+    for (const src of idle) {
+      if (!(this.lru.length > BUFFER_CAP || bytes > IDLE_BYTES)) return;
+      bytes -= bytesOf(this.buffers.get(src)!);
+      this.buffers.delete(src);
+      this.lru = this.lru.filter((s) => s !== src);
     }
   }
 
   dispose(): void {
-    if (this.active) this.fadeOutAndStop(this.active);
-    this.active = null;
+    if (this.ctx) this.leaveActive(this.ctx.currentTime);
     this.buffers.clear();
     this.lru = [];
+    this.requests++;
+    this.newest = null;
     void this.ctx?.close?.();
     this.ctx = null;
     this.master = null;
+    this.masterFade = null;
   }
 }

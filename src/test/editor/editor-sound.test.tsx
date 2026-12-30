@@ -11,7 +11,7 @@ import { SoundInspector, SoundPanel, type SoundTool } from "@/editor/panels/Soun
 import { runCommand, testSet, TEST_NOTES } from "../helpers/editorSet";
 
 const engine = vi.hoisted(() => ({
-  crossfadeTo: vi.fn(async (_area: { bed: { src: string } }) => "playing"),
+  crossfadeTo: vi.fn(async (_bed: { src: string }) => "playing"),
   dispose: vi.fn(),
 }));
 vi.mock("@/atlas/sound/AudioEngine", () => ({
@@ -172,7 +172,7 @@ describe("sound panels", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Listen" }));
     });
-    expect(engine.crossfadeTo.mock.calls[0][0].bed.src).toBe(
+    expect(engine.crossfadeTo.mock.calls[0][0].src).toBe(
       `${window.location.origin}/__atlas/v2/audio?path=quessaly%2F_atlas%2Faudio%2Ffrog-chorus.ogg`,
     );
     screen.getByRole("button", { name: "Stop" });

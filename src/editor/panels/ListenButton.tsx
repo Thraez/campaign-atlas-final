@@ -46,15 +46,9 @@ export function ListenButton({
       e.setMasterGain(volume);
       await e.unlock();
       const result = await e.crossfadeTo({
-        id: "listen",
-        points: [],
-        bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
-        bboxArea: 0,
-        bed: {
-          ...bed,
-          src: audioUrl(world, bed.src),
-          srcFallback: bed.srcFallback && audioUrl(world, bed.srcFallback),
-        },
+        src: audioUrl(world, bed.src),
+        srcFallback: bed.srcFallback && audioUrl(world, bed.srcFallback),
+        gain: bed.gain ?? 0.7,
       });
       if (engine.current === e && result === "failed") setState("failed");
     } catch {
