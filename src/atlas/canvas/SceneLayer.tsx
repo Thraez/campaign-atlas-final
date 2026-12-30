@@ -9,7 +9,8 @@
  *   step or a button through Leaflet's own zoom transition, in a pinch or a glide every
  *   frame. When a move ends, or has gone past `LAYOUT_LEVELS`, every box gets its new size,
  *   which draws the pictures sharp again.
- * - The pins and names of all these maps (`PinLayer`) are told the same scene and camera.
+ * - The pins and names of all these maps (`PinLayer`), and their areas and routes
+ *   (`SceneShapes`), are told the same scene and camera.
  * - Places are measured from the corner of the screen, not in the view's pixels. A zoom
  *   handoff gives the same numbers, so it writes nothing to the page: the same elements stay,
  *   and only the ruler changes.
@@ -38,10 +39,13 @@ import { SceneMarks, paintMark } from "./SceneMarks";
 import { PinLayer, type CanvasPins, type PinDriver } from "./PinLayer";
 import { PaperSheet } from "./PaperSheet";
 import { ScenePicture, SeaPicture } from "./ScenePicture";
+import { SceneShapes, type RenderMap, type ShapeDriver } from "./SceneShapes";
 import type { RevealRequest } from "./useMapReveal";
 
 /** A pinch or glide this many levels from the last layout gets a new one. */
 const LAYOUT_LEVELS = 1;
+/** A map's areas and routes are in the page from this far below its leave zoom: half a level early. */
+const SHAPES_BEFORE = 1.5;
 /** Leaflet's zoom transition, which the pictures' visibility keeps pace with. */
 const WITH_ZOOM = "opacity 0.25s linear";
 const SEA = "~sea";
@@ -54,6 +58,8 @@ interface Cast {
   marked: boolean;
   whole: boolean;
   copies: boolean;
+  /** Its areas and routes are there, or nearly. */
+  detail: boolean;
 }
 
 /** Every map under its parent and over the maps before it: the order they are drawn in. */
@@ -73,6 +79,7 @@ const castOf = (m: SceneMap): Cast => ({
   marked: m.marked,
   whole: !m.small,
   copies: m.copies > 0,
+  detail: m.drawn && m.zoom >= m.leave - SHAPES_BEFORE && (m.detail > 0 || m.zoom < m.leave),
 });
 
 /** Both casts together: a map in either is in it, with the most either needs. */
@@ -89,6 +96,7 @@ function joined(a: Cast[], b: Cast[]): Cast[] {
             marked: o.marked || c.marked,
             whole: o.whole || c.whole,
             copies: o.copies || c.copies,
+            detail: o.detail || c.detail,
           }
         : c,
     );
@@ -97,7 +105,7 @@ function joined(a: Cast[], b: Cast[]): Cast[] {
 }
 
 const keyOf = (cast: Cast[]) =>
-  cast.map((c) => `${c.id}:${+c.drawn}${+c.marked}${+c.whole}${+c.copies}`).join(" ");
+  cast.map((c) => `${c.id}:${+c.drawn}${+c.marked}${+c.whole}${+c.copies}${+c.detail}`).join(" ");
 
 /** Writes a style only when it changes. */
 function setStyle(
@@ -145,6 +153,7 @@ export function SceneLayer({
   reduceMotion,
   reveal,
   pins,
+  renderMap,
   onEnterMap,
   onFrameHover,
 }: {
@@ -159,6 +168,7 @@ export function SceneLayer({
   reveal: RevealRequest;
   /** Keep it the same object while nothing in it changes. */
   pins?: CanvasPins;
+  renderMap?: RenderMap;
   onEnterMap?: (mapId: string) => void;
   onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
 }) {
@@ -194,6 +204,7 @@ export function SceneLayer({
   /** The maps' names in the page, by map id. */
   const names = useRef(new Map<string, HTMLElement>());
   const pinDriver = useRef<PinDriver>(null);
+  const shapeDriver = useRef<ShapeDriver>(null);
   /** The camera of the last layout. */
   const base = useRef<SceneCamera | null>(null);
   /** The scene on screen, or the one a zoom transition is on its way to. */
@@ -329,6 +340,7 @@ export function SceneLayer({
     moveTo(cam);
     putAll();
     paint(scene, false);
+    shapeDriver.current?.show(scene);
     showPins(scene, cam, { rest: true });
   }, [camera, sceneAt, setMaps, moveTo, putAll, paint, showPins]);
 
@@ -346,6 +358,7 @@ export function SceneLayer({
       shown.current = scene;
       moveTo(to);
       paint(scene, true);
+      shapeDriver.current?.show(scene, now.current.reduceMotion ? undefined : before);
       showPins(scene, to, { rest: false, from: before.groundZoom });
       setMaps(joined(before.maps.map(castOf), scene.maps.map(castOf)));
     };
@@ -359,6 +372,7 @@ export function SceneLayer({
       shown.current = scene;
       moveTo(cam);
       paint(scene, false);
+      shapeDriver.current?.show(scene);
       showPins(scene, cam, { rest: false });
       setMaps(joined((old ?? scene).maps.map(castOf), scene.maps.map(castOf)));
     };
@@ -492,6 +506,14 @@ export function SceneLayer({
         names={names}
         onEnterMap={onEnterMap}
         onFrameHover={onFrameHover}
+      />
+      <SceneShapes
+        tree={tree}
+        currentId={currentId}
+        viewHeight={viewHeight}
+        maps={nodes.filter((n) => n.detail)}
+        render={renderMap}
+        driver={shapeDriver}
       />
     </>
   );

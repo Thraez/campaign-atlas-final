@@ -19,6 +19,23 @@ it("draws no scale bar on a map with no scale (R-79: it read in pixels)", () => 
   expect(onChange.mock.calls).toEqual([[null]]);
 });
 
+it("measures along the screen on a view that lies turned", () => {
+  const onChange = vi.fn();
+  const scale = { unitsPerPixel: 1, unitLabel: "mi" };
+  const straight = fake.containerPointToLatLng;
+  fake.containerPointToLatLng = ([x, y]) => ({ lng: y, lat: x });
+  render(<ScaleBarController scale={scale} onChange={onChange} />);
+  fake.containerPointToLatLng = straight;
+  expect(onChange).toHaveBeenCalledWith({ barWidth: 100, label: "100 mi" });
+});
+
+it("stays right in the view of another map, whose pixels are larger or smaller (R-123)", () => {
+  const onChange = vi.fn();
+  const scale = { unitsPerPixel: 1, unitLabel: "mi" };
+  render(<ScaleBarController scale={scale} pxPerView={10} onChange={onChange} />);
+  expect(onChange).toHaveBeenCalledWith({ barWidth: 100, label: "1000 mi" });
+});
+
 it("draws one on a map with a scale", () => {
   const onChange = vi.fn();
   render(<ScaleBarController scale={{ unitsPerPixel: 1, unitLabel: "mi" }} onChange={onChange} />);

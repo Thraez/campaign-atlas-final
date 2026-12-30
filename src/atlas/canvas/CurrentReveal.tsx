@@ -4,10 +4,11 @@
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useMap } from "react-leaflet";
 import type { MapTreeNode } from "../ocean/mapTree";
+import { MAP_LABEL_CLASS } from "./PinLayer";
 import { useMapReveal, type RevealPhase, type RevealRequest } from "./useMapReveal";
 
 /** A map whose paper (or, blended, whose absence) lies over its pictures. */
@@ -43,11 +44,29 @@ export function CurrentReveal({
     return () => onCover(null);
   }, [id, phase, byZoom, onCover]);
   if (phase !== "running") return null;
-  return createPortal(
+  return createPortal(<ArrivalName name={name} />, map.getContainer());
+}
+
+const GIVES_WAY = "gives-way";
+
+/** The large name of the map. A map in it whose own name would stand in it gives way meanwhile. */
+function ArrivalName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const own = el.getBoundingClientRect();
+    const canvas = el.closest(".leaflet-container");
+    const under = [...(canvas?.querySelectorAll(`.${MAP_LABEL_CLASS}`) ?? [])].filter((label) => {
+      const b = label.getBoundingClientRect();
+      return b.left < own.right && b.right > own.left && b.top < own.bottom && b.bottom > own.top;
+    });
+    under.forEach((label) => label.parentElement!.classList.add(GIVES_WAY));
+    return () => under.forEach((label) => label.parentElement!.classList.remove(GIVES_WAY));
+  }, [name]);
+  return (
     // The canvas's label already names the map for a screen reader.
     <div className="atlas-reveal-name" aria-hidden="true">
-      {name}
-    </div>,
-    map.getContainer(),
+      <span ref={ref}>{name}</span>
+    </div>
   );
 }

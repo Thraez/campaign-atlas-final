@@ -70,6 +70,7 @@ import { KeepCanvasSized } from "./KeepCanvasSized";
 import { KeepInReach } from "./KeepInReach";
 import type { CanvasPins } from "./PinLayer";
 import { SceneLayer } from "./SceneLayer";
+import type { RenderMap } from "./SceneShapes";
 import type { SeenMaps } from "./useMapReveal";
 import { seaStyle, type SeaStyle } from "./seaStyle";
 import { ViewTurn } from "./ViewTurn";
@@ -90,6 +91,7 @@ import {
 
 export type { CanvasCameraState } from "./CanvasCamera";
 export type { CanvasPins, PressedPin } from "./PinLayer";
+export type { RenderMap } from "./SceneShapes";
 
 export type CanvasView = TreeView;
 export type CanvasCamera = "fit" | CanvasCameraState;
@@ -118,6 +120,11 @@ export interface AtlasCanvasProps {
   roam?: boolean;
   /** The pins of the whole atlas: those of every map on screen show (R-123). Without it only names do. */
   pins?: CanvasPins;
+  /**
+   * What lies on a map (`MapShapes`): asked for each map one sees from near enough (R-123).
+   * Keep it the same function while nothing in it changes.
+   */
+  renderMap?: RenderMap;
   /** Caller layers, drawn inside the map pane above the canvas's own. */
   children?: ReactNode;
   className?: string;
@@ -217,6 +224,7 @@ export function AtlasCanvas({
   upright = false,
   roam = false,
   pins,
+  renderMap,
   children,
   className,
 }: AtlasCanvasProps) {
@@ -465,6 +473,7 @@ export function AtlasCanvas({
               reduceMotion={reduceMotion}
               reveal={{ seen: seenMaps, byZoom: zoomedTo === resolved.key }}
               pins={pins}
+              renderMap={renderMap}
               onEnterMap={onEnterMap}
               onFrameHover={onFrameHover}
             />

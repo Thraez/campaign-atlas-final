@@ -12,7 +12,8 @@
  * - The picture of a map inside another fades in over `FADE_LEVELS` and is whole
  *   `WHOLE_BEFORE` below the zoom at which a zoom out leaves it, so well before a zoom in
  *   enters it. A map on the ocean always shows its picture.
- * - Its mark (outline and sign) goes as the picture comes in, and its name a little later.
+ * - Its mark (outline and sign) goes as the picture comes in, and its name a little later. The
+ *   sign of a map on the ocean goes as it comes to fill the screen, before it can be the current one.
  *   Marks come with the map they lie on, once that is large enough to be the current one.
  * - What lies on a map (its areas and routes) comes over the last level before the leave zoom,
  *   and goes as the pictures of the maps inside come to cover the screen. Its pins and names
@@ -65,6 +66,8 @@ export interface SceneMap {
   picture: number;
   outline: number;
   name: number;
+  /** The sign beside the name: one can go in. */
+  sign: number;
   /** log2 of screen px per map px; and that below which a zoom out leaves the map. */
   zoom: number;
   leave: number;
@@ -260,6 +263,7 @@ export function sceneFor(
     const side = Math.max(node.map.width, node.map.height) * 2 ** zoom;
     const picture = side < TINY_PX ? 0 : seen * notHuge(side, step);
     const outline = top ? 0 : room * (1 - seen);
+    const sign = top ? room * (1 - ramp(zoom, leave - 0.15, leave, step)) : outline;
     const gone = nameGone(tree, node, viewport, opts);
     const name = room && room * (1 - ramp(zoom, gone - 0.5, gone, step));
     const longest = Math.max(
@@ -278,6 +282,7 @@ export function sceneFor(
           picture,
           outline,
           name,
+          sign,
           zoom,
           leave,
           covered: 0,
@@ -375,10 +380,12 @@ function unsized(tree: MapTree, view: TreeView, world: Matrix): Scene {
       picture: 1,
       outline: drawn ? 0 : 1,
       name: 1,
+      sign: drawn && view.kind === "map" ? 0 : 1,
       zoom: 0,
       leave: -Infinity,
       covered: 0,
-      detail: drawn ? 1 : 0,
+      // Only what lies on the current map: the ocean has nothing of its own.
+      detail: drawn && view.kind === "map" ? 1 : 0,
       copies: 1,
       drawn,
       marked: !drawn || view.kind === "ocean",

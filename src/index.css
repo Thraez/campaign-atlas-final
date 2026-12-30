@@ -600,6 +600,10 @@ path.leaflet-interactive:focus-visible {
     0 0 6px rgba(0, 0, 0, 0.75),
     0 0 12px rgba(242, 196, 109, 0.6);
 }
+/* The large name of the map one comes into stands there meanwhile (CurrentReveal.tsx). */
+.atlas-canvas .gives-way > .atlas-canvas-label {
+  opacity: 0;
+}
 .atlas-canvas .atlas-canvas-label.is-pressed {
   color: var(--atlas-frame-press);
 }
@@ -625,6 +629,39 @@ path.leaflet-interactive:focus-visible {
 }
 .atlas-canvas[data-moving] .leaflet-map-pane:not(.leaflet-zoom-anim) .atlas-canvas-eased {
   transition: none;
+}
+
+/* What stands round the canvas goes over to another map in a short fade
+   (src/atlas/map/settledMap.tsx, which has the same time). */
+[data-chrome]
+  :is(
+    .atlas-canvas-legend,
+    .atlas-scale-bar,
+    .atlas-minimap,
+    .atlas-pin-legend,
+    .atlas-map-credit-overlay
+  ) {
+  animation: atlas-chrome-in 100ms linear both;
+}
+[data-chrome="out"]
+  :is(
+    .atlas-canvas-legend,
+    .atlas-scale-bar,
+    .atlas-minimap,
+    .atlas-pin-legend,
+    .atlas-map-credit-overlay
+  ) {
+  animation-name: atlas-chrome-out;
+}
+@keyframes atlas-chrome-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes atlas-chrome-out {
+  to {
+    opacity: 0;
+  }
 }
 
 /* The pins and names of the canvas (R-123, src/atlas/canvas/PinLayer.tsx): one element holds

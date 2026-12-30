@@ -11,6 +11,9 @@ import * as pwa from "@/pwa";
 import { stableMap } from "../helpers/reactLeafletMock";
 import type { AtlasProject } from "@/atlas/content/schema";
 import { insideOfRegion } from "@/atlas/story/inside";
+import { apply } from "@/atlas/canvas/matrix";
+import { viewToScreen } from "@/atlas/canvas/scene";
+import { worldTurn } from "@/atlas/ocean/mapTree";
 
 vi.mock("react-leaflet", async () => {
   const { makeReactLeafletModule } = await import("../helpers/reactLeafletMock");
@@ -240,6 +243,20 @@ describe("the story sheet on a phone (R-78)", () => {
     expect(sheet()).toHaveAttribute("data-size", "full");
     fireEvent.click(within(sheet()).getByRole("button", { name: /shorter/ }));
     expect(sheet()).toHaveAttribute("data-size", "half");
+  });
+
+  it("a linked story shows above the sheet on a map that lies turned, too (R-123)", async () => {
+    const project = structuredClone(projects.main);
+    project.maps.find((m) => m.id === "brindlecross")!.frame!.rotation = 90;
+    await open("main", "/?entity=gilda-moth", project);
+    await screen.findByRole("dialog", { name: "Gilda Moth" });
+    const camera = canvasProps.camera as { center: [number, number]; zoom: number };
+    const [width, height] = [375, 800];
+    const turn = worldTurn(canvasProps.tree, canvasProps.tree.byId.get("brindlecross")!);
+    const spot = project.placements.find((p) => p.entityId === "gilda-moth")!;
+    const [x, y] = apply(viewToScreen({ ...camera, turn }, { width, height }), [spot.x, spot.y]);
+    expect(x).toBeCloseTo(width / 2);
+    expect(y).toBeLessThan(height / 2 - 50);
   });
 
   it("a link with a centre keeps it: a reload does not move the map", async () => {
@@ -727,6 +744,24 @@ describe("AtlasViewer, v2 output", () => {
       expect(canvasProps.camera).toEqual({ center: [340, 240], zoom: 0.75 });
       push.mockRestore();
       replace.mockRestore();
+    });
+
+    it("what stands round the map waits until a zoom into another has come to rest (R-123)", async () => {
+      await open("main");
+      const minimap = () => screen.queryByRole("img", { name: "Minimap" });
+      expect(minimap()).toBeNull();
+      act(() =>
+        canvasProps.onViewChange!(
+          { kind: "map", mapId: "quessaly-world" },
+          { center: [300, 200], zoom: 0.5 },
+        ),
+      );
+      expect(crumbs()).toEqual(["Ocean", "Quessaly"]);
+      expect(minimap()).toBeNull();
+      await waitFor(() => expect(minimap()).not.toBeNull());
+      // A map one asks for has it at once.
+      fireEvent.click(screen.getByRole("button", { name: "Ocean" }));
+      expect(minimap()).toBeNull();
     });
 
     it("a crumb to a view not visited yet lands fitted", async () => {

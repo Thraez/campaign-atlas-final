@@ -11,6 +11,8 @@ interface Props {
   width?: number;
   /** Optional class to position the minimap (default: bottom-right). */
   className?: string;
+  /** The view on screen is of another map (R-123): it stays as it is, and takes no press. */
+  frozen?: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ export function minimapHeightFor(map: Pick<MapDocument, "width" | "height">, wid
  *
  * MUST be rendered as a child of <MapContainer> so useMap() resolves.
  */
-export function AtlasMinimap({ map, layers, width = 180, className }: Props) {
+export function AtlasMinimap({ map, layers, width = 180, className, frozen = false }: Props) {
   const parent = useMap();
   const reduceMotion = useReduceMotion();
   const ref = useRef<HTMLDivElement>(null);
@@ -42,6 +44,7 @@ export function AtlasMinimap({ map, layers, width = 180, className }: Props) {
   // Written straight to the element: a zoom fires these every frame, and React would draw the
   // whole minimap again each time (R-123).
   useEffect(() => {
+    if (frozen) return;
     const update = () => {
       const el = rect.current;
       if (!el) return;
@@ -59,7 +62,7 @@ export function AtlasMinimap({ map, layers, width = 180, className }: Props) {
     return () => {
       parent.off("move moveend zoomend", update);
     };
-  }, [parent, map.height, width, height, sx, sy]);
+  }, [parent, map.height, width, height, sx, sy, frozen]);
 
   const panFromEvent = (clientX: number, clientY: number) => {
     const el = ref.current;
@@ -90,9 +93,14 @@ export function AtlasMinimap({ map, layers, width = 180, className }: Props) {
       }}
       className={
         className ??
-        "absolute bottom-3 right-3 z-minimap rounded-md border border-border shadow-lg cursor-crosshair overflow-hidden bg-card/80 backdrop-blur-sm"
+        "atlas-minimap absolute bottom-3 right-3 z-minimap rounded-md border border-border shadow-lg cursor-crosshair overflow-hidden bg-card/80 backdrop-blur-sm"
       }
-      style={{ width, height, background: map.oceanColor ?? "#18313f" }}
+      style={{
+        width,
+        height,
+        background: map.oceanColor ?? "#18313f",
+        pointerEvents: frozen ? "none" : undefined,
+      }}
       role="img"
       aria-label="Minimap — click or drag to pan"
       title="Minimap — click or drag to pan, scroll to zoom"

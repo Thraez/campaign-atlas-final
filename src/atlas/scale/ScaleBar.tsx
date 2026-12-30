@@ -16,9 +16,12 @@ export interface ScaleBarState {
  */
 export function ScaleBarController({
   scale,
+  pxPerView = 1,
   onChange,
 }: {
   scale: MapScale | undefined;
+  /** How many px of the map the scale is for a px of the view is: they can be two maps (R-123). */
+  pxPerView?: number;
   onChange: (state: ScaleBarState | null) => void;
 }) {
   const map = useMap();
@@ -42,7 +45,8 @@ export function ScaleBarController({
       const size = map.getSize();
       const p1 = map.containerPointToLatLng([0, size.y / 2]);
       const p2 = map.containerPointToLatLng([TARGET_PX, size.y / 2]);
-      const rawMapPx = Math.abs(p2.lng - p1.lng);
+      // Along the screen: the view can lie turned.
+      const rawMapPx = Math.hypot(p2.lng - p1.lng, p2.lat - p1.lat) * pxPerView;
       if (rawMapPx <= 0) return;
       const rawDist = rawMapPx * scale.unitsPerPixel;
       const niceDist = niceScaleNumber(rawDist);
@@ -56,7 +60,7 @@ export function ScaleBarController({
     return () => {
       map.off("zoomend", compute);
     };
-  }, [map, scale]);
+  }, [map, scale, pxPerView]);
 
   return null;
 }

@@ -337,7 +337,7 @@ export function PinLayer({
       if (!p.here) {
         const m = maps.get(key.slice(mapNameKey("").length));
         const able = num(m?.name ?? 0);
-        const sign = m?.node.parentId === null ? "1" : num(m?.outline ?? 0);
+        const sign = num(m?.sign ?? 0);
         const now = `${able} ${stand} ${sign}`;
         if (p.seen === now) return;
         p.seen = now;

@@ -66,7 +66,16 @@ function expectSame(before: Scene, after: Scene) {
       const q = corners(b)[j];
       expect(Math.hypot(p[0] - q[0], p[1] - q[1]), `${m.id} corner ${j}`).toBeLessThan(0.01);
     });
-    for (const k of ["picture", "outline", "name", "zoom", "leave", "covered", "detail"] as const)
+    for (const k of [
+      "picture",
+      "outline",
+      "name",
+      "sign",
+      "zoom",
+      "leave",
+      "covered",
+      "detail",
+    ] as const)
       expect(m[k], `${m.id} ${k}`).toBeCloseTo(b[k], 6);
     for (const rank of ["big", "medium", "small"] as const)
       expect(pinSeen(rank, m.zoom, m.leave, false)).toBeCloseTo(pinSeen(rank, b.zoom, b.leave, false), 6); // prettier-ignore
@@ -84,7 +93,7 @@ describe("a handoff", () => {
         expectSame(b, a);
         const id = to.kind === "map" ? to.mapId : "";
         // The map one comes into is whole, and its mark and name have gone.
-        expect(byId(a, id)).toMatchObject({ picture: 1, outline: 0, name: 0, detail: 1 });
+        expect(byId(a, id)).toMatchObject({ picture: 1, outline: 0, name: 0, sign: 0, detail: 1 });
       });
       expect(down.views.map((v) => (v.kind === "map" ? v.mapId : "ocean"))).toEqual(
         ["ocean", "isle", "town", "inn", "cellar"], // prettier-ignore
@@ -107,11 +116,17 @@ describe("what is in it", () => {
     expect(at(1.5)).toMatchObject({ picture: 1, outline: 0, drawn: true });
   });
 
+  it("the sign that one can go in stays while the whole ocean is on screen", () => {
+    const whole = Math.log2(SCREENS[0].width / 10000);
+    const s = scene(OCEAN, { center: [5000, 3000], zoom: whole });
+    for (const id of ["isle", "reef"]) expect(byId(s, id)!.sign, id).toBe(1);
+  });
+
   it("reduced motion: there or not, nothing between", () => {
     for (let zoom = -2; zoom < 3; zoom += 0.1) {
       const s = scene(isle("isle"), { center: [1650, 1200], zoom }, SCREENS[0], { reduceMotion: true }); // prettier-ignore
       for (const m of s.maps)
-        for (const v of [m.picture, m.outline, m.name]) expect([0, 1]).toContain(v);
+        for (const v of [m.picture, m.outline, m.name, m.sign]) expect([0, 1]).toContain(v);
     }
   });
 
