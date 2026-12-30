@@ -1,6 +1,6 @@
 # R-123 One endless canvas
 
-Status: part 1 merged; part 2 built and reviewed, waits for the gate; parts 3 to 5 open
+Status: parts 1 (#206) and 2 (#208, 2026-12-30) merged; parts 3 to 5 open
 Blocked by: nothing
 Size: XL, in five parts, each with its own PR
 Branch: `zoom-world` (part 1), `names-and-pins` (part 2)

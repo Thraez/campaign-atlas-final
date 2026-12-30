@@ -2,9 +2,10 @@
  * Step 1: which pixels are land, sea, left out (the frame and the shapes the
  * DM drew) or not seen (under fog, or clear in the picture itself).
  *
- * Land is what isn't the sea's (`findSea.ts`; in engine 1 what isn't blue enough), in pieces that are large enough: the names
- * and small signs in the open sea are not land. They aren't sea either
- * (`notSea`), or their ink would stain the sea's colour (`seaTint`).
+ * Land is what isn't the sea's (`findSea.ts`; in engine 1 what isn't blue enough), in
+ * pieces that are large enough or, in engine 2, are islets (`islets.ts`): the names and
+ * small signs in the open sea are not land. They aren't sea either (`notSea`), or their
+ * ink would stain the sea's colour (`seaTint`).
  *
  * A pixel that isn't seen whole says nothing about land or sea here and lends no colour to the
  * pixels beside it, so no line of the result tells what is under fog.
@@ -12,6 +13,7 @@
 import type { Point } from "../../../src/atlas/content/schema";
 import { blur, distanceTo, type Pixels } from "./grid";
 import { notWater } from "./findSea";
+import { isletFinder } from "./islets";
 import { eachPiece } from "./pieces";
 import type { BlendRecipe } from "./recipe";
 
@@ -52,8 +54,11 @@ export function landMask(picture: Pixels, recipe: BlendRecipe): Mask {
   // A piece that touches what is left out is often a rest of the frame: it must be larger.
   // The sea's own colours draw the coast closer to the land than "not blue" does, so pieces are smaller.
   const area = unit * unit * (recipe.land === "auto" ? 0.7 : 1);
+  const isIslet =
+    recipe.land === "auto" &&
+    isletFinder(picture, { notSea, water: (i) => kind[i] === SEA && !notSea[i], unit });
   eachPiece(notSea, width, height, (piece) => {
-    if (piece.length <= 160 * area) return;
+    if (piece.length <= 160 * area && !(isIslet && isIslet(piece))) return;
     if (piece.length < 500 * area && piece.some((i) => inside[i] < 2)) return;
     for (const i of piece) kind[i] = LAND;
   });
@@ -101,7 +106,11 @@ function blueness({ data, width, height }: Pixels, sigma: number): Float32Array 
 }
 
 /** 1 in the frame, which is as wide on every side, and in each shape the DM left out. */
-function leftOut(width: number, height: number, { trim, leaveOut }: BlendRecipe): Uint8Array {
+export function leftOut(
+  width: number,
+  height: number,
+  { trim, leaveOut }: Pick<BlendRecipe, "trim" | "leaveOut">,
+): Uint8Array {
   const out = new Uint8Array(width * height);
   const frame = trim * Math.max(width, height);
   for (let y = 0, i = 0; y < height; y++) {

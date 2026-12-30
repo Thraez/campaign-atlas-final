@@ -149,8 +149,10 @@ export async function planMapImages(
     const todo: (() => Promise<void>)[] = [];
     const shores = new Map<MapLayer, Shore>();
     const cantBlend = (layer: MapLayer, e: unknown) => {
+      const land = blender?.recipeOf(m.id, layer.id)?.into === "land";
+      const cant = land ? "can't fade into the map round it" : "can't be blended into the sea";
       errors.push(
-        `map "${m.id}" layer "${layer.id}": image "${layer.src}" can't be blended into the sea: ${(e as Error).message}`,
+        `map "${m.id}" layer "${layer.id}": image "${layer.src}" ${cant}: ${(e as Error).message}`,
       );
       layers.push(layer);
     };
@@ -196,7 +198,7 @@ export async function planMapImages(
         ...(small ? { small: put(small, fog ? ext : "small.webp") } : {}),
         ...(blend ? { blended: true } : {}),
       };
-      if (blend) blender!.ships(next, blend.gives);
+      if (blend?.gives) blender!.ships(next, blend.gives);
       layers.push(next);
     };
     for (const layer of m.layers ?? []) {

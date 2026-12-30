@@ -105,8 +105,11 @@ export interface AtlasCanvasProps {
   onCameraChange?: (camera: CanvasCameraState) => void;
   onEnterMap?: (mapId: string) => void;
   onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
-  /** A zoom handoff: show `view` at `camera` (R-32). Without it the canvas never hands off. */
-  onViewChange?: (view: CanvasView, camera: CanvasCameraState) => void;
+  /**
+   * A handoff: show `view` at `camera` (R-32). Without it the canvas never hands off. `byPan`: one
+   * has dragged there (R-123), so the last camera of the view one leaves shows other ground.
+   */
+  onViewChange?: (view: CanvasView, camera: CanvasCameraState, byPan?: boolean) => void;
   /**
    * P-06: bump in the same update as a camera or view change to glide there
    * (a breadcrumb, Reset) instead of jumping. A view change glides only up
@@ -119,6 +122,8 @@ export interface AtlasCanvasProps {
   upright?: boolean;
   /** Let the user stay out at sea, with no map in sight. For the editor. */
   roam?: boolean;
+  /** A pan past the map's edge leads to no other view: something is being drawn on this one. */
+  keepView?: boolean;
   /** The pins of the whole atlas: those of every map on screen show (R-123). Without it only names do. */
   pins?: CanvasPins;
   /**
@@ -224,6 +229,7 @@ export function AtlasCanvas({
   seenMaps,
   upright = false,
   roam = false,
+  keepView = false,
   pins,
   renderMap,
   children,
@@ -278,7 +284,7 @@ export function AtlasCanvas({
   const glideControl = useRef<GlideControl>(newGlideControl());
   const reportView =
     onViewChange &&
-    ((v: CanvasView, c: CanvasCameraState) => {
+    ((v: CanvasView, c: CanvasCameraState, byPan?: boolean) => {
       handingOff.current = true;
       queueMicrotask(() => {
         handingOff.current = false;
@@ -286,7 +292,7 @@ export function AtlasCanvas({
       // The new view, its layers and its camera, all before the browser draws again.
       flushSync(() => {
         setZoomedTo(v.kind === "map" ? `map:${v.mapId}` : null);
-        onViewChange(v, c);
+        onViewChange(v, c, byPan);
       });
     });
   const reportCamera =
@@ -454,6 +460,7 @@ export function AtlasCanvas({
                 turn={turn}
                 reduceMotion={reduceMotion}
                 armed={armed}
+                keepView={keepView}
                 onViewChange={reportView}
               />
             )}

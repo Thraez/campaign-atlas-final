@@ -798,7 +798,11 @@ export default function AtlasViewer() {
     [handleViewChange],
   );
   const onCanvasViewChange = useCallback(
-    (next: TreeView, c: CanvasCameraState) => goView(next, c, true, undefined, true),
+    (next: TreeView, c: CanvasCameraState, byPan?: boolean) => {
+      // Dragged away from: its crumb shows that map again, not the ground one ended on.
+      if (byPan) viewMemory.current.delete(viewKeyOf(activeMapIdRef.current));
+      goView(next, c, true, undefined, true);
+    },
     [goView],
   );
   const onCanvasEnterMap = useCallback(
@@ -1620,6 +1624,8 @@ export default function AtlasViewer() {
                 onEnterMap={rulerActive ? undefined : onCanvasEnterMap}
                 onFrameHover={onFrameHover}
                 onViewChange={onCanvasViewChange}
+                // Another map would clear the points one has set.
+                keepView={rulerActive}
                 pins={canvasPins}
                 renderMap={renderMap}
               >

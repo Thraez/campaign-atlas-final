@@ -625,6 +625,16 @@ describe("a picture's blend recipe (R-122)", () => {
     ]);
     expect(paths(validateWorldFileV2(withBlend(true)))).toEqual([at]);
   });
+
+  it("into land: the edge's own settings, and none of the sea's (R-125)", () => {
+    const leaveOut = [triangle().map(([x, y]) => [x / 100, y / 100])];
+    const whole = withBlend({ into: "land", trim: 0.02, fade: 0.1, coast: 0.3, leaveOut });
+    expect(validateWorldFileV2(whole)).toEqual({ ok: true, value: whole });
+    expect(validateWorldFileV2(withBlend({ into: "sea", glow: 0.5 })).ok).toBe(true);
+    const bad = withBlend({ into: "land", sea: [[0.5, 0.5]], glow: 0.6, land: "auto" });
+    expect(paths(validateWorldFileV2(bad))).toEqual([`${at}.sea`, `${at}.glow`, `${at}.land`]);
+    expect(paths(validateWorldFileV2(withBlend({ into: "fog" })))).toEqual([`${at}.into`]);
+  });
 });
 
 describe("validateCampaignFileV2", () => {

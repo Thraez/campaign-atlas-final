@@ -7,7 +7,7 @@ import { allMaps, CommandError, needMap, round, withMap, type Command } from "./
 import { shareCovered } from "./shapeOverlap";
 
 /** What the sliders set. `engine` and the drawn shapes aren't among them. */
-export type BlendSettings = Omit<BlendV2, "engine" | "leaveOut" | "sea">;
+export type BlendSettings = Omit<BlendV2, "into" | "engine" | "leaveOut" | "sea">;
 
 function withBlend(
   mapId: string,

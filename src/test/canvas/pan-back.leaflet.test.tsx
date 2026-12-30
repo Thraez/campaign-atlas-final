@@ -46,13 +46,15 @@ const tree = buildMapTree({
 });
 const OCEAN: CanvasView = { kind: "ocean" };
 let handoffs: number;
+/** What the canvas said of the last one. */
+let panned: boolean | undefined;
 /** The view on screen. */
 let now: CanvasView;
 /** Every place the map came to rest at. */
 let rests: number[];
 
 /** Zoom 0, so an ocean px is one on screen; `screen` 1440 x 700, `isle` 1000..2000. */
-async function show(center: [number, number], view = OCEAN, roam = false) {
+async function show(center: [number, number], view = OCEAN, roam = false, keepView = false) {
   function Page() {
     const [at, setAt] = useState<{ view: CanvasView; camera: CanvasCamera }>({
       view,
@@ -65,9 +67,11 @@ async function show(center: [number, number], view = OCEAN, roam = false) {
         view={at.view}
         camera={at.camera}
         roam={roam}
+        keepView={keepView}
         onCameraChange={(camera) => setAt((o) => ({ ...o, camera }))}
-        onViewChange={(v, camera) => {
+        onViewChange={(v, camera, byPan) => {
           handoffs++;
+          panned = byPan;
           setAt({ view: v, camera });
         }}
       />
@@ -170,6 +174,15 @@ describe("lost at sea", () => {
     // The same ground: 500, 500 of the reef.
     expect([spot.lng, map.getCenter().lng]).toEqual([6500, 500]);
     expect(handoffs).toBe(1);
+    expect(panned).toBe(true);
+  });
+
+  it("asked to keep the view, it slides back but stays in the map one drew on", async () => {
+    await show([5000, 3500], { kind: "map", mapId: "isle" }, false, true);
+    await drag(-1500);
+    await pass(2000);
+    expect(now).toEqual({ kind: "map", mapId: "isle" });
+    expect(handoffs).toBe(0);
   });
 
   it("slid back to another map, one is on the ocean that both lie on", async () => {

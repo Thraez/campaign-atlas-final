@@ -2,7 +2,7 @@
  * No one gets lost at sea (R-123): after a drag, with its run-on, or a pan with the arrow keys
  * that leaves no map within reach, the canvas slides back until the nearest one shows
  * (`panBack.ts`). With reduced motion it jumps. Then, slide or not, the view becomes the map one
- * looks at (`viewAfterPan.ts`): nothing on screen moves.
+ * looks at (`viewAfterPan.ts`): nothing on screen moves. With `keepView` it stays the one it was.
  *
  * It waits until the hand is off: `SETTLE_IDLE_MS` after the last move, and never while an arrow
  * key is held. A zoom calls it off, and so does any other touch of the map; a glide or another
@@ -39,6 +39,7 @@ export function KeepInReach({
   turn,
   reduceMotion,
   armed,
+  keepView,
   onViewChange,
 }: {
   tree: MapTree;
@@ -49,12 +50,14 @@ export function KeepInReach({
   reduceMotion: boolean;
   /** ZoomHandoff's user-input flag, cleared before this moves the map. */
   armed: MutableRefObject<boolean>;
-  onViewChange?: (view: TreeView, camera: ViewCamera) => void;
+  /** A pan leads to no other view. */
+  keepView: boolean;
+  onViewChange?: (view: TreeView, camera: ViewCamera, byPan: true) => void;
 }) {
   const map = useMap();
-  const report = useRef(onViewChange);
+  const report = useRef(keepView ? undefined : onViewChange);
   useEffect(() => {
-    report.current = onViewChange;
+    report.current = keepView ? undefined : onViewChange;
   });
   const at = view.kind === "map" ? view.mapId : null;
   useEffect(() => {
@@ -91,7 +94,7 @@ export function KeepInReach({
         return;
       }
       const to = report.current && viewAfterPan(tree, here, camera, size, CANVAS_MAX_ZOOM);
-      if (to) report.current?.(to.view, to.camera);
+      if (to) report.current?.(to.view, to.camera, true);
     };
     const look = () => {
       wait();

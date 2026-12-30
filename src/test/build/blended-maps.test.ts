@@ -419,3 +419,99 @@ describe("the kept small copy", () => {
 it("the player build says when the ocean's colour comes from the maps", () => {
   expect(atlasOf(root, "main").ocean!.colorFromMaps).toBe(true);
 });
+
+describe("a picture that fades into the map round it (R-125)", () => {
+  const LAND = "blend: { into: land }";
+  /** The test world with its two ocean maps in the sea, and oskmark, inside one of them, as it says. */
+  const town = (recipe: string | null, keptFrom?: string) => {
+    const r = project(["quessaly-world", "skerrow-isles"], keptFrom);
+    if (recipe) edit(r, "quessaly/_atlas/world.yaml", /(src: images\/oskmark\.png, [^}]*?) }/, `$1, ${recipe} }`); // prettier-ignore
+    return r;
+  };
+  const scans = (r: string, c: string) =>
+    quietly(async () => {
+      const dir = store(r, c);
+      const config = path.join(r, "atlas.config.json");
+      const mustNotShip = path.join(path.dirname(dir), "must-not-ship.json");
+      return [
+        await checkFogSafety({ dir, config, layout: "store", campaign: c, publish: true }),
+        await checkImagePrivacy({ dir, config, campaign: c }),
+        checkIsolation({ dir, config, mustNotShip }),
+      ];
+    });
+  let faded: string;
+  beforeAll(async () => {
+    faded = town(LAND, root);
+    await build(faded);
+  }, 60_000);
+
+  it("fades on every side, open and fogged, and the scans are clean", async () => {
+    const was = (await rgba(inner)).data;
+    for (const c of CAMPAIGNS) {
+      const [layer] = mapOf(faded, c, "oskmark").layers;
+      expect(layer).toMatchObject({ blended: true, x: 0, y: 0, width: 600, height: 400 });
+      expect(layer.src).toMatch(c === "sandbox" ? /\.fog\.png$/ : /[0-9a-f]\.webp$/);
+      const { data, info } = await rgba(file(faded, c, layer.src));
+      expect(info).toMatchObject({ width: 600, height: 400 });
+      const px = (x: number, y: number) => [...data.subarray((y * 600 + x) * 4, (y * 600 + x) * 4 + 4)]; // prettier-ignore
+      for (let x = 0; x < 600; x++) expect([...px(x, 0), ...px(x, 399)]).toEqual(Array(8).fill(0));
+      for (let y = 0; y < 400; y++) expect([...px(0, y), ...px(599, y)]).toEqual(Array(8).fill(0));
+      const spot = (200 * 600 + 200) * 4;
+      expect(px(200, 200)).toEqual([...was.subarray(spot, spot + 4)]);
+      // Under sandbox's fog (x >= 300).
+      expect(px(450, 200)[3]).toBe(c === "sandbox" ? 0 : 255);
+      expect(await scans(faded, c)).toEqual([0, 0, 0]);
+      const text = fs.readFileSync(path.join(store(faded, c), "atlas.json"), "utf8");
+      expect(text).not.toMatch(/"(blend|into|leaveOut|fade)":/);
+    }
+  }, 60_000);
+
+  it("changing pixels under fog changes nothing that ships", async () => {
+    const other = town(LAND, root);
+    const { data, info } = await rgba(inner);
+    for (let y = 0; y < 400; y++)
+      for (let x = 301; x < 600; x++) data.set([(x * 7) % 256, y % 256, 255, 255], (y * 600 + x) * 4); // prettier-ignore
+    picture(other, "quessaly", "oskmark.png", await sharp(data, { raw: info }).png().toBuffer());
+    await build(other);
+    expect(shipped(other, "sandbox")).toEqual(shipped(faded, "sandbox"));
+    const main = (r: string) => mapOf(r, "main", "oskmark").layers[0].src;
+    expect(main(other)).not.toBe(main(faded));
+  }, 60_000);
+
+  it("gives no colour to any sea: all else is byte for byte as without it", async () => {
+    const plain = town(null, root);
+    await build(plain);
+    for (const c of CAMPAIGNS) {
+      expect(atlasOf(faded, c).ocean).toEqual(atlasOf(plain, c).ocean);
+      const others = (r: string) => atlasOf(r, c).maps.filter((m) => m.id !== "oskmark");
+      expect(others(faded)).toEqual(others(plain));
+      const { layers: _a, ...a } = mapOf(faded, c, "oskmark");
+      const { layers: _b, ...b } = mapOf(plain, c, "oskmark");
+      expect(a).toEqual(b);
+      const [now, before] = [shipped(faded, c), shipped(plain, c)];
+      const own = mapOf(plain, c, "oskmark").layers.flatMap((l) => [l.src, l.small]);
+      for (const rel of Object.keys(before)) {
+        if (rel.endsWith(".json") || own.includes(`atlas/${rel}`)) continue;
+        expect(now[rel] === before[rel], rel).toBe(true);
+      }
+    }
+  }, 60_000);
+
+  it("an open map can't ship a fogged map's picture by fading it", async () => {
+    const r = project([], root);
+    const again = await sharp(inner).png({ compressionLevel: 1 }).toBuffer();
+    picture(r, "quessaly", "quessaly-world.png", again);
+    edit(r, "quessaly/_atlas/world.yaml", /(src: images\/quessaly-world\.png, [^}]*?) }/, `$1, ${LAND} }`); // prettier-ignore
+    let said = "";
+    for (const k of ["log", "warn", "error"] as const)
+      vi.spyOn(console, k).mockImplementation((...a) => void (said += `${a.join(" ")}\n`));
+    expect(await runBuild({ player: true, strict: true }, r)).toMatchObject({ ok: false });
+    expect(said).toMatch(/map "oskmark": its unfogged image would ship as .* \(same pixels;/);
+  }, 60_000);
+
+  it("a picture too large says so, and not of the sea", async () => {
+    const wide = await drawnMap({ width: 16400, height: 300 });
+    const { errors } = await planned("land-too-wide", wide, { blend: { into: "land" } });
+    expect(errors).toEqual([expect.stringMatching(/can't fade into the map round it: .*16383/)]);
+  }, 60_000);
+});

@@ -13,6 +13,9 @@
  * Engine 2 (`softMaps.ts`) looks at the pictures of a map together, and still at
  * nothing but what ships to this campaign.
  *
+ * With `into: land` only the picture's edge fades, into the map it lies in. It
+ * gives the sea nothing.
+ *
  * The recipe stays here: players get `blended: true` on the layer.
  */
 import crypto from "node:crypto";
@@ -38,8 +41,17 @@ import type { BlendV2 } from "../../../src/atlas/content/schemaV2";
 import { mapToOcean } from "../../../src/atlas/ocean/mapTree";
 import { applyBlend, planBlend, WORK_SIDE } from "../ocean/blendPicture";
 import type { Pixels } from "../ocean/grid";
+import { fadingSides, landEdge } from "../ocean/landEdge";
 import type { PlacedShore } from "../ocean/placed";
-import { blendRecipe, hexRgb, rgbHex, seaRecipe, type Rgb, type SeaRecipe } from "../ocean/recipe";
+import {
+  blendRecipe,
+  hexRgb,
+  landRecipe,
+  rgbHex,
+  seaRecipe,
+  type Rgb,
+  type SeaRecipe,
+} from "../ocean/recipe";
 import { seaTint, type PlacedSea, type SeaSample, type Tint } from "../ocean/seaTint";
 import { planShore, type Shore } from "../ocean/shore";
 import { softSea, type SeaShore } from "../ocean/softSea";
@@ -76,7 +88,14 @@ export interface OnMap {
   shores: ReadonlyMap<MapLayer, Shore>;
 }
 
-export const isSoft = (blend: BlendV2) => blendRecipe(blend).engine !== 1;
+/** A blended picture; without `gives` it fades into land and has nothing for the sea. */
+export interface Blended {
+  bytes: Buffer;
+  name: string;
+  gives?: Gives;
+}
+
+export const isSoft = (blend: BlendV2) => !landRecipe(blend) && blendRecipe(blend).engine !== 1;
 
 /**
  * The colour the old editor wrote on every map. It is nobody's choice, so in
@@ -120,7 +139,7 @@ export class MapBlender {
       const { width: w = 0, height: h = 0 } = await sharp(shipped).metadata();
       refuseTooLarge(w, h);
     }
-    const parts = await this.kept.get(["shore 2", hash, recipe], async () =>
+    const parts = await this.kept.get(["shore 3", hash, recipe], async () =>
       shoreParts(planShore(await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash)).shore),
     );
     return shoreFrom(parts);
@@ -145,12 +164,12 @@ export class MapBlender {
     fogged: boolean,
     layer: MapLayer,
     on: OnMap,
-  ): Promise<{ bytes: Buffer; name: string; gives: Gives }> {
+  ): Promise<Blended> {
     const recipe = blendRecipe(blend);
     const hash = sha256(shipped);
     const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
     const { round, key } = this.roundOf(on, layer);
-    const parts = await this.kept.get(["soft 2", hash, recipe, fogged, options, key], async () => {
+    const parts = await this.kept.get(["soft 3", hash, recipe, fogged, options, key], async () => {
       const whole = await pixelsOf(shipped);
       paintSoft(whole, await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash), round);
       return { bytes: await blendedBytes(whole, fogged) };
@@ -160,6 +179,34 @@ export class MapBlender {
       name: fogged ? ".fog.png" : BLENDED_MAP_NAME,
       gives: { shore: on.shores.get(layer)! },
     };
+  }
+
+  /** `shipped` with its edge faded into the map round it. Null when it blends into the sea. */
+  private async faded(
+    shipped: Buffer,
+    blend: BlendV2,
+    fogged: boolean,
+    layer: MapLayer,
+    map: MapDocument,
+  ): Promise<Blended | null> {
+    const recipe = landRecipe(blend);
+    if (!recipe) return null;
+    const hash = sha256(shipped);
+    const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
+    const sides = fadingSides(map, layer);
+    const key = ["land 1", hash, recipe, sides, fogged, options];
+    const { bytes } = await this.kept.get(key, async () => {
+      const { width: w = 0, height: h = 0 } = await sharp(shipped).metadata();
+      if (!fogged) refuseTooLarge(w, h);
+      const whole = await pixelsOf(shipped);
+      const by = Math.min(1, WORK_SIDE / Math.max(whole.width, whole.height));
+      const [width, height] = [whole.width, whole.height].map((v) =>
+        Math.max(1, Math.round(v * by)),
+      );
+      applyBlend(whole, landEdge(width, height, recipe, sides, seedOf(hash)));
+      return { bytes: await blendedBytes(whole, fogged) };
+    });
+    return { bytes, name: fogged ? ".fog.png" : BLENDED_MAP_NAME };
   }
 
   /**
@@ -173,7 +220,9 @@ export class MapBlender {
     fogged: boolean,
     layer: MapLayer,
     on: OnMap,
-  ): Promise<{ bytes: Buffer; name: string; gives: Gives }> {
+  ): Promise<Blended> {
+    const faded = await this.faded(shipped, blend, fogged, layer, on.map);
+    if (faded) return faded;
     if (isSoft(blend)) return this.soft(shipped, blend, fogged, layer, on);
     const recipe = blendRecipe(blend);
     const hash = sha256(shipped);

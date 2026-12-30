@@ -33,15 +33,16 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Part 1, the scene (#206), and R-124, hidden
-ground (#207), are merged. Next, in this order:
+R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Parts 1 (#206) and 2, names and pins (#208), and
+R-124, hidden ground (#207), are merged. Next, in this order:
 
-1. R-123 part 2: names and pins by size. Built on `names-and-pins`; next the review, the gate and the merge. What is open and
-   what Isak looks at is in the ticket.
-2. R-123 part 3: sound.
-3. R-123 part 4, together with R-122 part 4: the recipes for the six real maps, and the continents as maps of their own. Isak looks
-   before it goes live.
-4. R-123 part 5: the table window.
+1. Small fixes: tiny islands kept in the soft sea, thin letters in the sea, the ruler after a drag, a crumb's saved camera.
+2. R-122 part 4 with R-123 part 4: the six real maps on one ocean, each a map of its own. Ready in a copy (`previews/one-ocean/`,
+   not in git). Waits for Isak's yes on the look, the names and the shape of The Northlands.
+3. R-125, a town one zooms into: a soft edge on land first, then adding it from its pin.
+4. R-123 part 3: sound. The ocean can't hold sounds of its own yet, so the real world's hum would stop out at sea.
+5. R-123 part 5: the table window.
+6. The wheel with 200 pins on every map is not smooth on a slow device (R-123, "Part 2: measured").
 
 R-122, one sea: the engine, the editor's settings, the softer sea and seas of any colour are in `main` (PRs #202, #204, #205).
 

@@ -659,6 +659,13 @@ describe("AtlasViewer, v2 output", () => {
     expect(canvasView()).toBe("map:quessaly-world");
   });
 
+  it("while measuring, a pan leaves the map one measures on the current one (R-123)", async () => {
+    await open("main", "/?map=oskmark");
+    expect(canvasProps.keepView).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /distance ruler/i }));
+    expect(canvasProps.keepView).toBe(true);
+  });
+
   it("a map in the URL opens it with its crumbs, and the Ocean crumb goes back, pushing history", async () => {
     await open("main", "/?map=oskmark");
     expect(canvasView()).toBe("map:oskmark");
@@ -809,6 +816,22 @@ describe("AtlasViewer, v2 output", () => {
       expect(canvasProps.camera).toEqual({ center: [340, 240], zoom: 0.75 });
       push.mockRestore();
       replace.mockRestore();
+    });
+
+    it("a crumb to a map one has dragged away from shows that map, not where the drag ended (R-123)", async () => {
+      await open("main", "/?map=quessaly-world");
+      const drag = { center: [9000, 200] as [number, number], zoom: 0.5 };
+      act(() => canvasProps.onCameraChange!(drag));
+      act(() =>
+        canvasProps.onViewChange!(
+          { kind: "map", mapId: "oskmark" },
+          { center: [50, 60], zoom: 0.25 },
+          true,
+        ),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Quessaly" }));
+      expect(canvasProps.view).toEqual({ kind: "map", mapId: "quessaly-world" });
+      expect(canvasProps.camera).toBe("fit");
     });
 
     it("what stands round the map waits until a zoom into another has come to rest (R-123)", async () => {
