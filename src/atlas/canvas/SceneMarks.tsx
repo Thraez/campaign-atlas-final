@@ -1,8 +1,8 @@
 /**
  * The mark on every map one can go into (R-123): a thin outline, and with its name
- * (`PinLayer.tsx`) a small sign. The outline takes the click, the hover and the keyboard, also once it can't be
- * seen, and is a layer of Leaflet's in the current view's pixels. How visible each part is
- * follows the map's size (`scene.ts`): `SceneLayer` sets it with `paintMark`, every frame.
+ * (`PinLayer.tsx`) a small sign. The outline takes the click, the hover and the keyboard, also
+ * once it can't be seen, and is a layer of Leaflet's in the current view's pixels. How visible
+ * it is follows the map's size (`scene.ts`): `SceneLayer` sets it with `paintMark`, every frame.
  *
  * - The outline goes as the map's picture comes in. A map on the ocean always shows its
  *   picture: it has no outline but on hover, and its sign goes with its name.
@@ -160,6 +160,13 @@ function Outline({
       el.classList.toggle(EASED_CLASS, motion);
     }
   }, [hovered, pressed, motion, names, id]);
+  // The name stays when one goes into its map, and the outline doesn't.
+  useEffect(() => {
+    const all = names.current;
+    return () => {
+      all.get(id)?.firstElementChild?.classList.remove(HOVER_CLASS, PRESSED_CLASS);
+    };
+  }, [names, id]);
 
   useEffect(() => {
     const all = marks.current;

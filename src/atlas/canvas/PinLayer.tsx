@@ -553,20 +553,7 @@ export function PinLayer({
   // After a handoff the Tab key goes to the pins of the new map. Not in the handoff itself, and
   // not while one of the old ones has the focus.
   useEffect(() => {
-    const stops: (() => void)[] = [];
-    stops.push(
-      whenIdle(() => {
-        for (const g of groupEls()) {
-          attend(g);
-          if (g.contains(document.activeElement)) {
-            const later = () => stops.push(whenIdle(() => attend(g)));
-            g.addEventListener("focusout", later, { once: true });
-            stops.push(() => g.removeEventListener("focusout", later));
-          }
-        }
-      }),
-    );
-    return () => stops.forEach((stop) => stop());
+    return whenIdle(() => groupEls().forEach(attend));
   }, [currentId, attend, groupEls]);
 
   // --- Pointer and keys, as Leaflet's own markers have them ---
@@ -609,6 +596,8 @@ export function PinLayer({
       const s = shot.current;
       const p = hit && placed.current.get(hit.el.dataset.pin!);
       if (!p || !s) return;
+      // A click puts the focus on a pin of another map too: then it is there for a screen reader.
+      hit.el.closest("[data-pins]")!.removeAttribute("aria-hidden");
       const at = map.containerPointToLatLng(L.point(apply(s.toScreen, p.at)));
       map.panInside(at, {
         paddingTopLeft: [22, 32],
@@ -616,12 +605,17 @@ export function PinLayer({
         animate: s.reduceMotion ? false : undefined,
       });
     };
+    const blur = (e: FocusEvent) => {
+      const group = (e.target as Element).closest<HTMLElement>("[data-pins]");
+      if (group && group.dataset.pins !== current.current.currentId) whenIdle(() => attend(group));
+    };
     root.addEventListener("click", click);
     root.addEventListener("dblclick", click);
     root.addEventListener("keydown", keydown);
     root.addEventListener("mouseover", over);
     root.addEventListener("mouseout", over);
     root.addEventListener("focusin", focus);
+    root.addEventListener("focusout", blur);
     return () => {
       root.removeEventListener("click", click);
       root.removeEventListener("dblclick", click);
@@ -629,8 +623,9 @@ export function PinLayer({
       root.removeEventListener("mouseover", over);
       root.removeEventListener("mouseout", over);
       root.removeEventListener("focusin", focus);
+      root.removeEventListener("focusout", blur);
     };
-  }, [map, root]);
+  }, [map, root, attend]);
 
   return createPortal(
     <>

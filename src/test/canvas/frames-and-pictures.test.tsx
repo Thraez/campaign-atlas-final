@@ -194,6 +194,13 @@ describe("P-07 frames", () => {
     for (const el of [path, label]) expect(el.classList.contains("is-hover")).toBe(false);
   });
 
+  it("the name, which outlives its outline, keeps no hover look when one goes in", () => {
+    const { r, path, label } = marksOf();
+    fireEvent.mouseOver(path);
+    r.unmount();
+    expect(label.classList.contains("is-hover")).toBe(false);
+  });
+
   it("pressed from pointer-down until release anywhere, or a map drag", () => {
     const { path, label } = marksOf();
     fireEvent.pointerDown(path);

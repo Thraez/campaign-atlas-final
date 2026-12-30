@@ -219,6 +219,15 @@ describe("round a zoom handoff", () => {
     act(() => named("Mill")!.blur());
     await settle();
     expect(tabStops()).toEqual([]);
+
+    // A click puts the focus on a pin of another map: it is not hidden meanwhile.
+    const group = named("Mill")!.closest("[data-pins]");
+    expect(group).toHaveAttribute("aria-hidden", "true");
+    act(() => named("Mill")!.focus());
+    expect(group).not.toHaveAttribute("aria-hidden");
+    act(() => named("Mill")!.blur());
+    await settle();
+    expect(group).toHaveAttribute("aria-hidden", "true");
   });
 });
 
