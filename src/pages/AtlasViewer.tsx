@@ -123,6 +123,7 @@ import { pinsToMaps } from "@/atlas/pins/rank";
 import { pinDiscoveryClass } from "@/atlas/wander/pinDiscoveryClass";
 import { buildMapTree, worldTurn, type MapTree } from "@/atlas/ocean/mapTree";
 import type { TreeView } from "@/atlas/ocean/zoomHandoff";
+import { holdsMiddle } from "@/atlas/canvas/viewAfterPan";
 import { MapBreadcrumb } from "@/atlas/map/MapBreadcrumb";
 import { creditsForView } from "@/atlas/map/viewCredits";
 
@@ -787,19 +788,35 @@ export default function AtlasViewer() {
     [data, openId, setActiveMapId],
   );
 
-  /** v2: the canvas reports the camera of the view on screen; remember it per view. */
+  /**
+   * v2: the canvas reports the camera of the view on screen; remember it per view. Not one that has
+   * been dragged off its map: a crumb back to that map would show the ground beside it.
+   */
   const onCanvasCamera = useCallback(
     (c: CanvasCameraState) => {
-      viewMemory.current.set(viewKeyOf(activeMapIdRef.current), c);
+      const mapId = activeMapIdRef.current;
+      const box = document.getElementById("atlas-main");
+      const size = { width: box?.clientWidth ?? 0, height: box?.clientHeight ?? 0 };
+      const holds =
+        !data ||
+        mapId === null ||
+        holdsMiddle(
+          data.tree,
+          { kind: "map", mapId },
+          { ...c, turn: turnOf(data.tree, mapId) },
+          size,
+        );
+      if (holds) viewMemory.current.set(viewKeyOf(mapId), c);
+      else viewMemory.current.delete(viewKeyOf(mapId));
       // The canvas is there already: the page follows when it has time (R-123).
       startTransition(() => setCamera(c));
       handleViewChange(c.center[0], c.center[1], c.zoom);
     },
-    [handleViewChange],
+    [data, handleViewChange],
   );
   const onCanvasViewChange = useCallback(
     (next: TreeView, c: CanvasCameraState, byPan?: boolean) => {
-      // Dragged away from: its crumb shows that map again, not the ground one ended on.
+      // Dragged away from, if only by its open sea: its crumb shows that map again.
       if (byPan) viewMemory.current.delete(viewKeyOf(activeMapIdRef.current));
       goView(next, c, true, undefined, true);
     },

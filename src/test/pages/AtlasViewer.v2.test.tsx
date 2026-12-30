@@ -834,6 +834,28 @@ describe("AtlasViewer, v2 output", () => {
       expect(canvasProps.camera).toBe("fit");
     });
 
+    it("nor when a wheel zoom comes before the drag has settled, or the ruler was on (R-125)", async () => {
+      await open("main", "/?map=quessaly-world");
+      const there = { center: [320, 220] as [number, number], zoom: 0.5 };
+      const drag = { center: [9000, 200] as [number, number], zoom: 0.5 };
+      const oskmark = { kind: "map", mapId: "oskmark" } as const;
+      const back = () => fireEvent.click(screen.getByRole("button", { name: "Quessaly" }));
+      act(() => canvasProps.onCameraChange!(there));
+      act(() => canvasProps.onCameraChange!(drag));
+      // By a zoom: the canvas doesn't say it was a drag.
+      act(() => canvasProps.onViewChange!(oskmark, { center: [50, 60], zoom: 0.25 }));
+      back();
+      expect(canvasProps.camera).toBe("fit");
+      // With the ruler on a drag leads to no other view, and one leaves by a crumb.
+      act(() => canvasProps.onCameraChange!(there));
+      fireEvent.click(screen.getByRole("button", { name: /distance ruler/i }));
+      act(() => canvasProps.onCameraChange!(drag));
+      fireEvent.click(screen.getByRole("button", { name: "Ocean" }));
+      act(() => canvasProps.onEnterMap!("oskmark"));
+      back();
+      expect(canvasProps.camera).toBe("fit");
+    });
+
     it("what stands round the map waits until a zoom into another has come to rest (R-123)", async () => {
       await open("main");
       const minimap = () => screen.queryByRole("img", { name: "Minimap" });
