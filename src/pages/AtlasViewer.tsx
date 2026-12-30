@@ -1620,6 +1620,8 @@ export default function AtlasViewer() {
                 onEnterMap={rulerActive ? undefined : onCanvasEnterMap}
                 onFrameHover={onFrameHover}
                 onViewChange={onCanvasViewChange}
+                // Another map would clear the points one has set.
+                keepView={rulerActive}
                 pins={canvasPins}
                 renderMap={renderMap}
               >

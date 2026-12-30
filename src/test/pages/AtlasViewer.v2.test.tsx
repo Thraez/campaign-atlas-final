@@ -659,6 +659,13 @@ describe("AtlasViewer, v2 output", () => {
     expect(canvasView()).toBe("map:quessaly-world");
   });
 
+  it("while measuring, a pan leaves the map one measures on the current one (R-123)", async () => {
+    await open("main", "/?map=oskmark");
+    expect(canvasProps.keepView).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /distance ruler/i }));
+    expect(canvasProps.keepView).toBe(true);
+  });
+
   it("a map in the URL opens it with its crumbs, and the Ocean crumb goes back, pushing history", async () => {
     await open("main", "/?map=oskmark");
     expect(canvasView()).toBe("map:oskmark");

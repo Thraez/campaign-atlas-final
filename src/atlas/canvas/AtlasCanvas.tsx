@@ -119,6 +119,8 @@ export interface AtlasCanvasProps {
   upright?: boolean;
   /** Let the user stay out at sea, with no map in sight. For the editor. */
   roam?: boolean;
+  /** A pan past the map's edge leads to no other view: something is being drawn on this one. */
+  keepView?: boolean;
   /** The pins of the whole atlas: those of every map on screen show (R-123). Without it only names do. */
   pins?: CanvasPins;
   /**
@@ -224,6 +226,7 @@ export function AtlasCanvas({
   seenMaps,
   upright = false,
   roam = false,
+  keepView = false,
   pins,
   renderMap,
   children,
@@ -454,6 +457,7 @@ export function AtlasCanvas({
                 turn={turn}
                 reduceMotion={reduceMotion}
                 armed={armed}
+                keepView={keepView}
                 onViewChange={reportView}
               />
             )}
