@@ -17,8 +17,8 @@ export const OCEAN_ZOOM_OUT_MARGIN = 0;
 export const CANVAS_MIN_ZOOM = -6;
 
 /**
- * The closest zoom on the ocean and on a map with no `zoom.max` of its own
- * (`ViewZoomCeiling`), and the closest a map can ask to be entered at.
+ * The closest zoom over the open ground of the ocean and of a map with no `zoom.max` of its own
+ * (`zoomCeiling`). A map inside can be entered closer: `ENTER_MAX_ZOOM`.
  */
 export const CANVAS_MAX_ZOOM = 4;
 

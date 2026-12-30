@@ -160,7 +160,7 @@ describe("round a zoom handoff", () => {
     const passed: string[] = [];
     for (let i = 0; i < 300 && passed.length < 4; i++) {
       at = { ...at, zoom: at.zoom + 0.1 };
-      const r = nextView(deepTree, view, at, VP, { direction: "in", maxZoom: 4 });
+      const r = nextView(deepTree, view, at, VP, { direction: "in" });
       if (r.kind === "stay") continue;
       await go(view, at);
       const all = () => [
@@ -191,9 +191,7 @@ describe("round a zoom handoff", () => {
     // As far in as one gets without entering the town.
     let at: ViewCamera = { center: apply(into, [1400, 1000]), zoom: 0.2 };
     const next = () => ({ ...at, zoom: at.zoom + 0.05 });
-    while (
-      nextView(deepTree, on("isle"), next(), VP, { direction: "in", maxZoom: 4 }).kind === "stay"
-    )
+    while (nextView(deepTree, on("isle"), next(), VP, { direction: "in" }).kind === "stay")
       at = next();
     await go(on("isle"), at);
     expect(view).toEqual(on("isle"));

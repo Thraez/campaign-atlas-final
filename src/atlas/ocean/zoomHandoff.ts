@@ -32,10 +32,12 @@
 // - Direction: a zoom in only enters, a zoom out only leaves (when the caller
 //   says which way the zoom went). One exception (R-123): a zoom in beside the map,
 //   on what lies round it, goes to the parent, and from there into a map beside it.
-// - Zoom limits: an enter zoom is lowered to the canvas's max zoom and a leave
-//   zoom raised just above its min zoom, so every map can be entered and left.
-//   A handed-over zoom outside the limits is clamped by the canvas; the centre
-//   keeps its ground, only the scale steps.
+// - Zoom limits: an enter zoom is lowered to `ENTER_MAX_ZOOM`, or to where the
+//   ground round the map begins to go for its size, and a leave zoom raised just
+//   above the canvas's min zoom, so every map can be entered and left. The canvas
+//   lets a zoom go that far over the map inside (`viewZoomLimits`), closer than
+//   over open ground. A handed-over zoom outside the limits is clamped by the
+//   canvas; the centre keeps its ground, only the scale steps.
 // - A v1 tree (no ocean) never leaves its top-level map.
 // - A big gesture can cross several thresholds; the steps chain (ocean to a
 //   grandchild in one pinch) and the result is always a view `nextView` then
@@ -74,10 +76,22 @@ export interface Viewport {
 export interface HandoffOptions {
   /** Which way the settled zoom went: "in" only enters, "out" only leaves. */
   direction?: "in" | "out";
-  /** The canvas's zoom limits. One map's own `zoom.max` is not one (`viewZoomLimits`). */
+  /** The canvas's floor. */
   minZoom?: number;
-  maxZoom?: number;
 }
+
+/**
+ * The closest zoom a map in another can be entered at, whatever it asks for (R-125): there a town
+ * 10 px wide fills a screen 1440 px high. Its picture, pins and names come in by the enter zoom
+ * too, so this is no option: all of the canvas has to go by the same one. How close one gets over
+ * open ground is `CANVAS_MAX_ZOOM`, or the map's own `zoom.max`.
+ */
+export const ENTER_MAX_ZOOM = 7.2;
+/** But never less than this for a large map: the limit for all maps until R-125. */
+const ENTER_LEAST = 4;
+
+/** A map whose longest side is this many px on screen is left out; from half of it on it fades (`scene.ts`). */
+export const HUGE_PX = 2 ** 19;
 
 /** How far above the min zoom a clamped leave zoom sits, so zooming to the min leaves. */
 const LIMIT_EPSILON = 1e-3;
@@ -97,6 +111,16 @@ const MAX_STEPS = 32;
 const STAY: HandoffResult = { kind: "stay" };
 
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+
+/**
+ * `ENTER_MAX_ZOOM` for the maps in this one: lower for a large one, whose picture would be fading
+ * for its size before that of the map inside is whole (`WHOLE_BEFORE` in `scene.ts`, at least
+ * `HANDOFF_MARGIN` further out than the enter zoom).
+ */
+function enterLimit(parent: MapSize): number {
+  const fades = Math.log2(HUGE_PX / 2 / Math.max(parent.width, parent.height));
+  return Math.min(ENTER_MAX_ZOOM, Math.max(ENTER_LEAST, fades + HANDOFF_MARGIN));
+}
 
 /** The zoom that fits a `w` x `h` area whole in the viewport. */
 function fitZoom(w: number, h: number, vp: Viewport): number {
@@ -143,33 +167,23 @@ function ownEnterZoom(node: MapTreeNode, vp: Viewport): number | null {
  * `enterZoom` can sit at or below it on a large screen, and the zoom would
  * skip the parent.
  */
-export function enterZoom(
-  tree: MapTree,
-  node: MapTreeNode,
-  vp: Viewport,
-  opts: HandoffOptions = {},
-): number | null {
+export function enterZoom(tree: MapTree, node: MapTreeNode, vp: Viewport): number | null {
   const own = ownEnterZoom(node, vp);
   if (own === null) return null;
   let z = own;
   const parent = node.parentId !== null ? tree.byId.get(node.parentId) : undefined;
   if (parent) {
     // Both ways into the parent: a zoom entry, and a click entry (fitted).
-    const landing = landingZoom(tree, parent, vp, opts);
+    const landing = landingZoom(tree, parent, vp);
     const fit = mapFitZoom(tree, parent, vp);
     z = Math.max(z, Math.max(landing ?? fit, fit) + HANDOFF_MARGIN);
   }
-  return finite(opts.maxZoom) ? Math.min(z, opts.maxZoom) : z;
+  return Math.min(z, parent ? enterLimit(parent.map) : ENTER_MAX_ZOOM);
 }
 
 /** Where a zoom entry lands on the node, in its own zoom. */
-function landingZoom(
-  tree: MapTree,
-  node: MapTreeNode,
-  vp: Viewport,
-  opts: HandoffOptions,
-): number | null {
-  const enter = enterZoom(tree, node, vp, opts);
+function landingZoom(tree: MapTree, node: MapTreeNode, vp: Viewport): number | null {
+  const enter = enterZoom(tree, node, vp);
   const off = offsetOf(node);
   return enter === null || off === null ? null : enter + off;
 }
@@ -182,11 +196,11 @@ export function leaveZoom(
   tree: MapTree,
   node: MapTreeNode,
   vp: Viewport,
-  opts: HandoffOptions = {},
+  opts: Pick<HandoffOptions, "minZoom"> = {},
 ): number {
   if (node.parentId === null && !tree.ocean) return -Infinity;
   const off = offsetOf(node);
-  const enter = enterZoom(tree, node, vp, opts);
+  const enter = enterZoom(tree, node, vp);
   if (off === null || enter === null) return -Infinity;
   const fit = mapFitZoom(tree, node, vp);
   const z = node.map.zoom;
@@ -213,11 +227,10 @@ function enterTop(
   nodes: readonly MapTreeNode[],
   camera: ViewCamera,
   vp: Viewport,
-  opts: HandoffOptions,
 ): Step | null {
   for (let i = nodes.length - 1; i >= 0; i--) {
     const node = nodes[i];
-    const enter = enterZoom(tree, node, vp, opts);
+    const enter = enterZoom(tree, node, vp);
     const off = offsetOf(node);
     if (enter === null || off === null) continue;
     const { map } = node;
@@ -243,7 +256,7 @@ function step(
   const canEnter = opts.direction !== "out";
   if (view.kind === "ocean") {
     if (!tree.ocean || !canEnter) return null;
-    return enterTop(tree, tree.roots, camera, vp, opts);
+    return enterTop(tree, tree.roots, camera, vp);
   }
   const node = tree.byId.get(view.mapId);
   if (!node) return null;
@@ -262,7 +275,7 @@ function step(
     return { view: { kind: "ocean" }, camera: { center, zoom } };
   }
   if (!canEnter) return null;
-  return enterTop(tree, node.children, camera, vp, opts);
+  return enterTop(tree, node.children, camera, vp);
 }
 
 /**

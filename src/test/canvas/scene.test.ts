@@ -4,7 +4,6 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  HUGE_PX,
   MAX_MAPS,
   placeInView,
   sceneFor,
@@ -15,7 +14,7 @@ import {
 import { apply } from "@/atlas/canvas/matrix";
 import { pinSeen } from "@/atlas/canvas/names";
 import { buildMapTree, worldTurn, type MapTree } from "@/atlas/ocean/mapTree";
-import { nextView, type TreeView, type ViewCamera } from "@/atlas/ocean/zoomHandoff";
+import { HUGE_PX, nextView, type TreeView, type ViewCamera } from "@/atlas/ocean/zoomHandoff";
 import type { MapDocument, Point } from "@/atlas/content/schema";
 import { deepTree as tree, deepWorldMap as map } from "../helpers/deepWorld";
 import { makeProject } from "../helpers/makeProject";
@@ -27,8 +26,8 @@ const SCREENS = [
 const OCEAN: TreeView = { kind: "ocean" };
 const turnOf = (t: MapTree, view: TreeView) =>
   view.kind === "map" ? worldTurn(t, t.byId.get(view.mapId)!) : 0;
-const scene = (view: TreeView, camera: ViewCamera, vp = SCREENS[0], options = {}) =>
-  sceneFor(tree, view, { ...camera, turn: turnOf(tree, view) } as SceneCamera, vp, options);
+const scene = (view: TreeView, camera: ViewCamera, vp = SCREENS[0], options = {}, t = tree) =>
+  sceneFor(t, view, { ...camera, turn: turnOf(t, view) } as SceneCamera, vp, options);
 const byId = (s: Scene, id: string): SceneMap | undefined => s.maps.find((m) => m.id === id);
 const corners = (m: SceneMap): Point[] => {
   const { width: w, height: h } = m.node.map;
@@ -43,17 +42,19 @@ function travel(
   direction: "in" | "out",
   from: { view: TreeView; camera: ViewCamera },
   on: (before: Scene, after: Scene, to: TreeView) => void,
+  t = tree,
+  levels = 5,
 ) {
   let { view, camera } = from;
   const views = [view];
   for (let i = 0; i < 400; i++) {
     camera = { ...camera, zoom: camera.zoom + (direction === "in" ? 0.05 : -0.05) };
-    const r = nextView(tree, view, camera, vp, { direction, maxZoom: 4 });
+    const r = nextView(t, view, camera, vp, { direction });
     if (r.kind === "stay") continue;
-    on(scene(view, camera, vp), scene(r.view, r.camera, vp), r.view);
+    on(scene(view, camera, vp, {}, t), scene(r.view, r.camera, vp, {}, t), r.view);
     ({ view, camera } = r);
     views.push(view);
-    if (view.kind === (direction === "in" ? "map" : "ocean") && views.length === 5) break;
+    if (view.kind === (direction === "in" ? "map" : "ocean") && views.length === levels) break;
   }
   return { view, camera, views };
 }
@@ -102,6 +103,33 @@ describe("a handoff", () => {
       expect(up.view).toEqual(OCEAN);
     });
   }
+
+  it("nor into a town of 20 px, which fills the screen by then (R-125)", () => {
+    const frame = { x: 1000, y: 700, width: 30, height: 20, rotation: 10 };
+    const t = buildMapTree({
+      ...makeProject({
+        maps: [map("land", 2400, 1500), map("village", 1500, 1000, { parent: "land", frame })],
+      }),
+      ocean: {
+        width: 6000,
+        height: 4000,
+        sea: "default",
+        onOcean: [{ map: "land", x: 1000, y: 1000, scale: 1, rotation: 0 }],
+      },
+    });
+    const center = apply(placeInView(t, OCEAN, "village")!, [750, 500]);
+    for (const vp of SCREENS) {
+      const down = travel(vp, "in", { view: OCEAN, camera: { center, zoom: -3 } }, (b, a, to) => {
+        expectSame(b, a);
+        if (to.kind !== "map" || to.mapId !== "village") return;
+        const [land, village] = [byId(a, "land")!, byId(a, "village")!];
+        expect(20 * 2 ** land.zoom).toBeGreaterThanOrEqual(Math.min(vp.width, vp.height) - 1);
+        expect([land.picture, village.picture]).toEqual([1, 1]);
+      }, t, 3); // prettier-ignore
+      expect(down.view).toEqual({ kind: "map", mapId: "village" });
+      expect(travel(vp, "out", down, expectSame, t, 3).view).toEqual(OCEAN);
+    }
+  });
 });
 
 describe("what is in it", () => {

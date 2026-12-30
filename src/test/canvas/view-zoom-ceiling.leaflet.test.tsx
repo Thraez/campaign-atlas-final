@@ -117,6 +117,22 @@ it("a map inside is still entered past a low limit, and then has its own", async
   expect(shown).toEqual({ view: { kind: "map", mapId: "cove" }, zoom: 1.75 });
 });
 
+it("a small town opens past 4, and a zoom out of it goes on from there (R-125)", async () => {
+  const tree = treeOf({}, { frame: { x: 390, y: 292.5, width: 20, height: 15, rotation: 0 } });
+  render(<Host tree={tree} camera={{ center: [400, 300], zoom: 0.7 }} />);
+  await zoomIn(4);
+  expect(shown).toEqual({ view: { kind: "map", mapId: "isle" }, zoom: 4.7 });
+  await zoomIn(1);
+  expect(shown.view).toEqual({ kind: "map", mapId: "cove" });
+  expect(shown.zoom).toBeCloseTo(5.7 + Math.log2(20 / 400), 9);
+  const minus = screen.getByRole("button", { name: "Zoom out" });
+  fireEvent.mouseDown(minus);
+  fireEvent.click(minus);
+  await act(() => Promise.resolve());
+  expect(shown.view).toEqual({ kind: "map", mapId: "isle" });
+  expect(shown.zoom).toBeCloseTo(4.7, 9);
+});
+
 describe("already at the limit, away from the map inside", () => {
   // The isle's limit is raised to 2.5, where the cove (300 to 500, 225 to 375) is entered.
   const tree = () => treeOf({ zoom: { min: -1, max: 0.5 } }, { enterZoom: 2.5 });

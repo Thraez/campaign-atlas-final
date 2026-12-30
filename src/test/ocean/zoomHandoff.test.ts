@@ -17,10 +17,13 @@
 import { describe, expect, it } from "vitest";
 import { buildMapTree, childToParent, mapToOcean, type MapTree } from "@/atlas/ocean/mapTree";
 import {
+  ENTER_MAX_ZOOM,
   HANDOFF_MARGIN,
+  HUGE_PX,
   enterZoom,
   leaveZoom,
   nextView,
+  offsetOf,
   type TreeView,
   type ViewCamera,
   type Viewport,
@@ -408,13 +411,40 @@ describe("nextView: a click enter, direction and zoom limits (R-32 review)", () 
     expect(nextView(v1, at("solo"), cam([-20, 100], 1.5), VP, zoomIn).kind).toBe("stay");
   });
 
-  it("the canvas's zoom limits: an enter past the max zoom is lowered to it", () => {
-    const t = tree({ c: { enterZoom: 6 } });
+  it("an enter zoom past the limit is lowered to it", () => {
+    const t = tree({ c: { enterZoom: 9 } });
     const c = t.byId.get("c")!;
-    expect(enterZoom(t, c, VP)).toBe(6);
-    expect(enterZoom(t, c, VP, { maxZoom: 4 })).toBe(4);
-    const r = nextView(t, at("a"), cam([200, 100], 4), VP, { maxZoom: 4 });
+    expect(enterZoom(t, c, VP)).toBe(ENTER_MAX_ZOOM);
+    const r = nextView(t, at("a"), cam([200, 100], ENTER_MAX_ZOOM), VP);
     expect(r.kind === "handoff" && r.view).toEqual(at("c"));
+  });
+
+  it("a town of 10 px is entered once it fills the screen, 900 or 1440 px high (R-125)", () => {
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 2560, height: 1440 },
+    ]) {
+      const small = tree({ c: { frame: frame({ width: 20, height: 10 }), enterZoom: undefined } });
+      const enter = enterZoom(small, small.byId.get("c")!, vp)!;
+      expect(10 * 2 ** enter).toBeCloseTo(vp.height, 6);
+      // One of 100 px as before.
+      const large = tree({ c: { enterZoom: undefined } });
+      expect(100 * 2 ** enterZoom(large, large.byId.get("c")!, vp)!).toBeCloseTo(vp.height, 6);
+    }
+  });
+
+  it("in a large map the limit is lower: its picture may not go before the town's is whole", () => {
+    const limitIn = (width: number) => {
+      const t = tree({ a: { width, height: width / 2 }, c: { enterZoom: 9 } });
+      const enter = enterZoom(t, t.byId.get("c")!, VP)!;
+      const whole = leaveZoom(t, t.byId.get("c")!, VP) - offsetOf(t.byId.get("c")!)! - 0.25;
+      return { enter, onScreen: width * 2 ** whole };
+    };
+    expect(limitIn(2000).enter).toBe(ENTER_MAX_ZOOM);
+    expect(limitIn(8192).enter).toBe(5.5);
+    expect(limitIn(8192).onScreen).toBeLessThan(HUGE_PX / 2);
+    // Never less than before R-125.
+    expect(limitIn(40000).enter).toBe(4);
   });
 
   it("the canvas's zoom limits: a leave below the min zoom is raised just above it", () => {

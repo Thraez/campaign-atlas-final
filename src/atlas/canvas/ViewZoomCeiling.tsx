@@ -6,16 +6,17 @@ import type { MapTree } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { fromLatLng } from "./canvasGeometry";
 import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
-import { closestAt, viewZoomLimits } from "./zoomAnchor";
+import { closestAt, viewZoomLimits, zoomCeiling } from "./zoomAnchor";
 
 /**
  * How close the view can be zoomed: the map's own "Closest in" (`zoom.max`),
  * raised where needed so it still fits the screen and every map inside it can
- * be entered (`viewZoomLimits`). Recomputed when the canvas resizes.
+ * be entered (`zoomCeiling`). Recomputed when the canvas resizes.
  *
  * With a map inside under the screen's centre, the pointer (wheel) or the
  * fingers (pinch), the limit is that map's own, or that of the deepest one there
- * (`closestAt`, R-123): one zoom in goes on through every map on the way.
+ * (`closestAt`, R-123): one zoom in goes on through every map on the way. A zoom out of a small
+ * map stays as close as it is (R-125), and gets no closer beside it.
  *
  * Sets Leaflet's option directly, as `OceanZoomLimit` does for the floor: its
  * `setMaxZoom` would animate a zoom that is now too close. Place before
@@ -51,18 +52,20 @@ export function ViewZoomCeiling({
     const apply = () => {
       const size = map.getSize();
       if (!(size.x > 0 && size.y > 0)) return;
-      limit = viewZoomLimits(tree, shown, size, CANVAS_MAX_ZOOM)[1];
-      set(limit);
-      if (map.getZoom() > limit) {
+      limit = zoomCeiling(tree, shown, size);
+      // A camera on its way here may come from a small map inside: `aim` takes this back after it.
+      const most = viewZoomLimits(tree, shown, size)[1];
+      set(most);
+      if (map.getZoom() > most) {
         armed.current = false;
-        map.setZoom(limit, { animate: false });
+        map.setZoom(most, { animate: false });
       }
     };
     const aim = (at?: Point) => {
       const size = map.getSize();
       if (!(size.x > 0 && size.y > 0)) return;
       const spots = [fromLatLng(viewHeight, map.getCenter()), ...(at ? [at] : [])];
-      const rooms = spots.map((p) => closestAt(tree, shown, p, size, CANVAS_MAX_ZOOM));
+      const rooms = spots.map((p) => closestAt(tree, shown, p, size));
       // A zoom that went past the limit beside the map inside stays where it is.
       set(Math.max(limit, map.getZoom(), ...rooms));
     };

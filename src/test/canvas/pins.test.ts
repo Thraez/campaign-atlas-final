@@ -86,7 +86,7 @@ describe("a town with a pin has one name", () => {
     pinModel(deepTree, { placements, opens, entityById: new Map([["farm", note]]) });
   const starts = (m: ReturnType<typeof model>) => {
     const sizes = (labels: unknown[]) => labels.map(() => ({ width: 60, height: 20 }));
-    const work = standingNames(deepTree, m, VP, { turn: 0, maxZoom: 4 }, sizes);
+    const work = standingNames(deepTree, m, VP, 0, sizes);
     let r = work.next();
     while (!r.done) r = work.next();
     return r.value;
@@ -131,7 +131,7 @@ it("which names stand comes in slices, never one long task", async () => {
     at("isle", (i % 20) * 200, Math.floor(i / 20) * 150),
   );
   const sizes = (labels: unknown[]) => labels.map(() => ({ width: 60, height: 20 }));
-  const work = () => standingNames(deepTree, modelOf(many), VP, { turn: 0, maxZoom: 4 }, sizes);
+  const work = () => standingNames(deepTree, modelOf(many), VP, 0, sizes);
   let steps = 0;
   for (const all = work(); !all.next().done;) steps++;
   expect(steps).toBeGreaterThan(400);

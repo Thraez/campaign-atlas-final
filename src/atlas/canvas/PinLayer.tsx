@@ -49,7 +49,6 @@ import { guessSize, measureLabels, type LabelText } from "../pins/measureLabels"
 import { isBlended } from "./canvasGeometry";
 import { apply, invert, scaleOf, type Matrix } from "./matrix";
 import { pinSeen } from "./names";
-import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import {
   carriedMaps,
   inSlices,
@@ -560,14 +559,11 @@ export function PinLayer({
       return labels.map((t) => sizes.current.get(of(t)) ?? guessSize(t));
     };
     stopWork.current?.();
-    stopWork.current = inSlices(
-      standingNames(tree, model, s.screen, { turn, maxZoom: CANVAS_MAX_ZOOM }, measure),
-      (found) => {
-        stopWork.current = null;
-        starts.current = found;
-        paintAll();
-      },
-    );
+    stopWork.current = inSlices(standingNames(tree, model, s.screen, turn, measure), (found) => {
+      stopWork.current = null;
+      starts.current = found;
+      paintAll();
+    });
   }, [map, tree, model, fonts, paintAll]);
   useEffect(() => {
     worked.current = "";

@@ -26,13 +26,14 @@ const fake = {
 vi.mock("react-leaflet", () => ({ useMap: () => fake }));
 
 const { buildMapTree } = await import("@/atlas/ocean/mapTree");
-const { enterZoom, nextView } = await import("@/atlas/ocean/zoomHandoff");
-const { anchoredHandoff, viewZoomLimits } = await import("@/atlas/canvas/zoomAnchor");
+const { enterZoom, leaveZoom, nextView } = await import("@/atlas/ocean/zoomHandoff");
+const { anchoredHandoff, closestAt, viewZoomLimits, zoomCeiling } =
+  await import("@/atlas/canvas/zoomAnchor");
 const { ViewZoomCeiling } = await import("@/atlas/canvas/ViewZoomCeiling");
 
 const at = (mapId: string) => ({ kind: "map" as const, mapId });
 /** An isle (800 x 600, so it fits at zoom 0) with a cove inside it, on an ocean. */
-const treeOf = (isle: Partial<MapDocument>, cove?: Partial<MapDocument>) =>
+const treeOf = (isle: Partial<MapDocument>, cove?: Partial<MapDocument>, scale = 1) =>
   buildMapTree({
     ...makeProject({
       maps: [
@@ -57,11 +58,11 @@ const treeOf = (isle: Partial<MapDocument>, cove?: Partial<MapDocument>) =>
       width: 4000,
       height: 3000,
       sea: "default",
-      onOcean: [{ map: "isle", x: 0, y: 0, scale: 1, rotation: 0 }],
+      onOcean: [{ map: "isle", x: 0, y: 0, scale, rotation: 0 }],
     },
   } as Parameters<typeof buildMapTree>[0]);
 const closest = (tree: ReturnType<typeof treeOf>, view: Parameters<typeof viewZoomLimits>[1]) =>
-  viewZoomLimits(tree, view, fake.size, 4)[1];
+  viewZoomLimits(tree, view, fake.size)[1];
 
 beforeEach(() => {
   fake.size = { x: 800, y: 600 };
@@ -93,8 +94,8 @@ describe("how close a view can be zoomed", () => {
     const max = closest(tree, at("isle"));
     expect(max).toBe(3);
     const vp = { width: 800, height: 600 };
-    expect(enterZoom(tree, tree.byId.get("cove")!, vp, { maxZoom: 4 })).toBe(max);
-    const r = nextView(tree, at("isle"), { center: [100, 75], zoom: max }, vp, { maxZoom: 4 });
+    expect(enterZoom(tree, tree.byId.get("cove")!, vp)).toBe(max);
+    const r = nextView(tree, at("isle"), { center: [100, 75], zoom: max }, vp);
     expect(r).toMatchObject({ kind: "handoff", view: at("cove") });
   });
 
@@ -102,8 +103,40 @@ describe("how close a view can be zoomed", () => {
     const tree = treeOf({}, { enterZoom: 2, zoom: { min: 0, max: 1 } });
     // Isle zoom 4 is cove zoom 3, past its 1.
     const anchor = { point: [100, 75] as [number, number], offset: [0, 0] as [number, number] };
-    const r = anchoredHandoff(tree, at("isle"), anchor, 4, fake.size, { maxZoom: 4 });
+    const r = anchoredHandoff(tree, at("isle"), anchor, 4, fake.size, {});
     expect(r).toEqual({ view: at("cove"), camera: { center: [200, 150], zoom: 1 } });
+  });
+});
+
+describe("a small town, entered closer than one may zoom beside it (R-125)", () => {
+  // 20 px wide: entered at 5.32, where 15 px high fills the 600 of the screen.
+  const small = () => treeOf({}, { frame: { x: 100, y: 100, width: 20, height: 15, rotation: 0 } });
+
+  it("over open ground the limit stays 4, and over the town it is the town's own", () => {
+    const tree = small();
+    const enter = Math.log2(600 / 15);
+    expect(enterZoom(tree, tree.byId.get("cove")!, { width: 800, height: 600 })).toBeCloseTo(enter);
+    expect(zoomCeiling(tree, at("isle"), fake.size)).toBe(4);
+    expect(closestAt(tree, at("isle"), [600, 400], fake.size)).toBe(4);
+    expect(closestAt(tree, at("isle"), [110, 107], fake.size)).toBeGreaterThan(enter);
+  });
+
+  it("a zoom out of it keeps its size: the map round it is not thrown back to 4", () => {
+    const tree = small();
+    const off = Math.log2(20 / 400);
+    const leave = leaveZoom(tree, tree.byId.get("cove")!, { width: 800, height: 600 }) - 0.05;
+    const anchor = { point: [200, 150] as [number, number], offset: [0, 0] as [number, number] };
+    const r = anchoredHandoff(tree, at("cove"), anchor, leave, fake.size, { direction: "out" })!;
+    expect(r.view).toEqual(at("isle"));
+    expect(r.camera.zoom).toBeCloseTo(leave - off, 9);
+    expect(r.camera.zoom).toBeGreaterThan(4.5);
+  });
+
+  it("on the ocean too", () => {
+    const tree = treeOf({ width: 80, height: 60 }, undefined, 0.2);
+    const [, most] = viewZoomLimits(tree, { kind: "ocean" }, fake.size);
+    expect(most).toBeCloseTo(Math.log2(600 / 12));
+    expect(zoomCeiling(tree, { kind: "ocean" }, fake.size)).toBe(4);
   });
 });
 

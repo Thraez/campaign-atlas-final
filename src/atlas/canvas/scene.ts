@@ -28,6 +28,7 @@
 import type { Point } from "../content/schema";
 import { childToParent, mapToOcean, type MapTree, type MapTreeNode } from "../ocean/mapTree";
 import {
+  HUGE_PX,
   leaveZoom,
   mapFitZoom,
   offsetOf,
@@ -46,9 +47,8 @@ export const WHOLE_BEFORE = 0.25;
 export const MARKS_BEFORE = 0.5;
 /** How far round the screen a map still counts as near, in screens. */
 export const MARGIN = 0.3;
-/** Longest side on screen, in px: smaller is no picture, larger is left out (it fades before). */
+/** Longest side on screen, in px: smaller is no picture. */
 export const TINY_PX = 4;
-export const HUGE_PX = 2 ** 19;
 export const MAX_MAPS = 40;
 
 /** The camera over a view: `turn` is how far the view lies turned on screen, in degrees. */
@@ -98,8 +98,6 @@ export interface Scene {
 
 export interface SceneOptions {
   reduceMotion?: boolean;
-  /** The canvas's closest zoom, as the handoff has it. */
-  maxZoom?: number;
   pixelRatio?: number;
 }
 
@@ -237,7 +235,7 @@ export function sceneFor(
   view: TreeView,
   camera: SceneCamera,
   viewport: Viewport,
-  { reduceMotion: step = false, maxZoom = 4, pixelRatio = 1 }: SceneOptions = {},
+  { reduceMotion: step = false, pixelRatio = 1 }: SceneOptions = {},
 ): Scene {
   const world = worldToView(tree, view);
   if (!world) return EMPTY;
@@ -245,7 +243,6 @@ export function sceneFor(
   const sized = viewport.width > 0 && viewport.height > 0 && Number.isFinite(camera.zoom);
   if (!sized) return unsized(tree, view, world);
   const toScreen = viewToScreen(camera, viewport);
-  const opts = { maxZoom };
   const found: { map: SceneMap; area: number; box: Box }[] = [];
 
   /** `room`: how visible the marks on the parent are; `below`: how visible the parent's picture. */
@@ -255,7 +252,7 @@ export function sceneFor(
     const zoom = Math.log2(scaleOf(screen));
     if (!Number.isFinite(zoom)) return;
     const top = node.parentId === null;
-    const leave = leaveZoom(tree, node, viewport, opts);
+    const leave = leaveZoom(tree, node, viewport);
     const whole = leave - WHOLE_BEFORE;
     const seen = top ? 1 : below * ramp(zoom, whole - FADE_LEVELS, whole, step);
     const box = onScreen(screen, pictureBox(node));
@@ -264,7 +261,7 @@ export function sceneFor(
     const picture = side < TINY_PX ? 0 : seen * notHuge(side, step);
     const outline = top ? 0 : room * (1 - seen);
     const sign = top ? room * (1 - ramp(zoom, leave - 0.15, leave, step)) : outline;
-    const name = room && room * (1 - ramp(zoom, ...nameFades(tree, node, viewport, opts), step));
+    const name = room && room * (1 - ramp(zoom, ...nameFades(tree, node, viewport), step));
     const longest = Math.max(
       0,
       ...node.map.layers.flatMap((l) => (l.small ? [Math.max(l.width, l.height)] : [])),
@@ -344,9 +341,8 @@ export function nameFades(
   tree: MapTree,
   node: MapTreeNode,
   vp: Viewport,
-  opts: { maxZoom?: number },
 ): [from: number, to: number] {
-  const gone = leaveZoom(tree, node, vp, opts) - 0.1;
+  const gone = leaveZoom(tree, node, vp) - 0.1;
   const out = node.parentId === null ? outermostZoom(tree, node, vp) : -Infinity;
   if (out < gone - 0.5) return [gone - 0.5, gone];
   const to = Math.max(gone, Math.min(out + 0.5, mapFitZoom(tree, node, vp)));

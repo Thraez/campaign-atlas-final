@@ -47,13 +47,12 @@ export function viewAfterPan(
   view: TreeView,
   camera: SceneCamera,
   viewport: Viewport,
-  maxZoom: number,
 ): { view: TreeView; camera: ViewCamera } | null {
   const { center, zoom } = camera;
   const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
   const toScreen = viewToScreen(camera, viewport);
   if (node && holdsMiddle(tree, view, camera, viewport)) return null;
-  const opts = { direction: "in", maxZoom } as const;
+  const opts = { direction: "in" } as const;
   const there = nextView(tree, view, { center, zoom }, viewport, opts);
   if (there.kind === "stay") return null;
   let to: { view: TreeView; camera: ViewCamera } = there;
@@ -70,7 +69,7 @@ export function viewAfterPan(
   }
   // Where that view can't show the ground at this size the picture would jump.
   const size = { x: viewport.width, y: viewport.height };
-  const [least, most] = viewZoomLimits(tree, to.view, size, maxZoom);
+  const [least, most] = viewZoomLimits(tree, to.view, size);
   const z = to.camera.zoom;
   return z < least - SAME_ZOOM || z > most + SAME_ZOOM ? null : to;
 }

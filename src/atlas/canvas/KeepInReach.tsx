@@ -18,7 +18,7 @@ import type { MapTree } from "../ocean/mapTree";
 import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
 import { fromLatLng } from "./canvasGeometry";
 import { GLIDE_SECONDS } from "./canvasMotion";
-import { CANVAS_MAX_ZOOM, SETTLE_IDLE_MS } from "./OceanZoomLimit";
+import { SETTLE_IDLE_MS } from "./OceanZoomLimit";
 import { mapsToReach, panBack } from "./panBack";
 import { viewAfterPan } from "./viewAfterPan";
 
@@ -93,7 +93,7 @@ export function KeepInReach({
         map.panBy(by, { animate: !reduceMotion, duration: GLIDE_SECONDS });
         return;
       }
-      const to = report.current && viewAfterPan(tree, here, camera, size, CANVAS_MAX_ZOOM);
+      const to = report.current && viewAfterPan(tree, here, camera, size);
       if (to) report.current?.(to.view, to.camera, true);
     };
     const look = () => {

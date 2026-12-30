@@ -259,14 +259,14 @@ export function* standingNames(
   tree: MapTree,
   model: PinModel,
   vp: Viewport,
-  opts: { turn: number; maxZoom: number },
+  turn: number,
   measure: (labels: LabelText[], kind: "pin" | "map") => LabelSize[],
 ): Generator<void, Map<string, number>, void> {
   const spots: NameSpot[] = [];
   const zooms = new Map<string, { leave: number; up: number }>();
   for (const [id, { node, ground }] of model) {
     // `up`: from a map's own zoom to the ground's.
-    zooms.set(id, { leave: leaveZoom(tree, node, vp, opts), up: Math.log2(scaleOf(ground)) });
+    zooms.set(id, { leave: leaveZoom(tree, node, vp), up: Math.log2(scaleOf(ground)) });
   }
   yield;
   const carried = carriedMaps(model);
@@ -289,7 +289,7 @@ export function* standingNames(
         priority: MAP_PRIORITY,
         mode: "always",
         from: parent ? parent.leave - MARKS_BEFORE - parent.up : -Infinity,
-        to: nameFades(tree, node, vp, opts)[1] - up,
+        to: nameFades(tree, node, vp)[1] - up,
       });
     }
     yield;
@@ -324,7 +324,7 @@ export function* standingNames(
       yield;
     }
   }
-  return yield* nameSteps(spots, opts.turn);
+  return yield* nameSteps(spots, turn);
 }
 
 export const textOf = (pin: ScenePin): LabelText => ({

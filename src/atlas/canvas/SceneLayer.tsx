@@ -33,7 +33,6 @@ import { CANVAS_IMAGE_PANE, fromLatLng, isBlended } from "./canvasGeometry";
 import { placeInView, sceneFor, viewToScreen, worldToView } from "./scene";
 import type { Scene, SceneCamera, SceneMap } from "./scene";
 import { invert, multiply, scaleOf, type Matrix } from "./matrix";
-import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import { CurrentReveal, type Cover } from "./CurrentReveal";
 import { SceneMarks, paintMark } from "./SceneMarks";
 import { PinLayer, type CanvasPins, type PinDriver } from "./PinLayer";
@@ -228,7 +227,6 @@ export function SceneLayer({
     (cam: SceneCamera) =>
       sceneFor(now.current.tree, now.current.view, cam, screen(), {
         reduceMotion: now.current.reduceMotion,
-        maxZoom: CANVAS_MAX_ZOOM,
         pixelRatio: window.devicePixelRatio || 1,
       }),
     [now, screen],

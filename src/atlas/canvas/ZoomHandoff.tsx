@@ -22,8 +22,8 @@
  * flight with no zoom animation running ends that zoom: in calm mode a pinch
  * never fires zoomend (P-04 review).
  *
- * The zoom's direction (zoom at zoomstart against zoomend) and the map's zoom
- * limits go to `nextView`: a zoom in only enters, a zoom out only leaves.
+ * The zoom's direction (zoom at zoomstart against zoomend) and the canvas's
+ * floor go to `nextView`: a zoom in only enters, a zoom out only leaves.
  *
  * The anchor (P-04): a wheel, double-click or pinch zooms about the pointer,
  * not the centre, so zooming at a child frame's edge slides the frame off the
@@ -54,7 +54,6 @@ import type { MapTree } from "../ocean/mapTree";
 import { nextView, type TreeView, type ViewCamera } from "../ocean/zoomHandoff";
 import type { Point } from "../content/schema";
 import { fromLatLng } from "./canvasGeometry";
-import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import { INPUT_STOP_WINDOW_MS, anchoredHandoff, zoomAnchor } from "./zoomAnchor";
 import { pinchedGround } from "./quickPinch";
 import type { GlideControl } from "./canvasMotion";
@@ -111,7 +110,7 @@ export function ZoomHandoff({
       const { tree: t, view: v, onViewChange: report } = latest.current;
       if (!report) return false;
       const { x: width, y: height } = map.getSize();
-      const opts = { direction, minZoom: map.getMinZoom(), maxZoom: CANVAS_MAX_ZOOM };
+      const opts = { direction, minZoom: map.getMinZoom() };
       const center = fromLatLng(viewHeight, map.containerPointToLatLng(at));
       const camera = { center, zoom: map.getZoom() };
       return nextView(t, v, camera, { width, height }, opts).kind === "handoff";
@@ -184,12 +183,7 @@ export function ZoomHandoff({
       if (!report) return;
       const size = map.getSize();
       const center = fromLatLng(viewHeight, map.getCenter());
-      const opts = {
-        direction,
-        minZoom: map.getMinZoom(),
-        // Not this view's own ceiling: the enter zooms on the way up are other maps'.
-        maxZoom: CANVAS_MAX_ZOOM,
-      } as const;
+      const opts = { direction, minZoom: map.getMinZoom() };
       // The ground under the fingers or the pointer, or the centre when nothing stayed put.
       const anchor = pinched() ??
         (from && zoomAnchor(from.center, from.zoom, center, zoom, size, turns?.(v))) ?? {

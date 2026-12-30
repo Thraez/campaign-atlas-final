@@ -15,10 +15,11 @@ import {
   type HandoffOptions,
   type TreeView,
   type ViewCamera,
+  type Viewport,
 } from "../ocean/zoomHandoff";
 import type { Point } from "../content/schema";
 import { oceanFitBox } from "./canvasGeometry";
-import { CANVAS_MIN_ZOOM, oceanMinZoom } from "./OceanZoomLimit";
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, oceanMinZoom } from "./OceanZoomLimit";
 
 /**
  * How soon after user input a pan's moveend still belongs to that input (the
@@ -53,32 +54,47 @@ export function mapFloor(tree: MapTree, node: MapTreeNode, size: { x: number; y:
   return floor + offset;
 }
 
+const enterZooms = (tree: MapTree, inside: readonly MapTreeNode[], vp: Viewport): number[] =>
+  inside.map((n) => enterZoom(tree, n, vp) ?? -Infinity);
+
 /**
- * The zoom limits `view` will have once shown: the canvas's floor, and above
- * `maxZoom` on the ocean; a map has its own `zoom.max`, never so low that it
- * doesn't fit the screen, that one can't zoom into it, or that a map inside it
- * can't be entered.
+ * How close the user may zoom over the open ground of `view`: `CANVAS_MAX_ZOOM` on the ocean; a map
+ * has its own `zoom.max`, never so low that it doesn't fit the screen, that one can't zoom into it,
+ * or, up to `CANVAS_MAX_ZOOM`, that a map inside it can't be entered. Over a smaller map inside one
+ * gets closer (`closestAt`).
+ */
+export function zoomCeiling(tree: MapTree, view: TreeView, size: { x: number; y: number }): number {
+  const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
+  if (!node) return CANVAS_MAX_ZOOM;
+  const vp = { width: size.x, height: size.y };
+  const needed = Math.max(mapFitZoom(tree, node, vp), ...enterZooms(tree, node.children, vp));
+  // Where a zoom in lands: it may not be thrown back from there.
+  const landing = tree.ocean ? enterZooms(tree, [node], vp)[0] + (offsetOf(node) ?? 0) : -Infinity;
+  return Math.max(
+    node.map.zoom?.max ?? CANVAS_MAX_ZOOM,
+    Math.min(CANVAS_MAX_ZOOM, needed),
+    landing,
+  );
+}
+
+/**
+ * The zooms at which `view` can be shown: from the canvas's floor to its ceiling, or as close as
+ * the maps inside it are entered. A zoom out of a small one lands there, and must not be thrown back.
  */
 export function viewZoomLimits(
   tree: MapTree,
   view: TreeView,
   size: { x: number; y: number },
-  maxZoom: number,
 ): [number, number] {
-  if (view.kind === "ocean" && tree.ocean) {
-    return [oceanFloor(tree, size) ?? CANVAS_MIN_ZOOM, maxZoom];
-  }
-  const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
-  if (!node) return [CANVAS_MIN_ZOOM, maxZoom];
   const vp = { width: size.x, height: size.y };
-  const fit = mapFitZoom(tree, node, vp);
-  const enters = node.children.map((c) => enterZoom(tree, c, vp, { maxZoom }) ?? -Infinity);
-  const needed = Math.min(maxZoom, Math.max(fit, ...enters));
-  // Where a zoom in lands: it may not be thrown back from there.
-  const landing = tree.ocean
-    ? (enterZoom(tree, node, vp, { maxZoom }) ?? -Infinity) + (offsetOf(node) ?? 0)
-    : -Infinity;
-  return [mapFloor(tree, node, size), Math.max(node.map.zoom?.max ?? maxZoom, needed, landing)];
+  const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
+  const ocean = view.kind === "ocean" && !!tree.ocean;
+  const inside = node ? node.children : ocean ? tree.roots : [];
+  const floor = node ? mapFloor(tree, node, size) : ocean ? oceanFloor(tree, size) : null;
+  return [
+    floor ?? CANVAS_MIN_ZOOM,
+    Math.max(zoomCeiling(tree, view, size), ...enterZooms(tree, inside, vp)),
+  ];
 }
 
 /**
@@ -91,14 +107,13 @@ export function closestAt(
   view: TreeView,
   point: Point,
   size: { x: number; y: number },
-  maxZoom: number,
 ): number {
-  const own = viewZoomLimits(tree, view, size, maxZoom)[1];
+  const own = zoomCeiling(tree, view, size);
   const far = 60;
   const vp = { width: size.x, height: size.y };
-  const r = nextView(tree, view, { center: point, zoom: far }, vp, { direction: "in", maxZoom });
+  const r = nextView(tree, view, { center: point, zoom: far }, vp, { direction: "in" });
   if (r.kind === "stay") return own;
-  const there = viewZoomLimits(tree, r.view, size, maxZoom)[1] - (r.camera.zoom - far);
+  const there = zoomCeiling(tree, r.view, size) - (r.camera.zoom - far);
   return Math.max(own, there);
 }
 
@@ -155,7 +170,7 @@ export function anchoredHandoff(
   const viewport = { width: size.x, height: size.y };
   const r = nextView(tree, view, { center: anchor.point, zoom }, viewport, opts);
   if (r.kind !== "handoff") return null;
-  const [lo, hi] = viewZoomLimits(tree, r.view, size, opts.maxZoom ?? Infinity);
+  const [lo, hi] = viewZoomLimits(tree, r.view, size);
   const z = Math.min(hi, Math.max(lo, r.camera.zoom));
   const k = 2 ** -z;
   const c = r.camera.center;

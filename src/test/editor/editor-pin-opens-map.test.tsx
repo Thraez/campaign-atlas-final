@@ -235,4 +235,20 @@ describe("a new map of the place a pin marks (R-125)", () => {
     expect(panel(map, { ...parent, scale: NO })).toBeNull();
     expect(panel(map, null)).toBeNull();
   });
+
+  it("a place that is small on the map round it gets a hint, never one on the ocean", () => {
+    const made = runCommand(free(), addMapAtPin(town(), Q, at(free())));
+    const [map, parent] = [c.findMap(made, "town")!.map, c.findMap(made, Q)!.map];
+    const none = () => true;
+    const hint = (height: number, on: typeof parent | null) => {
+      cleanup();
+      const rect = { ...map.frame!, width: height * 2, height };
+      render(<AlignPanel map={map} parent={on} rect={rect} stacking={{ over: [], under: [] }} mode="drag" matchStep={0} opacity={1} onMode={none} onOpacity={none} onRect={none} onEnterZoom={none} onScale={none} onStack={none} onDone={none} />); // prettier-ignore
+      return screen.queryByText(/a map of the region between it and/)?.textContent ?? null;
+    };
+    expect(hint(56, parent)).toBeNull();
+    expect(hint(20, parent)).toContain(`Small: ${parent.name} is blurred`);
+    expect(hint(5, parent)).toContain("Very small: players can hardly find it");
+    expect(hint(5, null)).toBeNull();
+  });
 });

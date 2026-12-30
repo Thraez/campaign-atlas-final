@@ -44,7 +44,7 @@ function after(view: TreeView, spot: Point, zoom: number, vp = VP) {
     zoom: zoom - (place ? Math.log2(scaleOf(place)) : 0),
     turn: id ? worldTurn(tree, tree.byId.get(id)!) : 0,
   };
-  const to = viewAfterPan(tree, view, camera, vp, 4);
+  const to = viewAfterPan(tree, view, camera, vp);
   if (!to) return null;
   // The same ground at the same size.
   const back = to.view.kind === "map" ? placeInView(tree, OCEAN, to.view.mapId)! : null;
