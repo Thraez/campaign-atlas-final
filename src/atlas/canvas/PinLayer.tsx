@@ -7,6 +7,8 @@
  *   and a turn: a pan moves only that one element, and a zoom handoff, which keeps the
  *   ground, writes nothing. With a wheel step or a button they go along in Leaflet's own zoom
  *   transition (`leaflet-zoom-animated`).
+ * - While the map moves only the pins one sees go along (`wake`); the rest are taken out of the
+ *   drawing, and are back once it has stood still for a moment.
  * - No pin hears of the view, the camera or the zoom through React. How visible each is, and
  *   whether its name stands, is written on its element.
  * - A pin comes into the page before it shows, a few at a time while the browser is free, and
@@ -101,6 +103,10 @@ export interface PinDriver {
 /** Pins that come into the page in one go, and those that come at once on an empty page. */
 const BATCH = 20;
 const FIRST = 40;
+/** So far beside the screen a pin's mark or name can still reach into it. */
+const REACH = 120;
+/** The map stands still from this long after its last move: the notches of a wheel are one. */
+const STILL_MS = 200;
 /** From here on the holding element is so far off that its pins get places nearer to it. */
 const FAR_PX = 20000;
 const LABEL_CLASS = "atlas-pin-label";
@@ -116,6 +122,9 @@ interface Placed {
   /** What was written last. */
   place?: string;
   seen?: string;
+  /** It is on screen and visible, or was at the last step: then it goes along with the map. */
+  awake?: boolean;
+  was?: boolean;
 }
 type Register = (key: string, el: HTMLElement | null, at: Point, here?: PinHere) => void;
 type Names = MutableRefObject<Map<string, HTMLElement>>;
@@ -323,13 +332,55 @@ export function PinLayer({
     current.current = { model, currentId, pins };
   });
 
-  const place = useCallback((p: Placed) => {
-    const { m, from } = base.current!;
+  const place = useCallback((p: Placed, by = base.current!) => {
+    const { m, from } = by;
     const [x, y] = apply([m[0], m[1], m[2], m[3], 0, 0], [p.at[0] - from[0], p.at[1] - from[1]]);
     const to = `translate3d(${num(x)}px, ${num(y)}px, 0)`;
     if (p.place === to) return;
     p.el.style.transform = p.place = to;
   }, []);
+
+  const seenOf = useCallback((p: Placed, maps: Map<string, SceneMap>, step: boolean): number => {
+    if (!p.here) return 1;
+    const { pin, mapId, copy } = p.here;
+    const m = maps.get(mapId);
+    let seen = m?.drawn ? m.picture * pinSeen(pin.rank, m.zoom, m.leave, step) : 0;
+    if (copy) seen *= m?.copies ?? 0;
+    for (const id of pin.under) {
+      const over = maps.get(id);
+      if (over?.drawn) seen *= 1 - over.picture;
+    }
+    return +num(seen);
+  }, []);
+
+  /**
+   * Which pins go along. The others are taken out of the drawing, so that a zoom moves the few
+   * dozen one sees and not the hundreds there are. Where the map stands still every pin one could
+   * reach with the Tab key is there again. Gives those that have just come in.
+   */
+  const wake = useCallback(
+    (all: Iterable<Placed>, s: PinShot, maps: Map<string, SceneMap>): Placed[] => {
+      const come: Placed[] = [];
+      const { width, height } = s.screen;
+      for (const p of all) {
+        if (!p.here) continue;
+        let on = seenOf(p, maps, s.reduceMotion) > 0;
+        if (on && !s.rest) {
+          const [x, y] = apply(s.toScreen, p.at);
+          on = x > -REACH && x < width + REACH && y > -REACH && y < height + REACH;
+        }
+        const awake = on || (!s.rest && !!p.was) || p.el.contains(document.activeElement);
+        p.was = on;
+        if (awake === p.awake) continue;
+        p.awake = awake;
+        p.el.classList.toggle("is-away", !awake);
+        p.el.classList.remove("is-late"); // its fade would run again
+        if (awake) come.push(p);
+      }
+      return come;
+    },
+    [seenOf],
+  );
 
   const paint = useCallback(
     (key: string, p: Placed, maps: Map<string, SceneMap>, stands: number, step: boolean) => {
@@ -346,26 +397,19 @@ export function PinLayer({
         p.el.style.setProperty("--sign", sign);
         return;
       }
-      const { pin, mapId, copy } = p.here;
-      const m = maps.get(mapId);
-      let seen = m?.drawn ? m.picture * pinSeen(pin.rank, m.zoom, m.leave, step) : 0;
-      if (copy) seen *= m?.copies ?? 0;
-      for (const id of pin.under) {
-        const over = maps.get(id);
-        if (over?.drawn) seen *= 1 - over.picture;
-      }
-      const now = `${num(seen)} ${stand}`;
+      const seen = seenOf(p, maps, step);
+      const now = `${seen} ${stand}`;
       if (p.seen === now) return;
       p.seen = now;
-      const unseen = +num(seen) === 0;
+      const unseen = seen === 0;
       if (unseen && p.el.contains(document.activeElement)) {
         map.getContainer().focus({ preventScroll: true });
       }
-      p.el.style.opacity = num(seen);
+      p.el.style.opacity = String(seen);
       p.el.classList.toggle("is-unseen", unseen);
       p.el.classList.toggle("is-named", stand);
     },
-    [map],
+    [map, seenOf],
   );
 
   /** A name lies over the marks beside it; else the pin nearer to one lies over the one behind. */
@@ -398,7 +442,8 @@ export function PinLayer({
     if (!s || !base.current) return;
     const maps = byId(s.scene);
     const stands = Math.min(s.from ?? Infinity, s.scene.groundZoom) + 1e-6;
-    for (const [key, p] of placed.current) paint(key, p, maps, stands, s.reduceMotion);
+    for (const [key, p] of placed.current)
+      if (!p.here || p.awake || s.rest) paint(key, p, maps, stands, s.reduceMotion);
     if (s.rest) for (const p of placed.current.values()) stack(p);
   }, [paint, stack]);
 
@@ -413,11 +458,15 @@ export function PinLayer({
     const now = hereRef.current;
     const wanted = pinsWanted(current.current.model, s.scene, s.toScreen, s.screen, s.rest ? now : undefined); // prettier-ignore
     const ids = new Set(wanted.map((w) => w.id));
-    const gone = s.rest ? [...now].filter((id) => !ids.has(id)).slice(0, most) : [];
-    const room = MAX_PINS - now.size + gone.length;
-    const come = wanted.filter((w) => !now.has(w.id)).slice(0, Math.min(most, room));
-    if (!gone.length && !come.length) return;
     const next = new Set(now);
+    // While it moves only what isn't drawn goes, and only to make room.
+    const free = [...now].filter(
+      (id) => !ids.has(id) && (s.rest || !placed.current.get(id)?.awake),
+    );
+    const missing = wanted.filter((w) => !now.has(w.id)).slice(0, most);
+    const gone = free.slice(0, s.rest ? most : Math.max(0, now.size + missing.length - MAX_PINS));
+    const come = missing.slice(0, MAX_PINS - now.size + gone.length);
+    if (!gone.length && !come.length) return;
     gone.forEach((id) => next.delete(id));
     come.forEach((w) => next.add(w.id));
     hereRef.current = next;
@@ -462,8 +511,9 @@ export function PinLayer({
   const workNames = useCallback(() => {
     const s = shot.current;
     if (!s || !fonts) return;
-    const turn = (Math.atan2(s.toScreen[1], s.toScreen[0]) * 180) / Math.PI;
-    const now = `${s.screen.width} ${s.screen.height} ${turn.toFixed(2)}`;
+    // Rounded: in a turned view it is off by almost nothing, and the names stand as they stood.
+    const turn = Math.round((Math.atan2(s.toScreen[1], s.toScreen[0]) * 18000) / Math.PI) / 100;
+    const now = `${s.screen.width} ${s.screen.height} ${turn}`;
     if (worked.current === now) return;
     worked.current = now;
     const measure = (labels: LabelText[], kind: "pin" | "map") => {
@@ -499,34 +549,57 @@ export function PinLayer({
     };
   }, [workNames]);
 
+  /** A move is going on, or was a moment ago. */
+  const still = useRef<number | null>(null);
+  useEffect(() => () => window.clearTimeout(still.current ?? 0), []);
+  const driven = useRef<PinDriver | null>(null);
   useImperativeHandle(
     driver,
-    () => ({
-      show(s) {
-        shot.current = s;
-        const m = s.toScreen;
-        const b = base.current;
-        const off = b && apply(m, b.from);
-        const same = b && [0, 1, 2, 3].every((i) => Math.abs(m[i] - b.m[i]) <= 1e-7 * scaleOf(m));
-        if (!same || Math.max(Math.abs(off![0]), Math.abs(off![1])) > FAR_PX) {
-          const middle: Point = [s.screen.width / 2, s.screen.height / 2];
-          base.current = { m, from: apply(invert(m), middle) };
-          for (const p of placed.current.values()) place(p);
-        }
-        const [x, y] = apply(m, base.current!.from);
-        const to = `translate3d(${num(x - s.pane.x)}px, ${num(y - s.pane.y)}px, 0)`;
-        if (root.style.transform !== to) root.style.transform = to;
-        paintAll();
-        const k = pinsKey(s.scene);
-        if (k !== key.current || s.rest) {
-          key.current = k;
-          if (hereRef.current.size === 0) grow(FIRST);
-          else growSoon();
-        }
-        workNames();
-      },
-    }),
-    [root, place, paintAll, grow, growSoon, workNames],
+    () =>
+      (driven.current = {
+        show(given) {
+          let s = given;
+          window.clearTimeout(still.current ?? 0);
+          if (still.current !== null || !s.rest) {
+            // What a map at rest asks for takes hundreds of pins: not between two notches.
+            s = { ...given, rest: false };
+            still.current = window.setTimeout(() => {
+              still.current = null;
+              if (given.rest) driven.current?.show(given);
+            }, STILL_MS);
+          }
+          shot.current = s;
+          const m = s.toScreen;
+          const maps = byId(s.scene);
+          const b = base.current;
+          const come = b ? wake(placed.current.values(), s, maps) : [];
+          const off = b && apply(m, b.from);
+          const same = b && [0, 1, 2, 3].every((i) => Math.abs(m[i] - b.m[i]) <= 1e-7 * scaleOf(m));
+          if (!same || Math.max(Math.abs(off![0]), Math.abs(off![1])) > FAR_PX) {
+            const middle: Point = [s.screen.width / 2, s.screen.height / 2];
+            base.current = { m, from: apply(invert(m), middle) };
+            if (b && s.from !== undefined && !s.reduceMotion && come.length) {
+              // One that comes in with a zoom step starts where the step does.
+              for (const p of come) place(p, b);
+              void root.offsetWidth;
+            }
+            for (const p of placed.current.values()) if (!p.here || p.awake || s.rest) place(p);
+          } else for (const p of come) place(p);
+          come.forEach(stack);
+          const [x, y] = apply(m, base.current!.from);
+          const to = `translate3d(${num(x - s.pane.x)}px, ${num(y - s.pane.y)}px, 0)`;
+          if (root.style.transform !== to) root.style.transform = to;
+          paintAll();
+          const k = pinsKey(s.scene);
+          if (k !== key.current || s.rest) {
+            key.current = k;
+            if (hereRef.current.size === 0) grow(FIRST);
+            else growSoon();
+          }
+          workNames();
+        },
+      }),
+    [root, wake, place, stack, paintAll, grow, growSoon, workNames],
   );
 
   // What has just come into the page gets its place and look before the browser draws it.
@@ -535,11 +608,16 @@ export function PinLayer({
     const come = [...fresh.current];
     fresh.current.clear();
     const s = shot.current;
+    const touched = new Set(
+      come.map((k) => placed.current.get(k)!.el.closest<HTMLElement>("[data-pins]")),
+    );
     if (s && base.current) {
       const maps = byId(s.scene);
       const stands = Math.min(s.from ?? Infinity, s.scene.groundZoom) + 1e-6;
-      for (const k of come) {
-        const p = placed.current.get(k)!;
+      const marks = come.map((k) => placed.current.get(k)!);
+      wake(marks, s, maps);
+      for (const [i, p] of marks.entries()) {
+        const k = come[i];
         place(p);
         paint(k, p, maps, stands, s.reduceMotion);
         stack(p);
@@ -547,7 +625,7 @@ export function PinLayer({
         if (p.here && !s.reduceMotion && +p.el.style.opacity > 0) p.el.classList.add("is-late");
       }
     }
-    for (const g of groupEls()) attend(g);
+    for (const g of touched) if (g) attend(g);
   });
 
   // After a handoff the Tab key goes to the pins of the new map. Not in the handoff itself, and

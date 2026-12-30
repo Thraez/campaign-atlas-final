@@ -35,7 +35,7 @@ import {
 const COMES_BEFORE = 0.5;
 const LEAVES_AFTER = 1.5;
 /** The most pins in the page, copies beside a map included. */
-export const MAX_PINS = 600;
+export const MAX_PINS = 300;
 
 export interface PinSource {
   placements: readonly MapPlacement[];

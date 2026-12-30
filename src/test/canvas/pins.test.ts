@@ -63,11 +63,11 @@ describe("the pins in the page", () => {
   });
 
   it("when there are too many, are those on the screen", () => {
-    const row = (y: number) => Array.from({ length: 500 }, (_, i) => at("isle", 1500 + i, y));
+    const row = (y: number) => Array.from({ length: 200 }, (_, i) => at("isle", 1500 + i, y));
     const model = modelOf([...row(100), ...row(2900)]);
     const ids = wanted(model, ["isle", 1750, 2900], 1);
     expect(ids).toHaveLength(MAX_PINS);
-    expect(ids.filter((id) => id.includes("-2900@"))).toHaveLength(500);
+    expect(ids.filter((id) => id.includes("-2900@"))).toHaveLength(200);
   });
 });
 

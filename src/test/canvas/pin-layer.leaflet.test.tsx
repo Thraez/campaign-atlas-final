@@ -412,7 +412,45 @@ describe("names", () => {
 });
 
 describe("many pins", () => {
-  it("come a few at a time, the most important first, and never more than 600", async () => {
+  const crowd = () =>
+    Array.from({ length: 700 }, (_, i) =>
+      pin(`Farm${i}`, "isle", 100 + (i % 70) * 50, 100 + Math.floor(i / 70) * 250),
+    );
+
+  it("those of a map one zooms to come in on the way, and the rest are back at the end", async () => {
+    await show(deepTree, source([...crowd(), pin("Market", "town", 1400, 1000)]), on("isle"), {
+      center: [2000, 1500],
+      zoom: -2,
+    });
+    for (let i = 0; i < 15; i++) await settle(); // a batch each
+    expect(marks()).toHaveLength(300);
+    expect(named("Market")).toBeUndefined();
+    const [x, y] = apply(placeInView(deepTree, on("isle"), "town")!, [1400, 1000]);
+    // It moves on every 50 ms: never still.
+    for (let i = 0; i < 40; i++) {
+      const zoom = Math.min(1.2, -2 + i / 5);
+      act(() => void map.setView([3000 - y, x + (i % 2)], zoom, { animate: false }));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(50)));
+    }
+    expect(visible("Market")).toBe(true);
+    expect(marks().length).toBeLessThanOrEqual(300);
+    await settle();
+    // Every pin of the isle the Tab key can reach has its place again, also beside the screen.
+    const drawn = (m: HTMLElement) =>
+      Number(m.parentElement!.style.opacity) > 0 && !m.parentElement!.matches(".is-away");
+    const farms = marks().filter((m) => m.title.startsWith("Farm") && drawn(m));
+    expect(farms.length).toBeGreaterThan(100);
+    const toScreen = placeInView(deepTree, on("isle"), "isle")!;
+    for (const farm of farms) {
+      const i = Number(farm.title.match(/\d+/)![0]);
+      const at = apply(toScreen, [100 + (i % 70) * 50, 100 + Math.floor(i / 70) * 250]);
+      const p = map.latLngToContainerPoint([3000 - at[1], at[0]]);
+      const spot = screenSpot(farm.parentElement!);
+      expect(Math.hypot(spot[0] - p.x, spot[1] - p.y)).toBeLessThan(1);
+    }
+  });
+
+  it("come a few at a time, the most important first, and never more than 300", async () => {
     const list = Array.from({ length: 700 }, (_, i) =>
       pin(`Farm${i}`, "isle", 100 + (i % 70) * 50, 100 + Math.floor(i / 70) * 250, {
         pin: { priority: 7 },
@@ -444,7 +482,7 @@ describe("many pins", () => {
       expect(marks().length - had).toBeLessThanOrEqual(20);
       had = marks().length;
     }
-    expect(had).toBe(600);
+    expect(had).toBe(300);
   });
 });
 

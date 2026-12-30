@@ -624,7 +624,7 @@ path.leaflet-interactive:focus-visible {
 
 /* While the map moves (QuietWhileMoving.tsx): the sea stands still, and marks follow the zoom
    itself, but in Leaflet's own zoom, where they are told only once. */
-.atlas-canvas[data-moving] [class^="ocean-wave-"] {
+.atlas-canvas[data-moving] :is(.ocean-wave-1, .ocean-wave-2, .ocean-wave-3) {
   animation-play-state: paused !important;
 }
 .atlas-canvas[data-moving] .leaflet-map-pane:not(.leaflet-zoom-anim) .atlas-canvas-eased {
@@ -688,6 +688,10 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .atlas-pins__pin.is-unseen {
   visibility: hidden;
 }
+/* It doesn't go along with the map now (`wake` in PinLayer.tsx). */
+.atlas-canvas .atlas-pins__pin.is-away {
+  display: none;
+}
 .atlas-canvas .atlas-pins__pin.is-late {
   animation: atlas-pin-late 150ms linear backwards;
 }
@@ -702,6 +706,18 @@ path.leaflet-interactive:focus-visible {
   top: -32px;
   width: 44px;
   height: 44px;
+}
+/* The mark's shadow: painted, not the filter of pinSvg, which would be a layer for every pin
+   that moves. */
+.atlas-canvas .atlas-pins .atlas-viewer-pin > svg {
+  filter: none !important;
+}
+.atlas-canvas .atlas-pins .atlas-viewer-pin:not(.atlas-viewer-pin--active) {
+  background-image: radial-gradient(
+    circle 13px at 50% calc(50% + 2px),
+    rgb(0 0 0 / 0.5) 45%,
+    transparent
+  );
 }
 .atlas-canvas .atlas-pins .atlas-pin-label {
   left: 0;
