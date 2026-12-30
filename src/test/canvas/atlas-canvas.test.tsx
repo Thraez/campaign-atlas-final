@@ -24,29 +24,6 @@ vi.mock("react-leaflet", async () => {
   const json = (v: unknown) => JSON.stringify(v ?? null);
   return {
     ...base,
-    SVGOverlay: ({
-      children,
-      bounds,
-      attributes,
-      pane,
-    }: {
-      children?: React.ReactNode;
-      bounds: unknown;
-      attributes?: Record<string, string>;
-      pane?: string;
-    }) => (
-      <div
-        data-leaflet="SVGOverlay"
-        data-bounds={json(bounds)}
-        data-attributes={json(attributes)}
-        data-pane={pane}
-      >
-        <svg>{children}</svg>
-      </div>
-    ),
-    ImageOverlay: ({ url, bounds, pane }: { url: string; bounds: unknown; pane?: string }) => (
-      <div data-leaflet="ImageOverlay" data-url={url} data-bounds={json(bounds)} data-pane={pane} />
-    ),
     Polyline: ({ positions }: { positions: unknown }) => (
       <div data-leaflet="Polyline" data-positions={json(positions)} />
     ),
@@ -99,6 +76,8 @@ const { runBuild } = await import("../../../scripts/build-atlas");
 const { parseAtlasProject } = await import("@/atlas/content/atlasGuard");
 const { buildMapTree } = await import("@/atlas/ocean/mapTree");
 const { frameOutline } = await import("@/atlas/ocean/mapTree");
+const { apply } = await import("@/atlas/canvas/matrix");
+const { placeInView } = await import("@/atlas/canvas/scene");
 const { AtlasCanvas } = await import("@/atlas/canvas/AtlasCanvas");
 const { OCEAN_FIT_MARGIN, boxBounds, oceanFitBox, oceanPlacedBox, placementCorners, toLatLng } =
   await import("@/atlas/canvas/canvasGeometry");
@@ -129,11 +108,22 @@ beforeAll(async () => {
   }
 }, 120_000);
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+/** The tile pane: the scene (R-123) puts its pictures there, outside the canvas's own markup. */
+let pane: HTMLElement;
 beforeEach(() => {
   reduceMotion = false;
   vi.mocked(stableMap.fitBounds).mockClear();
+  pane = document.body.appendChild(document.createElement("div"));
+  (stableMap as { getPane: (name?: string) => HTMLElement }).getPane = (name) =>
+    name === "tilePane" ? pane : document.createElement("div");
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  pane.remove();
+});
+
+const inPane = (sel: string) => [...pane.querySelectorAll<HTMLElement>(sel)];
+const sceneIds = () => inPane("[data-canvas-map]").map((m) => m.dataset.canvasMap);
 
 type View = { kind: "ocean" } | { kind: "map"; mapId: string };
 
@@ -160,8 +150,9 @@ function draw(project: AtlasProject, view: View, extra: Record<string, unknown> 
     r,
     onEnterMap,
     onFrameHover,
-    svgs: q('[data-leaflet="SVGOverlay"]'),
-    images: q('[data-leaflet="ImageOverlay"]'),
+    maps: inPane("[data-canvas-map]"),
+    images: inPane("img"),
+    papers: inPane(".atlas-chart-paper"),
     polygons,
     labels: polygons.map((p) => p.textContent),
     hasChildren: q('[data-testid="caller-layer"]').length > 0,
@@ -175,24 +166,13 @@ const close = (a: number[][], b: number[][]) =>
 describe("AtlasCanvas, ocean view", () => {
   it("main: both top-level maps with names, no pins/regions/routes, fitted to them", () => {
     const d = draw(projects.main, { kind: "ocean" });
-    expect(
-      d.svgs.map((s) => parse<Record<string, string>>(s, "data-attributes")["data-canvas-map"]),
-    ).toEqual(["quessaly-world", "skerrow-isles"]);
+    expect(sceneIds()).toEqual(["quessaly-world", "skerrow-isles"]);
     expect(d.labels).toEqual(["Quessaly", "Skerrow Isles"]);
-    expect(d.images).toHaveLength(0); // no map-view layers on the ocean
     expect(
       d.r.container.querySelectorAll('[data-leaflet="Marker"], [data-leaflet="Polyline"]'),
     ).toHaveLength(0);
-    // Every image of a top-level map, in the tile pane, unrotated here.
-    for (const s of d.svgs) {
-      expect(s.getAttribute("data-pane")).toBe("tilePane");
-      expect(s.querySelector("g")!.getAttribute("transform")).toBeNull();
-      expect(s.querySelectorAll("image").length).toBeGreaterThan(0);
-    }
-    // Quessaly sits at (200,300) scaled 2: its svg covers 1200x800 ocean px.
-    const q = d.svgs[0];
-    expect(parse<Record<string, string>>(q, "data-attributes").viewBox).toBe("200 300 1200 800");
-    expect(q.querySelector("image")!.getAttribute("width")).toBe("1200");
+    // Every top-level map has its pictures, in the tile pane.
+    for (const m of d.maps) expect(m.querySelectorAll("img").length).toBeGreaterThan(0);
     // Opens fitted to the placed maps, not the whole ocean.
     const fit = boxBounds(2000, oceanFitBox(d.tree)!);
     expect(stableMap.fitBounds).toHaveBeenCalledWith(fit, { animate: false });
@@ -205,7 +185,7 @@ describe("AtlasCanvas, ocean view", () => {
   it("sandbox: only its one top-level map", () => {
     const d = draw(projects.sandbox, { kind: "ocean" });
     expect(d.labels).toEqual(["Quessaly"]);
-    expect(d.svgs).toHaveLength(1);
+    expect(d.maps).toHaveLength(1);
   });
 
   it("a click enters the map; hover reports it and clears on leave", () => {
@@ -218,18 +198,9 @@ describe("AtlasCanvas, ocean view", () => {
     expect(d.onEnterMap).toHaveBeenCalledWith("quessaly-world");
   });
 
-  it("rotated fixture: the placement turns 15° about its centre, image and outline alike", () => {
+  it("rotated fixture: the placement turns 15° about its centre, the outline and the scene alike", () => {
     const d = draw(rotatedFixture(projects.main), { kind: "ocean" });
-    const g = d.svgs[0].querySelector("g")!;
-    // centre of a 600x400 map at (200,300) scaled 2 → (800, 700)
-    expect(g.getAttribute("transform")).toBe(`rotate(${OCEAN_TURN} 800 700)`);
-    // viewBox grows to the rotated box
-    const vb = parse<Record<string, string>>(d.svgs[0], "data-attributes")
-      .viewBox.split(" ")
-      .map(Number);
     const rad = (OCEAN_TURN * Math.PI) / 180;
-    const w = 1200 * Math.cos(rad) + 800 * Math.sin(rad);
-    expect(vb[2]).toBeCloseTo(w, 6);
     // the click outline is the rotated rectangle: its top-left corner turned 15° about the centre
     const pos = parse<number[][]>(d.polygons[0], "data-positions");
     const [dx, dy] = [-600, -400];
@@ -238,8 +209,12 @@ describe("AtlasCanvas, ocean view", () => {
       700 + dx * Math.sin(rad) + dy * Math.cos(rad),
     ];
     expect(close([pos[0]], [toLatLng(2000, tl)])).toBe(true);
+    // and the scene places the map's pictures with the same corner
+    const at = apply(placeInView(d.tree, { kind: "ocean" }, "quessaly-world")!, [0, 0]);
+    expect(close([at], [tl])).toBe(true);
     // the other map is untouched
-    expect(d.svgs[1].querySelector("g")!.getAttribute("transform")).toBeNull();
+    const other = placeInView(d.tree, { kind: "ocean" }, "skerrow-isles")!;
+    expect([other[1], other[2]]).toEqual([0, 0]);
   });
 
   it("an unknown sea style falls back to the default water; nothing of it reaches the DOM", () => {
@@ -269,20 +244,18 @@ describe("AtlasCanvas, ocean view", () => {
 describe("AtlasCanvas, map view", () => {
   it("main quessaly-world: its layers plus the Oskmark frame", () => {
     const d = draw(projects.main, { kind: "map", mapId: "quessaly-world" });
+    // Its pictures alone, over the one drawn chart paper (P-07).
+    expect(sceneIds()).toEqual(["quessaly-world"]);
     expect(d.images.length).toBeGreaterThan(0);
-    for (const i of d.images) expect(i.getAttribute("data-pane")).toBe("tilePane");
-    // No ocean maps: the one SVG overlay is the drawn chart paper (P-07), no pictures in it.
-    expect(d.svgs).toHaveLength(1);
-    expect(d.svgs[0].querySelector(".atlas-chart-paper")).not.toBeNull();
-    expect(d.svgs[0].querySelectorAll("image")).toHaveLength(0);
-    expect(parse<Record<string, string>>(d.svgs[0], "data-attributes")["data-canvas-map"]).toBe(
-      undefined,
-    );
+    expect(d.papers).toHaveLength(1);
     expect(d.labels).toEqual(["Oskmark"]);
     const node = d.tree.byId.get("oskmark")!;
-    expect(parse<number[][]>(d.polygons[0], "data-positions")).toEqual(
-      frameOutline(node.map.frame!)!.map((p) => toLatLng(400, p)),
-    );
+    expect(
+      close(
+        parse<number[][]>(d.polygons[0], "data-positions"),
+        frameOutline(node.map.frame!)!.map((p) => toLatLng(400, p)),
+      ),
+    ).toBe(true);
     expect(stableMap.fitBounds).toHaveBeenCalledWith(
       [
         [0, 0],
@@ -325,7 +298,7 @@ describe("AtlasCanvas, map view", () => {
     for (const id of ["brindlecross", "no-such-map"]) {
       const d = draw(projects.sandbox, { kind: "map", mapId: id });
       expect(d.images, id).toHaveLength(0);
-      expect(d.svgs, id).toHaveLength(0);
+      expect(d.maps, id).toHaveLength(0);
       expect(d.polygons, id).toHaveLength(0);
       expect(d.hasChildren, id).toBe(false);
       expect(stableMap.fitBounds).not.toHaveBeenCalled();

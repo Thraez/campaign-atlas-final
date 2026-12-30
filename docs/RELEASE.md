@@ -11,6 +11,9 @@ means is in [`GOALS.md`](GOALS.md); the order of daily work is in [`TODO.md`](TO
 The MVP hangs on the owner's part of private hosting (H-02), which Isak does later. It should be done by about
 22 January, so that ten days are left for the switch, the first Sync, the map and the phones.
 
+If time gets short, this gives way first, in this order (Isak, 2026-12-25): extra polish for phones, removing the old
+editor, moving water.
+
 Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 
 ## Must
@@ -20,6 +23,8 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 | Follow-ups of the switch: names with odd spacing, state documents     | R-102, R-103     | Safety        | 5   | 5   |
 | Private hosting: accounts, sign-in, test as a player, repo private    | H-02, H-03, H-04 | Hosting       | 5   | 5   |
 | First real Sync of four vault folders, looked over before it is saved | tidemarrow/01    | Content       | 5   | 5   |
+| One endless canvas: zoom from the ocean into cities and taverns       | R-123            | Player polish | 5   | 5   |
+| Maps blend into one sea                                               | R-122            | Player polish | 5   | 5   |
 | Tidemarrow map with its 16 pins                                       | tidemarrow/02    | Content       | 5   | 5   |
 | Try on real phones: iPhone and Android, sound, offline, sign-in       | H-02             | Player polish | 5   | 5   |
 | Remove the sample content                                             | tidemarrow/03    | Content       | 4   | 5   |

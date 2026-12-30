@@ -1,64 +1,58 @@
 /**
- * The shared canvas (R-31, ADR-0002): one Leaflet map over R-30's map tree,
- * showing either the ocean or one map. The viewer (R-33) and the new editor
- * (phase 4) both mount it and add their own layers as `children`.
+ * The shared canvas (R-31, ADR-0002, ADR-0010): one Leaflet map over R-30's map tree. The
+ * viewer (R-33) and the new editor (phase 4) both mount it and add their own layers as
+ * `children`.
  *
- * - Ocean view: the sea (`ocean.sea`, looked up in `seaStyle.ts`), every
- *   top-level map's images at its placement (position, scale, rotation about
- *   the centre) and its name. No pins, regions or routes. Opens fitted to the
- *   placed maps plus a margin of sea (`OCEAN_FIT_MARGIN`, R-37), not the
- *   whole ocean. The canvas is only as wide as the space the caller gives it,
- *   so the viewer's side panel (a sibling of the canvas) is already outside
- *   the fit. That fit is the one ocean view (Q-01): Reset, a "fit" camera
- *   (the viewer's Ocean crumb) and the zoom-out floor all end on it
- *   (`OceanZoomLimit`). A map view fits edge to edge.
- * - Map view: the map's images (as the viewer draws them) and each child's
- *   frame as a soft outline with its name.
- * - Clicking a map or a frame calls `onEnterMap`; hovering one calls
- *   `onFrameHover` (null when it leaves). The caller lands a click enter
- *   fitted (`camera: "fit"`).
+ * - One canvas (R-123, `SceneLayer`): the maps round the current one, beside it and inside
+ *   it are all drawn, each at its own place, scale and rotation, and grow as one zooms.
+ *   The view (the ocean or one map) is only the ruler: it says whose pixels `camera`,
+ *   `onCameraChange` and `children` are in.
  * - Zoom handoff (R-32): when a user zoom settles past a threshold
- *   (`src/atlas/ocean/zoomHandoff.ts`), `onViewChange` gets the new view and
- *   the camera showing the same ground; the caller renders them. No page
- *   load, no refetch: only the view swaps. Fractional zoom (`zoomSnap` 0)
- *   keeps that camera exact. The old view's pictures fade out over the new
- *   one's on the same ground (P-05, `HandoffCrossfade`); a plain cut with
- *   reduced motion.
- * - The entered map stays on screen (Q-02, `MapZoomSettle`): after a zoom in
- *   on a map, or a handoff into one, the camera slides, once left alone, the
- *   shortest way that shows no sea the map could fill. Vectors redraw every
- *   frame of a glide or pinch (`RedrawVectorsWhileMoving`).
- * - Feel (P-06): a wheel notch zooms about half a level on any platform
- *   (`canvasMotion.ts`), and hands off one level at most. Bumping `glide` in
- *   the same update as a camera or view change glides there (`CanvasGlide`):
- *   the viewer's breadcrumb and Reset. A jump with reduced motion.
+ *   (`src/atlas/ocean/zoomHandoff.ts`), `onViewChange` gets the new view and the camera
+ *   showing the same ground; the caller renders them. Nothing on screen moves: the swap is
+ *   done in one go, before the browser draws again.
+ * - A map that lies turned in the world lies turned on screen, whichever way one came to it
+ *   (`viewTurn.ts`). `upright` turns the canvas instead, so that the current map stands
+ *   straight: for the editor.
+ * - Ocean view: opens fitted to the placed maps plus a margin of sea (`OCEAN_FIT_MARGIN`,
+ *   R-37), not the whole ocean. The canvas is only as wide as the space the caller gives it,
+ *   so the viewer's side panel (a sibling of the canvas) is already outside the fit. That
+ *   fit is the one ocean view (Q-01): Reset, a "fit" camera (the viewer's Ocean crumb) and
+ *   the zoom-out floor, from every map, all end on it (`OceanZoomLimit`). A map view fits
+ *   edge to edge.
+ * - Clicking a map calls `onEnterMap`; hovering one calls `onFrameHover` (null when it
+ *   leaves). The caller lands a click enter fitted (`camera: "fit"`).
+ * - Feel (P-06): the wheel zooms as one movement (`canvasWheel.ts`), about half a level a
+ *   notch on any platform. Bumping `glide` in the same update as a camera or view change
+ *   glides there (`CanvasGlide`): the viewer's breadcrumb and Reset. A jump with reduced
+ *   motion. Vectors redraw every frame of a glide or pinch (`RedrawVectorsWhileMoving`).
  * - Arrival (Q-05): when such a glide lands, the frame it lands on pulses once
- *   (`ArrivalPulse`): the map's edge, or on the ocean every placed map. Never
- *   with reduced motion, never after a user zoom, pan or handoff.
+ *   (`ArrivalPulse`): the map's edge, or on the ocean every placed map. Never with reduced
+ *   motion, never after a user zoom, pan or handoff.
  * - First visit (R-115): with `seenMaps`, a map not on that list reveals itself
- *   (`useMapReveal`): its paper fades slowly and its name shows, or after a zoom
- *   handoff only its name. Never with reduced motion.
- * - A view the tree can't show (a map id that isn't a tree node, the ocean of
- *   a v1 atlas) draws nothing, and no children.
+ *   (`useMapReveal`): its paper fades slowly and its name shows, or after a zoom handoff
+ *   only its name. Never with reduced motion.
+ * - A view the tree can't show (a map id that isn't a tree node, the ocean of a v1 atlas)
+ *   draws nothing, and no children.
  *
- * Coordinates: each view is its own pixel space, top-left origin (ocean
- * pixels, or the map's pixels). `camera` and `onCameraChange` use that space
- * and Leaflet's zoom (log2 of screen px per view px).
+ * Coordinates: each view is its own pixel space, top-left origin (ocean pixels, or the
+ * map's pixels). `camera` and `onCameraChange` use that space and Leaflet's zoom (log2 of
+ * screen px per view px).
  *
- * PLAYER-SAFE and editor-ready: imports nothing from `src/pages/`, the editor,
- * or viewer-only modules (search, entity panel, sound). Pinned by
- * src/test/canvas/canvas-imports.test.ts.
+ * PLAYER-SAFE and editor-ready: imports nothing from `src/pages/`, the editor, or viewer-only
+ * modules (search, entity panel, sound). Pinned by src/test/canvas/canvas-imports.test.ts.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import L from "leaflet";
 import { MapContainer } from "react-leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { FlatCRS } from "../map/flatCRS";
 import { FitMapOnOpen } from "../map/FitMapOnOpen";
+import { QuietWhileMoving } from "./QuietWhileMoving";
 import { OceanBackground } from "../ocean/OceanBackground";
-import type { SeaTint } from "../content/schema";
-import type { MapTree, MapTreeNode } from "../ocean/mapTree";
-import type { TreeView } from "../ocean/zoomHandoff";
+import { worldTurn, type MapTree, type MapTreeNode } from "../ocean/mapTree";
+import { mapFitZoom, type TreeView } from "../ocean/zoomHandoff";
 import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, OceanZoomLimit } from "./OceanZoomLimit";
 import {
   boxBounds,
@@ -72,23 +66,16 @@ import {
 } from "./canvasGeometry";
 import { ArrivalPulse, ArrivalWatch } from "./ArrivalPulse";
 import { CanvasCamera, type CanvasCameraState } from "./CanvasCamera";
-import { SeaGrain } from "./SeaGrain";
 import { KeepCanvasSized } from "./KeepCanvasSized";
-import {
-  CANVAS_IMAGE_PANE,
-  ChildFrames,
-  MapPictures,
-  OceanMaps,
-  SeaTintPicture,
-  UNDER_ALL,
-} from "./CanvasLayers";
-import type { RevealRequest, SeenMaps } from "./useMapReveal";
+import { SceneLayer } from "./SceneLayer";
+import type { SeenMaps } from "./useMapReveal";
 import { seaStyle, type SeaStyle } from "./seaStyle";
+import { ViewTurn } from "./ViewTurn";
 import { ViewZoomCeiling } from "./ViewZoomCeiling";
-import { ZoomHandoff } from "./ZoomHandoff";
-import { HandoffCrossfade, type CrossfadeControl } from "./HandoffCrossfade";
+import { mapFloor } from "./zoomAnchor";
+import { ZoomHandoff, type Crossed } from "./ZoomHandoff";
 import { GlideRequest } from "./CanvasGlide";
-import { MapZoomSettle, newSettleControl, type SettleControl } from "./MapZoomSettle";
+import { useQuickPinch } from "./quickPinch";
 import { RedrawVectorsWhileMoving } from "./RedrawVectorsWhileMoving";
 import { CANVAS_WHEEL_PX_PER_ZOOM_LEVEL, useCanvasWheelZoom } from "./canvasWheel";
 import {
@@ -107,6 +94,7 @@ export type CanvasCamera = "fit" | CanvasCameraState;
 export interface AtlasCanvasProps {
   tree: MapTree;
   view: CanvasView;
+  /** Hand back the very object `onCameraChange` gave, at any later time; a request is a new one. */
   camera: CanvasCamera;
   onCameraChange?: (camera: CanvasCameraState) => void;
   onEnterMap?: (mapId: string) => void;
@@ -121,6 +109,8 @@ export interface AtlasCanvasProps {
   glide?: number;
   /** R-115: the maps the player has seen; any other reveals itself. Without it none does. */
   seenMaps?: SeenMaps;
+  /** Stand the current map straight, and turn everything round it. For the editor. */
+  upright?: boolean;
   /** Caller layers, drawn inside the map pane above the canvas's own. */
   children?: ReactNode;
   className?: string;
@@ -131,8 +121,6 @@ type Resolved = {
   height: number;
   fit: Box;
   water: SeaStyle;
-  /** The sea's colours round the blended maps (R-122). */
-  tint?: SeaTint;
   label: string;
 } & ({ kind: "ocean" } | { kind: "map"; node: MapTreeNode });
 
@@ -146,7 +134,6 @@ function resolveView(tree: MapTree, view: CanvasView): Resolved | null {
       height,
       fit: oceanFitBox(tree) ?? { minX: 0, minY: 0, maxX: width, maxY: height },
       water: seaStyle(tree.ocean.sea, tree.ocean.color),
-      tint: tree.ocean.tint,
       label: "Ocean",
     };
   }
@@ -158,8 +145,10 @@ function resolveView(tree: MapTree, view: CanvasView): Resolved | null {
     key: `map:${node.map.id}`,
     height,
     fit: { minX: 0, minY: 0, maxX: width, maxY: height },
-    water: { oceanColor: node.map.oceanColor, water: node.map.water },
-    tint: node.map.tint,
+    // One sea under all maps (R-123); a map without an ocean has its own.
+    water: tree.ocean
+      ? seaStyle(tree.ocean.sea, tree.ocean.color)
+      : { oceanColor: node.map.oceanColor, water: node.map.water },
     label: node.map.name,
     node,
   };
@@ -190,9 +179,21 @@ function arrivalOutlines(tree: MapTree, r: Resolved): LatLngTuple[][] {
   );
 }
 
-/** The canvas's wheel zoom (P-06, `canvasWheel.ts`) in place of Leaflet's. */
-function CanvasWheelZoom() {
-  useCanvasWheelZoom();
+/** The canvas's wheel zoom (P-06, `canvasWheel.ts`) and pinch in place of Leaflet's. */
+function CanvasZoom({
+  crossed,
+  armed,
+}: {
+  crossed: MutableRefObject<Crossed | null>;
+  armed: MutableRefObject<boolean>;
+}) {
+  useQuickPinch();
+  useCanvasWheelZoom({
+    crossed: (at, direction) => crossed.current?.(at, direction) ?? false,
+    resumed: () => {
+      armed.current = true;
+    },
+  });
   return null;
 }
 
@@ -206,6 +207,7 @@ export function AtlasCanvas({
   onViewChange,
   glide = 0,
   seenMaps,
+  upright = false,
   children,
   className,
 }: AtlasCanvasProps) {
@@ -214,11 +216,28 @@ export function AtlasCanvas({
   // a wheel zoom out doesn't show where they were cut off (R-69).
   const [renderer] = useState(() => L.svg({ padding: 0.5 }));
   const resolved = resolveView(tree, view);
+  const turnOf = (v: CanvasView) => {
+    const node = !upright && v.kind === "map" ? tree.byId.get(v.mapId) : undefined;
+    return node ? worldTurn(tree, node) : 0;
+  };
+  const turn = turnOf(view);
 
-  // A new "fit" request (camera turning to "fit") re-fits the same view.
+  const currentNode = resolved?.kind === "map" ? resolved.node : null;
+  const outermost = useMemo(
+    () =>
+      currentNode && tree.ocean
+        ? (size: { x: number; y: number }) => mapFloor(tree, currentNode, size)
+        : undefined,
+    [tree, currentNode],
+  );
+
+  // A new "fit" request re-fits the same view: the camera turning to "fit", or a glide asked
+  // for while it still is, from a caller that has not heard of the last move yet (R-123).
   const isFit = camera === "fit";
-  const [fit, setFit] = useState({ gen: 0, on: isFit });
-  if (fit.on !== isFit) setFit({ gen: fit.gen + (isFit ? 1 : 0), on: isFit });
+  const [fit, setFit] = useState({ gen: 0, on: isFit, glide });
+  if (fit.on !== isFit || fit.glide !== glide) {
+    setFit({ gen: fit.gen + (isFit ? 1 : 0), on: isFit, glide });
+  }
   // Q-05: the arrival pulse on screen (ArrivalPulse), for the view it landed in.
   // Calm mode clears it, so turning calm off later never replays an old one.
   const [pulse, setPulse] = useState<{ key: string; n: number } | null>(null);
@@ -235,23 +254,10 @@ export function AtlasCanvas({
   const handingOff = useRef(false);
   // User input waiting for its zoom (ZoomHandoff); cleared by the canvas's own moves.
   const armed = useRef(false);
-  // The soft handoff's copy of the old view (HandoffCrossfade).
-  const crossfade = useRef<CrossfadeControl | null>(null);
+  // Whether a running wheel zoom has come to another view (ZoomHandoff).
+  const crossed = useRef<Crossed | null>(null);
   // This commit's glide request (P-06).
   const glideControl = useRef<GlideControl>(newGlideControl());
-  // Q-02: the settle after a zoom in or a handoff into a map (MapZoomSettle).
-  const settle = useRef<SettleControl>(newSettleControl());
-  // Whether map `id` lies below `here` (a map id, or null for the ocean).
-  const below = (id: string, here: string | null) => {
-    if (id === here) return false;
-    const seen = new Set<string>();
-    let at = tree.byId.get(id)?.parentId ?? null;
-    while (at !== null && at !== here && !seen.has(at)) {
-      seen.add(at);
-      at = tree.byId.get(at)?.parentId ?? null;
-    }
-    return at === here;
-  };
   const reportView =
     onViewChange &&
     ((v: CanvasView, c: CanvasCameraState) => {
@@ -259,26 +265,11 @@ export function AtlasCanvas({
       queueMicrotask(() => {
         handingOff.current = false;
       });
-      // Entering a map below this view (a child, or deeper when one pinch,
-      // key or double-click passes several enter zooms): once it is shown,
-      // keep it on screen (Q-02). A hand-back up clears the mark.
-      const here = resolved?.kind === "map" ? resolved.node.map.id : null;
-      settle.current.entered =
-        v.kind === "map" && below(v.mapId, here)
-          ? { key: `map:${v.mapId}`, at: performance.now() }
-          : null;
-      // P-05: copy the old view's pictures to fade out over the new one. The
-      // copy is only a nicety: if it fails, the handoff is a plain cut and
-      // still reaches the caller (R-32).
-      try {
-        const to = resolveView(tree, v);
-        if (to) crossfade.current?.capture(to.key, to.height, c);
-      } catch {
-        // A plain cut.
-      }
-      // In one update with the caller's own, which shows that view.
-      setZoomedTo(v.kind === "map" ? `map:${v.mapId}` : null);
-      onViewChange(v, c);
+      // The new view, its layers and its camera, all before the browser draws again.
+      flushSync(() => {
+        setZoomedTo(v.kind === "map" ? `map:${v.mapId}` : null);
+        onViewChange(v, c);
+      });
     });
   const reportCamera =
     onCameraChange &&
@@ -287,16 +278,29 @@ export function AtlasCanvas({
     });
 
   const showPulse = !reduceMotion && !!resolved && pulse?.key === resolved.key;
+  const sea = tree.ocean
+    ? tree.ocean.tint
+    : resolved?.kind === "map"
+      ? resolved.node.map.tint
+      : undefined;
   // Water with its own grain has no drawn waves: they would end where its picture does.
-  const water: SeaStyle = resolved?.tint?.grain
-    ? { ...resolved.water, water: { ...resolved.water.water, enabled: false } }
-    : (resolved?.water ?? {});
+  const water: SeaStyle =
+    sea?.grain && resolved
+      ? { ...resolved.water, water: { ...resolved.water.water, enabled: false } }
+      : (resolved?.water ?? {});
   const waterOff = water.water?.enabled === false;
 
   return (
     <div
       className={`atlas-canvas ${className ?? ""}`}
-      style={{ position: "relative", width: "100%", height: "100%" }}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        // Not on the map's own element, which keeps the style it began with: in the editor the
+        // sea's colour comes later.
+        background: waterOff ? (water.oceanColor ?? DEFAULT_SEA) : undefined,
+      }}
       data-canvas-view={resolved ? resolved.key : "none"}
       data-arrival-pulse={showPulse ? "" : undefined}
       role="region"
@@ -311,9 +315,12 @@ export function AtlasCanvas({
         maxZoom={CANVAS_MAX_ZOOM}
         zoomSnap={0}
         scrollWheelZoom={false}
+        wheelDebounceTime={10}
         wheelPxPerZoomLevel={CANVAS_WHEEL_PX_PER_ZOOM_LEVEL}
         zoomAnimation={!reduceMotion}
         zoomControl
+        // A pinch stops at the limit, and does not spring back to it.
+        bounceAtZoomLimits={false}
         keyboard
         keyboardPanDelta={80}
         renderer={renderer}
@@ -321,11 +328,12 @@ export function AtlasCanvas({
         style={{
           width: "100%",
           height: "100%",
-          background: waterOff ? (water.oceanColor ?? DEFAULT_SEA) : "transparent",
+          background: "transparent",
         }}
       >
         <KeepCanvasSized />
-        <CanvasWheelZoom />
+        <QuietWhileMoving />
+        <CanvasZoom crossed={crossed} armed={armed} />
         {resolved && (
           <>
             {/* First: reads the camera still on screen before any other effect moves it. */}
@@ -338,6 +346,8 @@ export function AtlasCanvas({
               reduceMotion={reduceMotion}
               control={glideControl}
             />
+            {/* Before everything else that asks where something is on screen. */}
+            <ViewTurn turn={turn} viewHeight={resolved.height} />
             {/* Q-05. Before ZoomHandoff: its zoomstart listener clears `flying`, so this
                 one, attached once at mount, must hear each zoomstart first. */}
             <ArrivalWatch
@@ -360,7 +370,8 @@ export function AtlasCanvas({
               fitKey={`${resolved.key}#${fit.gen}`}
               armed={armed}
               glide={glideControl}
-              settle={settle}
+              turnOf={turnOf}
+              crossed={crossed}
               onViewChange={reportView}
             />
             <OceanZoomLimit
@@ -368,6 +379,7 @@ export function AtlasCanvas({
               fitWidth={resolved.fit.maxX - resolved.fit.minX}
               fitHeight={resolved.fit.maxY - resolved.fit.minY}
               fitCenter={boxCentre(resolved.fit)}
+              outermost={outermost}
               viewHeight={resolved.height}
               viewKey={resolved.key}
               reduceMotion={reduceMotion}
@@ -399,21 +411,22 @@ export function AtlasCanvas({
               skip={!isFit}
               fit={(map, b) => {
                 const g = takeGlide(glideControl);
-                if (!g) map.fitBounds(b, { animate: false });
+                if (turn && resolved.kind === "map") {
+                  // Leaflet fits a box that stands straight on screen.
+                  const { x: width, y: height } = map.getSize();
+                  const zoom = mapFitZoom(tree, resolved.node, { width, height });
+                  const at = toLatLng(resolved.height, boxCentre(resolved.fit));
+                  if (!g) map.setView(at, zoom, { animate: false });
+                  else
+                    runGlide(map, glideControl, resolved.height, g, () =>
+                      map.flyTo(at, zoom, { duration: GLIDE_SECONDS }),
+                    );
+                } else if (!g) map.fitBounds(b, { animate: false });
                 else
                   runGlide(map, glideControl, resolved.height, g, () =>
                     map.flyToBounds(b, { duration: GLIDE_SECONDS }),
                   );
               }}
-            />
-            {/* After CanvasCamera: a handoff's settle starts once its camera is applied. */}
-            <MapZoomSettle
-              node={resolved.kind === "map" ? resolved.node : null}
-              viewKey={resolved.key}
-              viewHeight={resolved.height}
-              reduceMotion={reduceMotion}
-              armed={armed}
-              control={settle}
             />
             <RedrawVectorsWhileMoving />
             {showPulse && pulse && (
@@ -423,69 +436,22 @@ export function AtlasCanvas({
                 onDone={() => setPulse((p) => (p?.n === pulse.n ? null : p))}
               />
             )}
-            {/* After CanvasCamera: the ghost goes on once the handed-over camera is applied. */}
-            <HandoffCrossfade
+            {/* After CanvasCamera and FitMapOnOpen: a new view is drawn with its own camera. */}
+            <SceneLayer
+              tree={tree}
+              view={view}
               viewKey={resolved.key}
+              viewHeight={resolved.height}
+              turn={turn}
               reduceMotion={reduceMotion}
-              control={crossfade}
+              reveal={{ seen: seenMaps, byZoom: zoomedTo === resolved.key }}
+              onEnterMap={onEnterMap}
+              onFrameHover={onFrameHover}
             />
-            {resolved.tint && (
-              <SeaTintPicture
-                key={`tint ${resolved.key}`}
-                tint={resolved.tint}
-                viewHeight={resolved.height}
-              />
-            )}
-            {resolved.tint?.grain && (
-              <SeaGrain
-                key={`grain ${resolved.key}`}
-                tint={resolved.tint}
-                around={resolved.fit}
-                viewHeight={resolved.height}
-                pane={CANVAS_IMAGE_PANE}
-                zIndex={UNDER_ALL}
-              />
-            )}
-            {resolved.kind === "ocean" ? (
-              <OceanMaps
-                key={resolved.key}
-                roots={tree.roots}
-                oceanHeight={resolved.height}
-                onEnterMap={onEnterMap}
-                onFrameHover={onFrameHover}
-              />
-            ) : (
-              <MapView
-                key={resolved.key}
-                node={resolved.node}
-                reveal={{ seen: seenMaps, byZoom: zoomedTo === resolved.key }}
-                onEnterMap={onEnterMap}
-                onFrameHover={onFrameHover}
-              />
-            )}
             {children}
           </>
         )}
       </MapContainer>
     </div>
-  );
-}
-
-function MapView({
-  node,
-  reveal,
-  onEnterMap,
-  onFrameHover,
-}: {
-  node: MapTreeNode;
-  reveal: RevealRequest;
-  onEnterMap?: (mapId: string) => void;
-  onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
-}) {
-  return (
-    <>
-      <MapPictures node={node} reveal={reveal} />
-      <ChildFrames node={node} onEnterMap={onEnterMap} onFrameHover={onFrameHover} />
-    </>
   );
 }

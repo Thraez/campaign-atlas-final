@@ -161,7 +161,7 @@ export function buildMapTree(project: AtlasProject): MapTree {
           warnings.push({
             mapId: m.id,
             kind: "aspect-mismatch",
-            message: `${m.id}: frame is ${m.frame.width}x${m.frame.height} but the map is ${m.width}x${m.height}; the width ratio is used`,
+            message: `${m.id}: frame is ${m.frame.width}x${m.frame.height} but the map is ${m.width}x${m.height}; it is shown as large as fits`,
           });
         }
         attach(n);
@@ -235,19 +235,35 @@ function toLocal(
   return [p[0] - x, p[1] - y];
 }
 
-/** A child map's pixel to the parent's pixels (the child fills its frame). */
+/**
+ * The child's rectangle in its frame: as large as fits, centred. One scale both ways, so the
+ * picture keeps its shape, and a zoom handoff (which has one scale too) moves nothing (R-123).
+ * A frame has the child's shape but for rounding; `buildMapTree` warns about any other.
+ */
+function rectInFrame(frame: MapFrame, child: MapSize) {
+  const scale = Math.min(frame.width / child.width, frame.height / child.height);
+  const w = child.width * scale;
+  const h = child.height * scale;
+  return {
+    x: frame.x + (frame.width - w) / 2,
+    y: frame.y + (frame.height - h) / 2,
+    w,
+    h,
+    scale,
+  };
+}
+
+/** A child map's pixel to the parent's pixels. */
 export function childToParent(frame: MapFrame, child: MapSize, point: Point): Point {
-  const local: Point = [
-    (point[0] * frame.width) / child.width,
-    (point[1] * frame.height) / child.height,
-  ];
-  return toOuter(frame.x, frame.y, frame.width, frame.height, frame.rotation ?? 0, local);
+  const { x, y, w, h, scale } = rectInFrame(frame, child);
+  return toOuter(x, y, w, h, frame.rotation ?? 0, [point[0] * scale, point[1] * scale]);
 }
 
 /** A parent pixel to the child's pixels; the inverse of `childToParent`. */
 export function parentToChild(frame: MapFrame, child: MapSize, point: Point): Point {
-  const local = toLocal(frame.x, frame.y, frame.width, frame.height, frame.rotation ?? 0, point);
-  return [(local[0] * child.width) / frame.width, (local[1] * child.height) / frame.height];
+  const { x, y, w, h, scale } = rectInFrame(frame, child);
+  const local = toLocal(x, y, w, h, frame.rotation ?? 0, point);
+  return [local[0] / scale, local[1] / scale];
 }
 
 /** A top-level map's pixel to the ocean's pixels. */
@@ -270,11 +286,21 @@ export function oceanToMap(placement: OceanPlacement, map: MapSize, point: Point
 
 /**
  * The zoom to add to the parent's zoom to get the child's zoom showing the
- * same ground. Zoom is log2 of screen px per map px. The width ratio is used
- * even when the aspects differ (the tree warns about those).
+ * same ground. Zoom is log2 of screen px per map px.
  */
 export function zoomOffset(child: MapSize, frame: MapFrame): number {
-  return Math.log2(frame.width / child.width);
+  return Math.log2(rectInFrame(frame, child).scale);
+}
+
+/** How far a map is turned in the world: its own rotation and that of every map round it. */
+export function worldTurn(tree: MapTree, node: MapTreeNode): number {
+  let turn = 0;
+  let n: MapTreeNode | undefined = node;
+  while (n) {
+    turn += (n.parentId === null ? n.placement?.rotation : n.map.frame?.rotation) ?? 0;
+    n = n.parentId === null ? undefined : tree.byId.get(n.parentId);
+  }
+  return turn % 360;
 }
 
 /** The same for a top-level map and the ocean: one map pixel is `scale` ocean pixels. */

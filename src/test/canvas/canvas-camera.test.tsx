@@ -240,12 +240,13 @@ describe("AtlasCanvas camera", () => {
     expect(fake.setView).toHaveBeenCalledTimes(1);
   });
 
-  it("gives a map view the canvas floor back after the ocean's", () => {
+  it("keeps the ocean's floor in a map on it: one outermost view (R-123)", () => {
     const m = mount(OCEAN, "fit");
     expect(fake.options.minZoom).toBeCloseTo(OCEAN_FLOOR, 9);
     m.update(ISLE, { center: [300, 200], zoom: -3 });
-    expect(fake.options.minZoom).toBe(-6);
-    expect(fake.zoom).toBe(-3);
+    // The isle lies on the ocean at its own size, so its floor is the same number.
+    expect(fake.options.minZoom).toBeCloseTo(OCEAN_FLOOR, 9);
+    expect(fake.zoom).toBeCloseTo(OCEAN_FLOOR, 9);
   });
 
   it("re-fits when the camera turns back to fit", () => {
@@ -375,7 +376,8 @@ describe("AtlasCanvas zoom handoff (R-32)", () => {
     expect(latLng[0]).toBeCloseTo(200, 9); // isle: lat = 400 - 200
     expect(latLng[1]).toBeCloseTo(300, 9);
     expect(zoom).toBeCloseTo(1, 9);
-    expect(opts).toEqual({ animate: false });
+    // At the same zoom Leaflet would pan instead, in the old view's pixels.
+    expect(opts).toEqual({ animate: false, reset: true });
   });
 });
 

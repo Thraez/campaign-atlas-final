@@ -3,24 +3,19 @@ import { useMap } from "react-leaflet";
 import type { Point } from "../content/schema";
 import { whenMapHasSize } from "../map/whenMapHasSize";
 import type { MapTree } from "../ocean/mapTree";
-import { nextView, type TreeView } from "../ocean/zoomHandoff";
+import type { TreeView } from "../ocean/zoomHandoff";
 import { fromLatLng } from "./canvasGeometry";
 import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
-import { viewZoomLimits } from "./zoomAnchor";
-
-/** How far past the limit a zoom may go when it is about to enter a map. */
-const ENTER_ROOM = 1;
+import { closestAt, viewZoomLimits } from "./zoomAnchor";
 
 /**
  * How close the view can be zoomed: the map's own "Closest in" (`zoom.max`),
  * raised where needed so it still fits the screen and every map inside it can
  * be entered (`viewZoomLimits`). Recomputed when the canvas resizes.
  *
- * At the limit with a map inside under the screen's centre, the pointer
- * (wheel) or the fingers (pinch), one more zoom in is allowed: it enters that
- * map (`ZoomHandoff`). Without this, a player who zoomed all the way in first
- * and then moved over to the map could not zoom into it: a zoom that can't
- * change anything never starts, and "Zoom in" is off.
+ * With a map inside under the screen's centre, the pointer (wheel) or the
+ * fingers (pinch), the limit is that map's own, or that of the deepest one there
+ * (`closestAt`, R-123): one zoom in goes on through every map on the way.
  *
  * Sets Leaflet's option directly, as `OceanZoomLimit` does for the floor: its
  * `setMaxZoom` would animate a zoom that is now too close. Place before
@@ -63,19 +58,13 @@ export function ViewZoomCeiling({
         map.setZoom(limit, { animate: false });
       }
     };
-    /** Whether a zoom in at `center` would enter a map. */
-    const enters = (center: Point) => {
-      const { x: width, y: height } = map.getSize();
-      const opts = { direction: "in", maxZoom: CANVAS_MAX_ZOOM } as const;
-      return (
-        nextView(tree, shown, { center, zoom: limit }, { width, height }, opts).kind !== "stay"
-      );
-    };
     const aim = (at?: Point) => {
-      const room = enters(fromLatLng(viewHeight, map.getCenter())) || (!!at && enters(at));
-      // A zoom that used the room but entered nothing stays where it is.
-      const max = Math.max(limit, map.getZoom());
-      set(room ? max + ENTER_ROOM : max);
+      const size = map.getSize();
+      if (!(size.x > 0 && size.y > 0)) return;
+      const spots = [fromLatLng(viewHeight, map.getCenter()), ...(at ? [at] : [])];
+      const rooms = spots.map((p) => closestAt(tree, shown, p, size, CANVAS_MAX_ZOOM));
+      // A zoom that went past the limit beside the map inside stays where it is.
+      set(Math.max(limit, map.getZoom(), ...rooms));
     };
     const aimAt = (clientX: number, clientY: number) => {
       const r = box.getBoundingClientRect();

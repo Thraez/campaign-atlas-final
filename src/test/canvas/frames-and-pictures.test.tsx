@@ -1,15 +1,15 @@
 /**
  * P-07: frames and pictures that respond. Through a react-leaflet mock that
  * stands in for the Leaflet elements the classes land on: an outline's path
- * and its label, a picture's `<img>` (map view) or `<image>` (ocean), and the
- * drawn chart paper.
+ * and its label. The pictures and their drawn chart paper are the scene's own
+ * elements (`ScenePicture`, R-123).
  */
 import fs from "node:fs";
 import path from "node:path";
 import React, { useEffect, useRef } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MapTreeNode } from "@/atlas/ocean/mapTree";
+import type { MapTree, MapTreeNode } from "@/atlas/ocean/mapTree";
 
 type Handlers = Record<string, (e: unknown) => void>;
 
@@ -66,59 +66,14 @@ vi.mock("react-leaflet", async () => {
         </div>
       );
     },
-    SVGOverlay: ({
-      children,
-      eventHandlers,
-      attributes,
-      zIndex,
-    }: {
-      children?: React.ReactNode;
-      eventHandlers?: Handlers;
-      attributes?: Record<string, string>;
-      zIndex?: number;
-    }) => {
-      useEffect(() => {
-        eventHandlers?.add?.({ target: { bringToBack() {}, getElement: () => undefined } });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, []);
-      return (
-        <div
-          data-leaflet="SVGOverlay"
-          data-map={attributes?.["data-canvas-map"]}
-          data-style={attributes?.style}
-          data-z={zIndex}
-        >
-          <svg>{children}</svg>
-        </div>
-      );
-    },
-    // An image overlay's <img>: its load reaches the `load` handler as Leaflet's would.
-    ImageOverlay: ({
-      url,
-      className,
-      eventHandlers,
-    }: {
-      url: string;
-      className?: string;
-      eventHandlers?: Handlers;
-    }) => (
-      <img
-        data-leaflet="ImageOverlay"
-        alt=""
-        src={url}
-        className={className}
-        onLoad={(e) => eventHandlers?.load?.({ target: { getElement: () => e.currentTarget } })}
-        onError={(e) => eventHandlers?.error?.({ target: { getElement: () => e.currentTarget } })}
-      />
-    ),
   };
 });
 
 let reduceMotion = false;
 vi.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => reduceMotion }));
 
-const { ChildFrames, MapPictures, OceanMaps, LABEL_CLASS } =
-  await import("@/atlas/canvas/CanvasLayers");
+const { SceneMarks, LABEL_CLASS } = await import("@/atlas/canvas/SceneMarks");
+const { ScenePicture } = await import("@/atlas/canvas/ScenePicture");
 const { PICTURE_FADE_MS } = await import("@/atlas/canvas/pictureReveal");
 const { makeMap, makeLayer } = await import("../helpers/makeProject");
 const { stableMap } = await import("../helpers/reactLeafletMock");
@@ -159,16 +114,64 @@ afterEach(() => {
 
 const q = (root: ParentNode, sel: string) => [...root.querySelectorAll<HTMLElement>(sel)];
 
-function frames() {
-  const r = render(<ChildFrames node={parent} />);
+const tree: MapTree = {
+  ocean: null,
+  roots: [parent],
+  byId: new Map([
+    ["quessaly", parent],
+    ["oskmark", child],
+  ]),
+} as unknown as MapTree;
+
+/** The marks as one sees them from the parent map, or from the ocean. */
+function marksOf(kind: "map" | "ocean" = "map", onEnterMap?: (id: string) => void) {
+  const r = render(
+    <SceneMarks
+      tree={tree}
+      view={kind === "map" ? { kind, mapId: "quessaly" } : { kind }}
+      viewHeight={400}
+      maps={kind === "map" ? [child] : [parent]}
+      marks={{ current: new Map() }}
+      onEnterMap={onEnterMap}
+    />,
+  );
   const path = r.container.querySelector("path")!;
   const label = r.container.querySelector<HTMLElement>('[data-leaflet="Tooltip"]')!;
   return { r, path, label };
 }
 
+/** One map's pictures, as the scene layer hands them over. */
+function Pictures({
+  node,
+  whole = true,
+  copies = false,
+  known = new Set<string>(),
+}: {
+  node: MapTreeNode;
+  whole?: boolean;
+  copies?: boolean;
+  known?: Set<string>;
+}) {
+  return (
+    <ScenePicture
+      node={node}
+      whole={whole}
+      copies={copies}
+      paper
+      tint={false}
+      cover={null}
+      box={noBox}
+      known={{ current: known }}
+      onDone={noDone}
+    />
+  );
+}
+const noBox = () => {};
+const noDone = () => {};
+
 describe("P-07 frames", () => {
   it("the label names its map and carries the class the stylesheet keys on", () => {
-    const { label } = frames();
+    const { label } = marksOf();
     expect(label.classList.contains(LABEL_CLASS)).toBe(true);
     expect(label.textContent).toBe("Oskmark");
   });
@@ -178,10 +181,8 @@ describe("P-07 frames", () => {
     // transform` on .leaflet-zoom-animated under .leaflet-zoom-anim; a rule of
     // ours that sets `transition` on a tooltip or image must list it again there.
     const css = fs.readFileSync(path.resolve(__dirname, "../../index.css"), "utf8");
-    for (const sel of [
-      ".atlas-canvas-label.atlas-canvas-eased",
-      ".atlas-canvas-picture.is-revealing",
-    ]) {
+    // Pictures lie in the scene, which Leaflet never transitions one by one.
+    for (const sel of [".atlas-canvas-label.atlas-canvas-eased"]) {
       const esc = sel.replace(/[.-]/g, "\\$&");
       const twin = css.match(new RegExp(`\\.leaflet-zoom-anim ${esc} \\{([^}]*)\\}`))?.[1] ?? "";
       expect(twin, sel).toMatch(/transition:\s*transform 0\.25s cubic-bezier\(0, 0, 0\.25, 1\),/);
@@ -189,14 +190,14 @@ describe("P-07 frames", () => {
   });
 
   it("the outline is created with the frame classes the stylesheet keys on", () => {
-    const { r } = frames();
+    const { r } = marksOf();
     // A creation prop: Leaflet never applies a className passed through pathOptions.
     const poly = r.container.querySelector('[data-leaflet="Polygon"]')!;
     expect(poly.getAttribute("data-class")).toBe("atlas-canvas-frame atlas-canvas-frame--child");
   });
 
   it("hover eases in on the outline and its label, and leaves on mouseout", () => {
-    const { path, label } = frames();
+    const { path, label } = marksOf();
     for (const el of [path, label]) {
       expect(el.classList.contains("is-hover")).toBe(false);
       expect(el.classList.contains("atlas-canvas-eased")).toBe(true);
@@ -208,7 +209,7 @@ describe("P-07 frames", () => {
   });
 
   it("pressed from pointer-down until release anywhere, or a map drag", () => {
-    const { path, label } = frames();
+    const { path, label } = marksOf();
     fireEvent.pointerDown(path);
     for (const el of [path, label]) expect(el.classList.contains("is-pressed")).toBe(true);
     fireEvent.pointerUp(window);
@@ -226,14 +227,14 @@ describe("P-07 frames", () => {
 
   it("a click still enters the map", () => {
     const onEnterMap = vi.fn();
-    const r = render(<ChildFrames node={parent} onEnterMap={onEnterMap} />);
-    fireEvent.click(r.container.querySelector("path")!);
+    const { path } = marksOf("map", onEnterMap);
+    fireEvent.click(path);
     expect(onEnterMap).toHaveBeenCalledWith("oskmark");
   });
 
   it("reduced motion: the same states, no ease", () => {
     reduceMotion = true;
-    const { path, label } = frames();
+    const { path, label } = marksOf();
     fireEvent.mouseOver(path);
     fireEvent.pointerDown(path);
     for (const el of [path, label]) {
@@ -246,12 +247,8 @@ describe("P-07 frames", () => {
 });
 
 describe("P-07 map pictures", () => {
-  function pictures(
-    node: MapTreeNode = parent,
-    wrap?: (el: React.ReactElement) => React.ReactElement,
-  ) {
-    const el = <MapPictures node={node} />;
-    const r = render(wrap ? wrap(el) : el);
+  function pictures(node: MapTreeNode = parent, copies = false) {
+    const r = render(<Pictures node={node} copies={copies} />);
     return {
       r,
       imgs: q(r.container, "img"),
@@ -293,29 +290,21 @@ describe("P-07 map pictures", () => {
     expect(r.container.querySelector(".is-revealing, .atlas-canvas-eased")).toBeNull();
   });
 
-  it("under a handoff ghost (P-05) a picture shows at once: the ghost's fade is the only one", () => {
-    const { imgs } = pictures(parent, (el) => (
-      <div className="leaflet-container">
-        <div data-handoff-ghost="" />
-        {el}
-      </div>
-    ));
-    fireEvent.load(imgs[0]);
-    expect(imgs[0].className).toBe("atlas-canvas-picture");
+  it("a picture this canvas has shown before is there at once", () => {
+    const known = new Set([parent.map.layers[0].src]);
+    const { container } = render(<Pictures node={parent} known={known} />);
+    expect(container.querySelector("img")!.className).toBe("atlas-canvas-picture");
+    expect(container.querySelector(".atlas-chart-paper")).toHaveClass("is-done");
   });
 
-  it("a wrapped map keeps its paper until every copy has settled", () => {
+  it("a wrapped map's copies come once its own picture is in", () => {
     const wrapped: MapTreeNode = { ...parent, map: { ...parent.map, wrapX: true } };
-    const { imgs, papers } = pictures(wrapped);
-    expect(imgs).toHaveLength(3);
-    expect(papers).toHaveLength(3);
+    const { r, imgs, papers } = pictures(wrapped, true);
+    expect(imgs).toHaveLength(1);
+    expect(papers).toHaveLength(1);
     fireEvent.load(imgs[0]);
-    fireEvent.error(imgs[2]);
-    for (const p of papers) expect(p.classList.contains("is-done")).toBe(false);
-    fireEvent.load(imgs[1]);
-    // A failed layer among loaded ones lets the paper go: no tan box round transparent art.
-    for (const p of papers) expect(p.classList.contains("is-done")).toBe(true);
-    expect(imgs[2].classList.contains("is-pending")).toBe(true);
+    expect(q(r.container, "img")).toHaveLength(3);
+    expect(papers[0].classList.contains("is-done")).toBe(true);
   });
 
   it("the paper stays away when one of several loaded pictures is taken out or put back (R-67)", () => {
@@ -326,102 +315,58 @@ describe("P-07 map pictures", () => {
       map: { ...parent.map, layers: ids.map(layer) },
     });
     reduceMotion = true;
-    const view = render(<MapPictures node={withLayers("a", "b", "c")} />);
+    const view = render(<Pictures node={withLayers("a", "b", "c")} />);
     const paper = () => view.container.querySelector(".atlas-chart-paper")!;
     view.container.querySelectorAll("img").forEach((img) => fireEvent.load(img));
     expect(paper()).toHaveClass("is-done");
     // The editor draws a picked picture itself, with handles.
-    view.rerender(<MapPictures node={withLayers("a", "b")} />);
+    view.rerender(<Pictures node={withLayers("a", "b")} />);
     expect(paper()).toHaveClass("is-done");
     // Back again: a new picture, so the paper waits for that one only.
-    view.rerender(<MapPictures node={withLayers("a", "b", "c")} />);
+    view.rerender(<Pictures node={withLayers("a", "b", "c")} />);
     expect(paper()).not.toHaveClass("is-done");
     fireEvent.load(view.container.querySelector('img[src$="c.png"]')!);
     expect(paper()).toHaveClass("is-done");
   });
 
   it("the paper lies under the pictures, so one that has loaded shows at once (R-67)", () => {
-    const { container } = render(<MapPictures node={parent} />);
-    // Leaflet's stylesheet puts an <svg> in a pane over its pictures.
-    expect(container.querySelector('[data-leaflet="SVGOverlay"]')).toHaveAttribute(
-      "data-style",
-      "z-index: 0",
-    );
+    const { container } = render(<Pictures node={parent} />);
+    const paper = container.querySelector(".atlas-chart-paper")!;
+    const img = container.querySelector("img")!;
+    expect(paper.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("a map whose pictures all fail keeps its paper", () => {
-    const wrapped: MapTreeNode = { ...parent, map: { ...parent.map, wrapX: true } };
-    const { imgs, papers } = pictures(wrapped);
-    for (const img of imgs) fireEvent.error(img);
-    for (const p of papers) expect(p.classList.contains("is-done")).toBe(false);
-  });
-});
-
-describe("P-07 ocean pictures", () => {
-  it("each top-level map's <image> starts hidden over its paper and shows on load", () => {
-    const r = render(<OceanMaps roots={[parent]} oceanHeight={2000} />);
-    const image = r.container.querySelector("image")!;
-    const paper = r.container.querySelector(".atlas-chart-paper")!;
-    expect(image.getAttribute("class")).toBe("atlas-canvas-picture is-pending");
-    // The paper sits under the pictures, on the map's placed rect.
-    expect(paper.nextElementSibling).toBe(image);
-    const sheet = paper.querySelector(".atlas-chart-paper__sheet")!;
-    expect(["x", "y", "width", "height"].map((a) => Number(sheet.getAttribute(a)))).toEqual([
-      200, 300, 1200, 800,
-    ]);
-    fireEvent.load(image);
-    expect(image.getAttribute("class")).toBe("atlas-canvas-picture is-revealing");
-    expect(paper.getAttribute("class")).toContain("is-done");
-  });
-
-  it("a map later in the list lies on top, also when the order changes (R-71)", () => {
-    const other: MapTreeNode = {
+  it("layers lie in zIndex order, at their place in the map", () => {
+    const layer = (id: string, zIndex: number, x: number) =>
+      makeLayer({ id, src: `atlas/assets/maps/${id}.png`, x, width: 300, height: 200, zIndex });
+    const two = {
       ...parent,
-      map: { ...parent.map, id: "other", name: "Other" },
-      children: [],
+      map: { ...parent.map, layers: [layer("top", 2, 300), layer("base", 1, 0)] },
     };
-    const r = render(<OceanMaps roots={[parent, other]} oceanHeight={2000} />);
-    const level = (id: string) => {
-      const el = r.container.querySelector(`[data-map="${id}"]`)!;
-      // What it starts with and what it changes to are the same.
-      expect(el.getAttribute("data-style")).toBe(`z-index: ${el.getAttribute("data-z")}`);
-      return Number(el.getAttribute("data-z"));
-    };
-    const outlines = () => [...r.container.querySelectorAll('[data-leaflet="Polygon"]')];
-    expect(level("other")).toBeGreaterThan(level(parent.map.id));
-    const before = outlines();
-    r.rerender(<OceanMaps roots={[other, parent]} oceanHeight={2000} />);
-    expect(level(parent.map.id)).toBeGreaterThan(level("other"));
-    // Leaflet stacks outlines as they are added: every one is added again.
-    expect(outlines().some((o) => before.includes(o))).toBe(false);
+    const { container } = render(<Pictures node={two} />);
+    const imgs = q(container, "img");
+    expect(imgs.map((i) => i.getAttribute("src"))).toEqual([
+      "/atlas/assets/maps/base.png",
+      "/atlas/assets/maps/top.png",
+    ]);
+    expect([imgs[1].style.left, imgs[1].style.width]).toEqual(["50%", "50%"]);
   });
 
-  it("a new box remounts the pictures and the paper comes back until they load", () => {
-    const r = render(<OceanMaps roots={[parent]} oceanHeight={2000} />);
-    fireEvent.load(r.container.querySelector("image")!);
-    expect(r.container.querySelector(".atlas-chart-paper")!.getAttribute("class")).toContain(
-      "is-done",
-    );
-    const moved: MapTreeNode = { ...parent, placement: { ...parent.placement!, x: 260 } };
-    r.rerender(<OceanMaps roots={[moved]} oceanHeight={2000} />);
-    const image = r.container.querySelector("image")!;
-    expect(image.getAttribute("class")).toBe("atlas-canvas-picture is-pending");
-    expect(r.container.querySelector(".atlas-chart-paper")!.getAttribute("class")).not.toContain(
-      "is-done",
-    );
-    fireEvent.load(image);
-    expect(r.container.querySelector(".atlas-chart-paper")!.getAttribute("class")).toContain(
-      "is-done",
-    );
+  it("a map that moves keeps its loaded picture", () => {
+    const r = render(<Pictures node={parent} />);
+    const img = r.container.querySelector("img")!;
+    fireEvent.load(img);
+    r.rerender(<Pictures node={{ ...parent, placement: { ...parent.placement!, x: 260 } }} />);
+    expect(r.container.querySelector("img")).toBe(img);
+    expect(r.container.querySelector(".atlas-chart-paper")).toHaveClass("is-done");
   });
 
   it("the ocean outline gets the same hover and press states", () => {
-    const r = render(<OceanMaps roots={[parent]} oceanHeight={2000} />);
-    const p = r.container.querySelector<SVGPathElement>('[data-leaflet="Polygon"] path')!;
-    fireEvent.mouseOver(p);
-    fireEvent.pointerDown(p);
-    expect(p.classList.contains("is-hover")).toBe(true);
-    expect(p.classList.contains("is-pressed")).toBe(true);
+    const { path } = marksOf("ocean");
+    fireEvent.mouseOver(path);
+    fireEvent.pointerDown(path);
+    expect(path.classList.contains("is-hover")).toBe(true);
+    expect(path.classList.contains("is-pressed")).toBe(true);
     fireEvent.pointerUp(window);
   });
 });
@@ -435,70 +380,42 @@ describe("small copies of pictures", () => {
     children: [],
     map: { ...parent.map, layers: [{ ...parent.map.layers[0], small: SMALL.slice(1) }] },
   };
-  const real = { getZoom: stableMap.getZoom, getBounds: stableMap.getBounds };
-  afterEach(() => Object.assign(stableMap, real));
-
-  /** The ocean, looked at from `zoom`; `inView` false: the map lies outside the screen. */
-  function ocean(zoom: number, inView = true) {
-    const look = (z: number, seen: boolean) => {
-      const bounds = { ...real.getBounds(), intersects: () => seen };
-      Object.assign(stableMap, { getZoom: () => z, getBounds: () => bounds });
-    };
-    look(zoom, inView);
-    vi.mocked(stableMap.on).mockClear();
-    const r = render(<OceanMaps roots={[withCopy]} oceanHeight={2000} />);
-    const images = () => [...r.container.querySelectorAll("image")];
+  /** The map shown small (`whole` false) or too large for its copy. */
+  function shownAt(whole: boolean) {
+    const r = render(<Pictures node={withCopy} whole={whole} />);
+    const images = () => q(r.container, "img");
     return {
       images,
-      shown: () => images().map((i) => i.getAttribute("href")),
+      shown: () => images().map((i) => i.getAttribute("src")),
       paperDone: () =>
-        r.container.querySelector(".atlas-chart-paper")!.getAttribute("class")!.includes("is-done"),
-      moveTo: (z: number, seen = true) => {
-        look(z, seen);
-        for (const [name, run] of vi.mocked(stableMap.on).mock.calls as unknown as [
-          string,
-          () => void,
-        ][]) {
-          if (name === "moveend") act(() => run());
-        }
-      },
+        r.container.querySelector(".atlas-chart-paper")!.classList.contains("is-done"),
+      grow: () => r.rerender(<Pictures node={withCopy} whole />),
     };
   }
 
-  it("the ocean shows the copy, and does not ask for the whole picture", () => {
-    const o = ocean(0);
+  it("shown small, it has the copy and does not ask for the whole picture", () => {
+    const o = shownAt(false);
     expect(o.shown()).toEqual([SMALL]);
     fireEvent.load(o.images()[0]);
     expect(o.paperDone()).toBe(true);
-    o.moveTo(0.5);
     expect(o.shown()).toEqual([SMALL]);
   });
 
-  it("zoomed in past the copy's own size, the whole one comes over it, then the copy goes", () => {
+  it("shown larger than the copy, the whole one comes over it, then the copy goes", () => {
     vi.useFakeTimers();
-    const o = ocean(0);
+    const o = shownAt(false);
     fireEvent.load(o.images()[0]);
-    o.moveTo(1); // 1200 wide on the ocean, 2400 on screen
+    o.grow();
     expect(o.shown()).toEqual([SMALL, WHOLE]);
     expect(o.paperDone()).toBe(true);
     fireEvent.load(o.images()[1]);
     expect(o.shown()).toEqual([SMALL, WHOLE]); // while it fades in
     act(() => vi.advanceTimersByTime(PICTURE_FADE_MS + 60));
     expect(o.shown()).toEqual([WHOLE]);
-    // It stays: nothing is fetched twice.
-    o.moveTo(-1);
-    expect(o.shown()).toEqual([WHOLE]);
-  });
-
-  it("a map outside the screen waits for its whole picture until it comes into view", () => {
-    const o = ocean(1, false);
-    expect(o.shown()).toEqual([SMALL]);
-    o.moveTo(1);
-    expect(o.shown()).toEqual([SMALL, WHOLE]);
   });
 
   it("a copy that can't be loaded gives way to the whole picture", () => {
-    const o = ocean(0);
+    const o = shownAt(false);
     fireEvent.error(o.images()[0]);
     expect(o.shown()).toEqual([WHOLE]);
     expect(o.paperDone()).toBe(false);
@@ -507,7 +424,7 @@ describe("small copies of pictures", () => {
   });
 
   it("a whole picture that can't be loaded leaves the copy", () => {
-    const o = ocean(1);
+    const o = shownAt(true);
     fireEvent.load(o.images()[0]);
     fireEvent.error(o.images()[1]);
     expect(o.images()[0].getAttribute("class")).not.toContain("is-pending");
@@ -517,7 +434,7 @@ describe("small copies of pictures", () => {
 
   it("in the map view the copy stands in until the whole picture is there", () => {
     vi.useFakeTimers();
-    const r = render(<MapPictures node={withCopy} />);
+    const r = render(<Pictures node={withCopy} />);
     const imgs = () => q(r.container, "img");
     const shown = () => imgs().map((i) => i.getAttribute("src"));
     expect(shown()).toEqual([SMALL, WHOLE]);
@@ -532,7 +449,7 @@ describe("small copies of pictures", () => {
 
   it("in the map view the copy stays while the whole picture is still being decoded", async () => {
     vi.useFakeTimers();
-    const r = render(<MapPictures node={withCopy} />);
+    const r = render(<Pictures node={withCopy} />);
     const imgs = () => q(r.container, "img") as unknown as HTMLImageElement[];
     const shown = () => imgs().map((i) => i.getAttribute("src"));
     let decoded = () => {};

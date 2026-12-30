@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as pwa from "@/pwa";
+import { stableMap } from "../helpers/reactLeafletMock";
 import type { AtlasProject } from "@/atlas/content/schema";
 import { insideOfRegion } from "@/atlas/story/inside";
 
@@ -162,6 +163,29 @@ describe("search opens any map (R-78)", () => {
     fireEvent.click(row);
     await waitFor(() => expect(canvasView()).toBe("map:tallowford"));
     expect(urlParam("entity")).toBeNull();
+  });
+
+  it("goes to a map without the story of another place, but keeps one that leads to it (R-123)", async () => {
+    await open("main", "/?map=tallowford&entity=pellam-ferry");
+    const pick = async (id: string) => {
+      const rows = await searchFor(id);
+      fireEvent.click(rows.find((r) => r.id === `sp-result-map:${id}`)!);
+      await waitFor(() => expect(canvasView()).toBe(`map:${id}`));
+    };
+    const len = window.history.length;
+    await pick("hookhaven");
+    await waitFor(() => expect(urlParam("entity")).toBeNull());
+    expect(screen.queryByRole("heading", { name: /pellam/i })).toBeNull();
+    expect(window.history.length).toBe(len + 1);
+
+    act(() => window.history.back());
+    await waitFor(() => expect(canvasView()).toBe("map:tallowford"));
+    expect(urlParam("entity")).toBe("pellam-ferry");
+
+    fireEvent.click((await searchFor("lantern arch"))[0]);
+    await waitFor(() => expect(urlParam("entity")).toBe("the-lantern-arch"));
+    await pick("brindlecross");
+    expect(urlParam("entity")).toBe("the-lantern-arch");
   });
 
   it("sandbox: a map only main has is not found", async () => {
@@ -486,6 +510,20 @@ describe("AtlasViewer, v2 output", () => {
       expect(card()).not.toHaveTextContent("People");
       point(null);
       await waitFor(() => expect(card()).toBeNull());
+    });
+
+    it("goes when the map zooms under it (R-123)", async () => {
+      mouse(true);
+      await open("main", "/", withStory("Low hills and long roads."));
+      const { on, off } = stableMap;
+      on.mockClear();
+      point("quessaly-world");
+      await waitFor(() => expect(card()).not.toBeNull());
+      const heard = on.mock.calls.find(([types]) => String(types).split(" ").includes("zoom"))!;
+      act(() => heard[1]());
+      expect(card()).toBeNull();
+      // Only while a card is open: the page has nothing to do in a frame of a zoom.
+      expect(off).toHaveBeenCalledWith(...heard);
     });
 
     it("shows none for a map without a story, one without a summary, or a touch screen", async () => {

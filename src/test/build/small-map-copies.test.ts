@@ -70,6 +70,11 @@ beforeAll(async () => {
     .withExif({ IFD0: { ImageDescription: "the DM's own words" } })
     .png({ compressionLevel: 1 })
     .toFile(path.join(root, "content-next/quessaly/_atlas/images/quessaly-world.png"));
+  // A map inside it, open in main and under fog in sandbox.
+  fs.copyFileSync(
+    path.join(root, "content-next/quessaly/_atlas/images/quessaly-world.png"),
+    path.join(root, "content-next/quessaly/_atlas/images/oskmark.png"),
+  );
   const yaml = path.join(root, "content-next/_atlas/campaigns/sandbox.yaml");
   const text = fs.readFileSync(yaml, "utf8");
   const open = `  ${WORLD}:\n    state: open\n`;
@@ -102,6 +107,16 @@ describe("which pictures get a copy", () => {
     );
   });
 
+  it("a map inside another too: it shows small there (R-123)", async () => {
+    const open = layerOf(store("main"), "oskmark");
+    expect(open.small).toMatch(/\.webp$/);
+    const fogged = layerOf(store("sandbox"), "oskmark");
+    // Fog keeps a copy a PNG; the scans below read this one as well.
+    expect(fogged.small).toMatch(/\.png$/);
+    const { width } = await sharp(read(store("sandbox"), fogged.small!)).metadata();
+    expect(width).toBe(SMALL_MAP_SIDE);
+  });
+
   it("the whole picture ships as before, every pixel", async () => {
     const whole = await sharp(read(store("main"), layerOf(store("main")).src))
       .raw()
@@ -112,7 +127,8 @@ describe("which pictures get a copy", () => {
   it("a small picture gets none", () => {
     for (const c of ["main", "sandbox"]) {
       for (const m of atlasOf(store(c)).maps) {
-        if (m.id !== WORLD) for (const l of m.layers) expect(l.small, m.id).toBeUndefined();
+        if (![WORLD, "oskmark"].includes(m.id))
+          for (const l of m.layers) expect(l.small, m.id).toBeUndefined();
       }
     }
   });

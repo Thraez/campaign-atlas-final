@@ -1,4 +1,5 @@
 import {
+  startTransition,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -100,6 +101,7 @@ import { discoveryMeter } from "@/atlas/wander/discoveryMeter";
 import { WanderControl } from "@/atlas/wander/WanderControl";
 import { createPortal } from "react-dom";
 import { HoverPeekCard, PEEK_OPENS_HEIGHT } from "@/atlas/peek/HoverPeekCard";
+import { ClosePeekOnZoom } from "@/atlas/peek/ClosePeekOnZoom";
 import { usePeekController } from "@/atlas/peek/usePeekController";
 import { resolvePeekEntityId } from "@/atlas/peek/resolvePeekEntityId";
 import { FlatCRS } from "@/atlas/map/flatCRS";
@@ -375,8 +377,9 @@ export default function AtlasViewer() {
 
   const handleViewChange = useCallback((cx: number, cy: number, cz: number) => {
     const vc = { x: cx, y: cy, zoom: cz };
-    setViewCenter(vc);
     viewCenterRef.current = vc;
+    // Only the address waits for this: it may not cost the zoom a frame (R-123).
+    startTransition(() => setViewCenter(vc));
   }, []);
 
   // The viewer's own path, and the query string it last wrote or applied.
@@ -389,13 +392,15 @@ export default function AtlasViewer() {
   const urlReady = data !== null && (activeMapId !== null || data.tree.ocean !== null);
   useEffect(() => {
     if (!urlReady || window.location.pathname !== viewerPathRef.current) return;
+    // The newest, which the state (what this effect waits for) may be behind on.
+    const at = viewCenterRef.current;
     replaceViewerSearch(
       serializeDeepLink({
         campaign: campaignOf(data),
         mapId: activeMapId,
         entityId: openId,
-        center: viewCenter ? { x: viewCenter.x, y: viewCenter.y } : null,
-        zoom: viewCenter?.zoom ?? null,
+        center: at ? { x: at.x, y: at.y } : null,
+        zoom: at?.zoom ?? null,
       }),
     );
     shownSearchRef.current = window.location.search;
@@ -649,7 +654,9 @@ export default function AtlasViewer() {
   const goView = useCallback(
     (next: TreeView, cam: CanvasCamera | "memory", push: boolean, entityId = openId) => {
       const mapId = next.kind === "map" ? next.mapId : null;
-      const c = cam === "memory" ? (viewMemory.current.get(viewKeyOf(mapId)) ?? "fit") : cam;
+      const kept = cam === "memory" ? viewMemory.current.get(viewKeyOf(mapId)) : undefined;
+      // A copy: the canvas takes the very camera it reported for no request.
+      const c = cam === "memory" ? (kept ? { ...kept } : "fit") : cam;
       const vc = c === "fit" ? null : { x: c.center[0], y: c.center[1], zoom: c.zoom };
       if (push) {
         pushViewerSearch(
@@ -676,7 +683,8 @@ export default function AtlasViewer() {
   const onCanvasCamera = useCallback(
     (c: CanvasCameraState) => {
       viewMemory.current.set(viewKeyOf(activeMapIdRef.current), c);
-      setCamera(c);
+      // The canvas is there already: the page follows when it has time (R-123).
+      startTransition(() => setCamera(c));
       handleViewChange(c.center[0], c.center[1], c.zoom);
     },
     [handleViewChange],
@@ -1070,6 +1078,16 @@ export default function AtlasViewer() {
     setOpenId(null);
   };
   const openEntity_ = openId ? (entityById.get(openId) ?? null) : null;
+  /** A map picked in the search: an open story comes along only if it leads to that map. */
+  const openFoundMap = (id: string) => {
+    if (data && openEntity_ && !mapsToEnter(data.project, openEntity_).some((m) => m.id === id)) {
+      if (isV2) goView({ kind: "map", mapId: id }, "fit", true, null);
+      else setActiveMapId(id);
+      setMobilePanelOpen(false);
+      setOpenId(null);
+    } else enterMap(id);
+  };
+  const closePeekOnZoom = peekCtl.peek && <ClosePeekOnZoom onClose={dismissPeek} />;
   // Closing the sheet (its X, Escape, a tap outside, a swipe) closes the entity too, so the
   // URL sync above drops `entity=` (a replace, no Back entry) and a reload doesn't reopen it
   // (R-48). "Show on map" only folds the sheet to its strip: the pin stays selected.
@@ -1384,6 +1402,7 @@ export default function AtlasViewer() {
                 onViewChange={onCanvasViewChange}
               >
                 {mapLayers}
+                {closePeekOnZoom}
               </AtlasCanvas>
             )}
             {showLegend && (
@@ -1438,6 +1457,7 @@ export default function AtlasViewer() {
                     onViewChange={handleViewChange}
                   />
                   {mapLayers}
+                  {closePeekOnZoom}
                 </MapContainer>
               </>
             )}
@@ -1655,7 +1675,7 @@ export default function AtlasViewer() {
               onPickMap={(id) => {
                 setSearchOpen(false);
                 setQuery("");
-                enterMap(id);
+                openFoundMap(id);
               }}
               onClose={() => setSearchOpen(false)}
             />

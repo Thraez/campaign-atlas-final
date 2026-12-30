@@ -6,6 +6,7 @@
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
 import { useEffect, useRef, type MutableRefObject } from "react";
+import type { ZoomPanOptions } from "leaflet";
 import { useMap } from "react-leaflet";
 import type { Point } from "../content/schema";
 import { whenMapHasSize } from "../map/whenMapHasSize";
@@ -35,7 +36,7 @@ export function CanvasCamera({
   /** Changes whenever the view (and so the coordinate space) changes. */
   viewKey: string;
   viewHeight: number;
-  /** null: leave the camera alone (the canvas is fitting). */
+  /** null: leave the camera alone (the canvas is fitting). A new object is a new request. */
   camera: CanvasCameraState | null;
   onCameraChange?: (camera: CanvasCameraState) => void;
   /** Called just before the canvas moves the map to an explicit camera. */
@@ -46,6 +47,8 @@ export function CanvasCamera({
 }) {
   const map = useMap();
   const reported = useRef<CanvasCameraState | null>(null);
+  /** Every camera this canvas has reported: a page may hand one back a few moves later. */
+  const own = useRef(new WeakSet<CanvasCameraState>());
   const lastViewKey = useRef(viewKey);
   const onChangeRef = useRef(onCameraChange);
   const onApplyRef = useRef(onApply);
@@ -58,6 +61,7 @@ export function CanvasCamera({
     const update = () => {
       const cam = { center: fromLatLng(viewHeight, map.getCenter()), zoom: map.getZoom() };
       reported.current = cam;
+      own.current.add(cam);
       onChangeRef.current?.(cam);
     };
     // Leaflet fires moveend after every pan and every zoom.
@@ -73,10 +77,13 @@ export function CanvasCamera({
   useEffect(() => {
     const viewChanged = lastViewKey.current !== viewKey;
     lastViewKey.current = viewKey;
-    if (cx === undefined || cy === undefined || zoom === undefined) return;
+    if (!camera || cx === undefined || cy === undefined || zoom === undefined) return;
     if (![cx, cy, zoom].every(Number.isFinite)) return;
     const target = { center: [cx, cy] as Point, zoom };
-    // The caller handing back what the canvas just reported: nothing to do.
+    // The caller handing back what the canvas reported, however late (R-123), or where it
+    // is already: nothing to do. By object, not by value: a caller that asks for a place
+    // the canvas was at before makes a camera of its own.
+    if (!viewChanged && own.current.has(camera)) return;
     if (!viewChanged && reported.current && near(reported.current, target)) return;
     return whenMapHasSize(map, () => {
       onApplyRef.current?.();
@@ -92,9 +99,11 @@ export function CanvasCamera({
       }
       map.setView(toLatLng(viewHeight, target.center), zoom, {
         animate: !reduceMotion && !viewChanged,
-      });
+        // At the same zoom Leaflet would pan, which is in the old view's pixels.
+        ...(viewChanged && map.getZoom?.() === zoom ? { reset: true } : {}),
+      } as ZoomPanOptions);
     });
-  }, [map, viewKey, viewHeight, cx, cy, zoom, reduceMotion, glide]);
+  }, [map, viewKey, viewHeight, camera, cx, cy, zoom, reduceMotion, glide]);
 
   return null;
 }

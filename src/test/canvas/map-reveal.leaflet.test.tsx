@@ -72,7 +72,9 @@ const open = (start: View = { kind: "map", mapId: "isle" }, list: Set<string> | 
   render(<Viewer start={start} list={list} />).container;
 
 const paper = (c: Element) => c.querySelector(".atlas-chart-paper")!;
-const cover = (c: Element) => paper(c).closest("svg")!.classList;
+/** The paper that lies over the pictures; without one, no classes at all. */
+const cover = (c: Element) =>
+  c.querySelector(".is-cover")?.classList ?? document.createElement("div").classList;
 const name = (c: Element) => c.querySelector(".atlas-reveal-name");
 const picture = (c: Element, src: string) =>
   [...c.querySelectorAll("img")].find((i) => i.src.endsWith(src))!;
@@ -87,6 +89,7 @@ const opensPlainly = (c: Element) => {
   expect(name(c)).toBeNull();
 };
 
+afterEach(() => void vi.unstubAllGlobals());
 beforeEach(() => {
   vi.useFakeTimers();
   seen = new Set();
@@ -106,6 +109,8 @@ afterEach(() => {
 
 describe("the first time", () => {
   it("the paper covers the pictures until all are in, then fades as one, and the name goes", () => {
+    // Sharp enough a screen that the whole picture is asked for, beside its small copy.
+    vi.stubGlobal("devicePixelRatio", 100);
     const c = open();
     expect(cover(c).contains("is-cover")).toBe(true);
     fireEvent.load(picture(c, "base-small.webp"));

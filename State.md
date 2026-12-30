@@ -1,6 +1,6 @@
 # State
 
-Updated 2026-12-25. What waits and what comes next, in order: `docs/TODO.md`. Earlier history (phases 0-3,
+Updated 2026-12-30. What waits and what comes next, in order: `docs/TODO.md`. Earlier history (phases 0-3,
 the polish rounds, the PR list, the provisional calls of phase 3): this file before 2026-12-24, in git.
 
 ## Where it stands
@@ -9,6 +9,9 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
   pins and map images as before.
 - **The editor** at `/atlas/edit` is the new one. Everything up to R-120 is in `main` (PRs #181 to #198): Sync goes by the
   vault's folders, and all hidden parts are in one list (R-118).
+- **One sea and one canvas:** maps can blend into the ocean (R-122, PRs #202 to #205; no real map uses it yet), and one zooms from
+  the ocean into the deepest map without a door (R-123 part 1, ADR-0010). For Isak's look: the zoom, and when a map's
+  outline, name and picture appear.
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **Removing the old editor (R-70):** built on the branch `phase6-retire-editor`. Waits for the owner's word that the

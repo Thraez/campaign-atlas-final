@@ -60,7 +60,7 @@ export const SEA_TINT_NAME = "sea.webp";
 export const SEA_GRAIN_NAME = "grain.webp";
 
 /**
- * The small copy of a world map, for the ocean view (R-91): its longest side in
+ * The small copy of a map, for when it shows small on the one round it (R-91): its longest side in
  * pixels. A picture no longer than this has no copy, and the player's map loads
  * the whole picture once it is shown larger than this. So the copy may be lossy:
  * nobody reads a map from it, and it is not the map's picture anywhere else.

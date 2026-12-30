@@ -90,7 +90,8 @@ function setFloor(map: Map, min: number) {
  * These are the canvas's own moves: they clear the user-input flag (`armed`),
  * so they never hand off.
  *
- * Other views get the canvas floor back; `FitMapOnOpen` lowers it again if a
+ * A map on the ocean gets the same floor in its own zoom (`outermost`), any other
+ * the canvas's; `FitMapOnOpen` lowers it again if a
  * map would not fit above it. Place before `CanvasCamera` (so a handed-over
  * camera is clamped, not bounced) and before `FitMapOnOpen`.
  */
@@ -103,6 +104,7 @@ export function OceanZoomLimit({
   viewKey,
   reduceMotion = false,
   armed,
+  outermost,
 }: {
   ocean: boolean;
   fitWidth: number;
@@ -114,6 +116,8 @@ export function OceanZoomLimit({
   reduceMotion?: boolean;
   /** ZoomHandoff's user-input flag, cleared before this moves the map. */
   armed?: MutableRefObject<boolean>;
+  /** In a map: the ocean's floor in the map's own zoom, for a screen of this size (R-123). */
+  outermost?: (size: { x: number; y: number }) => number;
 }) {
   const map = useMap();
   const cx = fitCenter?.[0];
@@ -123,8 +127,19 @@ export function OceanZoomLimit({
   useEffect(() => {
     if (!ocean) {
       floorFor.current = null;
-      setFloor(map, CANVAS_MIN_ZOOM);
-      return;
+      if (outermost === undefined) {
+        setFloor(map, CANVAS_MIN_ZOOM);
+        return;
+      }
+      const apply = () => setFloor(map, outermost(map.getSize()));
+      const cancel = whenMapHasSize(map, () => {
+        apply();
+        map.on("resize", apply);
+      });
+      return () => {
+        cancel();
+        map.off("resize", apply);
+      };
     }
     const centre: Point | null =
       cx !== undefined && cy !== undefined && viewHeight !== undefined ? [cx, cy] : null;
@@ -233,6 +248,18 @@ export function OceanZoomLimit({
       box.removeEventListener("touchstart", disarm);
       box.removeEventListener("pointerdown", disarm);
     };
-  }, [map, ocean, fitWidth, fitHeight, cx, cy, viewHeight, viewKey, reduceMotion, armed]);
+  }, [
+    map,
+    ocean,
+    fitWidth,
+    fitHeight,
+    cx,
+    cy,
+    viewHeight,
+    viewKey,
+    reduceMotion,
+    armed,
+    outermost,
+  ]);
   return null;
 }
