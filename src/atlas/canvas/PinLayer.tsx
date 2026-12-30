@@ -18,7 +18,9 @@
  *   the first answer there are pins and no names, and later the old answer stays until the
  *   new one is there. A name that doesn't stand shows while its pin has the pointer or the focus,
  *   and for as long as its story is open.
- * - Only the pins of the current map are stops for the Tab key and a screen reader.
+ * - Only the pins of the current map are stops for the Tab key and a screen reader. One that opens
+ *   the map it lies in is none while that map's outline is there (`SceneMarks.tsx`): it is one place.
+ * - Such a pin has the name of that map too (`carries` in `pins.ts`), and the map draws none.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
@@ -49,6 +51,7 @@ import { apply, invert, scaleOf, type Matrix } from "./matrix";
 import { pinSeen } from "./names";
 import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import {
+  carriedMaps,
   inSlices,
   mapNameKey,
   middleOf,
@@ -112,7 +115,7 @@ const REACH = 120;
 const STILL_MS = 200;
 /** From here on the holding element is so far off that its pins get places nearer to it. */
 const FAR_PX = 20000;
-const LABEL_CLASS = "atlas-pin-label";
+export const PIN_LABEL_CLASS = "atlas-pin-label";
 const OPENS_CLASS = "atlas-pin-label__opens";
 /** A map's name; its look is in `src/index.css`. */
 export const MAP_LABEL_CLASS = "atlas-canvas-label";
@@ -161,7 +164,12 @@ const PinMark = memo(function PinMark({
     [pin, ent, opens, title],
   );
   return (
-    <div ref={ref} className="atlas-pins__pin leaflet-zoom-animated" data-open={open || undefined}>
+    <div
+      ref={ref}
+      className="atlas-pins__pin leaflet-zoom-animated"
+      data-open={open || undefined}
+      data-carries={pin.carries}
+    >
       <div
         className={`leaflet-marker-icon leaflet-interactive atlas-viewer-pin ${look} ${open ? "atlas-viewer-pin--active" : ""}`}
         role="button"
@@ -171,7 +179,7 @@ const PinMark = memo(function PinMark({
       />
       {(open || pin.style.labelMode !== "never") && (
         <div
-          className={`leaflet-tooltip leaflet-tooltip-top ${LABEL_CLASS} ${LABEL_CLASS}--${ent.visibility}`}
+          className={`leaflet-tooltip leaflet-tooltip-top ${PIN_LABEL_CLASS} ${PIN_LABEL_CLASS}--${ent.visibility}`}
           aria-hidden="true"
         >
           {pin.text}
@@ -271,7 +279,7 @@ export function PinLayer({
 }: {
   tree: MapTree;
   pins?: CanvasPins;
-  /** The maps whose name is in the page. */
+  /** The maps with their outline in the page, and their name when no pin has it. */
   named: MapTreeNode[];
   /** Their names' elements, by map id. */
   names: Names;
@@ -335,9 +343,11 @@ export function PinLayer({
   /** The zoom and turn the pins have their places for, and the spot these are measured from. */
   const base = useRef<{ m: Matrix; from: Point } | null>(null);
   const starts = useRef<ReadonlyMap<string, number>>(new Map());
-  const current = useRef({ model, currentId, pins });
+  /** The maps with an outline to press. */
+  const outlined = named.map((n) => n.map.id).join(" ");
+  const current = useRef({ model, currentId, pins, outlined });
   useLayoutEffect(() => {
-    current.current = { model, currentId, pins };
+    current.current = { model, currentId, pins, outlined };
   });
 
   const place = useCallback((p: Placed, by = base.current!) => {
@@ -437,8 +447,15 @@ export function PinLayer({
     const held = !main && group.contains(document.activeElement);
     if (main) group.removeAttribute("aria-hidden");
     else if (!held) group.setAttribute("aria-hidden", "true");
-    for (const pin of group.querySelectorAll<HTMLElement>(PIN))
-      if (!held || !pin.hasAttribute("tabindex")) pin.tabIndex = main ? 0 : -1;
+    const outlines = current.current.outlined.split(" ");
+    for (const pin of group.querySelectorAll<HTMLElement>(PIN)) {
+      if (held && pin.hasAttribute("tabindex")) continue;
+      const within = placed.current.get(pin.dataset.pin!)?.here?.pin.within;
+      const twice = !!within && outlines.includes(within) && pin !== document.activeElement;
+      pin.tabIndex = main && !twice ? 0 : -1;
+      if (twice) pin.setAttribute("aria-hidden", "true");
+      else pin.removeAttribute("aria-hidden");
+    }
   }, []);
   const groupEls = useCallback(
     () => [...root.querySelectorAll<HTMLElement>(":scope > [data-pins]")],
@@ -535,7 +552,7 @@ export function PinLayer({
         unknown.length > 0 &&
         measureLabels(
           unknown,
-          kind === "pin" ? LABEL_CLASS : MAP_LABEL_CLASS,
+          kind === "pin" ? PIN_LABEL_CLASS : MAP_LABEL_CLASS,
           OPENS_CLASS,
           map.getContainer(),
         );
@@ -641,10 +658,10 @@ export function PinLayer({
   });
 
   // After a handoff the Tab key goes to the pins of the new map. Not in the handoff itself, and
-  // not while one of the old ones has the focus.
+  // not while one of the old ones has the focus. The same when an outline comes or goes.
   useEffect(() => {
     return whenIdle(() => groupEls().forEach(attend));
-  }, [currentId, attend, groupEls]);
+  }, [currentId, outlined, attend, groupEls]);
 
   // --- Pointer and keys, as Leaflet's own markers have them ---
   useEffect(() => {
@@ -688,6 +705,7 @@ export function PinLayer({
       if (!p || !s) return;
       // A click puts the focus on a pin of another map too: then it is there for a screen reader.
       hit.el.closest("[data-pins]")!.removeAttribute("aria-hidden");
+      hit.el.removeAttribute("aria-hidden");
       const at = map.containerPointToLatLng(L.point(apply(s.toScreen, p.at)));
       map.panInside(at, {
         paddingTopLeft: [22, 32],
@@ -697,7 +715,7 @@ export function PinLayer({
     };
     const blur = (e: FocusEvent) => {
       const group = (e.target as Element).closest<HTMLElement>("[data-pins]");
-      if (group && group.dataset.pins !== current.current.currentId) whenIdle(() => attend(group));
+      if (group) whenIdle(() => attend(group));
     };
     root.addEventListener("click", click);
     root.addEventListener("dblclick", click);
@@ -717,6 +735,7 @@ export function PinLayer({
     };
   }, [map, root, attend]);
 
+  const carried = useMemo(() => carriedMaps(model), [model]);
   return createPortal(
     <>
       {pins && <NearestPin />}
@@ -731,7 +750,7 @@ export function PinLayer({
         />
       ))}
       {named.map((n) => {
-        const m = model.get(n.map.id);
+        const m = carried.has(n.map.id) ? undefined : model.get(n.map.id);
         return (
           m && (
             <MapName

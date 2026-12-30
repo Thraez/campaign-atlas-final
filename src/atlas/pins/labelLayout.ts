@@ -91,3 +91,7 @@ export function placeLabels(candidates: readonly LabelCandidate[], wrap = 0): Pi
   }
   return out;
 }
+
+/** The line under the name of a pin that opens a map. The same name is not said twice. */
+export const opensLine = (name: string, opens: string): string =>
+  `Opens ${opens === name ? "its map" : opens}`;

@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useMap } from "react-leaflet";
 import type { MapTreeNode } from "../ocean/mapTree";
-import { MAP_LABEL_CLASS } from "./PinLayer";
+import { MAP_LABEL_CLASS, PIN_LABEL_CLASS } from "./PinLayer";
 import { useMapReveal, type RevealPhase, type RevealRequest } from "./useMapReveal";
 
 /** A map whose paper (or, blended, whose absence) lies over its pictures. */
@@ -49,14 +49,15 @@ export function CurrentReveal({
 
 const GIVES_WAY = "gives-way";
 
-/** The large name of the map. A map in it whose own name would stand in it gives way meanwhile. */
+/** The large name of the map. The name of a map in it that would stand in it gives way meanwhile. */
 function ArrivalName({ name }: { name: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
     const own = el.getBoundingClientRect();
     const canvas = el.closest(".leaflet-container");
-    const under = [...(canvas?.querySelectorAll(`.${MAP_LABEL_CLASS}`) ?? [])].filter((label) => {
+    const names = `.${MAP_LABEL_CLASS}, [data-carries] > .${PIN_LABEL_CLASS}`;
+    const under = [...(canvas?.querySelectorAll(names) ?? [])].filter((label) => {
       const b = label.getBoundingClientRect();
       return b.left < own.right && b.right > own.left && b.top < own.bottom && b.bottom > own.top;
     });

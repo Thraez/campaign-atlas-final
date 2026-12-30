@@ -231,6 +231,54 @@ describe("round a zoom handoff", () => {
   });
 });
 
+describe("a town with a pin (R-125, D10)", () => {
+  const town = pin("Town", "isle", 1650, 1200, { opensMapId: "town" });
+  const opens = (id: string) => (id === "town" ? "Town" : undefined);
+  const mapNames = () =>
+    [...document.querySelectorAll(".atlas-pins__name")].map((e) => e.textContent);
+  const outlineOf = (name: string) =>
+    document.querySelector(`path[aria-label="Open the map ${name}"]`);
+  const NEAR: ViewCamera = { center: [1650, 1200], zoom: 0 };
+
+  it("has one name, one stop for the Tab key, and says it once", async () => {
+    await show(deepTree, source([town, ...WORLD], { opens }), on("isle"), NEAR);
+    expect(mapNames()).toContain("port");
+    expect(mapNames()).not.toContain("town");
+    expect(standing()).toContain("TownOpens its map");
+    expect(named("Town")!.title).toBe("Town, Capital, opens its map");
+    // The outline says it; the pin is for the pointer.
+    expect(outlineOf("town")).toHaveAttribute("tabindex", "0");
+    expect(tabStops()).toEqual(["Mill"]);
+    expect(named("Town")).toHaveAttribute("aria-hidden", "true");
+    // With the focus from a click it is there for a screen reader, till it is left.
+    act(() => named("Town")!.focus());
+    expect(named("Town")).not.toHaveAttribute("aria-hidden");
+    act(() => named("Town")!.blur());
+    await settle();
+    expect(named("Town")).toHaveAttribute("aria-hidden", "true");
+
+    // Where the town is off screen it has no outline: then the pin is the stop.
+    await go(on("isle"), { center: [3900, 2900], zoom: 1.5 });
+    expect(outlineOf("town")).toBeNull();
+    expect(tabStops()).toContain("Town");
+    expect(named("Town")).not.toHaveAttribute("aria-hidden");
+  });
+
+  it("has the map's name without the pin", async () => {
+    await show(deepTree, source(WORLD, { opens }), on("isle"), NEAR);
+    expect(mapNames()).toContain("town");
+  });
+
+  it("never has two names or none on the way in", async () => {
+    await show(deepTree, source([town, ...WORLD], { opens }), on("isle"), NEAR);
+    for (let zoom = -1; zoom < 0.6; zoom += 0.1) {
+      await go(on("isle"), { ...NEAR, zoom });
+      expect(mapNames()).not.toContain("town");
+      if (visible("Town")) expect(standing()).toContain("TownOpens its map");
+    }
+  });
+});
+
 describe("a map beside the current one", () => {
   it("shows its pins once the canvas is dragged there, and a press opens their story", async () => {
     const pins = source(WORLD);

@@ -601,7 +601,8 @@ path.leaflet-interactive:focus-visible {
     0 0 12px rgba(242, 196, 109, 0.6);
 }
 /* The large name of the map one comes into stands there meanwhile (CurrentReveal.tsx). */
-.atlas-canvas .gives-way > .atlas-canvas-label {
+.atlas-canvas .gives-way > .atlas-canvas-label,
+.atlas-canvas .atlas-pins__pin.gives-way > .atlas-pin-label.atlas-pin-label {
   opacity: 0;
 }
 .atlas-canvas .atlas-canvas-label.is-pressed {
