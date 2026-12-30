@@ -1,12 +1,13 @@
 /**
  * Add map (ADR-0006, E3): an image, where it goes, its name and its size in the
  * world. Several images make several maps in one step, and an SVG is drawn as
- * a PNG first (R-71).
+ * a PNG first (R-71). From a pin (R-125) it is one map, and the pin says where and what it is.
  */
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { PinV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { bigMapWords, pictureSize } from "../model/bigPicture";
 import { allMaps } from "../model/commands";
@@ -52,6 +53,7 @@ interface Chosen {
 export function AddMapPanel({
   set,
   here,
+  place,
   isPublic,
   onAdd,
   onClose,
@@ -59,6 +61,8 @@ export function AddMapPanel({
   set: SourceSet;
   /** The map on screen: a new map goes inside it unless the DM says otherwise. */
   here: string | null;
+  /** The pin of `here` this is a map of, by its name. */
+  place?: { pin: PinV2; name: string };
   isPublic: boolean;
   /** Resolves to why it failed, or null. */
   onAdd: (r: AddMapsRequest) => Promise<string | null>;
@@ -106,6 +110,7 @@ export function AddMapPanel({
   const take = (list: FileList | null) => {
     const files = [...(list ?? [])];
     if (files.length === 0) return;
+    if (place && files.length > 1) return setProblem("Choose one image for this place.");
     const wrong = files.find((f) => !ACCEPT.split(",").includes(f.type));
     if (wrong) {
       setProblem(`${wrong.name} can't be a map. Use PNG, JPEG, WebP or SVG images.`);
@@ -113,7 +118,8 @@ export function AddMapPanel({
     }
     setProblem(null);
     // A better file for the one map being added keeps the name already typed.
-    const kept = files.length === 1 && chosen.length === 1 ? chosen[0].name.trim() : "";
+    const typed = files.length === 1 && chosen.length === 1 ? chosen[0].name.trim() : "";
+    const kept = typed || place?.name;
     setChosen(files.map((f) => ({ file: f, name: kept || nameOf(f) })));
   };
   const rename = (i: number, name: string) =>
@@ -155,7 +161,7 @@ export function AddMapPanel({
       scaleFor: (px) =>
         across === null ? NO_SCALE : { unitsPerPixel: across / px, unitLabel: unit },
       where: parent
-        ? { kind: "inside", parent }
+        ? { kind: "inside", parent, pin: place?.pin }
         : {
             kind: "ocean",
             world: world === NEW ? { newName: worldName.trim() } : { id: world },
@@ -167,7 +173,7 @@ export function AddMapPanel({
 
   const worldNames = new Map([...set.worlds].map(([id, w]) => [id, w.world.name]));
   return (
-    <Panel title="Add map" onClose={onClose}>
+    <Panel title={place ? `Add a map of ${place.name}` : "Add map"} onClose={onClose}>
       <form
         className="space-y-5"
         onSubmit={(e) => {
@@ -201,14 +207,16 @@ export function AddMapPanel({
               ? `${chosen.length} images`
               : file
                 ? file.name
-                : "Drop map images here, or click to choose"}
+                : place
+                  ? "Drop its picture here, or click to choose"
+                  : "Drop map images here, or click to choose"}
           </span>
         </button>
         <input
           ref={picker}
           type="file"
           accept={ACCEPT}
-          multiple
+          multiple={!place}
           className="hidden"
           aria-label="Map image"
           onChange={(e) => {
@@ -250,7 +258,7 @@ export function AddMapPanel({
                 className="h-9"
                 disabled={!first}
                 placeholder={first ? undefined : "Choose an image first"}
-                value={first?.name ?? ""}
+                value={first?.name ?? place?.name ?? ""}
                 onChange={(e) => rename(0, e.target.value)}
               />
             )}
@@ -273,15 +281,17 @@ export function AddMapPanel({
             </Hint>
           </div>
         )}
-        <SelectField
-          label={many ? "Where do they go?" : "Where does it go?"}
-          value={parent}
-          onChange={setParent}
-          options={[
-            { value: "", label: "On the ocean" },
-            ...allMaps(set).map(({ map }) => ({ value: map.id, label: `Inside ${map.name}` })),
-          ]}
-        />
+        {!place && (
+          <SelectField
+            label={many ? "Where do they go?" : "Where does it go?"}
+            value={parent}
+            onChange={setParent}
+            options={[
+              { value: "", label: "On the ocean" },
+              ...allMaps(set).map(({ map }) => ({ value: map.id, label: `Inside ${map.name}` })),
+            ]}
+          />
+        )}
         {parent === "" && (
           <>
             <SelectField
@@ -352,7 +362,9 @@ export function AddMapPanel({
         <Hint>
           {many
             ? "They start hidden from players, side by side. You place each one next."
-            : "It starts hidden from players. You place it next."}
+            : place
+              ? "It goes at the pin, and the pin opens it. It starts hidden from players. You place it next."
+              : "It starts hidden from players. You place it next."}
         </Hint>
       </form>
     </Panel>

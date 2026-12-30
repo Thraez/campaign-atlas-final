@@ -18,6 +18,21 @@ const SAME_ZOOM = 1e-6;
 /** So far past the current map's edge, in shares of the screen's shorter side, the middle is off it. */
 const OFF_MAP = 0.1;
 
+/** Whether the map in view still holds the middle of the screen, or nearly. The ocean always does. */
+export function holdsMiddle(
+  tree: MapTree,
+  view: TreeView,
+  camera: SceneCamera,
+  viewport: Viewport,
+): boolean {
+  const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
+  if (!node) return true;
+  const past = OFF_MAP * Math.min(viewport.width, viewport.height);
+  const own = corners(tree, node, viewToScreen(camera, viewport), viewport);
+  const middle: Point = [viewport.width / 2, viewport.height / 2];
+  return pointInPolygon(...middle, own) || Math.hypot(...gap([middle], own)) < past;
+}
+
 /**
  * The view one is in after a pan, with the same ground on screen; null while that is the same one.
  * It changes only when the current map no longer holds the middle of the screen, and then to what a
@@ -37,12 +52,7 @@ export function viewAfterPan(
   const { center, zoom } = camera;
   const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
   const toScreen = viewToScreen(camera, viewport);
-  if (node) {
-    const past = OFF_MAP * Math.min(viewport.width, viewport.height);
-    const own = corners(tree, node, toScreen, viewport);
-    const middle: Point = [viewport.width / 2, viewport.height / 2];
-    if (pointInPolygon(...middle, own) || Math.hypot(...gap([middle], own)) < past) return null;
-  }
+  if (node && holdsMiddle(tree, view, camera, viewport)) return null;
   const opts = { direction: "in", maxZoom } as const;
   const there = nextView(tree, view, { center, zoom }, viewport, opts);
   if (there.kind === "stay") return null;

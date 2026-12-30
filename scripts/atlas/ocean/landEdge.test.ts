@@ -1,15 +1,19 @@
 /** `blend: { into: land }` (R-125, ADR-0009): a picture's edge fades into the map round it. */
 import { describe, expect, it } from "vitest";
 import { applyBlend } from "./blendPicture";
-import { fadingSides, landEdge, type Sides } from "./landEdge";
+import { fadingGround, landEdge, type FadingMap, type Ground, type Sides } from "./landEdge";
 import { landRecipe, type LandRecipe } from "./recipe";
 
 const W = 400;
 const H = 300;
 const ALL: Sides = { left: true, top: true, right: true, bottom: true };
 const USUAL = landRecipe({ into: "land" })!;
+const ground = (sides: Sides): Ground => {
+  const at = { x: 0, y: 0, width: W, height: H };
+  return { width: W, height: H, at, sides, wraps: false };
+};
 const edge = (recipe: Partial<LandRecipe> = {}, sides = ALL, seed = 7) =>
-  landEdge(W, H, { ...USUAL, ...recipe }, sides, seed);
+  landEdge(W, H, { ...USUAL, ...recipe }, ground(sides), seed);
 const at = (a: Float32Array, x: number, y: number) => a[y * W + x];
 /** The least and the most of a row or a column. */
 const range = (a: Float32Array, on: (x: number, y: number) => boolean) => {
@@ -48,7 +52,7 @@ describe("the opacity of the edge", () => {
 
   it("only the sides picked fade, and only there the border is cut off", () => {
     const { alpha } = edge({ trim: 0.05 }, { left: true, top: false, right: false, bottom: false });
-    expect(range(alpha, (x) => x <= 20)).toEqual([0, 0]);
+    expect(range(alpha, (x) => x < 20)).toEqual([0, 0]);
     expect(range(alpha, (x) => x > 20 + USUAL.fade * W)).toEqual([1, 1]);
   });
 
@@ -60,31 +64,86 @@ describe("the opacity of the edge", () => {
   });
 });
 
-describe("which sides fade", () => {
-  const layer = (x: number, y: number, width: number, height: number, rotation?: number) =>
-    ({ id: `${x} ${y}`, src: "a.png", x, y, width, height, rotation }) as never;
-  const sidesOf = (...layers: never[]) => {
-    const map = { width: 400, height: 300, layers };
-    return layers.map((l) => {
-      const s = fadingSides(map, l);
-      return (["left", "top", "right", "bottom"] as const).filter((k) => s[k]).join(" ");
-    });
-  };
-
-  it("one picture: all four, wherever it lies", () => {
-    expect(sidesOf(layer(50, 50, 100, 100, 30))).toEqual(["left top right bottom"]);
+type Layer = FadingMap["layers"][number];
+const layer = (x: number, y: number, width: number, height: number, rotation?: number): Layer => ({ x, y, width, height, rotation }); // prettier-ignore
+/** The edge of each picture of a map, its file with `by` times as many pixels as it has on the map. */
+const edgesOf = (map: FadingMap, recipe: Partial<LandRecipe> = {}, by: number[] = []) =>
+  map.layers.map((l, i) => {
+    const [w, h] = [l.width, l.height].map((v) => Math.round(v * (by[i] ?? 1)));
+    const { alpha } = landEdge(w, h, { ...USUAL, ...recipe }, fadingGround(map, l), 7);
+    return (x: number, y: number) => {
+      const [px, py] = [(x / l.width) * (w - 1), (y / l.height) * (h - 1)].map(Math.round);
+      return alpha[py * w + px];
+    };
   });
 
-  it("several: those on the map's own border, so no seam shows; none of one that is turned", () => {
-    expect(sidesOf(layer(0, 0, 200, 300), layer(200, 0, 200, 300))).toEqual([
-      "left top bottom",
-      "top right bottom",
-    ]);
-    expect(sidesOf(layer(0, 0, 400, 300), layer(100, 100, 50, 50))).toEqual([
-      "left top right bottom",
-      "",
-    ]);
-    expect(sidesOf(layer(0, 0, 400, 300, 10), layer(0, 0, 50, 50))[0]).toBe("");
+describe("what fades", () => {
+  const sidesOf = (map: FadingMap) =>
+    map.layers.map((l) => {
+      const { sides } = fadingGround(map, l);
+      return (["left", "top", "right", "bottom"] as const).filter((k) => sides[k]).join(" ");
+    });
+  const of = (...layers: Layer[]): FadingMap => ({ width: 400, height: 300, layers });
+
+  it("one picture: all four sides, wherever it lies", () => {
+    expect(sidesOf(of(layer(50, 50, 100, 100, 30)))).toEqual(["left top right bottom"]);
+  });
+
+  it("several: the map's own border, so no seam shows; not one that is turned", () => {
+    const [left, right, inner, turned] = edgesOf(of(layer(0, 0, 200, 300), layer(200, 0, 200, 300), layer(100, 100, 50, 50), layer(300, 0, 50, 50, 10))); // prettier-ignore
+    expect([left(0, 150), left(100, 0), right(200, 150), right(100, 300)]).toEqual([0, 0, 0, 0]);
+    expect([left(200, 150), right(0, 150), inner(0, 0), inner(50, 50)]).toEqual([1, 1, 1, 1]);
+    expect(turned(0, 0)).toBe(1);
+  });
+
+  it("two side by side meet without a step, whatever sizes they and their files have", () => {
+    const map = of(layer(0, 0, 300, 300), layer(300, 0, 100, 300));
+    const [left, right] = edgesOf(map, { coast: 1 }, [1, 2.5]);
+    const steps = [];
+    const seen = new Set<number>();
+    for (let y = 0; y <= 48; y++) {
+      steps.push(Math.abs(left(300, y) - right(0, y)));
+      seen.add(left(300, y));
+    }
+    // One of the files is coarser, so a pixel's worth may differ.
+    expect(Math.max(...steps)).toBeLessThan(0.06);
+    expect(seen.size).toBeGreaterThan(20);
+  });
+
+  it("a map that goes round doesn't fade at its left and right, and its strip closes there", () => {
+    const alone = { ...of(layer(0, 0, 400, 300)), wrapX: true };
+    const two = { ...of(layer(0, 0, 200, 300), layer(200, 0, 200, 300)), wrapX: true };
+    expect(sidesOf(alone)).toEqual(["top bottom"]);
+    expect(sidesOf(two)).toEqual(["top bottom", "top bottom"]);
+    // A picture alone that doesn't go all the way round has ends.
+    expect(sidesOf({ ...of(layer(50, 0, 100, 100)), wrapX: true })).toEqual(["left top right bottom"]); // prettier-ignore
+    for (const map of [alone, two]) {
+      const all = edgesOf(map, { coast: 1 });
+      const last = all[all.length - 1];
+      expect(all[0](0, 150)).toBe(1);
+      for (let y = 0; y <= 48; y++)
+        expect(Math.abs(all[0](0, y) - last(map.layers[all.length - 1].width, y))).toBeLessThan(0.01); // prettier-ignore
+    }
+  });
+});
+
+describe("a picture always shows", () => {
+  it("a very long one, on its own or under others, is whole along its middle", () => {
+    for (const layers of [
+      [layer(0, 0, 4000, 200)],
+      [layer(0, 0, 2000, 200), layer(2000, 0, 2000, 200)],
+    ]) {
+      // prettier-ignore
+      const [first] = edgesOf({ width: 4000, height: 200, layers }, { fade: 0.5 }, [0.38, 0.38]);
+      expect(first(1000, 100)).toBe(1);
+      expect(first(1000, 0)).toBe(0);
+    }
+  });
+
+  it("one of which nothing would show is an error, not an empty picture", () => {
+    const long = { width: 4000, height: 200, layers: [layer(0, 0, 4000, 200)] };
+    expect(() => edgesOf(long, { trim: 0.03 }, [0.38])).toThrow(/nothing of it is left/);
+    expect(() => edge({ leaveOut: [[[0, 0], [1, 0], [1, 1], [0, 1]]] })).toThrow(/nothing of it/); // prettier-ignore
   });
 });
 

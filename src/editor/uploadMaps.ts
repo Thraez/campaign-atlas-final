@@ -1,7 +1,8 @@
 /** Add map: upload the pictures, then add every map in one step (ADR-0006, E3; R-71 for many). */
 import type { MapScale, Point } from "@/atlas/content/schema";
+import type { PinV2 } from "@/atlas/content/schemaV2";
 import type { UploadedImage } from "./api";
-import { addMaps, newMapIds } from "./model/addMaps";
+import { addMapAtPin, addMaps, newMapIds } from "./model/addMaps";
 import { grewTooBig } from "./model/bigPicture";
 import { findMap, newWorldId, type NewMap } from "./model/commands";
 import type { EditorStore } from "./store";
@@ -11,7 +12,8 @@ export interface AddMapsRequest {
   /** The scale of a map this many pixels wide. */
   scaleFor: (imageWidth: number) => MapScale;
   where:
-    | { kind: "inside"; parent: string }
+    /** `pin`: one map, of the place that pin of the parent marks. */
+    | { kind: "inside"; parent: string; pin?: PinV2 }
     | { kind: "ocean"; world: { id: string } | { newName: string } };
 }
 
@@ -54,23 +56,23 @@ export async function uploadMaps(
   );
   const there: NewMap["where"] =
     where.kind === "inside"
-      ? { ...where, at }
+      ? { kind: "inside", parent: where.parent, at }
       : {
           kind: "ocean",
           world: { id: world, newName: "newName" in where.world ? where.world.newName : undefined },
           at,
         };
+  const made = maps.map(({ name }, i) => ({
+    id: ids[i],
+    name,
+    image: images[i],
+    scale: scaleFor(images[i].width),
+  }));
   const problem = store.run(
     maps.length === 1 ? `Add ${maps[0].name}` : `Add ${maps.length} maps`,
-    addMaps(
-      maps.map(({ name }, i) => ({
-        id: ids[i],
-        name,
-        image: images[i],
-        scale: scaleFor(images[i].width),
-      })),
-      there,
-    ),
+    where.kind === "inside" && where.pin
+      ? addMapAtPin(made[0], where.parent, where.pin, findMap(before.set, where.parent)?.map.pins)
+      : addMaps(made, there),
   );
   if (problem) return fail(problem);
   return { ids, grown: maps.flatMap(({ file }, i) => grewTooBig(file, images[i].bytes) ?? []) };

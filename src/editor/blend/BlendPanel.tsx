@@ -1,11 +1,15 @@
-/** Blending one picture into the sea (R-122): one switch, and the rest under "More". */
+/**
+ * What one picture does at its edge: blend into the sea (R-122) or, inside another map, fade into
+ * that one (R-125). A switch each, one at a time, and the rest under "More".
+ */
 import { Droplets, RotateCcw, Spline, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BlendV2, LayerV2 } from "@/atlas/content/schemaV2";
-import { blendRecipe } from "../../../scripts/atlas/ocean/recipe";
+import { blendRecipe, landRecipe, type LandRecipe } from "../../../scripts/atlas/ocean/recipe";
 import type { Mark } from "../canvas/MarkedShape";
 import {
   blendIntoSea,
+  fadeIntoMap,
   keepIn,
   leftOutShapes,
   newerSea,
@@ -28,6 +32,7 @@ const SETTINGS: readonly Setting[] = ["trim", "fade", "coast", "glow", "land"];
 
 export function BlendPanel({
   mapId,
+  inside = false,
   layer,
   run,
   onDraw,
@@ -35,6 +40,8 @@ export function BlendPanel({
   onMark,
 }: {
   mapId: string;
+  /** The map lies inside another. */
+  inside?: boolean;
   layer: LayerV2;
   run: (label: string, c: Command) => boolean;
   onDraw: () => void;
@@ -43,12 +50,22 @@ export function BlendPanel({
 }) {
   const tools = useBlendTools();
   const { blend } = layer;
+  const land = blend ? landRecipe(blend) : null;
   const shown = blend && tools.picture(mapId, layer.id);
   return (
     <div className="space-y-2">
+      {(inside || land) && (
+        <CheckField
+          label="Fade its edge into the map round it"
+          checked={!!land}
+          onChange={(on) =>
+            run(on ? "Fade the edge" : "Stop fading the edge", fadeIntoMap(mapId, layer.id, on))
+          }
+        />
+      )}
       <CheckField
         label="Blend into the sea"
-        checked={!!blend}
+        checked={!!blend && !land}
         onChange={(on) =>
           run(
             on ? "Blend into the sea" : "Stop blending into the sea",
@@ -67,7 +84,9 @@ export function BlendPanel({
         // Said once it is on: before that there is nothing to follow.
         <p role={blend && "status"} className="text-xs text-muted-foreground">
           {!blend
-            ? "Its land stays, and its sea becomes one with the ocean."
+            ? inside
+              ? "Fade it for a town on land. The sea is for an island."
+              : "Its land stays, and its sea becomes one with the ocean."
             : shown?.busy
               ? "Working on it."
               : "The picture's file stays as it is."}
@@ -75,50 +94,64 @@ export function BlendPanel({
       )}
       {blend && (
         <Fold title="More">
-          <Settings
-            mapId={mapId}
-            layer={layer}
-            blend={blend}
-            run={run}
-            onDraw={onDraw}
-            onSea={onSea}
-            onMark={onMark}
-          />
+          {land ? (
+            <LandSettings mapId={mapId} layer={layer} blend={blend} now={land} run={run} />
+          ) : (
+            <SeaSettings mapId={mapId} layer={layer} blend={blend} run={run} onSea={onSea} />
+          )}
+          <LeftOut mapId={mapId} layer={layer} run={run} onDraw={onDraw} onMark={onMark} />
+          {SETTINGS.some((key) => blend[key] !== undefined) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => run("Usual settings", usualBlend(mapId, layer.id))}
+            >
+              <RotateCcw /> Back to the usual settings
+            </Button>
+          )}
         </Fold>
       )}
     </div>
   );
 }
 
-function Settings({
-  mapId,
-  layer,
-  blend,
-  run,
-  onDraw,
-  onSea,
-  onMark,
-}: {
+interface Part {
   mapId: string;
   layer: LayerV2;
-  blend: BlendV2;
   run: (label: string, c: Command) => boolean;
-  onDraw: () => void;
-  onSea: () => void;
-  onMark: (mark: Mark | null) => void;
-}) {
+}
+
+/** What a slider needs: it shows what it passes, and saves where it is let go. */
+function useSlider({ mapId, layer, blend, run }: Part & { blend: BlendV2 }, label: string) {
   const { tryPicture } = useBlendTools();
-  const now = blendRecipe(blend);
   const layerId = layer.id;
-  const first = now.engine === 1;
-  const slider = <K extends Slider | "land">(key: K, value: number) => ({
+  return <K extends Slider | "land">(key: K, value: number) => ({
     value,
     onMove: (v: number | null) =>
       tryPicture(v === null ? null : { mapId, layerId, blend: { ...blend, [key]: v } }),
-    onCommit: (v: number) =>
-      void run("Change how it blends", setBlend(mapId, layerId, { [key]: v })),
+    onCommit: (v: number) => void run(label, setBlend(mapId, layerId, { [key]: v })),
   });
-  const shapes = leftOutShapes(layer);
+}
+
+function LandSettings({ now, ...part }: Part & { blend: BlendV2; now: LandRecipe }) {
+  const slider = useSlider(part, "Change how it fades");
+  return (
+    <>
+      <BlendSlider label="How wide" max={0.3} step={0.01} {...slider("fade", now.fade)} />
+      <BlendSlider label="How uneven" max={1} step={0.05} {...slider("coast", now.coast)} />
+      <BlendSlider label="Cut off the border" max={0.3} step={0.01} {...slider("trim", now.trim)} />
+      <Hint>Cut the border off when the picture has a frame. It fades from there.</Hint>
+    </>
+  );
+}
+
+function SeaSettings({ onSea, ...part }: Part & { blend: BlendV2; onSea: () => void }) {
+  const { mapId, layer, blend, run } = part;
+  const now = blendRecipe(blend);
+  const layerId = layer.id;
+  const first = now.engine === 1;
+  const slider = useSlider(part, "Change how it blends");
   return (
     <>
       {first && (
@@ -197,51 +230,54 @@ function Settings({
           </Hint>
         </Group>
       )}
-      <Group title="Left out">
-        {shapes.length > 0 && (
-          <ul className="space-y-1">
-            {shapes.map((points, i) => (
-              <li
-                key={i}
-                className="flex items-center gap-1 rounded pl-2 hover:bg-secondary"
-                onMouseEnter={() => onMark({ points })}
-                onMouseLeave={() => onMark(null)}
-              >
-                <span className="min-w-0 flex-1">Shape {i + 1}</span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  aria-label={`Put shape ${i + 1} back in the picture`}
-                  title={`Put shape ${i + 1} back in the picture`}
-                  onFocus={() => onMark({ points })}
-                  onBlur={() => onMark(null)}
-                  onClick={() => {
-                    onMark(null);
-                    run("Put a shape back", keepIn(mapId, layerId, i));
-                  }}
-                >
-                  <Trash2 />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Button variant="outline" size="sm" className="w-full" onClick={onDraw}>
-          <Spline /> Draw a shape to leave out
-        </Button>
-        <Hint>For a title, a legend or a compass painted in the picture.</Hint>
-      </Group>
-      {SETTINGS.some((key) => blend[key] !== undefined) && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full"
-          onClick={() => run("Usual settings", usualBlend(mapId, layerId))}
-        >
-          <RotateCcw /> Back to the usual settings
-        </Button>
-      )}
     </>
+  );
+}
+
+function LeftOut({
+  mapId,
+  layer,
+  run,
+  onDraw,
+  onMark,
+}: Part & { onDraw: () => void; onMark: (mark: Mark | null) => void }) {
+  const layerId = layer.id;
+  const shapes = leftOutShapes(layer);
+  return (
+    <Group title="Left out">
+      {shapes.length > 0 && (
+        <ul className="space-y-1">
+          {shapes.map((points, i) => (
+            <li
+              key={i}
+              className="flex items-center gap-1 rounded pl-2 hover:bg-secondary"
+              onMouseEnter={() => onMark({ points })}
+              onMouseLeave={() => onMark(null)}
+            >
+              <span className="min-w-0 flex-1">Shape {i + 1}</span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label={`Put shape ${i + 1} back in the picture`}
+                title={`Put shape ${i + 1} back in the picture`}
+                onFocus={() => onMark({ points })}
+                onBlur={() => onMark(null)}
+                onClick={() => {
+                  onMark(null);
+                  run("Put a shape back", keepIn(mapId, layerId, i));
+                }}
+              >
+                <Trash2 />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button variant="outline" size="sm" className="w-full" onClick={onDraw}>
+        <Spline /> Draw a shape to leave out
+      </Button>
+      <Hint>For a title, a legend or a compass painted in the picture.</Hint>
+    </Group>
   );
 }

@@ -14,6 +14,7 @@ import type {
   CampaignFileV2,
   CampaignMapV2,
   FrameV2,
+  LayerV2,
   MapState,
   MapV2,
   OceanPlacementV2,
@@ -254,11 +255,13 @@ export const addMap =
     if (m.where.kind === "inside") {
       const parent = needMap(set, m.where.parent);
       const frame = cleanFrame(defaultFrame(map, parent.map, m.where.at));
+      // Its edge would lie on the land round it as a straight line (ADR-0009).
+      const layers = map.layers.map((l) => ({ ...l, blend: { into: "land" as const } }));
       return withWorld(set, parent.world, (w) => ({
         ...w,
         maps: [
           ...w.maps,
-          { ...map, parent: parent.map.id, frame, enterZoom: defaultEnterZoom(frame) },
+          { ...map, layers, parent: parent.map.id, frame, enterZoom: defaultEnterZoom(frame) },
         ],
       }));
     }
@@ -363,13 +366,21 @@ export const nestMap =
     };
   };
 
-/** Take a map out of its parent and put it on the ocean. */
+const withoutBlend = ({ blend: _b, ...rest }: LayerV2): LayerV2 => rest;
+
+/**
+ * Take a map out of its parent and put it on the ocean. There is no map round it there, so an edge
+ * that faded into one is whole again.
+ */
 export const moveToOcean =
   (mapId: string): Command =>
   (set) => {
     const { map } = needMap(set, mapId);
     if (map.parent === undefined) return set;
-    const next = withMap(set, mapId, ({ parent: _p, frame: _f, enterZoom: _e, ...rest }) => rest);
+    const next = withMap(set, mapId, ({ parent: _p, frame: _f, enterZoom: _e, ...rest }) => ({
+      ...rest,
+      layers: rest.layers.map((l) => (l.blend?.into === "land" ? withoutBlend(l) : l)),
+    }));
     const placement = cleanPlacement(defaultPlacement(set, map));
     return { ...next, atlas: { ...next.atlas, onOcean: [...next.atlas.onOcean, placement] } };
   };

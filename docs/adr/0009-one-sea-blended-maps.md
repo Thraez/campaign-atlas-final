@@ -179,12 +179,17 @@ A town's picture lies on land, not in the sea. `blend: { into: land }` fades its
   their names. `sea`, `glow` and `land` are errors with it. The default `trim` is 0.
 - **`landEdge.ts`** gives the opacity: exactly 0 at the outer pixel, 1 past the strip, uneven between them, round at the corners and
   round shapes left out. `applyBlend` lays it on. No light, sand or paint.
-- **Which sides.** A picture alone on its map fades on all four. Of several only the sides on the map's own border do, so no seam
-  shows, and none of one that is turned. `trim` cuts only the sides that fade.
+- **Which sides.** A picture alone on its map fades on all four. Several fade as one, by how far a spot lies from the map's own border,
+  so no seam shows; one that is turned doesn't. `trim` cuts only the sides that fade. A map that goes round (`wrapX`) has no left and
+  right edge to fade.
+- **One strip and one unevenness for a map**, measured in the map's own pixels, whatever size the files have. The unevenness comes from
+  the map's id.
+- **Something always shows.** The strip is at most 0.4 of what `trim` leaves of the shorter side. A picture of which nothing would be left
+  is an error in the build.
 - **Not in the browser**, for the reasons above: masks are heavy on phones, and the whole picture would ship.
 
 **Player safety.** As for the sea: made per campaign from the bytes that would have shipped, after the fog, and multiplied by the picture's
-own transparency. The strip doesn't look at the picture at all, only at its size, its place on the map and the hash of those bytes. A pixel that
+own transparency. The strip doesn't look at the picture at all, only at its size, its place on the map and the map's id, which ships. A pixel that
 fades out whole is zeroed. A fogged picture stays a `.fog.png`, which the scans read, and the original of an open one is still looked
 for. The recipe never ships. The picture gives no colour, tint or coast to any sea. `blended-maps.test.ts` compares the output
 with other pixels under the fog, and with and without the recipe.

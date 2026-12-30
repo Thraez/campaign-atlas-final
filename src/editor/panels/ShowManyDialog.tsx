@@ -19,7 +19,7 @@ import { useFocusBack } from "../shell/focusBack";
 import { Group, Hint, Problem } from "./fields";
 import { campaignName, typeName } from "./noteUi";
 
-const WHAT: Record<Along["what"], string> = {
+export const WHAT: Record<Along["what"], string> = {
   area: "Area",
   map: "Map",
   route: "Route",

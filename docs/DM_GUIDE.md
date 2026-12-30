@@ -91,6 +91,23 @@ furthest out, then **Medium**, then **Late**. The pin itself stays the same size
 keeps its name; the others show theirs when you zoom in or point at them. **Automatic** goes by what the pin is about, one step
 earlier when it leads to a map.
 
+## A town you can zoom into
+
+You need a pin on the town, seen by your players, and a picture of the town.
+
+1. Click the pin and press **Add a map of this place…**.
+2. Choose the picture and press **Add map**. It lies at the pin, named after it, and the pin opens it.
+3. Drag it or a corner until it fits, and press **Done**.
+4. Press **Show the map to** and your campaign. Read what comes out with it, and press **Show it to**.
+
+Players get it the next time you publish: they zoom in on the town or click its pin.
+
+If there is no such button, a line says what else hides the map, such as fog or a hidden area.
+
+The picture's edge fades into the map round it. To change that, open the town and press **Its picture**: under **More** are
+**How wide**, **How uneven** and **Cut off the border**, and you can leave out a title or a legend. Maps you had before don't fade until
+you tick **Fade its edge into the map round it**.
+
 ## Write a note
 
 1. Press **Write note**, or open one from its pin with **Open the note**.

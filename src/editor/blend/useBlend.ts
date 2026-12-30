@@ -1,4 +1,4 @@
-/** The live preview of the sea (R-122) for the view on screen, and what the panels need of it. */
+/** The live preview of the sea (R-122) and of edges that fade (R-125) for the view on screen, and what the panels need of it. */
 import {
   createContext,
   useCallback,
@@ -11,9 +11,10 @@ import {
 import type { BlendV2, OceanV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { blendRecipe } from "../../../scripts/atlas/ocean/recipe";
+import { intoLand } from "../model/blend";
 import { allMaps, type FoundMap } from "../model/commands";
 import { layerPath, type TreeBlend } from "../model/tree";
-import { blendApi, type PictureOn, type SeaRequest } from "./api";
+import { blendApi, type FadesOn, type PictureOn, type SeaRequest } from "./api";
 import { BlendPreviews, type ShownPicture, type WantedPicture } from "./previews";
 
 const slotOf = (mapId: string, layerId: string) => JSON.stringify([mapId, layerId]);
@@ -21,7 +22,7 @@ const slotOf = (mapId: string, layerId: string) => JSON.stringify([mapId, layerI
 type SeaSettings = Pick<OceanV2, "color" | "reach" | "texture">;
 
 type Trying = { mapId: string; layerId: string; blend: BlendV2 } | null;
-const isSoft = (b: BlendV2) => blendRecipe(b).engine !== 1;
+const isSoft = (b: BlendV2) => !intoLand(b) && blendRecipe(b).engine !== 1;
 
 /** For the panels: what a slider passes on its way, and how the preview is doing. */
 export interface BlendTools {
@@ -71,6 +72,12 @@ function pictureOn(
   return { layer, texture, map: { width: map.width, wrapX: map.wrapX, layers } };
 }
 
+/** The map of a picture whose edge fades: where all its pictures lie says which sides, and how wide. */
+function fadesOn({ id, width, height, wrapX, layers }: FoundMap["map"], layer: string): FadesOn {
+  const places = layers.map((l) => ({ id: l.id, x: l.x, y: l.y, width: l.width, height: l.height, rotation: l.rotation })); // prettier-ignore
+  return { layer, map: { id, width, height, wrapX, layers: places } };
+}
+
 function seaRequest(
   set: SourceSet,
   maps: FoundMap[],
@@ -78,7 +85,7 @@ function seaRequest(
   trying: Trying,
 ): SeaRequest | null {
   const blended = maps.flatMap(({ world, map }) => {
-    const layers = blendedLayers(world, map, trying);
+    const layers = blendedLayers(world, map, trying).filter((l) => !intoLand(l.blend));
     const { id, width, height, wrapX, oceanColor } = map;
     return layers.length > 0 ? [{ id, width, height, wrapX, oceanColor, layers }] : [];
   });
@@ -133,7 +140,11 @@ export function useBlend({
       blendedLayers(world, map, trying).map(({ id, path, blend }): WantedPicture => {
         const slot = slotOf(map.id, id);
         const moving = trying?.mapId === map.id && trying.layerId === id;
-        const on = isSoft(blend) ? pictureOn(world, map, id, texture) : undefined;
+        const on = intoLand(blend)
+          ? fadesOn(map, id)
+          : isSoft(blend)
+            ? pictureOn(world, map, id, texture)
+            : undefined;
         return { slot, path, blend, on, moving };
       }),
     );

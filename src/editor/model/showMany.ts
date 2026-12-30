@@ -93,13 +93,18 @@ const turnOf = (x: Thing, before: Verdicts) => {
   return ORDER.length + (LAST.includes(why) ? 1 : 0);
 };
 
-const plain = ({ key, name, what, on }: Thing): Along => ({ key, name, what, ...(on && { on }) });
+export const plain = ({ key, name, what, on }: Thing): Along => ({
+  key,
+  name,
+  what,
+  ...(on && { on }),
+});
 
 const pinKey = (mapId: string, index: number) => `pin ${mapId} ${index}`;
 const noteKey = (note: EditorNote) => `note ${note.path}`;
 
-/** Everything one campaign's players get. */
-function seenBy({ set, notes }: Omit<Atlas, "texts">, v: Verdicts, campaign: string) {
+/** Everything one campaign's players get. A sound that goes with an area isn't in it: it goes by that. */
+export function seenBy({ set, notes }: Omit<Atlas, "texts">, v: Verdicts, campaign: string) {
   const seen = new Map<string, Thing>();
   const titles = new Map(notes.map((n) => [n.id, n.title]));
   const add = (why: string | null, thing: Thing) => {

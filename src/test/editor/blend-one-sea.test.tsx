@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { blendApi, type SeaRequest } from "@/editor/blend/api";
 import { useBlend } from "@/editor/blend/useBlend";
-import { blendIntoSea } from "@/editor/model/blend";
+import { blendIntoSea, fadeIntoMap } from "@/editor/model/blend";
 import { runCommand, testSet } from "../helpers/editorSet";
 
 const MAP = "quessaly-world";
@@ -41,5 +41,26 @@ it("going into a map asks for no other sea, and keeps the blended picture round 
     shows();
   }
   expect(asked).toHaveLength(1);
+  unmount();
+});
+
+it("a picture that fades into land asks with its map, and never gives the sea a colour (R-125)", async () => {
+  const pictures = vi.spyOn(blendApi, "picture").mockResolvedValue(new Blob());
+  const sea = vi.spyOn(blendApi, "sea").mockResolvedValue(SEA);
+  const land = runCommand(testSet(), fadeIntoMap(MAP, "base", true));
+  const at = { viewId: null, hidden: () => false, plain: null };
+  const { rerender, unmount } = renderHook(({ set }) => useBlend({ set, ...at }), { initialProps: { set: land } }); // prettier-ignore
+  await waitFor(() => expect(pictures).toHaveBeenCalled());
+  const { width, height, layers } = land.worlds.get("quessaly")!.maps.find((m) => m.id === MAP)!;
+  expect(pictures.mock.calls[0][4]).toMatchObject({
+    layer: "base",
+    map: { id: MAP, width, height, layers: layers.map(({ id, x, y }) => ({ id, x, y })) },
+  });
+  await act(async () => {});
+  expect(sea).not.toHaveBeenCalled();
+  // Next to one that does blend into the sea.
+  rerender({ set: runCommand(land, blendIntoSea("skerrow-isles", "base", true)) });
+  await waitFor(() => expect(sea).toHaveBeenCalled());
+  expect(sea.mock.calls[0][0].maps.map((m) => m.id)).toEqual(["skerrow-isles"]);
   unmount();
 });
