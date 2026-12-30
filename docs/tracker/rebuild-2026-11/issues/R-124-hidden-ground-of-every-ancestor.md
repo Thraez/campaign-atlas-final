@@ -1,6 +1,6 @@
 # R-124 A map stays off the hidden ground of every map above it
 
-Status: built, waiting for review
+Status: done (#207, 2026-12-30)
 Blocked by: R-123 part 1
 Size: M
 Model: Opus, with an adversarial player-safety review
