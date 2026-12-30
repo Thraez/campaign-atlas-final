@@ -94,6 +94,7 @@ export type CanvasCamera = "fit" | CanvasCameraState;
 export interface AtlasCanvasProps {
   tree: MapTree;
   view: CanvasView;
+  /** Hand back the very object `onCameraChange` gave, at any later time; a request is a new one. */
   camera: CanvasCamera;
   onCameraChange?: (camera: CanvasCameraState) => void;
   onEnterMap?: (mapId: string) => void;
@@ -230,10 +231,13 @@ export function AtlasCanvas({
     [tree, currentNode],
   );
 
-  // A new "fit" request (camera turning to "fit") re-fits the same view.
+  // A new "fit" request re-fits the same view: the camera turning to "fit", or a glide asked
+  // for while it still is, from a caller that has not heard of the last move yet (R-123).
   const isFit = camera === "fit";
-  const [fit, setFit] = useState({ gen: 0, on: isFit });
-  if (fit.on !== isFit) setFit({ gen: fit.gen + (isFit ? 1 : 0), on: isFit });
+  const [fit, setFit] = useState({ gen: 0, on: isFit, glide });
+  if (fit.on !== isFit || fit.glide !== glide) {
+    setFit({ gen: fit.gen + (isFit ? 1 : 0), on: isFit, glide });
+  }
   // Q-05: the arrival pulse on screen (ArrivalPulse), for the view it landed in.
   // Calm mode clears it, so turning calm off later never replays an old one.
   const [pulse, setPulse] = useState<{ key: string; n: number } | null>(null);

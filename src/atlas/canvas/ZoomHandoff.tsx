@@ -28,11 +28,12 @@
  * The anchor (P-04): a wheel, double-click or pinch zooms about the pointer,
  * not the centre, so zooming at a child frame's edge slides the frame off the
  * centre and the zoom dead-ended at max zoom with the frame under the cursor.
- * `nextView` is asked first about the zoom's anchor (`zoomAnchor`: the ground
- * that stayed put on screen), then, if that stays, about the centre as before.
- * A handoff found by the anchor keeps the anchor's ground under the same
+ * `nextView` is asked about the zoom's anchor (`zoomAnchor`: the ground that
+ * stayed put on screen), and the handoff keeps that ground under the same
  * screen point. A zoom about the centre (keyboard, buttons) has the centre as
- * its anchor, so it behaves exactly as before.
+ * its anchor. The centre has a say only when there is no anchor: with one near
+ * a map's edge the two lie on different maps, and each would take the zoom
+ * back from the other at every step (R-123).
  *
  * A zoom hands off as many levels as it crossed (R-123): nothing on screen
  * moves, and the view is the map one is really in. A
@@ -108,11 +109,9 @@ export function ZoomHandoff({
       if (!report) return false;
       const { x: width, y: height } = map.getSize();
       const opts = { direction, minZoom: map.getMinZoom(), maxZoom: CANVAS_MAX_ZOOM };
-      const spots = [map.containerPointToLatLng(at), map.getCenter()];
-      return spots.some((s) => {
-        const camera = { center: fromLatLng(viewHeight, s), zoom: map.getZoom() };
-        return nextView(t, v, camera, { width, height }, opts).kind === "handoff";
-      });
+      const center = fromLatLng(viewHeight, map.containerPointToLatLng(at));
+      const camera = { center, zoom: map.getZoom() };
+      return nextView(t, v, camera, { width, height }, opts).kind === "handoff";
     };
     return () => {
       crossed.current = null;
@@ -181,17 +180,13 @@ export function ZoomHandoff({
         // Not this view's own ceiling: the enter zooms on the way up are other maps'.
         maxZoom: CANVAS_MAX_ZOOM,
       } as const;
-      // The anchor first (the ground under the pointer), then the centre.
-      const anchor = from && zoomAnchor(from.center, from.zoom, center, zoom, size, turns?.(v));
-      if (anchor) {
-        // Keeps the anchor's ground at the same screen offset from the centre.
-        const a = anchoredHandoff(t, v, anchor, zoom, size, opts, turns);
-        if (a) {
-          report(a.view, a.camera);
-          return;
-        }
-      }
-      const r = anchoredHandoff(t, v, { point: center, offset: [0, 0] }, zoom, size, opts);
+      // The ground under the pointer, or the centre when nothing stayed put.
+      const anchor = (from &&
+        zoomAnchor(from.center, from.zoom, center, zoom, size, turns?.(v))) || {
+        point: center,
+        offset: [0, 0] as Point,
+      };
+      const r = anchoredHandoff(t, v, anchor, zoom, size, opts, turns);
       if (r) report(r.view, r.camera);
     };
     const onZoomEnd = finish;

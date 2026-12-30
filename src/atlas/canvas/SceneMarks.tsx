@@ -22,6 +22,7 @@ import type { PathOptions } from "leaflet";
 import { Polygon, Tooltip, useMap } from "react-leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { isPressKey, nameShape } from "../map/shapeKeys";
+import { stackOverAreas } from "../map/stackBySize";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { isBlended, toLatLng } from "./canvasGeometry";
@@ -363,13 +364,16 @@ export function SceneMarks({
   useEffect(() => {
     if (gone) setHovered(null);
   });
-  // Leaflet draws outlines in the order they were added: the last map lies on top for a click too.
+  // Leaflet draws outlines in the order they were added: the last map lies on top for a click
+  // too. All of them lie under what the caller draws (a route, an editor's handles) but the
+  // areas, which would take the clicks of every map in them (R-79).
   const order = shown.map((n) => n.map.id).join(" ");
   const drawnOrder = useRef("");
   useEffect(() => {
     if (drawnOrder.current === order) return;
     drawnOrder.current = order;
-    for (const id of order.split(" ")) marks.current.get(id)?.bringToFront?.();
+    const paths = order.split(" ").map((id) => marks.current.get(id)?.getElement?.());
+    stackOverAreas(paths.filter((p) => p instanceof Element));
   }, [order, marks]);
   return (
     <>

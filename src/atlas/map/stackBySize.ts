@@ -23,3 +23,17 @@ export function stackBySize(path: Element, points: readonly Point[]) {
   if (larger.length) larger[larger.length - 1].after(path);
   else path.parentElement?.prepend(path);
 }
+
+/** Put the frames of maps, lowest first, right over the areas and under every other shape. */
+export function stackOverAreas(frames: readonly Element[]) {
+  const parent = frames[0]?.parentElement;
+  if (!parent) return;
+  let below: Element | null =
+    [...parent.querySelectorAll(":scope > [data-area-size]")].pop() ?? null;
+  for (const frame of frames) {
+    const next: Element | null = below ? below.nextElementSibling : parent.firstElementChild;
+    // One in its place is left alone: an element that moves loses the focus.
+    if (next !== frame) parent.insertBefore(frame, next);
+    below = frame;
+  }
+}
