@@ -67,6 +67,7 @@ import {
 import { ArrivalPulse, ArrivalWatch } from "./ArrivalPulse";
 import { CanvasCamera, type CanvasCameraState } from "./CanvasCamera";
 import { KeepCanvasSized } from "./KeepCanvasSized";
+import { KeepInReach } from "./KeepInReach";
 import { SceneLayer } from "./SceneLayer";
 import type { SeenMaps } from "./useMapReveal";
 import { seaStyle, type SeaStyle } from "./seaStyle";
@@ -427,6 +428,14 @@ export function AtlasCanvas({
                     map.flyToBounds(b, { duration: GLIDE_SECONDS }),
                   );
               }}
+            />
+            <KeepInReach
+              tree={tree}
+              view={view}
+              viewHeight={resolved.height}
+              turn={turn}
+              reduceMotion={reduceMotion}
+              armed={armed}
             />
             <RedrawVectorsWhileMoving />
             {showPulse && pulse && (

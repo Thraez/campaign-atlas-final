@@ -242,7 +242,7 @@ export function sceneFor(
           picture,
           outline,
           name,
-          copies: node.map.wrapX ? wrapSeen(node, zoom, viewport, step, !!tree.ocean) : 0,
+          copies: copiesSeen(tree, node, zoom, viewport, step),
           drawn: picture > 0,
           marked: room > 0 && (picture > 0 || outline > 0 || name > 0),
           small: longest > 0 && longest * 2 ** zoom * pixelRatio <= SMALL_MAP_SIDE,
@@ -271,8 +271,8 @@ export function sceneFor(
   };
 }
 
-/** Without an ocean each top-level map is a world of its own. */
-function shownRoots(tree: MapTree, view: TreeView): MapTreeNode[] {
+/** The top-level maps of the world one is in. Without an ocean each is a world of its own. */
+export function shownRoots(tree: MapTree, view: TreeView): MapTreeNode[] {
   if (tree.ocean) return tree.roots;
   let node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
   while (node && node.parentId !== null) node = tree.byId.get(node.parentId);
@@ -280,17 +280,18 @@ function shownRoots(tree: MapTree, view: TreeView): MapTreeNode[] {
 }
 
 /**
- * The copies left and right of a map that wraps. On the ocean they would lie over what is
- * beside the map, so they come only as the map comes to fill the screen.
+ * How visible the copies left and right of a map are, 0 for one that doesn't wrap. On the ocean
+ * they would lie over what is beside the map, so they come only as the map comes to fill the screen.
  */
-function wrapSeen(
+export function copiesSeen(
+  tree: MapTree,
   node: MapTreeNode,
   zoom: number,
   vp: Viewport,
-  step: boolean,
-  ocean: boolean,
+  step = false,
 ): number {
-  if (!ocean) return 1;
+  if (!node.map.wrapX) return 0;
+  if (!tree.ocean) return 1;
   const fill = Math.log2(Math.min(vp.width, vp.height) / Math.min(node.map.width, node.map.height));
   return ramp(zoom, fill - 0.6, fill - 0.1, step);
 }
