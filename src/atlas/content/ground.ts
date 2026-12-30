@@ -24,12 +24,15 @@ export interface Ground {
    * Its frame on its direct parent is not in here: `frameQuads` has that.
    */
   frames: { quad: Quad; around: Quad[] }[];
-  /** Its pictures that go past its own edge; the copies beside a map that wraps always do. */
-  pictures: Quad[];
+  /**
+   * What its pictures draw past its own edge. The part on the map is not in here: that ground is
+   * the map's, and follows its frame.
+   */
+  pictures: { quad: Quad; part: "picture" | "copy" }[];
 }
 
-/** What of a map lies on the ground: its frame, or only a picture that goes past its edge. */
-export type GroundPart = "frame" | "picture";
+/** What of a map lies on the ground: its frame, a picture past its edge, or one on the copy beside a map that wraps. */
+export type GroundPart = "frame" | "picture" | "copy";
 
 /**
  * Carrying a corner through several maps rounds it a little. A quad so carried is drawn in by this
@@ -51,15 +54,34 @@ function drawnIn(quad: Quad): Quad {
   return quad.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
 }
 
-/** The rectangles of the pictures a map draws past its own edge, in its own pixels. */
-function picturesPastEdge({ width, height, wrapX, layers }: GroundMap): Quad[] {
+const box = (x0: number, y0: number, x1: number, y1: number): Quad => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+];
+
+/** The parts of a map's pictures that are drawn past its own edge, in its own pixels. */
+function picturesPastEdge({ width, height, wrapX, layers }: GroundMap): Ground["pictures"] {
   const sides = wrapX ? [0, -width, width] : [0];
   return sides.flatMap((side) =>
     layers.flatMap(({ x, y, width: w, height: h }) => {
-      const [x0, x1] = [x + side, x + w + side];
+      const [x0, x1, y1] = [x + side, x + w + side, y + h];
       // Written so that a number that isn't one counts as past the edge.
-      if (x0 >= -HAIR && y >= -HAIR && x1 <= width + HAIR && y + h <= height + HAIR) return [];
-      return [[[x0, y], [x1, y], [x1, y + h], [x0, y + h]] as Quad]; // prettier-ignore
+      if (x0 >= -HAIR && y >= -HAIR && x1 <= width + HAIR && y1 <= height + HAIR) return [];
+      const part = side === 0 ? ("picture" as const) : ("copy" as const);
+      const whole = box(x0, y, x1, y1);
+      // One without a size can't be cut up, and hides the map wherever it can't be tested.
+      if (!(w > 0 && h > 0)) return [{ quad: whole, part }];
+      const [left, right] = [Math.max(x0, 0), Math.min(x1, width)];
+      return [
+        box(x0, y, Math.min(x1, 0), y1),
+        box(Math.max(x0, width), y, x1, y1),
+        box(left, y, right, Math.min(y1, 0)),
+        box(left, Math.max(y, height), right, y1),
+      ]
+        .filter(([a, , c]) => c[0] - a[0] > HAIR && c[1] - a[1] > HAIR)
+        .map((quad) => ({ quad, part }));
     }),
   );
 }
@@ -85,7 +107,7 @@ export function groundOn(chain: readonly GroundMap[]): Ground | null {
     own.push(quads.map((q) => lift(q, i + 1)));
   }
   const [frame, ...between] = own;
-  const past = picturesPastEdge(chain[0]).map((q) => lift(q, 0));
+  const past = picturesPastEdge(chain[0]).map((p) => ({ ...p, quad: lift(p.quad, 0) }));
 
   const ground: Ground = { frames: [], pictures: [] };
   for (const side of upper.wrapX ? [0, -upper.width, upper.width] : [0]) {
@@ -94,16 +116,20 @@ export function groundOn(chain: readonly GroundMap[]): Ground | null {
     if (chain.length > 2 || side !== 0) {
       for (const quad of frame) ground.frames.push({ quad: put(quad), around });
     }
-    ground.pictures.push(...past.map(put));
+    ground.pictures.push(...past.map((p) => ({ ...p, quad: put(p.quad) })));
   }
-  const all = [...ground.frames.flatMap((f) => [f.quad, ...f.around]), ...ground.pictures];
+  const all = [
+    ...ground.frames.flatMap((f) => [f.quad, ...f.around]),
+    ...ground.pictures.map((p) => p.quad),
+  ];
   return all.flat(2).every(Number.isFinite) ? ground : null;
 }
 
 /**
  * What of the ground lies on an area hidden for its own sake (rule 9), or null. A map may be drawn
  * round a hidden area, as a kingdom is round a hidden lair; that holds for a map further in only
- * when it, and every map between, goes round the area too. A picture past an edge never does.
+ * when it, and every map between, goes round the area too. What a picture draws past the map's edge
+ * has no such exception.
  */
 export function groundTouches(
   { frames, pictures }: Ground,
@@ -113,5 +139,5 @@ export function groundTouches(
   if (frames.some((f) => polygonsTouch(f.quad, area) && ![f.quad, ...f.around].every(round))) {
     return "frame";
   }
-  return pictures.some((quad) => polygonsTouch(quad, area)) ? "picture" : null;
+  return pictures.find(({ quad }) => polygonsTouch(quad, area))?.part ?? null;
 }

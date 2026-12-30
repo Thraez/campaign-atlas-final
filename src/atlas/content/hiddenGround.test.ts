@@ -171,10 +171,24 @@ describe.each(WAYS)("a picture past its map's edge, over %s", (hides) => {
       expect(resolve([land, town(layers)], "land", ZONE, hides).a.of("town").ships).toBe(true);
   });
 
+  it("is judged by what is past the edge alone: the rest follows the map it is on", () => {
+    // The town is drawn round the lair, which rule 9 lets ship; its picture is half a pixel too wide.
+    const lair = rect(480, 480, 520, 520);
+    const wide = (by: number) => [layer(-by, -by, 1000 + 2 * by, 1000 + 2 * by)];
+    expect(resolve([land, town(wide(0.5))], "land", lair, "area").a.of("town").ships).toBe(true);
+    expect(resolve([land, town(wide(500))], "land", lair, "area").a.of("town").ships).toBe(true);
+    // Every side of it counts.
+    for (const [x, y] of [[350, 500], [650, 500], [500, 350], [500, 650]]) // prettier-ignore
+      expect(
+        resolve([land, town(wide(500))], "land", rect(x - 9, y - 9, x + 9, y + 9), hides).a.of("town"),
+      ).toMatchObject(hiddenBy(hides, "land", true));
+  });
+
   it("counts the copies beside a map that wraps, and the ground's own copies", () => {
     const own = [layer(0, 0, 1000, 1000)];
     const wraps = resolve([land, town(own, { wrapX: true })], "land", ZONE, hides);
-    expect(wraps.a.of("town")).toMatchObject(hiddenBy(hides, "land", true));
+    const { over } = hiddenBy(hides, "land", true);
+    expect(wraps.a.of("town").over).toEqual({ ...over, copy: true });
     expect(wraps.b.of("town").ships).toBe(true);
     // The quay goes past land's right edge, over the copy of land's left strip.
     const quay = child("quay", "land", frame(950, 400, 100));

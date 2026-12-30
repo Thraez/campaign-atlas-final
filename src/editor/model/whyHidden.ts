@@ -29,11 +29,14 @@ export const reason = (r: ShipReason, over?: HiddenGround) =>
   over ? onGround(over) : (WHY[r] ?? "Hidden from this campaign.");
 
 /** A map kept out by what a map above it hides (R-124): where, and what the DM can do. */
-function onGround({ mapName, area, picture }: HiddenGround): string {
+function onGround({ mapName, area, picture, copy }: HiddenGround): string {
   const what =
     area === undefined
       ? `ground under fog on ${mapName}`
       : `${area} on ${mapName}, an area hidden from this campaign`;
+  if (copy) {
+    return `It wraps, and the copy beside it lies over ${what}. Turn off "East and west meet, as on a globe" in its settings, or move the map.`;
+  }
   return picture
     ? `Its picture goes past its edge, over ${what}. Make the picture smaller, or move the map.`
     : `Part of it lies over ${what}. Move it off, or show that ground.`;

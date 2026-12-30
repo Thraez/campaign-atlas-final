@@ -83,12 +83,12 @@ import { isLit } from "../src/atlas/fog/effectiveLit";
 import {
   areaUnderFog,
   campaignFog,
-  frameQuads,
   frameUnderFog,
   pathUnderFog,
   pointUnderFog,
   type FogMapSize,
 } from "../src/atlas/content/resolveCampaign";
+import { frameQuads } from "../src/atlas/geometry/mapPlace";
 import { mapsOverFog } from "./atlas/mapOverFog";
 import { loadAtlasModel, type LoadAtlasModelConfig } from "./atlas/loadAtlasModel";
 import { V1_CAMPAIGN_ID } from "../src/atlas/content/v1Model";

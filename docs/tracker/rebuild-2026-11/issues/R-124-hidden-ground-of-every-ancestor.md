@@ -52,6 +52,11 @@ All three cases were real, also the third: with a city drawn round a hidden lair
 - **A picture past its map's edge is tested, not clipped.** The verdict then rests on what is in the build and not on how the
   canvas draws, and blended coasts (R-122) keep their edge. How see-through a picture is there doesn't count, and neither does
   a map between being drawn over the zone: a doubtful case stays out.
+  Only what is drawn past the edge is tested so. The part on the map is the map's own ground and keeps the exception, so a
+  picture half a pixel too wide doesn't hide a city drawn round a lair.
+- **Beside a map that wraps only its pictures repeat**, in the canvas, the resolver and the scan alike. When it is such a copy that
+  lies on the hidden ground, the reason says so and that wrapping can be turned off (`copy` in `over`).
+- The scan stops with an error that names the map when fog lies too far out for `clipper-lib` to count. The publish then fails.
 - **Off a map further up is not under its fog.** Only a frame wholly off its own fogged parent still counts as fogged, as before.
 - Quads carried through several maps are drawn in by a millionth of a pixel, so rounding hides no map that only shares an edge.
 

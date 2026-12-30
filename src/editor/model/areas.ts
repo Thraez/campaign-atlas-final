@@ -6,7 +6,7 @@
 import type { Point } from "@/atlas/content/schema";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import { groundOn, groundTouches } from "@/atlas/content/ground";
-import { frameQuads } from "@/atlas/content/resolveCampaign";
+import { frameQuads } from "@/atlas/geometry/mapPlace";
 import {
   pathReachesPolygon,
   pointInOrOnPolygon,

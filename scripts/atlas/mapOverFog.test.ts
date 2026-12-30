@@ -72,6 +72,23 @@ describe("maps over the fog of a map above", () => {
     expect([...mapsOverFog(maps, new Map())]).toEqual([]);
   });
 
+  it("asks of the copies beside a map only what is drawn there: its pictures", () => {
+    // The map is 350..450 of top and wraps; its picture is the middle third.
+    const at = (x: number) => [{ id: "base", src: "n.png", x, y: 0, width: 300, height: 1000 }];
+    const narrow = (x: number) => [
+      map("top"),
+      child("narrow", "top", [350, 700, 100], { wrapX: true, layers: at(x) }),
+    ];
+    expect([...mapsOverFog(narrow(100), fogs)]).toEqual([]); // 460..490
+    expect([...mapsOverFog(narrow(400), fogs)]).toEqual(["narrow"]); // 490..520
+  });
+
+  it("stops, and names the map, on fog too far out to work out", () => {
+    const far = new Map([["top", fogOf("top", [box(0, 0, 1e15, 1e15)])]]);
+    const maps = [map("top"), child("land", "top", [0, 0, 100])];
+    expect(() => mapsOverFog(maps, far)).toThrow(/"land".*"top"/);
+  });
+
   it("finds the copies beside a map that wraps", () => {
     const maps = (wrapX: boolean) => [map("top", { wrapX }), child("quay", "top", [950, 0, 100])];
     const west = new Map([["top", fogOf("top", [box(0, 0, 40, 1000)])]]);

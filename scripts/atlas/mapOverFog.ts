@@ -16,6 +16,9 @@ import { childToParent } from "../../src/atlas/geometry/mapPlace";
 const { Clipper, PolyType, PolyFillType } = ClipperLib;
 const { ctIntersection, ctUnion, ctDifference } = ClipperLib.ClipType;
 
+/** Past this clipper-lib can't count: it calls the browser's `alert`, and then throws. */
+const TOO_FAR = 2 ** 52 - 1;
+
 /** The shape's longest side in clipper's whole numbers. */
 const FINE = 2 ** 17;
 
@@ -62,7 +65,13 @@ export function overFog(
   }
   const k = FINE / longest;
   const path = (points: readonly Point[]): Path =>
-    points.map(([x, y]) => ({ X: Math.round(x * k), Y: Math.round(y * k) }));
+    points.map(([x, y]) => {
+      const at = { X: Math.round(x * k), Y: Math.round(y * k) };
+      if (!(Math.abs(at.X) <= TOO_FAR && Math.abs(at.Y) <= TOO_FAR)) {
+        throw new Error(`(${x}, ${y}) is too far out for a shape ${longest} pixels long`);
+      }
+      return at;
+    });
   /** Each shape on its own is read as `isLit` reads it: even-odd. */
   const joined = (shapes: readonly Point[][]) =>
     combine(
@@ -83,7 +92,10 @@ export function overFog(
   return thickerThanSeam(combine(ctDifference, ground, lit));
 }
 
-/** The ids of the maps drawn, in any part, over the fog of any map above them. */
+/**
+ * The ids of the maps drawn, in any part, over the fog of any map above them. Throws, naming the
+ * map, when that can't be worked out: the scan then fails.
+ */
 export function mapsOverFog(
   maps: readonly MapModel[],
   fogs: ReadonlyMap<string, FogOverlay>,
@@ -92,8 +104,11 @@ export function mapsOverFog(
   const over = new Set<string>();
   for (const map of maps) {
     const pictures = map.layers.map((l) => box(l.x, l.y, l.width, l.height));
-    let drawn = [box(0, 0, map.width, map.height), ...pictures];
-    if (map.wrapX) drawn = beside(drawn, map.width);
+    // Beside a map that wraps the canvas repeats its pictures, not the map.
+    let drawn = [
+      box(0, 0, map.width, map.height),
+      ...(map.wrapX ? beside(pictures, map.width) : pictures),
+    ];
     const seen = new Set([map.id]);
     for (let at = map; at.parent !== undefined && at.frame;) {
       const upper = byId.get(at.parent);
@@ -104,7 +119,12 @@ export function mapsOverFog(
       drawn = drawn.map((shape) => shape.map((p) => childToParent(frame, size, p)));
       const fog = fogs.get(upper.id);
       const here = upper.wrapX ? beside(drawn, upper.width) : drawn;
-      if (fog?.enabled && here.some((shape) => overFog(shape, fog, upper))) over.add(map.id);
+      try {
+        if (fog?.enabled && here.some((shape) => overFog(shape, fog, upper))) over.add(map.id);
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        throw new Error(`can't tell if map "${map.id}" lies over the fog of "${upper.id}": ${why}`);
+      }
       at = upper;
     }
   }

@@ -60,8 +60,8 @@
  *      hiding regions of every map further up count too, as in rule 4
  *      (`ground-in-hidden-region`); there "wholly containing it" asks it of the
  *      frame and of every map between, so a map inside a city drawn round a
- *      hidden lair may not lie on the lair. A picture past its map's edge has
- *      no such exception.
+ *      hidden lair may not lie on the lair. What a picture draws past its map's
+ *      edge has no such exception.
  *      Hidden wins over any shipped region covering the same point. Geometry
  *      is even-odd, in the map's pixels (`src/atlas/geometry/polygon.ts`). A
  *      hiding region with fewer than 3 finite points, or no area, is reported in
@@ -98,8 +98,6 @@ import type {
   WorldId,
 } from "./schemaV2";
 import { isPlayerVisible, isValidVisibility, noteIsSecret } from "./visibility";
-
-export { frameQuads };
 
 // ---------------------------------------------------------------------------
 // Input
@@ -195,6 +193,8 @@ export interface HiddenGround {
   area?: string;
   /** Only a picture that goes past the map's own edge lies there, not the map itself. */
   picture: boolean;
+  /** That picture is on the copy beside the map, which is there because it wraps. */
+  copy?: true;
 }
 
 export interface Verdict {
@@ -509,7 +509,7 @@ export function frameUnderFog(quad: readonly Point[], fog: FogOverlay | null, si
 function groundUnderFog(ground: Ground, fog: FogOverlay, size: FogMapSize): GroundPart | null {
   const under = (quad: readonly Point[]) => ["fogged", "none"].includes(facesFog(quad, fog, size));
   if (ground.frames.some((f) => under(f.quad))) return "frame";
-  return ground.pictures.some(under) ? "picture" : null;
+  return ground.pictures.find(({ quad }) => under(quad))?.part ?? null;
 }
 
 /**
@@ -786,7 +786,8 @@ export function resolveCampaign(
       map: map.id,
       mapName: map.name,
       ...(region && { area: region.name || region.id }),
-      picture: part === "picture",
+      picture: part !== "frame",
+      ...(part === "copy" && { copy: true as const }),
     };
   }
 

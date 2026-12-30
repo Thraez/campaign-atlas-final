@@ -152,6 +152,21 @@ describe("what is still under fog", () => {
     );
   });
 
+  it("has a map that wraps, for the copy beside it", () => {
+    const B = "brindlecross";
+    const s = runCommand(
+      testSet(),
+      c.setVisibility({ kind: "map", mapId: B }, "sandbox", "player"),
+    );
+    // 150..250 of Oskmark, so the copy to its right is on the fog that starts at 300.
+    const at = (wrapX: boolean) =>
+      c.withMap(s, B, (m) => ({ ...m, wrapX, frame: { ...m.frame!, x: 150 } }));
+    expect(campaignVerdicts(at(false), TEST_NOTES, "sandbox").map(B)).toBeNull();
+    expect(campaignVerdicts(at(true), TEST_NOTES, "sandbox").map(B)).toBe(
+      'It wraps, and the copy beside it lies over ground under fog on Oskmark. Turn off "East and west meet, as on a globe" in its settings, or move the map.',
+    );
+  });
+
   it("is what clearing all fog would show", () => {
     const cover = c.paintFog("sandbox", O, [[[0, 0], [600, 0], [600, 400], [0, 400]]], "cover"); // prettier-ignore
     const dark = runCommand(testSet(), cover);
