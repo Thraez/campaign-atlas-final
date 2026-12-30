@@ -60,6 +60,23 @@ describe("finding the sea", () => {
     expect([kind[ON_LAND], kind[AT_SEA]]).toEqual([LAND, SEA]);
   });
 
+  it("a tiny island is land, ink as large as it is not, and engine 1 leaves both out", () => {
+    const map = paintedMap(1000, 760, { islands: [[0.4, 0.5, 0.16], [0.75, 0.3, 0.004]], cape: false, letters: false }); // prettier-ignore
+    // Ink: a full dot, and strokes no lighter than the land.
+    const draw = (x0: number, y0: number, w: number, h: number, c: number[]) => {
+      for (let y = y0; y < y0 + h; y++)
+        for (let x = x0; x < x0 + w; x++) map.data.set(c, (y * 1000 + x) * 4);
+    };
+    draw(200, 600, 7, 7, [240, 230, 208]);
+    draw(300, 600, 22, 2, [138, 115, 72]);
+    const [islet, dot, stroke] = [228 * 1000 + 750, 603 * 1000 + 203, 601 * 1000 + 311];
+    const spots = (a: Uint8Array) => [a[islet], a[dot], a[stroke]];
+    const { kind, notSea } = landMask(map, AUTO);
+    expect(spots(notSea)).toEqual([1, 1, 1]);
+    expect(spots(kind)).toEqual([LAND, SEA, SEA]);
+    expect(spots(landMask(map, blendRecipe({ engine: 1 })).kind)).toEqual([SEA, SEA, SEA]);
+  });
+
   it("a number for land is what it was: so much bluer than red", () => {
     const map = paintedMap(W, H, ISLAND);
     expect(landMask(map, blendRecipe({ land: 9 })).kind[AT_SEA]).toBe(SEA);

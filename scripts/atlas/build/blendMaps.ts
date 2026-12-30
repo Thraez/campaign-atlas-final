@@ -120,7 +120,7 @@ export class MapBlender {
       const { width: w = 0, height: h = 0 } = await sharp(shipped).metadata();
       refuseTooLarge(w, h);
     }
-    const parts = await this.kept.get(["shore 2", hash, recipe], async () =>
+    const parts = await this.kept.get(["shore 3", hash, recipe], async () =>
       shoreParts(planShore(await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash)).shore),
     );
     return shoreFrom(parts);
@@ -150,7 +150,7 @@ export class MapBlender {
     const hash = sha256(shipped);
     const options = fogged ? BLENDED_FOG_PNG_OPTIONS : BLENDED_MAP_WEBP_OPTIONS;
     const { round, key } = this.roundOf(on, layer);
-    const parts = await this.kept.get(["soft 2", hash, recipe, fogged, options, key], async () => {
+    const parts = await this.kept.get(["soft 3", hash, recipe, fogged, options, key], async () => {
       const whole = await pixelsOf(shipped);
       paintSoft(whole, await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash), round);
       return { bytes: await blendedBytes(whole, fogged) };
