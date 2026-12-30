@@ -3,7 +3,7 @@ import { render, waitFor } from "@testing-library/react";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { AtlasCanvas } from "@/atlas/canvas/AtlasCanvas";
 import type { AtlasProject, MapDocument, Region } from "@/atlas/content/schema";
-import { WrappedWorld } from "@/atlas/map/WrappedWorld";
+import { MapShapes } from "@/atlas/map/MapShapes";
 import { buildMapTree } from "@/atlas/ocean/mapTree";
 
 // jsdom has neither. Leaflet asks for the first while it loads; without them it draws no SVG
@@ -66,19 +66,16 @@ it("keeps a city and the smaller area above the area drawn over them", async () 
       view={{ kind: "map", mapId: "land" }}
       camera="fit"
       onEnterMap={() => {}}
-    >
-      <WrappedWorld
-        dx={0}
-        map={land}
-        placements={[]}
-        entityById={new Map()}
-        showGrid={null}
-        onOpenEntity={() => {}}
-        visited={new Set()}
-        openId={null}
-        showImageLayers={false}
-      />
-    </AtlasCanvas>,
+      renderMap={(node, at) => (
+        <MapShapes
+          map={node.map}
+          at={at}
+          entityById={new Map()}
+          showGrid={null}
+          onOpenRegion={() => {}}
+        />
+      )}
+    />,
   );
   const names = () =>
     [...container.querySelectorAll("path[aria-label]")].map((p) => p.getAttribute("aria-label"));

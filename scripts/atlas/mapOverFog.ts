@@ -91,6 +91,10 @@ function unlit(ground: Paths, fog: FogOverlay, path: (points: readonly Point[]) 
 
 /** True when part of `shape`, in the fogged map's pixels, is on that map and nothing lights it. */
 export function overFog(shape: readonly Point[], fog: FogOverlay, size: MapSize): boolean {
+  // No ground to cut out: the one spot all its corners are on has the answer.
+  if (shape.length > 0 && shape.every(([x, y]) => x === shape[0][0] && y === shape[0][1])) {
+    return pointOverFog(shape[0], fog, size);
+  }
   const path = gridFor(shape);
   if (!path) return true;
   const ground = combine(

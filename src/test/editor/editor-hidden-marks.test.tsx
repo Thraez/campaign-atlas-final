@@ -1,9 +1,9 @@
-/** The marks for "hidden from players" on the editor's map, with real Leaflet. */
+/** The marks and names on the editor's map, with real Leaflet. */
 import L from "leaflet";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { MapContainer } from "react-leaflet";
 import { expect, it } from "vitest";
-import { MapItems } from "@/editor/canvas/MapItems";
+import { MapItems, type Selection } from "@/editor/canvas/MapItems";
 import {
   allMaps,
   findMap,
@@ -17,10 +17,15 @@ import { runCommand, TEST_NOTES, testSet } from "../helpers/editorSet";
 
 const notes = new Map(TEST_NOTES.map((n) => [n.id, n]));
 
-function draw(set: SourceSet, mapId: string, campaign: string | null) {
+function onMap(
+  set: SourceSet,
+  mapId: string,
+  campaign: string | null,
+  selection: Selection | null = null,
+) {
   const { map } = findMap(set, mapId)!;
   const of = (c: string) => campaignVerdicts(set, TEST_NOTES, c);
-  const { container, unmount } = render(
+  return (
     // jsdom draws SVG, but Leaflet does not think so.
     <MapContainer center={[0, 0]} zoom={0} crs={L.CRS.Simple} renderer={new L.SVG()}>
       <MapItems
@@ -37,7 +42,7 @@ function draw(set: SourceSet, mapId: string, campaign: string | null) {
                   set.atlas.campaigns.length,
                 )
         }
-        selection={null}
+        selection={selection}
         still={false}
         sounds={false}
         onSelect={() => {}}
@@ -47,8 +52,12 @@ function draw(set: SourceSet, mapId: string, campaign: string | null) {
         onReshape={() => true}
         onReshapeSound={() => true}
       />
-    </MapContainer>,
+    </MapContainer>
   );
+}
+
+function draw(set: SourceSet, mapId: string, campaign: string | null) {
+  const { container, unmount } = render(onMap(set, mapId, campaign));
   const areas = [...container.querySelectorAll("path")];
   const seen = {
     striped: areas.filter((p) => p.getAttribute("fill")?.includes("hatch")).length,
@@ -120,4 +129,21 @@ it("an area inside a hidden one, and one whose note is hidden, look hidden too",
   );
   expect(draw(linked, "oskmark", "main").striped).toBe(3);
   expect(draw(linked, "oskmark", null).dashed).toBe(4);
+});
+
+it("a picked pin keeps its name while the DM works in the panel", () => {
+  const show = (picked: Selection | null) => onMap(testSet(), "quessaly-world", null, picked);
+  const { container, rerender } = render(show(null));
+  const mark = container.querySelector<HTMLElement>(".atlas-viewer-pin")!;
+  const names = () => container.querySelectorAll(".leaflet-tooltip").length;
+  fireEvent.focus(mark);
+  expect(names()).toBe(1);
+  rerender(show(pin));
+  fireEvent.blur(mark);
+  expect(names()).toBe(1);
+  // One that isn't picked has it only while it has the focus.
+  rerender(show(null));
+  fireEvent.focus(mark);
+  fireEvent.blur(mark);
+  expect(names()).toBe(0);
 });

@@ -35,23 +35,34 @@ export interface Ground {
 export type GroundPart = "frame" | "picture" | "copy";
 
 /**
- * Carrying a corner through several maps rounds it a little. A quad so carried is drawn in by this
- * many pixels (and never by more than a thousandth), so a map that only shares an edge with hidden
+ * Carrying a corner through several maps rounds it a little. A shape so carried is drawn in by this
+ * many pixels (and never by more than a thousandth), so one that only shares an edge with hidden
  * ground isn't taken to lie on it.
  */
 const HAIR = 1e-6;
 
-function drawnIn(quad: Quad): Quad {
-  const cx = quad.reduce((sum, p) => sum + p[0], 0) / quad.length;
-  const cy = quad.reduce((sum, p) => sum + p[1], 0) / quad.length;
-  const side = Math.min(
+/** The shape drawn in towards its middle by a hair at the ends of a stretch `across` long. */
+function drawnIn(shape: Point[], across: number): Point[] {
+  const cx = shape.reduce((sum, p) => sum + p[0], 0) / shape.length;
+  const cy = shape.reduce((sum, p) => sum + p[1], 0) / shape.length;
+  const k = 1 - Math.min(1e-3, across > 0 ? (2 * HAIR) / across : 0);
+  return shape.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+}
+
+/** A rectangle's shorter side: its long edges have to move by the hair too. */
+const shortestSide = (quad: Quad) =>
+  Math.min(
     ...quad.map((p, i) => {
       const q = quad[(i + 1) % quad.length];
       return Math.hypot(q[0] - p[0], q[1] - p[1]);
     }),
   );
-  const k = 1 - Math.min(1e-3, side > 0 ? (2 * HAIR) / side : 0);
-  return quad.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+
+/** How far an area reaches. Not its shortest side: two corners almost on one spot say nothing of its size. */
+function reach(points: readonly Point[]): number {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
 }
 
 /** How far aside a map is drawn: once, and for one that wraps also on the copies beside it. */
@@ -114,7 +125,11 @@ export function groundOn(chain: readonly GroundMap[]): Ground | null {
 
   const ground: Ground = { frames: [], pictures: [] };
   for (const side of sidesOf(upper)) {
-    const put = (quad: Quad) => drawnIn(quad.map(([x, y]) => [x + side, y]));
+    const put = (quad: Quad) =>
+      drawnIn(
+        quad.map(([x, y]) => [x + side, y]),
+        shortestSide(quad),
+      );
     const around = between.flat().map(put);
     if (chain.length > 2 || side !== 0) {
       for (const quad of frame) ground.frames.push({ quad: put(quad), around });
@@ -132,7 +147,7 @@ export function groundOn(chain: readonly GroundMap[]): Ground | null {
 export interface Place {
   /** The points of a pin or a route there. A point that isn't one stays as it is. */
   path: (points: readonly unknown[]) => unknown[];
-  /** The outline of an area there, drawn in as a map's is. */
+  /** The outline of an area there, drawn in by a hair. */
   area: (points: readonly unknown[]) => unknown[];
   /** It is on the copy beside its own map, which wraps. */
   copy: boolean;
@@ -152,7 +167,11 @@ export function placesOn(chain: readonly GroundMap[]): Place[] {
       const path = (points: readonly unknown[]) => points.map((p) => (isPoint(p) ? put(p) : p));
       return {
         path,
-        area: (points) => (points.every(isPoint) ? drawnIn(points.map(put)) : [...points]),
+        area: (points) => {
+          if (!points.every(isPoint)) return [...points];
+          const there = points.map(put);
+          return drawnIn(there, reach(there));
+        },
         copy: own !== 0,
       };
     }),

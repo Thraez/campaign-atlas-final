@@ -10,10 +10,11 @@ import {
   type PinPresetId,
   type PinShape,
 } from "@/atlas/pins/presets";
+import { pinPriority, RANK_PRIORITY, rankOf, type Rank } from "@/atlas/pins/rank";
 import { playerTypeLabel } from "@/atlas/content/typeLabel";
 import { Button } from "@/components/ui/button";
 import { typeName } from "../model/typeName";
-import { ColorInput, Field, Fold, Hint, NumberField, SelectField } from "./fields";
+import { ColorInput, Field, Fold, Hint, SelectField } from "./fields";
 
 const SHAPES: { value: PinShape; label: string }[] = [
   { value: "teardrop", label: "Drop" },
@@ -30,22 +31,32 @@ const LABELS: { value: PinLabelMode; label: string }[] = [
   { value: "never", label: "Never" },
 ];
 
+const RANK_NAMES: Record<Rank, string> = { big: "Early", medium: "Medium", small: "Late" };
+
 export function PinLook({
   pin,
   type,
+  leadsToMap = false,
   onStyle,
 }: {
   pin: PinV2;
   /** The note's kind. */
   type: string | undefined;
+  /** It opens a map, or its note is a map's own: then it is a size larger by itself. */
+  leadsToMap?: boolean;
   /** undefined: back to what the kind gives. */
   onStyle: (style: PinOverride | undefined) => boolean;
 }) {
   const own = pin.pin as PinOverride | undefined;
   const style = resolvePinStyle(type, own);
   const usual = defaultPresetForType(type);
-  const change = (patch: PinOverride) =>
-    onStyle(diffPinOverride(type, { ...own, preset: own?.preset ?? usual, ...patch }));
+  const change = (patch: PinOverride) => {
+    const { priority, ...rest } = { ...own, preset: own?.preset ?? usual, ...patch };
+    const differs = diffPinOverride(type, rest);
+    // A size the DM picked is kept also where it is the kind's own: automatic can change.
+    onStyle(priority === undefined ? differs : { ...differs, priority });
+  };
+  const automatic = rankOf(pinPriority(type, { preset: own?.preset }, leadsToMap));
   return (
     <Fold title="Look">
       <SelectField
@@ -84,16 +95,21 @@ export function PinLook({
         options={LABELS}
         onChange={(labelMode) => change({ labelMode: labelMode as PinLabelMode })}
       />
-      {style.labelMode === "auto" && (
-        <>
-          <NumberField
-            label="Importance (0 to 10)"
-            value={style.priority}
-            onCommit={(priority) => priority !== undefined && change({ priority })}
-          />
-          <Hint>Where names crowd each other, the most important ones show first.</Hint>
-        </>
-      )}
+      <SelectField
+        label="How early it shows"
+        value={own?.priority === undefined ? "auto" : rankOf(own.priority)}
+        options={[
+          { value: "auto", label: `Automatic (${RANK_NAMES[automatic]})` },
+          ...Object.entries(RANK_NAMES).map(([value, label]) => ({ value, label })),
+        ]}
+        onChange={(rank) =>
+          change({ priority: rank === "auto" ? undefined : RANK_PRIORITY[rank as Rank] })
+        }
+      />
+      <Hint>
+        An early pin shows from further out, and where names crowd each other its name comes first.
+        The pin itself stays the same size.
+      </Hint>
       {own && (
         <Button variant="ghost" size="sm" onClick={() => onStyle(undefined)}>
           Use the usual look

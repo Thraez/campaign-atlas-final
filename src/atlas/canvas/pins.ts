@@ -1,0 +1,337 @@
+/**
+ * What `PinLayer` draws (R-123): every pin of the atlas at its place on the ground, which of
+ * them should be in the page for a scene, and the names as `names.ts` wants them. Pure: no
+ * React, no Leaflet, no page.
+ *
+ * "The ground" is the ocean's pixels, or without one the outermost map's. It is the same
+ * whichever map one is in, so nothing here changes at a zoom handoff.
+ *
+ * PLAYER-SAFE: import nothing editor- or viewer-only. Pins come from the loaded atlas only.
+ */
+import type { Entity, MapPlacement, Point } from "../content/schema";
+import type { MapTree, MapTreeNode } from "../ocean/mapTree";
+import { leaveZoom, type Viewport } from "../ocean/zoomHandoff";
+import { LABEL_RISE_PX, type LabelSize } from "../pins/labelLayout";
+import type { LabelText } from "../pins/measureLabels";
+import { resolvePinStyle, type PinOverride, type PinPreset } from "../pins/presets";
+import { pinPriority, rankOf, type Rank } from "../pins/rank";
+import type { Box } from "./canvasGeometry";
+import { apply, invert, scaleOf, type Matrix } from "./matrix";
+import { nameSteps, PIN_BEFORE, type NameSpot } from "./names";
+import {
+  copiesFrom,
+  MARGIN,
+  MARKS_BEFORE,
+  nameFades,
+  pictureBox,
+  placeInView,
+  toParent,
+  WHOLE_BEFORE,
+  type Scene,
+  type SceneMap,
+} from "./scene";
+
+/** A pin comes into the page this many levels before it begins to show, and leaves it this many after. */
+const COMES_BEFORE = 0.5;
+const LEAVES_AFTER = 1.5;
+/** The most pins in the page, copies beside a map included. */
+export const MAX_PINS = 300;
+
+export interface PinSource {
+  placements: readonly MapPlacement[];
+  entityById: ReadonlyMap<string, Entity>;
+  /** Whether a pin leads to another map: it counts for more (`pinsToMaps`). */
+  leads?: (pin: MapPlacement) => boolean;
+  /** The name of the map a pin opens; undefined for one that opens none, now. */
+  opens?: (mapId: string) => string | undefined;
+}
+
+export interface ScenePin {
+  /** Its own in the whole atlas. */
+  id: string;
+  p: MapPlacement;
+  ent: Entity;
+  style: PinPreset;
+  priority: number;
+  rank: Rank;
+  at: Point;
+  /** The maps in its own that lie over it. */
+  under: string[];
+  text: string;
+  /** The name of the map it opens. */
+  opens?: string;
+}
+
+export interface PinMap {
+  node: MapTreeNode;
+  /** Its pixels to the ground's. */
+  ground: Matrix;
+  /** The most important first. */
+  pins: ScenePin[];
+  /** The way to its next copy, on a map that wraps. */
+  wrap?: Point;
+}
+
+export type PinModel = ReadonlyMap<string, PinMap>;
+
+export function pinModel(tree: MapTree, source: PinSource | undefined): PinModel {
+  const placed = new Map<string, MapPlacement[]>();
+  for (const p of source?.placements ?? []) {
+    const list = placed.get(p.mapId);
+    if (list) list.push(p);
+    else placed.set(p.mapId, [p]);
+  }
+  const model = new Map<string, PinMap>();
+  for (const [mapId, node] of tree.byId) {
+    const ground = placeInView(tree, { kind: "ocean" }, mapId);
+    if (!ground) continue;
+    const inside = node.children.map((c) => ({ map: c.map, to: invert(toParent(c)) }));
+    const seen = new Map<string, number>();
+    const pins = (placed.get(mapId) ?? []).flatMap((p): ScenePin[] => {
+      const ent = source!.entityById.get(p.entityId);
+      if (!ent) return [];
+      // A note's pins on one map share a placement id.
+      const nth = (seen.get(p.id) ?? 0) + 1;
+      seen.set(p.id, nth);
+      const override = p.pin as PinOverride | undefined;
+      const priority = pinPriority(ent.type, override, source!.leads?.(p) ?? false);
+      const at: Point = [p.x, p.y];
+      return [
+        {
+          id: nth === 1 ? `${mapId}/${p.id}` : `${mapId}/${p.id}#${nth}`,
+          p,
+          ent,
+          style: resolvePinStyle(ent.type, override),
+          priority,
+          rank: rankOf(priority),
+          at: apply(ground, at),
+          under: inside
+            .filter(({ map, to }) => {
+              const [x, y] = apply(to, at);
+              return x >= 0 && y >= 0 && x <= map.width && y <= map.height;
+            })
+            .map(({ map }) => map.id),
+          text: p.label ?? ent.title,
+          opens: p.opensMapId ? source!.opens?.(p.opensMapId) : undefined,
+        },
+      ];
+    });
+    pins.sort((a, b) => b.priority - a.priority);
+    const w = node.map.width;
+    const wrap: Point | undefined = node.map.wrapX ? [ground[0] * w, ground[1] * w] : undefined;
+    model.set(mapId, { node, ground, pins, wrap });
+  }
+  return model;
+}
+
+/** A pin in the page: `copy` is -1 or 1 for one beside a map that wraps. */
+export interface PinHere {
+  id: string;
+  mapId: string;
+  copy: -1 | 0 | 1;
+  /** On the ground. */
+  at: Point;
+  pin: ScenePin;
+}
+
+const heres = new WeakMap<ScenePin, Partial<Record<PinHere["copy"], PinHere>>>();
+/** Always the same object for the same pin and copy. */
+export function pinHere(map: PinMap, pin: ScenePin, copy: PinHere["copy"]): PinHere {
+  const known = heres.get(pin) ?? {};
+  heres.set(pin, known);
+  return (known[copy] ??= {
+    id: copy ? `${pin.id}@${copy}` : pin.id,
+    mapId: map.node.map.id,
+    copy,
+    at:
+      copy && map.wrap ? [pin.at[0] + copy * map.wrap[0], pin.at[1] + copy * map.wrap[1]] : pin.at,
+    pin,
+  });
+}
+
+/** Tells apart the scenes that want other pins in the page. */
+export function pinsKey(scene: Scene): string {
+  return scene.maps
+    .filter((m) => m.drawn)
+    .map((m) => {
+      const ranks = Object.values(PIN_BEFORE).filter((b) => m.zoom - m.leave >= -b - COMES_BEFORE);
+      return `${m.id}:${ranks.length}:${m.copies > 0}`;
+    })
+    .join(" ");
+}
+
+/** How much of the screen shows a map itself, and not the maps in it. */
+function shareOf(m: SceneMap, vp: Viewport): number {
+  const b = pictureBox(m.node);
+  const corners = [
+    apply(m.screen, [b.minX, b.minY]),
+    apply(m.screen, [b.maxX, b.minY]),
+    apply(m.screen, [b.maxX, b.maxY]),
+    apply(m.screen, [b.minX, b.maxY]),
+  ];
+  const along = (i: 0 | 1, size: number) => {
+    const ends = corners.map((c) => c[i]);
+    return Math.max(0, Math.min(size, Math.max(...ends)) - Math.max(0, Math.min(...ends)));
+  };
+  return along(0, vp.width) * along(1, vp.height) * m.picture * (1 - m.covered);
+}
+
+/**
+ * The pins that should be in the page for a scene: the map that takes most of the screen
+ * first, then by importance. When there are too many, `first` go first (the open story's, the one
+ * with the focus), then those on or near the screen.
+ * `kept`: those in the page already, which may stay a little longer.
+ */
+export function pinsWanted(
+  model: PinModel,
+  scene: Scene,
+  toScreen: Matrix,
+  vp: Viewport,
+  kept?: ReadonlySet<string>,
+  first?: (here: PinHere) => boolean,
+): PinHere[] {
+  const maps = scene.maps
+    .filter((m) => m.drawn && model.get(m.id)?.pins.length)
+    .map((m) => ({ m, share: shareOf(m, vp) }))
+    .sort((a, b) => b.share - a.share);
+  const all: PinHere[] = [];
+  for (const { m } of maps) {
+    const over = m.zoom - m.leave;
+    for (const copy of m.copies > 0 ? ([0, -1, 1] as const) : ([0] as const)) {
+      const map = model.get(m.id)!;
+      for (const pin of map.pins) {
+        const here = pinHere(map, pin, copy);
+        const room = kept?.has(here.id) ? LEAVES_AFTER : COMES_BEFORE;
+        if (over >= -PIN_BEFORE[pin.rank] - room) all.push(here);
+      }
+    }
+  }
+  if (all.length <= MAX_PINS) return all;
+  const near = ({ at }: PinHere) => {
+    const [x, y] = apply(toScreen, at);
+    const [mx, my] = [vp.width * MARGIN, vp.height * MARGIN];
+    return x > -mx && y > -my && x < vp.width + mx && y < vp.height + my;
+  };
+  const [now, close, far] = [[] as PinHere[], [] as PinHere[], [] as PinHere[]];
+  for (const h of all) (first?.(h) ? now : near(h) ? close : far).push(h);
+  return [...now, ...close, ...far].slice(0, MAX_PINS);
+}
+
+/** The middle of a map on the ground: where its name is. */
+export const middleOf = ({ ground, node }: PinMap): Point =>
+  apply(ground, [node.map.width / 2, node.map.height / 2]);
+
+export const mapNameKey = (mapId: string) => `~map/${mapId}`;
+
+/** Half the air between two names; the mark of a pin; and the sign beside a map's name. */
+const AIR = 2;
+const MARK: Box = { minX: -11 - AIR, minY: -20 - AIR, maxX: 11 + AIR, maxY: AIR };
+const SIGN_PX = 21;
+/** Before any pin's. */
+const MAP_PRIORITY = 100;
+/** Names measured in one go. */
+const BATCH = 25;
+
+/**
+ * From which zoom of the ground each name of the atlas stands (`nameStarts`), by a pin's id or
+ * `mapNameKey`. In steps of a millisecond or so, for `inSlices`.
+ */
+export function* standingNames(
+  tree: MapTree,
+  model: PinModel,
+  vp: Viewport,
+  opts: { turn: number; maxZoom: number },
+  measure: (labels: LabelText[], kind: "pin" | "map") => LabelSize[],
+): Generator<void, Map<string, number>, void> {
+  const spots: NameSpot[] = [];
+  const zooms = new Map<string, { leave: number; up: number }>();
+  for (const [id, { node, ground }] of model) {
+    // `up`: from a map's own zoom to the ground's.
+    zooms.set(id, { leave: leaveZoom(tree, node, vp, opts), up: Math.log2(scaleOf(ground)) });
+  }
+  yield;
+  const depthOf = (node: MapTreeNode | undefined): number =>
+    node?.parentId == null ? 0 : 1 + depthOf(tree.byId.get(node.parentId));
+  for (const [mapId, map] of model) {
+    const { node, pins, wrap } = map;
+    const { leave, up } = zooms.get(mapId)!;
+    const depth = depthOf(node);
+    const [size] = measure([{ text: node.map.name }], "map");
+    const parent = node.parentId === null ? undefined : zooms.get(node.parentId);
+    const [w, h] = [size.width / 2 + AIR, size.height / 2 + AIR];
+    spots.push({
+      key: mapNameKey(mapId),
+      mapId,
+      depth,
+      at: middleOf(map),
+      box: { minX: -w, minY: -h, maxX: w + SIGN_PX, maxY: h },
+      priority: MAP_PRIORITY,
+      mode: "always",
+      from: parent ? parent.leave - MARKS_BEFORE - parent.up : -Infinity,
+      to: nameFades(tree, node, vp, opts)[1] - up,
+    });
+    yield;
+    const copies = wrap && { wrap, wrapFrom: copiesFrom(tree, node, vp) - up };
+    const named = pins.filter((p) => p.style.labelMode === "always" || p.style.labelMode === "auto"); // prettier-ignore
+    for (let i = 0; i < named.length; i += BATCH) {
+      const some = named.slice(i, i + BATCH);
+      const sizes = measure(some.map(textOf), "pin");
+      some.forEach((pin, n) => {
+        const half = sizes[n].width / 2 + AIR;
+        const covered = pin.under.map((id) => zooms.get(id)!.leave - WHOLE_BEFORE - zooms.get(id)!.up); // prettier-ignore
+        spots.push({
+          key: pin.id,
+          mapId,
+          depth,
+          at: pin.at,
+          box: {
+            minX: -half,
+            minY: -LABEL_RISE_PX - sizes[n].height - AIR,
+            maxX: half,
+            maxY: -LABEL_RISE_PX + AIR,
+          },
+          mark: MARK,
+          priority: pin.priority,
+          mode: pin.style.labelMode,
+          from: leave - PIN_BEFORE[pin.rank] - up,
+          to: Math.min(Infinity, ...covered),
+          ...copies,
+        });
+      });
+      yield;
+    }
+  }
+  return yield* nameSteps(spots, opts.turn);
+}
+
+export const textOf = (pin: ScenePin): LabelText => ({
+  text: pin.text,
+  opens: pin.opens && `Opens ${pin.opens}`,
+});
+
+/** The longest one slice of background work may hold up the page. */
+const SLICE_MS = 6;
+
+/** Runs `steps` in the page's free time, a slice at a time, then hands over the result. Returns how to stop it. */
+export function inSlices<T>(steps: Generator<void, T, void>, done: (result: T) => void) {
+  let stop = whenIdle(function go(left) {
+    const end = performance.now() + Math.min(SLICE_MS, Math.max(1, left));
+    let r = steps.next();
+    while (!r.done && performance.now() < end) r = steps.next();
+    if (r.done) done(r.value);
+    else stop = whenIdle(go);
+  });
+  return () => stop();
+}
+
+/** Calls back when the browser has nothing to do, with the ms it has left; soon in any case. */
+export function whenIdle(fn: (left: number) => void): () => void {
+  if (typeof requestIdleCallback !== "function") {
+    const timer = setTimeout(() => fn(SLICE_MS), 0);
+    return () => clearTimeout(timer);
+  }
+  const id = requestIdleCallback((d) => fn(d.didTimeout ? SLICE_MS : d.timeRemaining()), {
+    timeout: 100,
+  });
+  return () => cancelIdleCallback(id);
+}

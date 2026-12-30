@@ -11,11 +11,12 @@ const areaOf = (points: readonly Point[]) =>
 /**
  * Put an area's shape under the frames of the maps inside, so those can still
  * be entered, and the largest area lowest, so one inside another can be picked.
+ * `scale`: what makes the areas of several maps compare.
  *
  * PLAYER-SAFE: the player bundle imports this file. Import nothing editor-only.
  */
-export function stackBySize(path: Element, points: readonly Point[]) {
-  const size = areaOf(points);
+export function stackBySize(path: Element, points: readonly Point[], scale = 1) {
+  const size = areaOf(points) * scale ** 2;
   const larger = [...(path.parentElement?.children ?? [])].filter(
     (p) => p !== path && Number(p.getAttribute("data-area-size") ?? 0) > size,
   );

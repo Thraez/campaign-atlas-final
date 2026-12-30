@@ -5,8 +5,8 @@
  * it reaches into. While none is chosen, what is hidden from every campaign is
  * marked, so nothing looks safer than it is.
  */
-import { useMemo } from "react";
-import { Marker, Tooltip } from "react-leaflet";
+import { useEffect, useMemo, useRef } from "react";
+import { Marker, Tooltip, type MarkerProps } from "react-leaflet";
 import type L from "leaflet";
 import { fromLatLng, toLatLng } from "@/atlas/canvas/canvasGeometry";
 import { visibilityFor } from "@/atlas/content/resolveCampaign";
@@ -39,6 +39,28 @@ const byItself = (r: RegionV2, campaigns: readonly string[]): HiddenFrom =>
     campaigns.filter((c) => !isPlayerVisible(visibilityFor(r.visibility, c))).length,
     campaigns.length,
   );
+
+/** A pin with its name: under the pointer, or for as long as it is picked. */
+function NamedPin({ name, picked, ...props }: MarkerProps & { name: string; picked: boolean }) {
+  const ref = useRef<L.Marker>(null);
+  // Leaflet closes a name when its pin loses the focus, and goes on doing so once it is made to
+  // stay: a click in the panel took the picked pin's name away.
+  useEffect(() => {
+    const pin = ref.current;
+    const el = pin?.getElement();
+    if (!picked || !el) return;
+    const show = () => void pin?.openTooltip();
+    el.addEventListener("blur", show);
+    return () => el.removeEventListener("blur", show);
+  }, [picked]);
+  return (
+    <Marker ref={ref} {...props}>
+      <Tooltip key={String(picked)} permanent={picked} direction="top" offset={[0, -30]}>
+        {name}
+      </Tooltip>
+    </Marker>
+  );
+}
 
 export function MapItems({
   map,
@@ -155,8 +177,10 @@ export function MapItems({
         const hidden = faded || hiddenFrom?.((v) => v.pin(map.id, i)) === "all";
         const mark = faded ? "editor-pin-hidden" : hidden ? "editor-pin-unseen" : "";
         return (
-          <Marker
+          <NamedPin
             key={`${p.note}-${i}-${still}`}
+            name={hidden ? `${name} (hidden)` : name}
+            picked={picked}
             position={at([p.x, p.y])}
             icon={pinIcon(resolvePinStyle(note?.type, p.pin as PinOverride | undefined), {
               dim: faded,
@@ -173,11 +197,7 @@ export function MapItems({
               dragstart: () => onSelect({ kind: "pin", mapId: map.id, index: i }),
               dragend: (e) => onMovePin(i, dropped(e)),
             }}
-          >
-            <Tooltip key={String(picked)} permanent={picked} direction="top" offset={[0, -30]}>
-              {hidden ? `${name} (hidden)` : name}
-            </Tooltip>
-          </Marker>
+          />
         );
       })}
     </>

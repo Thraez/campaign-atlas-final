@@ -108,14 +108,13 @@ beforeAll(async () => {
   }
 }, 120_000);
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
-/** The tile pane: the scene (R-123) puts its pictures there, outside the canvas's own markup. */
+/** What the scene (R-123) puts into the map's panes, outside the canvas's own markup. */
 let pane: HTMLElement;
 beforeEach(() => {
   reduceMotion = false;
   vi.mocked(stableMap.fitBounds).mockClear();
   pane = document.body.appendChild(document.createElement("div"));
-  (stableMap as { getPane: (name?: string) => HTMLElement }).getPane = (name) =>
-    name === "tilePane" ? pane : document.createElement("div");
+  stableMap.getPane = () => pane;
 });
 afterEach(() => {
   cleanup();
@@ -154,7 +153,7 @@ function draw(project: AtlasProject, view: View, extra: Record<string, unknown> 
     images: inPane("img"),
     papers: inPane(".atlas-chart-paper"),
     polygons,
-    labels: polygons.map((p) => p.textContent),
+    labels: inPane(".atlas-canvas-label").map((l) => l.textContent),
     hasChildren: q('[data-testid="caller-layer"]').length > 0,
   };
 }

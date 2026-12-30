@@ -52,11 +52,19 @@ const GetMap = () => {
   return null;
 };
 
-function Viewer({ start, list }: { start: View; list?: Set<string> }) {
+function Viewer({
+  start,
+  list,
+  world = tree,
+}: {
+  start: View;
+  list?: Set<string>;
+  world?: typeof tree;
+}) {
   const [at, setAt] = useState<{ view: View; camera: Camera }>({ view: start, camera: "fit" });
   return (
     <AtlasCanvas
-      tree={tree}
+      tree={world}
       view={at.view}
       camera={at.camera}
       seenMaps={list}
@@ -136,6 +144,46 @@ describe("the first time", () => {
     // Hidden with no ease: under a see-through (fogged) part it would come back for a moment.
     expect(paper(c).classList.contains("is-done")).toBe(true);
     expect(paper(c).classList.contains("atlas-canvas-eased")).toBe(false);
+  });
+
+  it("a map in it whose name would stand in the large one gives way until that has gone", () => {
+    const isle = tree.byId.get("isle")!.map;
+    const inside = (id: string, x: number) =>
+      makeMap({
+        id,
+        name: id,
+        width: 100,
+        height: 100,
+        parent: "isle",
+        frame: { x, y: 200, width: 100, height: 100, rotation: 0 },
+      });
+    const world = buildMapTree({
+      ...makeProject({ maps: [isle, inside("Under", 300), inside("Beside", 600)] }),
+      ocean: {
+        width: 4000,
+        height: 3000,
+        sea: "default",
+        onOcean: [{ map: "isle", x: 1000, y: 1000, scale: 1, rotation: 0 }],
+      },
+    });
+    const rect = (x: number) => ({ left: x, right: x + 200, top: 100, bottom: 140 }) as DOMRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return rect(this.textContent === "Beside" ? 500 : 100);
+    });
+    const c = render(
+      <Viewer start={{ kind: "map", mapId: "isle" }} list={seen} world={world} />,
+    ).container;
+    const gaveWay = () => [...c.querySelectorAll(".gives-way")].map((e) => e.textContent);
+    expect(gaveWay()).toEqual([]);
+    loadAll(c);
+    expect(name(c)?.textContent).toBe("Isle");
+    expect(gaveWay()).toContain("Under");
+    expect(gaveWay()).not.toContain("Beside");
+    wait(REVEAL_NAME_MS + 300);
+    expect(name(c)).toBeNull();
+    expect(gaveWay()).toEqual([]);
   });
 
   it("only once, and never without a list (the editor)", () => {

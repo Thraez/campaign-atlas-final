@@ -1636,6 +1636,8 @@ function Editor({
             onCameraChange={setCamera}
             glide={glide}
             upright
+            // A new map may be meant for far out.
+            roam
             onEnterMap={clicking ? undefined : open}
             onViewChange={
               clicking

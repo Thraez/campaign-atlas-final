@@ -47,7 +47,7 @@ export function PinLegend(props: PinLegendProps) {
   if (presets.length === 0) return null;
 
   return (
-    <div className="absolute top-3 right-3 z-map-control select-none">
+    <div className="atlas-pin-legend absolute top-3 right-3 z-map-control select-none">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

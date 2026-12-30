@@ -9,10 +9,11 @@ import EditorPage from "@/editor/EditorPage";
 import { TEST_NOTES } from "../helpers/editorSet";
 
 /** The maps the canvas was last given. */
-const drawn = vi.hoisted((): { tree?: MapTree } => ({}));
+const drawn = vi.hoisted((): { tree?: MapTree; roam?: boolean } => ({}));
 vi.mock("@/atlas/canvas/AtlasCanvas", () => ({
-  AtlasCanvas: ({ tree }: { tree: MapTree }) => {
+  AtlasCanvas: ({ tree, roam }: { tree: MapTree; roam?: boolean }) => {
     drawn.tree = tree;
+    drawn.roam = roam;
     return null;
   },
 }));
@@ -56,6 +57,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   // The chosen campaign is kept there.
   localStorage.clear();
+});
+
+it("lets the DM work far out at sea (R-123)", () => {
+  expect(drawn.roam).toBe(true);
 });
 
 const find = async (name: string) => {

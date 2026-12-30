@@ -9,7 +9,7 @@
  * PLAYER-SAFE: the player bundle imports this file. Import nothing
  * editor-only here (no editor pages, draft hooks, save endpoints).
  */
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Polygon, Polyline, Tooltip } from "react-leaflet";
 import type { LeafletEventHandlerFnMap } from "leaflet";
 import type { MapScale, Point, Region, Route } from "@/atlas/content/schema";
@@ -48,12 +48,16 @@ export function RegionShape({
   className,
   children,
 }: RegionShapeProps) {
-  const color = regionColor(region, entityType);
+  // The same object while nothing in it changes: Leaflet writes all of it again for a new one.
+  const pathOptions = useMemo(
+    () => regionPathOptions(region, regionColor(region, entityType), { selected }),
+    [region, entityType, selected],
+  );
   return (
     <Polygon
       className={className}
       positions={positions}
-      pathOptions={regionPathOptions(region, color, { selected })}
+      pathOptions={pathOptions}
       eventHandlers={eventHandlers}
     >
       {/* Hover label so users don't rely on fill color alone to identify
@@ -89,12 +93,9 @@ export function RouteShape({
   eventHandlers,
 }: RouteShapeProps) {
   const { name, detail } = routeTooltipLines(route, points, scale);
+  const pathOptions = useMemo(() => routePathOptions(route, { selected }), [route, selected]);
   return (
-    <Polyline
-      positions={positions}
-      pathOptions={routePathOptions(route, { selected })}
-      eventHandlers={eventHandlers}
-    >
+    <Polyline positions={positions} pathOptions={pathOptions} eventHandlers={eventHandlers}>
       {!hideTooltip && (
         <Tooltip sticky direction="top" opacity={0.95}>
           <div className="text-xs">

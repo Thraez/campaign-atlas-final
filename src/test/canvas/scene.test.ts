@@ -13,6 +13,7 @@ import {
   type SceneMap,
 } from "@/atlas/canvas/scene";
 import { apply } from "@/atlas/canvas/matrix";
+import { pinSeen } from "@/atlas/canvas/names";
 import { buildMapTree, worldTurn, type MapTree } from "@/atlas/ocean/mapTree";
 import { nextView, type TreeView, type ViewCamera } from "@/atlas/ocean/zoomHandoff";
 import type { MapDocument, Point } from "@/atlas/content/schema";
@@ -65,9 +66,23 @@ function expectSame(before: Scene, after: Scene) {
       const q = corners(b)[j];
       expect(Math.hypot(p[0] - q[0], p[1] - q[1]), `${m.id} corner ${j}`).toBeLessThan(0.01);
     });
-    for (const k of ["picture", "outline", "name"] as const) expect(m[k]).toBeCloseTo(b[k], 6);
+    for (const k of [
+      "picture",
+      "outline",
+      "name",
+      "sign",
+      "zoom",
+      "leave",
+      "covered",
+      "detail",
+    ] as const)
+      expect(m[k], `${m.id} ${k}`).toBeCloseTo(b[k], 6);
+    for (const rank of ["big", "medium", "small"] as const)
+      expect(pinSeen(rank, m.zoom, m.leave, false)).toBeCloseTo(pinSeen(rank, b.zoom, b.leave, false), 6); // prettier-ignore
     expect([m.drawn, m.marked, m.small]).toEqual([b.drawn, b.marked, b.small]);
   });
+  // The names go by the zoom of the ground alone.
+  expect(after.groundZoom).toBeCloseTo(before.groundZoom, 6);
 }
 
 describe("a handoff", () => {
@@ -78,7 +93,7 @@ describe("a handoff", () => {
         expectSame(b, a);
         const id = to.kind === "map" ? to.mapId : "";
         // The map one comes into is whole, and its mark and name have gone.
-        expect(byId(a, id)).toMatchObject({ picture: 1, outline: 0, name: 0 });
+        expect(byId(a, id)).toMatchObject({ picture: 1, outline: 0, name: 0, sign: 0, detail: 1 });
       });
       expect(down.views.map((v) => (v.kind === "map" ? v.mapId : "ocean"))).toEqual(
         ["ocean", "isle", "town", "inn", "cellar"], // prettier-ignore
@@ -101,11 +116,56 @@ describe("what is in it", () => {
     expect(at(1.5)).toMatchObject({ picture: 1, outline: 0, drawn: true });
   });
 
+  it("the sign that one can go in stays while the whole ocean is on screen", () => {
+    const whole = Math.log2(SCREENS[0].width / 10000);
+    const s = scene(OCEAN, { center: [5000, 3000], zoom: whole });
+    for (const id of ["isle", "reef"]) expect(byId(s, id)!.sign, id).toBe(1);
+  });
+
+  it("no map has its name over it while one is in it, also a wide one on a phone", () => {
+    const wide = buildMapTree({
+      ...makeProject({ maps: [map("flat", 4000, 1000), map("dot", 200, 200)] }),
+      ocean: {
+        width: 10000,
+        height: 6000,
+        sea: "default",
+        onOcean: [
+          { map: "flat", x: 1000, y: 1000, scale: 1, rotation: 0 },
+          { map: "dot", x: 9000, y: 5000, scale: 1, rotation: 0 },
+        ],
+      },
+    });
+    for (const vp of SCREENS) {
+      const at = (zoom: number) =>
+        sceneFor(wide, isle("flat"), { center: [2000, 500], zoom, turn: 0 }, vp).maps[0];
+      const { leave } = at(0);
+      expect(at(leave - 0.7).name).toBe(1);
+      for (let zoom = leave; zoom < leave + 4; zoom += 0.1) expect(at(zoom).name).toBe(0);
+    }
+  });
+
+  it("a map that nearly fills the ocean has its name there, and none once one clicks into it", () => {
+    const t = buildMapTree({
+      ...makeProject({ maps: [map("land", 1000, 600)] }),
+      ocean: {
+        width: 1000,
+        height: 600,
+        sea: "default",
+        onOcean: [{ map: "land", x: 0, y: 0, scale: 1, rotation: 0 }],
+      },
+    });
+    const vp = SCREENS[0];
+    const name = (zoom: number) =>
+      sceneFor(t, OCEAN, { center: [500, 300], zoom, turn: 0 }, vp).maps[0].name;
+    expect(name(Math.log2(Math.min(vp.width / 1160, vp.height / 696)))).toBeCloseTo(1);
+    expect(name(Math.log2(Math.min(vp.width / 1000, vp.height / 600)))).toBeCloseTo(0);
+  });
+
   it("reduced motion: there or not, nothing between", () => {
     for (let zoom = -2; zoom < 3; zoom += 0.1) {
       const s = scene(isle("isle"), { center: [1650, 1200], zoom }, SCREENS[0], { reduceMotion: true }); // prettier-ignore
       for (const m of s.maps)
-        for (const v of [m.picture, m.outline, m.name]) expect([0, 1]).toContain(v);
+        for (const v of [m.picture, m.outline, m.name, m.sign]) expect([0, 1]).toContain(v);
     }
   });
 
@@ -150,6 +210,49 @@ describe("what is in it", () => {
     expect(s.maps.filter((m) => m.drawn)).toHaveLength(MAX_MAPS);
     expect(s.maps.find((m) => m.id === "m7")!.drawn).toBe(true);
     expect(s.maps).toHaveLength(60); // the others keep their mark
+  });
+
+  it("what lies on a map comes as one nears it, and goes as the map inside covers it", () => {
+    const at = (id: string, zoom: number) =>
+      byId(scene(isle("isle"), { center: [1650, 1200], zoom }), id)!;
+    const { leave, zoom } = at("town", 0);
+    const off = zoom; // the town's own zoom at the isle's zoom 0
+    const near = [-1.1, -0.5, 0].map((d) => at("town", leave - off + d).detail);
+    expect(near[0]).toBe(0);
+    expect(near[1]).toBeGreaterThan(0);
+    expect(near[1]).toBeLessThan(1);
+    expect(near[2]).toBe(1);
+    // The town grows over the isle: from none of the screen to all of it.
+    expect(at("isle", -1)).toMatchObject({ covered: 0, detail: 1 });
+    const zooms = Array.from({ length: 30 }, (_, i) => -1 + i * 0.2);
+    const seen = zooms.map((z) => at("isle", z)).filter((m) => m !== undefined);
+    const covered = seen.map((m) => m.covered);
+    expect(covered).toEqual([...covered].sort((a, b) => a - b));
+    expect(seen.at(-1)).toMatchObject({ covered: 1, detail: 0 });
+  });
+
+  it("ground under two maps that overlap is covered once", () => {
+    const land = map("land", 1000, 1000);
+    const inside = (id: string) =>
+      map(id, 1000, 2000, { parent: "land", frame: { x: 0, y: 0, width: 500, height: 1000, rotation: 0 } }); // prettier-ignore
+    const t = buildMapTree({
+      ...makeProject({ maps: [land, inside("a"), inside("b")] }),
+      ocean: {
+        width: 1000,
+        height: 1000,
+        sea: "default",
+        onOcean: [{ map: "land", x: 0, y: 0, scale: 1, rotation: 0 }],
+      },
+    });
+    const s = sceneFor(t, isle("land"), { center: [500, 500], zoom: 0, turn: 0 }, { width: 1000, height: 1000 }); // prettier-ignore
+    expect(byId(s, "a")!.picture).toBe(1);
+    expect(byId(s, "land")!.covered).toBeCloseTo(0.5);
+  });
+
+  it("all that lies on a map one can't leave shows, from however far out", () => {
+    const t = buildMapTree(makeProject({ maps: [map("land", 1000, 1000)] }));
+    const s = sceneFor(t, isle("land"), { center: [500, 500], zoom: -5, turn: 0 }, SCREENS[0]);
+    expect(byId(s, "land")).toMatchObject({ leave: -Infinity, detail: 1 });
   });
 
   it("a view that is not in the tree is an empty scene", () => {

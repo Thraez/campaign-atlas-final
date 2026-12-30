@@ -37,6 +37,15 @@ const bounds = {
 // self-reference for extend()
 (bounds as unknown as { extend: () => unknown }).extend = () => bounds;
 
+/** One element for each pane, in the page: what is drawn into a pane can be found there. */
+const panes = new Map<string, HTMLElement>();
+function pane(name: string): HTMLElement {
+  let el = panes.get(name);
+  if (!el) panes.set(name, (el = document.createElement("div")));
+  if (!el.isConnected) document.body.append(el);
+  return el;
+}
+
 const STABLE_MAP = {
   options: {} as Record<string, unknown>,
   getBounds: () => bounds,
@@ -47,8 +56,8 @@ const STABLE_MAP = {
   getContainer: () => document.createElement("div"),
   getSize: () => ({ x: 800, y: 600 }),
   getPanes: () => ({ overlayPane: document.createElement("div") }),
-  getPane: () => document.createElement("div"),
-  createPane: () => document.createElement("div"),
+  getPane: pane,
+  createPane: pane,
   setView: vi.fn(),
   flyTo: vi.fn(),
   panTo: vi.fn(),

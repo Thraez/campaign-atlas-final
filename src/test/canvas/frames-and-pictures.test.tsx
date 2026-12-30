@@ -1,8 +1,8 @@
 /**
  * P-07: frames and pictures that respond. Through a react-leaflet mock that
- * stands in for the Leaflet elements the classes land on: an outline's path
- * and its label. The pictures and their drawn chart paper are the scene's own
- * elements (`ScenePicture`, R-123).
+ * stands in for the Leaflet element the classes land on: an outline's path. The
+ * map's name beside it, the pictures and their drawn chart paper are elements of
+ * our own (`PinLayer`, `ScenePicture`, R-123).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -19,12 +19,7 @@ vi.mock("react-leaflet", async () => {
   const json = (v: unknown) => JSON.stringify(v ?? null);
   return {
     ...base,
-    Tooltip: ({ children, className }: { children?: React.ReactNode; className?: string }) => (
-      <div data-leaflet="Tooltip" className={className}>
-        {children}
-      </div>
-    ),
-    // An outline: its path, its label, and the Leaflet layer the `add` event hands over.
+    // An outline: its path, and the Leaflet layer the `add` event hands over.
     Polygon: ({
       children,
       pathOptions,
@@ -39,16 +34,9 @@ vi.mock("react-leaflet", async () => {
       const box = useRef<HTMLDivElement>(null);
       useEffect(() => {
         const root = box.current!;
-        const tip = {
-          getElement: () => root.querySelector('[data-leaflet="Tooltip"]'),
-          update() {},
-          setLatLng() {},
-        };
         eventHandlers?.add?.({
           target: {
             getElement: () => root.querySelector("path"),
-            getTooltip: () => tip,
-            getCenter: () => ({ lat: 0, lng: 0 }),
           },
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -72,7 +60,7 @@ vi.mock("react-leaflet", async () => {
 let reduceMotion = false;
 vi.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => reduceMotion }));
 
-const { SceneMarks, LABEL_CLASS } = await import("@/atlas/canvas/SceneMarks");
+const { SceneMarks } = await import("@/atlas/canvas/SceneMarks");
 const { ScenePicture } = await import("@/atlas/canvas/ScenePicture");
 const { PICTURE_FADE_MS } = await import("@/atlas/canvas/pictureReveal");
 const { makeMap, makeLayer } = await import("../helpers/makeProject");
@@ -125,6 +113,9 @@ const tree: MapTree = {
 
 /** The marks as one sees them from the parent map, or from the ocean. */
 function marksOf(kind: "map" | "ocean" = "map", onEnterMap?: (id: string) => void) {
+  // The names, as `PinLayer` hands them over: each in an element that holds its place.
+  const holder = document.createElement("div");
+  const label = holder.appendChild(document.createElement("div"));
   const r = render(
     <SceneMarks
       tree={tree}
@@ -132,11 +123,11 @@ function marksOf(kind: "map" | "ocean" = "map", onEnterMap?: (id: string) => voi
       viewHeight={400}
       maps={kind === "map" ? [child] : [parent]}
       marks={{ current: new Map() }}
+      names={{ current: new Map([[kind === "map" ? "oskmark" : "quessaly", holder]]) }}
       onEnterMap={onEnterMap}
     />,
   );
   const path = r.container.querySelector("path")!;
-  const label = r.container.querySelector<HTMLElement>('[data-leaflet="Tooltip"]')!;
   return { r, path, label };
 }
 
@@ -170,19 +161,14 @@ const noBox = () => {};
 const noDone = () => {};
 
 describe("P-07 frames", () => {
-  it("the label names its map and carries the class the stylesheet keys on", () => {
-    const { label } = marksOf();
-    expect(label.classList.contains(LABEL_CLASS)).toBe(true);
-    expect(label.textContent).toBe("Oskmark");
-  });
-
   it("our transitions keep Leaflet's zoom transform while the map zooms (CSS)", () => {
     // jsdom can't run a zoom: check the stylesheet. Leaflet sets `transition:
     // transform` on .leaflet-zoom-animated under .leaflet-zoom-anim; a rule of
-    // ours that sets `transition` on a tooltip or image must list it again there.
+    // ours that sets `transition` on such an element must list it again there.
     const css = fs.readFileSync(path.resolve(__dirname, "../../index.css"), "utf8");
-    // Pictures lie in the scene, which Leaflet never transitions one by one.
-    for (const sel of [".atlas-canvas-label.atlas-canvas-eased"]) {
+    // Pictures lie in the scene, which Leaflet never transitions one by one, and of a map's
+    // name only the part inside, which has no place of its own, eases.
+    for (const sel of [".atlas-pins__pin"]) {
       const esc = sel.replace(/[.-]/g, "\\$&");
       const twin = css.match(new RegExp(`\\.leaflet-zoom-anim ${esc} \\{([^}]*)\\}`))?.[1] ?? "";
       expect(twin, sel).toMatch(/transition:\s*transform 0\.25s cubic-bezier\(0, 0, 0\.25, 1\),/);
@@ -206,6 +192,13 @@ describe("P-07 frames", () => {
     for (const el of [path, label]) expect(el.classList.contains("is-hover")).toBe(true);
     fireEvent.mouseOut(path);
     for (const el of [path, label]) expect(el.classList.contains("is-hover")).toBe(false);
+  });
+
+  it("the name, which outlives its outline, keeps no hover look when one goes in", () => {
+    const { r, path, label } = marksOf();
+    fireEvent.mouseOver(path);
+    r.unmount();
+    expect(label.classList.contains("is-hover")).toBe(false);
   });
 
   it("pressed from pointer-down until release anywhere, or a map drag", () => {

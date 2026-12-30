@@ -1,9 +1,9 @@
 # R-123 One endless canvas
 
-Status: part 1 built and reviewed; parts 2 to 5 open
+Status: part 1 merged; part 2 built and reviewed, waits for the gate; parts 3 to 5 open
 Blocked by: nothing
 Size: XL, in five parts, each with its own PR
-Branch: `zoom-world`
+Branch: `zoom-world` (part 1), `names-and-pins` (part 2)
 Model: Opus
 Design: `docs/adr/0010-one-endless-canvas.md`
 
@@ -75,15 +75,100 @@ Safety: nothing hidden newly reaches a player's build. What a map two levels up 
 
 ## Part 1: open
 
-- The first zoom in (above). Next to try: the new view's pins and names a frame after the handoff.
 - Not tried on a real phone, a trackpad or in Safari.
-- Dragging onto a neighbour does not make it the current map until one zooms, so its pins are not there yet (part 2).
-- Names can lie over each other (part 2).
-- At a handoff the pins, routes, area outlines, legend and scale bar come or go all at once (part 2).
-- One can drag far out into empty sea, and nothing points back (part 2: keep some map in reach, or show the way back).
+- Done in part 2: the slow handoffs, a neighbour's pins, names over each other, things that came or went all at once at a
+  handoff, and getting lost at sea.
 - In the editor a handoff into a turned map turns the screen.
 
 ## Part 1: provisional calls
 
 - The numbers in ADR-0010 for when a picture, outline and name show are a first choice. Isak looks at them.
 - Small copies make the published site somewhat larger: one light WebP for each large map inside another.
+
+## Part 2: built (2026-12-30)
+
+By the plan in `assets/R-123-part-2-plan.md`. The decisions are in ADR-0010, "Decided while building part 2".
+
+- **How early it shows**: early, medium or late, in the editor under a pin's look. `src/atlas/pins/rank.ts`.
+- `src/atlas/canvas/names.ts` works out ahead which names stand; `pins.ts` which pins are in the page; `PinLayer.tsx` draws both, for
+  every map in sight. A pin of a map inside shows before one is in it, and a neighbour's pins are there after a drag.
+- `src/atlas/map/MapShapes.tsx` and `src/atlas/canvas/SceneShapes.tsx`: the areas, routes and grid of every map in sight. Only what
+  the campaign's `atlas.json` ships; nothing counts or hints at the rest.
+- `src/atlas/map/settledMap.tsx`: the legend, minimap, scale bar and credits wait until the map is still.
+- `src/atlas/canvas/panBack.ts` and `KeepInReach.tsx`: the canvas slides back from the empty sea.
+- On a turned map a place now moves clear of the story sheet, and the scale bar is right.
+
+Not as planned: at most 300 pins instead of 600 (measured, below); pins off the screen aren't drawn while the canvas moves; the
+pin's shadow is painted instead of a filter; parts of the page are held back in a handoff instead of being split into smaller ones.
+
+## Part 2: measured
+
+In headless Chrome with the processor slowed 4 times, a fresh page for each run, five runs, medians. The invented world, four levels
+deep, filled up to 200 pins, 12 areas and 8 routes on each map; one map turned, one that wraps. The three numbers are the first zoom
+in, the way out, and in again; the pinch goes three levels deep, not into the inn. "Before" is this branch with the pins (step 4), but not yet the shapes and the tuning.
+
+| Frames under 25 ms (goal: 95%)     | Before              | After               |
+| ---------------------------------- | ------------------- | ------------------- |
+| Wheel, 1440x900, 200 pins a map    | 10.5 / 31.6 / 8.1%  | 31.1 / 46.2 / 34.9% |
+| Pinch, 390x844, 200 pins a map     | 34.3 / 54.4 / 24.6% | 74.4 / 76.1 / 69.2% |
+| Wheel, the invented world as it is | not measured        | 80.2 / 85.2 / 82%   |
+| Pinch, the invented world as it is | not measured        | 99.6 / 100 / 100%   |
+
+- **The goal of 95% is missed** with 200 pins a map, with the wheel by far. With few pins, as the real maps have today, the pinch
+  meets it and the wheel does not.
+- **Handoff frames** (goal: none over 50 ms), 200 pins a map: before, every one was over; the medians were 65 to 165 ms. After: medians
+  25 to 93 ms, 22 of 60 over with the wheel and 15 of 35 with the pinch, the longest 110 ms. The first handoff of a page is the slowest. In
+  the world as it is: none over, the longest 48 ms.
+- **Pins made in a handoff** (goal: none): none.
+- Long tasks (over 50 ms) in one zoom, 200 pins a map, medians: 33 to 41 before, 0 to 3 after.
+- Another program used the computer. Before and after ran in turns. The wheel with 200 pins had a moderate load, the other three rows a
+  heavy one, so those are rather too low. Compare the rows' two columns, not the rows with each other. Runs under other loads differed by
+  20 points and more.
+- **Pictures either side of each handoff**: the change is within one point of that of any other step of the zoom of the same size, on
+  both screen sizes. With reduced motion up to 2.8 points more, as the legend, minimap and scale bar then change without a fade.
+
+## Part 2: the review (2026-12-30)
+
+A code review and a playtest in headless Chrome. Fixed, each with a test:
+
+- An area whose note has its pin on another map threw the view there. It opens the story where one is.
+- With more than 300 pins in sight, the open story's pin or the one with the focus could be left out. They go first now.
+- A story sheet made taller moved the map for a pin pressed long ago. It clears one that is on screen.
+- After a drag onto a map beside it, the breadcrumb, minimap and scale stayed those of the old map. See ADR-0010, "A pan can
+  change the map too". Such a change is a step of its own for Back, as one by a zoom is.
+- Land hidden under the minimap or the buttons counted as seen, so the canvas did not slide back.
+- The pin of the open story has a ring, and always its name.
+- A map's name stood over it after one had gone in. It is gone before a map can be the current one.
+- On a touch screen a tapped pin kept its label after Back. Labels under the pointer are only for a pointer that can hover, and a
+  hover card goes with Back.
+- After Back out of a map its neighbours were missing for one frame.
+- In the editor the picked pin lost its name at the first click in the panel. "Size on the map" is now "How early it shows": early,
+  medium or late. The pin's picture has one size.
+
+Looked at, and right: the legend, minimap and scale bar go over 0.2 seconds after the wheel's glide ends, in two fades of 0.1.
+
+Accepted: the mark or name of a shown pin near a map's edge can lie over a neighbour's hidden ground. It covers that ground and
+reveals nothing (left open by R-124).
+
+## Part 2: open
+
+- A drag back onto a map that lies inside the current one goes into it only at the next zoom, and where the zoom is closer than
+  the other map allows, the current one stays.
+- A slow drag over a wide sea, with rests, slides back each time. One crosses it with quick drags or by zooming out.
+
+- Not tried on a real phone, a trackpad or in Safari.
+- The wheel misses its goal with 200 pins on every map (above). Next to try: fewer layers for the browser to put together, so
+  pins and names painted on one surface while the canvas moves.
+- A map with more than 300 pins has only 300 of them in the page at once.
+- The name of a pin, unlike that of a map, can still lie under a map's large arrival name.
+- In the editor a handoff into a turned map turns the screen, and other maps' pins don't show there.
+
+## Part 2: provisional calls
+
+Isak looks at these:
+
+- How early a land's pins show from outside, and which kinds are big: capital, region, monument, player base, and a medium pin that
+  leads to a map.
+- People, shops and items show their name only when pointed at, as before.
+- Lost at sea: the canvas slides back, without a button.
+- Legend, minimap, scale bar and credits change 0.2 seconds after the map stops.

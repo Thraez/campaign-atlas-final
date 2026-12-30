@@ -11,7 +11,7 @@ import {
 import type { EditorNote } from "../api";
 import type { Selection } from "../canvas/MapItems";
 import * as cmd from "../model/commands";
-import { noteOfMap } from "../model/noteCommands";
+import { leadsToMap, noteOfMap } from "../model/noteCommands";
 import { routePoints } from "../model/routePoints";
 import type { Verdicts } from "../model/verdicts";
 import { resizeOcean } from "../model/world";
@@ -416,6 +416,7 @@ function PinInspector({
       <PinLook
         pin={pin}
         type={note?.type}
+        leadsToMap={leadsToMap(set, notes, pin, map.id)}
         onStyle={(style) =>
           actions.run("Change how the pin looks", cmd.setPinStyle(map.id, index, style))
         }

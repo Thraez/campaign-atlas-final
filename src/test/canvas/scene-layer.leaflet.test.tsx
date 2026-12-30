@@ -1,6 +1,8 @@
 /** R-123 on the real Leaflet map: what the canvas has in the page round a zoom handoff. */
 import { act, cleanup, render } from "@testing-library/react";
 import L from "leaflet";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CanvasView } from "@/atlas/canvas/AtlasCanvas";
 import { apply } from "@/atlas/canvas/matrix";
@@ -122,4 +124,27 @@ it("a map whose surroundings this player doesn't get leaves no trace", async () 
   );
   expect(orphans.html).not.toMatch(/secret-keep|nowhere|not-in-this-file/);
   expect(orphans.size).toBe(alone.size);
+});
+
+it("a map that a jump brings in is there before the browser paints", async () => {
+  // As a browser runs it: `act` would do the later work too.
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const was = env.IS_REACT_ACT_ENVIRONMENT;
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  const holder = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(holder);
+  try {
+    root.render(
+      canvas(deepTree, { kind: "map", mapId: "cellar" }, { center: [400, 400], zoom: 0 }),
+    );
+    await vi.waitFor(() => expect(ids(holder)).toContain("cellar"));
+    expect(ids(holder)).not.toContain("reef");
+    flushSync(() => root.render(canvas(deepTree, OCEAN, { center: [5000, 3000], zoom: -3.3 })));
+    await Promise.resolve(); // the browser paints no sooner than after this
+    expect(ids(holder)).toEqual(expect.arrayContaining(["isle", "reef"]));
+  } finally {
+    root.unmount();
+    holder.remove();
+    env.IS_REACT_ACT_ENVIRONMENT = was;
+  }
 });

@@ -1,8 +1,8 @@
 /**
- * The mark on every map one can go into (R-123): a thin outline, its name and a small sign
- * beside it. The outline takes the click, the hover and the keyboard, also once it can't be
- * seen, and is a layer of Leaflet's in the current view's pixels. How visible each part is
- * follows the map's size (`scene.ts`): `SceneLayer` sets it with `paintMark`, every frame.
+ * The mark on every map one can go into (R-123): a thin outline, and with its name
+ * (`PinLayer.tsx`) a small sign. The outline takes the click, the hover and the keyboard, also
+ * once it can't be seen, and is a layer of Leaflet's in the current view's pixels. How visible
+ * it is follows the map's size (`scene.ts`): `SceneLayer` sets it with `paintMark`, every frame.
  *
  * - The outline goes as the map's picture comes in. A map on the ocean always shows its
  *   picture: it has no outline but on hover, and its sign goes with its name.
@@ -19,7 +19,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type L from "leaflet";
 import type { PathOptions } from "leaflet";
-import { Polygon, Tooltip, useMap } from "react-leaflet";
+import { Polygon, useMap } from "react-leaflet";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { isPressKey, nameShape } from "../map/shapeKeys";
 import { stackOverAreas } from "../map/stackBySize";
@@ -27,7 +27,6 @@ import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { isBlended, toLatLng } from "./canvasGeometry";
 import { apply } from "./matrix";
-import { steadyLabel } from "./steadyLabel";
 import { EASED_CLASS } from "./pictureReveal";
 import { placeInView, type SceneMap } from "./scene";
 
@@ -35,8 +34,6 @@ import { placeInView, type SceneMap } from "./scene";
 export const OUTLINE_EASE_MS = 150;
 export const HOVER_CLASS = "is-hover";
 export const PRESSED_CLASS = "is-pressed";
-/** The label (Leaflet tooltip) class; its look is in `src/index.css`. */
-export const LABEL_CLASS = "atlas-canvas-label";
 
 // The attributes Leaflet sets; the stylesheet's frame rules (P-07) draw over
 // them with eased transitions, and these stay as the look without it.
@@ -79,8 +76,10 @@ interface Handlers {
 
 /** The outlines on the map, by map id. */
 type Marks = MutableRefObject<Map<string, L.Polygon>>;
+/** The elements that hold the names, by map id. */
+type Names = MutableRefObject<Map<string, HTMLElement>>;
 
-/** Shows a mark as far as the scene has it; a map the scene doesn't have has none. */
+/** Shows an outline as far as the scene has it; a map the scene doesn't have has none. */
 export function paintMark(mark: L.Polygon, at: SceneMap | undefined): void {
   const outline = String(+(at?.outline ?? 0).toFixed(2));
   const path = mark.getElement() as SVGElement | undefined;
@@ -89,12 +88,6 @@ export function paintMark(mark: L.Polygon, at: SceneMap | undefined): void {
     // An outline that doesn't show has no dark edge to draw either.
     path.classList.toggle("is-unseen", outline === "0");
   }
-  const label = mark.getTooltip()?.getElement();
-  if (!label) return;
-  const name = String(+(at?.name ?? 0).toFixed(2));
-  if (label.style.getPropertyValue("--name") !== name) label.style.setProperty("--name", name);
-  const sign = at?.node.parentId === null ? "1" : outline;
-  if (label.style.getPropertyValue("--sign") !== sign) label.style.setProperty("--sign", sign);
 }
 
 /** Hover state for one view's outlines; tells the caller, and clears on unmount. */
@@ -120,10 +113,9 @@ function useHover(onFrameHover: Handlers["onFrameHover"]) {
   return [hovered, set] as const;
 }
 
-/** The outline's path and its label: what the state classes go on. */
-function outlineElements(layer: L.Polygon | null): HTMLElement[] {
-  if (!layer) return [];
-  const els = [layer.getElement(), layer.getTooltip()?.getElement()];
+/** The outline's path and the map's name: what the state classes go on. */
+function outlineElements(layer: L.Polygon | null, name: HTMLElement | undefined): HTMLElement[] {
+  const els = [layer?.getElement(), name?.firstElementChild];
   return els.filter((e): e is HTMLElement => e instanceof Element);
 }
 
@@ -139,6 +131,7 @@ function Outline({
   motion,
   main,
   marks,
+  names,
 }: {
   id: string;
   name: string;
@@ -152,6 +145,7 @@ function Outline({
   /** It lies right in the current map: it is in the tab order, and a screen reader hears of it. */
   main: boolean;
   marks: Marks;
+  names: Names;
 }) {
   const map = useMap();
   // The Leaflet layer, from its `add` event (no ref: the test mocks of Polygon take none).
@@ -160,12 +154,19 @@ function Outline({
 
   // Hover, press and the ease, as classes on the outline and its label.
   useEffect(() => {
-    for (const el of outlineElements(layer.current)) {
+    for (const el of outlineElements(layer.current, names.current.get(id))) {
       el.classList.toggle(HOVER_CLASS, hovered);
       el.classList.toggle(PRESSED_CLASS, pressed);
       el.classList.toggle(EASED_CLASS, motion);
     }
-  }, [hovered, pressed, motion]);
+  }, [hovered, pressed, motion, names, id]);
+  // The name stays when one goes into its map, and the outline doesn't.
+  useEffect(() => {
+    const all = names.current;
+    return () => {
+      all.get(id)?.firstElementChild?.classList.remove(HOVER_CLASS, PRESSED_CLASS);
+    };
+  }, [names, id]);
 
   useEffect(() => {
     const all = marks.current;
@@ -183,9 +184,6 @@ function Outline({
     el.setAttribute("tabindex", main ? "0" : "-1");
     if (main) el.removeAttribute("aria-hidden");
     else el.setAttribute("aria-hidden", "true");
-    const label = layer.current?.getTooltip()?.getElement();
-    if (main) label?.removeAttribute("aria-hidden");
-    else label?.setAttribute("aria-hidden", "true");
   }, [main]);
 
   // Pressed: from a pointer-down on the outline until it is released anywhere,
@@ -213,35 +211,6 @@ function Outline({
     };
   }, [map]);
 
-  useEffect(() => {
-    const label = layer.current?.getTooltip();
-    if (label) steadyLabel(label);
-  }, []);
-
-  // Leaflet centres a label by its width when it opens; the display font may
-  // land after that, so centre it again once the page's fonts are in.
-  useEffect(() => {
-    let alive = true;
-    const fonts = typeof document === "undefined" ? undefined : document.fonts;
-    fonts?.ready.then(() => {
-      if (alive) layer.current?.getTooltip()?.update();
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // Leaflet places a label only when it opens: when the outline gets another
-  // place (a move, or its undo), take the label along.
-  const place = JSON.stringify(positions);
-  const labelledAt = useRef(place);
-  useEffect(() => {
-    if (labelledAt.current === place) return;
-    labelledAt.current = place;
-    const outline = layer.current;
-    if (outline) outline.getTooltip()?.setLatLng(outline.getCenter());
-  }, [place]);
-
   return (
     <Polygon
       positions={positions}
@@ -264,16 +233,7 @@ function Outline({
         mouseover: (e) => setHovered(id, e.originalEvent),
         mouseout: () => setHovered(null),
       }}
-    >
-      <Tooltip
-        permanent
-        direction="center"
-        className={idle === BLENDED ? `${LABEL_CLASS} ${LABEL_CLASS}--blended` : LABEL_CLASS}
-        opacity={1}
-      >
-        {name}
-      </Tooltip>
-    </Polygon>
+    />
   );
 }
 
@@ -305,6 +265,7 @@ function MapMark({
   onEnterMap?: (mapId: string) => void;
   motion: boolean;
   marks: Marks;
+  names: Names;
 }) {
   const { id, name, width: w, height: h } = node.map;
   const kind = view.kind;
@@ -345,6 +306,7 @@ export function SceneMarks({
   viewHeight,
   maps,
   marks,
+  names,
   onEnterMap,
   onFrameHover,
 }: {
@@ -354,6 +316,7 @@ export function SceneMarks({
   /** From the bottom to the top. */
   maps: MapTreeNode[];
   marks: Marks;
+  names: Names;
 } & Handlers) {
   const [hovered, setHovered] = useHover(onFrameHover);
   const motion = !useReduceMotion();
@@ -389,6 +352,7 @@ export function SceneMarks({
           onEnterMap={onEnterMap}
           motion={motion}
           marks={marks}
+          names={names}
         />
       ))}
     </>

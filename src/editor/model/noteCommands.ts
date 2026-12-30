@@ -6,7 +6,7 @@
  * Writing an entry changes what a campaign gets that had none, so every
  * command writes down what each campaign gets now (`noteChoice`) first.
  */
-import type { NoteOverride } from "@/atlas/content/schemaV2";
+import type { NoteOverride, PinV2 } from "@/atlas/content/schemaV2";
 import type { EntityVisibility } from "@/atlas/content/schema";
 import { CATEGORIES, categoryForType } from "@/atlas/content/entityCategory";
 import { visibilityFor } from "@/atlas/content/resolveCampaign";
@@ -230,4 +230,24 @@ export function noteOfMap(
   return (
     here.find((n) => n.id === map.id) ?? here.find((n) => n.title.trim().toLowerCase() === name)
   );
+}
+
+/** Whether a pin leads to another map: it opens one, or its note is that map's own (`pinsToMaps` in `pins/rank.ts`). */
+export function leadsToMap(
+  set: SourceSet,
+  notes: ReadonlyMap<string, EditorNote>,
+  pin: PinV2,
+  on: string,
+): boolean {
+  const note = notes.get(pin.note);
+  return allMaps(set).some(({ map, world }) => {
+    if (map.id === on) return false;
+    if (map.id === pin.opensMap) return true;
+    // Only a map with this note's id or name is worth going through all notes for.
+    return (
+      !!note &&
+      !!noteOfMap([note], map, world) &&
+      noteOfMap([...notes.values()], map, world) === note
+    );
+  });
 }

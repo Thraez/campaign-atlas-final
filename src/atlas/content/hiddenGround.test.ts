@@ -493,6 +493,17 @@ describe("what sits on a map that is drawn round a hidden area", () => {
     expect(ships).toEqual({ lair: false, wall: true, quarter: false, next: true });
   });
 
+  it("keeps an area out for a thin overlap, also with two corners almost on one spot", () => {
+    // 0.05 px into the lair, which starts at 375.
+    const field = (gap: number): Point[] => [...rect(100, 375, 375.05, 625).slice(0, 3), [375.05, 625 + gap], [100, 625]]; // prettier-ignore
+    for (const gap of [0, 1e-9, 0.0005, 0.01, 5]) {
+      const own = { regions: [area("field", field(gap))], sound: [sound("wind", { points: field(gap) })] };
+      const { r } = resolve([land, city(own)], "land", LAIR, "area", NOTES).a;
+      expect(r.regions.find((v) => v.id === "field")!.ships, `area, ${gap}`).toBe(false);
+      expect(r.sound[0].ships, `sound, ${gap}`).toBe(false);
+    }
+  });
+
   it("an area so hidden hides nothing itself", () => {
     const { r } = resolve(
       [land, city({ regions: [area("quarter", rect(100, 100, 500, 500))], pins: [pin("off", 200, 200)] })],

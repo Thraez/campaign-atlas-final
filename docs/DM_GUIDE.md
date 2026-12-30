@@ -86,6 +86,11 @@ A new note and its pin are two steps, so **Ctrl+Z** takes back the pin first, th
 
 Press **Settings of this pin** to change its name, who sees it or how it looks. Drag a pin to move it.
 
+**How early it shows**, under **Look**, says from how far out players see a pin. An **Early** pin shows from
+furthest out, then **Medium**, then **Late**. The pin itself stays the same size. Where names crowd each other the earlier pin
+keeps its name; the others show theirs when you zoom in or point at them. **Automatic** goes by what the pin is about, one step
+earlier when it leads to a map.
+
 ## Write a note
 
 1. Press **Write note**, or open one from its pin with **Open the note**.
