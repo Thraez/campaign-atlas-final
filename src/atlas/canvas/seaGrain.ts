@@ -8,7 +8,7 @@
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
 import type { SeaTint } from "../content/schema";
-import { HUGE_PX } from "./scene";
+import { HUGE_PX } from "../ocean/zoomHandoff";
 
 /** A size is alone on screen where it repeats after this many px. */
 const REPEAT_PX = 512;

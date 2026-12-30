@@ -79,8 +79,7 @@ Open after step 4:
 
 Open after step 7:
 
-- **For Isak:** every map in the new format has a `zoom.max`, and that one wins. New maps get 2, which is the 4 screen px. The six real maps have 3,
-  which is 8 screen px and a blur. Set them to 2, or let a map go without one?
+- Every map in the new format has a `zoom.max`, and that one wins. New maps get 2, which is the 4 screen px; the six real lands have 2 now.
 - Nothing in the test world has a pin inside the town it opens; the walk had two added in a copy.
 - Not tried on a real phone, a trackpad or in Safari, nor with a real screen reader.
 

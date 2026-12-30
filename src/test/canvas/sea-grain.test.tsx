@@ -1,7 +1,7 @@
 /** R-122: the sea's ripples keep about one size on screen, whatever the zoom. */
 import { expect, it } from "vitest";
 import { GRAIN_CLASS, grainShare, grainSizes, showGrain } from "@/atlas/canvas/seaGrain";
-import { HUGE_PX } from "@/atlas/canvas/scene";
+import { HUGE_PX } from "@/atlas/ocean/zoomHandoff";
 
 const sea = { src: "s", x: 0, y: 0, width: 22000, height: 16000, grain: { src: "g", size: 512 } };
 const sizes = grainSizes(sea);

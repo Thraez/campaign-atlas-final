@@ -1,6 +1,6 @@
 # R-122 One sea: maps blend into the ocean
 
-Status: in progress (the engine, the editor, the softer sea and a sea of any colour are merged, #202, #204, #205; the recipes for the real maps are open)
+Status: in progress (the six real lands lie on one ocean with calm water; open: a look on a real phone, and Isak's own look)
 Blocked by: nothing
 Size: L, in four parts, each with its own PR
 Branch: `ocean-blend` (part 1), `blend-controls` (part 2), `blend-softer` (part 3)
