@@ -12,6 +12,9 @@ import { distanceTo, edgeNoise, smooth } from "./grid";
 import { leftOut } from "./landMask";
 import type { LandRecipe } from "./recipe";
 
+/** The noise's own measure as a part of the strip: its bays are about nine times as wide. */
+const BAY = 0.03;
+
 export interface Sides {
   left: boolean;
   top: boolean;
@@ -49,28 +52,28 @@ export function landEdge(
   const longest = Math.max(width, height);
   const strip = Math.max(1, recipe.fade * longest);
   const cut = recipe.trim * longest;
-  const { wide, fine } = edgeNoise(width, height, longest / 1000, seed);
+  const { wide, fine } = edgeNoise(width, height, strip * BAY, seed);
   // The frame is cut off where the picture fades only: on a seam it would leave a gap.
   const shapes = leftOut(width, height, { trim: 0, leaveOut: recipe.leaveOut });
   const toShape = distanceTo(shapes, width, height);
 
-  /** 0 at an edge and before it, 1 a strip further in. */
-  const inFrom = (d: number, i: number) => {
-    const t = Math.min(1, Math.max(0, d / strip));
+  /** From how much of the strip lies between an edge and the pixel: 0 at the edge and before it. */
+  const shown = (part: number, i: number) => {
+    const t = Math.min(1, Math.max(0, part));
     // The bays are widest in the middle of the strip and none at its ends, so 0 stays 0.
     const sway = recipe.coast * (0.45 * wide[i] + 0.15 * fine[i]) * 4 * t * (1 - t);
     return smooth(0, 1, t + sway);
   };
   const alpha = new Float32Array(width * height);
+  /** How far a pixel is still from the end of the strip, as a part of it. */
+  const left = (at: number, size: number, first: boolean, last: boolean) =>
+    Math.max(first ? 1 - (at - cut) / strip : 0, last ? 1 - (size - 1 - at - cut) / strip : 0, 0);
   for (let y = 0, i = 0; y < height; y++) {
+    const down = left(y, height, sides.top, sides.bottom);
     for (let x = 0; x < width; x++, i++) {
-      // Each side for itself, so that a corner comes out round.
-      let a = inFrom(toShape[i], i);
-      if (sides.left) a *= inFrom(x - cut, i);
-      if (sides.right) a *= inFrom(width - 1 - x - cut, i);
-      if (sides.top) a *= inFrom(y - cut, i);
-      if (sides.bottom) a *= inFrom(height - 1 - y - cut, i);
-      alpha[i] = a;
+      const across = left(x, width, sides.left, sides.right);
+      // By the two together, so that a corner comes out round.
+      alpha[i] = shown(1 - Math.hypot(across, down), i) * shown(toShape[i] / strip, i);
     }
   }
   return { width, height, alpha, glow: new Float32Array(alpha.length) };

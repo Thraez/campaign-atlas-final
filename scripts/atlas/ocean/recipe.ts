@@ -29,7 +29,7 @@ export type BlendRecipe = Required<Omit<BlendV2, "into" | "land" | "sea">> & {
 };
 
 /** `into: land`: a strip this wide, found on real pictures. */
-export const LAND_FADE = 0.08;
+export const LAND_FADE = 0.12;
 
 /** What `land: auto` means in engine 1: found on six painted maps, dark and light. */
 const LAND_AUTO = 9;
