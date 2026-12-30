@@ -2,7 +2,7 @@
 /** R-123: from which zoom each name stands on the canvas, and each pin shows. */
 import { describe, expect, it } from "vitest";
 import type { Box } from "@/atlas/canvas/canvasGeometry";
-import { lastOverlap, nameStarts, pinSeen, type NameSpot } from "@/atlas/canvas/names";
+import { lastOverlap, nameStarts, nameSteps, pinSeen, type NameSpot } from "@/atlas/canvas/names";
 import type { Point } from "@/atlas/content/schema";
 
 /** The same numbers every run, 0 to 1. */
@@ -110,6 +110,22 @@ describe("which name goes first", () => {
     expect(all.a).toBeCloseTo(Math.log2(0.1));
     expect(all.b).toBe(0);
   });
+  it("gives way to a neighbour's name by the copy beside a map, whichever of the two wraps", () => {
+    const wrap: Point = [1000, 0];
+    const [round, plain] = [
+      { mapId: "world", wrap },
+      { mapId: "isle", priority: 9 },
+    ];
+    expect(starts(spot("a", 0, round), spot("b", 1100, plain)).a).toBe(0);
+    expect(starts(spot("a", 0, { ...round, priority: 9 }), spot("b", -900, {})).b).toBe(0);
+  });
+  it("a copy is in no one's way before copies show", () => {
+    const wrap: Point = [1000, 0];
+    const at = (wrapFrom: number) =>
+      starts(spot("a", 0, { mapId: "world", wrap, wrapFrom, priority: 9 }), spot("b", 1100)).b;
+    expect(at(-1)).toBe(0);
+    expect(at(1)).toBeCloseTo(Math.log2(100 / 1100)); // only the one really there
+  });
 });
 
 describe("on a whole atlas", () => {
@@ -131,7 +147,8 @@ describe("on a whole atlas", () => {
         size: 100 + d() * 1500,
         from,
         to: d() < 0.4 ? from + d() * 6 : Infinity,
-        wrap: i === 0,
+        wrap: i < 2,
+        wrapFrom: from + d() * 5,
       };
     });
     return Array.from({ length: 90 }, (_, i) => {
@@ -148,19 +165,25 @@ describe("on a whole atlas", () => {
         mode: (["always", "auto", "auto", "auto", "hover"] as const)[Math.floor(d() * 5)],
         from: m.from + d(),
         to: m.to,
-        wrap: m.wrap ? ([m.size, 0] as Point) : undefined,
+        ...(m.wrap && { wrap: [m.size, 0] as Point, wrapFrom: m.wrapFrom }),
       };
     });
   }
+  /** The copies of a name that show at a scale: how far each lies from it, on the ground. */
+  const copies = (s: NameSpot, k: number): Point[] => [
+    [0, 0],
+    ...(s.wrap && Math.log2(k) >= s.wrapFrom! ? ([s.wrap, [-s.wrap[0], 0]] as Point[]) : []),
+  ];
   /** Whether name `a` lies on name `b`, or on its pin, with the copies of a map that wraps. */
   const clash = (a: NameSpot, b: NameSpot, k: number, withMark: boolean) =>
-    (b.wrap && a.mapId === b.mapId ? [-1, 0, 1] : [0]).some((n) => {
-      if (a === b && n === 0) return false;
-      const shift = n && b.wrap ? b.wrap : [0, 0];
-      const p = onScreen([b.at[0] - a.at[0] + n * shift[0], b.at[1] - a.at[1] + n * shift[1]], k);
-      const at = [b.box, ...(withMark && b.mark && a !== b ? [b.mark] : [])];
-      return at.some((box) => overlap(a.box, moved(box, p)));
-    });
+    copies(a, k).some((from) =>
+      copies(b, k).some((to) => {
+        if (a === b && from[0] === to[0]) return false;
+        const p = onScreen([b.at[0] + to[0] - a.at[0] - from[0], b.at[1] - a.at[1]], k);
+        const at = [b.box, ...(withMark && b.mark && a !== b ? [b.mark] : [])];
+        return at.some((box) => overlap(a.box, moved(box, p)));
+      }),
+    );
 
   for (const seed of [1, 2, 3, 4, 5]) {
     it(`no two names that stand lie on each other at any zoom, and each comes as soon as it can (${seed})`, () => {
@@ -193,6 +216,15 @@ describe("on a whole atlas", () => {
     const sorted = (m: Map<string, number>) => [...m].sort(([a], [b]) => (a < b ? -1 : 1));
     expect(sorted(nameStarts([...spots].reverse()))).toEqual(sorted(nameStarts(spots)));
   });
+});
+
+it("can be worked out a little at a time", () => {
+  const steps = nameSteps([spot("a", 0), spot("b", 100)]);
+  let n = 0;
+  let r = steps.next();
+  while (!r.done) [r, n] = [steps.next(), n + 1];
+  expect(n).toBeGreaterThanOrEqual(2);
+  expect([...r.value]).toEqual([...nameStarts([spot("a", 0), spot("b", 100)])]);
 });
 
 describe("pinSeen", () => {

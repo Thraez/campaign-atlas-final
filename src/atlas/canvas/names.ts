@@ -46,8 +46,9 @@ export interface NameSpot {
    */
   from: number;
   to: number;
-  /** On a map that wraps: the way to its next copy, on the ground. */
+  /** On a map that wraps: the way to its next copy, on the ground, and the zoom at which copies come. */
   wrap?: Point;
+  wrapFrom?: number;
 }
 
 /** The scales between which `a` and `b`, `d` apart on the ground, overlap along one axis. */
@@ -75,6 +76,8 @@ interface Placed {
   ground: Box;
   around: Box;
   from: number;
+  /** To the map's copies beside it. */
+  wrap?: Point;
 }
 
 const NOWHERE: Box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
@@ -86,7 +89,7 @@ const join = (a: Box, b: Box): Box => ({
 });
 
 /** Whether a name can lie on any of a map's from the zoom on at which both can stand. */
-function canMeet(spot: NameSpot, [x, y]: Point, p: Placed): boolean {
+function canMeet(spot: NameSpot, x: number, y: number, p: Placed): boolean {
   const k = 2 ** Math.max(spot.from, p.from);
   const { ground: g, around: r } = p;
   // Clear on one side, and the ground between them only grows.
@@ -111,6 +114,19 @@ const before = (a: NameSpot, b: NameSpot): number =>
  * pin, is in its way, and then stays. `turn`: how far the ground lies turned on screen, in degrees.
  */
 export function nameStarts(spots: readonly NameSpot[], turn = 0): Map<string, number> {
+  const steps = nameSteps(spots, turn);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+
+const ASIDE = [0, -1, 1];
+
+/** `nameStarts` in small steps, one for each name. */
+export function* nameSteps(
+  spots: readonly NameSpot[],
+  turn = 0,
+): Generator<void, Map<string, number>, void> {
   const starts = new Map<string, number>(spots.map((s) => [s.key, Infinity]));
   const rad = (turn * Math.PI) / 180;
   const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
@@ -118,26 +134,39 @@ export function nameStarts(spots: readonly NameSpot[], turn = 0): Map<string, nu
   const byMap = new Map<string, Placed>();
 
   for (const spot of spots.filter((s) => s.mode === "always" || s.mode === "auto").sort(before)) {
+    yield;
     const at = turned(spot.at);
     const wrap = spot.wrap && turned(spot.wrap);
     let start = spot.from;
-    const giveWay = (box: Box, dx: number, dy: number, other: { start: number; to: number }) => {
-      const end = Math.min(Math.log2(lastOverlap(spot.box, box, dx, dy)), other.to);
-      if (other.start < end) start = Math.max(start, end);
+    const giveWay = (box: Box, dx: number, dy: number, since: number, until: number) => {
+      const end = Math.min(Math.log2(lastOverlap(spot.box, box, dx, dy)), until);
+      if (since < end) start = Math.max(start, end);
     };
+    const copiesFrom = spot.wrapFrom ?? -Infinity;
     // Its own next copy is in the way too, on a map narrower than the name.
-    if (wrap) giveWay(spot.box, wrap[0], wrap[1], { start: -Infinity, to: Infinity });
+    if (wrap) giveWay(spot.box, wrap[0], wrap[1], copiesFrom, Infinity);
     for (const [mapId, placed] of byMap) {
-      const copies = wrap && mapId === spot.mapId ? [0, -1, 1] : [0];
-      if (copies.length === 1 && !canMeet(spot, at, placed)) continue;
-      for (const other of placed.spots) {
-        if (start >= spot.to) break;
-        for (const n of copies) {
-          const dx = other.at[0] - at[0] + (n && wrap ? n * wrap[0] : 0);
-          const dy = other.at[1] - at[1] + (n && wrap ? n * wrap[1] : 0);
-          const until = { start: other.start, to: other.spot.to };
-          giveWay(other.spot.box, dx, dy, until);
-          if (other.spot.mark) giveWay(other.spot.mark, dx, dy, until);
+      // Every copy of the one against every copy of the other; on one map only how many lie between.
+      const theirs = placed.wrap;
+      const pairs = (theirs ? ASIDE : [0]).flatMap((n) =>
+        (wrap && mapId !== spot.mapId ? ASIDE : [0]).map((m) => {
+          const by = (i: 0 | 1) => (theirs ? n * theirs[i] : 0) - (wrap ? m * wrap[i] : 0);
+          return { n, m, by: [by(0), by(1)] };
+        }),
+      );
+      for (const { n, m, by } of pairs) {
+        if (!canMeet(spot, at[0] - by[0], at[1] - by[1], placed)) continue;
+        for (const other of placed.spots) {
+          if (start >= spot.to) break;
+          const dx = other.at[0] - at[0] + by[0];
+          const dy = other.at[1] - at[1] + by[1];
+          const since = Math.max(
+            other.start,
+            n ? (other.spot.wrapFrom ?? -Infinity) : -Infinity,
+            m ? copiesFrom : -Infinity,
+          );
+          giveWay(other.spot.box, dx, dy, since, other.spot.to);
+          if (other.spot.mark) giveWay(other.spot.mark, dx, dy, since, other.spot.to);
         }
       }
     }
@@ -148,6 +177,7 @@ export function nameStarts(spots: readonly NameSpot[], turn = 0): Map<string, nu
       ground: NOWHERE,
       around: NOWHERE,
       from: Infinity,
+      wrap,
     };
     p.spots.push({ spot, at, start });
     p.ground = join(p.ground, { minX: at[0], minY: at[1], maxX: at[0], maxY: at[1] });
