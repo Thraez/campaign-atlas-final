@@ -27,6 +27,10 @@ const TONES = 32;
 const RIM = 60;
 /** Painted water is calmer than this. */
 const CALM = 0.1;
+/** Less colour than this has no hue. */
+const GREY = 0.03;
+/** How alike two hues are at least when they are one: the cosine between them. */
+const SAME_HUE = 0.8;
 /** A click says this much round it, in thousandths. */
 const CLICK = 5;
 
@@ -270,8 +274,33 @@ function openSea(soft: Float32Array[], at: number[], round: Round) {
   const near = blur(Float32Array.from(core), width, height, 4 * unit);
   const seen = blur(Float32Array.from(kept), width, height, 4 * unit);
   for (let i = 0; i < core.length; i++) if (near[i] < 0.6 * seen[i]) core[i] = 0;
+  dropOtherHues(core, soft, mean, round);
   for (const spot of clicks) for (const i of spot) core[i] = 1;
   return { core, mean };
+}
+
+/**
+ * A patch by itself as calm and dark as the sea, but of another hue, is no sea: a purple raven
+ * on the land of a blue sea. A grey sea has no hue to go by.
+ */
+function dropOtherHues(
+  core: Uint8Array,
+  [, a, b]: Float32Array[],
+  mean: Float64Array,
+  { width, height }: Round,
+): void {
+  const own = Math.hypot(mean[1], mean[2]);
+  if (own < GREY) return;
+  eachPiece(core, width, height, (piece) => {
+    let ax = 0;
+    let bx = 0;
+    for (const i of piece) {
+      ax += a[i];
+      bx += b[i];
+    }
+    const hue = (ax * mean[1] + bx * mean[2]) / (Math.hypot(ax, bx) * own + 1e-6);
+    if (hue < SAME_HUE) for (const i of piece) core[i] = 0;
+  });
 }
 
 /** Blue or cyan: a sea wherever it shows. */
@@ -318,7 +347,7 @@ function shades(
     const [light, a, b] = centres.subarray(t * 3, t * 3 + 3);
     const colour = Math.hypot(a, b);
     // A grey sea has no hue: its shades are grey too.
-    const grey = own < 0.03;
+    const grey = own < GREY;
     return {
       hue: grey ? (colour < 0.05 ? 1 : 0) : (a * mean[1] + b * mean[2]) / (colour * own + 1e-6),
       earth: own < 0.09 ? 0 : towardsEarth([mean[1], mean[2]], [a, b]),

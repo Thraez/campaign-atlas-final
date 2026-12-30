@@ -77,6 +77,14 @@ describe("finding the sea", () => {
     expect(spots(landMask(map, blendRecipe({ engine: 1 })).kind)).toEqual([SEA, SEA, SEA]);
   });
 
+  it("a purple patch on the land is land, though it is as dark and calm as the sea", () => {
+    const map = paintedMap(W, H, { ...ISLAND, sea: [18, 66, 78], land: [168, 122, 48] });
+    for (let y = 170; y < 210; y++)
+      for (let x = 170; x < 230; x++) map.data.set([62, 40, 84], (y * W + x) * 4);
+    const { kind } = landMask(map, AUTO);
+    expect([kind[ON_LAND], kind[AT_SEA]]).toEqual([LAND, SEA]);
+  });
+
   it("a number for land is what it was: so much bluer than red", () => {
     const map = paintedMap(W, H, ISLAND);
     expect(landMask(map, blendRecipe({ land: 9 })).kind[AT_SEA]).toBe(SEA);
