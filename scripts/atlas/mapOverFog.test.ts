@@ -52,6 +52,15 @@ describe("a shape over fog", () => {
     expect(overFog(box(10, 10, 290, 20), strips, SIZE)).toBe(true); // the gap between
     expect(overFog(box(0, 0, 1, 1), fogOf("m", [], []), SIZE)).toBe(true);
     expect(overFog(box(0, 0, NaN, 1), lit, SIZE)).toBe(true);
+    expect(overFog([], lit, SIZE)).toBe(true);
+  });
+
+  it("is, for one with all its corners on one spot, that spot", () => {
+    const lit = fogOf("m", [box(400, 400, 500, 500)]);
+    expect(overFog(box(300, 300, 300, 300), lit, SIZE)).toBe(false);
+    expect(overFog(box(450, 450, 450, 450), lit, SIZE)).toBe(true);
+    expect(overFog(box(NaN, NaN, NaN, NaN), lit, SIZE)).toBe(true);
+    expect(overFog(box(Infinity, 1, Infinity, 1), lit, SIZE)).toBe(true);
   });
 });
 
