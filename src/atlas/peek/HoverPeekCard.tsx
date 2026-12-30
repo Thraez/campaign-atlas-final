@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { MapPin } from "lucide-react";
 import type { Entity } from "../content/schema";
 import { InsideBrief } from "../story/InsideLists";
@@ -23,6 +24,27 @@ export interface HoverPeekCardProps {
 /** How much taller the `opens` line makes the card. Too little, and the card lies over its pin. */
 export const PEEK_OPENS_HEIGHT = 24;
 
+/**
+ * The wheel over the card goes to what lies under it, so the map zooms as if the card weren't
+ * there. Not React's `onWheel`: that one can't keep the browser from zooming the page.
+ */
+function useWheelThrough() {
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    const pass = (e: WheelEvent) => {
+      const under = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .find((u) => !el.contains(u) && !u.contains(el));
+      if (under && !under.dispatchEvent(new WheelEvent("wheel", e))) e.preventDefault();
+    };
+    el.addEventListener("wheel", pass, { passive: false });
+    return () => el.removeEventListener("wheel", pass);
+  }, []);
+  return card;
+}
+
 export function HoverPeekCard({
   entity,
   hasPlacement,
@@ -37,8 +59,10 @@ export function HoverPeekCard({
   const img =
     entity.images.length > 0 && entity.images[0] ? normalizeAtlasAssetUrl(entity.images[0]) : null;
   const typeLabel = playerTypeLabel(entity.type);
+  const card = useWheelThrough();
   return (
     <div
+      ref={card}
       role="dialog"
       aria-label={`${entity.title} preview`}
       aria-modal="false"

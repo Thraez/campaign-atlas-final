@@ -1,4 +1,4 @@
-import { it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { HoverPeekCard } from "@/atlas/peek/HoverPeekCard";
 import type { Entity } from "@/atlas/content/schema";
@@ -91,4 +91,54 @@ it("shows the shared 'Image missing' fallback when the portrait 404s (Q93)", () 
   fireEvent.error(screen.getByRole("img"));
   expect(screen.getByText("Image missing")).toBeInTheDocument();
   expect(screen.queryByRole("img")).toBeNull();
+});
+
+describe("the wheel over the card (R-123)", () => {
+  afterEach(() => {
+    delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+  });
+
+  it("goes to what lies under the card, which decides about the browser's own part", () => {
+    const { container } = render(
+      <>
+        <div data-testid="map">
+          <div data-testid="pin" />
+        </div>
+        <div data-testid="place">
+          <HoverPeekCard entity={base} hasPlacement onOpen={() => {}} onFlyToMap={() => {}} />
+        </div>
+      </>,
+    );
+    const title = screen.getByRole("button", { name: "Saltmere" });
+    const at = vi.fn(() => [
+      title,
+      screen.getByRole("dialog"),
+      screen.getByTestId("place"),
+      screen.getByTestId("pin"),
+      screen.getByTestId("map"),
+      container,
+      document.documentElement,
+    ]);
+    Object.assign(document, { elementsFromPoint: at });
+    const heard: WheelEvent[] = [];
+    const map = screen.getByTestId("map");
+    map.addEventListener("wheel", (e) => heard.push(e));
+
+    const init = { clientX: 40, clientY: 50, deltaY: -120, ctrlKey: true };
+    expect(fireEvent.wheel(title, init)).toBe(true);
+    expect(at).toHaveBeenCalledWith(40, 50);
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toMatchObject(init);
+    expect(heard[0].target).toBe(screen.getByTestId("pin"));
+
+    map.addEventListener("wheel", (e) => e.preventDefault());
+    expect(fireEvent.wheel(title, init)).toBe(false);
+  });
+
+  it("with nothing under it goes nowhere", () => {
+    render(<HoverPeekCard entity={base} hasPlacement onOpen={() => {}} onFlyToMap={() => {}} />);
+    const card = screen.getByRole("dialog");
+    Object.assign(document, { elementsFromPoint: () => [card] });
+    expect(fireEvent.wheel(card, { deltaY: 10 })).toBe(true);
+  });
 });
