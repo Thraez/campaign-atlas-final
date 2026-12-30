@@ -10,7 +10,14 @@
 // open; the centre is the provisional call (docs R-30), and the resolver keeps
 // testing both pivots.
 
-import { frameQuads } from "../content/resolveCampaign";
+import {
+  childToParent,
+  frameQuads,
+  rectInFrame,
+  toLocal,
+  toOuter,
+  type MapSize,
+} from "../geometry/mapPlace";
 import type {
   AtlasOcean,
   AtlasProject,
@@ -21,8 +28,7 @@ import type {
   SeaTint,
 } from "../content/schema";
 
-/** A map's pixel size: all the geometry needs of a child or a top-level map. */
-export type MapSize = Pick<MapDocument, "width" | "height">;
+export { childToParent, type MapSize };
 
 export interface MapTreeOcean {
   width: number;
@@ -200,63 +206,6 @@ export function breadcrumb(tree: MapTree, mapId: string): BreadcrumbItem[] {
   }
   chain.reverse();
   return tree.ocean ? [{ kind: "ocean" }, ...chain] : chain;
-}
-
-function rotateAbout(p: Point, c: Point, degrees: number): Point {
-  if (!degrees) return [p[0], p[1]];
-  const rad = (degrees * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const dx = p[0] - c[0];
-  const dy = p[1] - c[1];
-  return [c[0] + dx * cos - dy * sin, c[1] + dx * sin + dy * cos];
-}
-
-/** A rectangle at (x, y) of size w x h, turned `rotation` about its centre; maps unrotated-rect points out and back. */
-function toOuter(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  rotation: number,
-  local: Point,
-): Point {
-  return rotateAbout([x + local[0], y + local[1]], [x + w / 2, y + h / 2], rotation);
-}
-function toLocal(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  rotation: number,
-  outer: Point,
-): Point {
-  const p = rotateAbout(outer, [x + w / 2, y + h / 2], -rotation);
-  return [p[0] - x, p[1] - y];
-}
-
-/**
- * The child's rectangle in its frame: as large as fits, centred. One scale both ways, so the
- * picture keeps its shape, and a zoom handoff (which has one scale too) moves nothing (R-123).
- * A frame has the child's shape but for rounding; `buildMapTree` warns about any other.
- */
-function rectInFrame(frame: MapFrame, child: MapSize) {
-  const scale = Math.min(frame.width / child.width, frame.height / child.height);
-  const w = child.width * scale;
-  const h = child.height * scale;
-  return {
-    x: frame.x + (frame.width - w) / 2,
-    y: frame.y + (frame.height - h) / 2,
-    w,
-    h,
-    scale,
-  };
-}
-
-/** A child map's pixel to the parent's pixels. */
-export function childToParent(frame: MapFrame, child: MapSize, point: Point): Point {
-  const { x, y, w, h, scale } = rectInFrame(frame, child);
-  return toOuter(x, y, w, h, frame.rotation ?? 0, [point[0] * scale, point[1] * scale]);
 }
 
 /** A parent pixel to the child's pixels; the inverse of `childToParent`. */

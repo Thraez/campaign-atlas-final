@@ -4,6 +4,7 @@
  */
 import {
   resolveCampaign,
+  type HiddenGround,
   type NameCollision,
   type ShipReason,
   type WorldNote,
@@ -19,6 +20,8 @@ export interface Verdicts {
     mapId: string,
     item?: number | string,
   ) => ShipReason | null;
+  /** The ground of a map above that keeps this map out, if that is why. */
+  over: (mapId: string) => HiddenGround | null;
   /** null when it ships; otherwise why not. */
   map: (mapId: string) => string | null;
   pin: (mapId: string, index: number) => string | null;
@@ -84,7 +87,11 @@ function resolveVerdicts(set: SourceSet, notes: readonly EditorNote[], campaign:
     campaign,
   );
   const hidden = new Map<string, ShipReason>();
-  for (const v of r.maps) if (!v.ships) hidden.set(`map ${v.id}`, v.reason);
+  const over = new Map<string, HiddenGround>();
+  for (const v of r.maps) {
+    if (!v.ships) hidden.set(`map ${v.id}`, v.reason);
+    if (v.over) over.set(v.id, v.over);
+  }
   for (const v of r.pins) if (!v.ships) hidden.set(`pin ${v.map} ${v.index}`, v.reason);
   for (const v of r.routes) if (!v.ships) hidden.set(`route ${v.map} ${v.id}`, v.reason);
   for (const v of r.regions) if (!v.ships) hidden.set(`region ${v.map} ${v.id}`, v.reason);
@@ -98,7 +105,11 @@ function resolveVerdicts(set: SourceSet, notes: readonly EditorNote[], campaign:
   return {
     why: (kind, id, item) =>
       hidden.get(kind === "map" ? `map ${id}` : `${kind} ${id} ${item}`) ?? null,
-    map: (id) => words(`map ${id}`),
+    over: (id) => over.get(id) ?? null,
+    map: (id) => {
+      const why = hidden.get(`map ${id}`);
+      return why ? reason(why, over.get(id)) : null;
+    },
     pin: (map, i) => words(`pin ${map} ${i}`),
     route: (map, id) => words(`route ${map} ${id}`),
     region: (map, id) => words(`region ${map} ${id}`),

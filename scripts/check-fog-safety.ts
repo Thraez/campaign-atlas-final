@@ -37,8 +37,10 @@
  * output: a map fogged in source must ship its fog marker (26), and on v2
  * every file under the artifact dir is hashed against the fogged maps'
  * original images (13) and the images of maps hidden under fog by ADR-0004
- * rule 4 (a child whose frame is under fog, and its subtree, using the
- * resolver's own frame geometry, so not independent of it); those maps'
+ * rule 4 (a child whose frame is under its parent's fog, using the resolver's
+ * own frame geometry, so not independent of it; a map drawn over the fog of any
+ * map above it, worked out apart in `atlas/mapOverFog.ts`, R-124; and the
+ * subtree of either); those maps'
  * ids must not appear in maps, placements, the ocean or a world's default
  * map (15). No world is picked from the config's default (R-13).
  *
@@ -87,6 +89,7 @@ import {
   pointUnderFog,
   type FogMapSize,
 } from "../src/atlas/content/resolveCampaign";
+import { mapsOverFog } from "./atlas/mapOverFog";
 import { loadAtlasModel, type LoadAtlasModelConfig } from "./atlas/loadAtlasModel";
 import { V1_CAMPAIGN_ID } from "../src/atlas/content/v1Model";
 import type { FogOverlay, Point } from "../src/atlas/content/schema";
@@ -174,7 +177,7 @@ interface SourceFog {
   pictureOf: (mapId: string, layerId: string) => string | null;
   /** Source-relative path to each fogged map's layer images (v2: to compare bytes). */
   foggedImages: Array<{ map: string; file: string }>;
-  /** v2: maps whose frame is under the parent's fog, and their subtrees (rule 4). */
+  /** v2: maps that lie on the fog of a map above them, and their subtrees (rule 4). */
   fogHidden: Set<string>;
   /** v2: the image files of the fog-hidden maps. */
   fogHiddenImages: Array<{ map: string; file: string }>;
@@ -237,8 +240,15 @@ function loadSourceFog(
 
   const fogHidden = new Set<string>();
   if (v2) {
-    // Rule 4 from source: a frame with any part under the parent's fog, then
-    // every map below it, until nothing more is added.
+    // Rule 4 from source: a frame with any part under the parent's fog, a map
+    // drawn over the fog of any map above it, then every map below those, until
+    // nothing more is added.
+    for (const id of mapsOverFog(
+      maps.map((m) => m.map),
+      fogs,
+    )) {
+      fogHidden.add(id);
+    }
     for (const { map } of maps) {
       if (map.parent === undefined || !map.frame) continue;
       const quads = frameQuads(map.frame);
@@ -555,17 +565,17 @@ export async function run(opts: RunOpts): Promise<number> {
       }
     }
     check(source.foggedImages, "fogged in this campaign");
-    check(source.fogHiddenImages, "its frame is under the parent's fog");
+    check(source.fogHiddenImages, "it lies on the fog of a map above it");
   }
 
-  // ----- 15 rule 4: a map whose frame is under its parent's fog, and its subtree -----
+  // ----- 15 rule 4: a map on the fog of a map above it, and its subtree -----
   if (source && source.fogHidden.size > 0) {
     const hidden = source.fogHidden;
     for (const m of outputMaps) {
       if (hidden.has(m.id) || (m.parent !== undefined && hidden.has(m.parent))) {
         findings.push({
           code: 15,
-          message: `map "${m.id}" ships, but its frame (or an ancestor's) is under the parent's fog`,
+          message: `map "${m.id}" ships, but it (or a map it sits in) lies on the fog of a map above it`,
         });
       }
     }
@@ -573,7 +583,7 @@ export async function run(opts: RunOpts): Promise<number> {
       if (hidden.has(p.mapId)) {
         findings.push({
           code: 15,
-          message: `placement "${p.entityId}" is on map "${p.mapId}", whose frame is under the parent's fog`,
+          message: `placement "${p.entityId}" is on map "${p.mapId}", which lies on the fog of a map above it`,
         });
       }
     }

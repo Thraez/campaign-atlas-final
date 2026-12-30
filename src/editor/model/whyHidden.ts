@@ -1,5 +1,5 @@
 /** Why players don't get something, in the DM's words. Also for the publish check, so no runtime imports. */
-import type { ShipReason } from "@/atlas/content/resolveCampaign";
+import type { HiddenGround, ShipReason } from "@/atlas/content/resolveCampaign";
 
 const WHY: Partial<Record<ShipReason, string>> = {
   visibility: "It is marked DM only for this campaign.",
@@ -24,5 +24,17 @@ const WHY: Partial<Record<ShipReason, string>> = {
   "waypoint-hidden": "It passes through a pin hidden from this campaign.",
 };
 
-/** Why something isn't shown, in a sentence for the DM. */
-export const reason = (r: ShipReason) => WHY[r] ?? "Hidden from this campaign.";
+/** Why something isn't shown, in a sentence for the DM. `over`: the verdict's own, for a map. */
+export const reason = (r: ShipReason, over?: HiddenGround) =>
+  over ? onGround(over) : (WHY[r] ?? "Hidden from this campaign.");
+
+/** A map kept out by what a map above it hides (R-124): where, and what the DM can do. */
+function onGround({ mapName, area, picture }: HiddenGround): string {
+  const what =
+    area === undefined
+      ? `ground under fog on ${mapName}`
+      : `${area} on ${mapName}, an area hidden from this campaign`;
+  return picture
+    ? `Its picture goes past its edge, over ${what}. Make the picture smaller, or move the map.`
+    : `Part of it lies over ${what}. Move it off, or show that ground.`;
+}

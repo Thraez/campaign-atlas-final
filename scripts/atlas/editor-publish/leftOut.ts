@@ -11,13 +11,20 @@ import {
   type ShipReason,
 } from "../../../src/atlas/content/resolveCampaign";
 import { isPlayerVisible } from "../../../src/atlas/content/visibility";
+import { reason } from "../../../src/editor/model/whyHidden";
 import type { Finding } from "../../../src/editor/publish/types";
 import type { Content } from "./content";
 
 const FEW = 5;
 
 /** A map hidden for one of these takes the maps in it along: that is said once, or is only fog. */
-const SAID = new Set<ShipReason>(["parent-hidden", "frame-in-hidden-region", "frame-fogged"]);
+const SAID = new Set<ShipReason>([
+  "parent-hidden",
+  "frame-in-hidden-region",
+  "frame-fogged",
+  "ground-in-hidden-region",
+  "ground-fogged",
+]);
 
 /** `a, b and c`, or the first few and how many more. */
 export function nameList(names: readonly string[]): string {
@@ -72,6 +79,7 @@ function onMap<T extends { map: string }>(list: readonly T[]): (mapId: string) =
 function lostParts(c: Content, look: LookUps, r: CampaignResolution): Finding[] {
   const { maps, mapOf, titleOf } = look;
   const reasonOf = new Map(r.maps.map((m) => [m.id, m.reason]));
+  const overOf = new Map(r.maps.flatMap((m) => (m.over ? [[m.id, m.over] as const] : [])));
   const states = c.loaded.model.campaigns.find((x) => x.id === r.campaign)?.maps ?? {};
   const at = (mapId: string) =>
     ({ file: look.mapFiles.get(mapId), target: { kind: "map", mapId } }) as const;
@@ -84,6 +92,14 @@ function lostParts(c: Content, look: LookUps, r: CampaignResolution): Finding[] 
   }
   const out: Finding[] = [];
   for (const m of maps) {
+    const over = overOf.get(m.id);
+    // On hidden ground of a map further out: seldom meant, so said also for fog.
+    if (over) {
+      out.push({
+        message: `${m.name} is left out. ${reason(reasonOf.get(m.id)!, over)}`,
+        ...at(m.id),
+      });
+    }
     if (m.parent !== undefined && reasonOf.get(m.id) === "parent-hidden") {
       // The resolver looks at the parent first: only a map these players would get else.
       const state = Object.hasOwn(states, m.id) ? states[m.id].state : "unknown";

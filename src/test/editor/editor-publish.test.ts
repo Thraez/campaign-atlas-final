@@ -705,6 +705,20 @@ describe("what a hidden place does to the things in it", () => {
     expect(said("Sandbox").join()).not.toContain("Hookhaven");
   });
 
+  it("says why a map stays out that lies on what a map further out hides", () => {
+    expect(said("Lantern Road").join()).not.toContain("Brindlecross is left out");
+    edit("quessaly/_atlas/world.yaml", (t) =>
+      t
+        .replace(/(?<a>id: brindlecross\n[\s\S]*?layers:\n.*height: )300/, "$<a>1000")
+        .replace("parent: mirefold\n", "parent: brindlecross\n"),
+    );
+    expect(said("Lantern Road")).toContain(
+      "Brindlecross is left out. Its picture goes past its edge, over The Murkwater on Oskmark, an area hidden from this campaign. Make the picture smaller, or move the map.",
+    );
+    // The map in it goes along, which is said once.
+    expect(said("Lantern Road").join()).not.toContain("Mirefold Cellars");
+  });
+
   it("lists the notes players can still find, once their pins are in a hidden area or under fog", () => {
     const main = publishWarnings(readContent(root)).filter((f) => f.campaign === "Lantern Road");
     const found = main.filter((f) => f.notes);

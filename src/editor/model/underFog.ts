@@ -44,8 +44,8 @@ export function underFog(
   return [
     ...pins.flatMap((_, i) => (fogged(i) ? [pinName(i)] : [])),
     ...maps.flatMap((m) =>
-      m.parent === map.id &&
-      why("map", m.id) === "frame-fogged" &&
+      ((m.parent === map.id && why("map", m.id) === "frame-fogged") ||
+        (why("map", m.id) === "ground-fogged" && verdicts.over(m.id)?.map === map.id)) &&
       !gone.some((g) => g.maps.includes(m.id))
         ? [`${m.name} (map, ${whole})`]
         : [],

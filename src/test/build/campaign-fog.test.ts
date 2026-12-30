@@ -15,6 +15,8 @@
  * - The fog scan, reading sandbox's campaign file: clean on the store; a
  *   dropped fog marker is 26, main's original image in the store is 13, and
  *   the city's map entry planted back is 15.
+ * - A lane past the edge of its yard, over sandbox's fog on oskmark, is kept out
+ *   of sandbox alone, and planted back is 15 (R-124).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -111,6 +113,51 @@ const CITY_WORDS = [
   "Tallowford Vaults",
 ];
 
+/** A yard in oskmark's lit half, and a lane in the yard that goes on into sandbox's fog (R-124). */
+async function addLane(root: string) {
+  const at = (id: string, name: string, parent: string, frame: string) =>
+    [
+      `  - id: ${id}`,
+      `    name: ${name}`,
+      "    width: 200",
+      "    height: 100",
+      "    visibility: player",
+      `    parent: ${parent}`,
+      `    frame: { ${frame}, rotation: 0 }`,
+      "    enterZoom: 2",
+      "    layers:",
+      `      - { id: base, src: images/${id}.png, x: 0, y: 0, width: 200, height: 100 }`,
+      "    scale: { unitsPerPixel: 0.01, unitLabel: mi }",
+      "    zoom: { min: 0, max: 4 }",
+      "",
+    ].join("\n");
+  edit(
+    root,
+    "quessaly/_atlas/world.yaml",
+    "  - id: mirefold\n",
+    at("wicker-yard", "Wicker Yard", "oskmark", "x: 200, y: 60, width: 60, height: 30") +
+      at("tinker-lane", "Tinker Lane", "wicker-yard", "x: 190, y: 0, width: 400, height: 200") +
+      "  - id: mirefold\n",
+  );
+  for (const c of ["main", "sandbox"]) {
+    edit(
+      root,
+      `_atlas/campaigns/${c}.yaml`,
+      "  tallowford:\n",
+      "  wicker-yard:\n    state: open\n  tinker-lane:\n    state: open\n  tallowford:\n",
+    );
+  }
+  for (const [id, r] of [
+    ["wicker-yard", 40],
+    ["tinker-lane", 170],
+  ] as const) {
+    const background = { r, g: 80, b: 60, alpha: 1 };
+    await sharp({ create: { width: 200, height: 100, channels: 4, background } })
+      .png()
+      .toFile(content(root, `quessaly/_atlas/images/${id}.png`));
+  }
+}
+
 /** content-next with a region, route, sound area and child map on tallowford. */
 async function cityWorld(): Promise<string> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-r18-"));
@@ -180,6 +227,7 @@ describe("R-18: fog baked per campaign", () => {
 
   beforeAll(async () => {
     root = await cityWorld();
+    await addLane(root);
     original = fs.readFileSync(content(root, "quessaly/_atlas/images/oskmark.png"));
     silence();
     const r = await runBuild({ player: true, strict: true }, root);
@@ -294,6 +342,16 @@ describe("R-18: fog baked per campaign", () => {
     }
   });
 
+  it("a map past its parent's edge, over fog further up, ships to main only", () => {
+    const [main, sandbox] = ["main", "sandbox"].map((c) => storeOf(root, c));
+    const ids = (store: string) => readAtlas(store).maps.map((m) => m.id);
+    expect(ids(main)).toEqual(expect.arrayContaining(["wicker-yard", "tinker-lane"]));
+    expect(ids(sandbox)).toContain("wicker-yard");
+    expect(wordsIn(sandbox, ["tinker-lane", "Tinker Lane"])).toEqual([]);
+    const picture = fs.readFileSync(content(root, "quessaly/_atlas/images/tinker-lane.png"));
+    expect([main, sandbox].map((store) => bytesInDir(store, picture))).toEqual([true, false]);
+  });
+
   describe("the fog scan reads sandbox's fog from source", () => {
     const config = () => path.join(root, "atlas.config.json");
     function copyOfSandbox(label: string): { dir: string; atlas: Atlas; save: (a: Atlas) => void } {
@@ -351,6 +409,14 @@ describe("R-18: fog baked per campaign", () => {
       const { dir, atlas, save } = copyOfSandbox("vaults");
       const vaults = mapOf(readAtlas(storeOf(root, "main")), "tallowford-vaults")!;
       atlas.maps.push({ ...vaults, layers: [] });
+      save(atlas);
+      expect(await scan(dir)).toBe(15);
+    });
+
+    it("a map over fog further up planted back is 15", async () => {
+      const { dir, atlas, save } = copyOfSandbox("lane");
+      const lane = mapOf(readAtlas(storeOf(root, "main")), "tinker-lane")!;
+      atlas.maps.push({ ...lane, layers: [] });
       save(atlas);
       expect(await scan(dir)).toBe(15);
     });

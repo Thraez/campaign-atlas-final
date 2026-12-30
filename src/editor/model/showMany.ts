@@ -81,7 +81,7 @@ interface Thing extends Along {
  */
 const ORDER: readonly (readonly (ShipReason | null)[])[] = [
   ["link-hidden"],
-  ["frame-in-hidden-region"],
+  ["frame-in-hidden-region", "ground-in-hidden-region"],
 ];
 const LAST: readonly (ShipReason | null)[] = ["waypoint-hidden", "parent-hidden", "map-hidden"];
 const turnOf = (x: Thing, before: Verdicts) => {

@@ -45,7 +45,9 @@ decides visibility.
    take their region's verdict.
 4. **A frame under fog hides the child.** A child map whose frame has any part of its area under
    its parent's fog (the region rule of rule 3, applied to the frame's rectangle) doesn't ship to that campaign, with its whole subtree (as rule 2). Dropping only the frame
-   would ship a city the party can't have reached.
+   would ship a city the party can't have reached. The canvas draws a map on every map above it
+   (ADR-0010), so the fog of each of those counts too, for the frame and for any picture that goes
+   past its map's edge (R-124). What lies off a map further up is on none of its ground.
 5. **Worlds.** A world ships to a campaign only if at least one of its maps ships there. Otherwise
    it is left out of that campaign's `worlds` and `ocean`, its id and name join that campaign's
    must-not-ship set, and none of its notes (entities whose world is that world) ship there either,
@@ -79,6 +81,10 @@ decides visibility.
    the player build. Items hidden by this rule join must-not-ship as in rule 8; a note stays
    decided by rule 6, with a build warning when all its pins are hidden this way. A pin hidden by
    this rule adds its location to must-not-ship, not its note's name.
+   A hidden region also hides a map that lies on it from further down (R-124), as in rule 4. There
+   "wholly containing" is asked of the map's frame and of every map between: a city drawn round a
+   hidden lair ships, a map in that city lying on the lair doesn't. A picture past its map's edge
+   has no such exception.
    Geometry is in the map's pixels, even-odd, on the points as written. A point on a hiding
    region's edge is inside. Two areas *touch* when they share interior: a vertex of one strictly
    inside the other, two edges properly crossing, an edge of one running through the other's
@@ -181,3 +187,6 @@ own store as the atlas dir.
   the same day: "touches" also covers an edge running through the other's interior via its
   corners, a hiding region with no area counts as malformed, and v1 regions the world loader
   drops (unless marked player) fail the player build too.
+- 2026-12-30: R-124 widened rules 4 and 9 for child maps from the direct parent to every map above,
+  since the endless canvas (ADR-0010) draws a map on all of them. Decided by the agent: a picture past
+  its map's edge is tested, not clipped.

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import type { Point } from "@/atlas/content/schema";
+import type { MapV2 } from "@/atlas/content/schemaV2";
 import { checkSourceSet, checkSourceTexts, type SourceSet } from "@/atlas/content/v2SourceSet";
 import { areaContents } from "@/editor/model/areas";
 import * as c from "@/editor/model/commands";
@@ -113,6 +114,36 @@ describe("areas", () => {
     [0, 400],
   ];
   const osk = (s: SourceSet) => c.findMap(s, "oskmark")!.map;
+
+  it("lists the maps further in that the build then hides, and the publish check's words for them", () => {
+    // Brindlecross is 80..180 of Oskmark: a gate goes past its right edge, a loft stays inside.
+    const inTown = (id: string, x: number): MapV2 => ({
+      ...c.findMap(set, "brindlecross")!.map,
+      id,
+      name: id,
+      parent: "brindlecross",
+      frame: { x, y: 100, width: 100, height: 75, rotation: 0 },
+      pins: [],
+    });
+    const open = [
+      (s: SourceSet) =>
+        c.withWorld(s, "quessaly", (w) => ({
+          ...w,
+          maps: [...w.maps, inTown("gate", 380), inTown("loft", 10)],
+        })),
+      c.setMapState("main", "gate", "open"),
+      c.setMapState("main", "loft", "open"),
+    ].reduce(run, set);
+    const area: Point[] = [[185, 60], [198, 60], [198, 130], [185, 130]]; // prettier-ignore
+    const next = run(open, c.addRegion("oskmark", "moat", "Moat", area, new Set(["main"])));
+    const all = c.allMaps(next).map((m) => m.map);
+    expect(areaContents(osk(next), all, { id: "moat", points: area }).maps).toEqual(["gate"]);
+    const [was, is] = [open, next].map((s) => campaignVerdicts(s, NOTES, "main"));
+    for (const m of all) expect(is.map(m.id) === was.map(m.id), m.id).toBe(m.id !== "gate");
+    expect(is.map("gate")).toBe(
+      "Part of it lies over Moat on Oskmark, an area hidden from this campaign. Move it off, or show that ground.",
+    );
+  });
 
   it("the list of what an area hides is what the build then hides", () => {
     const area: Point[] = [

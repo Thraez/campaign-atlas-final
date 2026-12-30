@@ -39,7 +39,8 @@ copy. What is off screen, or far too small or too large, is not in the page.
 
 - The canvas draws only what is in that campaign's `atlas.json`. A hidden map is not in it, so there is no mark, gap, name or
   request for it.
-- A map inside a hidden or fogged part of its parent stays out, as today.
+- A map on a hidden or fogged part of any map above it stays out, and so does one whose picture reaches there past its own
+  edge (R-124, ADR-0004 rules 4 and 9).
 - A mark shows only on a map this player can open.
 
 ## Options rejected

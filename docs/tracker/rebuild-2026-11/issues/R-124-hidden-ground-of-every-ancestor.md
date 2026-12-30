@@ -1,6 +1,6 @@
 # R-124 A map stays off the hidden ground of every map above it
 
-Status: open
+Status: built, waiting for review
 Blocked by: R-123 part 1
 Size: M
 Model: Opus, with an adversarial player-safety review
@@ -29,3 +29,36 @@ does see a place drawn on ground that should look empty. `content-next` has no s
 - A test for each of the three cases, in two campaigns; with the guard broken it goes red.
 
 Before R-123 part 4 (the six continents).
+
+## What was built
+
+All three cases were real, also the third: with a city drawn round a hidden lair, a map in the city lying on the lair shipped.
+
+- `src/atlas/geometry/mapPlace.ts`: the transform the canvas draws by (`childToParent`) and `frameQuads`, moved there so the
+  canvas, the resolver, the editor and the scan share one.
+- `src/atlas/content/ground.ts`: what a map covers on a map further up, through every frame between: its frame, and its
+  pictures past its own edge. The copies beside a map that wraps count, both its own and those of the map under it.
+- `resolveCampaign`: tests that ground against the fog (rule 4) and hiding regions (rule 9) of every map above. Reasons
+  `ground-fogged` and `ground-in-hidden-region`, with `over` naming the map and the area. What sits in such a map goes with it.
+- The editor says why in the map's own reason, lists such maps under "Hidden together with it" and "still under fog", and the
+  Publish check has a line for each, for example "Tinker Lane is left out. Part of it lies over ground under fog on Oskmark.
+  Move it off, or show that ground."
+- `check-fog-safety` looks for it by itself (`scripts/atlas/mapOverFog.ts`, `clipper-lib`), exit 15.
+
+## Decisions
+
+- **The exception in rule 9** stays for what it was made for: a kingdom or city drawn round a hidden area ships. For a map further
+  in it holds only when that map and every map between go round the area too.
+- **A picture past its map's edge is tested, not clipped.** The verdict then rests on what is in the build and not on how the
+  canvas draws, and blended coasts (R-122) keep their edge. How see-through a picture is there doesn't count, and neither does
+  a map between being drawn over the zone: a doubtful case stays out.
+- **Off a map further up is not under its fog.** Only a frame wholly off its own fogged parent still counts as fogged, as before.
+- Quads carried through several maps are drawn in by a millionth of a pixel, so rounding hides no map that only shares an edge.
+
+No verdict changed in `content/`, `content-next/` or the v2 fixtures.
+
+## Not covered
+
+- Pins, areas, routes and sounds on a map that ships are tested on their own map only. One placed past its map's edge can still
+  lie over what a map above hides.
+- Two maps beside each other: one that reaches over its neighbour's hidden ground is not tested against it.

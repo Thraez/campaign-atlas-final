@@ -136,6 +136,22 @@ describe("what is still under fog", () => {
     expect(list).not.toContain("Mirefold");
   });
 
+  it("has a map whose picture goes past its edge into the fog", () => {
+    const B = "brindlecross"; // 80..180 of Oskmark, whose fog starts at 300
+    const wide = (width: number) => (s: SourceSet) =>
+      c.withMap(s, B, (m) => ({ ...m, layers: m.layers.map((x) => ({ ...x, width })) }));
+    const shown = runCommand(
+      testSet(),
+      c.setVisibility({ kind: "map", mapId: B }, "sandbox", "player"),
+    );
+    expect(names(runCommand(shown, wide(800))).join()).not.toContain("Brindlecross");
+    const past = runCommand(shown, wide(1200));
+    expect(names(past)).toContain("Brindlecross (map, shown once all of it is clear)");
+    expect(campaignVerdicts(past, TEST_NOTES, "sandbox").map(B)).toBe(
+      "Its picture goes past its edge, over ground under fog on Oskmark. Make the picture smaller, or move the map.",
+    );
+  });
+
   it("is what clearing all fog would show", () => {
     const cover = c.paintFog("sandbox", O, [[[0, 0], [600, 0], [600, 400], [0, 400]]], "cover"); // prettier-ignore
     const dark = runCommand(testSet(), cover);

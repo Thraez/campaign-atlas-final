@@ -35,7 +35,7 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Part 1, the scene, is built and reviewed. Next, in this order:
 
-1. R-124: a map stays off the hidden ground of every map above it. Before part 4.
+1. R-124: a map stays off the hidden ground of every map above it. Built, waiting for review. Before part 4.
 2. R-123 part 2: names and pins by size.
 3. R-123 part 3: sound.
 4. R-123 part 4, together with R-122 part 4: the recipes for the six real maps, and the continents as maps of their own. Isak looks
