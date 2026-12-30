@@ -104,11 +104,16 @@ export interface AtlasFileV2 {
 // ---------------------------------------------------------------------------
 
 /**
- * How a picture blends into the sea (ADR-0009). Every setting has a default
+ * How a picture blends into the sea, or into the map round it (ADR-0009). Every setting has a default
  * (`scripts/atlas/ocean/recipe.ts`), so `blend: {}` is a whole recipe. The
  * recipe never ships: players get the blended picture.
  */
 export interface BlendV2 {
+  /**
+   * `sea` when not written. `land`: its edge fades into the map it lies in, and `glow`,
+   * `land` and `sea` mean nothing.
+   */
+  into?: "sea" | "land";
   /** The engine the recipe was made for, so that a later one never changes an old map. */
   engine?: 1 | 2;
   /** How much of each side is frame, as a part of the picture's longest side. */
@@ -118,9 +123,10 @@ export interface BlendV2 {
   /**
    * As a part of the longest side. Engine 1: how wide the sea fades at the edge.
    * Engine 2: how far from the coast the water is as deep as it gets.
+   * Into land: how wide the strip is in which the picture fades.
    */
   fade?: number;
-  /** How rough the coast is where land was cut; 0 is a straight cut. */
+  /** How rough the coast is where land was cut, or how uneven the strip; 0 is straight. */
   coast?: number;
   /** Light along that coast. */
   glow?: number;
@@ -147,7 +153,7 @@ export interface LayerV2 {
   tileSrc?: string;
   /** What the DM calls it in the editor. Never built into any output. */
   name?: string;
-  /** Blend it into the sea. Never built into any output either: the picture is. */
+  /** Blend it into what lies round it. Never built into any output either: the picture is. */
   blend?: BlendV2;
 }
 
@@ -428,7 +434,7 @@ export const KEYS = {
     "sound",
   ],
   layer: ["id", "src", "x", "y", "width", "height", "opacity", "zIndex", "rotation", "tileSrc", "name", "blend"],
-  blend: ["engine", "trim", "leaveOut", "fade", "coast", "glow", "land", "sea"],
+  blend: ["into", "engine", "trim", "leaveOut", "fade", "coast", "glow", "land", "sea"],
   scale: ["unitsPerPixel", "unitLabel"],
   zoom: ["min", "max"],
   grid: ["kind", "size", "color", "enabled"],
@@ -751,6 +757,13 @@ function readBlend(r: Reader, o: Obj, p: string): BlendV2 | undefined {
   const b = r.sub(o, "blend", p, false, KEYS.blend);
   if (!b) return undefined;
   const bp = join(p, "blend");
+  if (b.into !== undefined && b.into !== "sea" && b.into !== "land") {
+    r.fail(join(bp, "into"), `must be sea or land, got ${describe(b.into)}`);
+  }
+  if (b.into === "land") {
+    for (const key of ["sea", "glow", "land"])
+      if (b[key] !== undefined) r.fail(join(bp, key), "is for a picture that blends into the sea");
+  }
   if (b.engine !== undefined && b.engine !== 1 && b.engine !== 2) {
     r.fail(join(bp, "engine"), `must be 1 or 2, got ${describe(b.engine)}`);
   }
@@ -766,6 +779,7 @@ function readBlend(r: Reader, o: Obj, p: string): BlendV2 | undefined {
     r.fail(join(bp, "land"), `must be auto or a number, got ${JSON.stringify(b.land)}`);
   }
   return compact<BlendV2>({
+    into: b.into as BlendV2["into"],
     engine: b.engine as BlendV2["engine"],
     trim: r.within(b, "trim", bp, 0, 0.3),
     leaveOut,

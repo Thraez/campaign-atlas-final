@@ -21,12 +21,15 @@ export const FADE = 0.33;
 /** The usual light. In engine 2 it leaves the shore's colours as they are painted. */
 export const GLOW = 0.6;
 
-export type BlendRecipe = Required<Omit<BlendV2, "land" | "sea">> & {
+export type BlendRecipe = Required<Omit<BlendV2, "into" | "land" | "sea">> & {
   /** How much bluer than red a pixel must be to count as sea. `auto`: the picture says it (engine 2). */
   land: number | "auto";
   /** Engine 2 only, and only when the DM clicked on water. */
   sea?: Point[];
 };
+
+/** `into: land`: a strip this wide, found on real pictures. */
+export const LAND_FADE = 0.08;
 
 /** What `land: auto` means in engine 1: found on six painted maps, dark and light. */
 const LAND_AUTO = 9;
@@ -42,6 +45,28 @@ export function blendRecipe(b: BlendV2): BlendRecipe {
     glow: b.glow ?? GLOW,
     land: b.land === undefined || b.land === "auto" ? (engine === 1 ? LAND_AUTO : "auto") : b.land,
     ...(engine !== 1 && b.sea?.length && { sea: b.sea }),
+  };
+}
+
+/** `into: land`: the picture's edge fades into the map round it (`landEdge.ts`). */
+export interface LandRecipe {
+  /** How much of each fading side is cut off first, as a part of the longest side. */
+  trim: number;
+  leaveOut: Point[][];
+  /** How wide the strip is in which it fades, as a part of the longest side. */
+  fade: number;
+  /** How uneven that strip is; 0 is straight. */
+  coast: number;
+}
+
+/** Null for a picture that blends into the sea. */
+export function landRecipe(b: BlendV2): LandRecipe | null {
+  if (b.into !== "land") return null;
+  return {
+    trim: b.trim ?? 0,
+    leaveOut: b.leaveOut ?? [],
+    fade: b.fade ?? LAND_FADE,
+    coast: b.coast ?? 0.5,
   };
 }
 

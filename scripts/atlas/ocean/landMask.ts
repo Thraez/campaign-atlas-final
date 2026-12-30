@@ -106,7 +106,11 @@ function blueness({ data, width, height }: Pixels, sigma: number): Float32Array 
 }
 
 /** 1 in the frame, which is as wide on every side, and in each shape the DM left out. */
-function leftOut(width: number, height: number, { trim, leaveOut }: BlendRecipe): Uint8Array {
+export function leftOut(
+  width: number,
+  height: number,
+  { trim, leaveOut }: Pick<BlendRecipe, "trim" | "leaveOut">,
+): Uint8Array {
   const out = new Uint8Array(width * height);
   const frame = trim * Math.max(width, height);
   for (let y = 0, i = 0; y < height; y++) {

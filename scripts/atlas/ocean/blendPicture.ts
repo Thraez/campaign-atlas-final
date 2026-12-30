@@ -14,13 +14,17 @@ import { seaSample, type SeaSample } from "./seaTint";
 /** The longest side the steps work at. */
 export const WORK_SIDE = 1536;
 
-export interface BlendPlan {
+/** What `applyBlend` lays on a picture. */
+export interface BlendCover {
   width: number;
   height: number;
   /** How much of the picture shows, 0 to 1. */
   alpha: Float32Array;
   /** How much light lies under it, 0 to 1. */
   glow: Float32Array;
+}
+
+export interface BlendPlan extends BlendCover {
   sea: SeaSample;
 }
 
@@ -46,7 +50,7 @@ export function planBlend(picture: Pixels, recipe: BlendRecipe, seed: number): B
  * nothing is zeroed whole: the frame must not come back when a program throws
  * the transparency away.
  */
-export function applyBlend(picture: Pixels, plan: BlendPlan): void {
+export function applyBlend(picture: Pixels, plan: BlendCover): void {
   const { data, width, height } = picture;
   const cols = positions(width, plan.width);
   const rows = positions(height, plan.height);
