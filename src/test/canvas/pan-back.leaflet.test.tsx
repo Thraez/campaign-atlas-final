@@ -46,6 +46,8 @@ const tree = buildMapTree({
 });
 const OCEAN: CanvasView = { kind: "ocean" };
 let handoffs: number;
+/** The view on screen. */
+let now: CanvasView;
 /** Every place the map came to rest at. */
 let rests: number[];
 
@@ -56,6 +58,7 @@ async function show(center: [number, number], view = OCEAN, roam = false) {
       view,
       camera: { center, zoom: 0 },
     });
+    now = at.view;
     return (
       <AtlasCanvas
         tree={tree}
@@ -152,6 +155,36 @@ describe("lost at sea", () => {
     await drag(-900);
     await pass(2000);
     expect(map.getCenter().lng).toBeCloseTo(REACH - 1000, 0);
+    expect(handoffs).toBe(0);
+  });
+
+  it("once the canvas rests, one is in the map one has dragged to; a link stays as it opened", async () => {
+    // Opened on the sea west of the reef, though the link names the isle.
+    await show([5000, 3500], { kind: "map", mapId: "isle" });
+    expect(handoffs).toBe(0);
+    await drag(-1500);
+    expect(handoffs).toBe(0);
+    const spot = map.getCenter();
+    await pass(2000);
+    expect(now).toEqual({ kind: "map", mapId: "reef" });
+    // The same ground: 500, 500 of the reef.
+    expect([spot.lng, map.getCenter().lng]).toEqual([6500, 500]);
+    expect(handoffs).toBe(1);
+  });
+
+  it("slid back to another map, one is on the ocean that both lie on", async () => {
+    await show([4000, 3500], { kind: "map", mapId: "isle" });
+    await drag(-100);
+    await pass(2000);
+    expect(now).toEqual(OCEAN);
+    expect(x()).toBe(7000 + KEEP_PX - 720);
+    expect(handoffs).toBe(1);
+  });
+
+  it("the editor's map stays the one it was", async () => {
+    await show([5000, 3500], { kind: "map", mapId: "isle" }, true);
+    await drag(-1500);
+    await pass(2000);
     expect(handoffs).toBe(0);
   });
 

@@ -1,6 +1,6 @@
 # R-123 One endless canvas
 
-Status: part 1 merged; part 2 built, waits for the review and the gate; parts 3 to 5 open
+Status: part 1 merged; part 2 built and reviewed, waits for the gate; parts 3 to 5 open
 Blocked by: nothing
 Size: XL, in five parts, each with its own PR
 Branch: `zoom-world` (part 1), `names-and-pins` (part 2)
@@ -89,7 +89,7 @@ Safety: nothing hidden newly reaches a player's build. What a map two levels up 
 
 By the plan in `assets/R-123-part-2-plan.md`. The decisions are in ADR-0010, "Decided while building part 2".
 
-- **Size on the map**: big, medium or small, in the editor under a pin's look. `src/atlas/pins/rank.ts`.
+- **How early it shows**: early, medium or late, in the editor under a pin's look. `src/atlas/pins/rank.ts`.
 - `src/atlas/canvas/names.ts` works out ahead which names stand; `pins.ts` which pins are in the page; `PinLayer.tsx` draws both, for
   every map in sight. A pin of a map inside shows before one is in it, and a neighbour's pins are there after a drag.
 - `src/atlas/map/MapShapes.tsx` and `src/atlas/canvas/SceneShapes.tsx`: the areas, routes and grid of every map in sight. Only what
@@ -127,7 +127,34 @@ in, the way out, and in again; the pinch goes three levels deep, not into the in
 - **Pictures either side of each handoff**: the change is within one point of that of any other step of the zoom of the same size, on
   both screen sizes. With reduced motion up to 2.8 points more, as the legend, minimap and scale bar then change without a fade.
 
+## Part 2: the review (2026-12-30)
+
+A code review and a playtest in headless Chrome. Fixed, each with a test:
+
+- An area whose note has its pin on another map threw the view there. It opens the story where one is.
+- With more than 300 pins in sight, the open story's pin or the one with the focus could be left out. They go first now.
+- A story sheet made taller moved the map for a pin pressed long ago. It clears one that is on screen.
+- After a drag onto a map beside it, the breadcrumb, minimap and scale stayed those of the old map. See ADR-0010, "A pan can
+  change the map too". Such a change is a step of its own for Back, as one by a zoom is.
+- Land hidden under the minimap or the buttons counted as seen, so the canvas did not slide back.
+- The pin of the open story has a ring, and always its name.
+- A map's name stood over it after one had gone in. It is gone before a map can be the current one.
+- On a touch screen a tapped pin kept its label after Back. Labels under the pointer are only for a pointer that can hover, and a
+  hover card goes with Back.
+- After Back out of a map its neighbours were missing for one frame.
+- In the editor the picked pin lost its name at the first click in the panel. "Size on the map" is now "How early it shows": early,
+  medium or late. The pin's picture has one size.
+
+Looked at, and right: the legend, minimap and scale bar go over 0.2 seconds after the wheel's glide ends, in two fades of 0.1.
+
+Accepted: the mark or name of a shown pin near a map's edge can lie over a neighbour's hidden ground. It covers that ground and
+reveals nothing (left open by R-124).
+
 ## Part 2: open
+
+- A drag back onto a map that lies inside the current one goes into it only at the next zoom, and where the zoom is closer than
+  the other map allows, the current one stays.
+- A slow drag over a wide sea, with rests, slides back each time. One crosses it with quick drags or by zooming out.
 
 - Not tried on a real phone, a trackpad or in Safari.
 - The wheel misses its goal with 200 pins on every map (above). Next to try: fewer layers for the browser to put together, so

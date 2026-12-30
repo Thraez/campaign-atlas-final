@@ -25,25 +25,31 @@ describe("the way back", () => {
     expect(panBack([box(-500, 100, KEEP_PX, 500)], VP)).toBeNull();
     expect(panBack([box(-5000, -5000, 5000, 5000)], VP)).toBeNull(); // the screen is inside it
     expect(panBack([box(300, 300, 310, 310)], VP)).toBeNull();
-    expect(panBack([box(5000, 0, 6000, 600), box(0, 0, 100, 100)], VP)).toBeNull();
+    expect(panBack([box(5000, 0, 6000, 600), box(0, 200, 100, 400)], VP)).toBeNull();
     expect(panBack([], VP)).toBeNull();
     expect(panBack([box(NaN, 0, 1, 1)], VP)).toBeNull();
   });
 
   it("is the shortest that puts 80 px of the nearest on screen", () => {
     expect(panBack([box(-500, 100, 0, 500)], VP)).toEqual([-80, 0]);
-    expect(panBack([box(1200, 900, 1900, 1400)], VP)).toEqual([280, 380]);
     expect(panBack([box(-900, 0, -400, 600), box(1100, 0, 1500, 600)], VP)).toEqual([180, 0]);
+  });
+
+  it("does not count land that shows in a corner only, where the minimap or a button lies", () => {
+    const land = box(900, 500, 1600, 1100); // 100 px of it on screen, both ways
+    const by = panBack([land], VP)!;
+    const [x, y] = panned(land, by)[0];
+    expect(Math.min(VP.width - x, VP.height - y)).toBeGreaterThanOrEqual(190);
+    expect(panBack([box(900, 0, 1600, 600)], VP)).toBeNull(); // as far in, but along the edge
   });
 
   it("shows a turned map itself, not the empty corner round it", () => {
     const at = [1500, 1100];
     const diamond: Point[] = [[0, -400], [400, 0], [0, 400], [-400, 0]].map(([x, y]) => [at[0] + x, at[1] + y]); // prettier-ignore
     const by = panBack([diamond], VP)!;
-    const [x, y] = [VP.width - KEEP_PX, VP.height - KEEP_PX];
-    // The screen's kept corner ends on the diamond's upper left edge.
-    const [cx, cy] = [at[0] - by[0], at[1] - by[1]];
-    expect(Math.abs(x - cx) + Math.abs(y - cy)).toBeCloseTo(400, 6);
+    // The corner of what is kept of the screen is cut off along the diamond's upper left edge.
+    const cut = VP.width - KEEP_PX + (VP.height - KEEP_PX) - 220;
+    expect(at[0] - by[0] + (at[1] - by[1]) - 400).toBeCloseTo(cut, 6);
     expect(by[0]).toBeCloseTo(by[1], 6);
   });
 

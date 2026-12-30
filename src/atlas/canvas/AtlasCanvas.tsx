@@ -10,7 +10,8 @@
  * - Zoom handoff (R-32): when a user zoom settles past a threshold
  *   (`src/atlas/ocean/zoomHandoff.ts`), `onViewChange` gets the new view and the camera
  *   showing the same ground; the caller renders them. Nothing on screen moves: the swap is
- *   done in one go, before the browser draws again.
+ *   done in one go, before the browser draws again. A pan hands off the same way once it rests
+ *   off the current map (`viewAfterPan.ts`).
  * - A map that lies turned in the world lies turned on screen, whichever way one came to it
  *   (`viewTurn.ts`). `upright` turns the canvas instead, so that the current map stands
  *   straight: for the editor.
@@ -453,6 +454,7 @@ export function AtlasCanvas({
                 turn={turn}
                 reduceMotion={reduceMotion}
                 armed={armed}
+                onViewChange={reportView}
               />
             )}
             <RedrawVectorsWhileMoving />

@@ -16,7 +16,8 @@
  *   does no work for its pins in one go.
  * - Which names stand is worked out ahead for all zooms, in slices (`standingNames`): until
  *   the first answer there are pins and no names, and later the old answer stays until the
- *   new one is there. A name that doesn't stand shows while its pin has the pointer or the focus.
+ *   new one is there. A name that doesn't stand shows while its pin has the pointer or the focus,
+ *   and for as long as its story is open.
  * - Only the pins of the current map are stops for the Tab key and a screen reader.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
@@ -72,8 +73,10 @@ export type PressedPin = Pick<MapPlacement, "entityId" | "mapId" | "x" | "y">;
 
 /** The pins of the atlas and what they do. Keep it the same object while nothing in it changes. */
 export interface CanvasPins extends PinSource {
-  /** Classes for a pin's look by its note: discovered or not, its story is open. */
+  /** Classes for a pin's look by its note: discovered or not. */
   lookOf?: (entityId: string) => string;
+  /** The note whose story is open: its pins stand out, and always have their name. */
+  openId?: string | null;
   onOpen: (pin: PressedPin) => void;
   /** A pin that opens a map: `opens` gave it a name. */
   onEnter?: (mapId: string, entityId: string) => void;
@@ -132,10 +135,12 @@ type Names = MutableRefObject<Map<string, HTMLElement>>;
 const PinMark = memo(function PinMark({
   here,
   look,
+  open,
   register,
 }: {
   here: PinHere;
   look: string;
+  open: boolean;
   register: Register;
 }) {
   const { pin, id } = here;
@@ -156,15 +161,15 @@ const PinMark = memo(function PinMark({
     [pin, ent, opens, title],
   );
   return (
-    <div ref={ref} className="atlas-pins__pin leaflet-zoom-animated">
+    <div ref={ref} className="atlas-pins__pin leaflet-zoom-animated" data-open={open || undefined}>
       <div
-        className={`leaflet-marker-icon leaflet-interactive atlas-viewer-pin ${look}`}
+        className={`leaflet-marker-icon leaflet-interactive atlas-viewer-pin ${look} ${open ? "atlas-viewer-pin--active" : ""}`}
         role="button"
         title={title}
         data-pin={id}
         dangerouslySetInnerHTML={html}
       />
-      {pin.style.labelMode !== "never" && (
+      {(open || pin.style.labelMode !== "never") && (
         <div
           className={`leaflet-tooltip leaflet-tooltip-top ${LABEL_CLASS} ${LABEL_CLASS}--${ent.visibility}`}
           aria-hidden="true"
@@ -178,7 +183,7 @@ const PinMark = memo(function PinMark({
 });
 
 /** The pins of one map (or of its copy) that are in the page, the most important first. */
-const PinGroup = memo(function PinGroup({ map, pins, lookOf, register }: GroupProps) {
+const PinGroup = memo(function PinGroup({ map, pins, lookOf, openId, register }: GroupProps) {
   const { mapId, copy } = pins[0];
   return (
     <div role="group" aria-label={map.node.map.name} data-pins={mapId} data-copy={copy}>
@@ -187,6 +192,7 @@ const PinGroup = memo(function PinGroup({ map, pins, lookOf, register }: GroupPr
           key={here.id}
           here={here}
           look={lookOf?.(here.pin.p.entityId) ?? ""}
+          open={here.pin.p.entityId === openId}
           register={register}
         />
       ))}
@@ -198,12 +204,14 @@ type GroupProps = {
   map: PinMap;
   pins: PinHere[];
   lookOf: CanvasPins["lookOf"];
+  openId: CanvasPins["openId"];
   register: Register;
 };
 function sameGroup(a: GroupProps, b: GroupProps): boolean {
   return (
     a.map === b.map &&
     a.lookOf === b.lookOf &&
+    a.openId === b.openId &&
     a.register === b.register &&
     a.pins.length === b.pins.length &&
     a.pins.every((p, i) => p === b.pins[i])
@@ -456,7 +464,10 @@ export function PinLayer({
     stopGrowing.current = null;
     if (!s) return;
     const now = hereRef.current;
-    const wanted = pinsWanted(current.current.model, s.scene, s.toScreen, s.screen, s.rest ? now : undefined); // prettier-ignore
+    const { model: all, pins: given } = current.current;
+    const held = document.activeElement?.closest<HTMLElement>(PIN)?.dataset.pin;
+    const first = (h: PinHere) => h.id === held || h.pin.p.entityId === given?.openId;
+    const wanted = pinsWanted(all, s.scene, s.toScreen, s.screen, s.rest ? now : undefined, first);
     const ids = new Set(wanted.map((w) => w.id));
     const next = new Set(now);
     // While it moves only what isn't drawn goes, and only to make room.
@@ -475,10 +486,11 @@ export function PinLayer({
   const growSoon = useCallback(() => {
     stopGrowing.current ??= whenIdle(() => grow(BATCH));
   }, [grow]);
-  // Each batch asks for the next.
+  // Each batch asks for the next, and so does a story that opens.
+  const openId = pins?.openId;
   useEffect(() => {
     if (here.ids.size || model) growSoon();
-  }, [here, model, growSoon]);
+  }, [here, model, openId, growSoon]);
   useEffect(
     () => () => {
       stopGrowing.current?.();
@@ -709,7 +721,14 @@ export function PinLayer({
     <>
       {pins && <NearestPin />}
       {groups.map((g) => (
-        <PinGroup key={g.key} map={g.map} pins={g.pins} lookOf={pins?.lookOf} register={register} />
+        <PinGroup
+          key={g.key}
+          map={g.map}
+          pins={g.pins}
+          lookOf={pins?.lookOf}
+          openId={openId}
+          register={register}
+        />
       ))}
       {named.map((n) => {
         const m = model.get(n.map.id);

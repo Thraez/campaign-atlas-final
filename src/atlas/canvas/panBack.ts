@@ -21,6 +21,9 @@ import {
 /** How far onto the screen a map has to reach, in px. */
 export const KEEP_PX = 80;
 
+/** So much of a corner of the screen is no place for a map to show: the minimap, the buttons. */
+const CORNER_PX = 240;
+
 /** Closer than this is there: a pan goes by whole pixels. */
 const THERE_PX = 1;
 
@@ -34,7 +37,7 @@ function nearestOn(a: Point, b: Point, p: Point): Point {
 }
 
 /** The shortest way from one shape to another that lies apart from it; both without dents. */
-function gap(from: readonly Point[], to: readonly Point[]): Point {
+export function gap(from: readonly Point[], to: readonly Point[]): Point {
   let best: Point = [Infinity, Infinity];
   const offer = (a: Point, b: Point) => {
     const way: Point = [b[0] - a[0], b[1] - a[1]];
@@ -48,8 +51,9 @@ function gap(from: readonly Point[], to: readonly Point[]): Point {
 
 /**
  * How far the camera has to pan, in screen px, before the nearest of `maps` reaches `keep` px onto
- * the screen from every edge (a smaller one is then whole on it). Null when one does already, or
- * there is none. `maps`: their corners on screen, turned or not.
+ * the screen from every edge (a smaller one is then whole on it), and out of the corners, where
+ * something may lie over it. Null when one does already, or there is none. `maps`: their corners on
+ * screen, turned or not.
  */
 export function panBack(
   maps: readonly (readonly Point[])[],
@@ -57,11 +61,17 @@ export function panBack(
   keep = KEEP_PX,
 ): [number, number] | null {
   const [mx, my] = [Math.min(keep, width / 2), Math.min(keep, height / 2)];
+  const cut = Math.min(CORNER_PX, width / 2 - mx, height / 2 - my);
+  const [x1, y1] = [width - mx, height - my];
   const middle: Point[] = [
-    [mx, my],
-    [width - mx, my],
-    [width - mx, height - my],
-    [mx, height - my],
+    [mx + cut, my],
+    [x1 - cut, my],
+    [x1, my + cut],
+    [x1, y1 - cut],
+    [x1 - cut, y1],
+    [mx + cut, y1],
+    [mx, y1 - cut],
+    [mx, my + cut],
   ];
   let best: Point | null = null;
   for (const map of maps) {
@@ -86,18 +96,20 @@ export function mapsToReach(
   viewport: Viewport,
 ): Point[][] {
   const toScreen = viewToScreen(camera, viewport);
-  const corners = (node: MapTreeNode, screen: Matrix): Point[] => {
-    const { width: w, height: h } = node.map;
-    const copies = copiesSeen(tree, node, Math.log2(scaleOf(screen)), viewport) > 0 ? w : 0;
-    const [x0, x1] = [-copies, w + copies];
-    return ([[x0, 0], [x1, 0], [x1, h], [x0, h]] as Point[]).map((p) => apply(screen, p)); // prettier-ignore
-  };
   const roots = shownRoots(tree, view).flatMap((node) => {
     const place = placeInView(tree, view, node.map.id);
-    return place ? [corners(node, multiply(toScreen, place))] : [];
+    return place ? [corners(tree, node, multiply(toScreen, place), viewport)] : [];
   });
   const inside = sceneFor(tree, view, camera, viewport).maps.filter(
     (m) => m.node.parentId !== null && m.picture >= 0.5,
   );
-  return [...roots, ...inside.map((m) => corners(m.node, m.screen))];
+  return [...roots, ...inside.map((m) => corners(tree, m.node, m.screen, viewport))];
+}
+
+/** A map's corners on screen, with the copies beside it that show. */
+export function corners(tree: MapTree, node: MapTreeNode, screen: Matrix, vp: Viewport): Point[] {
+  const { width: w, height: h } = node.map;
+  const copies = copiesSeen(tree, node, Math.log2(scaleOf(screen)), vp) > 0 ? w : 0;
+  const [x0, x1] = [-copies, w + copies];
+  return ([[x0, 0], [x1, 0], [x1, h], [x0, h]] as Point[]).map((p) => apply(screen, p)); // prettier-ignore
 }

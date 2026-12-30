@@ -22,7 +22,7 @@ import {
   copiesFrom,
   MARGIN,
   MARKS_BEFORE,
-  nameGone,
+  nameFades,
   pictureBox,
   placeInView,
   toParent,
@@ -178,7 +178,8 @@ function shareOf(m: SceneMap, vp: Viewport): number {
 
 /**
  * The pins that should be in the page for a scene: the map that takes most of the screen
- * first, then by importance. When there are too many, those on or near the screen go first.
+ * first, then by importance. When there are too many, `first` go first (the open story's, the one
+ * with the focus), then those on or near the screen.
  * `kept`: those in the page already, which may stay a little longer.
  */
 export function pinsWanted(
@@ -187,6 +188,7 @@ export function pinsWanted(
   toScreen: Matrix,
   vp: Viewport,
   kept?: ReadonlySet<string>,
+  first?: (here: PinHere) => boolean,
 ): PinHere[] {
   const maps = scene.maps
     .filter((m) => m.drawn && model.get(m.id)?.pins.length)
@@ -210,9 +212,9 @@ export function pinsWanted(
     const [mx, my] = [vp.width * MARGIN, vp.height * MARGIN];
     return x > -mx && y > -my && x < vp.width + mx && y < vp.height + my;
   };
-  const [close, far] = [[] as PinHere[], [] as PinHere[]];
-  for (const h of all) (near(h) ? close : far).push(h);
-  return [...close, ...far].slice(0, MAX_PINS);
+  const [now, close, far] = [[] as PinHere[], [] as PinHere[], [] as PinHere[]];
+  for (const h of all) (first?.(h) ? now : near(h) ? close : far).push(h);
+  return [...now, ...close, ...far].slice(0, MAX_PINS);
 }
 
 /** The middle of a map on the ground: where its name is. */
@@ -266,7 +268,7 @@ export function* standingNames(
       priority: MAP_PRIORITY,
       mode: "always",
       from: parent ? parent.leave - MARKS_BEFORE - parent.up : -Infinity,
-      to: nameGone(tree, node, vp, opts) - up,
+      to: nameFades(tree, node, vp, opts)[1] - up,
     });
     yield;
     const copies = wrap && { wrap, wrapFrom: copiesFrom(tree, node, vp) - up };

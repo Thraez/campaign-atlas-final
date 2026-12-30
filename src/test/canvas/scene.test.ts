@@ -122,6 +122,45 @@ describe("what is in it", () => {
     for (const id of ["isle", "reef"]) expect(byId(s, id)!.sign, id).toBe(1);
   });
 
+  it("no map has its name over it while one is in it, also a wide one on a phone", () => {
+    const wide = buildMapTree({
+      ...makeProject({ maps: [map("flat", 4000, 1000), map("dot", 200, 200)] }),
+      ocean: {
+        width: 10000,
+        height: 6000,
+        sea: "default",
+        onOcean: [
+          { map: "flat", x: 1000, y: 1000, scale: 1, rotation: 0 },
+          { map: "dot", x: 9000, y: 5000, scale: 1, rotation: 0 },
+        ],
+      },
+    });
+    for (const vp of SCREENS) {
+      const at = (zoom: number) =>
+        sceneFor(wide, isle("flat"), { center: [2000, 500], zoom, turn: 0 }, vp).maps[0];
+      const { leave } = at(0);
+      expect(at(leave - 0.7).name).toBe(1);
+      for (let zoom = leave; zoom < leave + 4; zoom += 0.1) expect(at(zoom).name).toBe(0);
+    }
+  });
+
+  it("a map that nearly fills the ocean has its name there, and none once one clicks into it", () => {
+    const t = buildMapTree({
+      ...makeProject({ maps: [map("land", 1000, 600)] }),
+      ocean: {
+        width: 1000,
+        height: 600,
+        sea: "default",
+        onOcean: [{ map: "land", x: 0, y: 0, scale: 1, rotation: 0 }],
+      },
+    });
+    const vp = SCREENS[0];
+    const name = (zoom: number) =>
+      sceneFor(t, OCEAN, { center: [500, 300], zoom, turn: 0 }, vp).maps[0].name;
+    expect(name(Math.log2(Math.min(vp.width / 1160, vp.height / 696)))).toBeCloseTo(1);
+    expect(name(Math.log2(Math.min(vp.width / 1000, vp.height / 600)))).toBeCloseTo(0);
+  });
+
   it("reduced motion: there or not, nothing between", () => {
     for (let zoom = -2; zoom < 3; zoom += 0.1) {
       const s = scene(isle("isle"), { center: [1650, 1200], zoom }, SCREENS[0], { reduceMotion: true }); // prettier-ignore

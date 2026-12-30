@@ -249,7 +249,46 @@ describe("a map beside the current one", () => {
     mouseOn(light, "mouseup", 500);
     fireEvent.click(light, { detail: 1 });
     expect(pins.onOpen).toHaveBeenCalledWith(expect.objectContaining({ mapId: "reef" }));
-    expect(view).toEqual(on("isle"));
+    // The isle has gone off screen, and from this far out one is not in the reef yet.
+    expect(view).toEqual(OCEAN);
+  });
+});
+
+describe("the pin of the open story", () => {
+  const HOME = { center: [2000, 1500] as [number, number], zoom: -1.5 };
+  const crowd = Array.from({ length: 420 }, (_, i) =>
+    pin(`C${i}`, "isle", 100 + (i % 25) * 150, 100 + Math.floor(i / 25) * 170),
+  );
+  const low = pin("Low", "isle", 2000, 1500, { pin: { priority: -5 } });
+  const all = async () => {
+    for (let i = 0; i < 30; i++) await settle();
+  };
+
+  it("is in the page however many more important ones there are, and so is one with the focus", async () => {
+    const pins = source([...crowd, low]);
+    await show(deepTree, pins, on("isle"), HOME);
+    await all();
+    expect(named("Low,")).toBeUndefined();
+    cleanup();
+    await show(deepTree, { ...pins, openId: "low" }, on("isle"), HOME);
+    await all();
+    expect(visible("Low,")).toBe(true);
+    // The last one there is room for.
+    const last = marks().at(-1)!;
+    act(() => last.focus());
+    await go(on("isle"), { ...HOME, zoom: -1.6 });
+    await all();
+    expect(document.activeElement).toBe(last);
+    expect(last.isConnected).toBe(true);
+  });
+
+  it("has its name, also one whose name never stands", async () => {
+    const quiet = pin("Quiet", "isle", 2000, 1500, { pin: { labelMode: "never" } });
+    await show(deepTree, source([quiet]), on("isle"), HOME);
+    expect(holder("Quiet")).not.toHaveTextContent("Quiet");
+    cleanup();
+    await show(deepTree, source([quiet], { openId: "quiet" }), on("isle"), HOME);
+    expect(holder("Quiet")).toHaveTextContent("Quiet");
   });
 });
 

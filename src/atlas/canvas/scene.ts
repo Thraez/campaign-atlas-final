@@ -28,15 +28,15 @@
 import type { Point } from "../content/schema";
 import { childToParent, mapToOcean, type MapTree, type MapTreeNode } from "../ocean/mapTree";
 import {
-  enterZoom,
   leaveZoom,
+  mapFitZoom,
   offsetOf,
   type TreeView,
   type ViewCamera,
   type Viewport,
 } from "../ocean/zoomHandoff";
 import { SMALL_MAP_SIDE } from "../assets/imageEncoding";
-import type { Box } from "./canvasGeometry";
+import { oceanFitBox, type Box } from "./canvasGeometry";
 import { apply, invert, matrixOf, multiply, scaleOf, IDENTITY, type Matrix } from "./matrix";
 
 /** The picture fades in over this many zoom levels, and is whole this far below the leave zoom. */
@@ -264,8 +264,7 @@ export function sceneFor(
     const picture = side < TINY_PX ? 0 : seen * notHuge(side, step);
     const outline = top ? 0 : room * (1 - seen);
     const sign = top ? room * (1 - ramp(zoom, leave - 0.15, leave, step)) : outline;
-    const gone = nameGone(tree, node, viewport, opts);
-    const name = room && room * (1 - ramp(zoom, gone - 0.5, gone, step));
+    const name = room && room * (1 - ramp(zoom, ...nameFades(tree, node, viewport, opts), step));
     const longest = Math.max(
       0,
       ...node.map.layers.flatMap((l) => (l.small ? [Math.max(l.width, l.height)] : [])),
@@ -325,17 +324,33 @@ export function sceneFor(
   };
 }
 
-/** A map's own zoom at which its name has gone: one on the ocean keeps it until it is about to fill the screen. */
-export function nameGone(
+const fitBoxes = new WeakMap<MapTree, Box | null>();
+/** How far out a map on the ocean is seen: its own zoom with the whole ocean on screen. */
+function outermostZoom(tree: MapTree, node: MapTreeNode, vp: Viewport): number {
+  if (!fitBoxes.has(tree)) fitBoxes.set(tree, oceanFitBox(tree));
+  const box = fitBoxes.get(tree);
+  if (!box) return -Infinity;
+  const zoom = Math.min(vp.width / (box.maxX - box.minX), vp.height / (box.maxY - box.minY));
+  return Math.log2(zoom) + (offsetOf(node) ?? 0);
+}
+
+/**
+ * The own zooms between which a map's name fades away. It has gone by the zoom at which a zoom out
+ * leaves the map, so none ever stands over the map one is in. One exception: a map so large that
+ * the whole ocean shows it closer than that has its name out there, and it goes on the way to
+ * where a click into the map lands.
+ */
+export function nameFades(
   tree: MapTree,
   node: MapTreeNode,
   vp: Viewport,
   opts: { maxZoom?: number },
-): number {
-  const leave = leaveZoom(tree, node, vp, opts);
-  if (node.parentId !== null) return leave - 0.1;
-  const enter = enterZoom(tree, node, vp, opts);
-  return (enter === null ? leave : enter + (offsetOf(node) ?? 0)) - 0.05;
+): [from: number, to: number] {
+  const gone = leaveZoom(tree, node, vp, opts) - 0.1;
+  const out = node.parentId === null ? outermostZoom(tree, node, vp) : -Infinity;
+  if (out < gone - 0.5) return [gone - 0.5, gone];
+  const to = Math.max(gone, Math.min(out + 0.5, mapFitZoom(tree, node, vp)));
+  return to > out ? [out, to] : [gone - 0.5, gone];
 }
 
 /** The top-level maps of the world one is in. Without an ocean each is a world of its own. */

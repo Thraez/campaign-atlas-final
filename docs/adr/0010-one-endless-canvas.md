@@ -107,4 +107,7 @@ copy. What is off screen, or far too small or too large, is not in the page.
 - **The sign says "you can go in"**, so it goes before a map can be the current one, over the last bit before the leave zoom. The name goes later.
 - **A map's large arrival name comes first**: map names that would lie under it step aside until it has gone.
 - **No one gets lost at sea.** After a drag or the arrow keys the canvas slides back until 80 px of the nearest map shows. Not in
-  the editor, where a new map may go anywhere.
+  the editor, where a new map may go anywhere. Land in the corners, under the minimap and the buttons, does not count.
+- **A pan can change the map too.** Once the canvas rests after one, and the current map no longer holds the middle of the screen,
+  the rule of a zoom in picks the map that does. Over open sea the current map stays while it is in reach, then the one it lies in,
+  then the ocean. A tenth of a screen past its edge comes first, so it can't go back and forth. Never in the editor, or for a link.

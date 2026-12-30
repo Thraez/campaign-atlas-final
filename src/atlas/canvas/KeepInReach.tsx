@@ -1,24 +1,26 @@
 /**
  * No one gets lost at sea (R-123): after a drag, with its run-on, or a pan with the arrow keys
  * that leaves no map within reach, the canvas slides back until the nearest one shows
- * (`panBack.ts`). With reduced motion it jumps.
+ * (`panBack.ts`). With reduced motion it jumps. Then, slide or not, the view becomes the map one
+ * looks at (`viewAfterPan.ts`): nothing on screen moves.
  *
  * It waits until the hand is off: `SETTLE_IDLE_MS` after the last move, and never while an arrow
  * key is held. A zoom calls it off, and so does any other touch of the map; a glide or another
  * move of the canvas's own never starts it, nor does its own slide. It clears the user-input flag
- * (`armed`), so it never hands off.
+ * (`armed`), so its slide is no zoom of the user's.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
 import type { MapTree } from "../ocean/mapTree";
-import type { TreeView } from "../ocean/zoomHandoff";
+import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
 import { fromLatLng } from "./canvasGeometry";
 import { GLIDE_SECONDS } from "./canvasMotion";
-import { SETTLE_IDLE_MS } from "./OceanZoomLimit";
+import { CANVAS_MAX_ZOOM, SETTLE_IDLE_MS } from "./OceanZoomLimit";
 import { mapsToReach, panBack } from "./panBack";
+import { viewAfterPan } from "./viewAfterPan";
 
 /** What of a running move Leaflet's types leave out. */
 type Moving = {
@@ -37,6 +39,7 @@ export function KeepInReach({
   turn,
   reduceMotion,
   armed,
+  onViewChange,
 }: {
   tree: MapTree;
   view: TreeView;
@@ -46,47 +49,64 @@ export function KeepInReach({
   reduceMotion: boolean;
   /** ZoomHandoff's user-input flag, cleared before this moves the map. */
   armed: MutableRefObject<boolean>;
+  onViewChange?: (view: TreeView, camera: ViewCamera) => void;
 }) {
   const map = useMap();
+  const report = useRef(onViewChange);
+  useEffect(() => {
+    report.current = onViewChange;
+  });
   const at = view.kind === "map" ? view.mapId : null;
   useEffect(() => {
     if (!(map instanceof L.Map)) return;
     const box = map.getContainer();
     /** The user has panned, and it has not been looked at yet. */
     let panned = false;
+    /** It has slid back already. */
+    let slid = false;
     let keyHeld = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const wait = () => clearTimeout(timer);
     const forget = () => {
       wait();
-      panned = false;
+      panned = slid = false;
     };
-    const slide = () => {
+    const settle = () => {
       const { _animatingZoom, _panAnim, dragging } = map as unknown as Moving;
       // Its own end comes, and asks again.
       if (_animatingZoom || _panAnim?._inProgress || dragging?.moving?.()) return;
-      panned = false;
+      const back = !slid;
+      panned = slid = false;
       const { x: width, y: height } = map.getSize();
       if (!(width > 0 && height > 0)) return;
       const camera = { center: fromLatLng(viewHeight, map.getCenter()), zoom: map.getZoom(), turn };
       const here: TreeView = at === null ? { kind: "ocean" } : { kind: "map", mapId: at };
-      const by = panBack(mapsToReach(tree, here, camera, { width, height }), { width, height });
-      if (!by) return;
-      armed.current = false;
-      map.panBy(by, { animate: !reduceMotion, duration: GLIDE_SECONDS });
+      const size = { width, height };
+      const by = back && panBack(mapsToReach(tree, here, camera, size), size);
+      if (by) {
+        armed.current = false;
+        // Its end asks which map one is in now.
+        panned = slid = true;
+        map.panBy(by, { animate: !reduceMotion, duration: GLIDE_SECONDS });
+        return;
+      }
+      const to = report.current && viewAfterPan(tree, here, camera, size, CANVAS_MAX_ZOOM);
+      if (to) report.current?.(to.view, to.camera);
     };
     const look = () => {
       wait();
-      if (panned && !keyHeld) timer = setTimeout(slide, SETTLE_IDLE_MS);
+      if (panned && !keyHeld) timer = setTimeout(settle, SETTLE_IDLE_MS);
     };
     const onDragEnd = () => {
       panned = true;
+      slid = false;
     };
     const onKeyDown = (e: KeyboardEvent) => {
       // Leaflet pans only while the map itself has the focus.
       if (!isPanKey(e) || e.target !== box) return;
       wait();
       panned = keyHeld = true;
+      slid = false;
     };
     const release = () => {
       keyHeld = false;

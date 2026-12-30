@@ -24,7 +24,7 @@
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
@@ -398,7 +398,14 @@ export function SceneLayer({
     if (!live) return;
     if (!(map as unknown as { _loaded?: boolean })._loaded) return;
     layout();
-  }, [live, map, tree, viewKey, turn, reduceMotion, layout]);
+    // A jump (Back, a link) can bring in maps that aren't in the page. They come before the
+    // browser paints, or for one frame there is only sea. A handoff has none.
+    queueMicrotask(() => {
+      const maps = shown.current?.maps ?? [];
+      if (!maps.some((m) => m.drawn && !boxes.current.has(m.id))) return;
+      flushSync(() => setMaps(maps.map(castOf)));
+    });
+  }, [live, map, tree, viewKey, turn, reduceMotion, layout, setMaps]);
 
   // Boxes that have just come into the page.
   const placed = useRef(new Set<string>());

@@ -27,7 +27,7 @@ export interface MapShapesProps {
   /** null: as the map has it. */
   showGrid: boolean | null;
   /** An area with a note is pressed. */
-  onOpenRegion: (entityId: string, map: MapDocument) => void;
+  onOpenRegion: (entityId: string, map: MapDocument, region: Region) => void;
   onPeek?: (entityId: string, ev: MouseEvent, mapId: string) => void;
   onPeekLeave?: () => void;
   /** Hover cards: true only for a fine pointer (touch can't hover). */
@@ -95,9 +95,9 @@ function Area({
     const press: LeafletEventHandlerFnMap =
       entId !== undefined
         ? {
-            click: () => onOpenRegion(entId, map),
+            click: () => onOpenRegion(entId, map, region),
             keydown: (e) => {
-              if (isPressKey(e)) onOpenRegion(entId, map);
+              if (isPressKey(e)) onOpenRegion(entId, map, region);
             },
           }
         : {

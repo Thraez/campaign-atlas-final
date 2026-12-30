@@ -712,10 +712,22 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .atlas-pins .atlas-viewer-pin > svg {
   filter: none !important;
 }
-.atlas-canvas .atlas-pins .atlas-viewer-pin:not(.atlas-viewer-pin--active) {
+.atlas-canvas .atlas-pins .atlas-viewer-pin {
   background-image: radial-gradient(
     circle 13px at 50% calc(50% + 2px),
     rgb(0 0 0 / 0.5) 45%,
+    transparent
+  );
+}
+/* The open story's: a ring round the mark that stays, also between two beats of the moving one. */
+.atlas-canvas .atlas-pins .atlas-viewer-pin--active {
+  border-radius: 50%;
+  background-image: radial-gradient(
+    circle closest-side,
+    hsl(var(--primary) / 0.35) 68%,
+    hsl(0 0% 0% / 0.75) 70% 74%,
+    hsl(var(--primary)) 77% 92%,
+    hsl(0 0% 0% / 0.75) 95% 98%,
     transparent
   );
 }
@@ -731,20 +743,39 @@ path.leaflet-interactive:focus-visible {
     visibility 0s linear 150ms;
 }
 .atlas-canvas .atlas-pins__pin.is-named > .atlas-pin-label,
-.atlas-canvas .atlas-viewer-pin:hover + .atlas-pin-label,
+.atlas-canvas .atlas-pins__pin[data-open] > .atlas-pin-label,
 .atlas-canvas .atlas-viewer-pin:focus-visible + .atlas-pin-label {
   opacity: 0.95;
   visibility: inherit;
   transition: opacity 150ms linear;
 }
 .atlas-canvas .atlas-pins__pin.is-named > .atlas-pin-label--rumor,
-.atlas-canvas .atlas-viewer-pin:hover + .atlas-pin-label--rumor,
+.atlas-canvas .atlas-pins__pin[data-open] > .atlas-pin-label--rumor,
 .atlas-canvas .atlas-viewer-pin:focus-visible + .atlas-pin-label--rumor {
   opacity: 0.7;
 }
-.atlas-canvas .atlas-pins__pin:hover,
-.atlas-canvas .atlas-pins__pin:focus-within {
-  z-index: 300000 !important; /* over the one it has among the others */
+.atlas-canvas .atlas-pins__pin[data-open] {
+  z-index: 200000 !important; /* over the one it has among the others */
+}
+.atlas-canvas .atlas-pins__pin[data-open] > .atlas-pin-label {
+  border-color: hsl(var(--primary));
+}
+/* After a tap a touch screen keeps `:hover` on the pin, and its name would stay. */
+@media (hover: hover) {
+  .atlas-canvas .atlas-viewer-pin:hover + .atlas-pin-label {
+    opacity: 0.95;
+    visibility: inherit;
+    transition: opacity 150ms linear;
+  }
+  .atlas-canvas .atlas-viewer-pin:hover + .atlas-pin-label--rumor {
+    opacity: 0.7;
+  }
+  .atlas-canvas .atlas-pins__pin:hover {
+    z-index: 300000 !important;
+  }
+}
+.atlas-canvas .atlas-pins__pin:has(> .atlas-viewer-pin:focus-visible) {
+  z-index: 300000 !important;
 }
 .atlas-canvas .atlas-pins.is-still .atlas-pin-label {
   transition: none;

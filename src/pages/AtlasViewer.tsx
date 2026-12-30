@@ -95,6 +95,7 @@ import type { PinWays } from "@/atlas/map/PlacementMarkers";
 import { MapShapes } from "@/atlas/map/MapShapes";
 import { Held, useSettledMap } from "@/atlas/map/settledMap";
 import { atlasToLatLng } from "@/atlas/map/coords";
+import { centroid } from "@/atlas/geometry/polygon";
 import { hasScale } from "@/atlas/map/geometry";
 import { whenMapHasSize } from "@/atlas/map/whenMapHasSize";
 import { seenMaps } from "@/atlas/visited/seenMaps";
@@ -535,10 +536,14 @@ export default function AtlasViewer() {
     [setActiveMapId, handleViewChange],
   );
 
+  /** Takes a hover card away; the controller comes further down. */
+  const dismissPeekRef = useRef(() => {});
+
   // Back navigation: restore entity/map when the user presses Back
   const popStateHandler = useCallback(() => {
     if (!data || window.location.pathname !== viewerPathRef.current) return;
     if (window.location.search === shownSearchRef.current) return;
+    dismissPeekRef.current();
     applyUrl(data, activeMapId);
   }, [data, activeMapId, applyUrl]);
 
@@ -736,6 +741,9 @@ export default function AtlasViewer() {
   );
   // Turning the ruler on unbinds region handlers mid-hover, so no mouseout comes.
   const { dismiss: dismissPeek } = peekCtl;
+  useLayoutEffect(() => {
+    dismissPeekRef.current = dismissPeek;
+  }, [dismissPeek]);
   useEffect(() => {
     if (rulerActive) dismissPeek();
   }, [rulerActive, dismissPeek]);
@@ -834,6 +842,19 @@ export default function AtlasViewer() {
       return { at: apply(place, [p.x, p.y]), vc, turn: turnOf(data.tree, mapId) };
     },
     [data],
+  );
+
+  const spotOnScreen = useCallback(
+    (p: { mapId: string; x: number; y: number }) => {
+      const spot = spotInView(p);
+      const box = document.getElementById("atlas-main");
+      if (!spot || !box) return false;
+      const { vc, turn, at } = spot;
+      const size = { width: box.clientWidth, height: box.clientHeight };
+      const [x, y] = apply(viewToScreen({ center: [vc.x, vc.y], zoom: vc.zoom, turn }, size), at);
+      return x >= 0 && y >= 0 && x <= size.width && y <= size.height;
+    },
+    [spotInView],
   );
 
   /**
@@ -979,8 +1000,8 @@ export default function AtlasViewer() {
             entityById,
             leads,
             opens: opensName,
-            lookOf: (id) =>
-              pinDiscoveryClass(id, visited) + (id === openId ? " atlas-viewer-pin--active" : ""),
+            lookOf: (id) => pinDiscoveryClass(id, visited),
+            openId,
             onOpen: (pin) => openEntity(pin.entityId, false, { at: pin }),
             onEnter: (mapId, entityId) => pinWays?.enter(mapId, entityId),
             onPeek: (pin, ev) => onPinPeek(pin.entityId, ev, pin.mapId),
@@ -1014,10 +1035,11 @@ export default function AtlasViewer() {
   );
   /** v2: an area with a note, on any map in sight: its story opens and one stays where one is. */
   const openRegion = useCallback(
-    (entityId: string, map: MapDocument) => {
-      const at =
+    (entityId: string, map: MapDocument, region: Region) => {
+      const pin =
         data && spotsOf(data.project).find((p) => p.entityId === entityId && p.mapId === map.id);
-      openEntity(entityId, false, at ? { at } : {});
+      const [x, y] = centroid(region.points);
+      openEntity(entityId, false, { at: pin ?? { entityId, mapId: map.id, x, y } });
     },
     [data, openEntity],
   );
@@ -1301,8 +1323,9 @@ export default function AtlasViewer() {
     setSheetSize(size);
     const vc = viewCenterRef.current;
     const pressed = pressedPin.current;
+    // The one that was pressed can be far off by now.
     const pin =
-      pressed && pressed.entityId === openId
+      pressed && pressed.entityId === openId && spotOnScreen(pressed)
         ? pressed
         : openPlacements.find((p) => p.mapId === activeMap?.id);
     if (size !== "half" || !isV2 || !vc || !pin) return;
