@@ -125,6 +125,12 @@ export function ZoomHandoff({
     // The zoom in flight: its zoom and centre at zoomstart; null between zooms.
     // "glide": the canvas's own glide (P-06), which never hands off.
     let zoomFrom: { zoom: number; center: Point } | "glide" | null = null;
+    // Where the last move left the centre. After a drag, a zoom without animation (calm mode) first
+    // puts the map's pane back, so at its zoomstart Leaflet gives the centre from before the drag.
+    let rested: Point | null = null;
+    const onMove = () => {
+      rested = fromLatLng(viewHeight, map.getCenter());
+    };
     // When the last user input came (performance.now()).
     let inputAt = -Infinity;
     const el = map.getContainer();
@@ -145,7 +151,8 @@ export function ZoomHandoff({
       // A zoomstart during a glide is a new zoom: Leaflet stopped the flight
       // (`_stop`, no zoomend) for it. A user's wheel or pinch hands off as usual.
       if (zoomFrom !== null && zoomFrom !== "glide") return;
-      zoomFrom = { zoom: map.getZoom(), center: fromLatLng(viewHeight, map.getCenter()) };
+      const center = rested ?? fromLatLng(viewHeight, map.getCenter());
+      zoomFrom = { zoom: map.getZoom(), center };
     };
     // The zoom has settled: hand off if the user made it.
     const finish = () => {
@@ -212,11 +219,13 @@ export function ZoomHandoff({
       if (performance.now() - inputAt <= INPUT_STOP_WINDOW_MS) return;
       armed.current = false;
     };
+    map.on("move", onMove);
     map.on("zoomstart", onZoomStart);
     map.on("zoomend", onZoomEnd);
     map.on("moveend", onMoveEnd);
     return () => {
       for (const e of USER_INPUT) el.removeEventListener(e, mark, { capture: true });
+      map.off("move", onMove);
       map.off("zoomstart", onZoomStart);
       map.off("zoomend", onZoomEnd);
       map.off("moveend", onMoveEnd);

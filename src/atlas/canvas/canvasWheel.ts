@@ -73,6 +73,8 @@ export const CanvasScrollWheelZoom = (
   },
 });
 
+type Limited = L.Map & { _limitZoom(zoom: number): number };
+
 /** Runs the canvas's wheel zoom on the map (a real Leaflet map only). */
 export function useCanvasWheelZoom(hooks: WheelGlideHooks = {}) {
   const map = useMap();
@@ -89,7 +91,12 @@ export function useCanvasWheelZoom(hooks: WheelGlideHooks = {}) {
     });
     handler.glide = glide;
     handler.enable();
+    // Leaflet holds the zoom to the limit but not the centre with it, so a double-click at the
+    // limit moved the map (R-125).
+    map.setZoomAround = (at, zoom, options) =>
+      L.Map.prototype.setZoomAround.call(map, at, (map as Limited)._limitZoom(zoom), options);
     return () => {
+      map.setZoomAround = L.Map.prototype.setZoomAround;
       handler.disable();
       glide.destroy();
     };

@@ -192,9 +192,15 @@ export async function planMapImages(
       if (blend && !original) unblended.push([src.slice(STORE_DIR.length + 1), whole]);
       const under = fog && { fog, map: m, layer };
       const small = blend ? await blender!.small(bytes, under) : await smallMapCopy(bytes, under);
+      // How close the viewer lets one zoom goes by this (`zoomDepth.ts`).
+      const px = await sharp(whole)
+        .metadata()
+        .then((m) => m.width)
+        .catch(() => undefined);
       const next: MapLayer = {
         ...layer,
         src,
+        ...(px && px !== layer.width ? { pxWidth: px } : {}),
         ...(small ? { small: put(small, fog ? ext : "small.webp") } : {}),
         ...(blend ? { blended: true } : {}),
       };

@@ -35,7 +35,7 @@
 // - Zoom limits: an enter zoom is lowered to `ENTER_MAX_ZOOM`, or to where the
 //   ground round the map begins to go for its size, and a leave zoom raised just
 //   above the canvas's min zoom, so every map can be entered and left. The canvas
-//   lets a zoom go that far over the map inside (`viewZoomLimits`), closer than
+//   lets a zoom go that far over the map inside or near it (`depthAt`), closer than
 //   over open ground. A handed-over zoom outside the limits is clamped by the
 //   canvas; the centre keeps its ground, only the scale steps.
 // - A v1 tree (no ocean) never leaves its top-level map.
@@ -83,8 +83,8 @@ export interface HandoffOptions {
 /**
  * The closest zoom a map in another can be entered at, whatever it asks for (R-125): there a town
  * 10 px wide fills a screen 1440 px high. Its picture, pins and names come in by the enter zoom
- * too, so this is no option: all of the canvas has to go by the same one. How close one gets over
- * open ground is `CANVAS_MAX_ZOOM`, or the map's own `zoom.max`.
+ * too, so this is no option: all of the canvas has to go by the same one. How close one gets on
+ * the ground of a map is that map's own depth (`mapDepth`).
  */
 export const ENTER_MAX_ZOOM = 7.2;
 /** But never less than this for a large map: the limit for all maps until R-125. */

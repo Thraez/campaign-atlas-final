@@ -19,6 +19,12 @@ vi.mock("@/hooks/use-reduce-motion", async (original) => ({
 }));
 const { AtlasCanvas } = await import("@/atlas/canvas/AtlasCanvas");
 
+let leaflet: L.Map;
+L.Map.addInitHook(function (this: L.Map) {
+  // eslint-disable-next-line @typescript-eslint/no-this-alias
+  leaflet = this;
+});
+
 type Props = Parameters<typeof Canvas>[0];
 
 const treeOf = (isle: Partial<MapDocument>, cove?: Partial<MapDocument>) =>
@@ -134,7 +140,7 @@ it("a small town opens past 4, and a zoom out of it goes on from there (R-125)",
 });
 
 describe("already at the limit, away from the map inside", () => {
-  // The isle's limit is raised to 2.5, where the cove (300 to 500, 225 to 375) is entered.
+  // The isle ends at 0.5; the cove in it (300 to 500, 225 to 375) is entered at 2.5.
   const tree = () => treeOf({ zoom: { min: -1, max: 0.5 } }, { enterZoom: 2.5 });
   const plus = () => screen.getByRole("button", { name: "Zoom in" });
   const wheelIn = async (clientX: number) => {
@@ -154,15 +160,22 @@ describe("already at the limit, away from the map inside", () => {
     expect(shown.view).toEqual({ kind: "map", mapId: "cove" });
   });
 
-  it("a pinch gets room to enter the map inside under the fingers, not beside it", () => {
-    render(<Host tree={tree()} camera={{ center: [290, 300], zoom: 2.5 }} />);
+  /** Dragged from the cove, as close as one is there, to a spot on the isle. */
+  const panned = async (x: number, y = 300) => {
+    render(<Host tree={tree()} camera={{ center: [400, 300], zoom: 2.5 }} />);
+    await act(async () => void leaflet.panTo([600 - y, x], { animate: false }));
+    expect(shown).toEqual({ view: { kind: "map", mapId: "isle" }, zoom: 2.5 });
+  };
+
+  it("a pinch gets room to enter the map inside under the fingers, not beside it", async () => {
+    await panned(270);
     const pinchAt = (x: number) =>
       fireEvent.touchStart(document.querySelector(".leaflet-container")!, {
         touches: [x - 20, x + 20].map((clientX) => ({ clientX, clientY: 300 })),
       });
     pinchAt(420);
     expect(plus()).toHaveClass("leaflet-disabled");
-    pinchAt(500);
+    pinchAt(600);
     expect(plus()).not.toHaveClass("leaflet-disabled");
   });
 
@@ -175,27 +188,27 @@ describe("already at the limit, away from the map inside", () => {
   });
 
   it("the wheel enters the map inside under the pointer, and does nothing beside it", async () => {
-    // 10 px of the isle left of the cove: the pointer needs 57 px to reach it.
-    render(<Host tree={tree()} camera={{ center: [290, 300], zoom: 2.5 }} />);
+    // The cove begins 170 px right of the middle: one pointer is 150 px from it, one on it.
+    await panned(270);
     const before = shown;
     await wheelIn(420);
     expect(shown).toBe(before);
-    await wheelIn(500);
+    await wheelIn(600);
     expect(shown.view).toEqual({ kind: "map", mapId: "cove" });
   });
 
-  it("a zoom that went past the limit beside the map inside can still enter it after a pan", async () => {
-    // The centre is just inside the cove; the double-click lands on the isle, 35 units to its left.
-    render(<Host tree={tree()} camera={{ center: [305, 300], zoom: 2.5 }} />);
+  it("beside the map inside a double-click gets no closer, and a pan onto it can enter it", async () => {
+    await panned(285);
     const box = document.querySelector<HTMLElement>(".leaflet-container")!;
     fireEvent.dblClick(box, { clientX: 200, clientY: 300 });
     await act(() => Promise.resolve());
-    expect(shown).toEqual({ view: { kind: "map", mapId: "isle" }, zoom: 3.5 });
+    expect(shown.zoom).toBe(2.5);
+    expect(leaflet.getCenter().lng).toBeCloseTo(285, 0);
     expect(plus()).toHaveClass("leaflet-disabled");
 
     fireEvent.focus(box);
     const beside = shown;
-    // Shift pans three steps at once: 21 units, onto the cove.
+    // Shift pans three steps at once: 42 units, onto the cove.
     fireEvent.keyDown(box, { key: "ArrowRight", code: "ArrowRight", keyCode: 39, shiftKey: true });
     await waitFor(() => expect(shown).not.toBe(beside));
     expect(plus()).not.toHaveClass("leaflet-disabled");

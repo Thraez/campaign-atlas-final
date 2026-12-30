@@ -1,4 +1,4 @@
-/** R-123 on the real Leaflet map: dragged or panned off the ocean, the canvas slides back to its edge, and a zoom in stops while a map shows. */
+/** R-123 on the real Leaflet map: dragged or panned off the ocean, the canvas slides back to its edge. */
 import { act, cleanup, render } from "@testing-library/react";
 import L from "leaflet";
 import { useState } from "react";
@@ -250,23 +250,32 @@ describe("lost at sea", () => {
     expect(x()).toBe(10600);
   });
 
-  it("a zoom in over open sea stops while a map still shows; the editor's goes on (R-125)", async () => {
+  it("a zoom in over open sea ends at the sea's own depth; a drag to it keeps the zoom (R-125)", async () => {
+    const deep = deepWorldMap("isle", 1000, 1000, { zoom: { min: -1, max: 3 } });
+    const world = buildMapTree({
+      ...makeProject({ maps: [deep, deepWorldMap("reef", 1000, 1000)] }),
+      ocean: { ...tree.ocean!, onOcean: tree.roots.map((n) => n.placement!) },
+    });
     const zoomIn = async () => {
-      for (let i = 0; i < 40; i++) {
-        wheel(700, 350);
+      for (let i = 0; i < 20; i++) {
+        wheel(720, 350);
         await pass(300);
       }
     };
-    // The isle's right edge is 420 px left of the pointer, the screen's 700.
-    await show([2440, 1500]);
+    // The isle ends at 3 and the reef at 2.
+    for (const roam of [false, true]) {
+      await show([4500, 3000], OCEAN, roam, false, world);
+      await zoomIn();
+      expect(map.getZoom()).toBe(2.5);
+      cleanup();
+    }
+    await show([1980, 1500], OCEAN, false, false, world);
     await zoomIn();
-    const shows = () => map.latLngToContainerPoint([SEA - 1500, 2000]).x;
-    expect(shows()).toBeGreaterThanOrEqual(KEEP_PX);
-    expect(shows()).toBeLessThan(KEEP_PX + 10);
-    expect(map.getZoom()).toBeLessThan(1);
-    cleanup();
-    await show([2440, 1500], OCEAN, true);
+    expect(map.getZoom()).toBe(3);
+    await drag(-500);
+    await pass(2000);
     await zoomIn();
-    expect(map.getZoom()).toBe(4);
+    expect(map.getZoom()).toBe(3);
+    expect(document.querySelector(".leaflet-control-zoom-in")).toHaveClass("leaflet-disabled");
   });
 });

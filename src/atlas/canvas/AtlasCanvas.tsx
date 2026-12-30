@@ -278,6 +278,8 @@ export function AtlasCanvas({
   const handingOff = useRef(false);
   // User input waiting for its zoom (ZoomHandoff); cleared by the canvas's own moves.
   const armed = useRef(false);
+  // The camera of the last handoff: it keeps its zoom, as a pan does, whatever lies in the middle.
+  const handed = useRef<CanvasCameraState | null>(null);
   // Whether a running wheel zoom has come to another view (ZoomHandoff).
   const crossed = useRef<Crossed | null>(null);
   // This commit's glide request (P-06).
@@ -286,6 +288,7 @@ export function AtlasCanvas({
     onViewChange &&
     ((v: CanvasView, c: CanvasCameraState, byPan?: boolean) => {
       handingOff.current = true;
+      handed.current = c;
       queueMicrotask(() => {
         handingOff.current = false;
       });
@@ -414,8 +417,6 @@ export function AtlasCanvas({
               view={view}
               viewKey={resolved.key}
               viewHeight={resolved.height}
-              turn={turn}
-              roam={roam}
               armed={armed}
             />
             <CanvasCamera
@@ -423,9 +424,13 @@ export function AtlasCanvas({
               viewHeight={resolved.height}
               camera={isFit ? null : camera}
               onCameraChange={reportCamera}
-              onApply={(map) => {
+              onApply={(map, to, viewChanged) => {
                 armed.current = false;
-                openCeiling(map, tree, view);
+                const [h, now] = [handed.current, viewChanged ? -Infinity : map.getZoom()];
+                handed.current = null;
+                if (h?.zoom === to.zoom && h.center.every((v, i) => v === to.center[i]))
+                  openCeiling(map, tree, view);
+                else openCeiling(map, tree, view, { spot: to.center, now });
               }}
               reduceMotion={reduceMotion}
               glide={glideControl}

@@ -171,5 +171,5 @@ Isak looks at these:
   leads to a map.
 - People, shops and items show their name only when pointed at, as before.
 - Lost at sea: the canvas slides back, without a button. Since R-125 only from past the ocean's edge, and a zoom in over open
-  sea stops while a map still shows (ADR-0010, "the wide sea").
+  sea ends at the sea's own depth (ADR-0010, "how close one can zoom in").
 - Legend, minimap, scale bar and credits change 0.2 seconds after the map stops.

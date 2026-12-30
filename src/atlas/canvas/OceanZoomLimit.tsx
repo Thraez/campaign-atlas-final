@@ -16,10 +16,7 @@ export const OCEAN_ZOOM_OUT_MARGIN = 0;
 /** The canvas's floor for maps; the ocean raises it (`AtlasCanvas` `minZoom`). */
 export const CANVAS_MIN_ZOOM = -6;
 
-/**
- * The closest zoom over the open ground of the ocean and of a map with no `zoom.max` of its own
- * (`zoomCeiling`). A map inside can be entered closer: `ENTER_MAX_ZOOM`.
- */
+/** The closest zoom on a map with no `zoom.max` of its own and no picture (`mapDepth`). */
 export const CANVAS_MAX_ZOOM = 4;
 
 /** Zooms this close count as the same (the floor and a fit computed from it). */

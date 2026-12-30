@@ -9,18 +9,15 @@
 import type { Map as LeafletMap } from "leaflet";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import {
-  enterZoom,
-  mapFitZoom,
   nextView,
-  offsetOf,
   type HandoffOptions,
   type TreeView,
   type ViewCamera,
-  type Viewport,
 } from "../ocean/zoomHandoff";
 import type { Point } from "../content/schema";
 import { oceanFitBox } from "./canvasGeometry";
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, oceanMinZoom } from "./OceanZoomLimit";
+import { CANVAS_MIN_ZOOM, oceanMinZoom } from "./OceanZoomLimit";
+import { deepestZoom, depthAt, worldZoom } from "./zoomDepth";
 
 /**
  * How soon after user input a pan's moveend still belongs to that input (the
@@ -46,76 +43,26 @@ export function oceanFloor(tree: MapTree, size: { x: number; y: number }): numbe
 export function mapFloor(tree: MapTree, node: MapTreeNode, size: { x: number; y: number }): number {
   const floor = oceanFloor(tree, size);
   if (floor === null) return CANVAS_MIN_ZOOM;
-  let offset = 0;
-  let n: MapTreeNode | undefined = node;
-  while (n) {
-    offset += offsetOf(n) ?? 0;
-    n = n.parentId === null ? undefined : tree.byId.get(n.parentId);
-  }
-  return floor + offset;
-}
-
-const enterZooms = (tree: MapTree, inside: readonly MapTreeNode[], vp: Viewport): number[] =>
-  inside.map((n) => enterZoom(tree, n, vp) ?? -Infinity);
-
-/**
- * How close the user may zoom over the open ground of `view`: `CANVAS_MAX_ZOOM` on the ocean; a map
- * has its own `zoom.max`, never so low that it doesn't fit the screen, that one can't zoom into it,
- * or, up to `CANVAS_MAX_ZOOM`, that a map inside it can't be entered. Over a smaller map inside one
- * gets closer (`closestAt`).
- */
-export function zoomCeiling(tree: MapTree, view: TreeView, size: { x: number; y: number }): number {
-  const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
-  if (!node) return CANVAS_MAX_ZOOM;
-  const vp = { width: size.x, height: size.y };
-  const needed = Math.max(mapFitZoom(tree, node, vp), ...enterZooms(tree, node.children, vp));
-  // Where a zoom in lands: it may not be thrown back from there.
-  const landing = tree.ocean ? enterZooms(tree, [node], vp)[0] + (offsetOf(node) ?? 0) : -Infinity;
-  return Math.max(
-    node.map.zoom?.max ?? CANVAS_MAX_ZOOM,
-    Math.min(CANVAS_MAX_ZOOM, needed),
-    landing,
-  );
+  return floor + worldZoom(tree, node);
 }
 
 /**
- * The zooms at which `view` can be shown: from the canvas's floor to its ceiling, or as close as
- * the maps inside it are entered. A zoom out of a small one lands there, and must not be thrown back.
+ * The zooms at which `view` can be shown: from the canvas's floor to as close as any layer round it
+ * goes. A pan to a shallow spot or a zoom out of a deep one lands there, and must not be thrown back;
+ * how close one can zoom in is up to the spot (`depthAt`).
  */
 export function viewZoomLimits(
   tree: MapTree,
   view: TreeView,
   size: { x: number; y: number },
 ): [number, number] {
-  const vp = { width: size.x, height: size.y };
   const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
-  const ocean = view.kind === "ocean" && !!tree.ocean;
-  const inside = node ? node.children : ocean ? tree.roots : [];
-  const floor = node ? mapFloor(tree, node, size) : ocean ? oceanFloor(tree, size) : null;
-  return [
-    floor ?? CANVAS_MIN_ZOOM,
-    Math.max(zoomCeiling(tree, view, size), ...enterZooms(tree, inside, vp)),
-  ];
-}
-
-/**
- * How close one may zoom in `view` at a point, in its own zoom: the limit of the
- * deepest map a zoom in there leads to (R-123), so one pinch or wheel goes on
- * through every map on the way.
- */
-export function closestAt(
-  tree: MapTree,
-  view: TreeView,
-  point: Point,
-  size: { x: number; y: number },
-): number {
-  const own = zoomCeiling(tree, view, size);
-  const far = 60;
-  const vp = { width: size.x, height: size.y };
-  const r = nextView(tree, view, { center: point, zoom: far }, vp, { direction: "in" });
-  if (r.kind === "stay") return own;
-  const there = zoomCeiling(tree, r.view, size) - (r.camera.zoom - far);
-  return Math.max(own, there);
+  const floor = node
+    ? mapFloor(tree, node, size)
+    : view.kind === "ocean"
+      ? oceanFloor(tree, size)
+      : null;
+  return [floor ?? CANVAS_MIN_ZOOM, deepestZoom(tree, view, size)];
 }
 
 /** Sets Leaflet's option directly: its own `setMaxZoom` would animate a zoom that is too close now. */
@@ -125,11 +72,22 @@ export function setCeiling(map: LeafletMap, max: number) {
   map.fire("zoomlevelschange");
 }
 
-/** Before the page's own camera, which is no zoom at sea: as close as the view can be shown. */
-export function openCeiling(map: LeafletMap, tree: MapTree, view: TreeView) {
+/**
+ * Before the page's own camera: as close as one may zoom in on the spot it goes to (`depthAt`), or as
+ * it is `now`. Without a spot as close as the view can be shown.
+ */
+export function openCeiling(
+  map: LeafletMap,
+  tree: MapTree,
+  view: TreeView,
+  to?: { spot: Point; now: number },
+) {
   const size = map.getSize();
   if (!(size.x > 0 && size.y > 0)) return;
-  setCeiling(map, Math.max(map.getMaxZoom(), viewZoomLimits(tree, view, size)[1]));
+  const most = to
+    ? Math.max(to.now, depthAt(tree, view, to.spot, size))
+    : deepestZoom(tree, view, size);
+  setCeiling(map, most);
 }
 
 /** Turns an offset clockwise on screen by `turn` degrees. */

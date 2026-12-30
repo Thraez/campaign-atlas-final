@@ -40,7 +40,7 @@ export function CanvasCamera({
   camera: CanvasCameraState | null;
   onCameraChange?: (camera: CanvasCameraState) => void;
   /** Called just before the canvas moves the map to an explicit camera. */
-  onApply?: (map: Map) => void;
+  onApply?: (map: Map, to: CanvasCameraState, viewChanged: boolean) => void;
   reduceMotion: boolean;
   /** P-06: this commit's glide request, taken by an explicit camera (CanvasGlide). */
   glide?: MutableRefObject<GlideControl>;
@@ -86,7 +86,7 @@ export function CanvasCamera({
     if (!viewChanged && own.current.has(camera)) return;
     if (!viewChanged && reported.current && near(reported.current, target)) return;
     return whenMapHasSize(map, () => {
-      onApplyRef.current?.(map);
+      onApplyRef.current?.(map, target, viewChanged);
       const g = takeGlide(glide);
       if (g && glide) {
         // P-06: a crumb or Reset glides (CanvasGlide).

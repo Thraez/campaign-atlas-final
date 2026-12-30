@@ -118,11 +118,13 @@ export class WheelGlide {
     const dt = Math.min(MAX_FRAME_MS, Math.max(1, time - this.last));
     this.last = time;
     const from = map.getZoom();
-    const part = Math.abs(this.left) < REST ? 1 : 1 - Math.exp(-dt / EASE_MS);
-    const to = map._limitZoom(from + this.left * part);
-    const done = part === 1 || to === from;
+    // Only as far as the limit, so that it slows down to it as it does to any other stop.
+    const end = map._limitZoom(from + this.left);
+    const part = Math.abs(end - from) < REST ? 1 : 1 - Math.exp(-dt / EASE_MS);
+    const to = part === 1 ? end : from + (end - from) * part;
+    const done = part === 1;
     const direction = this.left > 0 ? "in" : "out";
-    this.left = done ? 0 : this.left - (to - from);
+    this.left = done ? 0 : end - to;
     if (to !== from) {
       this.send(() => {
         if (!this.zooming) {

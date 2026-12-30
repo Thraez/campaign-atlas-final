@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useMap } from "react-leaflet";
-import { zoomCeiling } from "@/atlas/canvas/zoomAnchor";
+import { groundDepth } from "@/atlas/canvas/zoomDepth";
 import type { MapDocument } from "@/atlas/content/schema";
 import type { MapTree } from "@/atlas/ocean/mapTree";
 import { prepareAreas, selectActiveBed, type PreparedArea } from "@/atlas/sound/resolveSoundscape";
@@ -58,7 +58,7 @@ export function SoundscapeLayer({ map: mapDoc, tree }: { map: MapDocument; tree:
       timer.current = setTimeout(() => {
         // Not Leaflet's own limit: that has room to spare over a map inside this one.
         const view = { kind: "map", mapId: mapDoc.id } as const;
-        const closest = zoomCeiling(tree, view, leaflet.getSize());
+        const closest = groundDepth(tree, view, leaflet.getSize());
         const next = computeActiveId(
           prepared,
           leaflet as unknown as LeafletViewLike,

@@ -120,10 +120,9 @@ copy. What is off screen, or far too small or too large, is not in the page.
 - **It is said once.** While the map's outline is in the page, that is the stop for the Tab key and a screen reader, and the pin is
   none. Without the outline the pin is.
 - **The editor keeps both names**, as there the pin and the map are two things to pick.
-- **Two limits for how close one gets.** Over open ground it stays zoom 4, or the map's own `zoom.max`. A map inside can be entered up to zoom
-  7.2 (`ENTER_MAX_ZOOM`), where one 10 px wide fills a screen 1440 px high. A large parent lowers it, but never below 4: its own
-  picture would be fading for its size before that of the map inside is whole. The scene, pins, names, handoff, limits and sound
-  all read this from `enterZoom()`; none is told a limit of its own.
+- **A small map is entered as late as zoom 7.2** (`ENTER_MAX_ZOOM`), where one 10 px wide fills a screen 1440 px high; until now that was 4. A
+  large parent lowers it, but never below 4: its own picture would be fading for its size before that of the map inside is whole. The scene,
+  pins, names, handoff, limits and sound all read this from `enterZoom()`; none is told a limit of its own.
 
 ## Changed: the wide sea (R-125, 2026-12-31)
 
@@ -131,9 +130,27 @@ On the real ocean the lands lie more than a screen apart, and the slide back to 
 
 - **The sea inside the ocean's rectangle is a place to be.** Nothing slides there. The canvas slides only once the middle of the screen has left
   that rectangle (or the box of the maps, where they reach past it), and only back to its edge. Without an ocean the 80 px rule stays.
-- **A zoom in over open sea stops while a map still shows**: 80 px of it, or it is that near to the pointer. So one can't zoom into
-  a blank screen. Over a map, its bays too, and close to a coast nothing stops it. The rule is `seaCeiling` in `panBack.ts`; only
-  `ViewZoomCeiling` uses it. Not in the editor, where a new map may go anywhere.
-- The atlas doesn't know where in a picture the land begins. Of a picture blended into the sea the outer 15% on each side counts as sea.
+- **A zoom in over open sea goes on** to the sea's own depth, see below. Water shows at every level.
 - **A link to a place on a map that is gone** opens the place where it is now, without the notice. A camera outside the ocean is dropped, and
   the default view opens.
+
+## Decided by Isak: how close one can zoom in (2026-12-31, R-125)
+
+In his words: "zooming in on empty water will just continue with the ocean. Until a certain level. I think maybe the infinite canvas only works
+if there's something to zoom in on. Or if there's a deeper layer." So there is one rule for the whole canvas, `depthAt` in `zoomDepth.ts`. The
+wheel, a pinch, the buttons, the keys, the canvas's own flights and the editor all go by it. The numbers below are first
+choices, not his.
+
+- **The spot decides:** what lies under the pointer or between the fingers, or else in the middle of the screen. Every layer has a depth of its
+  own, and the deepest layer at the spot counts. A map in another carries the zoom on into it, again and again.
+- **A map's own depth** is its `zoom.max`. Without one it is where its sharpest picture shows 4 screen px for each px of its own. On the real pictures
+  4 looks drawn and 8 is a blur. A map without a picture ends at 4. No map ends before it fits the screen, or before a zoom in can land on it.
+- The range -6 to 4 counts as none set: the old format gave it to every map, and no one chose it.
+- `pxWidth` in `atlas.json` says how wide a picture is where that isn't its width on the map. The editor's atlas hasn't got it, and takes the two as equal.
+- **The open sea is a layer too,** with one depth all over: the middle one (median) of the depths of the lands on it. So a coast and the water
+  beside it end at about the same size.
+- **Near counts.** Beside a map one can zoom in towards it until its edge is 40 px away, so a small town stays easy to reach. The stop is the
+  same one, however large the steps are.
+- **Nothing is thrown back.** After a drag from a deep spot to a shallow one the zoom stays; only closer is refused there. A link or a reload is a
+  new arrival, and opens no closer than its spot goes.
+- The wheel slows down to the end as to any other stop, and at the end the + button is grey.

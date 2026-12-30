@@ -281,6 +281,8 @@ export interface MapLayer {
   src: string;
   /** Player builds: a small copy of `src` for where the map shows small, when it has one (R-91). */
   small?: string;
+  /** Player builds: how many px wide the picture itself is, where that isn't `width` (R-125). */
+  pxWidth?: number;
   /** Player builds: this picture runs over into the sea, so it has no edge to show (R-122). */
   blended?: boolean;
   x: number;

@@ -1,29 +1,20 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { useMap } from "react-leaflet";
-import type { Point } from "../content/schema";
 import { whenMapHasSize } from "../map/whenMapHasSize";
 import type { MapTree } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { fromLatLng } from "./canvasGeometry";
-import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
-import { seaCeiling } from "./panBack";
-import { closestAt, setCeiling, viewZoomLimits, zoomCeiling } from "./zoomAnchor";
+import { setCeiling } from "./zoomAnchor";
+import { deepestZoom, depthAt } from "./zoomDepth";
 
 /** So long after a turn of the wheel the pointer is still where the zoom goes. */
-const HAND_MS = 400;
+const HAND_MS = 600;
 
 /**
- * How close the view can be zoomed: the map's own "Closest in" (`zoom.max`),
- * raised where needed so it still fits the screen and every map inside it can
- * be entered (`zoomCeiling`). Recomputed when the canvas resizes.
- *
- * With a map inside under the screen's centre, the pointer (wheel) or the
- * fingers (pinch), the limit is that map's own, or that of the deepest one there
- * (`closestAt`, R-123): one zoom in goes on through every map on the way. A zoom out of a small
- * map stays as close as it is (R-125), and gets no closer beside it.
- *
- * Over open sea a zoom in stops while a map still shows (`seaCeiling`, R-125), so that no one ends
- * on a blank screen. The page's own moves are held to the view's limit only (`openCeiling`).
+ * How close one can zoom in, which goes by the spot (`depthAt`, R-125): what lies under the pointer
+ * (wheel, double-click), between the fingers (pinch), or else in the middle of the screen (buttons,
+ * keys). So one zoom in goes on through every map on the way, and at the end of it the zoom button
+ * is off. A zoom that is closer than its spot goes, after a pan or a zoom out of a small map, stays.
  *
  * Sets Leaflet's option directly, as `OceanZoomLimit` does for the floor: its
  * `setMaxZoom` would animate a zoom that is now too close. Place before
@@ -36,18 +27,12 @@ export function ViewZoomCeiling({
   view,
   viewKey,
   viewHeight,
-  turn,
-  roam,
   armed,
 }: {
   tree: MapTree;
   view: TreeView;
   viewKey: string;
   viewHeight: number;
-  /** How far the view lies turned on screen, in degrees. */
-  turn: number;
-  /** Open sea is no limit: in the editor a new map may go anywhere. */
-  roam: boolean;
   /** ZoomHandoff's user-input flag, cleared before this moves the map. */
   armed: MutableRefObject<boolean>;
 }) {
@@ -58,15 +43,13 @@ export function ViewZoomCeiling({
   const mapId = view.kind === "map" ? view.mapId : null;
   useEffect(() => {
     const shown: TreeView = mapId === null ? { kind: "ocean" } : { kind: "map", mapId };
-    let limit = CANVAS_MAX_ZOOM;
-    const set = (max: number) => setCeiling(map, max);
+    let rest: ReturnType<typeof setTimeout> | undefined;
     const apply = () => {
       const size = map.getSize();
       if (!(size.x > 0 && size.y > 0)) return;
-      limit = zoomCeiling(tree, shown, size);
-      // A camera on its way here may come from a small map inside: `aim` takes this back after it.
-      const most = viewZoomLimits(tree, shown, size)[1];
-      set(most);
+      // A camera on its way here may come from a deeper spot: `aim` takes this back after it.
+      const most = deepestZoom(tree, shown, size);
+      setCeiling(map, most);
       if (map.getZoom() > most) {
         armed.current = false;
         map.setZoom(most, { animate: false });
@@ -75,25 +58,21 @@ export function ViewZoomCeiling({
     const aim = () => {
       const size = map.getSize();
       if (!(size.x > 0 && size.y > 0)) return;
-      const center = fromLatLng(viewHeight, map.getCenter());
-      const spots = [center];
-      let at: Point = [size.x / 2, size.y / 2];
+      let spot = map.getCenter();
       if (hand.current && performance.now() < hand.current.until) {
         const r = box.getBoundingClientRect();
-        at = [hand.current.x - r.left, hand.current.y - r.top];
-        spots.push(fromLatLng(viewHeight, map.containerPointToLatLng(at)));
+        spot = map.containerPointToLatLng([hand.current.x - r.left, hand.current.y - r.top]);
       }
-      const zoom = map.getZoom();
-      const most = Math.max(limit, ...spots.map((p) => closestAt(tree, shown, p, size)));
-      const camera = { center, zoom, turn };
-      const vp = { width: size.x, height: size.y };
-      const sea = roam ? most : seaCeiling(tree, shown, camera, vp, at, most);
-      // A zoom that went past the limit beside the map inside stays where it is.
-      set(Math.max(sea, zoom));
+      const depth = depthAt(tree, shown, fromLatLng(viewHeight, spot), size);
+      // Closer than that already, after a pan from a deeper spot: it stays where it is.
+      setCeiling(map, Math.max(depth, map.getZoom()));
     };
     const aimAt = (x: number, y: number, forMs: number) => {
       hand.current = { x, y, until: performance.now() + forMs };
       aim();
+      clearTimeout(rest);
+      // The zoom button goes by the middle again.
+      if (forMs < Infinity) rest = setTimeout(aim, forMs);
     };
     const onMoveEnd = () => aim();
     const onResize = () => {
@@ -108,8 +87,11 @@ export function ViewZoomCeiling({
       const [a, b] = [e.touches[0], e.touches[1]];
       aimAt((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, Infinity);
     };
-    const onTouchEnd = () => {
+    /** The fingers have lifted, or a key or a press takes over: by the middle again. */
+    const letGo = () => {
+      if (!hand.current) return;
       hand.current = null;
+      aim();
     };
     const onDoubleClick = (e: MouseEvent) => aimAt(e.clientX, e.clientY, HAND_MS);
     const box = map.getContainer();
@@ -122,18 +104,23 @@ export function ViewZoomCeiling({
       map.on("moveend", onMoveEnd);
       box.addEventListener("wheel", onWheel, { capture: true, passive: true });
       box.addEventListener("touchstart", onTouch, { capture: true, passive: true });
-      box.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+      box.addEventListener("touchend", letGo, { capture: true, passive: true });
+      box.addEventListener("keydown", letGo, { capture: true });
+      box.addEventListener("pointerdown", letGo, { capture: true });
       box.addEventListener("dblclick", onDoubleClick, { capture: true });
     });
     return () => {
       cancel();
+      clearTimeout(rest);
       map.off("resize", onResize);
       map.off("moveend", onMoveEnd);
       box.removeEventListener("wheel", onWheel, { capture: true });
       box.removeEventListener("touchstart", onTouch, { capture: true });
-      box.removeEventListener("touchend", onTouchEnd, { capture: true });
+      box.removeEventListener("touchend", letGo, { capture: true });
+      box.removeEventListener("keydown", letGo, { capture: true });
+      box.removeEventListener("pointerdown", letGo, { capture: true });
       box.removeEventListener("dblclick", onDoubleClick, { capture: true });
     };
-  }, [map, tree, mapId, viewKey, viewHeight, turn, roam, armed]);
+  }, [map, tree, mapId, viewKey, viewHeight, armed]);
   return null;
 }

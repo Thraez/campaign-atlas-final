@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** R-123: how far the canvas pans back when no map is within reach. */
 import { describe, expect, it } from "vitest";
-import { KEEP_PX, mapsToReach, panBack, seaBack, seaCeiling } from "@/atlas/canvas/panBack";
+import { KEEP_PX, mapsToReach, panBack, seaBack } from "@/atlas/canvas/panBack";
 import { placeInView, type SceneCamera } from "@/atlas/canvas/scene";
 import { apply } from "@/atlas/canvas/matrix";
 import type { TreeView } from "@/atlas/ocean/zoomHandoff";
@@ -146,7 +146,6 @@ describe("the wide sea (R-125)", () => {
       ],
     },
   });
-  const middle: [number, number] = [VP.width / 2, VP.height / 2];
 
   it("slides only once the middle has left the ocean, and back to its edge", () => {
     const by = (x: number, y: number, zoom = 0) => seaBack(tree, OCEAN, camera([x, y], zoom), VP);
@@ -161,26 +160,5 @@ describe("the wide sea (R-125)", () => {
     // The town's px are half an ocean px; its corner lies at 1400, 1400.
     const [x, y] = seaBack(tree, inMap("town"), camera([-3000, 100], 0), VP)!;
     expect([x, y]).toEqual([expect.closeTo(200, 6), expect.closeTo(0, 6)]);
-  });
-
-  it("a zoom in over sea ends where a land would leave the screen; on land it is free", () => {
-    const land = tree.byId.get("land")!.map;
-    const soft = { ...land, layers: [{ blended: true }] } as unknown as typeof land;
-    const blended = (x: number, y: number) => {
-      const roots = tree.roots.map((n) => (n.map === land ? { ...n, map: soft } : n));
-      const byId = new Map([...tree.byId, ...roots.map((n) => [n.map.id, n] as const)]);
-      return seaCeiling({ ...tree, roots, byId }, OCEAN, camera([x, y], 0), VP, middle, 4);
-    };
-    const close = (x: number, y: number, at = middle) =>
-      seaCeiling(tree, OCEAN, camera([x, y], 0), VP, at, 4);
-    // 200 px from the land's edge, which may go to 80 px from the screen's.
-    expect(close(2200, 1500)).toBeCloseTo(Math.log2((VP.width / 2 - KEEP_PX) / 200), 1);
-    expect(close(1900, 1500)).toBe(4);
-    // Blended into the sea, the edge of its picture is sea too: 150 px more to the land.
-    expect(blended(2200, 1500)).toBeCloseTo(Math.log2((VP.width / 2 - KEEP_PX) / 350), 1);
-    // Close to a coast, even at the edge of the screen.
-    expect(close(2000 + VP.width / 2 - 5, 1500, [4, VP.height / 2])).toBe(4);
-    // Nothing shows: no closer.
-    expect(close(5000, 3000)).toBe(0);
   });
 });

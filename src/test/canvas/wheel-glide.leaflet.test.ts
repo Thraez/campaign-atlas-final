@@ -54,6 +54,25 @@ it("notches run into one zoom about the pointer, as far as all of them together"
   expect(log).toEqual(["zoomstart", "zoomend"]);
 });
 
+it("slows down to the closest zoom as to any other stop, however hard the wheel is turned (R-125)", () => {
+  start();
+  const end = 1;
+  map.options.maxZoom = end;
+  const steps: number[] = [];
+  let was = map.getZoom();
+  map.on("zoom", () => {
+    steps.push(map.getZoom() - was);
+    was = map.getZoom();
+  });
+  glide.add(9, AT);
+  vi.advanceTimersByTime(3000);
+  expect(map.getZoom()).toBe(end);
+  // Each frame goes less far than the one before, bar the last two, which are next to nothing.
+  steps.slice(1).forEach((s, i) => expect(s).toBeLessThanOrEqual(steps[i] + 5e-3));
+  expect(steps.at(-1)).toBeLessThan(0.01);
+  expect(log).toEqual(["zoomstart", "zoomend"]);
+});
+
 it("turning the wheel back goes back at once, without what was left", () => {
   start();
   glide.add(2, AT);
