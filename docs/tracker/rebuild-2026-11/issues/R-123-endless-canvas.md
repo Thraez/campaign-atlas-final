@@ -1,6 +1,6 @@
 # R-123 One endless canvas
 
-Status: part 1 built, waiting for review; parts 2 to 5 open
+Status: part 1 built and reviewed; parts 2 to 5 open
 Blocked by: nothing
 Size: XL, in five parts, each with its own PR
 Branch: `zoom-world`
@@ -58,12 +58,29 @@ it at 1440x900 with the wheel and at 390x844.
   asked for when it shows in the land round it, the inn's when it shows in the town. Off screen or far too large: not in the page.
   Nothing in the site's files names the hidden map of the test world.
 
+## Part 1: the review (2026-12-30)
+
+A code review, a player-safety review and a playtest in headless Chrome. Fixed, each with a test:
+
+- Zooming in near a map's edge switched between the map and the ocean again and again. Only the pointer decides now; the middle
+  of the screen counts when there is no pointer.
+- On a slow device a second quick drag was taken back. The canvas never applies a camera it reported itself.
+- A pinch inside one view did not say that the zoom had changed, so the ocean did not settle and names kept their old sizes.
+- A child map's outline lay over routes and other shapes and took their clicks. The order is areas, outlines, then the rest.
+- The card of an area swallowed the wheel. The wheel now goes to the map, and the card closes on a zoom.
+- A map picked in search left the old note open.
+- A pinch whose fingers also moved could pick the wrong map. It goes by the ground under the fingers now.
+
+Safety: nothing hidden newly reaches a player's build. What a map two levels up hides is R-124.
+
 ## Part 1: open
 
 - The first zoom in (above). Next to try: the new view's pins and names a frame after the handoff.
 - Not tried on a real phone, a trackpad or in Safari.
 - Dragging onto a neighbour does not make it the current map until one zooms, so its pins are not there yet (part 2).
 - Names can lie over each other (part 2).
+- At a handoff the pins, routes, area outlines, legend and scale bar come or go all at once (part 2).
+- One can drag far out into empty sea, and nothing points back (part 2: keep some map in reach, or show the way back).
 - In the editor a handoff into a turned map turns the screen.
 
 ## Part 1: provisional calls

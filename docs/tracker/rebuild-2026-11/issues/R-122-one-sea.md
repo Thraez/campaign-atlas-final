@@ -1,6 +1,6 @@
 # R-122 One sea: maps blend into the ocean
 
-Status: in progress (parts 1 and 2 are merged; part 3 is built on `blend-softer` as engine 2, not reviewed or merged; part 4 is open)
+Status: in progress (the engine, the editor, the softer sea and a sea of any colour are merged, #202, #204, #205; the recipes for the real maps are open)
 Blocked by: nothing
 Size: L, in four parts, each with its own PR
 Branch: `ocean-blend` (part 1), `blend-controls` (part 2), `blend-softer` (part 3)

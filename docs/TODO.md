@@ -1,7 +1,7 @@
 # Atlas todo list
 
 One list of everything open, kept by the Atlas owner session. This file owns the order of work; tickets are
-in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and `State.md` where things stand. Updated 2026-12-25. Older lists: git history.
+in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and `State.md` where things stand. Updated 2026-12-30. Older lists: git history.
 
 ## 1. Waits for the owner
 
@@ -22,6 +22,8 @@ Decisions:
 - The world's new name (audit-2026-10/05).
 - Private sites (R-111): payment details at Cloudflare for its free plan.
 - Look at a fogged map both ways, sharp and with fewer colours, and say if the smaller one is good enough (R-121).
+- Fog on a map inside another: since R-123 the outer map's picture, which players already have, shows through the fog. Keep it,
+  or lay plain fog there?
 - Vite 8 with Vitest 5, after Tidemarrow (eval-2026-10/07).
 - arch-2026-11/03 (editor player lens): probably closed by the new editor and R-70; close it then.
 
@@ -31,10 +33,16 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-122, one sea: maps blend into the ocean. Part 1 (engine, build, player's canvas) is built and reviewed. Next: the editor's
-preview and settings, the ocean's water, and the recipes for the real maps.
+R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Part 1, the scene, is built and reviewed. Next, in this order:
 
-R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Part 1, the scene, is being built on `zoom-world`.
+1. R-124: a map stays off the hidden ground of every map above it. Before part 4.
+2. R-123 part 2: names and pins by size.
+3. R-123 part 3: sound.
+4. R-123 part 4, together with R-122 part 4: the recipes for the six real maps, and the continents as maps of their own. Isak looks
+   before it goes live.
+5. R-123 part 5: the table window.
+
+R-122, one sea: the engine, the editor's settings, the softer sea and seas of any colour are in `main` (PRs #202, #204, #205).
 
 Waiting for the owner's eye: R-121 (fogged maps: 256 colours, or sharp as now). Everything up to R-120, and R-115 (a map reveals itself the
 first time), is in `main`.
