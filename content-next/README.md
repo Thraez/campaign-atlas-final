@@ -54,6 +54,9 @@ Each case by name, and what the resolver decides for `main` / `sandbox`.
 Pin that opens a map (R-83): the pin of `the-lantern-arch` on `quessaly-world` opens
 `brindlecross`. In `main` it does; in `sandbox`, which doesn't get that map, it is a plain pin.
 
+`brindlecross` and `tallowford` fade into the land round them (`blend: { into: land }`), so they ship as pictures made in
+the build. `mirefold-cellars` is rooms, not land, and keeps its edge.
+
 Story cases (R-61), the same in both campaigns unless noted: region `saltmeadow` has a note; the
 monument `the-lantern-arch` (a picture and a credit) is pinned inside it; `odd-fennick` belongs to
 it by a `lives_in` relationship (ships in `main` only); note `oskmark` has the name of the map

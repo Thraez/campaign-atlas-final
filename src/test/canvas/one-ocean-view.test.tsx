@@ -687,12 +687,17 @@ describe("one ocean view (Q-01)", () => {
     const size = fake.size;
     fake.size = { x: 0, y: 0 };
     mount(OCEAN, "fit");
-    const set = vi.spyOn(fake, "fire");
+    // The same event also tells of the ceiling, so by what the floor is set to.
+    const floors: unknown[] = [];
+    fake.options = new Proxy(fake.options, {
+      set: (o, k, v) => {
+        if (k === "minZoom") floors.push(v);
+        return Reflect.set(o, k, v);
+      },
+    });
     fake.size = size;
     act(() => fake.fire("resize"));
-    const levels = set.mock.calls.filter(([ev]) => ev === "zoomlevelschange").length;
-    set.mockRestore();
-    expect(levels).toBe(1);
+    expect(floors).toHaveLength(1);
     expectOnFit();
   });
 

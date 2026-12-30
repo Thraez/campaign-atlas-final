@@ -141,7 +141,13 @@ describe("a small town, entered closer than one may zoom beside it (R-125)", () 
 });
 
 describe("ViewZoomCeiling", () => {
-  const props = { viewKey: "map:isle", viewHeight: 600, armed: { current: true } };
+  const props = {
+    viewKey: "map:isle",
+    viewHeight: 600,
+    turn: 0,
+    roam: false,
+    armed: { current: true },
+  };
 
   it("sets the shown map's limit and brings a closer zoom back to it", () => {
     fake.zoom = 3;

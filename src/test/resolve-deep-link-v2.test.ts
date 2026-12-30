@@ -6,11 +6,12 @@ import { makeMap, makePlacement, makeWorld } from "./helpers/makeProject";
 const maps = [makeMap({ id: "a", height: 100 }), makeMap({ id: "b", height: 50 })];
 const placements = [makePlacement({ id: "e@b", entityId: "e", mapId: "b", x: 5, y: 6 })];
 const project = { maps, placements };
+const reach = { minX: 0, minY: 0, maxX: 1200, maxY: 900 };
 const opts = {
   currentMapId: null,
   defaultMapId: "a",
   hasDesktopAside: true,
-  ocean: { height: 900, isMap: (id: string) => id === "a" || id === "b" },
+  ocean: { height: 900, reach, isMap: (id: string) => id === "a" || id === "b" },
 };
 const link = (o: object) => ({ mapId: null, entityId: null, center: null, zoom: null, ...o });
 
@@ -19,6 +20,12 @@ describe("resolveDeepLink, v2 (ocean)", () => {
     const r = resolveDeepLink(link({ center: { x: 1, y: 2 }, zoom: -1 }), project, opts);
     expect(r.mapId).toBeNull();
     expect(r.fly).toEqual({ x: 1, y: 2, height: 900, zoom: -1 });
+  });
+  it("a camera on no sea of this ocean is dropped (R-125)", () => {
+    const at = (x: number, y: number) =>
+      resolveDeepLink(link({ center: { x, y }, zoom: -1 }), project, opts).fly;
+    expect(at(1200, 900)).not.toBeNull();
+    expect([at(1201, 5), at(5, 901), at(-1, 5), at(5, -1)]).toEqual([null, null, null, null]);
   });
   it("an unknown map opens the ocean and drops the camera", () => {
     const r = resolveDeepLink(
@@ -31,7 +38,7 @@ describe("resolveDeepLink, v2 (ocean)", () => {
   it("a map the tree lacks counts as unknown", () => {
     const r = resolveDeepLink(link({ mapId: "b" }), project, {
       ...opts,
-      ocean: { height: 900, isMap: () => false },
+      ocean: { height: 900, reach, isMap: () => false },
     });
     expect(r.mapId).toBeNull();
   });

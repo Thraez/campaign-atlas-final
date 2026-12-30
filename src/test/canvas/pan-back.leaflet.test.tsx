@@ -1,4 +1,4 @@
-/** R-123 on the real Leaflet map: dragged or panned out to an empty sea, the canvas slides back to the nearest map. */
+/** R-123 on the real Leaflet map: dragged or panned off the ocean, the canvas slides back to its edge, and a zoom in stops while a map shows. */
 import { act, cleanup, render } from "@testing-library/react";
 import L from "leaflet";
 import { useState } from "react";
@@ -44,6 +44,8 @@ const tree = buildMapTree({
     ],
   },
 });
+/** The isle in an atlas without an ocean. */
+const alone = buildMapTree(makeProject({ maps: [deepWorldMap("isle", 1000, 1000)] }));
 const OCEAN: CanvasView = { kind: "ocean" };
 let handoffs: number;
 /** What the canvas said of the last one. */
@@ -54,7 +56,13 @@ let now: CanvasView;
 let rests: number[];
 
 /** Zoom 0, so an ocean px is one on screen; `screen` 1440 x 700, `isle` 1000..2000. */
-async function show(center: [number, number], view = OCEAN, roam = false, keepView = false) {
+async function show(
+  center: [number, number],
+  view = OCEAN,
+  roam = false,
+  keepView = false,
+  world = tree,
+) {
   function Page() {
     const [at, setAt] = useState<{ view: CanvasView; camera: CanvasCamera }>({
       view,
@@ -63,7 +71,7 @@ async function show(center: [number, number], view = OCEAN, roam = false, keepVi
     now = at.view;
     return (
       <AtlasCanvas
-        tree={tree}
+        tree={world}
         view={at.view}
         camera={at.camera}
         roam={roam}
@@ -105,8 +113,11 @@ const key = (type: string) => {
   Object.defineProperty(e, "keyCode", { value: 39 });
   fire(map.getContainer(), e);
 };
-const wheel = () =>
-  fire(map.getContainer(), new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+const wheel = (clientX = 0, clientY = 0) =>
+  fire(
+    map.getContainer(),
+    new WheelEvent("wheel", { deltaY: -40, bubbles: true, clientX, clientY }),
+  );
 
 beforeEach(() => {
   calm = false;
@@ -121,44 +132,44 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The middle of the screen with 80 px of the isle's right edge on it. */
-const REACH = 2000 - KEEP_PX + 720;
-
 describe("lost at sea", () => {
-  it("after a drag the canvas slides back until 80 px of the nearest map shows, once", async () => {
-    await show([2300, 1500]);
-    await drag(-900);
-    expect(x()).toBe(3200);
+  it("the open sea is a place to be: no slide, and one is on the ocean there (R-125)", async () => {
+    await show([1300, 500], { kind: "map", mapId: "isle" });
+    await drag(-2700);
     await pass(2000);
-    expect(x()).toBe(REACH);
-    expect(rests).toEqual([3200, REACH]);
+    // The isle is 2280 px off the screen's left edge, the reef 1280 off its right one.
+    expect(x()).toBe(5000);
+    expect(rests[0]).toBe(4000);
+    expect(now).toEqual(OCEAN);
+  });
+
+  it("past the ocean's edge the canvas slides back to it, once", async () => {
+    await show([300, 1500]);
+    await drag(900);
+    expect(x()).toBe(-600);
+    await pass(2000);
+    expect(x()).toBe(0);
+    expect(rests).toEqual([-600, 0]);
     // The next move of the page's own is no zoom of the user's.
     await act(async () => map.setZoom(1, { animate: false }));
     expect(handoffs).toBe(0);
   });
 
-  it("stays where it is while a map is within reach", async () => {
-    await show([2300, 1500]);
-    await drag(-300);
-    await pass(2000);
-    expect(rests).toEqual([2600]);
-  });
-
   it("jumps with reduced motion", async () => {
     calm = true;
-    await show([2300, 1500]);
-    await drag(-900);
+    await show([300, 1500]);
+    await drag(900);
     await pass(149);
-    expect(x()).toBe(3200);
+    expect(x()).toBe(-600);
     await pass(2);
-    expect(x()).toBe(REACH);
+    expect(x()).toBe(0);
   });
 
-  it("from inside a map it finds the way back too, and stays in that view", async () => {
-    await show([1300, 500], { kind: "map", mapId: "isle" });
+  it("without an ocean it slides back until 80 px of the map shows", async () => {
+    await show([1300, 500], { kind: "map", mapId: "isle" }, false, false, alone);
     await drag(-900);
     await pass(2000);
-    expect(map.getCenter().lng).toBeCloseTo(REACH - 1000, 0);
+    expect(map.getCenter().lng).toBeCloseTo(1000 - KEEP_PX + 720, 0);
     expect(handoffs).toBe(0);
   });
 
@@ -177,21 +188,12 @@ describe("lost at sea", () => {
     expect(panned).toBe(true);
   });
 
-  it("asked to keep the view, it slides back but stays in the map one drew on", async () => {
+  it("asked to keep the view, it stays in the map one drew on", async () => {
     await show([5000, 3500], { kind: "map", mapId: "isle" }, false, true);
     await drag(-1500);
     await pass(2000);
     expect(now).toEqual({ kind: "map", mapId: "isle" });
     expect(handoffs).toBe(0);
-  });
-
-  it("slid back to another map, one is on the ocean that both lie on", async () => {
-    await show([4000, 3500], { kind: "map", mapId: "isle" });
-    await drag(-100);
-    await pass(2000);
-    expect(now).toEqual(OCEAN);
-    expect(x()).toBe(7000 + KEEP_PX - 720);
-    expect(handoffs).toBe(1);
   });
 
   it("the editor's map stays the one it was", async () => {
@@ -202,25 +204,25 @@ describe("lost at sea", () => {
   });
 
   it("waits until the arrow key is let go", async () => {
-    await show([2600, 1500]);
+    await show([9900, 1500]);
     map.getContainer().focus();
     for (let i = 0; i < 4; i++) {
       key("keydown");
       await pass(500);
     }
-    expect(x()).toBe(2920);
+    expect(x()).toBe(10220);
     key("keyup");
     await pass(2000);
-    expect(x()).toBe(REACH);
+    expect(x()).toBe(10000);
   });
 
   it("a zoom, or the next drag, calls it off", async () => {
-    await show([2300, 1500]);
+    await show([9700, 1500]);
     await drag(-900);
     await pass(50);
     wheel();
     await pass(2000);
-    expect(x()).toBeGreaterThan(3000);
+    expect(x()).toBeGreaterThan(10500);
 
     await drag(-100);
     await pass(50);
@@ -235,16 +237,36 @@ describe("lost at sea", () => {
   });
 
   it("lets the editor work far out", async () => {
-    await show([2300, 1500], OCEAN, true);
+    await show([9700, 1500], OCEAN, true);
     await drag(-900);
     await pass(2000);
-    expect(x()).toBe(3200);
+    expect(x()).toBe(10600);
   });
 
   it("is for the user's own pans only", async () => {
-    await show([2300, 1500]);
+    await show([9700, 1500]);
     await act(async () => map.panBy([900, 0], { animate: false }));
     await pass(2000);
-    expect(x()).toBe(3200);
+    expect(x()).toBe(10600);
+  });
+
+  it("a zoom in over open sea stops while a map still shows; the editor's goes on (R-125)", async () => {
+    const zoomIn = async () => {
+      for (let i = 0; i < 40; i++) {
+        wheel(700, 350);
+        await pass(300);
+      }
+    };
+    // The isle's right edge is 420 px left of the pointer, the screen's 700.
+    await show([2440, 1500]);
+    await zoomIn();
+    const shows = () => map.latLngToContainerPoint([SEA - 1500, 2000]).x;
+    expect(shows()).toBeGreaterThanOrEqual(KEEP_PX);
+    expect(shows()).toBeLessThan(KEEP_PX + 10);
+    expect(map.getZoom()).toBeLessThan(1);
+    cleanup();
+    await show([2440, 1500], OCEAN, true);
+    await zoomIn();
+    expect(map.getZoom()).toBe(4);
   });
 });

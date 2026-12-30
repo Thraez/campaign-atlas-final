@@ -996,6 +996,18 @@ describe("AtlasViewer, v2 output", () => {
       for (const [i, p] of rest.entries()) expect(p, urls[i + 1]).toEqual(first);
     });
 
+    it("a place on a map that is gone opens where it is now, whatever the map's id (R-125)", async () => {
+      const { mapId } = projects.sandbox.placements.find((p) => p.entityId === "marra-quillon")!;
+      const pages = [];
+      for (const map of ["zzz-nope", "tallowford"])
+        pages.push(await page("sandbox", `/?map=${map}&entity=marra-quillon&cx=5&cy=6&cz=3`));
+      expect(pages[1]).toEqual(pages[0]);
+      expect(pages[0]).toMatchObject({ view: `map:${mapId}`, notice: 0 });
+      expect(pages[0].url).toMatch(/^\/\?c=sandbox&/);
+      expect(pages[0].url).toContain("entity=marra-quillon");
+      expect(pages[0].html).toContain("Marra Quillon");
+    });
+
     it("the same notice is shown whatever the id: its text is fixed and no id appears anywhere", async () => {
       const hidden = mainOnlyEntity();
       const ids = ["tallowford", "zzz-nope", "zzcamp", hidden.id, hidden.title];

@@ -6,7 +6,7 @@
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
 import { useEffect, useRef, type MutableRefObject } from "react";
-import type { ZoomPanOptions } from "leaflet";
+import type { Map, ZoomPanOptions } from "leaflet";
 import { useMap } from "react-leaflet";
 import type { Point } from "../content/schema";
 import { whenMapHasSize } from "../map/whenMapHasSize";
@@ -40,7 +40,7 @@ export function CanvasCamera({
   camera: CanvasCameraState | null;
   onCameraChange?: (camera: CanvasCameraState) => void;
   /** Called just before the canvas moves the map to an explicit camera. */
-  onApply?: () => void;
+  onApply?: (map: Map) => void;
   reduceMotion: boolean;
   /** P-06: this commit's glide request, taken by an explicit camera (CanvasGlide). */
   glide?: MutableRefObject<GlideControl>;
@@ -86,7 +86,7 @@ export function CanvasCamera({
     if (!viewChanged && own.current.has(camera)) return;
     if (!viewChanged && reported.current && near(reported.current, target)) return;
     return whenMapHasSize(map, () => {
-      onApplyRef.current?.();
+      onApplyRef.current?.(map);
       const g = takeGlide(glide);
       if (g && glide) {
         // P-06: a crumb or Reset glides (CanvasGlide).

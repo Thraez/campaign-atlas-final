@@ -95,6 +95,23 @@ export function oceanPlacedBox(tree: MapTree): Box | null {
   ]);
 }
 
+/** The sea one can be at: the ocean's own rectangle, and any map or point kept in view beyond it. */
+export function oceanReach(tree: MapTree): Box | null {
+  if (!tree.ocean) return null;
+  const { width, height } = tree.ocean;
+  const placed = oceanPlacedBox(tree);
+  return boxOf([
+    [0, 0],
+    [width, height],
+    ...(placed
+      ? ([
+          [placed.minX, placed.minY],
+          [placed.maxX, placed.maxY],
+        ] as Point[])
+      : []),
+  ]);
+}
+
 /**
  * What the ocean view fits on open: the placed maps plus `OCEAN_FIT_MARGIN` of
  * sea on every side. `OceanZoomLimit` takes its floor from this same box.

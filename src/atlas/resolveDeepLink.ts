@@ -1,4 +1,5 @@
 import type { AtlasProject } from "@/atlas/content/schema";
+import type { Box } from "@/atlas/canvas/canvasGeometry";
 import type { DeepLinkState } from "@/atlas/deepLink";
 
 export interface DeepLinkFly {
@@ -24,10 +25,10 @@ export interface ResolveDeepLinkOptions {
   hasDesktopAside: boolean;
   /**
    * v2 output (R-33): the ocean is the home view, so `mapId: null` in the
-   * result means the ocean. `isMap` says which ids the viewer can show (the
+   * result means the ocean. `reach` is the sea one can be at (`oceanReach`), `isMap` says which ids the viewer can show (the
    * map tree's), `height` is the ocean's, for a camera on it. Absent for v1.
    */
-  ocean?: { height: number; isMap: (id: string) => boolean };
+  ocean?: { height: number; reach: Box | null; isMap: (id: string) => boolean };
 }
 
 /**
@@ -43,7 +44,8 @@ export interface ResolveDeepLinkOptions {
  *   missing drops its center: those coordinates belong to the missing map.
  * - v2 (`ocean` option): the ocean is the fallback, so "no map" means the ocean (`mapId`
  *   null) and an unknown map id opens it, centre dropped, without saying whether the
- *   id exists elsewhere.
+ *   id exists elsewhere. A centre on no sea of this ocean is dropped too: it is from before the
+ *   ocean had this size, and would show nothing.
  * - Fly: to the kept center on the chosen map; else to the entity's
  *   placement on that map, if it has one there.
  */
@@ -79,8 +81,16 @@ export function resolveDeepLink(
   // The center belongs to the URL's map. v1: kept when that map exists or no entity is
   // named. v2: also kept for no map at all (an ocean camera) while the view stays the
   // ocean; a map id the output doesn't have drops it, whatever else the link says.
+  const onSea = ({ x, y }: { x: number; y: number }) => {
+    const r = ocean?.reach;
+    return !r || (x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY);
+  };
   const center = ocean
-    ? (link.mapId != null ? mapExists(link.mapId) : mapId === null)
+    ? (
+        link.mapId != null
+          ? mapExists(link.mapId)
+          : mapId === null && !!link.center && onSea(link.center)
+      )
       ? link.center
       : null
     : mapExists(link.mapId) || !openId

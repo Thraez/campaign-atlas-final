@@ -6,6 +6,7 @@
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
+import type { Map as LeafletMap } from "leaflet";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import {
   enterZoom,
@@ -115,6 +116,20 @@ export function closestAt(
   if (r.kind === "stay") return own;
   const there = zoomCeiling(tree, r.view, size) - (r.camera.zoom - far);
   return Math.max(own, there);
+}
+
+/** Sets Leaflet's option directly: its own `setMaxZoom` would animate a zoom that is too close now. */
+export function setCeiling(map: LeafletMap, max: number) {
+  if (map.options.maxZoom === max) return;
+  map.options.maxZoom = max;
+  map.fire("zoomlevelschange");
+}
+
+/** Before the page's own camera, which is no zoom at sea: as close as the view can be shown. */
+export function openCeiling(map: LeafletMap, tree: MapTree, view: TreeView) {
+  const size = map.getSize();
+  if (!(size.x > 0 && size.y > 0)) return;
+  setCeiling(map, Math.max(map.getMaxZoom(), viewZoomLimits(tree, view, size)[1]));
 }
 
 /** Turns an offset clockwise on screen by `turn` degrees. */

@@ -664,7 +664,7 @@ describe("--check: the migration changes nothing a player sees", () => {
     const v2 = (await buildAtlas(d, { player: true, strict: true, campaign: "main" })).project;
     const ids = new Set(v2.maps.map((m) => m.id));
     const at = { currentMapId: null, defaultMapId: v1.maps[0].id, hasDesktopAside: true };
-    const ocean = { height: v2.ocean!.height, isMap: (id: string) => ids.has(id) };
+    const ocean = { height: v2.ocean!.height, reach: null, isMap: (id: string) => ids.has(id) };
     const camera = { center: { x: 120, y: 340 }, zoom: 1 };
     const none = { center: null, zoom: null };
     expect(v1.placements.length).toBeGreaterThan(3);

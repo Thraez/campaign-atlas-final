@@ -1,6 +1,7 @@
 /**
- * The way back from an empty sea (R-123): how far to pan so that some map shows again. Pure: no
- * React, no Leaflet; `KeepInReach` moves the map.
+ * No one gets lost at sea (R-123, R-125): how far to pan back, and how close one can zoom over open
+ * sea before the last map is off the screen. Pure: no React, no Leaflet; `KeepInReach` moves the
+ * map, `ViewZoomCeiling` sets the limit.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
@@ -8,7 +9,8 @@ import type { Point } from "../content/schema";
 import { pathReachesPolygon, pointInPolygon } from "../geometry/polygon";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView, Viewport } from "../ocean/zoomHandoff";
-import { apply, multiply, scaleOf, type Matrix } from "./matrix";
+import { apply, invert, multiply, scaleOf, type Matrix } from "./matrix";
+import { isBlended, oceanReach } from "./canvasGeometry";
 import {
   copiesSeen,
   placeInView,
@@ -95,15 +97,110 @@ export function mapsToReach(
   camera: SceneCamera,
   viewport: Viewport,
 ): Point[][] {
-  const toScreen = viewToScreen(camera, viewport);
-  const roots = shownRoots(tree, view).flatMap((node) => {
-    const place = placeInView(tree, view, node.map.id);
-    return place ? [corners(tree, node, multiply(toScreen, place), viewport)] : [];
-  });
   const inside = sceneFor(tree, view, camera, viewport).maps.filter(
     (m) => m.node.parentId !== null && m.picture >= 0.5,
   );
-  return [...roots, ...inside.map((m) => corners(tree, m.node, m.screen, viewport))];
+  return [
+    ...lands(tree, view, camera, viewport),
+    ...inside.map((m) => corners(tree, m.node, m.screen, viewport)),
+  ];
+}
+
+/**
+ * So much of a picture blended into the sea is taken for sea, on each side. The atlas doesn't say
+ * where in it the land begins; on Isak's maps that is at 0 to 20% (R-125).
+ */
+const SEA_EDGE = 0.15;
+
+/**
+ * The top-level maps' corners on screen. `bare`: without the sea at the edges of blended ones, for
+ * what a player at sea still sees.
+ */
+function lands(
+  tree: MapTree,
+  view: TreeView,
+  camera: SceneCamera,
+  viewport: Viewport,
+  bare = false,
+): Point[][] {
+  const toScreen = viewToScreen(camera, viewport);
+  return shownRoots(tree, view).flatMap((node) => {
+    const place = placeInView(tree, view, node.map.id);
+    if (!place) return [];
+    const at = corners(tree, node, multiply(toScreen, place), viewport);
+    if (!bare || !isBlended(node.map)) return [at];
+    const across = (i: number): Point => at[(i + 2) % 4];
+    return [
+      at.map((p, i): Point => [0, 1].map((k) => p[k] + (across(i)[k] - p[k]) * SEA_EDGE) as Point),
+    ];
+  });
+}
+
+/**
+ * How far to pan, in screen px, before the middle of the screen is on the ocean again; null when it
+ * is, or on a map. The sea within the ocean's own edges is a place to be: the next land may lie
+ * more than a screen away.
+ */
+export function seaBack(
+  tree: MapTree,
+  view: TreeView,
+  camera: SceneCamera,
+  viewport: Viewport,
+): [number, number] | null {
+  const reach = oceanReach(tree);
+  const root = shownRoots(tree, view)[0];
+  // The ocean's px in the view's: by any map on it, as the view may be of one deep inside.
+  const inView = root && placeInView(tree, view, root.map.id);
+  const onOcean = root && placeInView(tree, { kind: "ocean" }, root.map.id);
+  if (!reach || !inView || !onOcean) return null;
+  const middle: Point = [viewport.width / 2, viewport.height / 2];
+  if (lands(tree, view, camera, viewport).some((l) => pointInPolygon(...middle, l))) return null;
+  const toScreen = multiply(viewToScreen(camera, viewport), multiply(inView, invert(onOcean)));
+  const [x, y] = apply(invert(toScreen), middle);
+  const edge = apply(toScreen, [
+    Math.min(reach.maxX, Math.max(reach.minX, x)),
+    Math.min(reach.maxY, Math.max(reach.minY, y)),
+  ]);
+  const way: Point = [edge[0] - middle[0], edge[1] - middle[1]];
+  return Math.hypot(...way) >= THERE_PX ? way : null;
+}
+
+/**
+ * How close a zoom in about `at` (on screen) may come, at most `most`: over open sea it stops while
+ * `KEEP_PX` of a map still shows, or is that near to the spot. No limit on a map, or without an
+ * ocean.
+ */
+export function seaCeiling(
+  tree: MapTree,
+  view: TreeView,
+  camera: SceneCamera,
+  viewport: Viewport,
+  at: Point,
+  most: number,
+): number {
+  if (!tree.ocean) return most;
+  const now = lands(tree, view, camera, viewport);
+  if (now.length === 0 || now.some((l) => pointInPolygon(...at, l))) return most;
+  const near = Math.min(...now.map((l) => Math.hypot(...gap([at], l))));
+  const land = lands(tree, view, camera, viewport, true);
+  /** Whether one still sees where the land is, once zoomed to `zoom` about the spot. */
+  const seen = (zoom: number) => {
+    const k = 2 ** (zoom - camera.zoom);
+    if (near * k <= KEEP_PX) return true;
+    const then = land.map((l) =>
+      l.map(([x, y]): Point => [at[0] + (x - at[0]) * k, at[1] + (y - at[1]) * k]),
+    );
+    return panBack(then, viewport) === null;
+  };
+  if (camera.zoom >= most || seen(most)) return most;
+  let [lo, hi] = [camera.zoom, most];
+  if (!seen(lo)) return lo;
+  while (hi - lo > 0.01) {
+    const mid = (lo + hi) / 2;
+    if (seen(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
 }
 
 /** A map's corners on screen, with the copies beside it that show. */

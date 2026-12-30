@@ -106,8 +106,34 @@ copy. What is off screen, or far too small or too large, is not in the page.
   been still for 0.2 seconds, in a short fade. The address, the breadcrumb and the panel don't wait.
 - **The sign says "you can go in"**, so it goes before a map can be the current one, over the last bit before the leave zoom. The name goes later.
 - **A map's large arrival name comes first**: map names that would lie under it step aside until it has gone.
-- **No one gets lost at sea.** After a drag or the arrow keys the canvas slides back until 80 px of the nearest map shows. Not in
+- **No one gets lost at sea.** (With an ocean this changed on 2026-12-31, see the end.) After a drag or the arrow keys the canvas slides back until 80 px of the nearest map shows. Not in
   the editor, where a new map may go anywhere. Land in the corners, under the minimap and the buttons, does not count.
 - **A pan can change the map too.** Once the canvas rests after one, and the current map no longer holds the middle of the screen,
   the rule of a zoom in picks the map that does. Over open sea the current map stays while it is in reach, then the one it lies in,
   then the ocean. A tenth of a screen past its edge comes first, so it can't go back and forth. Never in the editor, or for a link.
+
+## Decided for towns (R-125, 2026-12-31)
+
+- **One mark for a town with a pin.** A pin that opens a map and lies in that map's frame carries the map's name: the map draws none, the pin's name
+  always stands and wins over others. Two such pins: the first one carries it. The browser works this out from what shipped, never the
+  build. A pin outside the frame, or a pin this player doesn't have: the map shows its own name.
+- **It is said once.** While the map's outline is in the page, that is the stop for the Tab key and a screen reader, and the pin is
+  none. Without the outline the pin is.
+- **The editor keeps both names**, as there the pin and the map are two things to pick.
+- **Two limits for how close one gets.** Over open ground it stays zoom 4, or the map's own `zoom.max`. A map inside can be entered up to zoom
+  7.2 (`ENTER_MAX_ZOOM`), where one 10 px wide fills a screen 1440 px high. A large parent lowers it, but never below 4: its own
+  picture would be fading for its size before that of the map inside is whole. The scene, pins, names, handoff, limits and sound
+  all read this from `enterZoom()`; none is told a limit of its own.
+
+## Changed: the wide sea (R-125, 2026-12-31)
+
+On the real ocean the lands lie more than a screen apart, and the slide back to the nearest map kept players from ever reaching the next.
+
+- **The sea inside the ocean's rectangle is a place to be.** Nothing slides there. The canvas slides only once the middle of the screen has left
+  that rectangle (or the box of the maps, where they reach past it), and only back to its edge. Without an ocean the 80 px rule stays.
+- **A zoom in over open sea stops while a map still shows**: 80 px of it, or it is that near to the pointer. So one can't zoom into
+  a blank screen. Over a map, its bays too, and close to a coast nothing stops it. The rule is `seaCeiling` in `panBack.ts`; only
+  `ViewZoomCeiling` uses it. Not in the editor, where a new map may go anywhere.
+- The atlas doesn't know where in a picture the land begins. Of a picture blended into the sea the outer 15% on each side counts as sea.
+- **A link to a place on a map that is gone** opens the place where it is now, without the notice. A camera outside the ocean is dropped, and
+  the default view opens.

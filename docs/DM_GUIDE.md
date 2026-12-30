@@ -104,6 +104,12 @@ Players get it the next time you publish: they zoom in on the town or click its 
 
 If there is no such button, a line says what else hides the map, such as fog or a hidden area.
 
+While you place it, a line warns you when the town is small. A small town still opens, but the map round it is blurred by then.
+Make it bigger than it really is, or put a map of the region between the two.
+
+Players see one name for the town: the pin's. It stands there from far out, until they are in the town. If the pin lies outside the
+picture, or players don't get the pin, the map shows its own name.
+
 The picture's edge fades into the map round it. To change that, open the town and press **Its picture**: under **More** are
 **How wide**, **How uneven** and **Cut off the border**, and you can leave out a title or a legend. Maps you had before don't fade until
 you tick **Fade its edge into the map round it**.

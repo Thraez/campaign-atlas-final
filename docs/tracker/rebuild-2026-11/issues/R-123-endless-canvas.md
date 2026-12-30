@@ -170,5 +170,6 @@ Isak looks at these:
 - How early a land's pins show from outside, and which kinds are big: capital, region, monument, player base, and a medium pin that
   leads to a map.
 - People, shops and items show their name only when pointed at, as before.
-- Lost at sea: the canvas slides back, without a button.
+- Lost at sea: the canvas slides back, without a button. Since R-125 only from past the ocean's edge, and a zoom in over open
+  sea stops while a map still shows (ADR-0010, "the wide sea").
 - Legend, minimap, scale bar and credits change 0.2 seconds after the map stops.

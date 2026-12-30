@@ -76,7 +76,7 @@ import type { SeenMaps } from "./useMapReveal";
 import { seaStyle, type SeaStyle } from "./seaStyle";
 import { ViewTurn } from "./ViewTurn";
 import { ViewZoomCeiling } from "./ViewZoomCeiling";
-import { mapFloor } from "./zoomAnchor";
+import { mapFloor, openCeiling } from "./zoomAnchor";
 import { ZoomHandoff, type Crossed } from "./ZoomHandoff";
 import { GlideRequest } from "./CanvasGlide";
 import { useQuickPinch } from "./quickPinch";
@@ -414,6 +414,8 @@ export function AtlasCanvas({
               view={view}
               viewKey={resolved.key}
               viewHeight={resolved.height}
+              turn={turn}
+              roam={roam}
               armed={armed}
             />
             <CanvasCamera
@@ -421,8 +423,9 @@ export function AtlasCanvas({
               viewHeight={resolved.height}
               camera={isFit ? null : camera}
               onCameraChange={reportCamera}
-              onApply={() => {
+              onApply={(map) => {
                 armed.current = false;
+                openCeiling(map, tree, view);
               }}
               reduceMotion={reduceMotion}
               glide={glideControl}
@@ -434,6 +437,7 @@ export function AtlasCanvas({
               bounds={boxBounds(resolved.height, resolved.fit)}
               skip={!isFit}
               fit={(map, b) => {
+                openCeiling(map, tree, view);
                 const g = takeGlide(glideControl);
                 if (turn && resolved.kind === "map") {
                   // Leaflet fits a box that stands straight on screen.
