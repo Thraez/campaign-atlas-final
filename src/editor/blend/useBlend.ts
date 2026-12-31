@@ -123,11 +123,12 @@ export function useBlend({
   const [trying, tryPicture] = useState<Trying>(null);
   const [seaTried, trySea] = useState<SeaSettings | null>(null);
 
-  // The one in view first: its pictures are made first.
+  // The pictures of the one in view are made first. Then those that fade into the land: they are
+  // quick, where the lands and their water take seconds each.
   const maps = useMemo(() => {
-    const all = allMaps(set);
-    const here = all.filter(({ map }) => map.id === viewId);
-    return [...here, ...all.filter(({ map }) => map.id !== viewId)];
+    const turn = ({ map }: FoundMap) =>
+      map.id === viewId ? 0 : map.layers.some((l) => intoLand(l.blend)) ? 1 : 2;
+    return [...allMaps(set)].sort((a, b) => turn(a) - turn(b));
   }, [set, viewId]);
   const giving = set.atlas.onOcean
     .map((p) => p.map)
@@ -161,10 +162,10 @@ export function useBlend({
     () => ({
       layers: (mapId, layers) =>
         mapId === plain
-          ? layers
+          ? layers.map((l) => ({ ...l, softEdge: undefined }))
           : layers.map((l) => {
               const url = pictures.get(slotOf(mapId, l.id))?.url;
-              return url ? { ...l, src: url, blended: true } : l;
+              return url ? { ...l, src: url, blended: true, softEdge: undefined } : l;
             }),
       seaOf: (mapId) => (mapId === null ? sea : null),
     }),

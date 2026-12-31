@@ -1,14 +1,22 @@
 /** R-122: blending a picture into the sea in the editor: what is saved, and what the preview shows. */
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import yaml from "js-yaml";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BlendV2 } from "@/atlas/content/schemaV2";
-import type { BlendApi, SeaRequest } from "@/editor/blend/api";
+import { blendApi, type BlendApi, type SeaRequest } from "@/editor/blend/api";
 import { BlendPanel } from "@/editor/blend/BlendPanel";
 import { BlendPreviews, type WantedPicture } from "@/editor/blend/previews";
 import { SeaPanel } from "@/editor/blend/SeaPanel";
-import { BlendContext, type BlendTools } from "@/editor/blend/useBlend";
+import { BlendContext, useBlend, type BlendTools } from "@/editor/blend/useBlend";
 import {
   blendIntoSea,
   fadeIntoMap,
@@ -270,6 +278,32 @@ describe("an edge that fades into the map round it (R-125)", () => {
     expect(flag(testSet())).toBeUndefined();
     expect(flag(runCommand(testSet(), fadeIntoMap(TOWN, "base", true)))).toBe(true);
     expect(flag(runCommand(testSet(), blendIntoSea(TOWN, "base", true)))).toBeUndefined();
+  });
+
+  it("the original fades softly until its blended picture is there", () => {
+    const soft = (set: ReturnType<typeof testSet>) =>
+      buildEditorTree(set, (src) => src).byId.get(TOWN)!.map.layers[0].softEdge;
+    expect(soft(testSet())).toBeUndefined();
+    expect(soft(runCommand(testSet(), blendIntoSea(TOWN, "base", true)))).toBeUndefined();
+    let set = runCommand(testSet(), fadeIntoMap(TOWN, "base", true));
+    set = runCommand(set, setBlend(TOWN, "base", { trim: 0.1, fade: 0.1 }));
+    const { x } = soft(set)!;
+    expect(x[0]).toBeCloseTo(0.1);
+    expect(x[1]).toBeCloseTo(0.2);
+
+    // As useBlend gives the layers: the blended picture has its own edge.
+    const made = vi.spyOn(blendApi, "picture").mockReturnValue(new Promise(() => {}));
+    vi.spyOn(blendApi, "sea").mockReturnValue(new Promise(() => {}));
+    set = runCommand(set, blendIntoSea(MAP, "base", true));
+    const { result, unmount } = renderHook(() =>
+      useBlend({ set, viewId: null, hidden: () => false, plain: TOWN }),
+    );
+    const layers = buildEditorTree(set, (src) => src, { blend: result.current.tree }).byId.get(TOWN)!.map.layers; // prettier-ignore
+    expect(layers[0].softEdge).toBeUndefined();
+    // Quick to make, so it doesn't wait for the lands.
+    expect(made.mock.calls.map(([path]) => path)).toEqual([expect.stringContaining("oskmark")]);
+    unmount();
+    vi.restoreAllMocks();
   });
 
   it("the usual settings stay on land, and the sea's settings are never written", () => {

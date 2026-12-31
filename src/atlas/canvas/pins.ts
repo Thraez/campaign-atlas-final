@@ -248,6 +248,15 @@ const MARK: Box = { minX: -11 - AIR, minY: -20 - AIR, maxX: 11 + AIR, maxY: AIR 
 const SIGN_PX = 21;
 /** Before any pin's. */
 const MAP_PRIORITY = 100;
+/** The room a name takes round its spot on screen, with half the air to the next. */
+export function nameBoxOf(kind: "pin" | "map", { width, height }: LabelSize, sign: boolean): Box {
+  const w = width / 2 + AIR;
+  if (kind === "pin")
+    return { minX: -w, minY: -LABEL_RISE_PX - height - AIR, maxX: w, maxY: -LABEL_RISE_PX + AIR };
+  const h = height / 2 + AIR;
+  return { minX: -w, minY: -h, maxX: w + (sign ? SIGN_PX : 0), maxY: h };
+}
+
 /** Names measured in one go. */
 const BATCH = 25;
 
@@ -279,13 +288,12 @@ export function* standingNames(
     if (!carried.has(mapId)) {
       const [size] = measure([{ text: node.map.name }], "map");
       const parent = node.parentId === null ? undefined : zooms.get(node.parentId);
-      const [w, h] = [size.width / 2 + AIR, size.height / 2 + AIR];
       spots.push({
         key: mapNameKey(mapId),
         mapId,
         depth,
         at: middleOf(map),
-        box: { minX: -w, minY: -h, maxX: w + SIGN_PX, maxY: h },
+        box: nameBoxOf("map", size, true),
         priority: MAP_PRIORITY,
         mode: "always",
         from: parent ? parent.leave - MARKS_BEFORE - parent.up : -Infinity,
@@ -299,19 +307,13 @@ export function* standingNames(
       const some = named.slice(i, i + BATCH);
       const sizes = measure(some.map(textOf), "pin");
       some.forEach((pin, n) => {
-        const half = sizes[n].width / 2 + AIR;
         const covered = pin.under.map((id) => zooms.get(id)!.leave - WHOLE_BEFORE - zooms.get(id)!.up); // prettier-ignore
         spots.push({
           key: pin.id,
           mapId,
           depth,
           at: pin.at,
-          box: {
-            minX: -half,
-            minY: -LABEL_RISE_PX - sizes[n].height - AIR,
-            maxX: half,
-            maxY: -LABEL_RISE_PX + AIR,
-          },
+          box: nameBoxOf("pin", sizes[n], false),
           mark: MARK,
           // The name of a map is never lost to that of a place in the same land.
           priority: pin.carries ? MAP_PRIORITY : pin.priority,

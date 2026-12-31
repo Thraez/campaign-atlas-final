@@ -10,7 +10,7 @@
  * PLAYER SAFETY. Nothing here looks at the picture: only at its size and its place on
  * the map. `applyBlend` multiplies by the picture's own transparency.
  */
-import type { MapDocument, MapLayer } from "../../../src/atlas/content/schema";
+import type { MapDocument, MapLayer, SoftEdge } from "../../../src/atlas/content/schema";
 import type { BlendCover } from "./blendPicture";
 import { distanceTo, edgeNoise, smooth } from "./grid";
 import { leftOut } from "./landMask";
@@ -95,6 +95,35 @@ function groundNoise({ width, height, wraps }: Ground, strip: number, seed: numb
   };
 }
 
+/** In the map's pixels: how wide a border is cut off, and the strip after it that fades. */
+function measures(recipe: LandRecipe, { width, height, sides }: Ground) {
+  const longest = Math.max(width, height);
+  const cut = recipe.trim * longest;
+  /** What is left of a side once its border is cut off. */
+  const rest = (size: number, first: boolean, last: boolean) =>
+    size - (first ? cut : 0) - (last ? cut : 0);
+  const across = rest(width, sides.left, sides.right);
+  const down = rest(height, sides.top, sides.bottom);
+  return { cut, fades: Math.min(recipe.fade * longest, MOST * Math.min(across, down)) };
+}
+
+/**
+ * About the same edge for a browser to lay over the picture itself: straight, and without the
+ * shapes left out. For the DM's own views, where the faded picture isn't there, or not yet.
+ * Nothing for a picture that shares its ground with others, or that goes round the world.
+ */
+export function softEdge(
+  map: FadingMap,
+  layer: FadingMap["layers"][number],
+  recipe: LandRecipe,
+): SoftEdge | undefined {
+  const ground = fadingGround(map, layer);
+  if (map.layers.length > 1 || ground.wraps) return undefined;
+  const { cut, fades } = measures(recipe, ground);
+  const along = (size: number): [number, number] => [cut / size, (cut + fades) / size];
+  return { x: along(ground.width), y: along(ground.height) };
+}
+
 /**
  * `width` and `height` are those of the picture shrunk to at most `WORK_SIDE`; `seed` is the
  * map's, the same for all its pictures. Throws when nothing of the picture would show.
@@ -107,18 +136,10 @@ export function landEdge(
   seed: number,
 ): BlendCover {
   const { at, sides } = ground;
-  const longest = Math.max(ground.width, ground.height);
-  const cut = recipe.trim * longest;
-  /** What is left of a side once its border is cut off. */
-  const rest = (size: number, first: boolean, last: boolean) =>
-    size - (first ? cut : 0) - (last ? cut : 0);
-  const [across, down] = [
-    rest(ground.width, sides.left, sides.right),
-    rest(ground.height, sides.top, sides.bottom),
-  ];
+  const { cut, fades } = measures(recipe, ground);
   // A picture's pixel, in the map's.
   const pixel = Math.sqrt((at.width * at.height) / (width * height));
-  const strip = Math.max(pixel, Math.min(recipe.fade * longest, MOST * Math.min(across, down)));
+  const strip = Math.max(pixel, fades);
   const noiseAt = groundNoise(ground, strip, seed);
   // The frame is cut off where the picture fades only: on a seam it would leave a gap.
   const shapes = leftOut(width, height, { trim: 0, leaveOut: recipe.leaveOut });
