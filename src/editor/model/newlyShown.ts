@@ -18,9 +18,52 @@ export interface Shown {
   keys: string[];
 }
 
-/** Those of `shown` that players still get, by any of what each stands for. */
+/** The pins, each with its key: its place among those of its note on that map. */
+function pinsOf(set: SourceSet) {
+  return allMaps(set).flatMap(({ map: m }) => {
+    const count = new Map<string, number>();
+    return (m.pins ?? []).map((pin) => {
+      const nth = count.get(pin.note) ?? 0;
+      count.set(pin.note, nth + 1);
+      return { key: `pin ${nth} ${pin.note} ${m.id}`, of: `${pin.note} ${m.id}`, pin };
+    });
+  });
+}
+
+/**
+ * The keys pins have in `now`, by those they have in `was`: with one of its note gone, a pin has
+ * another place. One that was changed between may be any that has no match. Either may be the older.
+ */
+function pinKeysNow(was: SourceSet, now: SourceSet): Map<string, string[]> {
+  const [old, left] = [pinsOf(was), new Set(pinsOf(now))];
+  const found = new Map<string, string[]>();
+  const same = [
+    (a: object, b: object) => a === b,
+    (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b),
+  ];
+  for (const isSame of same) {
+    for (const { key, of, pin } of old) {
+      if (found.has(key)) continue;
+      const it = [...left].find((x) => x.of === of && isSame(x.pin, pin));
+      if (!it) continue;
+      left.delete(it);
+      found.set(key, [it.key]);
+    }
+  }
+  for (const { key, of } of old) {
+    if (!found.has(key))
+      found.set(
+        key,
+        [...left].flatMap((x) => (x.of === of ? [x.key] : [])),
+      );
+  }
+  return found;
+}
+
+/** Those of `shown` that players still get, by any of what each stood for in `was`. */
 export function stillShown(
   shown: readonly Shown[],
+  was: SourceSet,
   set: SourceSet,
   notes: readonly EditorNote[],
   v: Verdicts,
@@ -28,7 +71,8 @@ export function stillShown(
   const seen = new Set(
     itemsOf(set, new Map(notes.map((n) => [n.id, n])), v).flatMap((x) => (x.seen ? [x.key] : [])),
   );
-  return shown.filter((s) => s.keys.some((k) => seen.has(k)));
+  const pins = pinKeysNow(was, set);
+  return shown.filter((s) => s.keys.some((k) => (pins.get(k) ?? [k]).some((now) => seen.has(now))));
 }
 
 interface Item {
@@ -131,11 +175,13 @@ export function newItemsShown(
       before.verdicts.map(map.id) === null ? [world] : [],
     ),
   );
+  const pins = pinKeysNow(now.set, before.set);
   const names = new Map<string, string[]>();
   itemsOf(now.set, notes, now.verdicts)
     .filter((x) => {
-      const was = old.get(x.key);
-      if (!was || was.seen || !x.seen) return false;
+      const were = (pins.get(x.key) ?? [x.key]).flatMap((k) => old.get(k) ?? []);
+      const [was] = were;
+      if (!was || were.some((w) => w.seen) || !x.seen) return false;
       // The DM's own choice. A sound that goes with an area has none to make.
       if (
         x.visibility !== undefined &&

@@ -14,16 +14,22 @@ interface ShownTo {
   shown: Shown[];
 }
 
-/** What of it is still true. */
-const stillTrue = (all: readonly ShownTo[], { set, notes }: Ready): ShownTo[] =>
+/** What of it is still true. `was`: the atlas it was said of. */
+const stillTrue = (all: readonly ShownTo[], was: Ready, { set, notes }: Ready): ShownTo[] =>
   all.flatMap((to) => {
     if (!set.campaigns.has(to.campaign)) return [];
-    const shown = stillShown(to.shown, set, notes, campaignVerdicts(set, notes, to.campaign));
+    const shown = stillShown(
+      to.shown,
+      was.set,
+      set,
+      notes,
+      campaignVerdicts(set, notes, to.campaign),
+    );
     return shown.length > 0 ? [{ ...to, shown }] : [];
   });
 
-/** The warning on screen about a step: gone when that step is taken back. */
-const warnings = new WeakMap<object, string | number>();
+/** What ends the warning about a step, when that step is taken back. */
+const warnings = new WeakMap<object, () => void>();
 /** A warning stays at least this long, whatever is done next, so that it is noticed. */
 export const NOTICED_MS = 10_000;
 /** The warnings on screen, by store: each called makes its own go, once it was there long enough. */
@@ -44,7 +50,7 @@ export function takeStep(store: EditorStore, way: "undo" | "redo"): void {
       return;
     }
     settled();
-    if (warning !== undefined) toast.dismiss(warning);
+    warning?.();
     if (what) say(`${way === "undo" ? "Undone" : "Done again"}: ${what}`, 2500);
     warnNewlyShown(store, before, way === "undo" ? "redo" : "undo");
   });
@@ -125,7 +131,7 @@ export function warnNewlyShown(
   const say = (shown: ShownTo[], ...states: EditorState[]) => {
     // Undone meanwhile: nothing is shown any more.
     const undone = states.some((s) => s.status !== "ready" || isBack(was, ready, s));
-    if (!undone) tell(store, shown, back, own, change);
+    if (!undone) tell(store, shown, ready, back, own, change);
   };
   function next() {
     const step = steps.next();
@@ -175,88 +181,97 @@ function* compare(before: Ready, now: Ready): Generator<undefined, ShownTo[]> {
 /**
  * It is about one step (`change`), so it goes when the DM does something else or
  * leaves the map, but never before it could be noticed. Taking the step back
- * takes it away at once (`takeStep`). Until it is gone it names only what players
- * still see: a name they lost goes at once, and with the last one the message.
+ * takes it away at once (`takeStep`). Until then it names only what players see
+ * now: a name they lost goes at once, with the last one the message, and what they
+ * get again, such as by an undo, comes back with its full time to be noticed.
  */
 function tell(
   store: EditorStore,
   shown: ShownTo[],
+  was: Ready,
   back: "undo" | "redo",
   own: object | null,
   change: string | null,
 ) {
   if (shown.length === 0) return;
-  // Something of it may be hidden again since.
-  const state = store.getState();
-  let left = state.status === "ready" ? stillTrue(shown, state) : shown;
-  if (left.length === 0) return;
   const after = `After ${back === "redo" ? "undoing " : ""}"${change ?? "Edit"}"`;
   const label = back === "undo" ? "Undo" : "Redo";
-  const since = Date.now();
   const takeBack = wayBack(store, own, back);
-  const show = (again: { id?: string | number }) =>
-    toast.warning(
-      `${after}, players see what was hidden before. ${left.map((to) => `${to.name}: ${to.shown.map((s) => s.name).join(", ")}`).join(". ")}.`,
+  /** On screen now; none while nothing of it is true. */
+  let up: { id?: string | number } | null = null;
+  let left = 0;
+  let since = Date.now();
+  let going: ReturnType<typeof setTimeout> | undefined;
+  let soon: ReturnType<typeof setTimeout> | undefined;
+
+  const show = (now: ShownTo[]) => {
+    const mine = (up ??= {});
+    mine.id = toast.warning(
+      `${after}, players see what was hidden before. ${now.map((to) => `${to.name}: ${to.shown.map((s) => s.name).join(", ")}`).join(". ")}.`,
       {
-        ...again,
+        ...(mine.id !== undefined && { id: mine.id }),
         duration: Infinity,
         action: {
           label,
           onClick: () => {
             // The button closes it.
-            stopLooking();
+            stop();
             takeBack();
           },
         },
-        onDismiss: () => stopLooking(),
+        // Closed by the DM, not by `hide`.
+        onDismiss: () => up === mine && stop(),
       },
     );
-  const id = show({});
-  // After the edit is on screen, as `warnNewlyShown`.
-  let soon: ReturnType<typeof setTimeout> | undefined;
-  const look = () => {
-    const now = store.getState();
-    if (now.status !== "ready") return;
-    const count = (all: ShownTo[]) => all.reduce((n, to) => n + to.shown.length, 0);
-    const still = stillTrue(left, now);
-    if (count(still) === count(left)) return;
-    left = still;
-    if (left.length > 0) return void show({ id });
-    gone();
-    toast.dismiss(id);
   };
-  const unlisten = store.subscribe(() => {
-    clearTimeout(soon);
-    soon = setTimeout(look);
-  });
-  const stopLooking = () => {
-    clearTimeout(soon);
-    unlisten();
+  const hide = () => {
+    const id = up?.id;
+    up = null;
+    if (id !== undefined) toast.dismiss(id);
   };
-  const all = upNow.get(store) ?? new Set();
-  upNow.set(store, all);
   const go = () => {
-    stop();
-    all.delete(go);
-    setTimeout(
-      () => {
-        stopLooking();
-        toast.dismiss(id);
-      },
-      Math.max(0, since + NOTICED_MS - Date.now()),
-    );
+    going ??= setTimeout(end, Math.max(0, since + NOTICED_MS - Date.now()));
   };
-  all.add(go);
-  const seeIfDone = () => {
+  const goIfDone = () => {
     if (store.nextStep(back) !== own) go();
   };
-  const stop = store.subscribe(seeIfDone);
-  const gone = () => {
-    stop();
-    all.delete(go);
-    stopLooking();
+  const look = () => {
+    const state = store.getState();
+    if (state.status !== "ready") return;
+    const now = stillTrue(shown, was, state);
+    const count = now.reduce((n, to) => n + to.shown.length, 0);
+    if (count === left) return;
+    if (count > left) {
+      since = Date.now();
+      clearTimeout(going);
+      going = undefined;
+      goIfDone();
+    }
+    left = count;
+    if (count > 0) show(now);
+    else hide();
   };
+  const unlisten = store.subscribe(() => {
+    goIfDone();
+    clearTimeout(soon);
+    // After the edit is on screen, as `warnNewlyShown`.
+    soon = setTimeout(look);
+  });
+  const all = upNow.get(store) ?? new Set();
+  upNow.set(store, all);
+  all.add(go);
+  function stop() {
+    unlisten();
+    clearTimeout(soon);
+    clearTimeout(going);
+    all.delete(go);
+  }
+  function end() {
+    stop();
+    hide();
+  }
+  if (own) warnings.set(own, end);
+  look();
   // Something else was done while this was worked out.
-  seeIfDone();
-  if (own) warnings.set(own, id);
+  goIfDone();
 }

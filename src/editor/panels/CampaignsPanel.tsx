@@ -6,6 +6,7 @@ import type { CampaignFileV2, CampaignNotesMode } from "@/atlas/content/schemaV2
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import { nameRefusal, nameWarning } from "../model/campaignNames";
+import { focusDetailsIfLost } from "../shell/focusBack";
 import * as cmd from "../model/commands";
 import type { Verdicts } from "../model/verdicts";
 import { Field, Group, Hint, Panel, Problem, SelectField, TextField } from "./fields";
@@ -147,6 +148,8 @@ export function CampaignsPanel({
                 label={`New name for ${only.name}`}
                 value={only.name}
                 onCommit={(v) => run("Rename campaign", cmd.updateCampaign(only.id, { name: v }))}
+                // It only renames: `TextField` keeps the key from the form. The field goes with the name.
+                onEnter={focusDetailsIfLost}
               />
             </div>
           )}

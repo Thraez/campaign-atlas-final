@@ -32,13 +32,16 @@ From a playtest of Sync, campaigns, player keys and the map tree in `/atlas/edit
 
 ## What was built
 
-1. `CampaignsPanel.tsx`: 'Give "Astrath Deeprealm" another name first', with the reason and a field for the name.
+1. `CampaignsPanel.tsx`: 'Give "Astrath Deeprealm" another name first', with the reason and a field for the name. Enter there only renames.
 2. `SyncPanel.tsx`: Check opens the vault that was typed, and then checks it.
 3. `vaultMemory.ts`: a hidden note that Sync followed to another name is remembered as renamed. Its old name stays on the list of hidden names. Sync
-   asks only when a note for players says that name. **Yes, it's gone** says which notes it is about (`gone`), so it frees no renamed note's name by the way.
+   asks only when a note for players says that name. **Yes, it's gone** says which notes it is about (`gone`) and frees only their names, not that of a note
+   that went since the question. **This is my whole vault** ends the question whether this is another vault, and frees all that is missing but
+   the old names of renamed notes. While most of the vault is missing, the hidden notes that are there are remembered too.
 4. `hiddenFromPlayers` in `hiddenParts.ts`, from the spans `stripDmBlocks` takes out. A part shown to everyone isn't marked, one for a single
    character is. A line that is only hidden or shown now is in the list too.
 5. `warnNewlyShown.ts` keeps what each name stands for, and looks again after each change. The 10 seconds of R-130 hold for what is still true.
+   What players get again within them, such as by Undo, is named again with its full time. A pin is followed when another of its note is deleted.
 6. `CharacterSecretsPage.tsx`.
 7. `MapTreePanel.tsx`, and a click still leaves the tree open.
 8. `editor.css`, up to 600 px wide.
@@ -52,6 +55,13 @@ From a playtest of Sync, campaigns, player keys and the map tree in `/atlas/edit
 - **Which was which is a guess** when several renamed notes have one text (R-118), so those are asked about as before. So is a note whose text changed with its name.
 - **The key page can't say that a key is wrong.** It would then also say which keys are right, and so which characters have secrets.
 
+## Review
+
+One blocker: after a rename and **This is my whole vault**, the renamed note alone decided whether this was another vault. The memory was then saved
+without the other hidden notes, whose names could later reach players unasked. It now loses only what the DM answered for, whatever the order
+(`sync-by-folder.test.ts`, "and most of the vault is deleted too").
+
 ## Open
 
+- Undoing a change that hid several things can bring back this message beside the one about the Undo itself. Both are true.
 - A note that was renamed before this ticket and never answered for is asked about once more: the memory doesn't say that it was a rename.
