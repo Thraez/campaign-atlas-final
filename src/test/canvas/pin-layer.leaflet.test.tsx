@@ -72,6 +72,7 @@ const on = (mapId: string): CanvasView => ({ kind: "map", mapId });
 let mouse: boolean;
 beforeEach(() => {
   mouse = true;
+  heard.onEnterMap.mockReset();
   painted.on = false;
   motion.on = false;
   painted.now = [];
@@ -135,6 +136,7 @@ const settle = () => act(async () => void (await vi.runAllTimersAsync()));
 let map: L.Map;
 let go: (view: CanvasView, camera: ViewCamera) => Promise<void>;
 let view: CanvasView;
+const heard = { onEnterMap: vi.fn<(id: string) => void>() };
 /** Other pins, as a filter gives them. */
 let give: (pins: CanvasPins) => void;
 function Hold() {
@@ -159,6 +161,7 @@ async function show(tree: MapTree, pins: CanvasPins, first: CanvasView, camera: 
         onCameraChange={(c) => setAt((o) => ({ ...o, camera: c }))}
         onViewChange={(v, c) => setAt({ view: v, camera: c })}
         pins={given}
+        onEnterMap={heard.onEnterMap}
       >
         <Hold />
       </AtlasCanvas>
@@ -1018,6 +1021,97 @@ describe("a name at the edge of the screen", () => {
     await go(on("isle"), at(500));
     expect(name()).not.toHaveClass("is-shifted");
     expect(shift(name())).toEqual([0, 0]);
+  });
+
+  describe("beside its map", () => {
+    const sided = (nameSide: "left" | "below") => {
+      const t = deepTreeWith("town");
+      Object.assign(t.byId.get("town")!.map, { name: LONG, nameSide });
+      return t;
+    };
+
+    it("one at the left is whole with the room of its sign, though that has faded", async () => {
+      await show(sided("left"), source([]), on("isle"), at(500));
+      expect(name()).toHaveAttribute("data-side", "left");
+      expect(name()).not.toHaveClass("is-shifted");
+      await go(on("isle"), at(200, 0.2));
+      expect(name().style.getPropertyValue("--sign")).toBe("0");
+      // Its left edge as the stylesheet has it: 1.45em (14px) and 2px beside its spot.
+      const left = screenSpot(name())[0] - 200 - 1.45 * 14 - 2;
+      expect(left).toBeLessThan(0);
+      expect(left + shift(name())[0]).toBeGreaterThanOrEqual(0);
+    });
+
+    /** The name is 200 by 20 at (400, 300), as jsdom lays nothing out. */
+    const lay = () =>
+      vi.spyOn(name().firstElementChild!, "getBoundingClientRect").mockReturnValue({ left: 400, right: 600, top: 300, bottom: 320, height: 20 } as DOMRect); // prettier-ignore
+    const pressAt = (el: Element, x: number, y = 310) =>
+      fireEvent.click(el, { clientX: x, clientY: y, detail: 1 });
+    const outline = () => document.querySelector(`path[aria-label="Open the map ${LONG}"]`)!;
+
+    it("the pointer on the name is on the map", async () => {
+      await show(sided("below"), source([]), on("isle"), at(500, -1));
+      lay();
+      const box = map.getContainer();
+      const { onEnterMap } = heard;
+      pressAt(box, 500);
+      expect(onEnterMap.mock.calls).toEqual([["town"]]);
+      pressAt(box, 610); // its sign
+      expect(onEnterMap).toHaveBeenCalledTimes(2);
+      pressAt(box, 390);
+      pressAt(box, 500, 330);
+      expect(onEnterMap).toHaveBeenCalledTimes(2);
+
+      fireEvent.mouseMove(box, { clientX: 500, clientY: 310 });
+      expect(outline()).toHaveClass("is-hover");
+      expect(box).toHaveClass("is-on-name");
+      // Over to the picture, and then off it.
+      fireEvent.mouseOver(outline(), { clientX: 500, clientY: 299 });
+      fireEvent.mouseMove(outline(), { clientX: 500, clientY: 299 });
+      expect(outline()).toHaveClass("is-hover");
+      expect(box).not.toHaveClass("is-on-name");
+      fireEvent.mouseOut(outline(), { relatedTarget: box });
+      expect(outline()).not.toHaveClass("is-hover");
+      fireEvent.mouseMove(box, { clientX: 500, clientY: 310 });
+      fireEvent.mouseMove(box, { clientX: 500, clientY: 330 });
+      expect(outline()).not.toHaveClass("is-hover");
+    });
+
+    it("a name that the map moves away from under the pointer lets go of it", async () => {
+      await show(sided("below"), source([]), on("isle"), at(500, -1));
+      const laid = lay();
+      fireEvent.mouseMove(map.getContainer(), { clientX: 500, clientY: 310 });
+      expect(outline()).toHaveClass("is-hover");
+      laid.mockReturnValue({ left: 400, right: 600, top: 100, bottom: 120, height: 20 } as DOMRect);
+      await go(on("isle"), at(480, -1));
+      expect(outline()).not.toHaveClass("is-hover");
+      expect(map.getContainer()).not.toHaveClass("is-on-name");
+      // And off the map altogether.
+      fireEvent.mouseMove(map.getContainer(), { clientX: 500, clientY: 110 });
+      expect(outline()).toHaveClass("is-hover");
+      map.getContainer().dispatchEvent(new MouseEvent("mouseleave"));
+      await settle();
+      expect(outline()).not.toHaveClass("is-hover");
+    });
+
+    it("what lies under it keeps its own press, and a faded name takes none", async () => {
+      const mill = pin("Mill", "isle", 1700, 1700);
+      const pins = source([mill]);
+      await show(sided("below"), pins, on("isle"), at(500, -1));
+      lay();
+      pressAt(named("Mill")!, 500);
+      expect(pins.onOpen).toHaveBeenCalledTimes(1);
+      name().style.setProperty("--name", "0.2");
+      pressAt(map.getContainer(), 500);
+      expect(heard.onEnterMap).not.toHaveBeenCalled();
+    });
+
+    it("a name over its map's middle takes none", async () => {
+      await show(tree, source([]), on("isle"), at(500, -1));
+      lay();
+      pressAt(map.getContainer(), 500);
+      expect(heard.onEnterMap).not.toHaveBeenCalled();
+    });
   });
 
   it("nothing is worked out while the map moves, only once it stands still", async () => {

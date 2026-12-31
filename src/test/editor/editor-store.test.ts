@@ -367,6 +367,13 @@ describe("maps", () => {
     store.run("Move the name", c.updateMap("hookhaven", { nameSide: "left" }));
     expect(store.run("Out", c.moveToOcean("hookhaven"))).toBeNull();
     expect(map("hookhaven")).not.toHaveProperty("nameSide");
+    // The same for a move to another map.
+    store.run("Add map", c.addMap(newMap()));
+    store.run("In", c.nestMap("hookhaven", "skerrow-isles"));
+    store.run("Move the name", c.updateMap("hookhaven", { nameSide: "left" }));
+    expect(store.run("Over", c.nestMap("hookhaven", "cove"))).toBeNull();
+    expect(map("hookhaven")).toMatchObject({ parent: "cove" });
+    expect(map("hookhaven")).not.toHaveProperty("nameSide");
   });
 
   it("moves a map out to the ocean and back in", async () => {

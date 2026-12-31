@@ -103,7 +103,8 @@ describe("the real world.yaml", () => {
     const out = save(w);
     expect(out).not.toContain("The village and its farms");
     expect(out).not.toContain("the painted sea, but for a rim");
-    expect(comments(out)).toHaveLength(comments(real).length - 2);
+    expect(out).not.toContain('"Ousbaink" is painted over the middle');
+    expect(comments(out)).toHaveLength(comments(real).length - 3);
     expect(lineChanges(real, out).now).toEqual([]);
   });
 

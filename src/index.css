@@ -733,6 +733,10 @@ path.leaflet-interactive:focus-visible {
   z-index: 200000;
   pointer-events: none;
 }
+/* On a name beside its map: a press goes to the map (namePress.ts). */
+body:not(.leaflet-dragging) .atlas-canvas .is-on-name {
+  cursor: pointer;
+}
 .atlas-canvas .atlas-pins__pin:is(.is-unseen, [data-aside]) {
   visibility: hidden;
 }

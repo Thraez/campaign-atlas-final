@@ -276,9 +276,11 @@ export function nameBoxOf(
   grown = 1,
   side?: NameSide,
 ): Box {
-  const full = beside(boxOf(kind, size, sign), side);
+  // At the left the sign's room is kept also without the sign, or the name would jump as that goes.
+  const room = sign || side === "left";
+  const full = beside(boxOf(kind, size, room), side);
   if (!size.least || grown === 1) return full;
-  return boxBetween(beside(boxOf(kind, size.least, sign), side), full, grown);
+  return boxBetween(beside(boxOf(kind, size.least, room), side), full, grown);
 }
 /** A name that stands at a side of its map only touches its spot there: `data-side` in `src/index.css`. */
 function beside(b: Box, side: NameSide | undefined): Box {

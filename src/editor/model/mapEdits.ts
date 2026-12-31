@@ -64,14 +64,10 @@ const stopNotes = (r: RouteV2 | undefined) =>
  * or a route back doesn't show until they are out of the way.
  */
 function asFound(set: SourceSet, campaign: string, mapId: string, fog: boolean): SourceSet {
-  const found = withMap(
-    set,
-    mapId,
-    ({ parent: _p, frame: _f, enterZoom: _z, nameSide: _n, ...m }) => ({
-      ...m,
-      visibility: "player" as const,
-    }),
-  );
+  const found = withMap(set, mapId, ({ parent: _p, frame: _f, enterZoom: _z, ...m }) => ({
+    ...m,
+    visibility: "player" as const,
+  }));
   const file = set.campaigns.get(campaign)!;
   const now = file.maps[mapId];
   const state = fog && now?.state === "fogged" ? now : { state: "open" as const };

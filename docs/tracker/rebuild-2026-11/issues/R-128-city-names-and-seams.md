@@ -26,6 +26,8 @@ Part 1 is from `docs/TODO.md`, section 4.
      `pins.ts`). Its size, its fade, how it gives way to other names, and how it shows for the pointer and the focus stay.
    - The side is that of the map round it, also for a map that lies turned there.
    - A move to another map or to the ocean takes the setting off: it goes by what is painted there.
+   - A press on such a name is one on the city's picture, and the pointer shows it (`namePress.ts`). The name still lets the pointer
+     through: a pin, an area or a route under it keeps its own presses, and a name that has faded takes none.
    - Dustbank and Xhalteah have theirs below, The Unseen City left, over the sea.
 2. Nothing. See below.
 
