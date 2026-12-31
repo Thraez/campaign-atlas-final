@@ -31,6 +31,7 @@ import { GRAIN_CLASS, grainSizes } from "./seaGrain";
 import { PaperSheet } from "./PaperSheet";
 import {
   PICTURE_CLASS,
+  isKnown,
   PICTURE_FADE_MS,
   PICTURE_START_CLASS,
   showLoadedPicture,
@@ -305,8 +306,8 @@ export function ScenePicture({
   box: Box;
   /** The pictures this canvas has shown. */
   known: Known;
-  /** Whether its picture is there; or, `failed`, none of it could be loaded. */
-  onDone: (id: string, done: boolean, failed: boolean) => void;
+  /** Whether its picture is there (`back`: from the start); or, `failed`, none of it could be loaded. */
+  onDone: (id: string, done: boolean, how: { failed?: boolean; back?: boolean }) => void;
 }) {
   const { map } = node;
   const { id, width: w, height: h } = map;
@@ -315,9 +316,7 @@ export function ScenePicture({
   // With a mask over it the picture must be a layer of its own, or it is less sharp.
   const edge = useMemo(() => softEdgeStyle(map), [map]);
   const covered = !!cover && !cover.over;
-  const [allKnown] = useState(() =>
-    layers.every((l) => known.current.has(l.src) || (!!l.small && known.current.has(l.small))),
-  );
+  const [allKnown] = useState(() => isKnown(map, known.current));
   const { motion, done, failed, onLoad, onError } = usePictureReveal(
     layers.length,
     layers.map((l) => l.id).join(),
@@ -325,9 +324,9 @@ export function ScenePicture({
     allKnown,
   );
   useLayoutEffect(() => {
-    onDone(id, done, failed);
-    return () => onDone(id, false, false);
-  }, [id, done, failed, onDone]);
+    onDone(id, done, { failed, back: allKnown });
+    return () => onDone(id, false, {});
+  }, [id, done, failed, allKnown, onDone]);
   const ref = useCallback((el: HTMLElement | null) => box(id, el), [box, id]);
   const rising = !blended || !covered ? "" : cover.phase === "running" ? " is-map-rising" : " is-map-waiting"; // prettier-ignore
   return (

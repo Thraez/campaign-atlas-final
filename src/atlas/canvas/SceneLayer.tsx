@@ -37,7 +37,7 @@ import { CurrentReveal, type Cover } from "./CurrentReveal";
 import { SceneMarks, paintMark } from "./SceneMarks";
 import { PinLayer, type CanvasPins, type PinDriver } from "./PinLayer";
 import { PaperSheet } from "./PaperSheet";
-import { MOVING_ATTRIBUTE } from "./QuietWhileMoving";
+import { isKnown, PICTURE_FADE_MS } from "./pictureReveal";
 import { ScenePicture, SeaPicture } from "./ScenePicture";
 import { showGrain } from "./seaGrain";
 import { SceneShapes, type RenderMap, type ShapeDriver } from "./SceneShapes";
@@ -51,6 +51,8 @@ const SHAPES_BEFORE = 1.5;
 const WITH_ZOOM = "opacity 0.25s linear";
 const SEA = "~sea";
 const COVER = "~cover";
+/** On the map: a picture came in the middle of a zoom of Leaflet's (`ease`). */
+const COMING = "is-coming";
 
 /** `set` with `id` in it or not: the same one if it was so. */
 function withOrWithout(set: ReadonlySet<string>, id: string, on: boolean): ReadonlySet<string> {
@@ -222,11 +224,30 @@ export function SceneLayer({
   const names = useRef(new Map<string, HTMLElement>());
   /** The blended map that has the keyboard's focus: its name shows it. */
   const [focused, setFocused] = useState<string | null>(null);
-  /** The map whose outline has the pointer, or the focus: its name shows, however near it is. */
-  const [pointed, setPointed] = useState<string | null>(null);
-  /** The maps whose pictures are in the page and there: the others keep their name. */
-  const pictured = useRef(new Set<string>());
-  const loaded = useCallback((id: string) => pictured.current.has(id), []);
+  /** The maps whose outline has the pointer, or the focus: their names show, however near one is. */
+  const [pointed, setPointed] = useState<ReadonlySet<string>>(new Set());
+  const onPointed = useCallback(
+    (id: string, on: boolean) => setPointed((p) => withOrWithout(p, id, on)),
+    [],
+  );
+  /** The maps whose pictures are in the page and there, and since when: the others keep their name. */
+  const pictured = useRef(new Map<string, number>());
+  /** The pictures this canvas has shown: one that comes back is there at once. */
+  const known = useRef(new Set<string>());
+  /** How far a map's picture is there: it comes in for a moment, unless it was shown before. */
+  const loaded = useCallback(
+    (id: string) => {
+      const came = pictured.current.get(id);
+      if (came !== undefined) return Math.min(1, (performance.now() - came) / PICTURE_FADE_MS);
+      const node = boxes.current.has(id) ? undefined : now.current.tree.byId.get(id);
+      return node && isKnown(node.map, known.current) ? 1 : 0;
+    },
+    [now],
+  );
+  /** Those that have come count as all there: the browser fades the rest. */
+  const allThere = useCallback(() => {
+    for (const id of pictured.current.keys()) pictured.current.set(id, -Infinity);
+  }, []);
   const pinDriver = useRef<PinDriver>(null);
   const shapeDriver = useRef<ShapeDriver>(null);
   /** The camera of the last layout. */
@@ -316,8 +337,10 @@ export function SceneLayer({
   );
 
   /** Tells the pins and names where the camera is, or is going (`from`: a zoom transition). */
+  const told = useRef<{ cam: SceneCamera; how: { rest: boolean; from?: number } } | null>(null);
   const showPins = useCallback(
     (scene: Scene, cam: SceneCamera, how: { rest: boolean; from?: number }) => {
+      told.current = { cam, how };
       const world = worldToView(now.current.tree, now.current.view);
       if (!world) return;
       const size = screen();
@@ -377,6 +400,7 @@ export function SceneLayer({
     /** A wheel step, a button or a key: Leaflet moves everything to this camera in one go. */
     const onZoomAnim = (e: L.ZoomAnimEvent) => {
       if (waiting.current || !base.current) return;
+      allThere();
       const from = camera();
       const to = { ...from, center: fromLatLng(now.current.viewHeight, e.center), zoom: e.zoom };
       const scene = sceneAt(to, to.zoom > from.zoom);
@@ -414,7 +438,7 @@ export function SceneLayer({
       map.off("move", onMove);
       map.off("moveend resize", onEnd);
     };
-  }, [live, map, now, camera, sceneAt, setMaps, moveTo, paint, layout, showPins]);
+  }, [live, map, now, camera, sceneAt, setMaps, moveTo, paint, layout, showPins, allThere]);
   // The elements stay where they are until the new view's camera is set, which the effects of
   // the canvas's other parts do before this component's own.
   useLayoutEffect(() => {
@@ -457,48 +481,58 @@ export function SceneLayer({
     else boxes.current.delete(key);
   }, []);
 
-  /** The pictures this canvas has shown: one that comes back is there at once. */
-  const known = useRef(new Set<string>());
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   /** The maps whose picture could not be loaded. */
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
-  /** Pictures that came while the map moved: their names go once it stands still, not in one frame. */
-  const late = useRef(new Set<string>());
-  const canvasOf = useCallback(
-    () => map.getContainer?.().closest("[data-canvas-view]") ?? null,
-    [map],
+  /**
+   * A picture that has come takes the place of its map's name and of the pins under it, as it
+   * fades in: a few frames of the pins alone, whether the map moves or not. In Leaflet's own zoom
+   * they are told once, and the browser fades them (`is-coming` in `src/index.css`).
+   */
+  const easing = useRef(0);
+  const coming = useRef(0);
+  const ease = useCallback(() => {
+    easing.current = 0;
+    const last = told.current;
+    if ((map as unknown as { _animatingZoom?: boolean })._animatingZoom) {
+      const { classList } = map.getContainer();
+      classList.add(COMING);
+      window.clearTimeout(coming.current);
+      coming.current = window.setTimeout(() => classList.remove(COMING), PICTURE_FADE_MS + 50);
+      allThere();
+    }
+    const more = [...pictured.current.keys()].some((id) => loaded(id) < 1);
+    if (last && !waiting.current) showPins(sceneAt(last.cam), last.cam, last.how);
+    if (more) easing.current = requestAnimationFrame(ease);
+  }, [map, allThere, loaded, sceneAt, showPins]);
+  const easeRef = useRef(ease);
+  useEffect(() => {
+    easeRef.current = ease;
+  }, [ease]);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(easing.current);
+      easing.current = 0;
+      window.clearTimeout(coming.current);
+    },
+    [],
   );
   const onDone = useCallback(
-    (id: string, isDone: boolean, isFailed: boolean) => {
-      if (!isDone) {
-        pictured.current.delete(id);
-        late.current.delete(id);
-      } else if (!pictured.current.has(id)) {
-        (canvasOf()?.hasAttribute(MOVING_ATTRIBUTE) ? late : pictured).current.add(id);
+    (
+      id: string,
+      isDone: boolean,
+      { failed = false, back = false }: { failed?: boolean; back?: boolean },
+    ) => {
+      if (!isDone) pictured.current.delete(id);
+      else if (!pictured.current.has(id)) {
+        pictured.current.set(id, back || now.current.reduceMotion ? -Infinity : performance.now());
       }
       setDone((d) => withOrWithout(d, id, isDone));
-      setFailed((f) => withOrWithout(f, id, isFailed));
+      setFailed((f) => withOrWithout(f, id, failed));
+      if (live) easing.current ||= requestAnimationFrame(() => easeRef.current());
     },
-    [canvasOf],
+    [live, now],
   );
-  useEffect(() => {
-    const canvas = canvasOf();
-    if (!live || !canvas) return;
-    const seen = new MutationObserver(() => {
-      if (!late.current.size || canvas.hasAttribute(MOVING_ATTRIBUTE)) return;
-      late.current.forEach((id) => pictured.current.add(id));
-      late.current.clear();
-      layout();
-    });
-    seen.observe(canvas, { attributeFilter: [MOVING_ATTRIBUTE] });
-    return () => seen.disconnect();
-  }, [live, canvasOf, layout]);
-
-  // A picture that is there now takes the place of its map's name.
-  useEffect(() => {
-    const animating = !!(map as unknown as { _animatingZoom?: boolean })._animatingZoom;
-    if (live && shown.current && !animating) layout();
-  }, [live, map, done, layout]);
 
   const currentId = view.kind === "map" ? view.mapId : null;
   const current = currentId === null ? undefined : tree.byId.get(currentId);
@@ -573,7 +607,7 @@ export function SceneLayer({
         marks={marks}
         names={names}
         onFocused={setFocused}
-        onPointed={setPointed}
+        onPointed={onPointed}
         onEnterMap={onEnterMap}
         onFrameHover={onFrameHover}
       />

@@ -98,7 +98,7 @@ type Names = MutableRefObject<Map<string, HTMLElement>>;
 /** The blended map that has the keyboard's focus. */
 type SetFocused = Dispatch<SetStateAction<string | null>>;
 
-type SetPointed = Dispatch<SetStateAction<string | null>>;
+type SetPointed = (id: string, on: boolean) => void;
 
 /** Shows an outline as far as the scene has it; a map the scene doesn't have has none. */
 export function paintMark(mark: L.Polygon, at: SceneMap | undefined): void {
@@ -208,8 +208,8 @@ function Outline({
   }, [hovered, pointed, pressed, motion, names, id]);
   useEffect(() => {
     if (!pointed || !onPointed) return;
-    onPointed(id);
-    return () => onPointed((now) => (now === id ? null : now));
+    onPointed(id, true);
+    return () => onPointed(id, false);
   }, [pointed, onPointed, id]);
   useEffect(() => {
     const el = layer.current?.getElement();

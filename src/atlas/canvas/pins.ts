@@ -274,7 +274,7 @@ const BATCH = 25;
  * From which zoom of the ground each name of the atlas stands (`nameStarts`), by a pin's id or
  * `mapNameKey`. In steps of a millisecond or so, for `inSlices`. `measure`: `least`
  * asks for the names' least size. `failed`: the maps whose picture could not be loaded. They keep
- * their names, and the pins under them.
+ * their names, and the pins under them, for longer.
  */
 export function* standingNames(
   tree: MapTree,
@@ -342,9 +342,13 @@ export function* standingNames(
         : [];
       growers.forEach((n, i) => (sizes[n] = { ...sizes[n], least: least[i] }));
       some.forEach((pin, n) => {
-        const covered = pin.under
-          .filter((id) => !failed?.has(id) && tree.byId.get(id)!.map.layers.length > 0)
-          .map((id) => zooms.get(id)!.leave - WHOLE_BEFORE - zooms.get(id)!.up);
+        // Under a map without a picture they go as its name does.
+        const covered = pin.under.map((id) => {
+          const under = tree.byId.get(id)!;
+          const bare = !!failed?.has(id) || !under.map.layers.length;
+          const { leave, up } = zooms.get(id)!;
+          return (bare ? nameFades(tree, under, vp, false)[1] : leave - WHOLE_BEFORE) - up;
+        });
         spots.push({
           key: pin.id,
           mapId,

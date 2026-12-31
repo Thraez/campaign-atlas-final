@@ -115,8 +115,8 @@ export interface PinShot {
   from?: number;
   /** The map stands still. */
   rest: boolean;
-  /** Whether a map's picture is there (`SceneOptions`). */
-  loaded?: (mapId: string) => boolean;
+  /** How far a map's picture is there (`SceneOptions`). */
+  loaded?: (mapId: string) => number;
 }
 
 export interface PinDriver {
@@ -148,6 +148,8 @@ const NOTE = / \(hidden\)$/;
 /** At its least size (`src/index.css`): only to measure it. */
 const LEAST_CLASS = "is-least";
 const SHIFTED = "is-shifted";
+/** Its spot is off the screen: the arrow of a pin's name would point nowhere. */
+const APART = "is-apart";
 /** Its name is on its way to another shift: only while the map stands still. */
 const SHIFTING = "is-shifting";
 
@@ -378,8 +380,8 @@ export function PinLayer({
   names: Names;
   /** The blended map that has the keyboard's focus. */
   focused: string | null;
-  /** The map whose outline has the pointer, or the keyboard's focus and shows it itself. */
-  pointed: string | null;
+  /** The maps whose outline has the pointer, or the keyboard's focus and shows it itself. */
+  pointed: ReadonlySet<string>;
   /** The maps whose picture could not be loaded: they keep their names. */
   failed?: ReadonlySet<string>;
   currentId: string | null;
@@ -481,12 +483,7 @@ export function PinLayer({
     const m = maps.get(mapId);
     let seen = m?.drawn ? m.picture * pinSeen(pin.rank, m.zoom, m.leave, step) : 0;
     if (copy) seen *= m?.copies ?? 0;
-    for (const id of pin.under) {
-      const over = maps.get(id);
-      // One whose picture isn't there, or that has none, hides nothing.
-      const there = !!over?.node.map.layers.length && (shot.current?.loaded?.(id) ?? true);
-      if (over?.drawn && there) seen *= 1 - over.picture;
-    }
+    for (const id of pin.under) seen *= 1 - (maps.get(id)?.covers ?? 0);
     return +num(seen);
   }, []);
 
@@ -761,7 +758,7 @@ export function PinLayer({
         const text = p.here ? textOf(p.here.pin) : named ? { text: named } : null;
         const kind = p.here ? "pin" : "map";
         const of = p.here ? !p.here.copy && p.here.pin.carries : mapId;
-        const lookedAt = !!of && (of === pointed || of === focused) ? maps.get(of) : undefined;
+        const lookedAt = !!of && (pointed.has(of) || of === focused) ? maps.get(of) : undefined;
         // The name a map shows only now, as a pin carries it else, has no size yet.
         if (text && lookedAt && !p.here)
           for (const least of [false, true]) measure([text], kind, least);
@@ -785,6 +782,7 @@ export function PinLayer({
         names.push({ p, box: on, at, stands, from: comes ? from : undefined });
       }
       const moved = new Map<Placed, string>();
+      const apart = new Set<Placed>();
       for (const n of names) {
         // Other pins' names are painted while the map zooms, right over their pins.
         if (n.p.here && !n.p.here.pin.opens) continue;
@@ -797,11 +795,13 @@ export function PinLayer({
           box.minX < to.maxX && to.minX < box.maxX && box.minY < to.maxY && to.minY < box.maxY;
         if (n.stands && !n.from && names.some((o) => o !== n && o.stands && lies(o))) continue;
         n.box = to;
+        if (n.from) apart.add(n.p);
         const [x, y] = n.from ? [n.at[0] - n.from[0], n.at[1] - n.from[1]] : [0, 0];
         moved.set(n.p, `${num(x + dx)}px ${num(y + dy)}px`);
       }
       for (const p of placed.current.values()) {
         const shift = moved.get(p) ?? "";
+        p.el.classList.toggle(APART, apart.has(p));
         if ((p.shift ?? "") === shift) continue;
         p.shift = shift;
         p.el.classList.toggle(SHIFTING, !s.reduceMotion);
@@ -1174,7 +1174,7 @@ export function PinLayer({
       ))}
       {named.map((n) => {
         const own = !carried.has(n.map.id);
-        const late = !own && pointed === n.map.id && focused !== n.map.id;
+        const late = !own && pointed.has(n.map.id) && focused !== n.map.id;
         const m = own || late || focused === n.map.id ? model.get(n.map.id) : undefined;
         return (
           m && (

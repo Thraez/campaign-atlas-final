@@ -418,15 +418,115 @@ describe("the name of a map one is near", () => {
     expect(read(holder("Town"), "--name")).toBe(1);
   });
 
-  it("waits for the map to stand still when its picture comes in the middle of a move", async () => {
+  describe("in one movement from far to near", () => {
+    const hut = pin("Hut", "isle", 1600, 1180);
+    const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const fly = async (loads: boolean) => {
+      const seen: { picture: number; hut: number; name: number; since: number }[] = [];
+      let came = Infinity;
+      act(() => void map.flyTo([1800, 1650], 0.8, { duration: 3, easeLinearity: 1 }));
+      for (let t = 0; t < 2900; t += 50) {
+        await advance(50);
+        expect(document.querySelector("[data-canvas-view]")).toHaveAttribute("data-moving");
+        const img = document.querySelector('[data-canvas-map="town"] img');
+        if (loads && img && came === Infinity) {
+          for (const i of document.querySelectorAll('[data-canvas-map="town"] img')) fireEvent.load(i); // prettier-ignore
+          came = t;
+        }
+        const box = document.querySelector<HTMLElement>('[data-canvas-map="town"]');
+        const name = own() ? read(own()!, "--name") : read(holder("Town"), "--name");
+        const pinNow = Number(holder("Hut").style.opacity);
+        seen.push({ picture: Number(box?.style.opacity ?? 0), hut: pinNow, name, since: t - came });
+      }
+      await settle();
+      return seen;
+    };
+
+    it.each(["its own", "its pin's"])(
+      "it goes as the picture comes, and so do the pins under it: %s",
+      async (whose) => {
+        motion.on = true;
+        const list = whose === "its own" ? [hut, ...WORLD] : [town, hut, ...WORLD];
+        await show(deepTree, source(list, { opens }), on("isle"), at(-2));
+        act(() => void map.setView([1800, 1650], -2, { animate: false }));
+        await settle();
+        for (const visit of ["first", "second"]) {
+          const seen = await fly(visit === "first");
+          const there = seen.filter((s) => s.picture > 0 && (visit === "second" || s.since > 300));
+          expect(there.length).toBeGreaterThan(5);
+          for (const s of there) expect(s.hut).toBeCloseTo(1 - s.picture, 1);
+          expect(there.some((s) => s.hut > 0.05 && s.hut < 0.95)).toBe(true);
+          expect(seen[0].name).toBe(1);
+          expect(seen.at(-1)!.name).toBe(0);
+          // Never in one step.
+          for (const k of ["hut", "name"] as const)
+            seen.slice(1).forEach((s, i) => expect(seen[i][k] - s[k]).toBeLessThan(0.5));
+          act(() => void map.setView([1800, 1650], -2, { animate: false }));
+          await settle();
+        }
+      },
+    );
+
+    it("a picture that comes late, close by, takes them away in a fade, not in one frame", async () => {
+      motion.on = true;
+      await show(deepTree, source([hut, ...WORLD]), on("isle"), at(0.05));
+      act(() => void map.setView([1800, 1650], 0.05, { animate: false }));
+      await settle();
+      expect(visible("Hut")).toBe(true);
+      act(() => void map.fire("movestart"));
+      for (const i of document.querySelectorAll('[data-canvas-map="town"] img')) fireEvent.load(i);
+      await advance(125);
+      for (const n of [Number(holder("Hut").style.opacity), read(own()!, "--name")]) {
+        expect(n).toBeGreaterThan(0.2);
+        expect(n).toBeLessThan(0.8);
+      }
+      await advance(200);
+      const picture = Number(document.querySelector<HTMLElement>('[data-canvas-map="town"]')!.style.opacity); // prettier-ignore
+      expect(picture).toBeGreaterThan(0.7);
+      expect(Number(holder("Hut").style.opacity)).toBeCloseTo(1 - picture, 2);
+      expect(read(own()!, "--name")).toBe(0);
+    });
+  });
+
+  it("without a picture it goes only where one leaves the map, and the pins under it with it", async () => {
+    const hut = pin("Hut", "isle", 1600, 1180);
+    const bare = deepTreeWith("town");
+    bare.byId.get("town")!.map.layers = [];
+    for (const [tree, how] of [
+      [bare, "none"],
+      [deepTree, "failed"],
+    ] as const) {
+      await show(tree, source([town, hut, ...WORLD], { opens }), on("isle"), at(0));
+      if (how === "failed")
+        for (const i of document.querySelectorAll('[data-canvas-map="town"] img'))
+          fireEvent.error(i);
+      expect([visible("Town"), visible("Hut")]).toEqual([true, true]);
+      act(() => void map.setView([1800, 1650], 3.5, { animate: false }));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+      expect([visible("Town"), visible("Hut")]).toEqual([false, false]);
+      cleanup();
+    }
+  });
+
+  it("the focus keeps it when the pointer has been on another map", async () => {
     await show(deepTree, source(WORLD), on("isle"), at(-0.05));
-    const canvas = document.querySelector("[data-canvas-view]")!;
-    canvas.setAttribute("data-moving", "");
     await load();
-    expect(read(own()!, "--name")).toBe(1);
-    canvas.removeAttribute("data-moving");
-    await settle();
-    expect(read(own()!, "--name")).toBe(0);
+    const label = own()!.firstElementChild!;
+    const port = document.querySelector('path[aria-label="Open the map port"]')!;
+    act(() => outline().focus());
+    fireEvent.mouseOver(port);
+    fireEvent.mouseOut(port);
+    expect(label).toHaveClass("is-hover");
+    cleanup();
+
+    // Where its pin has the name, and its middle is off the screen.
+    await show(deepTree, source([town, ...WORLD], { opens }), on("isle"), at(-0.05));
+    await load();
+    act(() => outline().focus());
+    expect(own()).toHaveAttribute("data-pointed");
+    fireEvent.mouseOver(document.querySelector('path[aria-label="Open the map port"]')!);
+    fireEvent.mouseOut(document.querySelector('path[aria-label="Open the map port"]')!);
+    expect(own()).toHaveAttribute("data-pointed");
   });
 
   it("a land on the ocean keeps its look: no name for the focus, and its own light", async () => {
@@ -947,8 +1047,10 @@ describe("a name at the edge of the screen", () => {
       fireEvent.mouseOver(outline);
       expect(spot + shift(el())[0]).toBeGreaterThanOrEqual(100); // half the name's width
       expect(spot + shift(el())[0]).toBeLessThan(120);
+      expect(el()).toHaveClass("is-apart");
       fireEvent.mouseOut(outline);
       expect(el()).not.toHaveClass("is-shifted");
+      expect(el()).not.toHaveClass("is-apart");
     },
   );
 

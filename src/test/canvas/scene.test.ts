@@ -220,7 +220,7 @@ describe("what is in it", () => {
       return byId(scene(isle("isle"), near, SCREENS[0], options, t), "town")!.name;
     };
     expect(at()).toBe(0);
-    expect(at({ loaded: (id: string) => id !== "town" })).toBe(1);
+    expect(at({ loaded: (id: string) => +(id !== "town") })).toBe(1);
     const bare = structuredClone(tree);
     bare.byId.get("town")!.map.layers = [];
     expect(at({}, bare)).toBe(1);

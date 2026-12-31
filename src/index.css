@@ -636,6 +636,9 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .is-shifted > .atlas-pin-label::before {
   left: clamp(12px, calc(50% - var(--shift-x)), calc(100% - 12px));
 }
+.atlas-canvas .is-apart > .atlas-pin-label::before {
+  visibility: hidden;
+}
 /* On its way there or back: never while the map moves, nor with reduced motion. */
 .atlas-canvas .atlas-pins .is-shifting > .atlas-canvas-label.atlas-canvas-label,
 .atlas-canvas .atlas-pins .is-shifting > .atlas-pin-label.atlas-pin-label {
@@ -704,6 +707,13 @@ path.leaflet-interactive:focus-visible {
 }
 .atlas-canvas[data-moving] .leaflet-map-pane:not(.leaflet-zoom-anim) .atlas-canvas-eased {
   transition: none;
+}
+
+/* A picture came in the middle of Leaflet's own zoom: the pins and names it hides fade to the end,
+   also when the zoom ends first (`ease` in SceneLayer.tsx). */
+.atlas-canvas .is-coming .leaflet-map-pane:not(.leaflet-zoom-anim) .atlas-pins__pin,
+.atlas-canvas .is-coming .leaflet-map-pane .atlas-pins .atlas-canvas-label.atlas-canvas-eased {
+  transition: opacity 0.25s linear;
 }
 
 /* What stands round the canvas goes over to another map in a short fade

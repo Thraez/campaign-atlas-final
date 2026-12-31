@@ -14,6 +14,11 @@
  *
  * PLAYER-SAFE: no imports from the editor or viewer.
  */
+import type { MapDocument } from "../content/schema";
+
+/** Whether every picture of a map, or its small copy, has been shown before. */
+export const isKnown = ({ layers }: Pick<MapDocument, "layers">, known: ReadonlySet<string>) =>
+  layers.every((l) => known.has(l.src) || (!!l.small && known.has(l.small)));
 
 /** On an outline, its label and a chart paper: animate state changes. Never under reduced motion. */
 export const EASED_CLASS = "atlas-canvas-eased";

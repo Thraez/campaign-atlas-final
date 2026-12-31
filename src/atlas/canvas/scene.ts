@@ -76,6 +76,8 @@ export interface SceneMap {
   screen: Matrix;
   /** 0 to 1. */
   picture: number;
+  /** How far it hides the pins of the map it lies on: as its picture does, if that is there. */
+  covers: number;
   outline: number;
   name: number;
   /** The name's size: 0 its least, 1 its full one. */
@@ -115,8 +117,11 @@ export interface SceneOptions {
   pixelRatio?: number;
   /** Zooming in: the small copies must do for this many levels more (`WHOLE_AHEAD`). */
   ahead?: number;
-  /** Whether a map's picture is there: until then its name stays. All are, when left out. */
-  loaded?: (mapId: string) => boolean;
+  /**
+   * How far a map's picture is there, 0 to 1 (`SceneLayer` eases one that has just come): until
+   * then its name stays, and so do the pins under it. All are, when left out.
+   */
+  loaded?: (mapId: string) => number;
 }
 
 /** 0 at `from` and below, 1 at `to` and above; with no motion a step halfway. */
@@ -294,6 +299,7 @@ export function sceneFor(
           place,
           screen,
           picture,
+          covers: look.there * picture + (1 - look.there) * (1 - look.bare),
           outline,
           name,
           grown: look.grown,
@@ -319,7 +325,7 @@ export function sceneFor(
 
   // The largest on screen first, when there are more than the page should hold.
   const drawn = found.filter((f) => f.map.drawn).sort((a, b) => b.area - a.area);
-  for (const f of drawn.slice(MAX_MAPS)) f.map.drawn = false;
+  for (const f of drawn.slice(MAX_MAPS)) Object.assign(f.map, { drawn: false, covers: 0 });
   for (const { map } of found) {
     if (map.detail === 0) continue;
     const over = found.filter((f) => f.map.drawn && f.map.node.parentId === map.id);
@@ -398,7 +404,10 @@ export function grownAt(zoom: number, from: number, to: number): number {
   return Math.max(0, (2 ** (zoom - from) - 1) / (2 ** (to - from) - 1));
 }
 
-/** How a map's name looks at its own zoom: how much of it is left, and how large it is (`grown`). */
+/**
+ * How a map's name looks at its own zoom: how much of it is left, and how large it is (`grown`).
+ * `there`: how far its picture is there; and `bare`: how much would be left without one.
+ */
 export function nameLook(
   tree: MapTree,
   node: MapTreeNode,
@@ -406,11 +415,15 @@ export function nameLook(
   vp: Viewport,
   step: boolean,
   loaded?: SceneOptions["loaded"],
-): { seen: number; grown: number } {
+): { seen: number; grown: number; there: number; bare: number } {
   const grows = nameGrows(node, vp);
-  const fades = nameFades(tree, node, vp, loaded?.(node.map.id) ?? true);
+  const left = (pictured: boolean) => 1 - ramp(zoom, ...nameFades(tree, node, vp, pictured), step);
+  const there = node.map.layers.length ? (loaded?.(node.map.id) ?? 1) : 0;
+  const bare = left(false);
   return {
-    seen: 1 - ramp(zoom, ...fades, step),
+    seen: there * left(true) + (1 - there) * bare,
+    there,
+    bare,
     grown: grows ? grownAt(zoom, ...grows) : 1,
   };
 }
@@ -455,6 +468,7 @@ function unsized(tree: MapTree, view: TreeView, world: Matrix): Scene {
       place,
       screen: place,
       picture: 1,
+      covers: 0,
       outline: drawn ? 0 : 1,
       name: 1,
       grown: 1,

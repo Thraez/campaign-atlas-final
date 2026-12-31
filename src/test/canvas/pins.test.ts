@@ -122,14 +122,16 @@ describe("a town with a pin has one name", () => {
     }
   });
 
-  it("whose picture could not be loaded keeps it, and the pins under it, and none stands on it", () => {
-    const m = model([at("isle", 1650, 1201)]);
-    const [near] = m.get("isle")!.pins;
-    const start = (failed?: Set<string>) => starts(m, failed).get(near.id) ?? Infinity;
-    expect(start()).toBe(Infinity);
-    // Far in, where there is room for both.
-    expect(start(new Set(["town"]))).toBeGreaterThan(1);
-    expect(start(new Set(["town"]))).toBeLessThan(Infinity);
+  it("whose picture could not be loaded keeps it for longer, and none stands on it meanwhile", () => {
+    const start = (y: number, failed?: Set<string>) => {
+      const m = model([at("isle", 1650, y)]);
+      return starts(m, failed).get(m.get("isle")!.pins[0].id) ?? Infinity;
+    };
+    const failed = new Set(["town"]);
+    expect(start(1260, failed)).toBeGreaterThan(start(1260) + 0.1);
+    expect(start(1260, failed)).toBeLessThan(0.5);
+    // By the time there would be room for both, the pins under it have gone too.
+    expect(start(1201, failed)).toBe(Infinity);
   });
 
   it("the names of such pins are measured at their least all at once", () => {
