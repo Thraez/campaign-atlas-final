@@ -1,7 +1,7 @@
 # Atlas todo list
 
 One list of everything open, kept by the Atlas owner session. This file owns the order of work; tickets are
-in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and `State.md` where things stand. Updated 2026-12-30. Older lists: git history.
+in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and `State.md` where things stand. Updated 2026-12-31. Older lists: git history.
 
 ## 1. Waits for the owner
 
@@ -38,7 +38,8 @@ sound that follows the zoom, R-124, hidden ground (#207), and the real world's s
 how close one can zoom (#211) are merged. Next, in this order:
 
 1. R-123 part 5, the table window: built, in review.
-2. The wheel with 200 pins on every map is not smooth on a slow device (R-123, "Part 2: measured").
+2. The wheel with 200 pins on every map: smoother, not yet smooth on a slow device (R-123, "Part 2: open"). Next to try: paint the
+   names too.
 
 Three real town pictures are ready to zoom into, on the local branch `real-towns` only. The repo is public, so pushing it would show
 them to anyone. For Isak: may they go there, or do they wait for private hosting? One of them also needs its real name.
@@ -73,6 +74,7 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
   recorded.
 - "Write it, then place it" makes two undo steps, the note and its pin. One step needs a change in the store.
 - A save in the editor writes `world.yaml` anew and drops the comments in it; the data stays the same (ADR-0005). Keep them?
+- While one zooms into a land, its neighbours in sight load whole too; and the minimap always loads the whole picture (R-91).
 - The isolation scan compares a map's sounds by place, not by file.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
