@@ -9,6 +9,14 @@ type Ready = Extract<EditorState, { status: "ready" }>;
 
 /** The warning on screen about a step: gone when that step is taken back. */
 const warnings = new WeakMap<object, string | number>();
+/** A warning stays at least this long, whatever is done next, so that it is noticed. */
+export const NOTICED_MS = 10_000;
+/** The warnings on screen, by store: each called makes its own go, once it was there long enough. */
+const upNow = new WeakMap<EditorStore, Set<() => void>>();
+
+/** The DM went to another map: what is warned of there is not about this one. */
+export const wentElsewhere = (store: EditorStore) =>
+  [...(upNow.get(store) ?? [])].forEach((go) => go());
 
 /** Undo or redo, saying what; an import of notes can refuse, and says why. */
 export function takeStep(store: EditorStore, way: "undo" | "redo"): void {
@@ -92,6 +100,7 @@ export function warnNewlyShown(
   if (before.set === now.set && before.notes === now.notes) return;
   const [was, ready]: Ready[] = [before, now];
   const own = store.nextStep(back);
+  const change = now[back];
   const steps = compare(was, ready);
   let timer = setTimeout(next);
   const stop = () => {
@@ -101,7 +110,7 @@ export function warnNewlyShown(
   const say = (shown: string[], ...states: EditorState[]) => {
     // Undone meanwhile: nothing is shown any more.
     const undone = states.some((s) => s.status !== "ready" || isBack(was, ready, s));
-    if (!undone) tell(store, shown, back, own);
+    if (!undone) tell(store, shown, back, own, change);
   };
   function next() {
     const step = steps.next();
@@ -148,13 +157,40 @@ function* compare(before: Ready, now: Ready): Generator<undefined, string[]> {
   return shown;
 }
 
-function tell(store: EditorStore, shown: string[], back: "undo" | "redo", own: object | null) {
+/**
+ * It is about one step (`change`), so it goes when the DM does something else or
+ * leaves the map, but never before it could be noticed. Taking the step back
+ * takes it away at once (`takeStep`).
+ */
+function tell(
+  store: EditorStore,
+  shown: string[],
+  back: "undo" | "redo",
+  own: object | null,
+  change: string | null,
+) {
   if (shown.length === 0) return;
+  const after = `After ${back === "redo" ? "undoing " : ""}"${change ?? "Edit"}"`;
   const label = back === "undo" ? "Undo" : "Redo";
-  const id = toast.warning(`Players now see what was hidden before. ${shown.join(". ")}.`, {
-    // Closed by the DM, or by taking the step back: what it says stays true till then.
+  const words = `${after}, players see what was hidden before. ${shown.join(". ")}.`;
+  const since = Date.now();
+  const id = toast.warning(words, {
     duration: Infinity,
     action: { label, onClick: wayBack(store, own, back) },
   });
+  const all = upNow.get(store) ?? new Set();
+  upNow.set(store, all);
+  const go = () => {
+    stop();
+    all.delete(go);
+    setTimeout(() => toast.dismiss(id), Math.max(0, since + NOTICED_MS - Date.now()));
+  };
+  all.add(go);
+  const seeIfDone = () => {
+    if (store.nextStep(back) !== own) go();
+  };
+  const stop = store.subscribe(seeIfDone);
+  // Something else was done while this was worked out.
+  seeIfDone();
   if (own) warnings.set(own, id);
 }

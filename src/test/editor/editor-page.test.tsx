@@ -2,8 +2,8 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MapTree } from "@/atlas/ocean/mapTree";
 import EditorPage from "@/editor/EditorPage";
 import { TEST_NOTES } from "../helpers/editorSet";
@@ -33,6 +33,13 @@ const NO_PLACE = {
   title: "odd-fennick",
   path: "quessaly/npcs/odd-fennick.md",
 };
+/** Another. */
+const NOWHERE = {
+  ...NO_PLACE,
+  id: "wexley-tarn",
+  title: "wexley-tarn",
+  path: "quessaly/npcs/wexley-tarn.md",
+};
 
 beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string) => {
@@ -46,7 +53,7 @@ beforeEach(async () => {
         }),
       });
     }
-    if (url.includes("/notes")) return Response.json({ notes: [...TEST_NOTES, NO_PLACE] });
+    if (url.includes("/notes")) return Response.json({ notes: [...TEST_NOTES, NO_PLACE, NOWHERE] });
     if (url.includes("/keys")) return Response.json({ text: "Nib: k3y\n" });
     return Response.json({ images: [], audio: ["audio/frog-chorus.ogg"], unusableAudio: [] });
   });
@@ -431,4 +438,67 @@ it("a sound that was added can be deleted, and brought back", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   await screen.findByText("Undone: Delete sound");
   screen.getByRole("button", { name: "Undo: Add sound" });
+});
+
+describe("the view Fog was opened with (R-130)", () => {
+  const show = () => screen.getByLabelText<HTMLSelectElement>("Show what a campaign can see");
+  const fogOf = (id: string) =>
+    fireEvent.change(screen.getByLabelText("Campaign"), { target: { value: id } });
+  beforeEach(async () => {
+    await find("Quessaly");
+    fireEvent.click(task("Fog"));
+    await panel("Fog");
+  });
+
+  it("comes back when Fog closes", () => {
+    fogOf("sandbox");
+    fogOf("main");
+    expect(show().value).toBe("main");
+    fireEvent.click(within(details()).getByRole("button", { name: "Close" }));
+    expect(show().value).toBe("");
+  });
+
+  it("stays as the DM set it at the top meanwhile", () => {
+    fogOf("sandbox");
+    fireEvent.change(show(), { target: { value: "main" } });
+    fireEvent.click(task("Fog"));
+    expect(show().value).toBe("main");
+  });
+});
+
+it("on a narrow window the panel can be put away, and comes back with what is picked (R-130)", async () => {
+  cleanup();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("699"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  render(<EditorPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Go on anyway" }));
+  const shut = () => details().classList.contains("hidden");
+  fireEvent.click(await screen.findByRole("button", { name: "Show the map" }));
+  expect(shut()).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Show the panel" }));
+  expect(shut()).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Show the map" }));
+  fireEvent.click(task("Map tree"));
+  expect(shut()).toBe(false);
+});
+
+it("on a narrow window, a note chosen while another is open shows the panel again (R-130)", async () => {
+  cleanup();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("699"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  render(<EditorPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Go on anyway" }));
+  await find("wexley-tarn");
+  await panel("wexley-tarn");
+  fireEvent.click(await screen.findByRole("button", { name: "Show the map" }));
+  expect(details().classList.contains("hidden")).toBe(true);
+  await find("odd-fennick");
+  await panel("odd-fennick");
+  expect(details().classList.contains("hidden")).toBe(false);
 });

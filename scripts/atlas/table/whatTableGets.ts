@@ -77,7 +77,10 @@ export interface WhatTableGets {
  * while its text is open, one hidden pin or area of the note is enough, on whatever map.
  */
 function noCard({ map, place, by }: DmView, atlas: TableAtlas, marks: Marks): Blocked | null {
-  if (by && !atlas.spots.has(spotKey(map, place, by))) return { kind: by.kind, id: place };
+  if (by && !atlas.spots.has(spotKey(map, place, by))) {
+    const noNote = place !== null && !atlas.notes.has(place);
+    return { kind: by.kind, id: place, ...(noNote && { noNote }) };
+  }
   if (place === null) return null;
   if (!atlas.notes.has(place)) return { kind: "note", id: place };
   const all = by ? [] : (marks.get(place) ?? []);

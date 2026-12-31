@@ -130,6 +130,19 @@ export function DrawPointsLayer({
     const stop = stops && stopNear(map, size.height, stops, map.latLngToContainerPoint(at(p)));
     onPoints([...points, stop?.at ?? p]);
   });
+  // Enter finishes a drawing and places a pin: with nothing to finish yet, say what adds a point.
+  const fewest = closed ? 3 : 2;
+  const tooFew = points.length < fewest;
+  useEffect(() => {
+    if (!tooFew) return;
+    const el = map.getContainer();
+    const press = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.target !== el || e.repeat) return;
+      say(`Space puts a point at the cross. Enter finishes, from ${fewest} points on.`);
+    };
+    el.addEventListener("keydown", press);
+    return () => el.removeEventListener("keydown", press);
+  }, [map, tooFew, fewest]);
   useEffect(() => {
     map.doubleClickZoom.disable();
     return () => {

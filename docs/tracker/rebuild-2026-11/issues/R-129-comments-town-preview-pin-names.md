@@ -1,6 +1,6 @@
 # R-129 Three small fixes: typed comments, a town's preview, a pin's name in the search
 
-Status: in-review
+Status: done (2026-12-31, #227)
 Blocked by: none
 Size: S
 Model: Opus

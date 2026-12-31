@@ -201,7 +201,7 @@ Fog hides parts of the map picture. Each campaign has its own.
 2. Press **Put fog on it**.
 3. Choose **Reveal**, then paint with the **Brush**, or draw a **Shape**.
 4. **Reveal at once** opens the ground around a pin, along a route, or a whole area: choose it under
-   **What** and press **Reveal it**.
+   **What** and press **Reveal it**. It is only there when the map has a pin, a route or an area.
 5. **Cover again** takes back what you painted.
 
 Fog hides pins, not notes. A note set to **Players** can still be found by search or a link. The panel names
@@ -220,6 +220,9 @@ An area is a shape on a map. Use it to hide the pins and routes in part of a map
 1. Open the map and press **Hide area**.
 2. Type a **Name**. Under **Hidden from**, leave the campaigns ticked that shouldn't see inside it.
 3. Click around the area. Click the first point again, or press **Finish area**.
+
+With the keyboard, go to the map with Tab, move it under the cross with the arrow keys, press Space for each point,
+and Enter when it is done. Routes and fog shapes work the same way.
 
 An area doesn't paint over the picture. What is drawn there can still be seen. Use fog for that.
 
@@ -415,7 +418,8 @@ In a public repository these files are public too. Paste only what anyone may re
 ## Preview as players
 
 1. Press **Preview as players**, and pick the campaign if it asks.
-2. Wait. It builds their real site and checks it. This takes a few seconds, and longer the first time.
+2. Wait. It builds their real site and checks it. This takes a few seconds. The first time it takes
+   about a minute.
 3. Click around as a player would. Try **Secrets**.
 4. Press **Back to editing**.
 
@@ -512,7 +516,8 @@ reading is asked, **The atlas has changed. Refresh to see it.**, and stays on th
 
 1. Choose **Seen by** and your campaign.
 2. Show what they found: pins, notes, areas. Paint the fog back.
-3. If a change shows more than you may expect, a message names it, with **Undo**.
+3. If a change shows more than you may expect, a message names it, with **Undo**. It goes when you do something else,
+   though never within ten seconds.
 4. **Preview as players**, then **Publish**.
 
 ## Back up your atlas

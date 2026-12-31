@@ -115,7 +115,7 @@ import { NEEDS_MAP, TaskBar, TASKS, type Task } from "./shell/TaskBar";
 import { MapKey } from "./shell/MapKey";
 import { TopBar } from "./shell/TopBar";
 import { refuse, say, saved, sayUnsaved, settled } from "./shell/say";
-import { sayWithUndo, takeStep, warnNewlyShown } from "./shell/warnNewlyShown";
+import { sayWithUndo, takeStep, warnNewlyShown, wentElsewhere } from "./shell/warnNewlyShown";
 import { EditorStore, type EditorState } from "./store";
 import type { PinPlace } from "./model/addMaps";
 import { uploadMaps, type AddMapsRequest } from "./uploadMaps";
@@ -194,7 +194,8 @@ export default function EditorPage() {
   const [store] = useState(() => new EditorStore(editorApi, hashImage));
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [anyway, setAnyway] = useState(false);
-  const tooNarrow = useNarrow() && !anyway;
+  const narrow = useNarrow();
+  const tooNarrow = narrow && !anyway;
 
   useEffect(() => {
     document.title = "Atlas editor";
@@ -224,7 +225,7 @@ export default function EditorPage() {
   }
   return (
     <>
-      <Editor store={store} state={state} covered={tooNarrow} />
+      <Editor store={store} state={state} covered={tooNarrow} narrow={narrow} />
       {tooNarrow && <NarrowScreen onGoOn={() => setAnyway(true)} />}
     </>
   );
@@ -262,11 +263,14 @@ function Editor({
   store,
   state,
   covered,
+  narrow,
 }: {
   store: EditorStore;
   state: Ready;
   /** Something lies over all of it, so its keys do nothing. */
   covered: boolean;
+  /** No room for the map beside the panel, so the panel can be put away. */
+  narrow: boolean;
 }) {
   const { set } = state;
   const [left] = useState(() => whereLeft(set, state.notes));
@@ -282,7 +286,10 @@ function Editor({
   const [aside, setAside] = useState<"help" | "history" | null>(null);
   const [picked, setPicked] = useState<Selection | null>(null);
   const [chosen, setChosen] = useState(rememberedCampaign);
+  /** The view from before Fog chose a campaign: it comes back when Fog closes. */
+  const beforeFog = useRef<string | null>(null);
   const setCampaign = (id: string) => {
+    beforeFog.current = null;
     setChosen(id);
     rememberCampaign(id);
   };
@@ -311,6 +318,11 @@ function Editor({
 
   // Undo or Delete can take the chosen campaign away.
   const campaign = set.campaigns.has(chosen) ? chosen : "";
+  /** For the fog panel only, and not remembered. */
+  const setFogCampaign = (id: string) => {
+    beforeFog.current ??= campaign;
+    setChosen(id);
+  };
 
   const here = view.kind === "map" ? (cmd.findMap(set, view.mapId)?.map ?? null) : null;
   // Undo can take away the map on screen, or the one being placed.
@@ -325,12 +337,20 @@ function Editor({
   const onMap = view.kind === "map" ? view.mapId : null;
   const openNotePath = tool?.kind === "note" ? tool.path : null;
   useEffect(() => rememberWhere({ map: onMap, note: openNotePath }), [onMap, openNotePath]);
+  useEffect(() => wentElsewhere(store), [store, onMap]);
   // A row that was pointed at goes with its panel, and never says so.
   const kind = tool?.kind;
   useEffect(() => {
     setMark(null);
     setAside(null);
+    if (kind === "fog" || beforeFog.current === null) return;
+    setChosen(beforeFog.current);
+    beforeFog.current = null;
   }, [kind]);
+  /** Only where it is narrow. What is opened or picked next shows it again. */
+  const [panelAway, setPanelAway] = useState(false);
+  useEffect(() => setPanelAway(false), [kind, aside, picked, openNotePath]);
+  const noPanel = narrow && panelAway;
   const align = tool?.kind === "align" ? tool : null;
   const aligned = align ? cmd.findMap(set, align.mapId) : undefined;
   const rect = align && alignRect(state, align.mapId);
@@ -376,8 +396,8 @@ function Editor({
   }, [warm, judgedSet, judged]);
 
   /** A fog shape half drawn for one campaign must not end up with another. */
-  const chooseCampaign = (id: string) => {
-    setCampaign(id);
+  const chooseCampaign = (id: string, choose = setCampaign) => {
+    choose(id);
     setTool((t) => (t?.kind === "fog" ? { ...t, points: [] } : t));
   };
 
@@ -803,7 +823,7 @@ function Editor({
       const radius = Math.max(2, Math.round(Math.max(here.width, here.height) / 24));
       setTool({ kind: "fog", points: [], how: "reveal", by: "brush", radius });
       const [only, ...more] = set.atlas.campaigns;
-      if (!campaign && only && more.length === 0) setCampaign(only);
+      if (!campaign && only && more.length === 0) setFogCampaign(only);
     } else setTool({ kind: t });
   };
 
@@ -1354,7 +1374,7 @@ function Editor({
           onMark={setMark}
           onLook={look}
           onPaint={paint}
-          onCampaign={chooseCampaign}
+          onCampaign={(id) => chooseCampaign(id, setFogCampaign)}
           onState={(s) => run("Change whether it is found", cmd.setMapState(campaign, here.id, s))}
           onTool={(patch) => setTool({ ...tool, points: [], ...patch })}
           onEdge={(px) => run("Set the fog's edge", cmd.setFogEdge(campaign, here.id, px))}
@@ -1973,15 +1993,38 @@ function Editor({
               onHide={(note) => hideNote(note, campaign)}
             />
           </div>
+          {noPanel && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="absolute bottom-3 right-3 z-map-control"
+              autoFocus
+              onClick={() => setPanelAway(false)}
+            >
+              Show the panel
+            </Button>
+          )}
         </main>
         <aside
           id={DETAILS_ID}
           tabIndex={-1}
           aria-label="Details"
           data-wide={wide}
-          className={`${wide ? "w-[28rem] xl:w-[34rem]" : "w-80 xl:w-[21rem]"} shrink-0 border-l bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
+          className={`${noPanel ? "hidden" : narrow ? "flex min-w-0 flex-col" : "shrink-0"} ${wide ? "w-[28rem] xl:w-[34rem]" : "w-80 xl:w-[21rem]"} border-l bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
         >
-          <BlendContext.Provider value={blend.tools}>{panel()}</BlendContext.Provider>
+          {narrow && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="m-2 shrink-0"
+              onClick={() => setPanelAway(true)}
+            >
+              Show the map
+            </Button>
+          )}
+          <div className={narrow ? "min-h-0 flex-1" : "h-full"}>
+            <BlendContext.Provider value={blend.tools}>{panel()}</BlendContext.Provider>
+          </div>
         </aside>
       </div>
       {finding && (

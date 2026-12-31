@@ -19,6 +19,7 @@ export const sourceRoute: DevRoute = {
           pagesCampaign: cfg.pagesCampaign,
           ...(editorConfigFile(root) === TEST_WORLD_CONFIG ? { testWorld: true } : {}),
           folders: topFolders(cfg.contentRoot),
+          reads: { include: cfg.include, exclude: cfg.exclude },
           files: [...readSourceFiles(cfg.contentRoot)].map(([path, text]) => ({
             path,
             text,

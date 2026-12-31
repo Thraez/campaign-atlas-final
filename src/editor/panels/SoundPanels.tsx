@@ -17,7 +17,17 @@ import {
 import { typedSound } from "../model/soundFile";
 import type { Verdicts } from "../model/verdicts";
 import { useWorldFiles, type WorldFiles } from "../useWorldFiles";
-import { Fold, Group, Hint, Panel, Problem, RangeField, SelectField, TextField } from "./fields";
+import {
+  DrawByKeyboard,
+  Fold,
+  Group,
+  Hint,
+  Panel,
+  Problem,
+  RangeField,
+  SelectField,
+  TextField,
+} from "./fields";
 import { ListenButton } from "./ListenButton";
 import { DEFAULT_VOLUME } from "./MapSettings";
 import { WhoSees } from "./WhoSees";
@@ -218,6 +228,7 @@ export function SoundPanel({
                   ? `It goes with the area: players of ${hearers.join(" and ")} hear it too.`
                   : "It goes with the area, which no players see yet."}
             </p>
+            {own && <DrawByKeyboard />}
             <div className="flex gap-2">
               <Button className="flex-1" disabled={own && points < 3} onClick={onFinish}>
                 Add sound

@@ -64,7 +64,11 @@ it("stays where it is for a pin or an area players don't have, also when its not
   ]) {
     expect(whatTableGets(view(over), atlas, NONE)).toEqual({
       send: null,
-      blocked: { kind: over.by.kind, id: over.place ?? "mill" },
+      blocked: {
+        kind: over.by.kind,
+        id: over.place ?? "mill",
+        ...(over.place && { noNote: true }),
+      },
     });
     // Its card closes on a table that has it open; the ground stays.
     expect(stillThere(view(over), atlas, NONE)).toEqual(view({ ...over, place: null, by: null }));
@@ -136,4 +140,12 @@ it("knows nothing of what isn't an atlas", () => {
   ]) {
     expect(() => readTableAtlas(bad)).toThrow();
   }
+});
+
+it("says so when the note of a pin or an area is hidden too, and still goes nowhere (R-130)", () => {
+  const by = { kind: "pin", x: 10.5, y: 20 } as const;
+  expect(whatTableGets(view({ place: "traitor", by }), atlas, NONE)).toEqual({
+    send: null,
+    blocked: { kind: "pin", id: "traitor", noNote: true },
+  });
 });

@@ -154,7 +154,11 @@ async function edit({ int, pick }: ReturnType<typeof dice>) {
       }
     },
     () => {
-      const made = n.newNote(notes, { world: note.world, title: `New ${int(1e6)}`, type: "npc" });
+      const made = n.newNote(set, notes, {
+        world: note.world,
+        title: `New ${int(1e6)}`,
+        type: "npc",
+      });
       return make(same, true, new Map([[made.path, made.text]]))();
     },
     async () => {

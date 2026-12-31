@@ -329,7 +329,9 @@ describe("a note changed on disk while it is open", () => {
     await saved();
     server.put(HASKEL, server.read(HASKEL) + "\nAgain.\n");
     fireEvent.focus(window);
-    await screen.findByText(/^Haskel Thimbleby changed in another window or program/);
+    const said = await screen.findByText(/^Haskel Thimbleby changed in another window or program/);
+    // On a line of its own: in the bar it pushed the buttons onto a second row (R-130).
+    expect(said.closest("header")).toBeNull();
     expect(box().value).toBe("Mine.");
     await click("Reload");
     await waitFor(() => expect(box().value).toContain("Again."));

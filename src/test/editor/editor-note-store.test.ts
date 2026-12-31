@@ -129,7 +129,8 @@ describe("typing in a note", () => {
 });
 
 describe("a new note", () => {
-  const make = () => n.newNote(ready().notes, { world: "quessaly", title: "Mira", type: "npc" });
+  const make = () =>
+    n.newNote(ready().set, ready().notes, { world: "quessaly", title: "Mira", type: "npc" });
 
   it("is saved with its pin, and undone with it", async () => {
     const m = make();
@@ -157,11 +158,53 @@ describe("a new note", () => {
   });
 
   it("goes with the others of its kind, under a free name", () => {
-    const again = n.newNote(ready().notes, { world: "quessaly", title: "Oskmark!", type: "city" });
+    const again = n.newNote(ready().set, ready().notes, {
+      world: "quessaly",
+      title: "Oskmark!",
+      type: "city",
+    });
     expect(again).toMatchObject({ id: "oskmark-2", path: "quessaly/places/oskmark-2.md" });
-    const event = n.newNote(ready().notes, { world: "skerrow", title: "???", type: "event" });
+    const event = n.newNote(ready().set, ready().notes, {
+      world: "skerrow",
+      title: "???",
+      type: "event",
+    });
     expect(event.path).toBe("skerrow/events/note.md");
   });
+
+  it("goes to the folder the world names for its type, as Sync does (R-130)", () => {
+    const { set, notes } = ready();
+    const world = set.worlds.get("quessaly")!;
+    const folders = { location: "spots" };
+    const named = {
+      ...set,
+      worlds: new Map([["quessaly", { ...world, import: { folders, defaultFolder: "imports" } }]]),
+    };
+    const pathOf = (type: string) =>
+      n.newNote(named, notes, { world: "quessaly", title: "Mira", type }).path;
+    expect(pathOf("location")).toBe("quessaly/spots/mira.md");
+    // It names none for a city: with the others of its kind.
+    expect(pathOf("city")).toBe("quessaly/places/mira.md");
+  });
+
+  it.each(["places/", "archive", "../x"])(
+    "goes with the others of its kind when no note may be in the folder named, %s (R-130)",
+    async (folder) => {
+      server.put(
+        "quessaly/_atlas/world.yaml",
+        `${server.read("quessaly/_atlas/world.yaml")}\nimport:\n  folders:\n    npc: ${folder}\n  defaultFolder: imports\n`,
+      );
+      await store.refresh();
+      expect(ready().set.worlds.get("quessaly")!.import!.folders.npc).toBe(folder);
+      const fields = { world: "quessaly", title: "Mira", type: "npc" };
+      const made = n.newNote(ready().set, ready().notes, fields, ready().reads);
+      expect(made.path).toBe("quessaly/npcs/mira.md");
+      store.run("Write note", (set) => set, new Map([[made.path, made.text]]));
+      await store.flush();
+      expect(ready().save.kind).toBe("saved");
+      expect(server.read(made.path)).toBe(made.text);
+    },
+  );
 });
 
 describe("a note changed on disk", () => {

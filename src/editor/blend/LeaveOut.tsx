@@ -6,7 +6,7 @@ import type { Point } from "@/atlas/content/schema";
 import type { LayerV2 } from "@/atlas/content/schemaV2";
 import { DrawPointsLayer } from "../canvas/ToolLayers";
 import { leftOutShapes } from "../model/blend";
-import { Hint, Panel } from "../panels/fields";
+import { DrawByKeyboard, Hint, Panel } from "../panels/fields";
 
 const COLOR = "#f4ead2";
 const DONE = { color: COLOR, weight: 2, dashArray: "4 4", fillColor: COLOR, fillOpacity: 0.35 };
@@ -64,6 +64,7 @@ export function LeaveOutPanel({
         You see the whole picture while you draw. Click around the title, legend or compass. Click
         the first point again, double-click or press Enter to finish; Esc cancels.
       </Hint>
+      <DrawByKeyboard />
       <div className="flex gap-2">
         <Button className="flex-1" disabled={points.length < 3} onClick={onFinish}>
           Leave it out

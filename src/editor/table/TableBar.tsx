@@ -65,6 +65,12 @@ function statusOf(t: TableInfo, unsaved: boolean, nameOf: (b: Blocked) => string
     if (what !== nameOf(t.blocked) && (t.building || unsaved)) {
       return { text: `The table doesn't have ${what}. Your change is on its way.` };
     }
+    if (t.blocked.noNote) {
+      const name = nameOf(t.blocked);
+      return {
+        text: `The note ${name} is hidden from players, and so is its ${t.blocked.kind}. The table stays where it was.`,
+      };
+    }
     const stays = t.blocked.kind === "note" ? "It shows no card." : "The table stays where it was.";
     return { text: `Players don't have ${what}. ${stays}` };
   }

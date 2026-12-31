@@ -65,6 +65,7 @@ export type EditorState =
       /** The invented test world is open, not the real one. */
       testWorld: boolean;
       folders: string[];
+      reads?: SourceReply["reads"];
       /** Goes up when a picture is deleted or brought back: its folder is to be read again. */
       pictures: number;
       save: SaveState;
@@ -236,6 +237,7 @@ export class EditorStore {
       pagesCampaign: source.pagesCampaign,
       testWorld: source.testWorld === true,
       folders: source.folders,
+      reads: source.reads,
       pictures: 0,
       save: { kind: "saved" },
       undo: null,

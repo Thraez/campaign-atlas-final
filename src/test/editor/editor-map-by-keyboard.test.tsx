@@ -5,6 +5,8 @@ import { MapContainer } from "react-leaflet";
 import { afterEach, expect, it, vi } from "vitest";
 import { ClickLayer, DrawPointsLayer } from "@/editor/canvas/ToolLayers";
 
+const say = vi.hoisted(() => vi.fn());
+vi.mock("@/editor/shell/say", () => ({ say }));
 vi.hoisted(() => {
   (SVGElement.prototype as unknown as { createSVGRect: () => object }).createSVGRect = () => ({});
 });
@@ -43,4 +45,31 @@ it("Space adds a point to a line", () => {
     [1, 2],
     [40, 30],
   ]);
+});
+
+it("Enter with nothing to finish yet says that Space adds a point (R-130)", () => {
+  const draw = (points: [number, number][], closed: boolean) => {
+    cleanup();
+    say.mockClear();
+    const map = on(
+      <DrawPointsLayer
+        size={size}
+        points={points}
+        closed={closed}
+        onPoints={() => {}}
+        onFinish={() => {}}
+      />,
+      [70, 40],
+    );
+    fireEvent.keyDown(map, { key: "Enter" });
+    return say.mock.calls.map(([words]) => words);
+  };
+  const said = (from: number) => [
+    `Space puts a point at the cross. Enter finishes, from ${from} points on.`,
+  ];
+  const [a, b, c]: [number, number][] = [[1, 2], [30, 4], [5, 60]]; // prettier-ignore
+  expect(draw([a, b], true)).toEqual(said(3));
+  expect(draw([a, b, c], true)).toEqual([]);
+  expect(draw([a], false)).toEqual(said(2));
+  expect(draw([a, b], false)).toEqual([]);
 });
