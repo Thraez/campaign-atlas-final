@@ -92,8 +92,12 @@ function dropOld(dir: string, most: number): void {
   const oldest = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
   const files = names.flatMap((name) => {
     const file = path.join(dir, name);
-    const s = fs.statSync(file, { throwIfNoEntry: false });
-    return s ? [{ file, used: s.mtimeMs, size: s.size }] : [];
+    try {
+      const { mtimeMs, size } = fs.statSync(file);
+      return [{ file, used: mtimeMs, size }];
+    } catch {
+      return []; // gone, or it can't be read
+    }
   });
   let all = 0;
   for (const { file, used, size } of files.sort((a, b) => b.used - a.used)) {

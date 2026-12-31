@@ -110,7 +110,9 @@ export function getsOf(
   if (oceanSoundShips(ocean, file.id)) add("sound of the sea", ocean!.sound!.bed);
   // What is compared one by one is left out of the rest.
   const rest = (what: string, it: unknown) => says.set(`rest ${what}`, JSON.stringify(it));
-  rest("campaign", [file.name, { ...ocean, sound: undefined }]);
+  // The page itself and its manifest have it.
+  add("name of the campaign", file.name);
+  rest("ocean", { ...ocean, sound: undefined });
   for (const { notes: _n, hiddenParts: _h, vaultFolders: _v, import: _i, ...w } of worlds) {
     rest(`world ${w.world.id}`, { ...w, maps: 0 });
     for (const m of w.maps.filter((m) => maps.has(m.id))) {

@@ -66,9 +66,9 @@ export const stateOf = (t: Table): TableState => ({
   view: t.up && t.view,
 });
 
-/** The same for one window, which was given version `had`. One that would have to read a withheld version is dark. */
-export const stateFor = (t: Table, had: number | null): TableState =>
-  t.withheld && t.up && t.up.n !== had
+/** The same for one window, which has drawn version `drew`. One that would still have to read a withheld version is dark. */
+export const stateFor = (t: Table, drew: number | null): TableState =>
+  t.withheld && t.up && t.up.n !== drew
     ? { run: t.run, covered: true, site: null, view: null }
     : stateOf(t);
 

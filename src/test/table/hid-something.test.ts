@@ -192,16 +192,27 @@ it("a note's text alone hides no place, and is told apart", () => {
   expect(withdrew(before, after)).toBe(true);
 });
 
-it("a reveal withdraws no text, and another name of the campaign does", () => {
+it("another name of the campaign: the page itself says it", () => {
+  expect(
+    hidSomething(
+      before,
+      campaign((c) => void (c.name = "The Drowned Crown")),
+    ),
+  ).toBe(true);
+});
+
+it("a reveal withdraws no text, and another colour of the sea does", () => {
   expect(
     withdrew(
       before,
       campaign((c) => void (c.maps.oskmark = { state: "open" })),
     ),
   ).toBe(false);
-  const named = campaign((c) => void (c.name = "The Drowned Crown"));
-  expect(hidSomething(before, named)).toBe(false);
-  expect(withdrew(before, named)).toBe(true);
+  const sea = edit<{ ocean: Record<string, unknown> }>("_atlas/atlas.yaml", (a) => {
+    a.ocean.color = "#123456";
+  });
+  expect(hidSomething(before, sea)).toBe(false);
+  expect(withdrew(before, sea)).toBe(true);
 });
 
 const route = (w: WorldFileV2) =>

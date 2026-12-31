@@ -144,7 +144,7 @@ export class TableServer {
         try {
           this.host = await openHost(
             {
-              state: (had) => stateFor(this.t, had),
+              state: (drew) => stateFor(this.t, drew),
               onWindows: () => this.windows(),
               onSaid: (n, drawn) => this.said(n, drawn),
             },

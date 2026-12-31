@@ -165,10 +165,10 @@ choices, not his.
 - **A hide goes dark first.** After every change the server works out what the campaign gets now and compares it with what is on the
   table. Something less, and the table is dark before a build starts, and the old site is off its port. In doubt it is dark.
 - **Another name is a hide too.** The table also goes dark when the words, shape or look of a map, area, route or pin change, or the title
-  or kind of a note. A slip of the pen costs a few dark seconds; a name that gave something away is gone. What is only added covers nothing.
+  or kind of a note, or the name of the campaign. A slip of the pen costs a few dark seconds; a name that gave something away is gone. What is only added covers nothing.
 - **A note's picture and a hidden part that was shown** go dark as well when they are taken back or changed.
 - **Any other change to a note's text** leaves the table lit and closes the card. From then on the version that is up hands out no file
-  that may hold text (410), so a page that asks again, or a second window, is dark until the next version is up. Added text counts too: marks
+  that may hold text (410), so a page that asks again, a second window, or one that hadn't drawn that version yet, is dark until the next version is up. Added text counts too: marks
   round older text can come with it.
 - **On Hold a version waits only while it is the content.** Any change after it throws it away, so Show now never brings back what was
   just taken out. The content is compared once more right before a version goes up.

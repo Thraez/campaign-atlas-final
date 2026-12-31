@@ -13,6 +13,7 @@ const state: TableState = {
 let host: TableHost;
 let said: string[];
 let send: (s: TableState) => void;
+let stream: string;
 
 beforeEach(async () => {
   host = await openHost({ state: () => state, onWindows: () => {}, onSaid: () => {} }, 0);
@@ -28,7 +29,8 @@ beforeEach(async () => {
   said = [];
   class Stream {
     onmessage: (e: { data: string }) => void = () => {};
-    constructor() {
+    constructor(url: string) {
+      stream = url;
       send = (s) => this.onmessage({ data: JSON.stringify(s) });
     }
   }
@@ -53,7 +55,7 @@ it("tries a version again after one that didn't draw in time, and then gives up"
   expect(frames()).toBe(1);
   const first = document.querySelector("iframe");
   vi.advanceTimersByTime(15_000);
-  expect(said).toEqual(["/said?n=3&drawn=0"]);
+  expect(said).toEqual([expect.stringMatching(/^\/said\?w=[\w-]+&n=3&drawn=0$/)]);
   expect(frames()).toBe(1);
   expect(document.querySelector("iframe")).not.toBe(first);
   vi.advanceTimersByTime(15_000);
@@ -64,4 +66,54 @@ it("tries a version again after one that didn't draw in time, and then gives up"
   send({ ...state, site: { ...state.site!, n: 4 } });
   vi.advanceTimersByTime(15_000);
   expect(frames()).toBe(1);
+});
+
+/** The frame says it listens (0), or that it drew. */
+const answer = (el: HTMLIFrameElement, ready: number) =>
+  dispatchEvent(
+    new MessageEvent("message", {
+      data: { ready },
+      origin: "http://127.0.0.1:5000",
+      source: el.contentWindow,
+    }),
+  );
+const at = (n: number, view: TableState["view"] = null): TableState => ({
+  ...state,
+  site: { ...state.site!, n },
+  view,
+});
+const dark: TableState = { run: "r", covered: true, site: null, view: null };
+
+it("says who it is when it says what it drew", () => {
+  send(at(3));
+  answer(document.querySelector("iframe")!, 3);
+  const w = new URL(stream, "http://x").searchParams.get("w");
+  expect(w).toMatch(/^[\w-]{36}$/);
+  expect(said).toEqual([`/said?w=${w}&n=3&drawn=1`]);
+});
+
+it("tries a version it gave up on again after the dark", () => {
+  send(at(3));
+  vi.advanceTimersByTime(30_000);
+  expect(frames()).toBe(0);
+  send(dark);
+  send(at(3));
+  expect(frames()).toBe(1);
+});
+
+it("closes the card on screen while the next version loads, and opens none there", () => {
+  const view = { map: null, center: [1, 1], span: [2, 2], place: "x" } as TableState["view"];
+  send(at(3, view));
+  const first = document.querySelector("iframe")!;
+  answer(first, 0);
+  answer(first, 3);
+  const told = vi.spyOn(first.contentWindow!, "postMessage");
+  send(at(4, view));
+  expect(told).not.toHaveBeenCalled();
+  send(at(4, { ...view!, place: null }));
+  const closed = { n: 3, view: { ...view, place: null } };
+  expect(told.mock.calls.map(([m]) => m)).toEqual([closed]);
+  // The text there may be older than the card.
+  send(at(4, view));
+  expect(told).toHaveBeenCalledTimes(1);
 });

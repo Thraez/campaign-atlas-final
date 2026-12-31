@@ -310,8 +310,10 @@ describe("results kept between builds", () => {
       fs.writeFileSync(path.join(dir, name), Buffer.alloc(100));
       fs.utimesSync(path.join(dir, name), now - 100 + i, now - 100 + i);
     }
+    // One that can't be read is left alone.
+    fs.symlinkSync("loop.bin", path.join(dir, "loop.bin"));
     keptResults(dir, 250);
-    expect(fs.readdirSync(dir).sort()).toEqual(["c.bin", "d.bin"]);
+    expect(fs.readdirSync(dir).sort()).toEqual(["c.bin", "d.bin", "loop.bin"]);
   });
 });
 

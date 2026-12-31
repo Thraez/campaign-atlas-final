@@ -46,11 +46,19 @@ afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 /** A window: it reads the stream, and says it drew what it was told to. */
 class Win {
   text = "";
+  private id = crypto.randomUUID();
   private req: http.ClientRequest;
-  constructor(private url: string) {
-    this.req = http.get(new URL("/events", url), (res) => {
+  constructor(
+    private url: string,
+    public draws = true,
+  ) {
+    this.req = http.get(new URL(`/events?w=${this.id}`, url), (res) => {
       res.setEncoding("utf8");
-      res.on("data", (d: string) => (this.text += d));
+      res.on("data", (d: string) => {
+        this.text += d;
+        const n = this.last?.site?.n;
+        if (n && this.draws) void this.drew(n);
+      });
       res.on("error", () => {});
     });
     this.req.on("error", () => {});
@@ -72,6 +80,8 @@ class Win {
       const first = this.states.findIndex((s) => !s.covered);
       expect(this.states.slice(first).some((s) => s.covered && !s.site)).toBe(true);
     }, 5000);
+  drew = (n: number) =>
+    status(new URL(`/said?w=${this.id}&n=${n}&drawn=1`, this.url).href).catch(() => {});
   close = () => this.req.destroy();
 }
 const view = (map: string | null, place: string | null = null): TableView => ({
@@ -527,6 +537,35 @@ describe("the rules", () => {
       again.close();
     },
   );
+
+  it("a window that was told of a version and didn't draw it is dark once its text changed", async () => {
+    const { n } = await shown();
+    win.draws = false;
+    edit(...REVEAL);
+    await win.until((s) => s.site!.n > n);
+    await table.mode("hold");
+    const next = win.last.site!.n;
+    const other = new Win(table.info().url);
+    await other.until((s) => s.site?.n === next);
+    await new Promise((r) => setTimeout(r, 50));
+    const file = path.join(made.root, NOTE);
+    const plain = fs.readFileSync(file, "utf8");
+    append("\nThe king is a ghost.\n");
+    await win.until((s) => s.covered && s.site === null && s.view === null);
+    // Said too late: that frame is gone.
+    await win.drew(next);
+    table.look(view(maps()[0]));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(win.last.site).toBeNull();
+    // The one beside it did draw it.
+    expect(other.last).toMatchObject({ covered: false, site: { n: next } });
+    await table.idle();
+    // Taken back: both have it again.
+    fs.writeFileSync(file, plain);
+    await win.until((s) => !s.covered && s.site!.n === next);
+    expect(other.states.slice(1).every((s) => s.site?.n === next)).toBe(true);
+    other.close();
+  });
 
   it("hands the text out again when it is as it was", async () => {
     const { url } = await shown();

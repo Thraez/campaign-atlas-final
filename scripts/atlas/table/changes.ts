@@ -17,7 +17,9 @@ const listeners = new Map<string, () => void>();
 
 /** Any route that isn't only for reading. One too many costs a look at the content, one too few a leak. */
 export const tellsTable = (route: DevRoute): DevRoute =>
-  route.method === "GET"
+  // Not there yet when a test imports one route's own file first: files here import each other in a ring.
+  // The dev server never starts so, and its list would fail at once with a gap.
+  (route as DevRoute | undefined) === undefined || route.method === "GET"
     ? route
     : {
         ...route,

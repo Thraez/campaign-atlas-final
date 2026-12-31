@@ -96,7 +96,8 @@ const writes = EDITOR_V2_ROUTES.filter((r) => r.method !== "GET");
 
 it("every route that writes takes the lock; the others are known", () => {
   // The preview of a blended map and a check of an import read only, a full copy writes only its zip in backups/, and what is kept
-  // aside goes only under Earlier versions. What was unticked in Sync goes under .local-atlas. The rest starts or stops a job, which takes the lock itself.
+  // aside goes only under Earlier versions. What was unticked in Sync goes under .local-atlas. The table window builds in a
+  // folder of its own and never waits for a save. The rest starts or stops a job, which takes the lock itself.
   const free = [
     P.blendPicture,
     P.blendSea,
@@ -108,6 +109,11 @@ it("every route that writes takes the lock; the others are known", () => {
     P.publishCheck,
     P.publishPush,
     P.jobStop,
+    P.tableOpen,
+    P.tableView,
+    P.tableMode,
+    P.tableShow,
+    P.tableClose,
   ];
   const paths = (locked: boolean) =>
     writes.filter((r) => r.takesBuildLock === locked).map((r) => r.path);

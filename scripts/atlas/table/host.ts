@@ -15,7 +15,14 @@ const BEAT_MS = 15_000;
 function page(port: number) {
   const READY_MS = 15_000;
   const FADE_MS = 300;
-  type Frame = { key: string; n: number; el: HTMLIFrameElement; origin: string; hears: boolean };
+  type Frame = {
+    key: string;
+    n: number;
+    el: HTMLIFrameElement;
+    origin: string;
+    hears: boolean;
+    view: TableState["view"];
+  };
   const cover = document.getElementById("cover")!;
   const hint = document.getElementById("hint")!;
   let state: TableState | null = null;
@@ -23,24 +30,34 @@ function page(port: number) {
   let next: Frame | null = null;
   let slow = "";
   let gaveUp = "";
+  /** Who this is to the server, new for each stream; and what it was told on it that is drawn. */
+  let who = "";
+  let toldOf = "";
   let timer = 0;
 
   const drop = (f: Frame | null) => f?.el.remove();
   const tell = (f: Frame) => {
-    if (f.hears && state) f.el.contentWindow?.postMessage({ n: f.n, view: state.view }, f.origin);
+    if (f.hears) f.el.contentWindow?.postMessage({ n: f.n, view: f.view }, f.origin);
   };
   const said = (n: number, drawn: boolean) =>
-    void fetch(`/said?n=${n}&drawn=${drawn ? 1 : 0}`, { cache: "no-store" }).catch(() => {});
+    void fetch(`/said?w=${who}&n=${n}&drawn=${drawn ? 1 : 0}`, { cache: "no-store" }).catch(
+      () => {},
+    );
   const setCover = () => {
     const dark = !state || state.covered || !now;
     cover.className = dark ? "" : "off";
     if (!dark) hint.hidden = true;
   };
+  const drew = (f: Frame) => {
+    if (toldOf !== f.key) said(f.n, true);
+    toldOf = f.key;
+  };
   const load = (key: string, site: { n: number; url: string }) => {
     const el = document.createElement("iframe");
     el.setAttribute("sandbox", "allow-scripts allow-same-origin");
     el.tabIndex = -1;
-    next = { key, n: site.n, el, origin: new URL(site.url).origin, hears: false };
+    const view = state?.view ?? null;
+    next = { key, n: site.n, el, origin: new URL(site.url).origin, hears: false, view };
     el.src = `${site.url}?host=${port}`;
     document.body.insertBefore(el, cover);
     clearTimeout(timer);
@@ -65,7 +82,7 @@ function page(port: number) {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     setTimeout(() => drop(old), still ? 0 : FADE_MS);
     setCover();
-    said(f.n, true);
+    drew(f);
   };
   const take = (s: TableState) => {
     state = s;
@@ -74,6 +91,8 @@ function page(port: number) {
       drop(next);
       now = next = null;
       clearTimeout(timer);
+      // It may be the same version that comes back, and it can be read again then.
+      slow = gaveUp = toldOf = "";
       return setCover();
     }
     setCover();
@@ -82,9 +101,19 @@ function page(port: number) {
       drop(next);
       next = null;
       clearTimeout(timer);
+      now.view = s.view;
       tell(now);
-    } else if (next?.key === key) tell(next);
-    else if (gaveUp !== key) {
+      return drew(now);
+    }
+    // The one on screen until then closes its card, and opens none: its text may be older.
+    if (now?.view?.place && now.view.place !== s.view?.place) {
+      now.view = { ...now.view, place: null };
+      tell(now);
+    }
+    if (next?.key === key) {
+      next.view = s.view;
+      tell(next);
+    } else if (gaveUp !== key) {
       drop(next);
       load(key, s.site);
     }
@@ -108,7 +137,9 @@ function page(port: number) {
 
   // While the server is gone the last picture stays: it was allowed.
   const connect = () => {
-    const stream = new EventSource("/events");
+    who = crypto.randomUUID();
+    toldOf = "";
+    const stream = new EventSource(`/events?w=${who}`);
     stream.onmessage = (e) => take(JSON.parse(e.data as string) as TableState);
     stream.onerror = () => {
       stream.close();
@@ -152,8 +183,8 @@ export interface TableHost {
 }
 
 export interface HostEvents {
-  /** For a window that has version `had`. */
-  state(had: number | null): TableState;
+  /** For a window that said it drew version `drew`, and still has it. */
+  state(drew: number | null): TableState;
   /** A window opened or closed. */
   onWindows(): void;
   /** A window drew version `n`, or gave up waiting for it. */
@@ -167,11 +198,13 @@ const HEADERS = {
 };
 
 export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<TableHost> {
-  /** The windows, each with the version it has. */
-  const open = new Map<http.ServerResponse, number | null>();
-  const tell = (res: http.ServerResponse) => {
-    const s = on.state(open.get(res) ?? null);
-    open.set(res, s.site?.n ?? null);
+  /** The windows: what each calls itself, the version it was last told of, and the one on its screen. */
+  type Window = { id: string | null; told: number | null; drew: number | null };
+  const open = new Map<http.ServerResponse, Window>();
+  const tell = (w: Window, res: http.ServerResponse) => {
+    const s = on.state(w.drew);
+    w.told = s.site?.n ?? null;
+    if (w.told === null) w.drew = null;
     res.write(`data: ${JSON.stringify(s)}\n\n`);
   };
   const server = await listen(
@@ -202,7 +235,9 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
       }
       if (url.pathname === "/events" && req.method === "GET") {
         res.writeHead(200, { ...HEADERS, "Content-Type": "text/event-stream" });
-        tell(res);
+        const w: Window = { id: url.searchParams.get("w"), told: null, drew: null };
+        open.set(res, w);
+        tell(w, res);
         res.on("close", () => {
           open.delete(res);
           on.onWindows();
@@ -211,7 +246,14 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
       }
       if (url.pathname === "/said") {
         const n = Number(url.searchParams.get("n"));
-        if (Number.isInteger(n)) on.onSaid(n, url.searchParams.get("drawn") === "1");
+        const drawn = url.searchParams.get("drawn") === "1";
+        const id = url.searchParams.get("w");
+        const w = [...open.values()].find((o) => o.id !== null && o.id === id);
+        // Told something else since: that frame is gone.
+        if (w && w.told === n) {
+          if (drawn) w.drew = n;
+          on.onSaid(n, drawn);
+        }
         res.writeHead(204, HEADERS);
         return void res.end();
       }
@@ -225,7 +267,7 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
   return {
     port: (server.address() as { port: number }).port,
     windows: () => open.size,
-    send: () => [...open.keys()].forEach(tell),
+    send: () => open.forEach(tell),
     close() {
       clearInterval(beat);
       server.close();
