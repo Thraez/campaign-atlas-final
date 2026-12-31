@@ -267,6 +267,30 @@ describe("a phone's first view and the welcome card", () => {
     expect(after.now).toEqual(after.center);
   });
 
+  it("leaves a view alone that is 1 or 2 px short of clear, upwards and sideways", async () => {
+    await open("main");
+    const up = fitted(375, 800, rect(12, 790, 350, 10));
+    const side = fitted(844, 330, rect(64, 12, 10, 230));
+    for (const need of [1, 2]) {
+      const above = fitted(375, 800, rect(12, up.bottom + 24 - need, 350, 150));
+      expect(above.now).toEqual(above.center);
+      const beside = fitted(844, 330, rect(64, 12, side.left - 24 + need - 64, 230));
+      expect(beside.now).toEqual(beside.center);
+    }
+    const more = fitted(375, 800, rect(12, up.bottom + 24 - 6, 350, 150));
+    expect(more.bottom).toBeCloseTo(up.bottom - 6);
+  });
+
+  it("asks once for a screen of one size, and again when the size has changed", async () => {
+    await open("main");
+    const card = rect(12, 420, 350, 150);
+    expect(fitted(375, 800, card).bottom).toBeLessThan(420);
+    const again = fitted(375, 800, card);
+    expect(again.now).toEqual(again.center);
+    fitted(375, 740, rect(12, 390, 350, 150));
+    expect(fitted(375, 800, card).bottom).toBeLessThan(420);
+  });
+
   it("goes beside the card on a phone on its side", async () => {
     await open("main");
     expect(fitted(844, 330, rect(64, 12, 224, 230)).left).toBeGreaterThan(288);

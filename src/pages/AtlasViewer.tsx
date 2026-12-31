@@ -340,6 +340,8 @@ function clearOfSheet(
 
 /** Sea between the lowest land and the welcome card, and above the highest one. */
 const WELCOME_GAP_PX = 24;
+/** A smaller move isn't worth it, and would leave the view close enough to the fit to be asked for again. */
+const WELCOME_MIN_MOVE_PX = 4;
 
 /**
  * The fitted ocean on a phone, moved so that the welcome card lies over the sea and not over a
@@ -365,13 +367,15 @@ function clearOfWelcome(tree: MapTree, c: CanvasCameraState): CanvasCameraState 
       at.right - box.left + WELCOME_GAP_PX - (half - reach),
       half - reach - WELCOME_GAP_PX,
     );
-    return right > 0 ? { ...c, center: [c.center[0] - right / px, c.center[1]] } : null;
+    return right >= WELCOME_MIN_MOVE_PX
+      ? { ...c, center: [c.center[0] - right / px, c.center[1]] }
+      : null;
   }
   const by = Math.min(
     yOf(lands.maxY) + WELCOME_GAP_PX - (at.top - box.top),
     yOf(lands.minY) - WELCOME_GAP_PX,
   );
-  return by > 0 ? { ...c, center: [c.center[0], c.center[1] + by / px] } : null;
+  return by >= WELCOME_MIN_MOVE_PX ? { ...c, center: [c.center[0], c.center[1] + by / px] } : null;
 }
 
 /**
@@ -848,6 +852,8 @@ export default function AtlasViewer() {
    * been dragged off its map: a crumb back to that map would show the ground beside it.
    */
   const touched = useRef(false);
+  /** The zooms the view was moved clear of the welcome at, on a screen of this size: once each. */
+  const cleared = useRef({ size: "", zooms: new Set<string>() });
   useEffect(() => {
     const touch = () => {
       touched.current = true;
@@ -878,7 +884,15 @@ export default function AtlasViewer() {
         !touched.current && data?.tree.ocean && mapId === null
           ? clearOfWelcome(data.tree, c)
           : null;
-      if (clear) setCamera(clear);
+      const screenSize = `${size.width}x${size.height}`;
+      if (cleared.current.size !== screenSize) {
+        cleared.current = { size: screenSize, zooms: new Set() };
+      }
+      const zoomKey = c.zoom.toFixed(2);
+      if (clear && !cleared.current.zooms.has(zoomKey)) {
+        cleared.current.zooms.add(zoomKey);
+        setCamera(clear);
+      }
       // The canvas is there already: the page follows when it has time (R-123).
       else startTransition(() => setCamera(c));
       handleViewChange(c.center[0], c.center[1], c.zoom);
