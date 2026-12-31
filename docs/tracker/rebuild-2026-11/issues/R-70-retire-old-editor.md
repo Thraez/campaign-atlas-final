@@ -25,7 +25,7 @@ itself, so it also finds a route no list names.
 
 **What stays in step 2, against 4b and section 6.** `npm run atlas:sync` on v1 content runs through
 `fsVaultPort.ts`, which calls `handleSaveRequest`, `handleVaultScanRequest`, `handleVaultImageCopyRequest` and
-`handleLocalWriteRequest`. That is the v1 path, so they go in step 3, and so does `handleSaveRequest`'s `rebuild`,
+`handleLocalWriteRequest`. The first three are the v1 path and go in step 3, with `handleSaveRequest`'s `rebuild`,
 which only tests ask for now. `snapshot-baseline` stays too: the v1 chain of `atlas:publish` runs it.
 
 **Tests of step 2 that went, and what holds the same now**
@@ -42,6 +42,11 @@ which only tests ask for now. `snapshot-baseline` stays too: the v1 chain of `at
 
 **Packages without a user**, still in `package.json`: `@radix-ui/react-label`, `-popover`, `-slider`, `-switch`,
 `-tabs`, `zod`, and for tests `fake-indexeddb`.
+
+**Checked:** types, lint, format, `test:ci`, and `atlas:publish` with its 16 scans on the real content. The scan
+refuses the editor's own build. In the browser, on a copy of the content: `/atlas/edit` opens, a new note with text
+and its pin are saved hidden, three undos leave no change in git, a player key is saved, `/atlas/edit-next` and the
+old routes are not found. Not tried: the way back, Sync against a real vault, and a push from Publish.
 
 ## Step 1, done 2026-12-24
 
