@@ -25,7 +25,7 @@
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
-import type { Point } from "../content/schema";
+import type { MapLayer, Point } from "../content/schema";
 import { childToParent, mapToOcean, type MapTree, type MapTreeNode } from "../ocean/mapTree";
 import {
   HUGE_PX,
@@ -36,7 +36,7 @@ import {
   type ViewCamera,
   type Viewport,
 } from "../ocean/zoomHandoff";
-import { SMALL_MAP_SIDE } from "../assets/imageEncoding";
+import { smallMapSide } from "../assets/imageEncoding";
 import { oceanFitBox, type Box } from "./canvasGeometry";
 import { apply, invert, matrixOf, multiply, scaleOf, IDENTITY, type Matrix } from "./matrix";
 
@@ -45,6 +45,8 @@ export const FADE_LEVELS = 1.5;
 export const WHOLE_BEFORE = 0.25;
 /** The marks on a map (the maps in it) begin to come this far below its leave zoom. */
 export const MARKS_BEFORE = 0.5;
+/** While one zooms in, a whole picture is asked for this many levels before its copy is too small. */
+export const WHOLE_AHEAD = 0.5;
 /** How far round the screen a map still counts as near, in screens. */
 export const MARGIN = 0.3;
 /** Longest side on screen, in px: smaller is no picture. */
@@ -99,6 +101,8 @@ export interface Scene {
 export interface SceneOptions {
   reduceMotion?: boolean;
   pixelRatio?: number;
+  /** Zooming in: the small copies must do for this many levels more (`WHOLE_AHEAD`). */
+  ahead?: number;
 }
 
 /** 0 at `from` and below, 1 at `to` and above; with no motion a step halfway. */
@@ -235,7 +239,7 @@ export function sceneFor(
   view: TreeView,
   camera: SceneCamera,
   viewport: Viewport,
-  { reduceMotion: step = false, pixelRatio = 1 }: SceneOptions = {},
+  { reduceMotion: step = false, pixelRatio = 1, ahead = 0 }: SceneOptions = {},
 ): Scene {
   const world = worldToView(tree, view);
   if (!world) return EMPTY;
@@ -262,10 +266,9 @@ export function sceneFor(
     const outline = top ? 0 : room * (1 - seen);
     const sign = top ? room * (1 - ramp(zoom, leave - 0.15, leave, step)) : outline;
     const name = room && room * (1 - ramp(zoom, ...nameFades(tree, node, viewport), step));
-    const longest = Math.max(
-      0,
-      ...node.map.layers.flatMap((l) => (l.small ? [Math.max(l.width, l.height)] : [])),
-    );
+    const copied = node.map.layers.filter((l) => l.small);
+    const fits = (l: MapLayer) =>
+      Math.max(l.width, l.height) * 2 ** (zoom + ahead) * pixelRatio <= smallMapSide(l);
     if (area > 0) {
       found.push({
         area,
@@ -286,7 +289,7 @@ export function sceneFor(
           copies: copiesSeen(tree, node, zoom, viewport, step),
           drawn: picture > 0,
           marked: room > 0 && (picture > 0 || outline > 0 || name > 0),
-          small: longest > 0 && longest * 2 ** zoom * pixelRatio <= SMALL_MAP_SIDE,
+          small: copied.length > 0 && copied.every(fits),
         },
       });
     }

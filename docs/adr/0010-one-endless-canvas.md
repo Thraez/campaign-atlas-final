@@ -74,8 +74,9 @@ copy. What is off screen, or far too small or too large, is not in the page.
   atlas without an ocean. The editor's preview does the same.
 - **Copies beside a map that wraps** come only as the map fills the screen: on the ocean they would lie over its neighbours.
 - **What is in the page:** maps within 0.3 of a screen, from 4 pixels to half a million wide, and at most 40.
-- **Every large picture has a small copy**, also of a map inside another. The whole one is asked for when the map is larger
-  on screen than the copy, and stays from then on.
+- **Every picture longer than 1024 px has a small copy**, also of a map inside another: 2048 px for one longer than that, else
+  1024 (since 2026-12-31; before, only the largest had one). The whole one is asked for when the map is larger on screen than
+  the copy, while one zooms in half a level sooner, and stays from then on.
 - **The wheel is one movement** that runs on over handoffs. With reduced motion it goes in steps.
   A pinch ends as the fingers lift, so that the next one is heard.
 - **While the map moves the waves rest**, and the page (address, menus) follows when the browser has time.

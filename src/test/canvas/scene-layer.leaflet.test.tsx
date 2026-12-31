@@ -25,6 +25,12 @@ const { AtlasCanvas } = await import("@/atlas/canvas/AtlasCanvas");
 // Leaflet takes a page without transforms (jsdom) for one that only has whole zoom levels.
 (L.Browser as { any3d: boolean }).any3d = true;
 
+let map: L.Map;
+L.Map.addInitHook(function (this: L.Map) {
+  // eslint-disable-next-line @typescript-eslint/no-this-alias
+  map = this;
+});
+
 const VP = { width: 1000, height: 700 };
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(VP.width);
@@ -94,6 +100,24 @@ it("far out only small copies are asked for, and nothing of what is too small or
   await act(async () => {});
   expect(ids(container)).toContain("cellar");
   expect(ids(container)).not.toContain("reef");
+});
+
+it("while one zooms in, the whole picture is asked for before the copy is too small", async () => {
+  const at = async (zoom: number) => {
+    const r = render(canvas(deepTree, OCEAN, { center: [3000, 2500], zoom }));
+    await act(async () => {});
+    return r.container;
+  };
+  // 4000 wide, so some 1600 px on screen: less than its copy has.
+  expect(pictures(await at(-1.3))).not.toContain("isle.webp");
+  cleanup();
+  const container = await at(-2.2);
+  expect(pictures(container)).toContain("isle.small.webp");
+  expect(pictures(container)).not.toContain("isle.webp");
+  // A frame of a pinch or a glide.
+  const step = map as unknown as { _move: (center: L.LatLng, zoom: number) => void };
+  act(() => step._move(map.getCenter(), -1.3));
+  expect(pictures(container)).toEqual(expect.arrayContaining(["isle.small.webp", "isle.webp"]));
 });
 
 it("a map whose surroundings this player doesn't get leaves no trace", async () => {

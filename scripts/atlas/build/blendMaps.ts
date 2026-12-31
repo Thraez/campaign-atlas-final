@@ -252,6 +252,7 @@ export class MapBlender {
    */
   async small(
     blended: Buffer,
+    side: number,
     fogged?: { fog: FogOverlay; map: MapDocument; layer: MapLayer },
   ): Promise<Buffer | null> {
     const under = fogged && {
@@ -259,10 +260,10 @@ export class MapBlender {
       map: [fogged.map.width, fogged.map.height],
       layer: [fogged.layer.x, fogged.layer.y, fogged.layer.width, fogged.layer.height],
     };
-    const from = ["small", ...SMALL_COPY_KEY, sha256(blended), under ?? null];
+    const from = ["small", ...SMALL_COPY_KEY, side, sha256(blended), under ?? null];
     try {
       const parts = await this.kept.get(from, async () => {
-        const small = await makeSmallCopy(blended, fogged);
+        const small = await makeSmallCopy(blended, side, fogged);
         return small ? { small } : ({} as Record<string, Buffer>);
       });
       return parts.small ?? null;

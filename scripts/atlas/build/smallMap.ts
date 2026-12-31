@@ -17,20 +17,18 @@
 import sharp from "sharp";
 import {
   SMALL_FOG_PNG_OPTIONS,
-  SMALL_MAP_SIDE,
   SMALL_MAP_WEBP_OPTIONS,
 } from "../../../src/atlas/assets/imageEncoding";
 import type { FogOverlay } from "../../../src/atlas/content/schema";
 import { redactLayer, type LayerRect, type MapSize } from "../redactFogMap";
 
 /**
- * Part of the key of a kept copy, with the side and the options below. Raise it
+ * Part of the key of a kept copy, with the options below and its side. Raise it
  * when this file or `redactLayer` changes what a copy looks like.
  */
 const COPY_VERSION = 1;
 export const SMALL_COPY_KEY = [
   COPY_VERSION,
-  SMALL_MAP_SIDE,
   SMALL_MAP_WEBP_OPTIONS,
   SMALL_FOG_PNG_OPTIONS,
 ] as const;
@@ -38,20 +36,31 @@ export const SMALL_COPY_KEY = [
 type Fogged = { fog: FogOverlay; map: MapSize; layer: LayerRect };
 
 /** As `makeSmallCopy`; null too for a picture sharp can't read, which ships without a copy. */
-export async function smallMapCopy(shipped: Buffer, fogged?: Fogged): Promise<Buffer | null> {
+export async function smallMapCopy(
+  shipped: Buffer,
+  side: number,
+  fogged?: Fogged,
+): Promise<Buffer | null> {
   try {
-    return await makeSmallCopy(shipped, fogged);
+    return await makeSmallCopy(shipped, side, fogged);
   } catch {
     return null;
   }
 }
 
-/** Null when there is nothing to gain: a small picture, or one that is light already. */
-export async function makeSmallCopy(shipped: Buffer, fogged?: Fogged): Promise<Buffer | null> {
+/**
+ * The copy at most `side` long (`smallMapSide`). Null when there is nothing to gain: a small
+ * picture, or one that is light already.
+ */
+export async function makeSmallCopy(
+  shipped: Buffer,
+  side: number,
+  fogged?: Fogged,
+): Promise<Buffer | null> {
   let small: Buffer;
   const { width = 0, height = 0 } = await sharp(shipped).metadata();
-  if (Math.max(width, height) <= SMALL_MAP_SIDE) return null;
-  const shrunk = sharp(shipped).resize(SMALL_MAP_SIDE, SMALL_MAP_SIDE, { fit: "inside" });
+  if (Math.max(width, height) <= side) return null;
+  const shrunk = sharp(shipped).resize(side, side, { fit: "inside" });
   if (fogged) {
     // The edge is soft already; hard here, or it would grow with the shrinking.
     const fog = { ...fogged.fog, featherPx: 0 };

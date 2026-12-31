@@ -287,7 +287,7 @@ export interface FogOverlay {
 export interface MapLayer {
   id: string;
   src: string;
-  /** Player builds: a small copy of `src` for where the map shows small, when it has one (R-91). */
+  /** Player builds: a small copy of `src` for where the map shows small, when it has one (R-91, `smallMapSide`). */
   small?: string;
   /** Player builds: how many px wide the picture itself is, where that isn't `width` (R-125). */
   pxWidth?: number;

@@ -21,7 +21,7 @@ import { KEPT_DIR, keptResults } from "../../../scripts/atlas/build/keptResults"
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 import { run as checkIsolation } from "../../../scripts/check-campaign-isolation";
 import { run as checkImagePrivacy } from "../../../scripts/check-image-privacy";
-import { SMALL_MAP_SIDE, SMALL_MAP_WEBP_OPTIONS } from "../../atlas/assets/imageEncoding";
+import { SMALL_MAP_SIDES, SMALL_MAP_WEBP_OPTIONS } from "../../atlas/assets/imageEncoding";
 import type { AtlasProject, MapDocument } from "../../atlas/content/schema";
 import { drawnMap, PLATE } from "../helpers/drawnMap";
 import { squareTowns } from "../helpers/squareTowns";
@@ -303,52 +303,70 @@ describe("results kept between builds", () => {
   });
 });
 
-it("the small copy of a blended picture is blended too, open and fogged", async () => {
-  const dir = path.join(root, "big");
-  fs.mkdirSync(dir);
-  // Grain, so that it is heavy, as painted art is.
-  const [w, h] = [2600, 1950];
-  const { data } = await rgba(await drawnMap({ width: w, height: h }));
-  let seed = 5;
-  for (let i = 0; i < data.length; i++) {
-    seed = (seed * 16807) % 2147483647;
-    if (i % 4 !== 3) data[i] = Math.min(255, data[i] + (seed & 15));
-  }
-  await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png({ compressionLevel: 1 }).toFile(path.join(dir, "big.png")); // prettier-ignore
-  const layer = {
-    id: "base",
-    src: "big.png",
-    x: 0,
-    y: 0,
-    width: 100,
-    height: 75,
-    blend: { engine: 1 },
-  };
-  const map = (id: string) => ({ id, worldId: "w", width: 100, height: 75, layers: [layer] });
-  const reveals = [[[0, 0], [50, 0], [50, 75], [0, 75]]]; // prettier-ignore
-  const maps = [
-    { ...map("fogged"), fog: { mapId: "fogged", enabled: true, reveals } },
-    // Not the fogged map's picture: only its own copy may look like it.
-    { ...map("open"), layers: [{ ...layer, src: "open.png" }] },
-  ];
-  data[0] ^= 1;
-  await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png({ compressionLevel: 1 }).toFile(path.join(dir, "open.png")); // prettier-ignore
-  const files = new Map<string, Buffer>();
-  const errors: string[] = [];
-  const model = { ocean: null, worlds: [{ maps }] };
-  const blender = new MapBlender(model as never, keptResults(path.join(dir, "kept")));
-  const out: MapDocument[] = await planMapImages(maps as never, () => dir, files, errors, undefined, blender); // prettier-ignore
-  expect(errors).toEqual([]);
-  for (const m of out) {
-    const small = files.get(m.layers[0].small!.slice("atlas/".length))!;
-    const p = await rgba(small);
-    expect(p.info.width).toBe(SMALL_MAP_SIDE);
-    const alpha = (x: number, y: number) => p.data[(Math.round(y * p.info.height) * p.info.width + Math.round(x * p.info.width)) * 4 + 3]; // prettier-ignore
-    expect(alpha(0.02, 0.5), m.id).toBe(0);
-    expect(alpha(0.45, 0.55), m.id).toBe(255);
-    expect(alpha(0.55, 0.55), m.id).toBe(m.id === "open" ? 255 : 0);
-  }
-}, 120_000);
+it.each([
+  [2600, 1950, SMALL_MAP_SIDES.large],
+  [1448, 1086, SMALL_MAP_SIDES.usual],
+])(
+  "the small copy of a blended picture is blended too, open and fogged: %i x %i",
+  async (w, h, side) => {
+    const dir = path.join(root, `big-${w}`);
+    fs.mkdirSync(dir);
+    // Grain, so that it is heavy, as painted art is.
+    const { data } = await rgba(await drawnMap({ width: w, height: h }));
+    let seed = 5;
+    for (let i = 0; i < data.length; i++) {
+      seed = (seed * 16807) % 2147483647;
+      if (i % 4 !== 3) data[i] = Math.min(255, data[i] + (seed & 15));
+    }
+    await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png({ compressionLevel: 1 }).toFile(path.join(dir, "big.png")); // prettier-ignore
+    const layer = {
+      id: "base",
+      src: "big.png",
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 75,
+      blend: { engine: 1 },
+    };
+    const map = (id: string) => ({ id, worldId: "w", width: 100, height: 75, layers: [layer] });
+    const reveals = [[[0, 0], [50, 0], [50, 75], [0, 75]]]; // prettier-ignore
+    const maps = [
+      { ...map("fogged"), fog: { mapId: "fogged", enabled: true, reveals } },
+      // Not the fogged map's picture: only its own copy may look like it.
+      { ...map("open"), layers: [{ ...layer, src: "open.png" }] },
+    ];
+    data[0] ^= 1;
+    await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png({ compressionLevel: 1 }).toFile(path.join(dir, "open.png")); // prettier-ignore
+    const files = new Map<string, Buffer>();
+    const errors: string[] = [];
+    const model = { ocean: null, worlds: [{ maps }] };
+    const blender = new MapBlender(model as never, keptResults(path.join(dir, "kept")));
+    const out: MapDocument[] = await planMapImages(maps as never, () => dir, files, errors, undefined, blender); // prettier-ignore
+    expect(errors).toEqual([]);
+    for (const m of out) {
+      const small = files.get(m.layers[0].small!.slice("atlas/".length))!;
+      const p = await rgba(small);
+      expect(p.info.width).toBe(side);
+      const alpha = (x: number, y: number) => p.data[(Math.round(y * p.info.height) * p.info.width + Math.round(x * p.info.width)) * 4 + 3]; // prettier-ignore
+      expect(alpha(0.02, 0.5), m.id).toBe(0);
+      expect(alpha(0.45, 0.55), m.id).toBe(255);
+      expect(alpha(0.55, 0.55), m.id).toBe(m.id === "open" ? 255 : 0);
+      if (m.id === "fogged") continue;
+      // Its soft edge is the whole picture's, so nothing shows where one takes over from the other.
+      const whole = files.get(m.layers[0].src.slice("atlas/".length))!;
+      const shrunk = await rgba(await sharp(whole).resize(side).png().toBuffer());
+      let soft = 0;
+      let off = 0;
+      for (let i = 3; i < p.data.length; i += 4) {
+        if (p.data[i] > 0 && p.data[i] < 255) soft++;
+        off = Math.max(off, Math.abs(p.data[i] - shrunk.data[i]));
+      }
+      expect(soft).toBeGreaterThan(1000);
+      expect(off).toBeLessThanOrEqual(1);
+    }
+  },
+  120_000,
+);
 
 /** One drawn map of its own through `planMapImages`, in a folder of the first project. */
 async function planned(
@@ -406,15 +424,20 @@ describe("the kept small copy", () => {
   it("is not kept when making it failed", async () => {
     const dir = path.join(root, "kept-failed");
     const blender = new MapBlender(model, keptResults(dir));
-    expect(await blender.small(Buffer.from("no picture"))).toBeNull();
+    expect(await blender.small(Buffer.from("no picture"), 1024)).toBeNull();
     expect(fs.existsSync(dir)).toBe(false);
   });
 
   it("is another entry when the copies are made in another way", async () => {
     let from: unknown[] = [];
     const kept = { get: async (key: unknown[]) => ((from = key), {}) };
-    await new MapBlender(model, kept).small(Buffer.from("x"));
-    expect(from).toEqual(expect.arrayContaining([SMALL_MAP_SIDE, SMALL_MAP_WEBP_OPTIONS]));
+    const keys: string[] = [];
+    for (const side of Object.values(SMALL_MAP_SIDES)) {
+      await new MapBlender(model, kept).small(Buffer.from("x"), side);
+      expect(from).toEqual(expect.arrayContaining([side, SMALL_MAP_WEBP_OPTIONS]));
+      keys.push(JSON.stringify(from));
+    }
+    expect(new Set(keys).size).toBe(2);
   });
 });
 

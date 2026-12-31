@@ -28,6 +28,7 @@ import type {
   MapDocument,
   MapLayer,
 } from "../../../src/atlas/content/schema";
+import { smallMapSide } from "../../../src/atlas/assets/imageEncoding";
 import { stripImageMetadata } from "../pngMetadata";
 import { redactLayer } from "../redactFogMap";
 import { REVEALED_FILE } from "../revealed";
@@ -113,7 +114,7 @@ const isExternal = (src: string) => /^(https?:|data:|blob:)/i.test(src);
  * error, and so is any store file whose bytes are a fogged layer's original
  * (an open map sharing the image would ship it): fail closed.
  *
- * R-91: a map shows small on the one round it long before it is entered, so its big pictures
+ * R-91: a map shows small on the one round it long before it is entered, so its pictures
  * also get a small copy (`layer.small`), made from the file that ships and named the same way.
  *
  * R-122: a picture with a blend recipe ships blended (`blender`), made from the
@@ -191,16 +192,18 @@ export async function planMapImages(
       onCopied?.(m.worldId, layer.src, src);
       if (blend && !original) unblended.push([src.slice(STORE_DIR.length + 1), whole]);
       const under = fog && { fog, map: m, layer };
-      const small = blend ? await blender!.small(bytes, under) : await smallMapCopy(bytes, under);
       // How close the viewer lets one zoom goes by this (`zoomDepth.ts`).
       const px = await sharp(whole)
         .metadata()
         .then((m) => m.width)
         .catch(() => undefined);
+      const shown = { ...layer, src, ...(px && px !== layer.width ? { pxWidth: px } : {}) };
+      const side = smallMapSide(shown);
+      const small = blend
+        ? await blender!.small(bytes, side, under)
+        : await smallMapCopy(bytes, side, under);
       const next: MapLayer = {
-        ...layer,
-        src,
-        ...(px && px !== layer.width ? { pxWidth: px } : {}),
+        ...shown,
         ...(small ? { small: put(small, fog ? ext : "small.webp") } : {}),
         ...(blend ? { blended: true } : {}),
       };
