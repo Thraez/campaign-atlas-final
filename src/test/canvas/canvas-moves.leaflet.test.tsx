@@ -228,6 +228,9 @@ describe("a page that follows late", () => {
   const pan = (x: number) => map.panBy([x, 0], { animate: false });
   const later = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+  /** Until the map has got there, however slow the machine is. `live` then sees that it stays. */
+  const there = (check: () => void) => vi.waitFor(check, { interval: 20, timeout: 15_000 });
+
   /** The same page, with its slow part drawn again at every camera. */
   function SlowPage() {
     const [camera, setCamera] = useState<CanvasCamera>(START);
@@ -286,6 +289,7 @@ describe("a page that follows late", () => {
       pan(200);
       // Back to the first move's place, while the second one is still on its way.
       ask({ center: [2900, 2000], zoom: -1 });
+      await there(() => expect(centre()).toEqual([2900, 2000]));
     });
     expect(centre()).toEqual([2900, 2000]);
   });
@@ -299,7 +303,7 @@ describe("a page that follows late", () => {
       pan(200);
       expect(expectWhole).toThrow();
       ask("fit", true);
-      await later(1200);
+      await there(expectWhole);
     });
     expectWhole();
   });
