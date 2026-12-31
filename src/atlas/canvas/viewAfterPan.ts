@@ -11,10 +11,9 @@ import { apply, invert, multiply, scaleOf } from "./matrix";
 import { corners, gap, panBack } from "./panBack";
 import { placeInView, viewToScreen, type SceneCamera } from "./scene";
 import { viewZoomLimits } from "./zoomAnchor";
-import { depthAt } from "./zoomDepth";
 
 /** Zooms this close are the same. */
-const SAME_ZOOM = 1e-6;
+export const SAME_ZOOM = 1e-6;
 
 /** So far past the current map's edge, in shares of the screen's shorter side, the middle is off it. */
 const OFF_MAP = 0.1;
@@ -76,19 +75,17 @@ export function viewAfterPan(
 }
 
 /**
- * The view one is in once a zoom in about `spot` can go no closer; null while it can, or when it is
- * the same one. A zoom goes by the ground under the pointer, so beside a coast it ends in the ocean
- * with the land in the middle of the screen: then the middle decides, as after a pan. Not before the
- * end, or the next step in about that spot would lead back out.
+ * The view one is in once a zoom in can go no closer; null when it is the same one. A zoom goes by the
+ * ground under the pointer, so beside a coast it ends in the ocean with the land in the middle of the
+ * screen: then the middle decides, as after a pan. Only for the end of a zoom: before that the next
+ * step in about that spot would lead back out.
  */
 export function viewAtDepth(
   tree: MapTree,
   view: TreeView,
-  spot: Point,
   camera: SceneCamera,
   size: { x: number; y: number },
 ): { view: TreeView; camera: ViewCamera } | null {
-  if (camera.zoom < depthAt(tree, view, spot, size) - SAME_ZOOM) return null;
   const viewport = { width: size.x, height: size.y };
   const after = viewAfterPan(tree, view, camera, viewport);
   if (after || view.kind === "ocean") return after;

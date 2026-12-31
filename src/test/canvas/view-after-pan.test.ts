@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { apply, scaleOf } from "@/atlas/canvas/matrix";
 import { placeInView } from "@/atlas/canvas/scene";
 import { viewAfterPan, viewAtDepth } from "@/atlas/canvas/viewAfterPan";
-import { depthAt } from "@/atlas/canvas/zoomDepth";
 import type { Point } from "@/atlas/content/schema";
 import { buildMapTree, worldTurn } from "@/atlas/ocean/mapTree";
 import type { TreeView } from "@/atlas/ocean/zoomHandoff";
@@ -91,37 +90,19 @@ describe("after a pan", () => {
   });
 });
 
-describe("at the end of a zoom in on the water beside a land", () => {
+describe("at the end of a zoom in on the ground beside a map", () => {
   const size = { x: VP.width, y: VP.height };
-  const water: Point = [-60, 500];
-  const middle: Point = [20, 500];
-  const depth = depthAt(tree, OCEAN, water, size);
+  const at = (view: TreeView, center: Point, zoom: number) =>
+    viewAtDepth(tree, view, { center, zoom, turn: 0 }, size)?.view ?? null;
 
   it("the land in the middle of the screen is the one one is in", () => {
-    const at = { center: middle, zoom: depth, turn: 0 };
-    expect(viewAtDepth(tree, OCEAN, water, at, size)?.view).toEqual(on("land"));
+    expect(at(OCEAN, [20, 500], 2)).toEqual(on("land"));
+    expect(at(OCEAN, [-30, 500], 2)).toBeNull();
   });
 
-  it("not before the end: the next step would lead back out", () => {
-    const at = { center: middle, zoom: depth - 0.5, turn: 0 };
-    expect(viewAtDepth(tree, OCEAN, water, at, size)).toBeNull();
-  });
-
-  it("with open water in the middle too it stays the ocean", () => {
-    const at = { center: [-30, 500] as Point, zoom: depth, turn: 0 };
-    expect(viewAtDepth(tree, OCEAN, water, at, size)).toBeNull();
-  });
-
-  it("beside a town in a land the town in the middle is the one one is in", () => {
-    const beside: Point = [800, 640];
-    const at = { center: [800, 600] as Point, turn: 0 };
-    const most = depthAt(tree, on("land"), beside, size);
-    const end = { ...at, zoom: most };
-    expect(viewAtDepth(tree, on("land"), beside, end, size)?.view).toEqual(on("town"));
-    const before = { ...at, zoom: most - 0.5 };
-    expect(viewAtDepth(tree, on("land"), beside, before, size)).toBeNull();
-    // Just past the land's own edge it stays the land.
-    const edge = { center: [1005, 300] as Point, zoom: 5, turn: 0 };
-    expect(viewAtDepth(tree, on("land"), [990, 300], edge, size)).toBeNull();
+  it("so is the town in a land, but the land stays while the middle is just off it", () => {
+    expect(at(on("land"), [800, 600], 3)).toEqual(on("town"));
+    expect(at(on("land"), [800, 700], 3)).toBeNull();
+    expect(at(on("land"), [1005, 300], 3)).toBeNull();
   });
 });
