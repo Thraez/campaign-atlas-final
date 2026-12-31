@@ -456,9 +456,9 @@ maps:
     zoom:
       min: -1.5
       max: 2
-  # WORKING TITLE: Isak has forgotten the city's name. It lies just above "The Unseeing Sun" on Eloria.
+  # Its real name is forgotten (Isak, 2026-12-31): change `name` once it is known. It lies just above "The Unseeing Sun" on Eloria.
   - id: city-above-the-unsetting-sun
-    name: City above the Unsetting Sun
+    name: Unnamed city
     width: 2048
     height: 1536
     visibility: dm
