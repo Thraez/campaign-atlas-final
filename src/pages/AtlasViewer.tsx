@@ -999,7 +999,7 @@ export default function AtlasViewer() {
    * through the whole atlas). `inSheet`: asked for inside the open story, or by a pin
    * beside it: it keeps its height. `at`: the pin pressed on the v2 canvas, of any map on screen: one stays
    * where one is, whichever map that pin is on. `through`: the pin it is reached by, whose name
-   * the card has.
+   * the card has. `sameStory`: it is the open one, so no new Back entry.
    */
   const openEntity = useCallback(
     (
@@ -1010,7 +1010,14 @@ export default function AtlasViewer() {
         inSheet = false,
         at,
         through,
-      }: { findMap?: boolean; inSheet?: boolean; at?: PressedPin; through?: PinSpot } = {},
+        sameStory = false,
+      }: {
+        findMap?: boolean;
+        inSheet?: boolean;
+        at?: PressedPin;
+        through?: PinSpot;
+        sameStory?: boolean;
+      } = {},
     ) => {
       const activeId = activeMapIdRef.current;
       const size: SheetSize = inSheet ? sheetSize : fly ? "half" : "peek";
@@ -1044,7 +1051,7 @@ export default function AtlasViewer() {
         switching && ocean && fly && r.fly ? lift(cameraAt(r.fly, arrivalZoom(flyMap))) : null;
       // Push a history entry so Back returns to the previous entity (or no-entity state)
       const vc = switching ? null : viewCenterRef.current;
-      pushViewerSearch(
+      (sameStory ? replaceViewerSearch : pushViewerSearch)(
         serializeDeepLink({
           campaign: data ? campaignOf(data) : null,
           mapId: switching ? r.mapId : activeId,
@@ -1100,7 +1107,10 @@ export default function AtlasViewer() {
     [openEntity],
   );
 
-  /** v2: a pin's story. One that is open keeps its height, and its own pin changes nothing. */
+  /**
+   * v2: a pin's story. One that is open keeps its height, and its own pin changes nothing. One
+   * opened by no pin (a link, search, an area) takes the pin.
+   */
   const pressPin = useCallback(
     (pin: PressedPin) => {
       const isOpen =
@@ -1109,7 +1119,15 @@ export default function AtlasViewer() {
         openPin.x === pin.x &&
         openPin.y === pin.y;
       if (sheetOpen && isOpen) dismissPeek();
-      else openEntity(pin.entityId, false, { at: pin, through: pin, inSheet: sheetOpen });
+      else {
+        const sameStory = openId === pin.entityId && !openPin;
+        openEntity(pin.entityId, false, {
+          at: pin,
+          through: pin,
+          inSheet: sheetOpen,
+          sameStory,
+        });
+      }
     },
     [openId, openPin, sheetOpen, dismissPeek, openEntity],
   );

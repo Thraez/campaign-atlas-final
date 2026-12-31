@@ -8,11 +8,16 @@ import * as collectModule from "@/atlas/secrets/collectCharacterSecrets";
 import type { AtlasProject } from "@/atlas/content/schema";
 
 vi.mock("@/atlas/content/loader", () => ({ loadAtlasContent: vi.fn() }));
-vi.mock("@/atlas/secrets/playerSecretsStore", () => ({
-  getCharacterKey: vi.fn(() => null),
-  setCharacterKey: vi.fn(),
-  forgetAll: vi.fn(),
-}));
+// What was opened in the visit is the store's own.
+vi.mock("@/atlas/secrets/playerSecretsStore", async (original) => {
+  const real = await original<typeof playerSecretsStore>();
+  return {
+    ...real,
+    getCharacterKey: vi.fn(() => null),
+    setCharacterKey: vi.fn(),
+    forgetAll: vi.fn(real.forgetAll),
+  };
+});
 vi.mock("@/atlas/secrets/collectCharacterSecrets", () => ({
   collectCharacterSecrets: vi.fn(() => Promise.resolve([])),
 }));
@@ -115,6 +120,28 @@ describe("CharacterSecretsPage — SecretsBody state machine", () => {
     await screen.findByText(/Nothing is written for this key yet/);
     fireEvent.click(screen.getByRole("button", { name: /forget on this device/i }));
     expect(mockForgetAll).toHaveBeenCalledOnce();
+  });
+
+  it("key present: it can be forgotten while the search runs", async () => {
+    mockGetKey.mockReturnValue("some-key");
+    mockCollect.mockReturnValue(new Promise(() => {}));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /forget on this device/i }));
+    expect(screen.getByRole("button", { name: /sign in/i })).toBeInTheDocument();
+    expect(screen.queryByText("Searching…")).toBeNull();
+  });
+
+  it("no key: Forget is there once a password opened something, and seals it again", async () => {
+    const secret = { id: "s1", lockType: "password", salt: "Q", iv: "Q", ciphertext: "a" } as const;
+    const forget = () => screen.queryByRole("button", { name: /forget on this device/i });
+    renderPage();
+    await screen.findByText("Your character's secrets");
+    expect(forget()).toBeNull();
+    // A password that was still being tried when the player came here counts too.
+    act(() => playerSecretsStore.keepOpened(secret, "<p>hidden lore</p>"));
+    fireEvent.click(forget()!);
+    expect(playerSecretsStore.openedInVisit(secret)).toBeUndefined();
+    expect(forget()).toBeNull();
   });
 });
 

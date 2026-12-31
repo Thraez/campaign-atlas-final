@@ -1,6 +1,12 @@
 import type { PlayerSecret } from "@/atlas/content/schema";
 import { revealToHtml } from "./revealSecret";
-import { getCharacterKey, keepOpened, markUnlocked, openedInVisit } from "./playerSecretsStore";
+import {
+  getCharacterKey,
+  keepOpened,
+  markUnlocked,
+  openedInVisit,
+  timesForgotten,
+} from "./playerSecretsStore";
 
 function injectSafe(host: HTMLElement, safeHtml: string): void {
   // safeHtml is always output of sanitizeAtlasHtml — safe to parse into DOM nodes
@@ -79,8 +85,14 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
     // A try takes a second or more on a phone: say so, and take one at a time.
     submit.disabled = true;
     msg.textContent = "Trying the words…";
+    const asked = timesForgotten();
     void revealToHtml(secret, input.value).then((html) => {
       submit.disabled = false;
+      // All was forgotten while it was tried: it stays sealed.
+      if (timesForgotten() !== asked) {
+        msg.textContent = "";
+        return;
+      }
       if (html) {
         markUnlocked(secret.id);
         keepOpened(secret, html);

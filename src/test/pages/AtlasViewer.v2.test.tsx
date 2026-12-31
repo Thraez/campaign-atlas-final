@@ -438,7 +438,7 @@ describe("the story sheet on a phone (R-78)", () => {
   describe("a pin pressed beside an open story", () => {
     const pinOf = (title: string) =>
       document.querySelector<HTMLElement>(`.atlas-viewer-pin[title^="${title}"]`)!;
-    /** The sheet looks at a mouse as the button goes down, and at a finger after its click. */
+    /** The sheet hears of a press at its click, by mouse or finger. */
     const press = (el: HTMLElement, pointerType = "mouse") => {
       const down = new MouseEvent("pointerdown", { bubbles: true });
       fireEvent(el, Object.assign(down, { pointerType, isPrimary: true }));
@@ -478,6 +478,19 @@ describe("the story sheet on a phone (R-78)", () => {
       press(pinOf("Haskel"), by);
       expect(story()).toHaveAttribute("data-size", "half");
       expect(window.history.length).toBe(steps);
+    });
+
+    it("the pin of a story opened by a link takes it over without a Back step", async () => {
+      await open("main", "/?map=oskmark&entity=haskel-thimbleby");
+      await screen.findByRole("dialog", { name: "Haskel Thimbleby" });
+      await waitFor(() => expect(pinOf("Haskel")).not.toBeNull());
+      expect(story()).toHaveAttribute("data-size", "half");
+      const steps = window.history.length;
+      press(pinOf("Haskel"));
+      expect(story()).toHaveAttribute("data-size", "half");
+      expect(window.history.length).toBe(steps);
+      expect(window.history.state).toMatchObject({ atlasPin: { entityId: "haskel-thimbleby" } });
+      expect(urlParam("entity")).toBe("haskel-thimbleby");
     });
 
     it.each(["mouse", "touch"])("%s: the bare map still folds the story", async (by) => {

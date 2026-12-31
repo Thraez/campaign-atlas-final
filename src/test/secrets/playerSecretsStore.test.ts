@@ -8,6 +8,7 @@ import {
   forgetAll,
   keepOpened,
   openedInVisit,
+  timesForgotten,
   _resetForTests,
 } from "@/atlas/secrets/playerSecretsStore";
 
@@ -41,8 +42,10 @@ it("what was opened is kept for the visit, by its sealed text, and never stored"
   // The same secret in another campaign, or after the DM changed it.
   expect(openedInVisit(sealed("b"))).toBeUndefined();
   expect(JSON.stringify({ ...localStorage })).not.toContain("hidden lore");
+  const times = timesForgotten();
   forgetAll();
   expect(openedInVisit(sealed("a"))).toBeUndefined();
+  expect(timesForgotten()).toBe(times + 1);
 });
 
 describe("playerSecretsStore edge cases", () => {

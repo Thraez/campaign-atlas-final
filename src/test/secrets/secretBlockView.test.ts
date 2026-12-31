@@ -6,6 +6,7 @@ import {
   keepOpened,
   markUnlocked,
   openedInVisit,
+  timesForgotten,
 } from "@/atlas/secrets/playerSecretsStore";
 import { mountSecretBlock } from "@/atlas/secrets/secretBlockView";
 import type { PlayerSecret } from "@/atlas/content/schema";
@@ -16,6 +17,7 @@ vi.mock("@/atlas/secrets/playerSecretsStore", () => ({
   markUnlocked: vi.fn(),
   keepOpened: vi.fn(),
   openedInVisit: vi.fn(),
+  timesForgotten: vi.fn(),
 }));
 
 const mockReveal = vi.mocked(revealToHtml);
@@ -107,6 +109,23 @@ it("password form submit — correct passphrase reveals content and calls markUn
   expect(mockReveal).toHaveBeenCalledWith(s, "open sesame");
   expect(mockMarkUnlocked).toHaveBeenCalledWith("treas");
   expect(keepOpened).toHaveBeenCalledWith(s, "<p>the secret</p>");
+});
+
+it("password lock — all forgotten while a password is tried: it stays sealed", async () => {
+  let answer!: (html: string) => void;
+  mockReveal.mockReturnValue(new Promise((r) => (answer = r)));
+  vi.mocked(timesForgotten).mockReturnValue(0);
+  const h = makeHost();
+  mountSecretBlock(h, makeSecret({ lockType: "password" }));
+  h.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  vi.mocked(timesForgotten).mockReturnValue(1);
+  answer("<p>the secret</p>");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(mockReveal).toHaveBeenCalledOnce();
+  expect(h.querySelector(".atlas-secret-open")).toBeNull();
+  expect(h.querySelector("button")!.disabled).toBe(false);
+  expect(keepOpened).not.toHaveBeenCalled();
+  expect(mockMarkUnlocked).not.toHaveBeenCalled();
 });
 
 it("password lock — one opened in this visit shows its text, and leaves the keyboard alone", () => {

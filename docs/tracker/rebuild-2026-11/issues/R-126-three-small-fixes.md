@@ -1,6 +1,6 @@
 # R-126 Three small fixes: the story sheet, `revealed.json`, fog off a map
 
-Status: ready-for-agent (built on `small-fixes-1`, not reviewed)
+Status: done (2026-12-31), a real phone not tried
 Blocked by: none
 Size: S
 Model: Opus
@@ -24,9 +24,11 @@ From `docs/TODO.md`, section 4.
 
 ## What was built
 
-1. `StorySheet` lets a press on a pin be. `pressPin` in `AtlasViewer.tsx` keeps the height, and the open pin adds no Back step.
+1. `StorySheet` lets a press on a pin be. `pressPin` in `AtlasViewer.tsx` keeps the height, and the open pin adds no Back step,
+   also when the story was opened by a link or search.
    An opened password secret is kept in memory only (`playerSecretsStore.ts`), by its sealed text: a reload seals it again,
-   and so does forgetting the secrets on their own page.
+   and so does **Forget on this device** on the secrets page, which is there as soon as something was opened or a key is set.
+   Another open tab keeps its own opened text until it reloads.
 2. `revealedJson` (`scripts/atlas/build/revealedRecord.ts`) always answers a list; the preview's own empty one is gone.
 3. `mapsUncovered` (`src/editor/model/newlyShown.ts`), used by `warnNewlyShown.ts`: maps that were set to be seen already and
    that players see only now. A map ticked on purpose, or found just now, still gives no message.

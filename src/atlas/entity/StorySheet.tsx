@@ -115,6 +115,7 @@ export function StorySheet({
           onPointerDownOutside={(e) => {
             const on = e.detail.originalEvent.target;
             if (!(on instanceof Element) || !on.closest("#atlas-main")) return;
+            // A pin keeps its click to itself, but not one that is let go just beside it.
             if (!on.closest(".atlas-viewer-pin")) onSize("peek");
           }}
           onCloseAutoFocus={onCloseAutoFocus}
