@@ -141,7 +141,11 @@ export function AtlasMinimap({ map, layers, width = 180, className, frozen = fal
               objectFit: "fill",
             }}
             onError={(e) => {
-              e.currentTarget.style.display = "none";
+              const img = e.currentTarget;
+              const whole = normalizeAtlasAssetUrl(layer.src);
+              // The small copy failed: the whole picture once, before it is given up.
+              if (img.getAttribute("src") !== whole) img.src = whole;
+              else img.style.display = "none";
             }}
           />
         ))}
