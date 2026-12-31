@@ -73,6 +73,15 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - "Write it, then place it" makes two undo steps, the note and its pin. One step needs a change in the store.
 - A save in the editor writes `world.yaml` anew and drops the comments in it; the data stays the same (ADR-0005). Keep them?
 - While one zooms into a land, its neighbours in sight load whole too; and the minimap always loads the whole picture (R-91).
+- On a phone held on its side the welcome card lies over the lands. A phone's first view, moved clear of the card, moves back when the
+  height of the screen changes late.
+- The ruler's reason says "go into a map to measure", also in a world where no map has a scale.
+- A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
+- Notes: a hard line wrap in the Markdown shows as a break in the middle of a sentence. The owner decides: join such lines, or keep them?
+- Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
+- A pin with a name of its own still shows the note's real title on its card. That matters for a place in disguise.
+- The table window goes dark once more than needed after it reconnects. A card that is open there stays when the DM adds a hidden pin of the
+  same note, until the DM looks elsewhere (players had the card already).
 - The isolation scan compares a map's sounds by place, not by file.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.

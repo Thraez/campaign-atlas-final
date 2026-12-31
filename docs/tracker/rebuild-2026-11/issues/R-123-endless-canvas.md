@@ -204,6 +204,10 @@ Plan: `../assets/R-123-part-5-plan.md`. What was decided: ADR-0010, "Decided whi
 Reviewed by Opus in rounds until clean. Each round but the last found a way for withdrawn text to stay or for the table to stay dark; each
 has a test that fails without its fix.
 
+Played through as a session night (one run): the table follows in about 0.1 s, a prepared reveal shows in 0.8 s, a hide, a new name or
+fog is dark for 6 to 12 s, and the first opening takes about 30 s. Nothing hidden was seen on it. Seven rough spots were fixed after it. A
+card opened without its pin now shows only when players have every pin of its note.
+
 Open:
 
 - Not tried on a real second screen, or on Windows.
