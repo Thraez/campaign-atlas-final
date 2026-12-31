@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { KeyRound } from "lucide-react";
 import type { Entity } from "@/atlas/content/schema";
@@ -8,7 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/atlas/shell/PageHeader";
 import { collectCharacterSecrets, type CollectedSecret } from "./collectCharacterSecrets";
-import { getCharacterKey, setCharacterKey, forgetAll } from "./playerSecretsStore";
+import {
+  anyOpenedInVisit,
+  forgetAll,
+  getCharacterKey,
+  onOpenedChange,
+  setCharacterKey,
+} from "./playerSecretsStore";
 import { isSecureCryptoAvailable } from "./isSecureCryptoAvailable";
 import { entityHref } from "@/atlas/deepLink";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -26,6 +32,8 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
   const [key, setKey] = useState<string | null>(() => getCharacterKey());
   const [found, setFound] = useState<CollectedSecret[]>([]);
   const [tried, setTried] = useState(false);
+  /** Something a password opened, on any page, is still open. */
+  const opened = useSyncExternalStore(onOpenedChange, anyOpenedInVisit);
 
   useEffect(() => {
     if (!key) {
@@ -91,6 +99,12 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
     </form>
   );
 
+  const forget = (
+    <Button variant="ghost" size="sm" onClick={onForget} className="mt-6 max-md:min-h-10">
+      Forget on this device
+    </Button>
+  );
+
   if (!key) {
     return (
       <>
@@ -99,6 +113,15 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
           remembers it until you say otherwise.
         </p>
         {keyForm}
+        {opened && (
+          <>
+            <p className="mt-8 font-prose text-base text-muted-foreground">
+              What you opened with a password stays open until you reload the page, or forget it
+              here.
+            </p>
+            {forget}
+          </>
+        )}
       </>
     );
   }
@@ -136,11 +159,7 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
           </li>
         ))}
       </ul>
-      {tried && (
-        <Button variant="ghost" size="sm" onClick={onForget} className="mt-6 max-md:min-h-10">
-          Forget on this device
-        </Button>
-      )}
+      {forget}
     </>
   );
 }

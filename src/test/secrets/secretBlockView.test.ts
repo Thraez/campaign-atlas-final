@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { it, expect, vi, beforeEach } from "vitest";
 import { revealToHtml } from "@/atlas/secrets/revealSecret";
-import { getCharacterKey, markUnlocked } from "@/atlas/secrets/playerSecretsStore";
+import {
+  getCharacterKey,
+  keepOpened,
+  markUnlocked,
+  openedInVisit,
+  timesForgotten,
+} from "@/atlas/secrets/playerSecretsStore";
 import { mountSecretBlock } from "@/atlas/secrets/secretBlockView";
 import type { PlayerSecret } from "@/atlas/content/schema";
 
@@ -9,6 +15,9 @@ vi.mock("@/atlas/secrets/revealSecret", () => ({ revealToHtml: vi.fn() }));
 vi.mock("@/atlas/secrets/playerSecretsStore", () => ({
   getCharacterKey: vi.fn(),
   markUnlocked: vi.fn(),
+  keepOpened: vi.fn(),
+  openedInVisit: vi.fn(),
+  timesForgotten: vi.fn(),
 }));
 
 const mockReveal = vi.mocked(revealToHtml);
@@ -99,6 +108,33 @@ it("password form submit — correct passphrase reveals content and calls markUn
   await vi.waitFor(() => h.querySelector(".atlas-secret-open") !== null);
   expect(mockReveal).toHaveBeenCalledWith(s, "open sesame");
   expect(mockMarkUnlocked).toHaveBeenCalledWith("treas");
+  expect(keepOpened).toHaveBeenCalledWith(s, "<p>the secret</p>");
+});
+
+it("password lock — all forgotten while a password is tried: it stays sealed", async () => {
+  let answer!: (html: string) => void;
+  mockReveal.mockReturnValue(new Promise((r) => (answer = r)));
+  vi.mocked(timesForgotten).mockReturnValue(0);
+  const h = makeHost();
+  mountSecretBlock(h, makeSecret({ lockType: "password" }));
+  h.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  vi.mocked(timesForgotten).mockReturnValue(1);
+  answer("<p>the secret</p>");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(mockReveal).toHaveBeenCalledOnce();
+  expect(h.querySelector(".atlas-secret-open")).toBeNull();
+  expect(h.querySelector("button")!.disabled).toBe(false);
+  expect(keepOpened).not.toHaveBeenCalled();
+  expect(mockMarkUnlocked).not.toHaveBeenCalled();
+});
+
+it("password lock — one opened in this visit shows its text, and leaves the keyboard alone", () => {
+  vi.mocked(openedInVisit).mockReturnValue("<p>the secret</p>");
+  const h = makeHost();
+  mountSecretBlock(h, makeSecret({ lockType: "password" }));
+  expect(h.querySelector(".atlas-secret-open")!.textContent).toBe("the secret");
+  expect(h.querySelector("form")).toBeNull();
+  expect(document.activeElement).toBe(document.body);
 });
 
 it("password form submit — the keyboard goes to what was opened", async () => {

@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { newlyShown } from "../model/newlyShown";
+import { mapsUncovered, newlyShown } from "../model/newlyShown";
 import { noteChoice } from "../model/noteCommands";
 import { campaignVerdicts } from "../model/verdicts";
 import type { EditorState, EditorStore } from "../store";
@@ -74,7 +74,8 @@ const isBack = (before: Ready, after: Ready, now: Ready) =>
 /**
  * After a change: say what players now see that the DM didn't set to be seen,
  * such as what an area hid before it was moved, reshaped or deleted. Fog, found
- * maps and campaign settings show things on purpose, so they say nothing.
+ * maps and campaign settings show things on purpose, so they say nothing but for
+ * a map that was set to be seen and only waited for the fog over it to go.
  * `back`: the button that takes this change back.
  *
  * The edit shows first and this follows, one campaign at a time, so a big atlas
@@ -89,7 +90,6 @@ export function warnNewlyShown(
   const now = store.getState();
   if (before.status !== "ready" || now.status !== "ready") return;
   if (before.set === now.set && before.notes === now.notes) return;
-  if (before.set.campaigns !== now.set.campaigns) return;
   const [was, ready]: Ready[] = [before, now];
   const own = store.nextStep(back);
   const steps = compare(was, ready);
@@ -128,20 +128,21 @@ function* compare(before: Ready, now: Ready): Generator<undefined, string[]> {
   const notes = new Map(now.notes.map((n) => [n.id, n]));
   const old = new Map(before.notes.map((n) => [n.id, n]));
   const shown: string[] = [];
+  const setInCampaign = before.set.campaigns !== now.set.campaigns;
   for (const c of now.set.atlas.campaigns) {
+    const [file, was] = [now.set.campaigns.get(c), before.set.campaigns.get(c)];
+    // Only the campaign whose own settings changed, and a new one has no players yet.
+    if (setInCampaign && (!was || file === was)) continue;
     const noteChanged = (id: string) => {
       const [a, b] = [old.get(id), notes.get(id)];
       return !!a && !!b && noteChoice(before.set, a, c) !== noteChoice(now.set, b, c);
     };
-    const names = newlyShown(
-      notes,
-      { set: before.set, verdicts: campaignVerdicts(before.set, before.notes, c) },
-      { set: now.set, verdicts: campaignVerdicts(now.set, now.notes, c) },
-      noteChanged,
-    );
-    if (names.length > 0) {
-      shown.push(`${now.set.campaigns.get(c)?.name ?? c}: ${names.join(", ")}`);
-    }
+    const then = { set: before.set, verdicts: campaignVerdicts(before.set, before.notes, c) };
+    const here = { set: now.set, verdicts: campaignVerdicts(now.set, now.notes, c) };
+    const names = setInCampaign
+      ? mapsUncovered(then, here, c)
+      : newlyShown(notes, then, here, noteChanged);
+    if (names.length > 0) shown.push(`${file?.name ?? c}: ${names.join(", ")}`);
     yield;
   }
   return shown;

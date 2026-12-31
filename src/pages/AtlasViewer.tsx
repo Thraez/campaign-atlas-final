@@ -333,8 +333,9 @@ function clearOfSheet(
   if (height === 0) return null;
   const camera = { center: [vc.x, vc.y] as Point, zoom: vc.zoom, turn };
   const toScreen = viewToScreen(camera, { width: 0, height });
-  const over =
-    apply(toScreen, spot)[1] - (height - sheetHeightPx(size, window.innerHeight) - SHEET_GAP_PX);
+  // A full sheet leaves no map to show it on: as at half, for when it is folded.
+  const sheet = sheetHeightPx(size === "full" ? "half" : size, window.innerHeight);
+  const over = apply(toScreen, spot)[1] - (height - sheet - SHEET_GAP_PX);
   if (over <= 0) return null;
   return { center: apply(invert(toScreen), [0, height / 2 + over]), zoom: vc.zoom };
 }
@@ -729,6 +730,8 @@ export default function AtlasViewer() {
   }, [data, entityById, openId]);
   /** The open story: its note, its spots, where it is, and the maps it leads to besides the one in view. */
   const openEntity_ = openId ? (entityById.get(openId) ?? null) : null;
+  /** A story lies over the bottom of the map, on a phone or tablet. */
+  const sheetOpen = !hasDesktopAside && mobilePanelOpen && !!openEntity_;
   /** The same under the name of its pin, for what shows it. */
   const openStory = useMemo(
     () =>
@@ -993,10 +996,10 @@ export default function AtlasViewer() {
    * Open a story. `fly` goes to its spot on the map in view; without it (a pin,
    * an area, Wander) the map stays and a phone shows only the strip.
    * `findMap`: a spot on another map is gone to as well (search, which looks
-   * through the whole atlas). `inSheet`: asked for inside the open story, which
-   * keeps its height. `at`: the pin pressed on the v2 canvas, of any map on screen: one stays
+   * through the whole atlas). `inSheet`: asked for inside the open story, or by a pin
+   * beside it: it keeps its height. `at`: the pin pressed on the v2 canvas, of any map on screen: one stays
    * where one is, whichever map that pin is on. `through`: the pin it is reached by, whose name
-   * the card has.
+   * the card has. `sameStory`: it is the open one, so no new Back entry.
    */
   const openEntity = useCallback(
     (
@@ -1007,7 +1010,14 @@ export default function AtlasViewer() {
         inSheet = false,
         at,
         through,
-      }: { findMap?: boolean; inSheet?: boolean; at?: PressedPin; through?: PinSpot } = {},
+        sameStory = false,
+      }: {
+        findMap?: boolean;
+        inSheet?: boolean;
+        at?: PressedPin;
+        through?: PinSpot;
+        sameStory?: boolean;
+      } = {},
     ) => {
       const activeId = activeMapIdRef.current;
       const size: SheetSize = inSheet ? sheetSize : fly ? "half" : "peek";
@@ -1041,7 +1051,7 @@ export default function AtlasViewer() {
         switching && ocean && fly && r.fly ? lift(cameraAt(r.fly, arrivalZoom(flyMap))) : null;
       // Push a history entry so Back returns to the previous entity (or no-entity state)
       const vc = switching ? null : viewCenterRef.current;
-      pushViewerSearch(
+      (sameStory ? replaceViewerSearch : pushViewerSearch)(
         serializeDeepLink({
           campaign: data ? campaignOf(data) : null,
           mapId: switching ? r.mapId : activeId,
@@ -1074,7 +1084,7 @@ export default function AtlasViewer() {
       }
       if (at) {
         const spot = hasDesktopAside ? null : spotInView(at);
-        const clear = spot && clearOfSheet("peek", spot.at, spot.vc, spot.turn);
+        const clear = spot && clearOfSheet(size, spot.at, spot.vc, spot.turn);
         if (clear) setCamera(clear);
         return;
       }
@@ -1095,6 +1105,31 @@ export default function AtlasViewer() {
   const openFromSheet = useCallback(
     (id: string) => openEntity(id, true, { inSheet: true }),
     [openEntity],
+  );
+
+  /**
+   * v2: a pin's story. One that is open keeps its height, and its own pin changes nothing. One
+   * opened by no pin (a link, search, an area) takes the pin.
+   */
+  const pressPin = useCallback(
+    (pin: PressedPin) => {
+      const isOpen =
+        openId === pin.entityId &&
+        openPin?.mapId === pin.mapId &&
+        openPin.x === pin.x &&
+        openPin.y === pin.y;
+      if (sheetOpen && isOpen) dismissPeek();
+      else {
+        const sameStory = openId === pin.entityId && !openPin;
+        openEntity(pin.entityId, false, {
+          at: pin,
+          through: pin,
+          inSheet: sheetOpen,
+          sameStory,
+        });
+      }
+    },
+    [openId, openPin, sheetOpen, dismissPeek, openEntity],
   );
 
   const enterMap = useCallback(
@@ -1144,7 +1179,7 @@ export default function AtlasViewer() {
             opens: opensName,
             lookOf: (id) => pinDiscoveryClass(id, visited),
             openId,
-            onOpen: (pin) => openEntity(pin.entityId, false, { at: pin, through: pin }),
+            onOpen: pressPin,
             onEnter: (mapId, entityId, pin) => pinWays?.enter(mapId, entityId, pin),
             onPeek: (pin, ev) => onPinPeek(pin.entityId, ev, pin.mapId, pin),
             onPeekLeave,
@@ -1158,7 +1193,7 @@ export default function AtlasViewer() {
       pinWays,
       visited,
       openId,
-      openEntity,
+      pressPin,
       onPinPeek,
       onPeekLeave,
     ],
@@ -1481,9 +1516,8 @@ export default function AtlasViewer() {
   };
   const hasChildFrames =
     !!chromeMap && (data.tree.byId.get(chromeMap.id)?.children.length ?? 0) > 0;
-  // An open story covers the bottom of the map: what stands there would only show in pieces.
-  const sheetOpen = !hasDesktopAside && mobilePanelOpen && !!openEntity_;
-  // No room for it on a phone (ux-flows p7), on its side or not.
+  // No room for it on a phone (ux-flows p7), on its side or not. Where an open story covers the
+  // bottom of the map, what stands there would only show in pieces.
   const showMinimap = !phoneBar && !lowScreen && !sheetOpen;
   const minimapHeight = chromeMap && showMinimap ? minimapHeightFor(chromeMap) : null;
   // While measuring, a tap on a map's frame is a point, and the hint would be wrong.

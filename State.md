@@ -19,7 +19,8 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
   screen size (#216), painted names while zooming (#217), one name on pin and card,
   joined lines, comments kept in `world.yaml` and three hidden towns (#218). Then: a tick to show a
   city and no outline over it (#219), soft city edges in the editor from the start, with names kept whole at the screen's edge
-  (#220), and a city's name that grows with its picture and goes once one is close.
+  (#220), a city's name that grows with its picture and goes once one is close (#221),
+  and three small fixes, the first that a pin on a phone keeps the story sheet and an opened secret (R-126).
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **Removing the old editor (R-70):** built on the branch `phase6-retire-editor`. Waits for the owner's word that the

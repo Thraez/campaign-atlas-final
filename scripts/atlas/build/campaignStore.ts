@@ -2,7 +2,7 @@
  * Stage: one player store per campaign (R-17, ADR-0004 question 7).
  *
  * A v2 player build writes each campaign to `<outputRoot>/<id>/atlas/`: its
- * `atlas.json`, `search-index.json` and an `assets/` dir holding a copy of
+ * `atlas.json`, `search-index.json`, `revealed.json` and an `assets/` dir holding a copy of
  * every image and audio file that `atlas.json` references, under
  * content-hashed names so no DM file name ships. No asset dir is shared
  * between campaigns, and each campaign's dir is replaced whole on each write
@@ -363,8 +363,8 @@ export function storeAudioFile(files: StoreFiles, copyPath: string, bytes: Buffe
 export interface CampaignStore {
   atlasJson: string;
   searchIndexJson: string;
-  /** `revealed.json` (R-73); null when nothing is new to its players. */
-  revealedJson: string | null;
+  /** `revealed.json` (R-73); it names nothing when nothing is new to its players. */
+  revealedJson: string;
   files: StoreFiles;
   mustNotShip: MustNotShipFile;
 }
@@ -563,7 +563,5 @@ function writeStoreInto(storeDir: string, store: CampaignStore): void {
   }
   fs.writeFileSync(path.join(storeDir, "atlas.json"), store.atlasJson);
   fs.writeFileSync(path.join(storeDir, "search-index.json"), store.searchIndexJson);
-  if (store.revealedJson !== null) {
-    fs.writeFileSync(path.join(storeDir, REVEALED_FILE), store.revealedJson);
-  }
+  fs.writeFileSync(path.join(storeDir, REVEALED_FILE), store.revealedJson);
 }

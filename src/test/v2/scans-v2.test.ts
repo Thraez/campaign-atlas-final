@@ -22,7 +22,10 @@ import {
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 import { run as checkPlayerFiles } from "../../../scripts/check-player-files";
 import { run as checkPlayerSecrets } from "../../../scripts/check-player-secrets";
-import { prunePlayerFilesPlugin } from "../../../scripts/vite-plugin-prune-player-files";
+import {
+  pruneDisallowedFiles,
+  prunePlayerFilesPlugin,
+} from "../../../scripts/vite-plugin-prune-player-files";
 import { decryptSecret, type SecretBlob } from "@/atlas/secrets/secretCrypto";
 import { copyOf, KEY, png, scanProject, type Copy, type ScanProject } from "./scanProject";
 
@@ -514,6 +517,14 @@ describe("the files of a built v2 site", () => {
       logger: { info: () => {} } as unknown as ResolvedConfig["logger"],
     });
     (plugin.closeBundle as () => void)();
-    expect(filesIn(c.atlasDir)).toEqual(filesIn(p.store("main")));
+    // The stray list of new things lies over the build's own, so it goes too.
+    const own = filesIn(p.store("main"));
+    expect(own).toContain("revealed.json");
+    expect(filesIn(c.atlasDir)).toEqual(own.filter((f) => f !== "revealed.json"));
+
+    // The build's own list stays, also when it is empty.
+    const clean = copyOf(p, "built-site");
+    expect(pruneDisallowedFiles(clean.atlasDir)).toEqual([]);
+    expect(filesIn(clean.atlasDir)).toEqual(own);
   });
 });
