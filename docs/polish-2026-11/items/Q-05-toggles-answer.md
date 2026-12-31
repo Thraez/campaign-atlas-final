@@ -65,7 +65,7 @@ the service worker and caches cleared, at 1440x900 and 375x812. Shots:
     glide (the flight carries on and still lands). Now `AtlasCanvas` clears the pulse whenever
     reduced motion is on, and an arrival under reduced motion sets nothing.
   - A resize mid-glide could count as the landing. `KeepCanvasSized` calls
-    `invalidateSize({ pan: false })` whenever the canvas container changes size (the side panel,
+    `invalidateSize` (then with `pan: false`; since R-123 the middle stays) whenever the canvas container changes size (the side panel,
     the phone drawer, a rotation), and Leaflet then fires `move` and `moveend` with no `movestart`.
     The real landing of a glide (`flyTo` and `flyToBounds`, the only calls the glide makes) always
     fires zoomend and then moveend (`_moveEnd(true)`). The watch now takes only a moveend that

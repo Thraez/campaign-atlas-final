@@ -23,7 +23,7 @@ import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
 import { fromLatLng } from "./canvasGeometry";
 import { GLIDE_SECONDS } from "./canvasMotion";
 import { SETTLE_IDLE_MS } from "./OceanZoomLimit";
-import { KEEP_PX, pulled, runOn, wayBack } from "./panBack";
+import { KEEP_PX, mapsToReach, panBack, pulled, runOn, wayBack } from "./panBack";
 import { viewAfterPan } from "./viewAfterPan";
 
 /** What of a running move Leaflet's types leave out. */
@@ -91,6 +91,32 @@ export function KeepInReach({
       const here: TreeView = at === null ? { kind: "ocean" } : { kind: "map", mapId: at };
       return wayBack(tree, here, camera, { width, height });
     };
+    /**
+     * Without an ocean: the maps on screen as the drag began. Looking for them means a whole scene,
+     * too much for each move of the hand.
+     */
+    let held: { maps: Point[][]; corner: L.Point; zoom: number } | null = null;
+    const letGo = () => {
+      held = null;
+    };
+    const backToHeld = (by: Point) => {
+      const { x: width, y: height } = map.getSize();
+      if (!(width > 0 && height > 0)) return null;
+      const zoom = map.getZoom();
+      const corner = map.getPixelBounds().min!;
+      if (held?.zoom !== zoom) {
+        const center = fromLatLng(viewHeight, map.containerPointToLatLng([width / 2, height / 2]));
+        const here: TreeView = at === null ? { kind: "ocean" } : { kind: "map", mapId: at };
+        const maps = mapsToReach(tree, here, { center, zoom, turn }, { width, height });
+        held = { maps, corner, zoom };
+      }
+      const { maps, corner: began } = held;
+      const [dx, dy] = [corner.x - began.x + by[0], corner.y - began.y + by[1]];
+      return panBack(
+        maps.map((map) => map.map(([x, y]): Point => [x - dx, y - dy])),
+        { width, height },
+      );
+    };
     const onPull = () => {
       const hand = inner.dragging?._draggable;
       if (!hand) return;
@@ -98,7 +124,7 @@ export function KeepInReach({
       const by = from.subtract(hand._newPos);
       const { x, y } = map.getSize();
       const slack = tree.ocean ? ([x / 2, y / 2] as const) : ([KEEP_PX, KEEP_PX] as const);
-      const [px, py] = pulled([by.x, by.y], back, slack);
+      const [px, py] = pulled([by.x, by.y], tree.ocean ? back : backToHeld, slack);
       if (px !== by.x || py !== by.y) hand._newPos = from.subtract(L.point(px, py)).round();
     };
     const settle = () => {
@@ -148,6 +174,7 @@ export function KeepInReach({
       bounds
         ? (L.Map.prototype as unknown as Moving)._limitOffset.call(map, offset, bounds)
         : L.point(runOn([offset.x, offset.y], back)).round();
+    map.on("dragstart", letGo);
     map.on("dragstart zoomstart", forget);
     map.on("dragend", onDragEnd);
     map.on("moveend", look);
@@ -162,6 +189,7 @@ export function KeepInReach({
       hand?.off("predrag", onPull);
       // Leaflet's own again.
       delete (inner as Partial<Moving>)._limitOffset;
+      map.off("dragstart", letGo);
       map.off("dragstart zoomstart", forget);
       map.off("dragend", onDragEnd);
       map.off("moveend", look);

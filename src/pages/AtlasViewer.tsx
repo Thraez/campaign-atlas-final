@@ -340,21 +340,42 @@ function clearOfSheet(
 
 /** Sea between the lowest land and the welcome card, and above the highest one. */
 const WELCOME_GAP_PX = 24;
+/** A smaller move isn't worth it, and would leave the view close enough to the fit to be asked for again. */
+const WELCOME_MIN_MOVE_PX = 4;
 
 /**
- * The ocean's first view on a phone, moved up so that the welcome card lies over the sea and not
- * over a land, as far as there is sea above. Null when it is in the clear.
+ * The fitted ocean on a phone, moved so that the welcome card lies over the sea and not over a
+ * land, as far as there is sea: up, or to the right of a card in the left half (a phone on its side). Null when it is in the clear, or not the fit.
  */
 function clearOfWelcome(tree: MapTree, c: CanvasCameraState): CanvasCameraState | null {
   const main = document.getElementById("atlas-main");
-  const card = main?.querySelector('[aria-label="Welcome"]');
+  const card = main?.querySelector(".atlas-welcome");
   const lands = oceanPlacedBox(tree);
   if (!main || !card || !lands) return null;
   const px = 2 ** c.zoom;
+  const off = [
+    c.center[0] - (lands.minX + lands.maxX) / 2,
+    c.center[1] - (lands.minY + lands.maxY) / 2,
+  ];
+  if (Math.hypot(...off) * px > 2) return null;
   const yOf = (y: number) => main.clientHeight / 2 + (y - c.center[1]) * px;
-  const cardTop = card.getBoundingClientRect().top - main.getBoundingClientRect().top;
-  const by = Math.min(yOf(lands.maxY) + WELCOME_GAP_PX - cardTop, yOf(lands.minY) - WELCOME_GAP_PX);
-  return by > 0 ? { ...c, center: [c.center[0], c.center[1] + by / px] } : null;
+  const [at, box] = [card.getBoundingClientRect(), main.getBoundingClientRect()];
+  const half = main.clientWidth / 2;
+  if (at.right - box.left < half) {
+    const reach = ((lands.maxX - lands.minX) / 2) * px;
+    const right = Math.min(
+      at.right - box.left + WELCOME_GAP_PX - (half - reach),
+      half - reach - WELCOME_GAP_PX,
+    );
+    return right >= WELCOME_MIN_MOVE_PX
+      ? { ...c, center: [c.center[0] - right / px, c.center[1]] }
+      : null;
+  }
+  const by = Math.min(
+    yOf(lands.maxY) + WELCOME_GAP_PX - (at.top - box.top),
+    yOf(lands.minY) - WELCOME_GAP_PX,
+  );
+  return by >= WELCOME_MIN_MOVE_PX ? { ...c, center: [c.center[0], c.center[1] + by / px] } : null;
 }
 
 /**
@@ -457,6 +478,8 @@ export default function AtlasViewer() {
 
   const [viewCenter, setViewCenter] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const viewCenterRef = useRef<{ x: number; y: number; zoom: number } | null>(null);
+  /** The address that was opened named a centre: a shared view is shown as it was shared. */
+  const linkedCentre = useRef(false);
   const fitMapRef = useRef<(() => void) | null>(null);
   const [scaleBar, setScaleBar] = useState<ScaleBarState | null>(null);
   const onScaleBar = useCallback((next: ScaleBarState | null) => {
@@ -553,6 +576,7 @@ export default function AtlasViewer() {
       }
       // v2: the camera is the canvas's. Same view and no point named: leave it where it is.
       const sameView = r.mapId === currentMapId;
+      linkedCentre.current = !!(r.fly && link.center);
       if (r.fly) {
         const flyMap = project.maps.find((m) => m.id === r.mapId);
         const at = cameraAt(
@@ -826,11 +850,17 @@ export default function AtlasViewer() {
     [data, openId, setActiveMapId],
   );
 
+  /** The map has been moved by hand: the ocean's view is no longer the page's to move clear of the welcome. */
+  const moved = useRef(false);
+  /** The zooms the view was moved clear of the welcome at, on a screen of this size: once each. */
+  const cleared = useRef({ size: "", zooms: new Set<string>() });
+  const onMovedByHand = useCallback(() => {
+    moved.current = true;
+  }, []);
   /**
    * v2: the canvas reports the camera of the view on screen; remember it per view. Not one that has
    * been dragged off its map: a crumb back to that map would show the ground beside it.
    */
-  const cameraHeard = useRef(false);
   const onCanvasCamera = useCallback(
     (c: CanvasCameraState) => {
       const mapId = activeMapIdRef.current;
@@ -847,13 +877,20 @@ export default function AtlasViewer() {
         );
       if (holds) viewMemory.current.set(viewKeyOf(mapId), c);
       else viewMemory.current.delete(viewKeyOf(mapId));
-      const first = !cameraHeard.current;
-      cameraHeard.current = true;
+      // Also when the canvas fits the ocean anew because the screen has changed.
       const clear =
-        first && data?.tree.ocean && mapId === null && !viewCenterRef.current
+        !moved.current && !linkedCentre.current && data?.tree.ocean && mapId === null
           ? clearOfWelcome(data.tree, c)
           : null;
-      if (clear) setCamera(clear);
+      const screenSize = `${size.width}x${size.height}`;
+      if (cleared.current.size !== screenSize) {
+        cleared.current = { size: screenSize, zooms: new Set() };
+      }
+      const zoomKey = c.zoom.toFixed(2);
+      if (clear && !cleared.current.zooms.has(zoomKey)) {
+        cleared.current.zooms.add(zoomKey);
+        setCamera({ ...clear, asFit: true });
+      }
       // The canvas is there already: the page follows when it has time (R-123).
       else startTransition(() => setCamera(c));
       handleViewChange(c.center[0], c.center[1], c.zoom);
@@ -1434,7 +1471,9 @@ export default function AtlasViewer() {
   const canMeasureHere = hasScale(chromeMap?.scale);
   const noRuler = chromeMap
     ? "This map has no scale to measure by"
-    : "The sea has no scale. Go into a map to measure";
+    : [...data.tree.byId.values()].some((n) => hasScale(n.map.scale))
+      ? "The sea has no scale. Go into a map to measure"
+      : "No map here has a scale to measure by";
   const showLegend = isV2 && !(rulerOn && canMeasureHere) && (!chromeMap || hasChildFrames);
 
   // What stands in the map of both outputs. The scale bar and the minimap are the chrome's.
@@ -1712,6 +1751,7 @@ export default function AtlasViewer() {
                 seenMaps={seenMaps}
                 className={rulerActive ? "atlas-ruler" : ""}
                 onCameraChange={onCanvasCamera}
+                onMovedByHand={onMovedByHand}
                 // A click on a frame while measuring is a measuring point.
                 onEnterMap={rulerActive ? undefined : onCanvasEnterMap}
                 onFrameHover={onFrameHover}

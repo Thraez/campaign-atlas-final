@@ -14,7 +14,9 @@ import { ownPlace } from "@/atlas/map/mapPlace";
 import { insideOfRegion } from "@/atlas/story/inside";
 import { apply } from "@/atlas/canvas/matrix";
 import { viewToScreen } from "@/atlas/canvas/scene";
+import { oceanPlacedBox } from "@/atlas/canvas/canvasGeometry";
 import { worldTurn } from "@/atlas/ocean/mapTree";
+import { serializeDeepLink } from "@/atlas/deepLink";
 
 vi.mock("react-leaflet", async () => {
   const { makeReactLeafletModule } = await import("../helpers/reactLeafletMock");
@@ -219,6 +221,107 @@ describe("search opens any map (R-78)", () => {
     fireEvent.click((await searchFor("mossbeck"))[0]);
     await waitFor(() => expect(urlParam("entity")).toBe("mossbeck-well"));
     expect(canvasView()).toBe("map:tallowford");
+  });
+});
+
+describe("a phone's first view and the welcome card", () => {
+  const originalWidth = window.innerWidth;
+  beforeEach(() => {
+    localStorage.clear();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    vi.restoreAllMocks();
+  });
+  const rect = (x: number, y: number, width: number, height: number): DOMRect => {
+    const box = { x, y, width, height, left: x, top: y, right: x + width, bottom: y + height };
+    return { ...box, toJSON: () => box };
+  };
+  /** The screen, where the card is on it, and the canvas saying that it shows the whole ocean. */
+  const fitted = (width: number, height: number, card: DOMRect) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.getAttribute("aria-label") === "Welcome" ? card : rect(0, 0, width, height);
+    });
+    const lands = oceanPlacedBox(canvasProps.tree)!;
+    const center: [number, number] = [(lands.minX + lands.maxX) / 2, (lands.minY + lands.maxY) / 2];
+    const zoom = Math.log2(300 / Math.max(lands.maxX - lands.minX, lands.maxY - lands.minY));
+    act(() => canvasProps.onCameraChange!({ center, zoom }));
+    const now = canvasProps.camera as { center: [number, number]; zoom: number };
+    const at = (x: number, y: number) => [
+      width / 2 + (x - now.center[0]) * 2 ** zoom,
+      height / 2 + (y - now.center[1]) * 2 ** zoom,
+    ];
+    return { left: at(lands.minX, 0)[0], bottom: at(0, lands.maxY)[1], center, now: now.center };
+  };
+
+  it("stays clear of the card when the screen's height changes, until someone moves it", async () => {
+    await open("main");
+    expect(fitted(375, 800, rect(12, 420, 350, 150)).bottom).toBeLessThan(420);
+    expect(fitted(375, 740, rect(12, 390, 350, 150)).bottom).toBeLessThan(390);
+    act(() => canvasProps.onMovedByHand!());
+    const after = fitted(375, 800, rect(12, 420, 350, 150));
+    expect(after.now).toEqual(after.center);
+  });
+
+  it("leaves a view alone that is 1 or 2 px short of clear, upwards and sideways", async () => {
+    await open("main");
+    const up = fitted(375, 800, rect(12, 790, 350, 10));
+    const side = fitted(844, 330, rect(64, 12, 10, 230));
+    for (const need of [1, 2]) {
+      const above = fitted(375, 800, rect(12, up.bottom + 24 - need, 350, 150));
+      expect(above.now).toEqual(above.center);
+      const beside = fitted(844, 330, rect(64, 12, side.left - 24 + need - 64, 230));
+      expect(beside.now).toEqual(beside.center);
+    }
+    const more = fitted(375, 800, rect(12, up.bottom + 24 - 6, 350, 150));
+    expect(more.bottom).toBeCloseTo(up.bottom - 6);
+  });
+
+  it("asks once for a screen of one size, and again when the size has changed", async () => {
+    await open("main");
+    const card = rect(12, 420, 350, 150);
+    expect(fitted(375, 800, card).bottom).toBeLessThan(420);
+    const again = fitted(375, 800, card);
+    expect(again.now).toEqual(again.center);
+    fitted(375, 740, rect(12, 390, 350, 150));
+    expect(fitted(375, 800, card).bottom).toBeLessThan(420);
+  });
+
+  it("never moves a shared view, though it is the whole ocean", async () => {
+    await open("main");
+    const { center } = fitted(375, 800, rect(12, 790, 350, 10));
+    const link = serializeDeepLink({
+      campaign: null,
+      mapId: null,
+      entityId: null,
+      center: { x: center[0], y: center[1] },
+      zoom: -4,
+    });
+    cleanup();
+    vi.restoreAllMocks();
+    await open("main", `/?${link}`);
+    const card = rect(12, 420, 350, 150);
+    expect(fitted(375, 800, card).now).toEqual(center);
+    expect(fitted(375, 740, card).now).toEqual(center);
+  });
+
+  it("a tap is no move, wherever it lands", async () => {
+    fireEvent.pointerDown(document.body);
+    await open("main");
+    fireEvent.pointerDown(document.getElementById("atlas-main")!);
+    expect(fitted(375, 800, rect(12, 420, 350, 150)).bottom).toBeLessThan(420);
+    fireEvent.pointerDown(document.querySelector("header")!);
+    expect(fitted(375, 740, rect(12, 390, 350, 150)).bottom).toBeLessThan(390);
+  });
+
+  it("goes beside the card on a phone on its side", async () => {
+    await open("main");
+    expect(fitted(844, 330, rect(64, 12, 224, 230)).left).toBeGreaterThan(288);
   });
 });
 
@@ -729,6 +832,16 @@ describe("AtlasViewer, v2 output", () => {
     const ruler = screen.getByRole("button", { name: /distance ruler/i });
     expect(ruler).toBeDisabled();
     expect(ruler).toHaveAttribute("title", "The sea has no scale. Go into a map to measure");
+  });
+
+  it("on the ocean the ruler sends no one into a map where none has a scale", async () => {
+    const project = structuredClone(projects.main);
+    for (const m of project.maps) m.scale = { unitsPerPixel: 1, unitLabel: "px" };
+    await open("main", "/", project);
+    expect(screen.getByRole("button", { name: /distance ruler/i })).toHaveAttribute(
+      "title",
+      "No map here has a scale to measure by",
+    );
   });
 
   describe("a campaign site's home is the ocean (R-79)", () => {

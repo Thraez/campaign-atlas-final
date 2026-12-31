@@ -17,6 +17,11 @@ import { GLIDE_SECONDS, runGlide, takeGlide, type GlideControl } from "./canvasM
 export interface CanvasCameraState {
   center: Point;
   zoom: number;
+  /**
+   * Asked for by a page that moves the ocean's fit a little, clear of something that lies over it:
+   * still the fit, and fitted anew when the screen changes.
+   */
+  asFit?: true;
 }
 
 const near = (a: CanvasCameraState, b: CanvasCameraState) =>
@@ -58,15 +63,35 @@ export function CanvasCamera({
   });
 
   useEffect(() => {
+    /** Leaflet tells of the move before it tells of the new size: the ocean may yet be fitted anew. */
+    let size = map.getSize();
+    let held = false;
+    let gone = false;
     const update = () => {
+      const now = map.getSize();
+      if (size.x > 0 && size.y > 0 && (now.x !== size.x || now.y !== size.y)) {
+        held = true;
+        return;
+      }
+      held = false;
       const cam = { center: fromLatLng(viewHeight, map.getCenter()), zoom: map.getZoom() };
       reported.current = cam;
       own.current.add(cam);
       onChangeRef.current?.(cam);
     };
+    const onResize = () => {
+      size = map.getSize();
+      // After everyone who hears of the new size: only if none of them has moved the map.
+      queueMicrotask(() => {
+        if (held && !gone) update();
+      });
+    };
     // Leaflet fires moveend after every pan and every zoom.
     map.on("moveend", update);
+    map.on("resize", onResize);
     return () => {
+      gone = true;
+      map.off("resize", onResize);
       map.off("moveend", update);
     };
   }, [map, viewKey, viewHeight]);
@@ -74,12 +99,13 @@ export function CanvasCamera({
   const cx = camera?.center[0];
   const cy = camera?.center[1];
   const zoom = camera?.zoom;
+  const asFit = camera?.asFit;
   useEffect(() => {
     const viewChanged = lastViewKey.current !== viewKey;
     lastViewKey.current = viewKey;
     if (!camera || cx === undefined || cy === undefined || zoom === undefined) return;
     if (![cx, cy, zoom].every(Number.isFinite)) return;
-    const target = { center: [cx, cy] as Point, zoom };
+    const target: CanvasCameraState = { center: [cx, cy], zoom, ...(asFit && { asFit }) };
     // The caller handing back what the canvas reported, however late (R-123), or where it
     // is already: nothing to do. By object, not by value: a caller that asks for a place
     // the canvas was at before makes a camera of its own.
@@ -98,12 +124,12 @@ export function CanvasCamera({
         return;
       }
       map.setView(toLatLng(viewHeight, target.center), zoom, {
-        animate: !reduceMotion && !viewChanged,
+        animate: !reduceMotion && !viewChanged && !asFit,
         // At the same zoom Leaflet would pan, which is in the old view's pixels.
         ...(viewChanged && map.getZoom?.() === zoom ? { reset: true } : {}),
       } as ZoomPanOptions);
     });
-  }, [map, viewKey, viewHeight, camera, cx, cy, zoom, reduceMotion, glide]);
+  }, [map, viewKey, viewHeight, camera, cx, cy, zoom, asFit, reduceMotion, glide]);
 
   return null;
 }

@@ -104,6 +104,8 @@ export interface AtlasCanvasProps {
   /** Hand back the very object `onCameraChange` gave, at any later time; a request is a new one. */
   camera: CanvasCamera;
   onCameraChange?: (camera: CanvasCameraState) => void;
+  /** Someone moves the map by hand, in any view. Told before the camera is. */
+  onMovedByHand?: () => void;
   onEnterMap?: (mapId: string) => void;
   onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
   /**
@@ -223,6 +225,7 @@ export function AtlasCanvas({
   view,
   camera,
   onCameraChange,
+  onMovedByHand,
   onEnterMap,
   onFrameHover,
   onViewChange,
@@ -281,6 +284,8 @@ export function AtlasCanvas({
   const armed = useRef(false);
   // The camera of the last handoff: it keeps its zoom, as a pan does, whatever lies in the middle.
   const handed = useRef<CanvasCameraState | null>(null);
+  // The camera the page has asked for, until the map is there (OceanZoomLimit).
+  const asked = useRef<CanvasCameraState | null>(null);
   // Whether a running wheel zoom has come to another view (ZoomHandoff).
   const crossed = useRef<Crossed | null>(null);
   // This commit's glide request (P-06).
@@ -342,6 +347,8 @@ export function AtlasCanvas({
         minZoom={CANVAS_MIN_ZOOM}
         maxZoom={CANVAS_MAX_ZOOM}
         zoomSnap={0}
+        // KeepCanvasSized does it, also when only the canvas's own size changes.
+        trackResize={typeof ResizeObserver === "undefined"}
         scrollWheelZoom={false}
         wheelDebounceTime={10}
         wheelPxPerZoomLevel={CANVAS_WHEEL_PX_PER_ZOOM_LEVEL}
@@ -415,6 +422,8 @@ export function AtlasCanvas({
               viewKey={resolved.key}
               reduceMotion={reduceMotion}
               armed={armed}
+              asked={asked}
+              onMoved={onMovedByHand}
             />
             <ViewZoomCeiling
               tree={tree}
@@ -432,8 +441,9 @@ export function AtlasCanvas({
                 armed.current = false;
                 const [h, now] = [handed.current, viewChanged ? -Infinity : map.getZoom()];
                 handed.current = null;
-                if (h?.zoom === to.zoom && h.center.every((v, i) => v === to.center[i]))
-                  openCeiling(map, tree, view);
+                const own = h?.zoom === to.zoom && h.center.every((v, i) => v === to.center[i]);
+                asked.current = own ? null : to;
+                if (own) openCeiling(map, tree, view);
                 else openCeiling(map, tree, view, { spot: to.center, now });
               }}
               reduceMotion={reduceMotion}
@@ -446,6 +456,7 @@ export function AtlasCanvas({
               bounds={boxBounds(resolved.height, resolved.fit)}
               skip={!isFit}
               fit={(map, b) => {
+                asked.current = null;
                 openCeiling(map, tree, view);
                 const g = takeGlide(glideControl);
                 if (turn && resolved.kind === "map") {

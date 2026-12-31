@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Point } from "leaflet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepMapSized } from "@/atlas/map/keepMapSized";
 
@@ -28,11 +29,13 @@ afterEach(() => {
   globalThis.ResizeObserver = RealResizeObserver;
 });
 
+const sized = { getSize: () => new Point(390, 700), fire: vi.fn() };
+
 describe("keepMapSized", () => {
-  it("re-measures the map every time its container changes size, without panning", () => {
+  it("re-measures the map every time its container changes size, about the middle", () => {
     const container = document.createElement("div");
     const invalidateSize = vi.fn();
-    keepMapSized({ invalidateSize, getContainer: () => container });
+    keepMapSized({ ...sized, invalidateSize, getContainer: () => container });
 
     expect(observers).toHaveLength(1);
     expect(observers[0].observed).toEqual([container]);
@@ -41,13 +44,17 @@ describe("keepMapSized", () => {
     observers[0].callback();
     observers[0].callback();
     expect(invalidateSize).toHaveBeenCalledTimes(2);
-    expect(invalidateSize).toHaveBeenLastCalledWith({ pan: false });
+    expect(invalidateSize).toHaveBeenLastCalledWith({ pan: true });
     expect(observers[0].disconnected).toBe(false);
   });
 
   it("stops watching on cleanup", () => {
     const container = document.createElement("div");
-    const cleanup = keepMapSized({ invalidateSize: vi.fn(), getContainer: () => container });
+    const cleanup = keepMapSized({
+      ...sized,
+      invalidateSize: vi.fn(),
+      getContainer: () => container,
+    });
     cleanup();
     expect(observers[0].disconnected).toBe(true);
   });
@@ -57,6 +64,7 @@ describe("keepMapSized", () => {
     delete globalThis.ResizeObserver;
     const invalidateSize = vi.fn();
     const cleanup = keepMapSized({
+      ...sized,
       invalidateSize,
       getContainer: () => document.createElement("div"),
     });

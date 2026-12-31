@@ -105,6 +105,7 @@ const fake = {
   moveTo(center: LL, zoom: number) {
     const zoomed = zoom !== this.zoom;
     if (zoomed) this.fire("zoomstart");
+    this.fire("movestart");
     this.center = center;
     this.zoom = zoom;
     if (zoomed) this.fire("zoomend");
@@ -412,9 +413,9 @@ describe("one ocean view (Q-01)", () => {
     expect(shown()).toEqual({ center: [400, 450], zoom: f.zoom + 0.5 });
     fake.size = { x: 4000, y: 3000 }; // a much bigger canvas: the floor rises above the zoom
     act(() => fake.fire("resize"));
-    // Raised to the floor, so on the fit; a resize never animates.
-    expectOnFit();
-    for (const call of fake.panTo.mock.calls) expect(call[1]).toMatchObject({ animate: false });
+    expect(shown()).toEqual({ center: [400, 450], zoom: oceanFit().zoom });
+    idle();
+    expect(fake.panTo).not.toHaveBeenCalled();
   });
 
   // R-96: the editor moves a map while the ocean is open, so the fit itself changes.
@@ -478,13 +479,14 @@ describe("one ocean view (Q-01)", () => {
     expect([fake.center, fake.zoom]).toEqual([{ lat: 4500, lng: 1200 }, 0]);
   });
 
-  it("a resize at the floor re-fits even after a drag there (at the floor the camera is the fit)", () => {
+  it("a resize after a drag at the floor keeps the middle", () => {
     mount(OCEAN, "fit");
-    act(() => fake.moveTo(at([700, 600]), fake.zoom)); // a drag: moveend only
+    act(() => fake.moveTo(at([700, 600]), fake.zoom)); // a drag
     expect(shown().center).toEqual([700, 600]);
     fake.size = { x: 1440, y: 839 }; // the side panel closes
     act(() => fake.fire("resize"));
-    expectOnFit();
+    expect(shown().center).toEqual([700, 600]);
+    expect(fake.zoom).toBeGreaterThanOrEqual(oceanFit().zoom);
     expect(fake.panTo).not.toHaveBeenCalled();
   });
 
