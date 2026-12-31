@@ -1,6 +1,6 @@
 # R-128 A place for a city's name, and the seams close up
 
-Status: in-review
+Status: done (2026-12-31, #226), touch and a real phone not tried
 Blocked by: none
 Size: S
 Model: Opus
