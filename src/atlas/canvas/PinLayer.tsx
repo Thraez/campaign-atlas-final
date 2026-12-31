@@ -21,6 +21,9 @@
  *   the first answer there are pins and no names, and later the old answer stays until the
  *   new one is there. A name that doesn't stand shows while its pin has the pointer or the focus,
  *   and for as long as its story is open.
+ * - A blended map shows the keyboard's focus with its name (`focused`), wherever else the name
+ *   would give way or has faded. It is the map's own name also where a pin carries it: that pin,
+ *   which goes as one comes near, steps aside meanwhile.
  * - Only the pins of the current map are stops for the Tab key and a screen reader. One that opens
  *   the map it lies in is none while that map's outline is there (`SceneMarks.tsx`): it is one place.
  * - Such a pin has the name of that map too (`carries` in `pins.ts`), and the map draws none.
@@ -51,6 +54,7 @@ import type { LabelSize } from "../pins/labelLayout";
 import type { PinSpot } from "../pins/pinName";
 import { guessSize, measureLabels, type LabelText } from "../pins/measureLabels";
 import { isBlended } from "./canvasGeometry";
+import { usePanToFocus } from "./focusPan";
 import { apply, invert, scaleOf, type Matrix } from "./matrix";
 import { pinSeen } from "./names";
 import {
@@ -160,11 +164,13 @@ const PinMark = memo(function PinMark({
   here,
   look,
   open,
+  aside,
   register,
 }: {
   here: PinHere;
   look: string;
   open: boolean;
+  aside: boolean;
   register: Register;
 }) {
   const { pin, id } = here;
@@ -190,6 +196,7 @@ const PinMark = memo(function PinMark({
       className="atlas-pins__pin leaflet-zoom-animated"
       data-open={open || undefined}
       data-carries={pin.carries}
+      data-aside={aside || undefined}
     >
       <div
         className={`leaflet-marker-icon leaflet-interactive atlas-viewer-pin ${look} ${open ? "atlas-viewer-pin--active" : ""}`}
@@ -212,7 +219,14 @@ const PinMark = memo(function PinMark({
 });
 
 /** The pins of one map (or of its copy) that are in the page, the most important first. */
-const PinGroup = memo(function PinGroup({ map, pins, lookOf, openId, register }: GroupProps) {
+const PinGroup = memo(function PinGroup({
+  map,
+  pins,
+  lookOf,
+  openId,
+  focused,
+  register,
+}: GroupProps) {
   const { mapId, copy } = pins[0];
   return (
     <div role="group" aria-label={map.node.map.name} data-pins={mapId} data-copy={copy}>
@@ -222,6 +236,7 @@ const PinGroup = memo(function PinGroup({ map, pins, lookOf, openId, register }:
           here={here}
           look={lookOf?.(here.pin.p.entityId) ?? ""}
           open={here.pin.p.entityId === openId}
+          aside={focused !== null && here.pin.carries === focused}
           register={register}
         />
       ))}
@@ -234,6 +249,7 @@ type GroupProps = {
   pins: PinHere[];
   lookOf: CanvasPins["lookOf"];
   openId: CanvasPins["openId"];
+  focused: string | null;
   register: Register;
 };
 function sameGroup(a: GroupProps, b: GroupProps): boolean {
@@ -241,6 +257,7 @@ function sameGroup(a: GroupProps, b: GroupProps): boolean {
     a.map === b.map &&
     a.lookOf === b.lookOf &&
     a.openId === b.openId &&
+    a.focused === b.focused &&
     a.register === b.register &&
     a.pins.length === b.pins.length &&
     a.pins.every((p, i) => p === b.pins[i])
@@ -256,19 +273,22 @@ function NearestPin() {
 const MapName = memo(function MapName({
   map,
   motion,
+  focused,
   register,
   names,
 }: {
   map: PinMap;
   motion: boolean;
+  focused: boolean;
   register: Register;
-  names: Names;
+  /** None where a pin has the name else. */
+  names?: Names;
 }) {
   const { id, name } = map.node.map;
   const ref = useCallback(
     (el: HTMLElement | null) => {
-      if (el) names.current.set(id, el);
-      else names.current.delete(id);
+      if (el) names?.current.set(id, el);
+      else names?.current.delete(id);
       register(mapNameKey(id), el, middleOf(map));
     },
     [register, names, id, map],
@@ -276,7 +296,12 @@ const MapName = memo(function MapName({
   const look = `${MAP_LABEL_CLASS}${isBlended(map.node.map) ? ` ${MAP_LABEL_CLASS}--blended` : ""}`;
   return (
     // The outline it belongs to says the name to a screen reader.
-    <div ref={ref} className="atlas-pins__name leaflet-zoom-animated" aria-hidden="true">
+    <div
+      ref={ref}
+      className="atlas-pins__name leaflet-zoom-animated"
+      data-focused={focused || undefined}
+      aria-hidden="true"
+    >
       <div className={motion ? `${look} ${EASED_CLASS}` : look}>{name}</div>
     </div>
   );
@@ -294,6 +319,7 @@ export function PinLayer({
   pins,
   named,
   names,
+  focused,
   currentId,
   standIn,
   reduceMotion,
@@ -303,8 +329,10 @@ export function PinLayer({
   pins?: CanvasPins;
   /** The maps with their outline in the page, and their name when no pin has it. */
   named: MapTreeNode[];
-  /** Their names' elements, by map id. */
+  /** Their names' elements, by map id: the maps' own, and the pins that carry one. */
   names: Names;
+  /** The blended map that has the keyboard's focus. */
+  focused: string | null;
   currentId: string | null;
   /** Without a real map (tests): the maps whose pins are all there. */
   standIn?: string[];
@@ -312,6 +340,7 @@ export function PinLayer({
   driver: Ref<PinDriver>;
 }) {
   const map = useMap();
+  const panToFocus = usePanToFocus();
   const [root] = useState(() => {
     const el = document.createElement("div");
     el.className = "atlas-pins leaflet-zoom-animated";
@@ -351,16 +380,24 @@ export function PinLayer({
 
   const placed = useRef(new Map<string, Placed>());
   const fresh = useRef(new Set<string>());
-  const register = useCallback<Register>((key, el, at, pin) => {
-    if (el) {
-      placed.current.set(key, { el, at, here: pin });
-      el.classList.remove("is-painted"); // the same element can come back for a changed pin
-      fresh.current.add(key);
-    } else {
-      placed.current.delete(key);
-      fresh.current.delete(key);
-    }
-  }, []);
+  const register = useCallback<Register>(
+    (key, el, at, pin) => {
+      const carries = pin && !pin.copy && pin.pin.carries;
+      if (carries) {
+        if (el) names.current.set(carries, el);
+        else names.current.delete(carries);
+      }
+      if (el) {
+        placed.current.set(key, { el, at, here: pin });
+        el.classList.remove("is-painted"); // the same element can come back for a changed pin
+        fresh.current.add(key);
+      } else {
+        placed.current.delete(key);
+        fresh.current.delete(key);
+      }
+    },
+    [names],
+  );
 
   const shot = useRef<PinShot | null>(null);
   /** The zoom and turn the pins have their places for, and the spot these are measured from. */
@@ -891,8 +928,9 @@ export function PinLayer({
       // A click puts the focus on a pin of another map too: then it is there for a screen reader.
       hit.el.closest("[data-pins]")!.removeAttribute("aria-hidden");
       hit.el.removeAttribute("aria-hidden");
-      const at = map.containerPointToLatLng(L.point(apply(s.toScreen, p.at)));
-      map.panInside(at, {
+      const at = () =>
+        map.containerPointToLatLng(L.point(apply((shot.current ?? s).toScreen, p.at)));
+      panToFocus(e.target as Element, at, {
         paddingTopLeft: [22, 32],
         paddingBottomRight: [22, 12],
         animate: s.reduceMotion ? false : undefined,
@@ -943,7 +981,7 @@ export function PinLayer({
       root.removeEventListener("focusin", focus);
       root.removeEventListener("focusout", blur);
     };
-  }, [map, root, attend, pickPainted, place, paintAll, stack]);
+  }, [map, root, attend, pickPainted, place, paintAll, stack, panToFocus]);
 
   const carried = useMemo(() => carriedMaps(model), [model]);
   return createPortal(
@@ -956,19 +994,22 @@ export function PinLayer({
           pins={g.pins}
           lookOf={pins?.lookOf}
           openId={openId}
+          focused={focused}
           register={register}
         />
       ))}
       {named.map((n) => {
-        const m = carried.has(n.map.id) ? undefined : model.get(n.map.id);
+        const own = !carried.has(n.map.id);
+        const m = own || focused === n.map.id ? model.get(n.map.id) : undefined;
         return (
           m && (
             <MapName
               key={n.map.id}
               map={m}
               motion={!reduceMotion}
+              focused={focused === n.map.id}
               register={register}
-              names={names}
+              names={own ? names : undefined}
             />
           )
         );

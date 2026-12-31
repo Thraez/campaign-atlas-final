@@ -528,13 +528,14 @@ path.leaflet-interactive:focus-visible {
   fill-opacity: 0.06;
   filter: drop-shadow(0 0 3px rgba(244, 234, 210, 0.45));
 }
-/* A map blended into the sea has no edge: only its name answers (R-122). */
-.atlas-canvas .atlas-canvas-frame--blended {
+/* A map blended into the sea or the land never has an edge: only its name answers, also to the
+   keyboard (R-122, R-125). */
+.atlas-canvas .atlas-canvas-frame.atlas-canvas-frame--blended {
   stroke-opacity: 0;
   fill-opacity: 0;
 }
-.atlas-canvas .atlas-canvas-frame:focus-visible,
-.atlas-canvas .atlas-canvas-frame.is-pressed:not(.atlas-canvas-frame--blended) {
+.atlas-canvas
+  .atlas-canvas-frame:not(.atlas-canvas-frame--blended):is(:focus-visible, .is-pressed) {
   stroke: var(--atlas-frame-press);
   fill: var(--atlas-frame-press);
   stroke-width: 3px;
@@ -592,8 +593,9 @@ path.leaflet-interactive:focus-visible {
   opacity: var(--able, 1);
   color: #fff6dc;
 }
-/* The name alone says that a blended map can be opened (R-122). */
-.atlas-canvas .atlas-canvas-label--blended.is-hover {
+/* The name alone says that a blended map can be opened (R-122): its own, or that of its pin. */
+.atlas-canvas .atlas-canvas-label--blended.is-hover,
+.atlas-canvas .atlas-pin-label:is(.is-hover, .is-pressed) {
   color: var(--atlas-frame-press);
   text-shadow:
     0 0 2px rgba(0, 0, 0, 0.95),
@@ -607,6 +609,15 @@ path.leaflet-interactive:focus-visible {
 }
 .atlas-canvas .atlas-canvas-label.is-pressed {
   color: var(--atlas-frame-press);
+}
+/* A blended map with the keyboard's focus: its name stands, whatever it would do else. */
+.atlas-canvas .atlas-pins__name[data-focused] > .atlas-canvas-label {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgb(20 14 6 / 0.8);
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+  opacity: 1;
 }
 .atlas-canvas .atlas-canvas-label.atlas-canvas-eased {
   transition:
@@ -686,7 +697,7 @@ path.leaflet-interactive:focus-visible {
   z-index: 200000;
   pointer-events: none;
 }
-.atlas-canvas .atlas-pins__pin.is-unseen {
+.atlas-canvas .atlas-pins__pin:is(.is-unseen, [data-aside]) {
   visibility: hidden;
 }
 /* It doesn't go along with the map now (`wake` in PinLayer.tsx). */
@@ -758,6 +769,7 @@ path.leaflet-interactive:focus-visible {
 }
 .atlas-canvas .atlas-pins__pin.is-named > .atlas-pin-label,
 .atlas-canvas .atlas-pins__pin[data-open] > .atlas-pin-label,
+.atlas-canvas .atlas-pins .atlas-pin-label:is(.is-hover, .is-pressed),
 .atlas-canvas .atlas-viewer-pin:focus-visible + .atlas-pin-label {
   opacity: var(--shown);
   visibility: inherit;

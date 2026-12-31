@@ -178,6 +178,23 @@ describe("P-07 frames", () => {
     }
   });
 
+  it("no look of an outline is for a blended map (CSS)", () => {
+    const css = fs.readFileSync(path.resolve(__dirname, "../../index.css"), "utf8");
+    const rules = [...css.matchAll(/([^{}]*\.atlas-canvas-frame(?![-\w])[^{}]*)\{([^}]*)\}/g)];
+    const drawing = rules.filter(([, , body]) => /-opacity: (?!0;)/.test(body));
+    expect(drawing.length).toBeGreaterThan(0);
+    for (const [, sel] of drawing) expect(sel).toContain(":not(.atlas-canvas-frame--blended)");
+    // It has to win from `path.leaflet-interactive:focus-visible`, the ring of a region.
+    expect(css).toContain(".atlas-canvas-frame.atlas-canvas-frame--blended {");
+  });
+
+  it("a pin's name that doesn't stand shows while its map has the pointer (CSS)", () => {
+    const css = fs.readFileSync(path.resolve(__dirname, "../../index.css"), "utf8");
+    const rule = css.match(/([^{}]*\.is-named > \.atlas-pin-label,[^{}]*)\{([^}]*)\}/)!;
+    expect(rule[1]).toContain(".atlas-pins .atlas-pin-label:is(.is-hover, .is-pressed),");
+    expect(rule[2]).toMatch(/opacity: var\(--shown\);\s*visibility: inherit;/);
+  });
+
   it("the outline is created with the frame classes the stylesheet keys on", () => {
     const { r } = marksOf();
     // A creation prop: Leaflet never applies a className passed through pathOptions.

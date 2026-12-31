@@ -123,7 +123,7 @@ type View = import("@/atlas/canvas/AtlasCanvas").CanvasView;
 
 // ocean 3000x2000; isle 600x400 at (200,300) scale 1; cove 400x300 in the
 // isle's frame (0,0)-(100,75), entered at isle zoom 2 (cove zoom = isle zoom - 2).
-const tree = buildMapTree({
+const project = {
   schemaVersion: 2,
   maps: [
     { id: "isle", name: "Isle", width: 600, height: 400, layers: [] },
@@ -144,12 +144,13 @@ const tree = buildMapTree({
     sea: "default",
     onOcean: [{ map: "isle", x: 200, y: 300, scale: 1, rotation: 0 }],
   },
-} as unknown as AtlasProject);
+} as unknown as AtlasProject;
+const world = buildMapTree(project);
 const OCEAN: View = { kind: "ocean" };
 const ISLE: View = { kind: "map", mapId: "isle" };
 const COVE: View = { kind: "map", mapId: "cove" };
 
-function mount(view: View, camera: Camera, onViewChange = vi.fn()) {
+function mount(view: View, camera: Camera, onViewChange = vi.fn(), tree = world) {
   const onCameraChange = vi.fn();
   const el = (v: View, c: Camera, g: number) => (
     <AtlasCanvas
@@ -238,6 +239,16 @@ describe("arrival pulse (Q-05)", () => {
     expect(pulsing()).toBe(false);
     land();
     expect(pulsing()).toBe(true);
+  });
+
+  it("a town blended into the land has no edge to pulse (R-125)", () => {
+    const [isle, cove] = project.maps;
+    const layers = [{ id: "c", src: "c.webp", x: 0, y: 0, width: 400, height: 300, blended: true }];
+    const maps = [isle, { ...cove, layers }] as AtlasProject["maps"];
+    const m = mount(COVE, { center: [200, 150], zoom: 2 }, vi.fn(), buildMapTree({ ...project, maps })); // prettier-ignore
+    m.glideTo(COVE, "fit");
+    land();
+    expect(document.querySelector('[data-class="atlas-arrival-pulse"]')).toBeNull();
   });
 
   it("the Ocean crumb pulses every placed map", () => {

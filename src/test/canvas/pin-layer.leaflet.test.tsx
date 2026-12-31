@@ -10,7 +10,7 @@ import { placeInView } from "@/atlas/canvas/scene";
 import type { MapPlacement } from "@/atlas/content/schema";
 import { buildMapTree, type MapTree } from "@/atlas/ocean/mapTree";
 import { nextView, type ViewCamera } from "@/atlas/ocean/zoomHandoff";
-import { deepTree, deepWorldMap } from "../helpers/deepWorld";
+import { deepTree, deepTreeWith, deepWorldMap } from "../helpers/deepWorld";
 import { makeEntity, makePlacement, makeProject } from "../helpers/makeProject";
 import { screenSpot } from "../helpers/pinSpots";
 
@@ -309,6 +309,222 @@ describe("a town with a pin (R-125, D10)", () => {
       expect(mapNames()).not.toContain("town");
       if (visible("Town")) expect(standing()).toContain("TownOpens its map");
     }
+  });
+});
+
+describe("a town blended into the land (R-125)", () => {
+  const NEAR: ViewCamera = { center: [1650, 1200], zoom: 0 };
+  const blended = deepTreeWith("town");
+  const town = pin("Town", "isle", 1650, 1200, { opensMapId: "town" });
+  const opens = (id: string) => (id === "town" ? "Town" : undefined);
+  const outlineOf = (name: string) =>
+    document.querySelector<SVGPathElement>(`path[aria-label="Open the map ${name}"]`)!;
+  const names = () => [...document.querySelectorAll<HTMLElement>(".atlas-pins__name")];
+  const ringed = () => names().flatMap((n) => (n.dataset.focused ? [n.textContent] : []));
+  const seen = (p: Element) => [p.getAttribute("stroke-opacity"), p.getAttribute("fill-opacity")];
+
+  it("has no edge, at rest, under the pointer or pressed; a map with hard edges keeps its own", async () => {
+    await show(blended, source(WORLD), on("isle"), NEAR);
+    const path = outlineOf("town");
+    expect(path).toHaveClass("atlas-canvas-frame--blended");
+    expect(path).not.toHaveClass("atlas-canvas-frame--child");
+    expect(path).toHaveClass("leaflet-interactive");
+    expect(seen(path)).toEqual(["0", "0"]);
+    fireEvent.mouseOver(path);
+    fireEvent.pointerDown(path);
+    expect(seen(path)).toEqual(["0", "0"]);
+    const label = names().find((n) => n.textContent === "town")!.firstElementChild;
+    expect(label).toHaveClass("is-hover", "is-pressed");
+    fireEvent.pointerUp(window);
+    expect(outlineOf("port")).toHaveClass("atlas-canvas-frame--child");
+    expect(seen(outlineOf("port"))).not.toEqual(["0", "0"]);
+  });
+
+  it("the keyboard's focus is on its name, which is brought on screen, until it goes on", async () => {
+    await show(blended, source(WORLD), on("isle"), NEAR);
+    const pan = vi.spyOn(map, "panInside");
+    act(() => outlineOf("town").focus());
+    expect(ringed()).toEqual(["town"]);
+    expect(pan).toHaveBeenCalledTimes(1);
+    // One with an edge has the ring there.
+    act(() => outlineOf("port").focus());
+    expect(ringed()).toEqual([]);
+    expect(pan).toHaveBeenCalledTimes(1);
+  });
+
+  describe("with the map on its way", () => {
+    const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+    /** What ends and starts, in order, and where a map's middle is on screen. */
+    const heard = () => {
+      const log: string[] = [];
+      map.on("movestart moveend zoomstart zoomend", (e) => void log.push(e.type));
+      return log;
+    };
+    const canvas = () => document.querySelector("[data-canvas-view]")!;
+    const spotOf = (lat: number, lng: number) => map.latLngToContainerPoint([lat, lng]);
+    /** The town just outside the screen, at its left. */
+    const BESIDE: ViewCamera = { center: [2200, 1200], zoom: 0 };
+    let middle: L.LatLng;
+    const beside = async (pins = source(WORLD)) => {
+      motion.on = true;
+      await show(blended, pins, on("isle"), BESIDE);
+      // Leaflet took the page's own frames as it loaded: its moves run in real time.
+      vi.useRealTimers();
+      await wait(300);
+      const c = map.getCenter();
+      middle = L.latLng(c.lat, c.lng - 550);
+      expect(spotOf(middle.lat, middle.lng).x).toBeLessThan(0);
+    };
+
+    it("a pan for the stop before ends first, with its end told, and the town comes on screen", async () => {
+      await beside();
+      const log = heard();
+      act(() => void map.panBy([300, 0], { duration: 1 }));
+      await wait(300);
+      expect(log).toEqual(["movestart"]);
+      act(() => outlineOf("town").focus());
+      expect(log).toEqual(["movestart", "moveend", "movestart"]);
+      await wait(900);
+      expect(log).toEqual(["movestart", "moveend", "movestart", "moveend"]);
+      expect(spotOf(middle.lat, middle.lng).x).toBeGreaterThan(0);
+      expect(canvas()).not.toHaveAttribute("data-moving");
+    });
+
+    it.each(["outline", "pin"])(
+      "a glide lands where it was going; then the %s comes on screen",
+      async (what) => {
+        // Beside the town, whose picture would take its place.
+        const mill = pin("Mill", "isle", 1650, 1450);
+        await beside(source([mill]));
+        const log = heard();
+        const c = map.getCenter();
+        act(() => void map.flyTo([c.lat, c.lng + 300], 0.6, { duration: 0.5 }));
+        await wait(200);
+        const el = what === "pin" ? named("Mill")! : outlineOf("town");
+        const pan = vi.spyOn(map, "panInside");
+        act(() => el.focus());
+        expect(document.activeElement).toBe(el);
+        expect(pan).not.toHaveBeenCalled();
+        expect(log).not.toContain("moveend");
+        await wait(1300);
+        expect(map.getZoom()).toBeCloseTo(0.6, 3);
+        expect(log.filter((e) => e === "zoomend")).toHaveLength(1);
+        expect(log.filter((e) => e === "moveend")).toHaveLength(2);
+        expect(pan).toHaveBeenCalledTimes(1);
+        expect(spotOf(middle.lat, middle.lng).x).toBeGreaterThan(0);
+        expect(canvas()).not.toHaveAttribute("data-moving");
+      },
+    );
+
+    it("nothing more moves if the focus has gone on by the time it lands", async () => {
+      await beside();
+      act(() => void map.flyTo(map.getCenter(), 0.6, { duration: 0.5 }));
+      await wait(200);
+      const pan = vi.spyOn(map, "panInside");
+      act(() => outlineOf("town").focus());
+      act(() => map.getContainer().focus());
+      await wait(1300);
+      expect(map.getZoom()).toBeCloseTo(0.6, 3);
+      expect(pan).not.toHaveBeenCalled();
+    });
+
+    it.each(["outline", "pin"])(
+      "the window that comes back leaves the map where it is: %s",
+      async (what) => {
+        await beside(source([pin("Mill", "isle", 1650, 1200)]));
+        const el = what === "pin" ? named("Mill")! : outlineOf("town");
+        act(() => el.focus());
+        await wait(900);
+        const pan = vi.spyOn(map, "panInside");
+        /** As a browser does it: the element stays the active one, and hears of it all the same. */
+        const windowGoes = (type: "blur" | "focus") =>
+          act(() => {
+            if (type === "focus") window.dispatchEvent(new Event(type));
+            el.dispatchEvent(new FocusEvent(type));
+            el.dispatchEvent(
+              new FocusEvent(`focus${type === "blur" ? "out" : "in"}`, { bubbles: true }),
+            );
+            if (type === "blur") window.dispatchEvent(new Event(type));
+          });
+        windowGoes("blur");
+        windowGoes("focus");
+        await wait(50);
+        expect(pan).not.toHaveBeenCalled();
+        expect(ringed()).toEqual(what === "pin" ? [] : ["town"]);
+        act(() => map.getContainer().focus());
+        act(() => el.focus());
+        expect(pan).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+
+  it("comes to blend, and no longer, while its outline is there: the same element, in its place", async () => {
+    motion.on = true;
+    const page = (tree: MapTree) => (
+      <AtlasCanvas tree={tree} view={on("isle")} camera={NEAR} pins={source(WORLD)} />
+    );
+    const r = render(page(deepTree));
+    await settle();
+    const path = outlineOf("town");
+    const place = () => [...path.parentElement!.children].indexOf(path);
+    const was = place();
+    const looks = () => ["child", "blended"].filter((l) => path.classList.contains(`atlas-canvas-frame--${l}`)); // prettier-ignore
+    expect(looks()).toEqual(["child"]);
+    act(() => path.focus());
+    for (const [tree, look] of [
+      [blended, "blended"],
+      [deepTree, "child"],
+    ] as const) {
+      r.rerender(page(tree));
+      await settle();
+      expect(outlineOf("town")).toBe(path);
+      expect(looks()).toEqual([look]);
+      expect(path).toHaveClass("atlas-canvas-frame", "leaflet-interactive", "atlas-canvas-eased");
+      expect(seen(path)[0] === "0").toBe(look === "blended");
+      expect(place()).toBe(was);
+      expect(document.activeElement).toBe(path);
+      expect(ringed()).toEqual(look === "blended" ? ["town"] : []);
+    }
+  });
+
+  it("a click puts no ring there", async () => {
+    await show(blended, source(WORLD), on("isle"), NEAR);
+    const path = outlineOf("town");
+    vi.spyOn(path, "matches").mockReturnValue(false);
+    act(() => path.focus());
+    expect(ringed()).toEqual([]);
+  });
+
+  it("with a pin that has the name: the pin's name answers the pointer, the map's own the keyboard", async () => {
+    motion.on = true;
+    await show(blended, source([town, ...WORLD], { opens }), on("isle"), NEAR);
+    const label = () => holder("Town").querySelector(".atlas-pin-label");
+    fireEvent.mouseOver(outlineOf("town"));
+    expect(label()).toHaveClass("is-hover");
+    // Its own fade has to go on while the map moves.
+    expect(label()).not.toHaveClass("atlas-canvas-eased");
+    expect(outlineOf("town")).toHaveClass("atlas-canvas-eased");
+    fireEvent.mouseOut(outlineOf("town"));
+    expect(label()).not.toHaveClass("is-hover");
+    expect(names().map((n) => n.textContent)).not.toContain("town");
+
+    act(() => outlineOf("town").focus());
+    expect(ringed()).toEqual(["town"]);
+    expect(holder("Town").dataset.aside).toBe("true");
+    act(() => outlineOf("town").blur());
+    expect(names().map((n) => n.textContent)).not.toContain("town");
+    expect(holder("Town").dataset.aside).toBeUndefined();
+    fireEvent.mouseOver(outlineOf("town"));
+    expect(label()).toHaveClass("is-hover");
+  });
+
+  it("nothing of the focus is left once its map is gone", async () => {
+    await show(blended, source(WORLD), on("isle"), NEAR);
+    act(() => outlineOf("town").focus());
+    await go(on("isle"), { center: [3900, 2900], zoom: 1.5 });
+    expect(outlineOf("town")).toBeNull();
+    await go(on("isle"), NEAR);
+    expect(ringed()).toEqual([]);
   });
 });
 

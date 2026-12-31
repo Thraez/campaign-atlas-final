@@ -264,6 +264,14 @@ describe("an edge that fades into the map round it (R-125)", () => {
     expect(recipe(runCommand(set, fadeIntoMap(TOWN, "base", false)))).toBeUndefined();
   });
 
+  it("has no edge to mark from the first moment, before its picture is blended", () => {
+    const flag = (set: ReturnType<typeof testSet>) =>
+      buildEditorTree(set, (src) => src).byId.get(TOWN)!.map.layers[0].blended;
+    expect(flag(testSet())).toBeUndefined();
+    expect(flag(runCommand(testSet(), fadeIntoMap(TOWN, "base", true)))).toBe(true);
+    expect(flag(runCommand(testSet(), blendIntoSea(TOWN, "base", true)))).toBeUndefined();
+  });
+
   it("the usual settings stay on land, and the sea's settings are never written", () => {
     let set = runCommand(testSet(), fadeIntoMap(TOWN, "base", true));
     set = runCommand(set, setBlend(TOWN, "base", { fade: 0.2, coast: 1, trim: 0.1 }));

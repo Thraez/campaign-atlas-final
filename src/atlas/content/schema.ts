@@ -291,7 +291,10 @@ export interface MapLayer {
   small?: string;
   /** Player builds: how many px wide the picture itself is, where that isn't `width` (R-125). */
   pxWidth?: number;
-  /** Player builds: this picture runs over into the sea, so it has no edge to show (R-122). */
+  /**
+   * This picture has no edge to show (R-122). Player builds: it is blended. A DM build and the
+   * editor say it of one that is to fade into the land, whose original they show (R-125).
+   */
   blended?: boolean;
   x: number;
   y: number;

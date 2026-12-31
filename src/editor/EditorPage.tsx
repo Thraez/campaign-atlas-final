@@ -85,7 +85,14 @@ import { PublishScreen } from "./publish/PublishScreen";
 import { selectionFor } from "./publish/selection";
 import type { Target } from "./publish/types";
 import type { ShowPlan } from "./model/showMany";
-import { planShowMap, type MapPlan } from "./model/showMap";
+import {
+  comesAlone,
+  hiddenWords,
+  planHideMap,
+  planShowMap,
+  whatHides,
+  type MapPlan,
+} from "./model/showMap";
 import { ShowMapDialog } from "./panels/ShowMapDialog";
 import { SoundPanel, type SoundTool } from "./panels/SoundPanels";
 import { WorldPanel } from "./panels/WorldPanel";
@@ -470,6 +477,8 @@ function Editor({
     names: string[],
     to: string,
     plan: Pick<ShowPlan, "command"> & Partial<Pick<ShowPlan, "texts">>,
+    /** Said after it, where no window said it before. */
+    also = "",
   ) => {
     const now = store.getState();
     const same =
@@ -487,7 +496,7 @@ function Editor({
       return false;
     }
     settled();
-    sayDeleted(`${to} gets ${names.join(", ")} the next time you publish.`);
+    sayDeleted(`${to} gets ${names.join(", ")} the next time you publish.${also}`);
     return true;
   };
   const showMany = (plan: ShowPlan, to: string, done: () => void) => {
@@ -506,10 +515,30 @@ function Editor({
     const plan = planMap(showingMap.campaign, showingMap.mapId);
     return "why" in plan ? null : plan;
   }, [showingMap, set, planMap]);
-  const showMap = (plan: MapPlan, to: string) => {
+  const showMap = (plan: MapPlan, to: string, also = "") => {
     const more = plan.along.length;
     const names = [plan.map.name, ...(more > 0 ? [`and ${more} more that came with it`] : [])];
-    carryOut(`Show ${plan.map.name} to ${to}`, names, to, plan);
+    carryOut(`Show ${plan.map.name} to ${to}`, names, to, plan, also);
+  };
+  // Of the same state of the atlas as `verdictsFor`.
+  const hidesMaps = (campaign: string, mapIds: readonly string[]) =>
+    judgedSet.campaigns.has(campaign)
+      ? whatHides(judgedSet, judgedNotes, campaign, mapIds)
+      : whatHides(set, state.notes, campaign, mapIds);
+  const tickMap = (campaign: string, mapId: string, on: boolean) => {
+    const name = cmd.findMap(set, mapId)?.map.name ?? mapId;
+    const to = set.campaigns.get(campaign)?.name ?? campaign;
+    if (!on) {
+      const hides = planHideMap({ set, notes: state.notes }, campaign, mapId);
+      const more = hiddenWords(hides);
+      if (run(`Hide ${name} from ${to}`, hides.command) && more)
+        sayWithUndo(store, `${name} is hidden from ${to}. ${more}`);
+      return;
+    }
+    const plan = planMap(campaign, mapId);
+    if ("why" in plan) refuse(`${name} can't be shown yet. ${plan.why}`);
+    else if (comesAlone(plan)) showMap(plan, to, tableToo(table.info, campaign));
+    else setShowingMap({ mapId, campaign });
   };
   const goTo = useGoTo(stage, open, (to, at) => {
     setTool(null);
@@ -1532,6 +1561,8 @@ function Editor({
           },
           planMap,
           showMap: (to, mapId) => setShowingMap({ mapId, campaign: to }),
+          whatHides: hidesMaps,
+          tickMap,
           show: (mapId, pin, to) =>
             setShowing({ mapId, pins: [pin], campaign: to, done: () => {} }),
           remove,

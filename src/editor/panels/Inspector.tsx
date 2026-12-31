@@ -1,4 +1,5 @@
 /** The inspector (ADR-0006, E9): what is picked, or the map on screen. */
+import type { ReactNode } from "react";
 import { Copy, Eye, Globe, List, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EntityVisibility } from "@/atlas/content/schema";
@@ -39,6 +40,7 @@ import { FirstSteps } from "./FirstSteps";
 import { PinLook } from "./PinLook";
 import { PinOpensMap } from "./PinOpensMap";
 import { MapSettings } from "./MapSettings";
+import { MapTick, type TickProps } from "./MapTick";
 import { MapWidth } from "./MapWidth";
 import { campaignName, typeName, type NoteActions, type NoteView } from "./noteUi";
 import { PlaceNote } from "./PlaceNote";
@@ -68,6 +70,10 @@ export interface InspectorActions {
   planMap: (campaign: string, mapId: string) => MapPlan | { why: string };
   /** Ask to show a map to a campaign's players. */
   showMap: (campaign: string, mapId: string) => void;
+  /** What would still hide maps from a campaign once each is set to be seen. */
+  whatHides: TickProps["whatHides"];
+  /** Show a map to a campaign, asking first when more comes out with it, or hide it. */
+  tickMap: TickProps["onTick"];
   /** Ask to show a pin and its note to a campaign's players. */
   show: (mapId: string, pin: PinV2, campaign: string) => void;
   /** Delete what is picked, asking first where it takes other things with it. */
@@ -121,22 +127,34 @@ export function Inspector({ selection, ...p }: Props & { selection: Selection | 
   return <MapInspector key={found.map.id} {...p} map={found.map} world={found.world} />;
 }
 
-function MapList({ maps, actions }: { maps: MapV2[]; actions: InspectorActions }) {
+function MapList({
+  maps,
+  actions,
+  ticks,
+}: {
+  maps: MapV2[];
+  actions: InspectorActions;
+  /** Under each map: who sees it. */
+  ticks?: (map: MapV2) => ReactNode;
+}) {
   return (
-    <ul className="space-y-1">
+    <ul className={ticks ? "space-y-3" : "space-y-1"}>
       {maps.map((m) => (
-        <li key={m.id} className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="min-w-0 flex-1 justify-start px-2"
-            onClick={() => actions.open(m.id)}
-          >
-            <span className="truncate">{m.name}</span>
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => actions.align(m.id)}>
-            Move
-          </Button>
+        <li key={m.id}>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="min-w-0 flex-1 justify-start px-2"
+              onClick={() => actions.open(m.id)}
+            >
+              <span className="truncate">{m.name}</span>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => actions.align(m.id)}>
+              Move
+            </Button>
+          </div>
+          {ticks && <div className="space-y-1 px-2">{ticks(m)}</div>}
         </li>
       ))}
     </ul>
@@ -229,6 +247,19 @@ function MapInspector({
   const update = (label: string, patch: cmd.MapPatch) => run(label, cmd.updateMap(map.id, patch));
   const children = cmd.allMaps(set).flatMap(({ map: m }) => (m.parent === map.id ? [m] : []));
   const at = { kind: "map", mapId: map.id } as const;
+  const tick = (m: MapV2, beside: readonly string[], campaign: string) => (
+    <MapTick
+      key={campaign}
+      set={set}
+      verdictsFor={verdictsFor}
+      whatHides={actions.whatHides}
+      onTick={actions.tickMap}
+      map={m}
+      campaign={campaign}
+      beside={beside}
+    />
+  );
+  const ids = children.map((m) => m.id);
   return (
     <Panel title={map.name} onClose={away ? () => actions.select(null) : undefined}>
       {away && (
@@ -283,8 +314,22 @@ function MapInspector({
       >
         {map.layers.length === 1 ? "Its picture" : `Its ${map.layers.length} pictures`}
       </Button>
+      {children.length > 0 && (
+        <Group title="Maps inside it">
+          <Hint>
+            Tick a city, or another map in here, to let players zoom into it. They get the change
+            the next time you publish.
+          </Hint>
+          <MapList
+            maps={children}
+            actions={actions}
+            ticks={(m) => set.atlas.campaigns.map((c) => tick(m, ids, c))}
+          />
+        </Group>
+      )}
       <WhoSees
         set={set}
+        tick={map.parent === undefined ? undefined : (c) => tick(map, [map.id], c)}
         visibility={map.visibility}
         mapId={map.id}
         whyHidden={(c) => verdictsFor(c).map(map.id)}
@@ -319,11 +364,6 @@ function MapInspector({
         </Group>
         <MapSettings map={map} update={update} />
       </Fold>
-      {children.length > 0 && (
-        <Group title="Maps inside it">
-          <MapList maps={children} actions={actions} />
-        </Group>
-      )}
       <Group title="On this map">
         <Hint>
           {[

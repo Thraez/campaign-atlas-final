@@ -2,6 +2,7 @@
  * Who sees the selected thing, one line per campaign (ADR-0006, question 3):
  * what the DM set, and in plain words why its players still don't get it.
  */
+import type { ReactNode } from "react";
 import { visibilityFor } from "@/atlas/content/resolveCampaign";
 import type { EntityVisibility } from "@/atlas/content/schema";
 import type { MapState, VisibilityValue } from "@/atlas/content/schemaV2";
@@ -28,6 +29,7 @@ export function WhoSees({
   mapId,
   onVisibility,
   onMapState,
+  tick,
 }: {
   title?: string;
   set: SourceSet;
@@ -38,6 +40,8 @@ export function WhoSees({
   mapId?: string;
   onVisibility: (campaign: string, v: EntityVisibility) => void;
   onMapState?: (campaign: string, s: MapState) => void;
+  /** The one tick for both boxes, for a map inside another. It says itself what else hides the map. */
+  tick?: (campaign: string) => ReactNode;
 }) {
   return (
     <Group title={title}>
@@ -53,10 +57,11 @@ export function WhoSees({
               : campaign && Object.hasOwn(campaign.maps, mapId)
                 ? campaign.maps[mapId].state
                 : "unknown";
-          const why = shown ? whyHidden(id) : null;
+          const why = shown && !(tick && state !== "unknown") ? whyHidden(id) : null;
           return (
             <li key={id} className="space-y-1">
               <div className="truncate font-medium">{name}</div>
+              {tick?.(id)}
               <div className="flex gap-2">
                 <select
                   aria-label={`${name}: who sees it`}
