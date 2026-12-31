@@ -465,6 +465,51 @@ describe("a hidden note that gets another name (R-131)", () => {
     expect((await check()).notWhole).toBeUndefined();
   });
 
+  it("one that came while every other note was missing is remembered too (R-132)", async () => {
+    choose({ ...USUAL_FOLDERS, Prep: "skip" });
+    await sync();
+    const KELL = "Prep/Zorvane Kell.md";
+    for (const p of [OATH, PIP]) fs.rmSync(path.join(vault, p));
+    inVault(KELL, "The traitor.\n");
+    await check();
+    fs.rmSync(path.join(vault, KELL));
+    inVault(OATH, "Sworn at the ford by [[Zorvane Kell]].\n");
+    inVault(PIP, "Pip sells rope.\n");
+    expect((await check()).notWhole).toMatchObject({ stops: false, canSay: true, deleted: [KELL] });
+    await sync((l) => l.id === "the-oath");
+    expect(names()).toContain("Zorvane Kell");
+    expect(await shipped()).not.toContain("Zorvane Kell");
+    // One answer, and it isn't asked again.
+    const said = await check(request({ whole: true, gone: [KELL] }));
+    expect(said.notWhole).toBeUndefined();
+    expect(names()).not.toContain("Zorvane Kell");
+    expect((await check()).notWhole).toBeUndefined();
+  });
+
+  it("one whose name another hidden note took over is asked about once that one drops it (R-132)", async () => {
+    choose({ ...USUAL_FOLDERS, Prep: "skip" });
+    const KELL = "Prep/Zorvane Kell.md";
+    inVault(KELL, "The traitor.\n");
+    await sync();
+    fs.rmSync(path.join(vault, KELL));
+    inVault("Prep/Plans.md", "---\naliases: [Zorvane Kell]\n---\nSoon.\n");
+    expect((await check()).notWhole).toBeUndefined();
+    inVault("Prep/Plans.md", "Soon.\n");
+    expect((await check()).notWhole).toMatchObject({ deleted: [KELL] });
+    expect(names()).toContain("Zorvane Kell");
+  });
+
+  it("one that moved to another folder isn't asked about, then or later (R-132)", async () => {
+    choose({ ...USUAL_FOLDERS, Prep: "skip" });
+    inVault("Prep/Zorvane Kell.md", "---\naliases: [The Heron]\n---\nThe traitor.\n");
+    await sync();
+    move("Prep/Zorvane Kell.md", "Prep/Old/Zorvane Kell.md");
+    expect((await check()).notWhole).toBeUndefined();
+    inVault("Prep/Old/Zorvane Kell.md", "The traitor.\n");
+    expect((await check()).notWhole).toBeUndefined();
+    expect(names()).not.toContain("The Heron");
+  });
+
   describe("and most of the vault is deleted too", () => {
     const KELL = "Prep/Zorvane Kell.md";
     const SOME = ["Ann", "Bob", "Cid", "Dov", "Eli"].map((n) => `03_Entities/${n}.md`);

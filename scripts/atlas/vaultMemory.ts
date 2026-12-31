@@ -213,9 +213,16 @@ export interface VaultLook {
 
 /**
  * Whether this is the whole vault the last check saw, and what to remember of it.
+ *
+ * Every hidden note a check ever saw is remembered, also one of a vault that may be another. Its
+ * names stay hidden until one of these, and nothing else lets one go (R-132):
+ * - the note is there, can be read, and doesn't have the name any more;
+ * - a note for players has the name;
+ * - the note is missing and the DM says so: `isWhole`, of the notes in `saidGone`, or without that
+ *   of all that are missing but the renamed ones.
+ *
  * `rule`: who gets each folder now. `hadNames`: there is a list of hidden names already.
- * `isWhole`: the DM says so. With `saidGone` only that these notes are gone, so nothing else is let go;
- * without it every note that is missing is, but a renamed one keeps its old name hidden. `followed`: the notes that Sync found under another name; `sure`: not by a guess.
+ * `followed`: the notes that Sync found under another name; `sure`: not by a guess.
  */
 export function lookAtVault(
   memory: VaultMemory | null,
@@ -249,7 +256,7 @@ export function lookAtVault(
   );
   const there = keysOf(vault.files);
   const names = new Set([...found.names, ...found.open].map(looseNameKey));
-  // Moved is not gone: its names are still in the vault.
+  // Not while all its names are in the vault: it may only have moved.
   const isGone = ([p, n]: (typeof all)[number]) =>
     !there.has(folderKey(p)) && !n.names.every((name) => names.has(looseNameKey(name)));
   const forgotten = keysOf(saidGone ?? []);
@@ -259,6 +266,17 @@ export function lookAtVault(
     return !(said && answered && isGone([p, n]));
   });
   const gone = before.filter(isGone);
+  // Other notes have all its names now, so it is asked about once they don't. Not when players may
+  // know them, or when one of the same file name has them all: then that is the note.
+  const open = new Set(found.open.map(looseNameKey));
+  const fileOf = (p: string) => folderKey(path.posix.basename(p));
+  const elsewhere = before.filter(([p, n]) => {
+    if (there.has(folderKey(p)) || isGone([p, n])) return false;
+    const allIn = (names: ReadonlySet<string>) => n.names.every((x) => names.has(looseNameKey(x)));
+    const isMoved = ([q, s]: [string, { names: string[]; hidden?: true }]) =>
+      s.hidden && fileOf(q) === fileOf(p) && allIn(new Set(s.names.map(looseNameKey)));
+    return !allIn(open) && ![...seen].some(isMoved);
+  });
   // Another vault, or one that hardly started to download: it says nothing about this one.
   // Only what the last check saw counts: every old name stays in `notes`, so those add up.
   const last = keysOf(memory?.files ?? []);
@@ -300,21 +318,16 @@ export function lookAtVault(
           ? "hidden"
           : "players";
   if (isOther && memory) {
-    // It may still be this one, so what it hides is remembered too. That only hides more.
+    // It may still be this one, so what it hides is remembered too: the next check asks about it.
     const hiding = vault.folders
       .map((f) => [f, was(f)] as const)
       .filter(([, w]) => w !== "players");
     const folders = { ...memory.folders, ...Object.fromEntries(hiding) };
     const notes = Object.fromEntries(before);
-    // So are its notes, when some of this one's are in it: the next question names those that go.
-    if (left.length < wasThere.length) {
-      for (const [p, n] of seen) {
-        const old = Object.hasOwn(notes, p) ? notes[p] : undefined;
-        notes[p] = {
-          names: [...new Set([...n.names, ...(old?.names ?? [])])],
-          ...((n.hidden || old?.hidden) && { hidden: true }),
-        };
-      }
+    for (const [p, n] of seen) {
+      if (!n.hidden) continue;
+      const old = Object.hasOwn(notes, p) ? notes[p].names : [];
+      notes[p] = { names: [...new Set([...n.names, ...old])], hidden: true };
     }
     return { memory: { ...memory, folders, notes }, why, goneNames, renamed };
   }
@@ -331,6 +344,7 @@ export function lookAtVault(
       files: vault.files,
       notes: Object.fromEntries([
         ...gone,
+        ...elsewhere,
         // Some of its names may be missing when it can't be read.
         ...[...seen].map(([p, n]) => [
           p,

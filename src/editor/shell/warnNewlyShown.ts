@@ -199,7 +199,8 @@ function tell(
   const takeBack = wayBack(store, own, back);
   /** On screen now; none while nothing of it is true. */
   let up: { id?: string | number } | null = null;
-  let left = 0;
+  /** What it names. */
+  let named = new Set<Shown>();
   let since = Date.now();
   let going: ReturnType<typeof setTimeout> | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -239,16 +240,17 @@ function tell(
     const state = store.getState();
     if (state.status !== "ready") return;
     const now = stillTrue(shown, was, state);
-    const count = now.reduce((n, to) => n + to.shown.length, 0);
-    if (count === left) return;
-    if (count > left) {
+    const names = new Set(now.flatMap((to) => to.shown));
+    const isNew = [...names].some((s) => !named.has(s));
+    if (!isNew && names.size === named.size) return;
+    if (isNew) {
       since = Date.now();
       clearTimeout(going);
       going = undefined;
       goIfDone();
     }
-    left = count;
-    if (count > 0) show(now);
+    named = names;
+    if (names.size > 0) show(now);
     else hide();
   };
   const unlisten = store.subscribe(() => {

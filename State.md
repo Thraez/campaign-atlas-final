@@ -26,7 +26,7 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
   Then a side for a city's name, so that it covers no painted one (R-128, #226), and three fixes for the DM: comments in
   `world.yaml`, a town's blended picture in the DM's own views, and search by a pin's name (R-129, #227).
 - **The new editor was played through (2026-12-31)** on a copy of the real content: every job worked and undo gave each file back. What
-  got in the way is fixed in R-130. Sync, campaigns, keys and the map tree were played after that: R-131.
+  got in the way is fixed in R-130. Sync, campaigns, keys and the map tree were played after that: R-131. Its review found two more gaps: R-132.
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **The old editor is gone (R-70):** page and server side, on the owner's word of 2026-12-31. The v1 build, the

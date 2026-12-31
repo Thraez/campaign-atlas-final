@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as c from "@/editor/model/commands";
 import { renewNoteEntry } from "@/editor/model/noteCommands";
-import { addSound, moveSound } from "@/editor/model/sound";
+import { addSound, moveSound, setSoundVisibility } from "@/editor/model/sound";
 import { NOTICED_MS, takeStep, warnNewlyShown, wentElsewhere } from "@/editor/shell/warnNewlyShown";
 import { EditorStore } from "@/editor/store";
 import { editorServer } from "@/test/helpers/editorServer";
@@ -222,6 +222,29 @@ describe("names only what players still see (R-131)", () => {
     expect(vi.mocked(toast.warning).mock.calls[1][1]).toMatchObject({ id: "warning" });
     // And it still goes when its time is up.
     vi.advanceTimersByTime(NOTICED_MS);
+    expect(toast.dismiss).toHaveBeenCalledWith("warning");
+  });
+
+  it("one edit that hides one and shows another again changes the name, for its full time (R-132)", () => {
+    const path = { kind: "route", mapId: "oskmark", routeId: "eel-path" } as const;
+    run(c.deleteRegion("oskmark", "the-murkwater"));
+    vi.runAllTimers();
+    run(c.setVisibility(path, "main", "dm"));
+    vi.advanceTimersByTime(NOTICED_MS - 1000);
+    expect(said()[1]).toMatch(/Lantern Road: .*Frog Chorus.*Sandbox/);
+    run((s) => {
+      const next = c.setVisibility(path, "main", "player")(s);
+      return typeof next === "string"
+        ? next
+        : setSoundVisibility("oskmark", "frog-chorus", "main", "dm")(next);
+    });
+    vi.advanceTimersByTime(0);
+    expect(said()).toHaveLength(3);
+    expect(said()[2]).toMatch(/Lantern Road: .*Eel Path.*Sandbox/);
+    expect(said()[2]).not.toMatch(/Lantern Road: [^.]*Frog Chorus/);
+    vi.advanceTimersByTime(NOTICED_MS - 1);
+    expect(toast.dismiss).not.toHaveBeenCalledWith("warning");
+    vi.advanceTimersByTime(1);
     expect(toast.dismiss).toHaveBeenCalledWith("warning");
   });
 });

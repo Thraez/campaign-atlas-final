@@ -383,7 +383,8 @@ change the sentence in Obsidian and sync again, or let players see what has that
 
 After you change who gets a folder, press **Check** before you publish: Publish asks for it. If notes that only you have are missing
 then, Sync names them. Wait until your vault has finished downloading and check again. If you deleted them, press **Yes, it's gone**
-(**This is my whole vault** when there are many). Until then their names stay hidden from players. A note you only renamed stands under
+(**This is my whole vault** when there are many). Until then their names stay hidden from players. After a check of another
+vault by mistake, Sync asks the same about the notes in that one, once. A note you only renamed stands under
 **Renamed**, and its old name stays hidden too. Sync asks about it only when a note for players still says the old name, or when it can't
 tell which note it was.
 
