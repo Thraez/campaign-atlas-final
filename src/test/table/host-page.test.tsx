@@ -7,6 +7,7 @@ import { openHost, type TableHost } from "../../../scripts/atlas/table/host";
 const state: TableState = {
   run: "r",
   covered: false,
+  making: false,
   site: { n: 3, url: "http://127.0.0.1:5000/atlas/table" },
   view: null,
 };
@@ -25,7 +26,7 @@ beforeEach(async () => {
     });
   });
   vi.useFakeTimers();
-  document.body.innerHTML = '<div id="cover"><p id="hint"></p></div>';
+  document.body.innerHTML = /<div id="cover">.*<\/div>/.exec(html)![0];
   said = [];
   class Stream {
     onmessage: (e: { data: string }) => void = () => {};
@@ -82,7 +83,7 @@ const at = (n: number, view: TableState["view"] = null): TableState => ({
   site: { ...state.site!, n },
   view,
 });
-const dark: TableState = { run: "r", covered: true, site: null, view: null };
+const dark: TableState = { run: "r", covered: true, making: false, site: null, view: null };
 
 it("says who it is when it says what it drew", () => {
   send(at(3));
@@ -116,4 +117,19 @@ it("closes the card on screen while the next version loads, and opens none there
   // The text there may be older than the card.
   send(at(4, view));
   expect(told).toHaveBeenCalledTimes(1);
+});
+
+it("says that the map is being made ready, also after the click, and only then", () => {
+  const says = () =>
+    [...document.querySelectorAll<HTMLElement>("#cover p")]
+      .filter((p) => !p.hidden)
+      .map((p) => p.textContent);
+  expect(says()).toEqual(["Click for full screen"]);
+  send({ ...dark, making: true });
+  expect(says()).toEqual(["The map is being made ready.", "Click for full screen"]);
+  document.documentElement.requestFullscreen = () => Promise.resolve();
+  dispatchEvent(new Event("click"));
+  expect(says()).toEqual(["The map is being made ready."]);
+  send(dark);
+  expect(says()).toEqual([]);
 });

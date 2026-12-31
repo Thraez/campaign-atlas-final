@@ -1,9 +1,8 @@
 /** The table window, as the editor keeps up with it (R-123, part 5). */
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { CanvasCamera, CanvasView } from "@/atlas/canvas/AtlasCanvas";
-import type { TableView } from "@/atlas/table/messages";
 import { tableApi, type TableApi } from "./api";
-import type { TableInfo, TableMode } from "./types";
+import type { DmView, TableInfo, TableMode } from "./types";
 
 const POLL_MS = 1000;
 /** A camera that fits the map says where it ended soon after: that one is meant. */
@@ -18,17 +17,19 @@ export interface Looking {
   size: { width: number; height: number };
   /** The note of the place that is open. */
   place: string | null;
+  /** What was picked to open it. */
+  by: DmView["by"];
 }
 
 /** What the DM sees, for the table. The editor's canvas stands upright, so its screen is a plain rectangle. */
 export function viewForTable(
-  { view, camera, size, place }: Looking,
+  { view, camera, size, place, by }: Looking,
   screen: { clientWidth: number; clientHeight: number } | null,
-): TableView {
+): DmView {
   const map = view.kind === "map" ? view.mapId : null;
   if (camera === "fit" || !screen?.clientWidth || !screen.clientHeight) {
-    const center: TableView["center"] = [size.width / 2, size.height / 2];
-    return { map, center, span: [size.width, size.height], place };
+    const center: DmView["center"] = [size.width / 2, size.height / 2];
+    return { map, center, span: [size.width, size.height], place, by };
   }
   const scale = 2 ** camera.zoom;
   return {
@@ -36,7 +37,15 @@ export function viewForTable(
     center: [camera.center[0], camera.center[1]],
     span: [screen.clientWidth / scale, screen.clientHeight / scale],
     place,
+    by,
   };
+}
+
+/** For a window that says what players get when: that their table gets it before. */
+export function tableToo(info: TableInfo | null, campaign: string): string {
+  if (info?.campaign !== campaign) return "";
+  const holds = (info.mode === "blank" ? info.before : info.mode) === "hold";
+  return ` The table window gets it sooner: ${holds ? "when you press Show now." : "by itself, some seconds from now."}`;
 }
 
 export interface TableHere {
@@ -44,6 +53,8 @@ export interface TableHere {
   info: TableInfo | null;
   /** The DM still has to say for which campaign. */
   asking: boolean;
+  /** A change isn't saved, or the server hasn't said how the table stands since it was. */
+  unsaved: boolean;
   /** Why the last thing asked of it didn't happen. */
   problem: string | null;
   /** "" asks which campaign. */
@@ -58,6 +69,7 @@ export function useTable({
   looking,
   stage,
   save,
+  unsaved,
   api = tableApi,
 }: {
   looking: Looking;
@@ -65,6 +77,8 @@ export function useTable({
   stage: RefObject<HTMLElement>;
   /** Save what isn't saved; why it couldn't, or null. */
   save: () => Promise<string | null>;
+  /** Something isn't saved, or is on its way. */
+  unsaved: boolean;
   api?: TableApi;
 }): TableHere {
   const [info, setInfo] = useState<TableInfo | null>(null);
@@ -74,11 +88,15 @@ export function useTable({
   /** An answer that comes after a later one is old. */
   const asked = useRef(0);
   const known = useRef(0);
+  const [old, setOld] = useState(unsaved);
+  const isUnsaved = useRef(unsaved);
   const ask = useCallback(async (what: () => Promise<TableInfo | null>) => {
     const n = ++asked.current;
+    const saved = !isUnsaved.current;
     const now = await what();
     if (n < known.current) return;
     known.current = n;
+    if (saved && !isUnsaved.current) setOld(false);
     const next = now?.campaign ? now : null;
     // The same as before draws nothing anew.
     setInfo((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
@@ -96,6 +114,12 @@ export function useTable({
   useEffect(() => void ask(api.info).catch(() => {}), [ask, api]);
 
   const open = info !== null;
+  // A version that waits may not be the content any more: until the server was asked after the save.
+  useEffect(() => {
+    isUnsaved.current = unsaved;
+    if (unsaved) setOld(true);
+    else if (open) void ask(api.info).catch(() => {});
+  }, [unsaved, open, ask, api]);
   useEffect(() => {
     if (!open) return;
     let timer = 0;
@@ -122,7 +146,7 @@ export function useTable({
   }, [open, ask, api]);
 
   // The view: at most one on its way, and after it the latest one only.
-  const wanted = useRef<{ key: string; view: TableView } | null>(null);
+  const wanted = useRef<{ key: string; view: DmView } | null>(null);
   const sent = useRef("");
   const sending = useRef(false);
   const send = useCallback(async () => {
@@ -163,6 +187,7 @@ export function useTable({
   return {
     info,
     asking,
+    unsaved: unsaved || old,
     problem,
     open: (campaign) => {
       setProblem(null);

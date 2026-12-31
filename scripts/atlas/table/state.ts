@@ -2,9 +2,9 @@
  * The table's state and its rules (R-123, part 5): which version is on it, which waits, and where it
  * looks. No I/O.
  */
-import type { TableState, TableView } from "../../../src/atlas/table/messages";
-import type { Blocked, TableMode } from "../../../src/editor/table/types";
-import { whatTableGets, type TableAtlas } from "./whatTableGets";
+import type { TableState } from "../../../src/atlas/table/messages";
+import type { Blocked, DmView, TableMode } from "../../../src/editor/table/types";
+import { stillThere, whatTableGets, type TableAtlas } from "./whatTableGets";
 
 /** One build that passed every scan. */
 export interface Version {
@@ -21,9 +21,9 @@ export interface Table<V extends Version = Version> {
   /** The mode under Blank. */
   before: "follow" | "hold";
   /** The DM's last view, whether or not the table may have it. */
-  dm: TableView | null;
+  dm: DmView | null;
   /** What the table was last told. */
-  view: TableView | null;
+  view: DmView | null;
   blocked: Blocked | null;
   /** On the table. */
   up: V | null;
@@ -35,6 +35,8 @@ export interface Table<V extends Version = Version> {
   checking: boolean;
   /** Text of the version on the table changed since: what holds it is handed to nobody any more. */
   withheld: boolean;
+  /** The first version is being made: the window may say so. */
+  making: boolean;
 }
 
 export const newTable = <V extends Version>(
@@ -53,27 +55,32 @@ export const newTable = <V extends Version>(
   shut: new Set(),
   checking: false,
   withheld: false,
+  making: false,
 });
 
 /** Hold still, also while it is dark. */
 export const holds = (t: Table) => (t.mode === "blank" ? t.before : t.mode) === "hold";
 
+/** The window gets this and nothing else of it: not how a card was opened. */
+const seenBy = ({ map, center, span, place }: DmView) => ({ map, center, span, place });
+
 /** What the window is sent. */
 export const stateOf = (t: Table): TableState => ({
   run: t.run,
   covered: t.mode === "blank" || !t.up,
+  making: t.making && t.mode !== "blank",
   site: t.up && { n: t.up.n, url: t.up.url },
-  view: t.up && t.view,
+  view: t.up && t.view && seenBy(t.view),
 });
 
 /** The same for one window, which has drawn version `drew`. One that would still have to read a withheld version is dark. */
 export const stateFor = (t: Table, drew: number | null): TableState =>
   t.withheld && t.up && t.up.n !== drew
-    ? { run: t.run, covered: true, site: null, view: null }
+    ? { run: t.run, covered: true, making: false, site: null, view: null }
     : stateOf(t);
 
-const withoutShut = (t: Table, view: TableView | null): TableView | null =>
-  view?.place && t.shut.has(view.place) ? { ...view, place: null } : view;
+const withoutShut = (t: Table, view: DmView | null): DmView | null =>
+  view?.place && t.shut.has(view.place) ? { ...view, place: null, by: null } : view;
 
 /** Look where the DM looks, as far as the players can. */
 function follow(t: Table): void {
@@ -83,7 +90,7 @@ function follow(t: Table): void {
   t.blocked = blocked;
 }
 
-export function look(t: Table, dm: TableView): void {
+export function look(t: Table, dm: DmView): void {
   t.dm = dm;
   follow(t);
 }
@@ -94,12 +101,13 @@ function put<V extends Version>(t: Table<V>, v: V): void {
   t.ready = null;
   t.shut = new Set();
   t.withheld = false;
-  t.view = t.view && whatTableGets(t.view, v.atlas).send;
+  t.view = t.view && stillThere(t.view, v.atlas);
   follow(t);
 }
 
 /** A version has passed. On Hold it waits, unless `lifts`: it only takes away what was hidden. */
 export function passed<V extends Version>(t: Table<V>, v: V, lifts = false): void {
+  t.making = false;
   if (holds(t) && !lifts) t.ready = v;
   else put(t, v);
 }

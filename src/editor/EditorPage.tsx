@@ -95,7 +95,7 @@ import { clashNames } from "./model/hideToo";
 import { stillFound } from "./model/stillFound";
 import { StillFoundHere } from "./panels/SearchOnly";
 import { TableBar } from "./table/TableBar";
-import { useTable } from "./table/useTable";
+import { tableToo, useTable, type Looking } from "./table/useTable";
 import { useGoTo } from "./useGoTo";
 import { whatChanged } from "./shell/whatChanged";
 import { panelFromLink } from "./shell/panelLink";
@@ -1602,18 +1602,28 @@ function Editor({
     onBack: () => setScreen(null),
   };
 
-  /** The place the DM has open, for the table's card. */
-  const openPlace = () => {
-    if (openNotePath !== null) return state.notes.find((n) => n.path === openNotePath)?.id ?? null;
-    if (picked?.mapId !== here?.id || !here) return null;
-    if (picked?.kind === "pin") return here.pins?.[picked.index]?.note ?? null;
-    if (picked?.kind !== "region") return null;
-    return here.regions?.find((r) => r.id === picked.regionId)?.entityId ?? null;
+  /** The place the DM has open, for the table's card, and what was picked for it. */
+  const openPlace = (): Pick<Looking, "place" | "by"> => {
+    const pin = picked?.kind === "pin" && picked.mapId === here?.id && here?.pins?.[picked.index];
+    const area =
+      picked?.kind === "region" &&
+      picked.mapId === here?.id &&
+      here?.regions?.find((r) => r.id === picked.regionId);
+    const of: Pick<Looking, "place" | "by"> = pin
+      ? { place: pin.note, by: { kind: "pin", x: pin.x, y: pin.y } }
+      : area && area.entityId !== undefined
+        ? { place: area.entityId, by: { kind: "area", id: area.id } }
+        : { place: null, by: null };
+    if (openNotePath === null) return of;
+    const note = state.notes.find((n) => n.path === openNotePath)?.id ?? null;
+    // Its text, opened from the pin that is still picked: that is the same place.
+    return note === of.place ? of : { place: note, by: null };
   };
   const table = useTable({
-    looking: { view: here ? view : { kind: "ocean" }, camera, size: viewSize, place: openPlace() },
+    looking: { view: here ? view : { kind: "ocean" }, camera, size: viewSize, ...openPlace() },
     stage,
     save: screenProps.save,
+    unsaved: state.save.kind !== "saved",
   });
 
   return (
@@ -1952,6 +1962,7 @@ function Editor({
           mapId={showing.mapId}
           pins={showing.pins}
           load={noteActions.load}
+          alsoTable={tableToo(table.info, showing.campaign)}
           onShow={(plan) => showMany(plan, set.campaigns.get(showing.campaign)!.name, showing.done)}
           onGo={(mapId) => {
             setShowing(null);
@@ -1965,6 +1976,7 @@ function Editor({
         <ShowMapDialog
           plan={mapPlan}
           to={set.campaigns.get(showingMap.campaign)!.name}
+          alsoTable={tableToo(table.info, showingMap.campaign)}
           onShow={(plan) => showMap(plan, set.campaigns.get(showingMap.campaign)!.name)}
           onClose={() => setShowingMap(null)}
         />

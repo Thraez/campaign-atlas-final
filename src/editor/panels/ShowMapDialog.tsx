@@ -27,12 +27,15 @@ const holdsWords = ({ secrets, open, lockedFor }: Holds): string[] => [
 export function ShowMapDialog({
   plan,
   to,
+  alsoTable = "",
   onShow,
   onClose,
 }: {
   plan: MapPlan;
   /** The campaign's name. */
   to: string;
+  /** What to say when they have a table window. */
+  alsoTable?: string;
   /** Do it: one step. */
   onShow: (plan: MapPlan) => void;
   onClose: () => void;
@@ -51,6 +54,7 @@ export function ShowMapDialog({
           </AlertDialogTitle>
           <AlertDialogDescription>
             The players of {to} get this the next time you publish. You can undo it until then.
+            {alsoTable}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div

@@ -20,13 +20,18 @@ interface Status {
   detail?: string;
 }
 
-function statusOf(t: TableInfo, nameOf: (b: Blocked) => string): Status {
+const whatOf = (b: Blocked, name: string) =>
+  b.kind === "pin" || b.kind === "area" ? `the ${b.kind} of ${name}` : name;
+
+/** It says so whenever the table is dark. */
+function statusOf(t: TableInfo, unsaved: boolean, nameOf: (b: Blocked) => string): Status {
   if (t.failed) {
     const [first, ...more] = t.failed;
     const at = t.failed.find((f) => f.target)?.target;
-    const still = t.shows
-      ? `The table still shows the version from ${time(t.shows)}.`
-      : "The table stays dark.";
+    const still =
+      t.shows && !t.dark
+        ? `The table still shows the version from ${time(t.shows)}.`
+        : "The table stays dark.";
     const rest = more.length > 0 ? ` And ${more.length} more.` : "";
     return {
       text: `${still} ${first?.message ?? ""}${rest}`,
@@ -35,18 +40,27 @@ function statusOf(t: TableInfo, nameOf: (b: Blocked) => string): Status {
       detail: first?.detail,
     };
   }
+  if (t.mode === "blank" && t.dark) {
+    return { text: `The table is dark${t.ready ? ". A new version is ready" : ""}` };
+  }
+  if (t.ready && unsaved) {
+    return { text: `Your last change isn't saved yet${t.dark ? ". The table is dark" : ""}` };
+  }
   if (t.ready) {
-    return { text: t.hid ? "Ready to show. The table is dark until then" : "Ready to show" };
+    return { text: `Ready to show${t.dark ? ". The table is dark until then" : ""}` };
   }
-  if (!t.shows) {
-    return { text: t.hid ? "The table is dark until the change is in" : "Getting the table ready" };
-  }
+  if (!t.shows && !t.hid) return { text: "Getting the table ready. It is dark until then" };
+  if (t.dark) return { text: "The table is dark until the change is in" };
   if (t.windows === 0) return { text: "No table window is open" };
   if (t.late) return { text: "The table window hasn't drawn the new version", bad: true };
-  if (t.mode === "blank") return { text: "The table is dark" };
   if (t.blocked) {
-    const stays = t.blocked.kind === "map" ? "The table stays where it was." : "It shows no card.";
-    return { text: `Players don't have ${nameOf(t.blocked)}. ${stays}` };
+    const what = whatOf(t.blocked, nameOf(t.blocked));
+    // It may be one that was only just placed or moved.
+    if (what !== nameOf(t.blocked) && t.building) {
+      return { text: `The table doesn't have ${what}. Your change is on its way.` };
+    }
+    const stays = t.blocked.kind === "note" ? "It shows no card." : "The table stays where it was.";
+    return { text: `Players don't have ${what}. ${stays}` };
   }
   return { text: t.building ? "On the table. Your change is on its way" : "On the table" };
 }
@@ -71,7 +85,7 @@ export function TableBar({
 } & ShowInEditor) {
   const { info, asking, problem } = table;
   if (!info && !asking && !problem) return null;
-  const status = info && statusOf(info, nameOf);
+  const status = info && statusOf(info, table.unsaved, nameOf);
   const name = info && (campaigns.find((c) => c.id === info.campaign)?.name ?? info.campaign);
   return (
     <section
@@ -131,7 +145,7 @@ export function TableBar({
               onChange={(m) => table.mode(m === "blank" && info.mode === "blank" ? info.before : m)}
             />
           </div>
-          {info.ready && (
+          {info.ready && !table.unsaved && (
             <Button size="sm" onClick={table.show}>
               Show now
             </Button>

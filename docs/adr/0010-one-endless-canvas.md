@@ -162,6 +162,8 @@ choices, not his.
   skipped or its result remembered. The window's own page holds a cover and that site in a frame, on port 4290 of this computer.
 - **What the server tells the window** is a version, a map or note id that this version holds, and a camera. A place players don't have is
   not sent, nor a reason: the table stays where it was, and only the DM's bar says why.
+- **A card opened by a pin or an area needs that pin or area.** Players may have a note and not its pin. The editor says what was picked,
+  the server looks for it in the version's own atlas, and the window hears neither.
 - **A hide goes dark first.** After every change the server works out what the campaign gets now and compares it with what is on the
   table. Something less, and the table is dark before a build starts, and the old site is off its port. In doubt it is dark.
 - **Another name is a hide too.** The table also goes dark when the words, shape or look of a map, area, route or pin change, or the title
@@ -173,6 +175,9 @@ choices, not his.
 - **On Hold a version waits only while it is the content.** Any change after it throws it away, so Show now never brings back what was
   just taken out. The content is compared once more right before a version goes up.
 - **After a hide on Hold** the dark lifts by itself only if the new version adds nothing. Otherwise it waits for Show now.
+- **A version that is the same is dropped.** Every change is built and scanned; when the site differs from the one that is up only in the time
+  it was made, the one that is up stays and counts as made from the new content.
+- **While the first version is made** the window says that the map is being made ready. Any later dark says nothing: it may be a hide.
 - **Without ears it is dark.** If the content folder can't be watched, a change could go by unseen: dark until it can.
 - **A hide is noticed after it is saved,** a moment later. So the DM guide says: Blank first when it matters.
 - **Two dev servers.** The first has the port and the table; the second says the port is taken and leaves the other's files alone.

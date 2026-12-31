@@ -25,6 +25,7 @@ function page(port: number) {
   };
   const cover = document.getElementById("cover")!;
   const hint = document.getElementById("hint")!;
+  const making = document.getElementById("making")!;
   let state: TableState | null = null;
   let now: Frame | null = null;
   let next: Frame | null = null;
@@ -47,6 +48,7 @@ function page(port: number) {
     const dark = !state || state.covered || !now;
     cover.className = dark ? "" : "off";
     if (!dark) hint.hidden = true;
+    making.hidden = !state?.making;
   };
   const drew = (f: Frame) => {
     if (toldOf !== f.key) said(f.n, true);
@@ -162,13 +164,13 @@ const html = (port: number) => `<!doctype html>
       html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0e13; cursor: none; }
       iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none; transition: opacity 0.3s linear; }
       iframe.on { opacity: 1; }
-      #cover { position: fixed; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; background: #0b0e13; color: #6d7683; font: 1.4rem/1.4 system-ui, sans-serif; }
+      #cover { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0b0e13; color: #6d7683; font: 1.4rem/1.4 system-ui, sans-serif; }
       #cover.off { opacity: 0; transition: opacity 0.3s linear; }
       @media (prefers-reduced-motion: reduce) { iframe, #cover.off { transition: none; } }
     </style>
   </head>
   <body>
-    <div id="cover"><p id="hint">Click for full screen</p></div>
+    <div id="cover"><p id="making" hidden>The map is being made ready.</p><p id="hint">Click for full screen</p></div>
     <script>${script(port)}</script>
   </body>
 </html>
@@ -177,6 +179,8 @@ const html = (port: number) => `<!doctype html>
 export interface TableHost {
   port: number;
   windows(): number;
+  /** Whether one of them is told to be dark. */
+  dark(): boolean;
   /** Tell every window how it is now. */
   send(): void;
   close(): void;
@@ -198,11 +202,12 @@ const HEADERS = {
 };
 
 export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<TableHost> {
-  /** The windows: what each calls itself, the version it was last told of, and the one on its screen. */
-  type Window = { id: string | null; told: number | null; drew: number | null };
+  /** The windows: what each calls itself, the version it was last told of, the one on its screen, and whether it is dark. */
+  type Window = { id: string | null; told: number | null; drew: number | null; dark: boolean };
   const open = new Map<http.ServerResponse, Window>();
   const tell = (w: Window, res: http.ServerResponse) => {
     const s = on.state(w.drew);
+    w.dark = s.covered;
     w.told = s.site?.n ?? null;
     if (w.told === null) w.drew = null;
     res.write(`data: ${JSON.stringify(s)}\n\n`);
@@ -235,7 +240,7 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
       }
       if (url.pathname === "/events" && req.method === "GET") {
         res.writeHead(200, { ...HEADERS, "Content-Type": "text/event-stream" });
-        const w: Window = { id: url.searchParams.get("w"), told: null, drew: null };
+        const w: Window = { id: url.searchParams.get("w"), told: null, drew: null, dark: true };
         open.set(res, w);
         tell(w, res);
         res.on("close", () => {
@@ -267,6 +272,7 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
   return {
     port: (server.address() as { port: number }).port,
     windows: () => open.size,
+    dark: () => [...open.values()].some((w) => w.dark),
     send: () => open.forEach(tell),
     close() {
       clearInterval(beat);

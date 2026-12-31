@@ -23,6 +23,8 @@ export interface TableState {
   /** New for each start of the server. */
   run: string;
   covered: boolean;
+  /** There is no map yet, and the first is being made. */
+  making: boolean;
   /** The build to show. */
   site: { n: number; url: string } | null;
   view: TableView | null;
