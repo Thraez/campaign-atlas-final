@@ -1,22 +1,44 @@
 /**
- * The marks of many pins painted on one canvas while the map zooms (R-123). As elements each is
- * restyled and put in its layer again for every frame, which with 200 pins on a map took three
- * quarters of a slow device's time. Painted, they are one picture. `PinLayer` says which
- * marks and when; once the map stands still the elements are back.
+ * The marks and names of many pins painted on one canvas while the map zooms (R-123). As elements
+ * each is restyled and put in its layer again for every frame, which with 200 pins on a map took
+ * three quarters of a slow device's time. Painted, they are one picture. `PinLayer` says which
+ * pins and when; once the map stands still the elements are back.
  *
- * A mark is painted from the same drawing as the element's (`pinSvg`), so the two look alike.
+ * A mark is painted from the same drawing as the element's (`pinSvg`), and a name with the style
+ * its element has on the page, so the two look alike.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
 import { pinSvg, type PinPreset } from "../pins/presets";
+import type { LabelSize } from "../pins/labelLayout";
 import type { Viewport } from "../ocean/zoomHandoff";
 
 /** The box of a pin's mark, and where in it the pin's spot is: as in `src/index.css`. */
 const BOX = 44;
 const SPOT = [22, 32] as const;
 
+/** Room round a name for its shadow and arrow. */
+const ROOM = 12;
+/** So many names are drawn in one frame at most; the others stay elements for another. */
+const NAMES_A_FRAME = 8;
+const MOST_NAMES = 600;
+
+export interface PaintedName {
+  picture: HTMLCanvasElement;
+  /** From the pin's spot to the picture's top left. */
+  left: number;
+  top: number;
+  /** Of one that stands. */
+  opacity: number;
+}
+
 export interface PaintedPin {
   mark: CanvasImageSource;
+  /** How visible the mark alone is: an undiscovered pin's is dimmer. */
+  look: number;
+  name?: PaintedName | null;
+  /** How far the name is in, 0 to 1. */
+  shown: number;
   /** Its spot on screen. */
   x: number;
   y: number;
@@ -26,14 +48,19 @@ export interface PaintedPin {
 export interface PinSurface {
   /** The picture of a mark, or nothing while it is being made. */
   markOf(style: Pick<PinPreset, "color" | "shape">, dim: boolean): CanvasImageSource | undefined;
-  /** Paints these pins, the last on top, and nothing else. */
-  paint(pins: PaintedPin[], screen: Viewport, pane: { x: number; y: number }): void;
+  /**
+   * The picture of a name, as `label` shows it. Undefined while it is still to be made; null if it
+   * would not get the size the browser gives it.
+   */
+  nameOf(label: HTMLElement, text: string, size?: LabelSize): PaintedName | null | undefined;
+  /** Paints these pins, the last on top, and nothing else. `at`: where the parent is on screen. */
+  paint(pins: PaintedPin[], screen: Viewport, at: { x: number; y: number }): void;
   clear(): void;
   remove(): void;
 }
 
 /** Nothing where the browser can't leave an element's insides out, or has no canvas (tests). */
-export function pinSurface(pane: HTMLElement): PinSurface | null {
+export function pinSurface(parent: HTMLElement): PinSurface | null {
   if (!globalThis.CSS?.supports?.("content-visibility", "hidden")) return null;
   const el = document.createElement("canvas");
   const to = el.getContext("2d");
@@ -41,8 +68,13 @@ export function pinSurface(pane: HTMLElement): PinSurface | null {
   el.className = "atlas-pins-painted";
   el.setAttribute("aria-hidden", "true");
   el.hidden = true;
-  pane.appendChild(el);
+  parent.appendChild(el);
   const marks = new Map<string, HTMLCanvasElement | undefined>();
+  const names = new Map<string, PaintedName | null>();
+  /** The style of the names by class, read once in a zoom. */
+  const styles = new Map<string, NameStyle | null>();
+  let made = 0;
+  let frame: unknown;
 
   return {
     markOf({ color, shape }, dim) {
@@ -58,6 +90,23 @@ export function pinSurface(pane: HTMLElement): PinSurface | null {
       }
       return marks.get(key);
     },
+    nameOf(label, text, size) {
+      let style = styles.get(label.className);
+      if (style === undefined) styles.set(label.className, (style = nameStyle(label)));
+      if (!style || !size) return null;
+      const ratio = window.devicePixelRatio || 1;
+      const key = `${text} ${size.width} ${ratio} ${style.key}`;
+      if (!names.has(key)) {
+        const now = document.timeline.currentTime;
+        if (frame !== now) [frame, made] = [now, 0];
+        if (made >= NAMES_A_FRAME) return undefined;
+        made++;
+        if (names.size >= MOST_NAMES) names.clear();
+        // As the page writes it: runs of spaces are one.
+        names.set(key, drawName(text.replace(/\s+/g, " ").trim(), style, size, ratio));
+      }
+      return names.get(key);
+    },
     paint(pins, { width, height }, { x, y }) {
       const ratio = window.devicePixelRatio || 1;
       const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
@@ -71,12 +120,19 @@ export function pinSurface(pane: HTMLElement): PinSurface | null {
       to.clearRect(0, 0, w, h);
       to.setTransform(w / width, 0, 0, h / height, 0, 0);
       for (const p of pins) {
-        to.globalAlpha = p.opacity;
+        to.globalAlpha = p.opacity * p.look;
         to.drawImage(p.mark, p.x - SPOT[0], p.y - SPOT[1], BOX, BOX);
+        if (!p.name) continue;
+        const { picture, left, top, opacity } = p.name;
+        to.globalAlpha = p.opacity * p.shown * opacity;
+        // On whole pixels, or its letters would blur.
+        const [l, t] = [p.x + left, p.y + top].map((n) => Math.round(n * ratio) / ratio);
+        to.drawImage(picture, l, t, picture.width / ratio, picture.height / ratio);
       }
       el.hidden = false;
     },
     clear() {
+      styles.clear();
       el.hidden = true;
       el.width = el.height = 0; // gives its memory back
     },
@@ -112,4 +168,109 @@ async function drawMark(svg: string, ratio: number): Promise<HTMLCanvasElement> 
   to.fillRect(0, 0, BOX, BOX);
   to.drawImage(picture, (BOX - w) / 2, (BOX - h) / 2, w, h);
   return mark;
+}
+
+interface NameStyle {
+  font: string;
+  letterSpacing: string;
+  color: string;
+  lineHeight: number;
+  background: string;
+  border: string;
+  edge: number;
+  radius: number;
+  padX: number;
+  padY: number;
+  shadow: { color: string; x: number; y: number; blur: number };
+  arrow: string;
+  arrowSize: number;
+  /** From the pin's spot up to its lower edge. */
+  up: number;
+  opacity: number;
+  key: string;
+}
+
+/** How the page draws this name (`.atlas-pin-label` in `src/index.css`); null if it can't be painted. */
+function nameStyle(label: HTMLElement): NameStyle | null {
+  const s = getComputedStyle(label);
+  const before = getComputedStyle(label, "::before");
+  const shadow = /^(.+\)) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px 0px$/.exec(s.boxShadow);
+  if (!shadow) return null;
+  const style = {
+    font: `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`,
+    letterSpacing: s.letterSpacing,
+    color: s.color,
+    lineHeight: parseFloat(s.lineHeight),
+    background: s.backgroundColor,
+    border: s.borderTopColor,
+    edge: parseFloat(s.borderTopWidth),
+    radius: parseFloat(s.borderTopLeftRadius),
+    padX: parseFloat(s.paddingLeft),
+    padY: parseFloat(s.paddingTop),
+    shadow: { color: shadow[1], x: +shadow[2], y: +shadow[3], blur: +shadow[4] },
+    arrow: before.borderTopColor,
+    arrowSize: parseFloat(before.borderTopWidth),
+    up: parseFloat(s.bottom),
+    opacity: Number(s.getPropertyValue("--shown")),
+  };
+  return { ...style, key: JSON.stringify(style) };
+}
+
+function drawName(text: string, s: NameStyle, size: LabelSize, ratio: number): PaintedName | null {
+  const picture = document.createElement("canvas");
+  const to = picture.getContext("2d")!;
+  if (!("letterSpacing" in to) || !("roundRect" in to)) return null;
+  const write = () => {
+    to.font = s.font;
+    to.fontKerning = "normal"; // also between words, as on the page
+    to.letterSpacing = s.letterSpacing === "normal" ? "0px" : s.letterSpacing;
+  };
+  write();
+  const words = to.measureText(text);
+  const width = words.width + 2 * (s.padX + s.edge);
+  const height = s.lineHeight + 2 * (s.padY + s.edge);
+  if (!(Math.abs(width - size.width) < 1 && Math.abs(height - size.height) < 1)) return null;
+  const [w, h] = [width, height].map((n) => Math.round(n * ratio) / ratio);
+  picture.width = Math.ceil((w + 2 * ROOM) * ratio);
+  picture.height = Math.ceil((h + 2 * ROOM) * ratio);
+  to.scale(ratio, ratio);
+  to.translate(ROOM, ROOM);
+
+  // The shadow, only outside the box.
+  to.save();
+  to.beginPath();
+  to.rect(-ROOM, -ROOM, w + 2 * ROOM, h + 2 * ROOM);
+  to.roundRect(0, 0, w, h, s.radius);
+  to.clip("evenodd");
+  to.shadowColor = s.shadow.color;
+  to.shadowOffsetX = s.shadow.x * ratio;
+  to.shadowOffsetY = s.shadow.y * ratio;
+  to.shadowBlur = s.shadow.blur * ratio;
+  to.beginPath();
+  to.roundRect(0, 0, w, h, s.radius);
+  to.fill();
+  to.restore();
+
+  to.fillStyle = s.background;
+  to.beginPath();
+  to.roundRect(0, 0, w, h, s.radius);
+  to.fill();
+  to.fillStyle = s.border;
+  to.beginPath();
+  to.roundRect(0, 0, w, h, s.radius);
+  to.roundRect(s.edge, s.edge, w - 2 * s.edge, h - 2 * s.edge, Math.max(0, s.radius - s.edge));
+  to.fill("evenodd");
+  to.fillStyle = s.arrow;
+  to.beginPath();
+  to.moveTo(w / 2 - s.arrowSize, h - s.edge);
+  to.lineTo(w / 2 + s.arrowSize, h - s.edge);
+  to.lineTo(w / 2, h - s.edge + s.arrowSize);
+  to.fill();
+
+  write();
+  to.fillStyle = s.color;
+  const [up, down] = [words.fontBoundingBoxAscent, words.fontBoundingBoxDescent].map(Math.round);
+  const line = s.edge + s.padY + Math.floor((s.lineHeight - up - down) / 2) + up;
+  to.fillText(text, s.edge + s.padX, line);
+  return { picture, left: -width / 2 - ROOM, top: -s.up - height - ROOM, opacity: s.opacity };
 }

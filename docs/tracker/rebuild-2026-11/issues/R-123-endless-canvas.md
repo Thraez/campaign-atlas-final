@@ -155,10 +155,12 @@ reveals nothing (left open by R-124).
 - A drag back onto a map that lies inside the current one goes into it only at the next zoom, and where the zoom is closer than
   the other map allows, the current one stays.
 - Not tried on a real phone, a trackpad or in Safari.
-- The wheel is closer to its goal with 200 pins on every map, but misses it. While the map zooms, pins without a standing name
-  are now painted on one surface (`pinSurface.ts`). Frames within 25 ms, before and after (4x slowdown, with a GPU, medians of
-  5 runs on a busy Mac, so not comparable with the numbers above): wheel in 71 to 76%, out 35 to 65%, in again 69 to 75%; pinch
-  82 to 85%, 53 to 82%, 78 to 83%. Next to try: paint the names there too.
+- The wheel with 200 pins on every map, on a slow device, is smooth but for the very first zoom in. While the map zooms, pins and
+  their names are painted on one surface (`pinSurface.ts`), names coming and going and pins that come late included. Frames
+  within 25 ms, before and after the names (4x slowdown, with a GPU, medians of 5 runs on a busy Mac, so not comparable with
+  the numbers above): wheel in 77 to 87%, out 73 to 96%, in again 83 to 97%; pinch 91 to 94%, 88 to 95%, 89 to 96%. What is left
+  is mostly script, as pins, areas and routes come into the page.
+- At the end of a zoom a name can move by up to half a pixel, when its element takes over from the painting.
 - A map with more than 300 pins has only 300 of them in the page at once.
 - The name of a pin, unlike that of a map, can still lie under a map's large arrival name.
 - In the editor a handoff into a turned map turns the screen, and other maps' pins don't show there.

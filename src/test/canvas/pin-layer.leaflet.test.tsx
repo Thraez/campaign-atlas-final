@@ -22,14 +22,26 @@ vi.mock("@/hooks/use-reduce-motion", async (original) => ({
   ...(await original<object>()),
   useReduceMotion: () => true,
 }));
-/** The canvas the marks are painted on, which jsdom lacks: what it was told last. */
-const painted = vi.hoisted(() => ({ on: false, now: [] as { x: number; y: number }[] }));
+/** The canvas the pins are painted on, which jsdom lacks: what it was told last. */
+interface Painted {
+  x: number;
+  y: number;
+  name?: { text: string } | null;
+  shown: number;
+}
+const painted = vi.hoisted(() => ({
+  on: false,
+  /** Names whose picture can't be made. */
+  not: (_text: string): boolean => false,
+  now: [] as Painted[],
+}));
 vi.mock("@/atlas/canvas/pinSurface", () => ({
   pinSurface: () =>
     painted.on
       ? {
           markOf: () => ({}),
-          paint: (pins: { x: number; y: number }[]) => void (painted.now = [...pins]),
+          nameOf: (_label: HTMLElement, text: string) => (painted.not(text) ? null : { text }),
+          paint: (pins: Painted[]) => void (painted.now = [...pins]),
           clear: () => void (painted.now = []),
           remove: () => {},
         }
@@ -49,6 +61,7 @@ beforeEach(() => {
   mouse = true;
   painted.on = false;
   painted.now = [];
+  painted.not = () => false;
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -600,6 +613,47 @@ describe("many pins", () => {
     }
   });
 
+  it("have their names painted too, those that stand and no others, and keep them at rest", async () => {
+    painted.on = true;
+    painted.not = (text) => /7$/.test(text);
+    const list = Array.from({ length: 200 }, (_, i) =>
+      pin(`Farm${i}`, "isle", 100 + (i % 20) * 180, 100 + Math.floor(i / 20) * 250, {
+        pin: { labelMode: "always" },
+      }),
+    );
+    await show(deepTree, source(list), on("isle"), { center: [2000, 1500], zoom: -2 });
+    for (let i = 0; i < 15; i++) await settle();
+    const zoomTo = (zoom: number) =>
+      act(() => void map.setView(map.getCenter(), zoom, { animate: false }));
+    for (const zoom of [-1.95, -1.5, -1]) {
+      zoomTo(zoom);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(180))); // the last are in
+      const paintedPins = [...document.querySelectorAll<HTMLElement>(".is-painted")].filter(
+        (el) => !el.matches(".is-away"),
+      );
+      const inPicture = painted.now.filter((p) => p.name).map((p) => p.name!.text);
+      expect(painted.now.filter((p) => p.name).every((p) => p.shown === 1)).toBe(true);
+      expect(inPicture.length).toBeGreaterThan(0);
+      // One whose name can't be painted keeps its element.
+      expect(inPicture.filter((t) => /7$/.test(t))).toEqual([]);
+      const texts = new Map(
+        paintedPins.map((el) => [el.querySelector(".atlas-pin-label")!.textContent!, el]),
+      );
+      await settle();
+      expect(document.querySelector(".is-painted")).toBeNull();
+      const stand = [...texts].filter(([, el]) => el.matches(".is-named:not(.is-unseen)"));
+      expect(inPicture.sort()).toEqual(
+        stand
+          .map(([text]) => text)
+          .filter((t) => !/7$/.test(t))
+          .sort(),
+      );
+      // The names are there at once, and fade again from then on.
+      await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+      expect(document.querySelector(".is-back")).toBeNull();
+    }
+  });
+
   it("that a filter takes away in the middle of a zoom leave the painting at once", async () => {
     painted.on = true;
     const list = crowd().map((p) => ({ ...p, entity: { ...p.entity, type: "npc" as const } }));
@@ -617,7 +671,7 @@ describe("many pins", () => {
 
   it("stay elements where they are few", async () => {
     painted.on = true;
-    await show(deepTree, source(crowd().slice(0, 30)), on("isle"), {
+    await show(deepTree, source(crowd().slice(0, 8)), on("isle"), {
       center: [2000, 1500],
       zoom: -2,
     });
