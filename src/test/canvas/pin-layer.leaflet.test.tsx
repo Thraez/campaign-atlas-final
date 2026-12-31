@@ -20,14 +20,16 @@ vi.hoisted(() => {
 });
 vi.mock("@/hooks/use-reduce-motion", async (original) => ({
   ...(await original<object>()),
-  useReduceMotion: () => true,
+  useReduceMotion: () => !motion.on,
 }));
+const motion = vi.hoisted(() => ({ on: false }));
 /** The canvas the pins are painted on, which jsdom lacks: what it was told last. */
 interface Painted {
   x: number;
   y: number;
   name?: { text: string } | null;
   shown: number;
+  named?: boolean;
 }
 const painted = vi.hoisted(() => ({
   on: false,
@@ -60,6 +62,7 @@ let mouse: boolean;
 beforeEach(() => {
   mouse = true;
   painted.on = false;
+  motion.on = false;
   painted.now = [];
   painted.not = () => false;
   vi.useFakeTimers({
@@ -567,6 +570,53 @@ describe("many pins", () => {
     }
   });
 
+  /** A zoom that goes on: with reduced motion one step alone is painted by no canvas. */
+  const zoomTo = (zoom: number) => {
+    for (const z of [zoom - 0.01, zoom])
+      act(() => void map.setView(map.getCenter(), z, { animate: false }));
+  };
+  const farms = () =>
+    Array.from({ length: 200 }, (_, i) =>
+      pin(`Farm${i}`, "isle", 100 + (i % 20) * 180, 100 + Math.floor(i / 20) * 250, {
+        pin: { labelMode: "always" },
+      }),
+    );
+
+  it("stay elements in a single zoom step with reduced motion", async () => {
+    painted.on = true;
+    await show(deepTree, source(farms()), on("isle"), { center: [2000, 1500], zoom: -2 });
+    for (let i = 0; i < 15; i++) await settle();
+    const step = (zoom: number) =>
+      act(() => void map.setView(map.getCenter(), zoom, { animate: false }));
+    step(-1.9);
+    expect(document.querySelector(".is-painted")).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(250)));
+    step(-1.8);
+    expect(document.querySelector(".is-painted")).toBeNull();
+    step(-1.7); // a second one at once: the zoom goes on
+    expect(document.querySelector(".is-painted")).not.toBeNull();
+  });
+
+  it("fade their names from where they are, also after a painting that was cut short", async () => {
+    painted.on = true;
+    motion.on = true;
+    await show(deepTree, source(farms()), on("isle"), { center: [2000, 1500], zoom: -2 });
+    for (let i = 0; i < 15; i++) await settle();
+    const coming = () => painted.now.filter((p) => p.named && p.shown < 1);
+    const step = (zoom: number) =>
+      act(() => void map.setView(map.getCenter(), zoom, { animate: false }));
+    step(-1.99);
+    step(-1.2);
+    expect(coming().length).toBeGreaterThan(0);
+    fireEvent.pointerDown(map.getContainer());
+    expect(painted.now).toEqual([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    step(-1.7);
+    const going = painted.now.filter((p) => p.name && !p.named);
+    expect(going.length).toBeGreaterThan(0);
+    expect(going.every((p) => p.shown === 1)).toBe(true); // the first picture of their fade
+  });
+
   it("are painted while the map zooms, each at its spot, and are elements again at rest", async () => {
     painted.on = true;
     const list = crowd().map((p) => ({ ...p, entity: { ...p.entity, type: "npc" as const } }));
@@ -574,8 +624,6 @@ describe("many pins", () => {
     await show(deepTree, pins, on("isle"), { center: [2000, 1500], zoom: -2 });
     for (let i = 0; i < 15; i++) await settle();
     const away = () => document.querySelectorAll(".is-painted").length;
-    const zoomTo = (zoom: number) =>
-      act(() => void map.setView(map.getCenter(), zoom, { animate: false }));
     const spotOf = (i: number) => {
       const at = apply(placeInView(deepTree, on("isle"), "isle")!, [
         100 + (i % 70) * 50,
@@ -616,15 +664,9 @@ describe("many pins", () => {
   it("have their names painted too, those that stand and no others, and keep them at rest", async () => {
     painted.on = true;
     painted.not = (text) => /7$/.test(text);
-    const list = Array.from({ length: 200 }, (_, i) =>
-      pin(`Farm${i}`, "isle", 100 + (i % 20) * 180, 100 + Math.floor(i / 20) * 250, {
-        pin: { labelMode: "always" },
-      }),
-    );
+    const list = farms();
     await show(deepTree, source(list), on("isle"), { center: [2000, 1500], zoom: -2 });
     for (let i = 0; i < 15; i++) await settle();
-    const zoomTo = (zoom: number) =>
-      act(() => void map.setView(map.getCenter(), zoom, { animate: false }));
     for (const zoom of [-1.95, -1.5, -1]) {
       zoomTo(zoom);
       await act(async () => void (await vi.advanceTimersByTimeAsync(180))); // the last are in
@@ -660,7 +702,7 @@ describe("many pins", () => {
     await show(deepTree, source(list), on("isle"), { center: [2000, 1500], zoom: -2 });
     for (let i = 0; i < 15; i++) await settle();
     await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    act(() => void map.setView(map.getCenter(), -1.95, { animate: false }));
+    zoomTo(-1.95);
     expect(painted.now.length).toBeGreaterThanOrEqual(40);
     give(source(list.slice(0, 3)));
     expect(marks().length).toBeLessThanOrEqual(3);
@@ -675,7 +717,7 @@ describe("many pins", () => {
       center: [2000, 1500],
       zoom: -2,
     });
-    act(() => void map.setView(map.getCenter(), -1.9, { animate: false }));
+    zoomTo(-1.9);
     expect(painted.now).toEqual([]);
     expect(document.querySelector(".is-painted")).toBeNull();
   });

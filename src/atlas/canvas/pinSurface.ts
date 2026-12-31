@@ -21,10 +21,14 @@ const SPOT = [22, 32] as const;
 const ROOM = 12;
 /** So many names are drawn in one frame at most; the others stay elements for another. */
 const NAMES_A_FRAME = 8;
-const MOST_NAMES = 600;
+/** The pictures of names kept for later, in pixels: 16 MB, some 70 names on a phone's sharp screen. */
+const KEPT_PIXELS = 4_000_000;
 
 export interface PaintedName {
   picture: HTMLCanvasElement;
+  /** Its size on screen, whatever the pixel ratio is by then. */
+  width: number;
+  height: number;
   /** From the pin's spot to the picture's top left. */
   left: number;
   top: number;
@@ -50,7 +54,7 @@ export interface PinSurface {
   markOf(style: Pick<PinPreset, "color" | "shape">, dim: boolean): CanvasImageSource | undefined;
   /**
    * The picture of a name, as `label` shows it. Undefined while it is still to be made; null if it
-   * would not get the size the browser gives it.
+   * would not get the size the browser gives it, or there is no canvas to be had.
    */
   nameOf(label: HTMLElement, text: string, size?: LabelSize): PaintedName | null | undefined;
   /** Paints these pins, the last on top, and nothing else. `at`: where the parent is on screen. */
@@ -70,8 +74,12 @@ export function pinSurface(parent: HTMLElement): PinSurface | null {
   el.hidden = true;
   parent.appendChild(el);
   const marks = new Map<string, HTMLCanvasElement | undefined>();
+  /** The one used last at the end. */
   const names = new Map<string, PaintedName | null>();
-  /** The style of the names by class, read once in a zoom. */
+  let kept = 0;
+  const pixels = (name?: PaintedName | null) =>
+    name ? name.picture.width * name.picture.height : 0;
+  /** The style of the names by class, read once in a zoom: `clear` empties it. */
   const styles = new Map<string, NameStyle | null>();
   let made = 0;
   let frame: unknown;
@@ -96,16 +104,24 @@ export function pinSurface(parent: HTMLElement): PinSurface | null {
       if (!style || !size) return null;
       const ratio = window.devicePixelRatio || 1;
       const key = `${text} ${size.width} ${ratio} ${style.key}`;
-      if (!names.has(key)) {
+      let name = names.get(key);
+      if (name === undefined) {
         const now = document.timeline.currentTime;
         if (frame !== now) [frame, made] = [now, 0];
         if (made >= NAMES_A_FRAME) return undefined;
         made++;
-        if (names.size >= MOST_NAMES) names.clear();
         // As the page writes it: runs of spaces are one.
-        names.set(key, drawName(text.replace(/\s+/g, " ").trim(), style, size, ratio));
+        name = drawName(text.replace(/\s+/g, " ").trim(), style, size, ratio);
+        kept += pixels(name);
       }
-      return names.get(key);
+      names.delete(key);
+      names.set(key, name);
+      for (const [old, its] of names) {
+        if (kept <= KEPT_PIXELS || old === key) break;
+        names.delete(old);
+        kept -= pixels(its);
+      }
+      return name;
     },
     paint(pins, { width, height }, { x, y }) {
       const ratio = window.devicePixelRatio || 1;
@@ -123,16 +139,17 @@ export function pinSurface(parent: HTMLElement): PinSurface | null {
         to.globalAlpha = p.opacity * p.look;
         to.drawImage(p.mark, p.x - SPOT[0], p.y - SPOT[1], BOX, BOX);
         if (!p.name) continue;
-        const { picture, left, top, opacity } = p.name;
+        const { picture, width: wide, height: high, left, top, opacity } = p.name;
         to.globalAlpha = p.opacity * p.shown * opacity;
         // On whole pixels, or its letters would blur.
         const [l, t] = [p.x + left, p.y + top].map((n) => Math.round(n * ratio) / ratio);
-        to.drawImage(picture, l, t, picture.width / ratio, picture.height / ratio);
+        to.drawImage(picture, l, t, wide, high);
       }
       el.hidden = false;
     },
     clear() {
       styles.clear();
+      if (el.hidden) return;
       el.hidden = true;
       el.width = el.height = 0; // gives its memory back
     },
@@ -218,8 +235,8 @@ function nameStyle(label: HTMLElement): NameStyle | null {
 
 function drawName(text: string, s: NameStyle, size: LabelSize, ratio: number): PaintedName | null {
   const picture = document.createElement("canvas");
-  const to = picture.getContext("2d")!;
-  if (!("letterSpacing" in to) || !("roundRect" in to)) return null;
+  const to = picture.getContext("2d");
+  if (!to || !("letterSpacing" in to) || !("roundRect" in to)) return null;
   const write = () => {
     to.font = s.font;
     to.fontKerning = "normal"; // also between words, as on the page
@@ -272,5 +289,12 @@ function drawName(text: string, s: NameStyle, size: LabelSize, ratio: number): P
   const [up, down] = [words.fontBoundingBoxAscent, words.fontBoundingBoxDescent].map(Math.round);
   const line = s.edge + s.padY + Math.floor((s.lineHeight - up - down) / 2) + up;
   to.fillText(text, s.edge + s.padX, line);
-  return { picture, left: -width / 2 - ROOM, top: -s.up - height - ROOM, opacity: s.opacity };
+  return {
+    picture,
+    width: picture.width / ratio,
+    height: picture.height / ratio,
+    left: -width / 2 - ROOM,
+    top: -s.up - height - ROOM,
+    opacity: s.opacity,
+  };
 }

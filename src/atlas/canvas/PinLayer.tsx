@@ -472,8 +472,6 @@ export function PinLayer({
         const held = p.el === focused || id === pointed || pin.p.entityId === given?.openId;
         if (held) p.keep = now + FADED_MS;
         if (now < (p.keep ?? 0) || pin.opens) continue;
-        // Asked for again with each zoom: the screen can have another pixel ratio by then.
-        if (!painting.current) p.mark = p.name = undefined;
         p.mark ??= on.markOf(pin.style, pin.ent.visibility === "rumor");
         if (!p.painted) {
           p.shown = +(p.seen ? named && p.el.classList.contains("is-named") : stand);
@@ -483,12 +481,16 @@ export function PinLayer({
         // A name that is there needs its picture first; one still to come can wait for it.
         if (p.mark && p.name !== null && (p.name || !p.shown)) picked.add(p);
       }
-      if (!painting.current && picked.size < MANY) return [];
-      if (!painting.current) looks.current.clear();
+      if (!painting.current) {
+        if (picked.size < MANY) picked.clear();
+        looks.current.clear();
+      }
       painting.current = picked.size > 0;
       const back: Placed[] = [];
       for (const p of placed.current.values()) {
         const paints = picked.has(p);
+        // Held only while painted: by the next zoom the screen can have another pixel ratio.
+        if (!paints) p.mark = p.name = undefined;
         if (paints === !!p.painted) continue;
         p.painted = paints;
         p.el.classList.toggle("is-painted", paints);
@@ -502,7 +504,11 @@ export function PinLayer({
           for (const el of root.querySelectorAll(".is-back")) el.classList.remove("is-back");
         }, FADED_MS);
       }
-      if (!painting.current) on.clear();
+      if (!painting.current) {
+        on.clear();
+        window.clearTimeout(fades.current);
+        drawn.current = 0;
+      }
       return back;
     },
     [root, pictureOf],
@@ -532,6 +538,7 @@ export function PinLayer({
         const shown = goal ? Math.min(1, was + (p.name ? step : 0)) : Math.max(0, was - step);
         p.shown = shown;
         fading ||= shown !== goal || come < 1;
+        if (!stands && !shown) p.name = undefined;
         const name = shown > 0 ? p.name : null;
         const over = stands ? p.here.pin.priority : y;
         if (opacity > 0)
@@ -729,6 +736,8 @@ export function PinLayer({
 
   /** A move is going on, or was a moment ago. */
   const still = useRef<number | null>(null);
+  /** When the zoom last changed. */
+  const zoomed = useRef(-Infinity);
   useEffect(() => () => window.clearTimeout(still.current ?? 0), []);
   const driven = useRef<PinDriver | null>(null);
   useImperativeHandle(
@@ -754,7 +763,12 @@ export function PinLayer({
           const stands = Math.min(s.from ?? Infinity, s.scene.groundZoom) + 1e-6;
           const off = b && apply(m, b.from);
           const same = b && [0, 1, 2, 3].every((i) => Math.abs(m[i] - b.m[i]) <= 1e-7 * scaleOf(m));
-          const back = pickPainted(s, stands, !!b && !same);
+          const zooms = !!b && !same;
+          // Without motion one step is over at once: painted, its pins would only miss the Tab key.
+          const now = performance.now();
+          const goesOn = !s.reduceMotion || now - zoomed.current < STILL_MS;
+          if (zooms) zoomed.current = now;
+          const back = pickPainted(s, stands, zooms && goesOn);
           for (const p of back) if (!come.includes(p)) come.push(p);
           if (!same || Math.max(Math.abs(off![0]), Math.abs(off![1])) > FAR_PX) {
             const middle: Point = [s.screen.width / 2, s.screen.height / 2];
