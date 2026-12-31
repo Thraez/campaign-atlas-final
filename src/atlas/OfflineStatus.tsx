@@ -95,6 +95,8 @@ function useCoverageText(): CoverageText {
 
 /** Between two tries to reach the site while it doesn't answer. */
 const ASK_AGAIN_MS = 15_000;
+/** A phone that wakes up shows the page before its network is back: once is not enough to say offline. */
+const MAKE_SURE_MS = 2_000;
 /** No answer by then is none: a bad network can swallow a question whole. */
 const ANSWER_MS = 10_000;
 
@@ -135,6 +137,7 @@ export function OfflineStatus() {
     if (!enabled || !online) return;
     let gone = false;
     let asking = false;
+    let missed = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
       if (asking || document.hidden) return;
@@ -143,8 +146,9 @@ export function OfflineStatus() {
       const answers = await siteAnswers();
       asking = false;
       if (gone) return;
-      setReached(answers);
-      if (!answers) timer = setTimeout(() => void ask(), ASK_AGAIN_MS);
+      missed = answers ? 0 : missed + 1;
+      if (missed !== 1) setReached(answers);
+      if (missed) timer = setTimeout(() => void ask(), missed === 1 ? MAKE_SURE_MS : ASK_AGAIN_MS);
     };
     const back = () => void ask();
     back();

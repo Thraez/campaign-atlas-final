@@ -234,6 +234,9 @@ describe("OfflineStatus when the atlas is opened with a connection that leads no
     pwa.state.coverage = "notes-and-map";
     render(<OfflineStatus />);
     await act(async () => {});
+    // Once may be a phone that just woke up.
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
     expect(screen.getByRole("status")).toHaveTextContent(
       "Offline: showing the saved map and stories",
     );
@@ -267,12 +270,12 @@ describe("OfflineStatus when the atlas is opened with a connection that leads no
     expect(ask).toHaveBeenCalledTimes(1);
     await turn(false);
     expect(ask).toHaveBeenCalledTimes(2);
-    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await act(() => vi.advanceTimersByTimeAsync(22_000));
     expect(screen.getByRole("status")).toBeInTheDocument();
     // Out of sight it doesn't ask.
     await turn(true);
     await act(() => vi.advanceTimersByTimeAsync(300_000));
-    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenCalledTimes(3);
     hidden.mockRestore();
   });
 });
