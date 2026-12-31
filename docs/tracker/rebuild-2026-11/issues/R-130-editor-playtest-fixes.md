@@ -31,12 +31,14 @@ From a playtest of `/atlas/edit` on main 26b9d211.
 
 1. `warnNewlyShown.ts`: 'After "Hide the fog", players see ...'. It listens to the store and goes once its change is no longer the last one,
    or the map changes, but never before 10 seconds. Undo or Redo of that change takes it away at once.
+   In the editor each message stands in full (`Messages.tsx`): a pile hid all but the newest, so a warning could go unread.
 2. `TopBar.tsx`: the question has a line of its own under the bar.
 3. `EditorPage.tsx`: a campaign chosen in Fog's panel is for Fog only, and isn't remembered for the next visit.
 4. `DrawByKeyboard` in `fields.tsx`, and a message on Enter with too few points in `ToolLayers.tsx`.
 5. **Show the map** above the panel and **Show the panel** on the map, on a narrow window only. Opening or picking something shows it again.
-6. New notes go to the folder `world.yaml` names for their type (`import.folders`), as Sync does (R-65), else as before. Arrow presses on a
-   fade slider are one step, saved after a short pause or at once before any other key or click. The table bar says the note is hidden.
+6. New notes go to the folder `world.yaml` names for their type (`import.folders`), as Sync does (R-65), else as before,
+   also when no note may be in that folder. Arrow presses on a
+   fade slider are one step, saved after a short pause or at once before any other key or click, or when the slider goes. The table bar says the note is hidden.
 7. `docs/DM_GUIDE.md`, points 1 and 4 too.
 
 ## Decisions
@@ -50,6 +52,7 @@ From a playtest of `/atlas/edit` on main 26b9d211.
 
 ## Open
 
+- There is no limit to how many messages stand at once in the editor. More than about eight would run off the top of the screen.
 - Other sliders (loudness, area strength, a picture's solidness, waves, grid lines) still make an undo step for each arrow press.
 - The fog brush has no keyboard way. **Shape** and **Reveal at once** have one.
 - For Isak: a calendar for Astrath Deeprealm, if dates should be checked there.

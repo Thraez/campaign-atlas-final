@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
-import { Toaster as Sonner } from "@/components/ui/sonner";
+import { Messages } from "@/components/Messages";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Landing from "./pages/Landing.tsx";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -51,8 +51,8 @@ const OpenOcean = () => {
 
 const App = () => (
   <TooltipProvider>
-    <Sonner />
     <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/+$/, "") || "/"}>
+      <Messages />
       <RouteErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Routes>

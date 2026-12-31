@@ -33,6 +33,13 @@ const NO_PLACE = {
   title: "odd-fennick",
   path: "quessaly/npcs/odd-fennick.md",
 };
+/** Another. */
+const NOWHERE = {
+  ...NO_PLACE,
+  id: "wexley-tarn",
+  title: "wexley-tarn",
+  path: "quessaly/npcs/wexley-tarn.md",
+};
 
 beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string) => {
@@ -46,7 +53,7 @@ beforeEach(async () => {
         }),
       });
     }
-    if (url.includes("/notes")) return Response.json({ notes: [...TEST_NOTES, NO_PLACE] });
+    if (url.includes("/notes")) return Response.json({ notes: [...TEST_NOTES, NO_PLACE, NOWHERE] });
     if (url.includes("/keys")) return Response.json({ text: "Nib: k3y\n" });
     return Response.json({ images: [], audio: ["audio/frog-chorus.ogg"], unusableAudio: [] });
   });
@@ -476,4 +483,22 @@ it("on a narrow window the panel can be put away, and comes back with what is pi
   fireEvent.click(screen.getByRole("button", { name: "Show the map" }));
   fireEvent.click(task("Map tree"));
   expect(shut()).toBe(false);
+});
+
+it("on a narrow window, a note chosen while another is open shows the panel again (R-130)", async () => {
+  cleanup();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("699"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  render(<EditorPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Go on anyway" }));
+  await find("wexley-tarn");
+  await panel("wexley-tarn");
+  fireEvent.click(await screen.findByRole("button", { name: "Show the map" }));
+  expect(details().classList.contains("hidden")).toBe(true);
+  await find("odd-fennick");
+  await panel("odd-fennick");
+  expect(details().classList.contains("hidden")).toBe(false);
 });

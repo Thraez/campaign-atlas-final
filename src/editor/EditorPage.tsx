@@ -349,7 +349,7 @@ function Editor({
   }, [kind]);
   /** Only where it is narrow. What is opened or picked next shows it again. */
   const [panelAway, setPanelAway] = useState(false);
-  useEffect(() => setPanelAway(false), [kind, aside, picked]);
+  useEffect(() => setPanelAway(false), [kind, aside, picked, openNotePath]);
   const noPanel = narrow && panelAway;
   const align = tool?.kind === "align" ? tool : null;
   const aligned = align ? cmd.findMap(set, align.mapId) : undefined;

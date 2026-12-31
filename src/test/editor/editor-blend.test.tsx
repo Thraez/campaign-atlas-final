@@ -177,6 +177,16 @@ describe("the switch and the sliders", () => {
     expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
   });
 
+  it("an arrow press is saved on its own map when the slider goes before the pause is over (R-130)", async () => {
+    fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
+    const slider = screen.getByRole<HTMLInputElement>("slider", { name: /How much of its edge/ });
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    fireEvent.input(slider, { target: { value: "0.25" } });
+    cleanup();
+    expect(await onDisk()).toMatch(/trim: 0.25/);
+    expect(tryPicture.mock.lastCall).toEqual([null]);
+  });
+
   it("a slider dragged away and back shows and previews what is saved again", async () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
     slide(/How much of its edge/, "0.1");

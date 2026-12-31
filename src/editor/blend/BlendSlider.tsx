@@ -8,7 +8,8 @@ const PRESSES_MS = 800;
 
 /**
  * A slider that tells where it is while it moves, and saves once, when it is let go: after a
- * drag at once, by the keyboard after a pause, or with any other key or on leaving it.
+ * drag at once, by the keyboard after a pause, or with any other key, on leaving it or when it
+ * goes off the page.
  */
 export function BlendSlider({
   label,
@@ -56,8 +57,15 @@ export function BlendSlider({
   useEffect(() => {
     end.current = letGo;
   });
-  useEffect(() => () => clearTimeout(timer.current), []);
-  // Taken off the page while it moves: nothing was saved, so the preview goes back too.
+  // Taken off the page in that pause, as by zooming into another map. It saves what it was made for.
+  useEffect(
+    () => () => {
+      if (byKey.current) end.current();
+      clearTimeout(timer.current);
+    },
+    [],
+  );
+  // Taken off the page while it is dragged: nothing was saved, so the preview goes back too.
   const latest = useRef(onMove);
   useEffect(() => {
     latest.current = onMove;

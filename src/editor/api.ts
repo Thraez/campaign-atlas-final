@@ -1,5 +1,6 @@
 /** The new editor's calls to its dev-server routes (ADR-0005). */
 import type { NoteEntry } from "@/atlas/content/noteSource";
+import type { ContentRules } from "@/atlas/content/scanContentFolder";
 import { DEV_EDITOR_V2_PATHS as PATHS } from "../../scripts/atlas/devRoutes";
 
 export interface SourceFile {
@@ -16,6 +17,8 @@ export interface SourceReply {
   testWorld?: true;
   /** Folders in the content root, whose names a new world can't take. */
   folders: string[];
+  /** Which folders the build reads: a note can be nowhere else. */
+  reads?: ContentRules;
   files: SourceFile[];
 }
 

@@ -12,6 +12,8 @@ import { CATEGORIES, categoryForType } from "@/atlas/content/entityCategory";
 import { visibilityFor } from "@/atlas/content/resolveCampaign";
 import { isPlayerVisible } from "@/atlas/content/visibility";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { readNotePath } from "@/atlas/content/noteSource";
+import { contentFilter, type ContentRules } from "@/atlas/content/scanContentFolder";
 import type { EditorNote } from "../api";
 import { allMaps, deletePin, DEVICE, freeId, withWorld, type Command } from "./commands";
 import { forgetNotesOf } from "./hiddenParts";
@@ -190,17 +192,22 @@ export const forgetNote =
 // ── New notes ──────────────────────────────────────────────────────────────
 
 /**
- * Where a new note of a type goes: the folder `world.yaml` names for it, as Sync does. Else with
- * most of its kind in that world, else the usual folder.
+ * Where a new note of a type goes: the folder `world.yaml` names for it, as Sync does. Else, or
+ * when no note may be there, with most of its kind in that world, else the usual folder.
  */
 function folderFor(
   set: SourceSet,
   notes: readonly EditorNote[],
   world: string,
   type: string,
+  reads: ContentRules,
 ): string {
   const named = set.worlds.get(world)?.import?.folders ?? {};
-  if (Object.hasOwn(named, type)) return named[type];
+  if (Object.hasOwn(named, type)) {
+    // The save would be refused there, and every save after it.
+    const there = `${world}/${named[type]}/note.md`;
+    if (readNotePath(there) && contentFilter(reads)(there)) return named[type];
+  }
   const category = categoryForType(type);
   const count = new Map<string, number>();
   for (const n of notes) {
@@ -217,8 +224,9 @@ export function newNote(
   set: SourceSet,
   notes: readonly EditorNote[],
   n: { world: string; title: string; type: string; id?: string },
+  reads: ContentRules = { include: [], exclude: [] },
 ): { id: string; path: string; text: string } {
-  const folder = folderFor(set, notes, n.world, n.type);
+  const folder = folderFor(set, notes, n.world, n.type, reads);
   const ids = new Set(notes.map((x) => x.id.toLowerCase()));
   const paths = new Set(notes.map((x) => x.path.toLowerCase()));
   const pathOf = (id: string) => `${n.world}/${folder}/${id}.md`;
