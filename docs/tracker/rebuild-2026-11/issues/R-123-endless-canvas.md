@@ -1,9 +1,9 @@
 # R-123 One endless canvas
 
-Status: parts 1 (#206) and 2 (#208, 2026-12-30) merged; parts 3 to 5 open
+Status: all five parts are built: 1 (#206), 2 (#208), 3 (#212), 4 (#211) and 5, the table window. Open: Isak's look, and what "open" says below
 Blocked by: nothing
 Size: XL, in five parts, each with its own PR
-Branch: `zoom-world` (part 1), `names-and-pins` (part 2)
+Branch: one for each part; the last is `table-window`
 Model: Opus
 Design: `docs/adr/0010-one-endless-canvas.md`
 
@@ -191,3 +191,23 @@ Two Opus reviews; one must-fix (more than two sounds at once) and three smaller 
 
 Open: not heard on a real phone or by the owner. After a failed load nothing plays until one moves. The scan compares a map's sounds by
 place, not by file.
+
+## Part 5: built (2026-12-31)
+
+Plan: `../assets/R-123-part-5-plan.md`. What was decided: ADR-0010, "Decided while building the table window". For the DM:
+`docs/DM_GUIDE.md`, "Show the map on a big screen".
+
+- The table gets a real player build of one campaign that passed every scan, on this computer only, in a window that follows the DM:
+  Follow me, Hold still, Show now, Blank.
+- A hide makes it dark first, then builds. Text that was changed is handed out no more.
+- To make a reveal faster the seas are kept between builds. On the real world, one run each: hide to dark 0.3 s, a reveal 12.5 s
+  (20 s before), a hide until light again 8.9 s (17 s before).
+
+Reviewed by Opus in rounds until clean. Each round but the last found a way for withdrawn text to stay or for the table to stay dark; each
+has a test that fails without its fix.
+
+Open:
+
+- Not tried on a real second screen, or on Windows.
+- A hide is noticed just after it is saved, so the guide says: Blank first when it matters.
+- A new name or a fixed typo in one makes the table dark for some seconds.
