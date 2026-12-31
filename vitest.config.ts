@@ -68,7 +68,8 @@ export default defineConfig({
       },
     ],
     testTimeout: 60_000,
-    hookTimeout: 60_000,
+    // A build of the whole real world takes over a minute on GitHub's machines.
+    hookTimeout: 180_000,
     teardownTimeout: 30_000,
     // Fork pool with a bounded worker count: on a 4GB CI/dev-machine budget,
     // vitest's default (one worker per CPU core, unbounded) piles up enough
