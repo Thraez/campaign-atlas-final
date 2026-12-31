@@ -5,7 +5,7 @@ export interface MeterCounts {
   total: number;
 }
 
-/** "X of Y places" — Y = distinct placed entities, X = those the player has opened. */
+/** "X of Y found" — Y = distinct placed entities (places, events, people), X = those the player has opened. */
 export function discoveryMeter(placements: MapPlacement[], visited: Set<string>): MeterCounts {
   const placed = new Set<string>();
   for (const p of placements) placed.add(p.entityId);
