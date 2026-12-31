@@ -30,6 +30,8 @@ export type CrossfadeResult = "playing" | "paused" | "locked" | "silence" | "fai
 
 const CROSSFADE_S = 1.0;
 const MASTER_RAMP_S = 0.2;
+/** Just long enough not to click. */
+const CUT_S = 0.015;
 const BUFFER_CAP = 4;
 /** Unpacked audio is large (4 minutes is about 90 MB): so much is kept besides the bed that plays. */
 const IDLE_BYTES = 64 * 1024 * 1024;
@@ -76,6 +78,8 @@ interface ActiveBed {
   source: AudioBufferSourceNode;
   gain: GainNode;
   fade: Fade;
+  /** Stops it once it has faded out. */
+  end?: ReturnType<typeof setTimeout>;
 }
 
 const AUDIO_DIR_PREFIX = "atlas/assets/audio/";
@@ -98,6 +102,8 @@ export class AudioEngine {
   private buffers = new Map<string, AudioBuffer>();
   private lru: string[] = [];
   private active: ActiveBed | null = null;
+  /** What fades out. There is never a second one: a newer one cuts it short. */
+  private leaving: ActiveBed | null = null;
   private muted = false;
   private masterGain = 0.6;
   private decoding = new Map<string, Promise<AudioBuffer | null>>();
@@ -160,7 +166,7 @@ export class AudioEngine {
   /**
    * Crossfade to the bed, or fade to silence for null. What plays goes on until the new file is
    * ready, and for good when that can't be had. The file that plays already isn't started again;
-   * only its loudness glides.
+   * only its loudness glides, and one that still fades out comes back up.
    */
   async crossfadeTo(bed: PlayBed | null): Promise<CrossfadeResult> {
     if (!this.ctx || !this.master) return "locked";
@@ -173,6 +179,7 @@ export class AudioEngine {
       return "silence";
     }
     if (this.active?.key === bed.src) return this.glide(this.active, bed.gain);
+    if (this.leaving?.key === bed.src) return this.turnBack(this.leaving, bed.gain);
 
     const src = this.deps.canPlay(bed.src) || !bed.srcFallback ? bed.src : bed.srcFallback;
     const buffer = await this.loadBuffer(src);
@@ -216,29 +223,44 @@ export class AudioEngine {
     return this.bedResult();
   }
 
-  private leaveActive(now: number): void {
-    if (this.active) this.fadeOutAndStop(this.active, now);
-    this.active = null;
+  private turnBack(bed: ActiveBed, loudness: number): CrossfadeResult {
+    clearTimeout(bed.end);
+    this.leaving = null;
+    const now = this.ctx!.currentTime;
+    this.leaveActive(now);
+    bed.peak = clamp01(loudness);
+    bed.fade.to(bed.peak, now, CROSSFADE_S);
+    this.active = bed;
+    this.trim();
+    return this.bedResult();
   }
 
-  private fadeOutAndStop(bed: ActiveBed, t: number): void {
-    bed.fade.to(0, t, CROSSFADE_S);
+  private leaveActive(now: number): void {
+    const bed = this.active;
+    if (!bed) return;
+    if (this.leaving) this.endIn(this.leaving, now, CUT_S);
+    this.active = null;
+    this.leaving = bed;
+    this.endIn(bed, now, CROSSFADE_S);
+  }
+
+  /** Fade out and stop. By a timer, not `source.stop(later)`: that can't be taken back. */
+  private endIn(bed: ActiveBed, now: number, seconds: number): void {
+    clearTimeout(bed.end);
+    bed.fade.to(0, now, seconds);
+    bed.end = setTimeout(() => this.drop(bed), seconds * 1000 + 20);
+  }
+
+  private drop(bed: ActiveBed): void {
+    clearTimeout(bed.end);
+    if (this.leaving === bed) this.leaving = null;
     try {
-      bed.source.stop(t + CROSSFADE_S + 0.05);
+      bed.source.stop();
+      bed.source.disconnect();
+      bed.gain.disconnect();
     } catch {
       /* already stopped */
     }
-    setTimeout(
-      () => {
-        try {
-          bed.source.disconnect();
-          bed.gain.disconnect();
-        } catch {
-          /* ignore */
-        }
-      },
-      (CROSSFADE_S + 0.1) * 1000,
-    );
   }
 
   private async loadBuffer(src: string): Promise<AudioBuffer | null> {
@@ -287,7 +309,8 @@ export class AudioEngine {
   }
 
   dispose(): void {
-    if (this.ctx) this.leaveActive(this.ctx.currentTime);
+    for (const bed of [this.active, this.leaving]) if (bed) this.drop(bed);
+    this.active = null;
     this.buffers.clear();
     this.lru = [];
     this.requests++;

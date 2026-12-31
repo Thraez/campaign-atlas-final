@@ -380,12 +380,12 @@ describe("AudioEngine: what one hears", () => {
         const node: any = {
           buffer: null,
           connect: (g: any) => (s.gain = g.gain),
-          disconnect() {},
+          disconnect: () => (s.stop ??= clock.t),
           start: () => {
             s.src = node.buffer.src;
             sources.push(s);
           },
-          stop: (t: number) => (s.stop = t),
+          stop: (t = clock.t) => (s.stop = t),
         };
         return node;
       },
@@ -427,7 +427,6 @@ describe("AudioEngine: what one hears", () => {
       ["b.ogg", 0.4],
     ]);
     expect(sources[0].gain.at(16)).toBe(0);
-    expect(sources[0].stop).toBeGreaterThan(16);
     expect(sources[1].gain.at(16)).toBeCloseTo(0.8);
   });
 
@@ -443,8 +442,43 @@ describe("AudioEngine: what one hears", () => {
     await play("a.ogg");
     clock.t = 70.5;
     await eng.crossfadeTo(null);
-    expect(sources[1].gain.at(70.5)).toBeCloseTo(0.4);
-    expect(sources[1].gain.at(71)).toBeCloseTo(0.2);
+    expect(sources.at(-1)!.gain.at(70.5)).toBeCloseTo(0.4);
+    expect(sources.at(-1)!.gain.at(71)).toBeCloseTo(0.2);
+  });
+
+  it("never has more than two sources, and turns back to the one that fades out", async () => {
+    vi.useFakeTimers();
+    try {
+      const { eng, clock, sources, play } = await setup();
+      const pass = async (s: number) => {
+        clock.t += s;
+        await vi.advanceTimersByTimeAsync(s * 1000);
+      };
+      const live = () => sources.filter((s) => s.stop === null || s.stop > clock.t);
+      await play("hum.ogg");
+      await pass(5);
+      for (const src of ["land.ogg", "hum.ogg", "land.ogg", "hum.ogg"]) {
+        await play(src);
+        await pass(0.3);
+        expect(live().length).toBeLessThanOrEqual(2);
+      }
+      expect(sources.map((s) => s.src)).toEqual(["hum.ogg", "land.ogg"]);
+      expect(sources[0].gain.at(clock.t + 1)).toBeCloseTo(0.8);
+      // A third file: the older of the two that fade ends at once, by a short ramp.
+      await play("town.ogg");
+      const { t } = clock;
+      expect(sources[1].gain.at(t)).toBeGreaterThan(0);
+      expect(sources[1].gain.at(t + 0.02)).toBe(0);
+      await pass(0.05);
+      expect(live().map((s) => s.src)).toEqual(["hum.ogg", "town.ogg"]);
+      await pass(2);
+      expect(live().map((s) => s.src)).toEqual(["town.ogg"]);
+      await eng.crossfadeTo(null);
+      await pass(2);
+      expect(live()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("mutes from the volume it has, also the first time", async () => {
