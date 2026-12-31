@@ -11,7 +11,7 @@
 import type { Entity, MapPlacement, Point } from "../content/schema";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import { leaveZoom, type Viewport } from "../ocean/zoomHandoff";
-import { LABEL_RISE_PX, type LabelSize } from "../pins/labelLayout";
+import { LABEL_RISE_PX, opensLine, type LabelSize } from "../pins/labelLayout";
 import type { LabelText } from "../pins/measureLabels";
 import { resolvePinStyle, type PinOverride, type PinPreset } from "../pins/presets";
 import { pinPriority, rankOf, type Rank } from "../pins/rank";
@@ -60,6 +60,10 @@ export interface ScenePin {
   text: string;
   /** The name of the map it opens. */
   opens?: string;
+  /** It opens this map, and lies in it: the two are one place (R-125, D10). */
+  within?: string;
+  /** The map whose name isn't drawn, as this pin has its own there: `within`, for one pin of it. */
+  carries?: string;
 }
 
 export interface PinMap {
@@ -96,6 +100,13 @@ export function pinModel(tree: MapTree, source: PinSource | undefined): PinModel
       const override = p.pin as PinOverride | undefined;
       const priority = pinPriority(ent.type, override, source!.leads?.(p) ?? false);
       const at: Point = [p.x, p.y];
+      const under = inside
+        .filter(({ map, to }) => {
+          const [x, y] = apply(to, at);
+          return x >= 0 && y >= 0 && x <= map.width && y <= map.height;
+        })
+        .map(({ map }) => map.id);
+      const opens = p.opensMapId ? source!.opens?.(p.opensMapId) : undefined;
       return [
         {
           id: nth === 1 ? `${mapId}/${p.id}` : `${mapId}/${p.id}#${nth}`,
@@ -105,24 +116,32 @@ export function pinModel(tree: MapTree, source: PinSource | undefined): PinModel
           priority,
           rank: rankOf(priority),
           at: apply(ground, at),
-          under: inside
-            .filter(({ map, to }) => {
-              const [x, y] = apply(to, at);
-              return x >= 0 && y >= 0 && x <= map.width && y <= map.height;
-            })
-            .map(({ map }) => map.id),
+          under,
           text: p.label ?? ent.title,
-          opens: p.opensMapId ? source!.opens?.(p.opensMapId) : undefined,
+          opens,
+          within: opens && under.find((id) => id === p.opensMapId),
         },
       ];
     });
     pins.sort((a, b) => b.priority - a.priority);
+    const carried = new Set<string>();
+    for (const pin of pins.filter(isNamed)) {
+      if (!pin.within || carried.has(pin.within)) continue;
+      carried.add((pin.carries = pin.within));
+    }
     const w = node.map.width;
     const wrap: Point | undefined = node.map.wrapX ? [ground[0] * w, ground[1] * w] : undefined;
     model.set(mapId, { node, ground, pins, wrap });
   }
   return model;
 }
+
+/** Its name can stand on the map, and not only show for the pointer. */
+const isNamed = ({ style }: ScenePin) => style.labelMode === "always" || style.labelMode === "auto";
+
+/** The maps whose name a pin carries: with the pin not in the model (not shipped, filtered out) a map has its own. */
+export const carriedMaps = (model: PinModel): ReadonlySet<string> =>
+  new Set([...model.values()].flatMap((m) => m.pins.flatMap((p) => p.carries ?? [])));
 
 /** A pin in the page: `copy` is -1 or 1 for one beside a map that wraps. */
 export interface PinHere {
@@ -240,39 +259,42 @@ export function* standingNames(
   tree: MapTree,
   model: PinModel,
   vp: Viewport,
-  opts: { turn: number; maxZoom: number },
+  turn: number,
   measure: (labels: LabelText[], kind: "pin" | "map") => LabelSize[],
 ): Generator<void, Map<string, number>, void> {
   const spots: NameSpot[] = [];
   const zooms = new Map<string, { leave: number; up: number }>();
   for (const [id, { node, ground }] of model) {
     // `up`: from a map's own zoom to the ground's.
-    zooms.set(id, { leave: leaveZoom(tree, node, vp, opts), up: Math.log2(scaleOf(ground)) });
+    zooms.set(id, { leave: leaveZoom(tree, node, vp), up: Math.log2(scaleOf(ground)) });
   }
   yield;
+  const carried = carriedMaps(model);
   const depthOf = (node: MapTreeNode | undefined): number =>
     node?.parentId == null ? 0 : 1 + depthOf(tree.byId.get(node.parentId));
   for (const [mapId, map] of model) {
     const { node, pins, wrap } = map;
     const { leave, up } = zooms.get(mapId)!;
     const depth = depthOf(node);
-    const [size] = measure([{ text: node.map.name }], "map");
-    const parent = node.parentId === null ? undefined : zooms.get(node.parentId);
-    const [w, h] = [size.width / 2 + AIR, size.height / 2 + AIR];
-    spots.push({
-      key: mapNameKey(mapId),
-      mapId,
-      depth,
-      at: middleOf(map),
-      box: { minX: -w, minY: -h, maxX: w + SIGN_PX, maxY: h },
-      priority: MAP_PRIORITY,
-      mode: "always",
-      from: parent ? parent.leave - MARKS_BEFORE - parent.up : -Infinity,
-      to: nameFades(tree, node, vp, opts)[1] - up,
-    });
+    if (!carried.has(mapId)) {
+      const [size] = measure([{ text: node.map.name }], "map");
+      const parent = node.parentId === null ? undefined : zooms.get(node.parentId);
+      const [w, h] = [size.width / 2 + AIR, size.height / 2 + AIR];
+      spots.push({
+        key: mapNameKey(mapId),
+        mapId,
+        depth,
+        at: middleOf(map),
+        box: { minX: -w, minY: -h, maxX: w + SIGN_PX, maxY: h },
+        priority: MAP_PRIORITY,
+        mode: "always",
+        from: parent ? parent.leave - MARKS_BEFORE - parent.up : -Infinity,
+        to: nameFades(tree, node, vp)[1] - up,
+      });
+    }
     yield;
     const copies = wrap && { wrap, wrapFrom: copiesFrom(tree, node, vp) - up };
-    const named = pins.filter((p) => p.style.labelMode === "always" || p.style.labelMode === "auto"); // prettier-ignore
+    const named = pins.filter(isNamed);
     for (let i = 0; i < named.length; i += BATCH) {
       const some = named.slice(i, i + BATCH);
       const sizes = measure(some.map(textOf), "pin");
@@ -291,8 +313,9 @@ export function* standingNames(
             maxY: -LABEL_RISE_PX + AIR,
           },
           mark: MARK,
-          priority: pin.priority,
-          mode: pin.style.labelMode,
+          // The name of a map is never lost to that of a place in the same land.
+          priority: pin.carries ? MAP_PRIORITY : pin.priority,
+          mode: pin.carries ? "always" : pin.style.labelMode,
           from: leave - PIN_BEFORE[pin.rank] - up,
           to: Math.min(Infinity, ...covered),
           ...copies,
@@ -301,12 +324,12 @@ export function* standingNames(
       yield;
     }
   }
-  return yield* nameSteps(spots, opts.turn);
+  return yield* nameSteps(spots, turn);
 }
 
 export const textOf = (pin: ScenePin): LabelText => ({
   text: pin.text,
-  opens: pin.opens && `Opens ${pin.opens}`,
+  opens: pin.opens && opensLine(pin.text, pin.opens),
 });
 
 /** The longest one slice of background work may hold up the page. */

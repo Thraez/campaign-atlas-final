@@ -24,6 +24,7 @@ import { run as checkImagePrivacy } from "../../../scripts/check-image-privacy";
 import { SMALL_MAP_SIDE, SMALL_MAP_WEBP_OPTIONS } from "../../atlas/assets/imageEncoding";
 import type { AtlasProject, MapDocument } from "../../atlas/content/schema";
 import { drawnMap, PLATE } from "../helpers/drawnMap";
+import { squareTowns } from "../helpers/squareTowns";
 
 const REPO = path.resolve(__dirname, "../../..");
 const RECIPE = `blend: { engine: 1, leaveOut: [${JSON.stringify(PLATE)}] }`;
@@ -60,6 +61,7 @@ function project(blend: string[], keptFrom?: string): string {
   roots.push(root);
   fs.cpSync(path.join(REPO, "content-next"), path.join(root, "content-next"), { recursive: true });
   fs.copyFileSync(path.join(REPO, "atlas.next.config.json"), path.join(root, "atlas.config.json"));
+  squareTowns(root);
   if (keptFrom) fs.cpSync(path.join(keptFrom, KEPT_DIR), path.join(root, KEPT_DIR), { recursive: true }); // prettier-ignore
   picture(root, "quessaly", "quessaly-world.png", world);
   picture(root, "quessaly", "oskmark.png", inner);

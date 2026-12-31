@@ -38,12 +38,11 @@ const sameSea = (a: ReturnType<typeof softSea>, b: ReturnType<typeof softSea>) =
 function made(picture: Pixels, recipe = RECIPE) {
   const plan = planShore(picture, recipe, 5);
   const water = makeWater([plan.shore.painted]);
-  const grain = grainTile(plan.shore.patch, 1);
   const shown = copy(picture);
   const own = place(plan.shore);
-  paintShore(shown, plan, { water, grain, grainStep: 1, own, beside: [] });
+  paintShore(shown, plan, { water, own, beside: [] });
   const deep = water.deep.map(Math.round) as unknown as Rgb;
-  return { plan, water, grain, shown, deep, sea: softSea([{ ...own, water }], deep) };
+  return { plan, water, shown, deep, sea: softSea([{ ...own, water }], deep) };
 }
 
 /** The picture as the build gives it: under the fog every number is 0. */
@@ -61,7 +60,6 @@ describe("nothing of what is hidden", () => {
     const hidden = made(fogged({ islands: [[0.25, 0.5, 0.1], [0.75, 0.5, 0.15]], cape: true }, clear)); // prettier-ignore
     same(hidden.shown.data, without.shown.data);
     sameSea(hidden.sea, without.sea);
-    same(hidden.grain, without.grain);
     same(hidden.plan.shore.far!.data, without.plan.shore.far!.data);
     expect({ ...hidden.plan.shore, far: 0 }).toEqual({ ...without.plan.shore, far: 0 });
   });
@@ -114,27 +112,12 @@ describe("nothing of what is hidden", () => {
       RECIPE,
       5,
     );
-    expect(shore).toMatchObject({ far: null, patch: null, box: { x0: 0, y0: 0, x1: 0, y1: 0 } });
+    expect(shore).toMatchObject({ far: null, box: { x0: 0, y0: 0, x1: 0, y1: 0 } });
     expect(shore.painted.all[3]).toBe(0);
     const seen = made(paintedMap(W, H));
     const beside = { ...place(shore, 4000, 4000), water: seen.water };
     const both = softSea([{ ...place(seen.plan.shore), water: seen.water }, beside], seen.deep);
     sameSea(both, seen.sea);
-  });
-
-  it("the grain shows no spot of the picture", () => {
-    const { plan, grain } = made(paintedMap(1000, 760));
-    const { side, data } = plan.shore.patch!;
-    // Lay the piece it was made from on it, anywhere on a coarse grid: it never fits.
-    let best = 0;
-    const norm = (a: ArrayLike<number>) => Math.sqrt(Array.from(a).reduce((s, v) => s + v * v, 0));
-    for (let oy = 0; oy < GRAIN_SIDE; oy += 64)
-      for (let ox = 0; ox < GRAIN_SIDE; ox += 64) {
-        const under = Float64Array.from(data, (_, i) => grain[((oy + Math.floor(i / side)) % GRAIN_SIDE) * GRAIN_SIDE + ((ox + (i % side)) % GRAIN_SIDE)]); // prettier-ignore
-        const dot = data.reduce((s, v, i) => s + v * under[i], 0);
-        best = Math.max(best, Math.abs(dot) / (norm(data) * norm(under)));
-      }
-    expect(best).toBeLessThan(0.2);
   });
 });
 
@@ -167,11 +150,12 @@ describe("the water", () => {
         const [r, g, b, a] = at(d.shown, x, y);
         // Nothing stands at the frame itself.
         if (edge === 0) expect(a).toBe(0);
-        if (a < 60 || land[i] > 0 || lines[i] > 0 || signs[i] > 0) continue;
+        if (a < 36 || land[i] > 0 || lines[i] > 0 || signs[i] > 0) continue;
         const under = at(sea, Math.floor(((x + 0.5 - sea.x) / sea.w) * sea.width), Math.floor(((y + 0.5 - sea.y) / sea.h) * sea.height)); // prettier-ignore
-        const ripple = d.grain[(y % GRAIN_SIDE) * GRAIN_SIDE + (x % GRAIN_SIDE)];
-        const off = [r, g, b].map((v, k) => Math.abs(v - ripple - under[k]));
-        if (Math.max(...off) > 4) expect.fail(`${x},${y}: ${[r, g, b, a]} on ${under}, ${ripple}`);
+        // It is smooth, and thin enough for the ripples of the sea below to show through.
+        expect(a).toBeLessThan(170);
+        const off = [r, g, b].map((v, k) => Math.abs(v - under[k]));
+        if (Math.max(...off) > 3) expect.fail(`${x},${y}: ${[r, g, b, a]} on ${under}`);
         compared++;
       }
     expect(compared).toBeGreaterThan(200);
@@ -215,14 +199,13 @@ describe("the water", () => {
   it("a picture below isn't flooded by the one over it", () => {
     const plan = planShore(paintedMap(W, H, { cape: false, letters: false }), RECIPE, 5);
     const water = makeWater([plan.shore.painted]);
-    const grain = grainTile(null, 1);
     const draw = (near: PlacedShore[]) => {
       const beside = near.map((s) => ({ ...s, water }));
       const p = paintedMap(W, H, { cape: false, letters: false });
-      paintShore(p, plan, { water, grain, grainStep: 1, own: place(plan.shore), beside });
+      paintShore(p, plan, { water, own: place(plan.shore), beside });
       return at(p, 230 + 74, 197)[3];
     };
-    expect(draw([])).toBeGreaterThan(200);
+    expect(draw([])).toBeGreaterThan(130);
     // Its island lies over that spot.
     expect(draw([place(plan.shore, 74, 0)])).toBe(0);
   });
@@ -301,8 +284,8 @@ describe("the parts", () => {
     expect(exactDistance(new Uint8Array(12), 4, 3).every((v) => v === FAR)).toBe(true);
   });
 
-  it("the grain goes round without a seam, and is thin", () => {
-    const tile = grainTile(null, 1);
+  it("the ripples go round without a seam, are faint, and none is as fine as a pixel", () => {
+    const tile = grainTile(1);
     const S = GRAIN_SIDE;
     const step = (of: (i: number) => number) => Array.from({ length: S }, (_, i) => Math.abs(of(i))).reduce((a, b) => a + b) / S; // prettier-ignore
     const seam = step((i) => tile[i * S] - tile[i * S + S - 1]);
@@ -311,6 +294,10 @@ describe("the parts", () => {
     const p = grainPicture(tile, [14, 32, 46]);
     const alpha = p.data.filter((_, i) => i % 4 === 3);
     expect(alpha.reduce((s, v) => s + v, 0) / alpha.length).toBeLessThan(40);
-    expect(grainTile(null, 0).every((v) => v === 0)).toBe(true);
+    expect(grainTile(0).every((v) => Math.abs(v) === 0)).toBe(true);
+    // From one pixel to the next far less changes than there is to change.
+    const spread = Math.sqrt(tile.reduce((s, v) => s + v * v, 0) / tile.length);
+    expect(spread).toBeLessThan(3);
+    expect(inside).toBeLessThan(spread / 3);
   });
 });

@@ -96,7 +96,7 @@ describe("the switch and the sliders", () => {
 
   it("on, a slider, undo and off: each is on disk, and off leaves nothing of it", async () => {
     const before = await onDisk();
-    expect(before).not.toContain("blend");
+    expect(before).not.toContain("engine:");
     fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
     expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
 

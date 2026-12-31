@@ -57,7 +57,7 @@ it("a handoff keeps every picture: the same elements at the same place, all the 
   const passed: string[] = [];
   for (let i = 0; i < 300 && passed.length < 4; i++) {
     camera = { ...camera, zoom: camera.zoom + 0.1 };
-    const r = nextView(deepTree, view, camera, VP, { direction: "in", maxZoom: 4 });
+    const r = nextView(deepTree, view, camera, VP, { direction: "in" });
     if (r.kind === "stay") continue;
     rerender(canvas(deepTree, view, camera));
     await act(async () => {});

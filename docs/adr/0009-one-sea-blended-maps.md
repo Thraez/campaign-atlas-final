@@ -118,10 +118,10 @@ none, and every new one, gets engine 2. The editor has a button that changes a p
 | `findSea.ts`    | which pixels are water, whatever its colour                                                              |
 | `shore.ts`      | which land shows, how far each spot is from its coast, the names in the sea, the fine lines at the shore |
 | `water.ts`      | the colours from shore to deep, from the maps' own sea by its distance to the coast                      |
-| `grain.ts`      | a small repeating picture made from a clean piece of a map's sea, with the ripples in other places       |
+| `grain.ts`      | a small repeating picture of ripples, made from numbers (see "calm water at every zoom" below)           |
 | `paintShore.ts` | the picture: land, a sandy rim where land was cut, names, and the water close to the coast               |
 | `softSea.ts`    | the one picture of the sea under all of them, down to the deep                                           |
-| `softMaps.ts`   | (in `build/`) what the pictures of one map share: one set of colours, one grain, each other's coasts     |
+| `softMaps.ts`   | (in `build/`) what the pictures of one map share: one set of colours, each other's coasts                |
 
 - **No line at a picture's frame.** A picture holds water only up to 32 thousandths from its coast and is clear beyond, and
   always clear at its frame. Up to there both layers take their colours from the same scale. The canvas's own deep colour
@@ -162,7 +162,7 @@ from `#18313f`: the old editor wrote that into every map, so it is taken as no c
 - The place and size of the sea's picture come from coasts that are seen, and from the size of the canvas. Never from a
   picture's frame.
 - A picture that shows nothing, or is drawn clear, gives nothing: no colour, no grain, no size.
-- The grain keeps the strength of the ripples and not their places, so no spot of a picture can be found in it.
+- The grain is made from no picture at all, so nothing of one can be found in it.
 - `softSea.test.ts` and `soft-sea.test.ts` compare whole outputs byte for byte with and without a hidden map, land under
   fog, a map nobody has seen, and an older build's kept results.
 
@@ -193,3 +193,25 @@ own transparency. The strip doesn't look at the picture at all, only at its size
 fades out whole is zeroed. A fogged picture stays a `.fog.png`, which the scans read, and the original of an open one is still looked
 for. The recipe never ships. The picture gives no colour, tint or coast to any sea. `blended-maps.test.ts` compares the output
 with other pixels under the fog, and with and without the recipe.
+
+## Addition, 2026-12-31: calm water at every zoom
+
+Isak: "when zoomed in it looks very grainy. Pixely", and "zooming in on empty water will just continue with the ocean". Two things were
+blown up with the map: the repeating grain, one of whose pixels was 85 px on screen at the closest zoom, and the same grain painted into
+each picture's strip of water. A painter's brushwork, taken from a picture of 1448 px, holds that picture's pixels.
+
+- **The ripples are made from numbers** (`grain.ts`), low, lying and faint, alike at every size and never as fine as a pixel. They are the
+  same for every map. The colours still come from the maps' own seas, the ripples no longer do. `ocean.texture` still says how much they show.
+- **They keep about one size on screen** (`src/atlas/canvas/seaGrain.ts`). The one small picture lies on the sea in some twelve sizes, each
+  twice the last. One or two show: the finer one fades in as the coarser one grows, together always as strong as one. Each lies fixed on the
+  sea, so nothing is drawn or worked out while the map moves; only how visible they are follows the zoom, as with the maps' pictures. With
+  reduced motion they go over at once with the zoom.
+- **A picture's strip of water is smooth and thin.** It is at most 0.6 thick, over the same colours, so the ripples of the one sea show through
+  it. Painted lines at the shore, names and islets are as thick as before.
+- **`grain.size` in `atlas.json`** is now where the row of sizes starts, not how large the grain lies.
+- **It is still engine 2.** No map on `main` had a recipe when this was made, so the change got new keys for the kept results (`shore 4`, `soft 4`)
+  and no new engine. Engine 1 keeps its bytes.
+- **Not chosen:** a shader or a drawn canvas (heavy on phones); one finer grain (it only moves the zoom at which it shows); ripples laid over the
+  pictures with a mask (heavy, and it would have to know the land).
+
+Known: right at a shore, at the closest zooms, the painted lines and the land are as soft as the picture is small.

@@ -3,5 +3,15 @@ id: main
 name: Astrath Deeprealm
 notes: vault
 maps:
-  astrath-deeprealm-overview:
+  eloria:
+    state: open
+  edoran:
+    state: open
+  the-depths:
+    state: open
+  the-northlands:
+    state: open
+  elyssria:
+    state: open
+  morrowind:
     state: open

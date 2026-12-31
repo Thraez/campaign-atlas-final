@@ -102,7 +102,7 @@ it("a handoff keeps every shape: the same elements, at the same place and as vis
   const passed: string[] = [];
   for (let i = 0; i < 300 && passed.length < 4; i++) {
     camera = { ...camera, zoom: camera.zoom + 0.1 };
-    const r = nextView(tree, view, camera, VP, { direction: "in", maxZoom: 4 });
+    const r = nextView(tree, view, camera, VP, { direction: "in" });
     if (r.kind === "stay") continue;
     rerender(canvas(view, camera));
     await settle();
@@ -132,8 +132,7 @@ it("a handoff keeps every shape: the same elements, at the same place and as vis
 it("an area shows, and can be pressed, on a map one is not in yet; the far ones are not in the page", async () => {
   const town = tree.byId.get("town")!;
   const place = placeInView(tree, at("isle"), "town")!;
-  const near =
-    leaveZoom(tree, town, VP, { maxZoom: 4 }) - Math.log2(Math.hypot(place[0], place[1]));
+  const near = leaveZoom(tree, town, VP) - Math.log2(Math.hypot(place[0], place[1]));
   const spot = apply(place, [1500, 1000]);
   const peek = vi.fn();
   const note = new Map([["n", { id: "n", type: "place" }]]) as never;
@@ -189,7 +188,7 @@ it("after a handoff the Tab key goes to the shapes of the new map", async () => 
 
 it("the areas of all maps lie under the maps one can enter, the largest on the ground lowest, and routes over all", async () => {
   const place = placeInView(tree, at("isle"), "town")!;
-  const near = leaveZoom(tree, tree.byId.get("town")!, VP, { maxZoom: 4 });
+  const near = leaveZoom(tree, tree.byId.get("town")!, VP);
   const { container } = render(
     canvas(at("isle"), {
       center: apply(place, [1500, 1000]),

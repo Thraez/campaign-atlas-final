@@ -37,7 +37,8 @@ const cache = new Map<string, L.DivIcon>();
 export function pinTitle(ent: Pick<Entity, "title" | "type">, opens?: string): string {
   const type = playerTypeLabel(ent.type);
   const what = type ? `${ent.title}, ${type}` : ent.title;
-  return opens ? `${what}, opens the map ${opens}` : what;
+  if (!opens) return what;
+  return `${what}, opens ${opens === ent.title ? "its map" : `the map ${opens}`}`;
 }
 
 /** What is in a pin's box: its mark, and the arrow of one that opens a map. */

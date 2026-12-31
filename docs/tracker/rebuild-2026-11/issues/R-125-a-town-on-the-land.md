@@ -58,10 +58,30 @@ Open after step 1:
 
 Open after step 4:
 
-- The overview in the corner of the players' map draws the sea behind a faded town, not the land round it.
 - "Show to" on a pin that is itself hidden doesn't name the hidden map it opens.
 - A second picture laid over a fading map doesn't fade until it is switched on.
-- Name of the town and name of the pin lie on each other where both show (step 5).
+
+## Steps 5 to 7: what is built (branch `one-mark`)
+
+- Left over from the review of steps 2 to 4: a pin moved or deleted during an upload or while the panel is open; the dialog names a hidden
+  note's area that would stop the build; the overview in the corner has plain paper under a faded town.
+- Step 5: one name and one icon for a town with a pin, said once to a screen reader. The editor keeps both names. ADR-0010, "Decided for towns".
+- Step 6: a hint when a place is under 56 px on the map round it, another under 6 px. A small map is entered as late as zoom 7.2 instead of 4.
+- Measured with one 20 px town, headless Chrome, processor slowed 4 times, nine runs each way, medians. Frames within 25 ms, before and after:
+  wheel at 1440 x 900 in 29% and 32%, out 38% and 34%, in again 32% and 29%; pinch at 390 x 844 in 84% and 89%, out 81% and 83%, in
+  again 88% and 89%. The slowest frame in: 75 and 83 ms with the wheel, 92 and 85 ms with a pinch. Not clearly slower, so the later limit stays.
+- Step 7: Brindlecross and Tallowford in the test world fade into the land, the cellars don't. The guide has the size rule and the one name.
+- The wide sea and old links: ADR-0010, "Changed: the wide sea", and the last lines of it.
+- How close one can zoom in goes by what lies at the spot, one rule for the whole canvas: ADR-0010, "Decided by Isak: how close one can zoom in".
+- Found on the way: in calm mode a wheel zoom right after a drag didn't go into the map under the pointer, and a double-click at the
+  closest zoom moved the map. Both fixed.
+- Pictures: `previews/one-mark/` (not in git).
+
+Open after step 7:
+
+- Every map in the new format has a `zoom.max`, and that one wins. New maps get 2, which is the 4 screen px; the six real lands have 2 now.
+- Nothing in the test world has a pin inside the town it opens; the walk had two added in a copy.
+- Not tried on a real phone, a trackpad or in Safari, nor with a real screen reader.
 
 ## Done when
 

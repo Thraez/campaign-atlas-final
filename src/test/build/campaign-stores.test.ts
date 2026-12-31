@@ -40,6 +40,7 @@ import { siteDigest } from "../../../scripts/atlas/scansStamp";
 import { readPlayerImageRefs } from "../../../scripts/atlas/playerImageRefs";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 import { linkDir } from "@/test/helpers/links";
+import { squareTowns } from "@/test/helpers/squareTowns";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const CAMPAIGNS = { main: "Lantern Road", sandbox: "Sandbox" } as const;
@@ -50,12 +51,13 @@ afterAll(() => {
   for (const t of tmps.splice(0)) fs.rmSync(t, { recursive: true, force: true });
 });
 
-/** A temp root holding `content-next/` and its config as `atlas.config.json`. */
-function testWorld(): string {
+/** A temp root holding `content-next/` and its config as `atlas.config.json`. `asItIs`: also the faded towns. */
+function testWorld(asItIs = false): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-r17-"));
   tmps.push(root);
   fs.cpSync(path.join(ROOT, "content-next"), path.join(root, "content-next"), { recursive: true });
   fs.copyFileSync(path.join(ROOT, "atlas.next.config.json"), path.join(root, "atlas.config.json"));
+  if (!asItIs) squareTowns(root);
   return root;
 }
 
@@ -151,6 +153,27 @@ const EXPECT: Record<Campaign, { ships: string[]; hidden: string[] }> = {
     ],
   },
 };
+
+it("the towns that fade into their land (R-125) ship to those who have them, and only the rooms keep a hard edge", async () => {
+  const root = testWorld(true);
+  silence();
+  const r = await runBuild({ player: true, strict: true }, root);
+  vi.restoreAllMocks();
+  expect(r, r.error).toMatchObject({ ok: true, exitCode: 0 });
+  const faded = (c: Campaign) => {
+    const store = storeOf(root, c);
+    const { maps } = JSON.parse(fs.readFileSync(path.join(store, "atlas.json"), "utf8")) as {
+      maps: { id: string; layers: { blended?: boolean }[] }[];
+    };
+    // No picture is there that no map names: a hidden town's faded one neither.
+    const files = walk(path.join(store, "assets")).map((f) => path.relative(store, f));
+    expect(files.map((f) => f.split(path.sep).join("/")).sort()).toEqual([...readPlayerImageRefs(store)].sort()); // prettier-ignore
+    return maps.filter((m) => m.layers.some((l) => l.blended)).map((m) => m.id);
+  };
+  expect(faded("main").sort()).toEqual(["brindlecross", "tallowford"]);
+  expect(faded("sandbox")).toEqual([]);
+  expect(wordsIn(storeOf(root, "sandbox"), ["brindlecross", "tallowford"])).toEqual([]);
+});
 
 describe("R-17: one player store per campaign", () => {
   let root: string;

@@ -1,7 +1,14 @@
 /** R-123: which pins the canvas should have in the page, on the deep world. */
 import { describe, expect, it } from "vitest";
 import { apply, multiply } from "@/atlas/canvas/matrix";
-import { MAX_PINS, inSlices, pinModel, pinsWanted, standingNames } from "@/atlas/canvas/pins";
+import {
+  MAX_PINS,
+  carriedMaps,
+  inSlices,
+  pinModel,
+  pinsWanted,
+  standingNames,
+} from "@/atlas/canvas/pins";
 import { placeInView, sceneFor, viewToScreen, worldToView } from "@/atlas/canvas/scene";
 import type { MapPlacement } from "@/atlas/content/schema";
 import { deepTree } from "../helpers/deepWorld";
@@ -71,12 +78,60 @@ describe("the pins in the page", () => {
   });
 });
 
+/** R-125, D10. The town's frame is 300 wide, its middle at 1650, 1200 on the isle. */
+describe("a town with a pin has one name", () => {
+  const town = (x: number, y: number, more: Partial<MapPlacement> = {}) =>
+    at("isle", x, y, { opensMapId: "town", ...more });
+  const model = (placements: MapPlacement[], opens = (id: string): string | undefined => id) =>
+    pinModel(deepTree, { placements, opens, entityById: new Map([["farm", note]]) });
+  const starts = (m: ReturnType<typeof model>) => {
+    const sizes = (labels: unknown[]) => labels.map(() => ({ width: 60, height: 20 }));
+    const work = standingNames(deepTree, m, VP, 0, sizes);
+    let r = work.next();
+    while (!r.done) r = work.next();
+    return r.value;
+  };
+
+  it("its pin's, which no more important place takes away", () => {
+    const big = at("isle", 1650, 1201, { pin: { priority: 10, labelMode: "always" } });
+    const m = model([town(1650, 1200, { pin: { priority: 1 } }), big]);
+    expect([...carriedMaps(m)]).toEqual(["town"]);
+    const names = starts(m);
+    expect(names.has("~map/town")).toBe(false);
+    expect(names.has("~map/port")).toBe(true);
+    const [other, own] = m.get("isle")!.pins;
+    expect(own.carries).toBe("town");
+    // It stands from where it shows, and the other gives way.
+    expect(names.get(own.id)).toBeLessThan(-0.5);
+    expect(names.get(other.id)).toBeGreaterThan(names.get(own.id)!);
+  });
+
+  it("and the map's own where the pin isn't there, lies beside it, opens nothing or has no name", () => {
+    for (const m of [
+      model([]),
+      model([town(100, 100)]),
+      model([town(1650, 1200)], () => undefined),
+      model([town(1650, 1200, { pin: { labelMode: "hover" } })]),
+      model([at("isle", 1650, 1200, { opensMapId: "port" })]),
+    ]) {
+      expect([...carriedMaps(m)]).toEqual([]);
+      expect(starts(m).has("~map/town")).toBe(true);
+    }
+  });
+
+  it("the most important's, of two", () => {
+    const m = model([town(1640, 1200), town(1660, 1200, { pin: { priority: 9 } })]);
+    expect(m.get("isle")!.pins.map((p) => p.carries)).toEqual(["town", undefined]);
+    expect(m.get("isle")!.pins.map((p) => p.within)).toEqual(["town", "town"]);
+  });
+});
+
 it("which names stand comes in slices, never one long task", async () => {
   const many = Array.from({ length: 400 }, (_, i) =>
     at("isle", (i % 20) * 200, Math.floor(i / 20) * 150),
   );
   const sizes = (labels: unknown[]) => labels.map(() => ({ width: 60, height: 20 }));
-  const work = () => standingNames(deepTree, modelOf(many), VP, { turn: 0, maxZoom: 4 }, sizes);
+  const work = () => standingNames(deepTree, modelOf(many), VP, 0, sizes);
   let steps = 0;
   for (const all = work(); !all.next().done;) steps++;
   expect(steps).toBeGreaterThan(400);

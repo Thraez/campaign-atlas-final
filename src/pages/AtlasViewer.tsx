@@ -87,6 +87,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { RulerLayer } from "@/atlas/ruler/RulerLayer";
 import { ScaleBarController, type ScaleBarState } from "@/atlas/scale/ScaleBar";
 import { serializeDeepLink, parseDeepLink } from "@/atlas/deepLink";
+import { oceanReach } from "@/atlas/canvas/canvasGeometry";
 import { resolveDeepLink } from "@/atlas/resolveDeepLink";
 import { currentAddress } from "@/atlas/formerAddress";
 import { pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
@@ -254,7 +255,13 @@ const viewKeyOf = (mapId: string | null) => (mapId === null ? OCEAN_KEY : `map:$
 
 /** The `resolveDeepLink` option for v2 output: the ocean's height and the ids the tree can show. */
 const oceanOption = (tree: MapTree) =>
-  tree.ocean ? { height: tree.ocean.height, isMap: (id: string) => tree.byId.has(id) } : undefined;
+  tree.ocean
+    ? {
+        height: tree.ocean.height,
+        reach: oceanReach(tree),
+        isMap: (id: string) => tree.byId.has(id),
+      }
+    : undefined;
 
 /** The `c=` this output writes: its own campaign on v2, nothing on v1 (R-35). */
 const campaignOf = (d: ViewerState) => (d.tree.ocean ? (d.project.campaign?.id ?? null) : null);
@@ -482,17 +489,23 @@ export default function AtlasViewer() {
   const applyUrl = useCallback(
     ({ project, tree }: ViewerState, currentMapId: string | null) => {
       let link = parseDeepLink(window.location.search);
-      // v2: `c` is a check, not a switch. Another campaign's id, or a map or entity this output
-      // doesn't hold, opens the ocean fitted with the same notice and drops every other param,
-      // whatever the id is or whether it exists elsewhere (R-35: no oracle).
+      // v2: `c` is a check, not a switch. Another campaign's id, an entity this output doesn't
+      // hold, or without one a map it doesn't, opens the ocean fitted with the same notice and
+      // drops every other param, whatever the id is or whether it exists elsewhere (R-35: no oracle).
       const missing =
         !!tree.ocean &&
         ((link.campaign != null &&
           project.campaign != null &&
           link.campaign !== project.campaign.id) ||
-          (link.mapId != null && !tree.byId.has(link.mapId)) ||
-          (link.entityId != null && !project.entities.some((e) => e.id === link.entityId)));
+          (link.entityId == null
+            ? link.mapId != null && !tree.byId.has(link.mapId)
+            : !project.entities.some((e) => e.id === link.entityId)));
       setNotFound(missing);
+      // A place this output has, on a map it doesn't: the place opens where it is now (R-125).
+      if (!missing && tree.ocean && link.mapId != null && !tree.byId.has(link.mapId)) {
+        link = { ...link, mapId: null, center: null, zoom: null };
+        replaceViewerSearch(serializeDeepLink({ ...link, campaign: project.campaign?.id ?? null }));
+      }
       if (missing) {
         link = { campaign: null, mapId: null, entityId: null, center: null, zoom: null };
         replaceViewerSearch(serializeDeepLink({ campaign: project.campaign?.id ?? null, ...link }));
@@ -528,7 +541,8 @@ export default function AtlasViewer() {
         const cam = r.openSheet && !link.center ? lifted(at, "half", turnOf(tree, r.mapId)) : at;
         setCamera(cam);
         handleViewChange(cam.center[0], cam.center[1], cam.zoom);
-      } else if (!sameView || missing) {
+      } else if (!sameView || missing || link.center) {
+        // The last: a centre on no sea of this ocean (`resolveDeepLink`).
         setCamera("fit");
         setViewCenter(null);
         viewCenterRef.current = null;

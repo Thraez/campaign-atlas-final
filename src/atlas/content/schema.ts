@@ -173,7 +173,7 @@ export interface SeaTint {
   /** Engine 2: the grain of the water, a small picture that repeats. The page then draws no waves. */
   grain?: {
     src: string;
-    /** The side of the square it fills, in the canvas's own pixels. */
+    /** The side of the square it fills, in the canvas's own pixels. The page halves and doubles it with the zoom. */
     size: number;
   };
 }
@@ -281,6 +281,8 @@ export interface MapLayer {
   src: string;
   /** Player builds: a small copy of `src` for where the map shows small, when it has one (R-91). */
   small?: string;
+  /** Player builds: how many px wide the picture itself is, where that isn't `width` (R-125). */
+  pxWidth?: number;
   /** Player builds: this picture runs over into the sea, so it has no edge to show (R-122). */
   blended?: boolean;
   x: number;

@@ -36,6 +36,7 @@
  * `scripts/atlas/loadAtlasModel.ts` maps `loadWorldConfig`'s result into, and
  * that `validateProject` can map an `AtlasProject` into.
  */
+import { V1_ZOOM } from "./v1Zoom";
 import type {
   AssetCredit,
   CreditsConfig,
@@ -59,7 +60,6 @@ import type {
   SoundAreaV2,
   SoundscapeSettingsV2,
   VisibilityValue,
-  ZoomRangeV2,
 } from "./schemaV2";
 import type { AtlasModel, LoadedAtlasModel, MapModel, WorldModel } from "./atlasModel";
 import { isValidVisibility } from "./visibility";
@@ -100,8 +100,7 @@ export const V1_CAMPAIGN_ID = "main";
 export const V1_CAMPAIGN_NAME = "Main";
 /** v1 maps always ship: they have no visibility of their own. */
 export const V1_MAP_VISIBILITY = "player";
-/** The zoom range the viewer gives every v1 map (`AtlasViewer.tsx` `minZoom`/`maxZoom`). */
-export const V1_ZOOM: Readonly<ZoomRangeV2> = { min: -6, max: 4 };
+export { V1_ZOOM };
 
 /** Refused v1 input (two maps with different water, duplicate map ids). */
 export class V1ModelError extends Error {

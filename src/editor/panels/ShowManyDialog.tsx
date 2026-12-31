@@ -28,24 +28,26 @@ export const WHAT: Record<Along["what"], string> = {
   note: "Note",
 };
 
+/** A note's secrets, by what players can read of each. */
+export function lockedWords(secrets: readonly string[]): string[] {
+  if (secrets.length === 0) return [];
+  const teasers = secrets.filter(Boolean);
+  const locks = secrets.length === 1 ? "A secret" : `${secrets.length} secrets`;
+  return [
+    `${locks} in it ${secrets.length === 1 ? "stays" : "stay"} locked${
+      teasers.length > 0 ? `, but they can read: ${teasers.map((t) => `"${t}"`).join(", ")}` : ""
+    }.`,
+  ];
+}
+
 /** What players get of one ticked pin, beside its name. */
 function gets({ name, note, noteIsNew, rumor, dmParts, secrets }: Shown): string[] {
   const called = name === note.title ? "" : ` "${note.title}"`;
-  const teasers = secrets.filter(Boolean);
-  const locks = secrets.length === 1 ? "A secret" : `${secrets.length} secrets`;
   return [
     noteIsNew ? `The pin and its whole note${called}.` : `The pin. They have its note${called}.`,
     ...(rumor ? ["Told as a rumour."] : []),
     ...(noteIsNew && dmParts ? ["The DM only parts of the text stay hidden."] : []),
-    ...(noteIsNew && secrets.length > 0
-      ? [
-          `${locks} in it ${secrets.length === 1 ? "stays" : "stay"} locked${
-            teasers.length > 0
-              ? `, but they can read: ${teasers.map((t) => `"${t}"`).join(", ")}`
-              : ""
-          }.`,
-        ]
-      : []),
+    ...(noteIsNew ? lockedWords(secrets) : []),
   ];
 }
 

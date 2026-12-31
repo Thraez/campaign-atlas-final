@@ -16,6 +16,8 @@ import { runCommand, TEST_NOTES, testSet } from "../helpers/editorSet";
 afterEach(cleanup);
 const Q = "quessaly-world";
 const pin = (s: SourceSet) => c.findMap(s, Q)!.map.pins![0];
+/** The first pin, as the panel opens on it. */
+const at = (s: SourceSet) => ({ pin: pin(s), was: c.findMap(s, Q)!.map.pins! });
 
 function open(set: SourceSet) {
   const onChange = vi.fn();
@@ -117,7 +119,7 @@ describe("a new map of the place a pin marks (R-125)", () => {
 
   it("lies at the pin, hidden, and the pin opens it; also at the map's corner", () => {
     const set = free();
-    const made = runCommand(set, addMapAtPin(town(), Q, pin(set)));
+    const made = runCommand(set, addMapAtPin(town(), Q, at(set)));
     const { x, y } = pin(set);
     const map = c.findMap(made, "town")!.map;
     // Its shorter side is 90 of the parent's pixels.
@@ -127,25 +129,31 @@ describe("a new map of the place a pin marks (R-125)", () => {
     expect(pin(made).opensMap).toBe("town");
 
     const corner = runCommand(set, c.movePin(Q, 0, [0, 0]));
-    const there = c.findMap(runCommand(corner, addMapAtPin(town(), Q, pin(corner))), "town")!.map;
+    const there = c.findMap(runCommand(corner, addMapAtPin(town(), Q, at(corner))), "town")!.map;
     expect(there.frame).toMatchObject({ x: -60, y: -45 });
     // A long one is at most a third of the parent (600 x 400).
-    const long = c.findMap(runCommand(set, addMapAtPin(town(4000, 400), Q, pin(set))), "town")!.map;
+    const long = c.findMap(runCommand(set, addMapAtPin(town(4000, 400), Q, at(set))), "town")!.map;
     expect(long.frame).toMatchObject({ width: 200, height: 20 });
   });
 
   it("finds the pin again when it moved or its place in the list changed, and not when it is gone", () => {
     const set = runCommand(free(), c.addPin(Q, "the-lantern-arch", [9, 9]));
     const was = c.findMap(set, Q)!.map.pins!;
-    const add = addMapAtPin(town(), Q, was[0], was);
+    const add = addMapAtPin(town(), Q, { pin: was[0], was });
     const moved = runCommand(runCommand(set, c.movePin(Q, 0, [200, 100])), add);
     expect(c.findMap(moved, "town")!.map.frame).toMatchObject({ x: 140, y: 55 });
-    const last = addMapAtPin(town(), Q, was.at(-1)!, was);
+    const last = addMapAtPin(town(), Q, { pin: was.at(-1)!, was });
     const shorter = c.findMap(runCommand(runCommand(set, c.deletePin(Q, 0)), last), Q)!.map.pins!;
     expect(shorter.at(-1)).toMatchObject({ x: 9, opensMap: "town" });
     // The other pin of the same note is not this one.
     expect(() => add(runCommand(set, c.deletePin(Q, 0)))).toThrow("The pin is gone");
     expect(() => add(testSet())).toThrow(/gone|opens another/);
+    // Nor when that other one has moved meanwhile: nothing says which of the two it was.
+    const both = runCommand(
+      runCommand(set, c.deletePin(Q, 0)),
+      c.movePin(Q, was.length - 2, [50, 60]),
+    );
+    expect(() => add(both)).toThrow("The pin is gone");
   });
 
   it("is one step, taken back whole; with the pin deleted meanwhile nothing is added", async () => {
@@ -160,15 +168,22 @@ describe("a new map of the place a pin marks (R-125)", () => {
     };
     store.run("Free the pin", c.setPinOpens(Q, 0, undefined));
     const before = now().set;
-    const request = (): AddMapsRequest => ({
+    const request = (place = at(now().set)): AddMapsRequest => ({
       maps: [{ file: new File(["x"], "town.png", { type: "image/png" }), name: "Town" }],
       scaleFor: () => NO,
-      where: { kind: "inside", parent: Q, pin: pin(now().set) },
+      where: { kind: "inside", parent: Q, place },
     });
     expect(await uploadMaps(store, request(), undefined)).toMatchObject({ ids: ["town"] });
     expect(pin(now().set).opensMap).toBe("town");
     await store.undo();
     expect(now().set.worlds).toEqual(before.worlds);
+
+    // Moved after the panel opened on it, before the picture was chosen.
+    const opened = at(now().set);
+    store.run("Move pin", c.movePin(Q, 0, [200, 100]));
+    expect(await uploadMaps(store, request(opened), undefined)).toMatchObject({ ids: ["town"] });
+    expect(pin(now().set)).toMatchObject({ x: 200, y: 100, opensMap: "town" });
+    await store.undo();
 
     const adding = uploadMaps(store, request(), undefined);
     store.run("Delete pin", c.deletePin(Q, 0));
@@ -184,7 +199,7 @@ describe("a new map of the place a pin marks (R-125)", () => {
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} })); // prettier-ignore
     const set = free();
     const onAdd = vi.fn(async (_r: AddMapsRequest) => null);
-    const place = { pin: pin(set), name: "The Lantern Arch" };
+    const place = { ...at(set), name: "The Lantern Arch" };
     render(<AddMapPanel set={set} here={Q} place={place} isPublic={false} onAdd={onAdd} onClose={() => {}} />); // prettier-ignore
     expect(screen.queryByLabelText("Where does it go?")).toBeNull();
     const file = (name: string) => new File(["x"], name, { type: "image/png" });
@@ -197,13 +212,13 @@ describe("a new map of the place a pin marks (R-125)", () => {
     await vi.waitFor(() => expect(onAdd).toHaveBeenCalled());
     expect(onAdd.mock.calls[0][0]).toMatchObject({
       maps: [{ name: "The Lantern Arch" }],
-      where: { kind: "inside", parent: Q, pin: place.pin },
+      where: { kind: "inside", parent: Q, place: at(set) },
     });
   });
 
   it("its width by the map round it is offered while it is placed, and written only when used", () => {
     const set = runCommand(free(), c.updateMap(Q, { scale: { unitsPerPixel: 0.1034, unitLabel: "mi" } })); // prettier-ignore
-    const made = runCommand(set, addMapAtPin(town(), Q, pin(set)));
+    const made = runCommand(set, addMapAtPin(town(), Q, at(set)));
     const [map, parent] = [c.findMap(made, "town")!.map, c.findMap(made, Q)!.map];
     const onScale = vi.fn(() => true);
     const none = () => true;
@@ -219,5 +234,21 @@ describe("a new map of the place a pin marks (R-125)", () => {
     expect(panel({ ...map, scale: { unitsPerPixel: 2, unitLabel: "ft" } }, parent)).toBeNull();
     expect(panel(map, { ...parent, scale: NO })).toBeNull();
     expect(panel(map, null)).toBeNull();
+  });
+
+  it("a place that is small on the map round it gets a hint, never one on the ocean", () => {
+    const made = runCommand(free(), addMapAtPin(town(), Q, at(free())));
+    const [map, parent] = [c.findMap(made, "town")!.map, c.findMap(made, Q)!.map];
+    const none = () => true;
+    const hint = (height: number, on: typeof parent | null) => {
+      cleanup();
+      const rect = { ...map.frame!, width: height * 2, height };
+      render(<AlignPanel map={map} parent={on} rect={rect} stacking={{ over: [], under: [] }} mode="drag" matchStep={0} opacity={1} onMode={none} onOpacity={none} onRect={none} onEnterZoom={none} onScale={none} onStack={none} onDone={none} />); // prettier-ignore
+      return screen.queryByText(/a map of the region between it and/)?.textContent ?? null;
+    };
+    expect(hint(56, parent)).toBeNull();
+    expect(hint(20, parent)).toContain(`Small: ${parent.name} is blurred`);
+    expect(hint(5, parent)).toContain("Very small: players can hardly find it");
+    expect(hint(5, null)).toBeNull();
   });
 });

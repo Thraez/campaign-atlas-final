@@ -1,6 +1,6 @@
 # R-122 One sea: maps blend into the ocean
 
-Status: in progress (the engine, the editor, the softer sea and a sea of any colour are merged, #202, #204, #205; the recipes for the real maps are open)
+Status: in progress (the six real lands lie on one ocean with calm water; open: a look on a real phone, and Isak's own look)
 Blocked by: nothing
 Size: L, in four parts, each with its own PR
 Branch: `ocean-blend` (part 1), `blend-controls` (part 2), `blend-softer` (part 3)
@@ -212,3 +212,18 @@ Open:
   what would keep them brings foam back.
 - An island under 17 square thousandths still goes, or leaves its pale ring (Morrowind at 883, 531 and 670, 927).
 - Which small lakes and bays count as water still changes a little with the frame on every picture.
+
+## Calm water at every zoom (branch `calm-water`)
+
+Isak, on his real world: the ocean is grainy, and pixely when zoomed in; empty water should just go on. How and why: the last addition of
+ADR-0009.
+
+- **What it was**: the page's grain lay at 5.3 ocean units a pixel, so blocks of 15 px at a zoom of 1.5 and 85 px at the closest. The same grain was
+  painted into each picture's strip of water.
+- **Now**: ripples made from numbers, shown at about one size on screen at every zoom; a smooth, thin strip of water in the pictures.
+- **Size** (the six real maps): each picture 45 to 125 KB smaller, a grain about 80 KB instead of 220 KB.
+- **Frames**, median of 3 runs, processor slowed 4 times, with a graphics card: 95% of frames within 10 ms dragging and zooming, before and after.
+  Without one (all drawn by the processor) zooming at 1440x900 goes from 10 to 18 ms; at 390x844 it stays at 10 ms.
+- **Tests**: `sea-grain.test.tsx`, and changes to `softSea.test.ts` and `blended-maps.leaflet.test.tsx`.
+
+Open: not tried on a real phone. Land and the painted lines at a shore are as soft close up as their pictures are small.

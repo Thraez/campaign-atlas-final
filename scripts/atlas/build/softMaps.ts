@@ -4,32 +4,23 @@
  * same.
  *
  * A picture's water depends on the other pictures of its map: they share one
- * scale of colours and one grain, and their coasts add up. So a map is worked
+ * scale of colours, and their coasts add up. So a map is worked
  * out in two rounds, first every picture's coast (`shoreOf`), then the pictures
  * (`Surroundings`). All of it is made from what one campaign gets, after the fog.
  */
 import crypto from "node:crypto";
 import type { MapDocument, MapLayer } from "../../../src/atlas/content/schema";
-import { GRAIN_SIDE, grainPicture, grainTile, type Patch } from "../ocean/grain";
 import type { Pixels } from "../ocean/grid";
 import { paintShore, type Surroundings } from "../ocean/paintShore";
-import { after, backwards, reachOf, toCanvas, unitOf, type PlacedShore } from "../ocean/placed";
-import type { BlendRecipe, Rgb } from "../ocean/recipe";
+import { after, backwards, reachOf, toCanvas, type PlacedShore } from "../ocean/placed";
+import type { BlendRecipe } from "../ocean/recipe";
 import { planShore, type Shore } from "../ocean/shore";
 import { okLab } from "../ocean/colour";
 import { makeWater, openOf, type Water } from "../ocean/water";
 import type { Parts } from "./keptResults";
 
-/** The water of one map: its colours and its grain. */
-export interface MapWater {
-  /** By layer. Pictures with like seas have the same one. */
-  waters: ReadonlyMap<MapLayer, Water>;
-  grain: Float32Array;
-  /** One pixel of the grain, on the map. */
-  grainPixel: number;
-  /** Of the grain: part of the key of what is made with it. */
-  key: string;
-}
+/** The water of one map, by layer. Pictures with like seas have the same one. */
+export type MapWater = ReadonlyMap<MapLayer, Water>;
 
 type Shores = ReadonlyMap<MapLayer, Shore>;
 
@@ -101,10 +92,10 @@ function watersOf(all: { layer: MapLayer; shore: Shore }[]): Map<MapLayer, Water
   return waters;
 }
 
-export function mapWater(layers: readonly MapLayer[], shores: Shores, amount: number): MapWater {
+export function mapWater(layers: readonly MapLayer[], shores: Shores): MapWater {
   const all = layers.flatMap((l) => {
     const shore = shores.get(l);
-    return shore && shows(l) ? [{ ...placeShore(shore, l), layer: l }] : [];
+    return shore && shows(l) ? [{ layer: l, shore }] : [];
   });
   // One that is drawn clear is painted all the same.
   const given = layers.flatMap((layer) => {
@@ -112,44 +103,7 @@ export function mapWater(layers: readonly MapLayer[], shores: Shores, amount: nu
     return shore ? [{ layer, shore }] : [];
   });
   const shown = watersOf(all);
-  const waters = shown.size === given.length ? shown : new Map([...watersOf(given), ...shown]);
-  const { patch, pixel } = bestPatch(all);
-  const grain = tileOf(patch, amount);
-  return { waters, grain, grainPixel: pixel, key: hashOf(grain) };
-}
-
-/**
- * The grain lies this much larger than it is painted, or it is gone as soon as
- * a whole map is on the screen.
- */
-const GRAIN_ZOOM = 1.25;
-
-/** A piece this large holds enough of the brushwork. */
-const GOOD_SIDE = 128;
-
-/** The clean piece of sea that lies largest, for a grain nobody needs to zoom in for; and how large its pixels lie. */
-function bestPatch(placed: readonly PlacedShore[]): { patch: Patch | null; pixel: number } {
-  let best: Patch | null = null;
-  let pixel = 0;
-  for (const p of placed) {
-    const { patch, far } = p.shore;
-    if (!patch && !far) continue;
-    const size = unitOf(toCanvas(p)) * p.shore.pixel * GRAIN_ZOOM;
-    const [side, most] = [patch, best].map((p) => Math.min(GOOD_SIDE, p?.side ?? 0));
-    if (side < most || (side === most && size <= pixel)) continue;
-    best = patch;
-    pixel = size;
-  }
-  return { patch: best, pixel };
-}
-
-/** The last tile made: a map, its pictures and its canvas mostly ask for the same one. */
-let last: { patch: Patch | null; amount: number; tile: Float32Array } | null = null;
-function tileOf(patch: Patch | null, amount: number): Float32Array {
-  if (last?.patch !== patch || last.amount !== amount) {
-    last = { patch, amount, tile: grainTile(patch, amount) };
-  }
-  return last.tile;
+  return shown.size === given.length ? shown : new Map([...watersOf(given), ...shown]);
 }
 
 /** What one picture needs of its map, and the key of it. */
@@ -157,14 +111,11 @@ export function surroundings(
   map: Pick<MapDocument, "layers" | "width" | "wrapX">,
   layer: MapLayer,
   shores: Shores,
-  { waters, grain, grainPixel, key }: MapWater,
+  waters: MapWater,
 ): { round: Surroundings; key: unknown[] } {
   const own = placeShore(shores.get(layer)!, layer);
   const water = waters.get(layer)!;
   const keyOf = (w: Water) => hashOf(w.scale, Float64Array.from(w.deep));
-  // Without any grain of the map there is no coast to paint either.
-  const step = grainPixel > 0 ? (unitOf(toCanvas(own)) * own.shore.pixel) / grainPixel : 1;
-  const grainStep = Math.round(step * 1e4) / 1e4;
   const back = backwards(toCanvas(own));
   const beside: Surroundings["beside"] = [];
   const near: unknown[] = [];
@@ -185,8 +136,8 @@ export function surroundings(
     }
   }
   return {
-    round: { water, grain, grainStep, own, beside },
-    key: [keyOf(water), key, grainStep, near],
+    round: { water, own, beside },
+    key: [keyOf(water), near],
   };
 }
 
@@ -201,36 +152,24 @@ export function paintSoft(
   paintShore(whole, planShore(small, recipe, seed), round);
 }
 
-/** The grain for a canvas with these pictures: how large it lies there, and its picture. */
-export function canvasGrain(placed: readonly PlacedShore[], over: Rgb, amount: number) {
-  const { patch, pixel } = bestPatch(placed);
-  return {
-    picture: grainPicture(tileOf(patch, amount), over),
-    size: pixel * GRAIN_SIDE,
-  };
-}
-
 /** A shore as parts to keep, and back. */
-export function shoreParts({ far, patch, painted, ...rest }: Shore): Parts {
+export function shoreParts({ far, painted, ...rest }: Shore): Parts {
   const head = {
     ...rest,
     far: far && { width: far.width, height: far.height, pad: far.pad },
-    patch: patch && patch.side,
     painted: { steps: [...painted.steps], all: [...painted.all] },
   };
   return {
     head: Buffer.from(JSON.stringify(head)),
     far: far ? bytesOf(far.data) : Buffer.alloc(0),
-    patch: patch ? bytesOf(patch.data) : Buffer.alloc(0),
   };
 }
 
 export function shoreFrom(parts: Parts): Shore {
-  const { far, patch, painted, ...rest } = JSON.parse(parts.head.toString());
+  const { far, painted, ...rest } = JSON.parse(parts.head.toString());
   return {
     ...rest,
     far: far && { ...far, data: numbersOf(parts.far) },
-    patch: patch && { side: patch, data: numbersOf(parts.patch) },
     painted: { steps: Float64Array.from(painted.steps), all: Float64Array.from(painted.all) },
   };
 }

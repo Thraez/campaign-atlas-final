@@ -124,6 +124,12 @@ describe("which pictures get a copy", () => {
     expect(whole.equals(painted())).toBe(true);
   });
 
+  it("the atlas says how wide a picture is where its map is measured otherwise (R-125)", () => {
+    expect(layerOf(store("main")).pxWidth).toBe(BIG.width);
+    expect(layerOf(store("sandbox")).pxWidth).toBe(BIG.width);
+    expect(layerOf(store("main"), "hookhaven").pxWidth).toBeUndefined();
+  });
+
   it("a small picture gets none", () => {
     for (const c of ["main", "sandbox"]) {
       for (const m of atlasOf(store(c)).maps) {

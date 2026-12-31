@@ -601,7 +601,8 @@ path.leaflet-interactive:focus-visible {
     0 0 12px rgba(242, 196, 109, 0.6);
 }
 /* The large name of the map one comes into stands there meanwhile (CurrentReveal.tsx). */
-.atlas-canvas .gives-way > .atlas-canvas-label {
+.atlas-canvas .gives-way > .atlas-canvas-label,
+.atlas-canvas .atlas-pins__pin.gives-way > .atlas-pin-label.atlas-pin-label {
   opacity: 0;
 }
 .atlas-canvas .atlas-canvas-label.is-pressed {
@@ -800,6 +801,14 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .atlas-scene__copies {
   position: absolute;
   inset: 0;
+}
+/* The sea's ripples in one size (seaGrain.ts). A layer of its own, so that one that comes or
+   goes draws nothing again; hidden until its zoom. */
+.atlas-canvas .atlas-sea-grain {
+  position: absolute;
+  opacity: 0;
+  visibility: hidden;
+  will-change: opacity;
 }
 .atlas-canvas .atlas-scene img,
 .atlas-canvas .atlas-scene svg {

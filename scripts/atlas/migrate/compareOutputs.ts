@@ -48,6 +48,11 @@ export const ALLOWED_DIFFERENCES = {
    * gives every map the same range.
    */
   map: ["zoom"],
+  /**
+   * Per-layer keys: how many pixels wide the picture is, where that isn't the layer's width (R-125).
+   * Only a v2 build measures it; the picture itself is compared by its bytes.
+   */
+  layer: ["pxWidth"],
 } as const;
 
 /**
@@ -92,6 +97,15 @@ export function allowedViolations(project: unknown, label: string): string[] {
       out.push(
         `${label} atlas.json map ${String(m.id)} zoom: ${JSON.stringify(z)} is not a zoom range`,
       );
+  }
+  for (const m of Array.isArray(p.maps) ? (p.maps as Record<string, unknown>[]) : []) {
+    for (const l of (Array.isArray(m?.layers) ? m.layers : []) as Record<string, unknown>[]) {
+      const px = l.pxWidth;
+      if (px !== undefined && !(Number.isInteger(px) && (px as number) > 0))
+        out.push(
+          `${label} atlas.json map ${String(m.id)} pxWidth: ${JSON.stringify(px)} is not a width`,
+        );
+    }
   }
   if (p.ocean !== undefined) {
     const shipped = new Set(
@@ -280,6 +294,12 @@ function withoutAllowed(project: unknown): unknown {
     p.maps = p.maps.map((m: Record<string, unknown>) => {
       const c = { ...m };
       for (const k of ALLOWED_DIFFERENCES.map) delete c[k];
+      if (Array.isArray(c.layers))
+        c.layers = c.layers.map((l: Record<string, unknown>) => {
+          const layer = { ...l };
+          for (const k of ALLOWED_DIFFERENCES.layer) delete layer[k];
+          return layer;
+        });
       const fog = c.fog as { enabled?: unknown; reveals?: unknown[] } | undefined;
       if (fog && fog.enabled === false && (fog.reveals ?? []).length === 0) delete c.fog;
       return c;

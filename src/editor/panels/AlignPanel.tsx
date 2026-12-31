@@ -14,6 +14,20 @@ const MATCH_STEPS = [
   "Now click where the second place belongs.",
 ];
 
+/** A shorter side in px of the map round it: under the first players hardly see it; under the second that map is blurred where it opens. */
+const HARDLY_SEEN = 6;
+const SMALL = 56;
+
+/** What to say of a place that is small on the map round it. */
+function smallPlace(rect: Rect, parent: string): string | null {
+  const side = Math.min(rect.width, rect.height);
+  if (side >= SMALL) return null;
+  const instead = `Make it bigger, or put a map of the region between it and ${parent}.`;
+  return side < HARDLY_SEEN
+    ? `Very small: players can hardly find it or press it. ${instead}`
+    : `Small: ${parent} is blurred by the time players are in here. ${instead}`;
+}
+
 export function AlignPanel({
   map,
   parent,
@@ -50,6 +64,7 @@ export function AlignPanel({
   const { over, under } = stacking;
   const parentName = parent && parent.name;
   const guess = parent && !hasScale(map.scale) ? widthByParent(rect, parent) : null;
+  const small = parent && smallPlace(rect, parent.name);
   const resize = (width: number | undefined) =>
     width !== undefined && width > 0
       ? onRect({ ...rect, width, height: (rect.height * width) / rect.width })
@@ -107,6 +122,7 @@ export function AlignPanel({
             onCommit={(rotation) => rotation !== undefined && onRect({ ...rect, rotation })}
           />
         </div>
+        <div aria-live="polite">{small && <Hint>{small}</Hint>}</div>
       </Group>
       {guess && (
         <Group title="How wide it is, for distances">

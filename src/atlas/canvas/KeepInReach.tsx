@@ -1,7 +1,7 @@
 /**
  * No one gets lost at sea (R-123): after a drag, with its run-on, or a pan with the arrow keys
- * that leaves no map within reach, the canvas slides back until the nearest one shows
- * (`panBack.ts`). With reduced motion it jumps. Then, slide or not, the view becomes the map one
+ * that leaves the ocean, the canvas slides back to its edge; without an ocean, once no map is within
+ * reach, until the nearest one shows (`panBack.ts`). With reduced motion it jumps. Then, slide or not, the view becomes the map one
  * looks at (`viewAfterPan.ts`): nothing on screen moves. With `keepView` it stays the one it was.
  *
  * It waits until the hand is off: `SETTLE_IDLE_MS` after the last move, and never while an arrow
@@ -18,8 +18,8 @@ import type { MapTree } from "../ocean/mapTree";
 import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
 import { fromLatLng } from "./canvasGeometry";
 import { GLIDE_SECONDS } from "./canvasMotion";
-import { CANVAS_MAX_ZOOM, SETTLE_IDLE_MS } from "./OceanZoomLimit";
-import { mapsToReach, panBack } from "./panBack";
+import { SETTLE_IDLE_MS } from "./OceanZoomLimit";
+import { mapsToReach, panBack, seaBack } from "./panBack";
 import { viewAfterPan } from "./viewAfterPan";
 
 /** What of a running move Leaflet's types leave out. */
@@ -85,7 +85,11 @@ export function KeepInReach({
       const camera = { center: fromLatLng(viewHeight, map.getCenter()), zoom: map.getZoom(), turn };
       const here: TreeView = at === null ? { kind: "ocean" } : { kind: "map", mapId: at };
       const size = { width, height };
-      const by = back && panBack(mapsToReach(tree, here, camera, size), size);
+      const by =
+        back &&
+        (tree.ocean
+          ? seaBack(tree, here, camera, size)
+          : panBack(mapsToReach(tree, here, camera, size), size));
       if (by) {
         armed.current = false;
         // Its end asks which map one is in now.
@@ -93,7 +97,7 @@ export function KeepInReach({
         map.panBy(by, { animate: !reduceMotion, duration: GLIDE_SECONDS });
         return;
       }
-      const to = report.current && viewAfterPan(tree, here, camera, size, CANVAS_MAX_ZOOM);
+      const to = report.current && viewAfterPan(tree, here, camera, size);
       if (to) report.current?.(to.view, to.camera, true);
     };
     const look = () => {

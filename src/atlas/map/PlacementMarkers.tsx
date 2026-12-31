@@ -21,6 +21,7 @@ import {
   placeLabels,
   type LabelSize,
   type PinLabelDecision,
+  opensLine,
 } from "@/atlas/pins/labelLayout";
 import { guessSize, measureLabels, placeBySize } from "@/atlas/pins/measureLabels";
 import { pinDiscoveryClass } from "@/atlas/wander/pinDiscoveryClass";
@@ -108,7 +109,8 @@ function labelDecisions(
   if (model.labels?.key === key) return model.labels.list;
   const texts = model.pins.map(({ p, ent }) => {
     const opens = opensOf(p, model.ways);
-    return { text: p.label ?? ent.title, opens: opens && `Opens ${opens}` };
+    const text = p.label ?? ent.title;
+    return { text, opens: opens && opensLine(text, opens) };
   });
   model.sizes ??= measureLabels(texts, LABEL_CLASS, OPENS_CLASS) ?? undefined;
   const sizes = model.sizes ?? texts.map(guessSize);
@@ -304,7 +306,7 @@ const PinMarker = memo(function PinMarker({
           className={`${LABEL_CLASS} ${LABEL_CLASS}--${ent.visibility}`}
         >
           {p.label ?? ent.title}
-          {opens && <span className={OPENS_CLASS}>Opens {opens}</span>}
+          {opens && <span className={OPENS_CLASS}>{opensLine(p.label ?? ent.title, opens)}</span>}
         </Tooltip>
       )}
     </Marker>

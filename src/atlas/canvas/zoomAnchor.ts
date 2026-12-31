@@ -6,12 +6,10 @@
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
+import type { Map as LeafletMap } from "leaflet";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import {
-  enterZoom,
-  mapFitZoom,
   nextView,
-  offsetOf,
   type HandoffOptions,
   type TreeView,
   type ViewCamera,
@@ -19,6 +17,7 @@ import {
 import type { Point } from "../content/schema";
 import { oceanFitBox } from "./canvasGeometry";
 import { CANVAS_MIN_ZOOM, oceanMinZoom } from "./OceanZoomLimit";
+import { deepestZoom, depthAt, worldZoom } from "./zoomDepth";
 
 /**
  * How soon after user input a pan's moveend still belongs to that input (the
@@ -44,62 +43,51 @@ export function oceanFloor(tree: MapTree, size: { x: number; y: number }): numbe
 export function mapFloor(tree: MapTree, node: MapTreeNode, size: { x: number; y: number }): number {
   const floor = oceanFloor(tree, size);
   if (floor === null) return CANVAS_MIN_ZOOM;
-  let offset = 0;
-  let n: MapTreeNode | undefined = node;
-  while (n) {
-    offset += offsetOf(n) ?? 0;
-    n = n.parentId === null ? undefined : tree.byId.get(n.parentId);
-  }
-  return floor + offset;
+  return floor + worldZoom(tree, node);
 }
 
 /**
- * The zoom limits `view` will have once shown: the canvas's floor, and above
- * `maxZoom` on the ocean; a map has its own `zoom.max`, never so low that it
- * doesn't fit the screen, that one can't zoom into it, or that a map inside it
- * can't be entered.
+ * The zooms at which `view` can be shown: from the canvas's floor to as close as any layer round it
+ * goes. A pan to a shallow spot or a zoom out of a deep one lands there, and must not be thrown back;
+ * how close one can zoom in is up to the spot (`depthAt`).
  */
 export function viewZoomLimits(
   tree: MapTree,
   view: TreeView,
   size: { x: number; y: number },
-  maxZoom: number,
 ): [number, number] {
-  if (view.kind === "ocean" && tree.ocean) {
-    return [oceanFloor(tree, size) ?? CANVAS_MIN_ZOOM, maxZoom];
-  }
   const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
-  if (!node) return [CANVAS_MIN_ZOOM, maxZoom];
-  const vp = { width: size.x, height: size.y };
-  const fit = mapFitZoom(tree, node, vp);
-  const enters = node.children.map((c) => enterZoom(tree, c, vp, { maxZoom }) ?? -Infinity);
-  const needed = Math.min(maxZoom, Math.max(fit, ...enters));
-  // Where a zoom in lands: it may not be thrown back from there.
-  const landing = tree.ocean
-    ? (enterZoom(tree, node, vp, { maxZoom }) ?? -Infinity) + (offsetOf(node) ?? 0)
-    : -Infinity;
-  return [mapFloor(tree, node, size), Math.max(node.map.zoom?.max ?? maxZoom, needed, landing)];
+  const floor = node
+    ? mapFloor(tree, node, size)
+    : view.kind === "ocean"
+      ? oceanFloor(tree, size)
+      : null;
+  return [floor ?? CANVAS_MIN_ZOOM, deepestZoom(tree, view, size)];
+}
+
+/** Sets Leaflet's option directly: its own `setMaxZoom` would animate a zoom that is too close now. */
+export function setCeiling(map: LeafletMap, max: number) {
+  if (map.options.maxZoom === max) return;
+  map.options.maxZoom = max;
+  map.fire("zoomlevelschange");
 }
 
 /**
- * How close one may zoom in `view` at a point, in its own zoom: the limit of the
- * deepest map a zoom in there leads to (R-123), so one pinch or wheel goes on
- * through every map on the way.
+ * Before the page's own camera: as close as one may zoom in on the spot it goes to (`depthAt`), or as
+ * it is `now`. Without a spot as close as the view can be shown.
  */
-export function closestAt(
+export function openCeiling(
+  map: LeafletMap,
   tree: MapTree,
   view: TreeView,
-  point: Point,
-  size: { x: number; y: number },
-  maxZoom: number,
-): number {
-  const own = viewZoomLimits(tree, view, size, maxZoom)[1];
-  const far = 60;
-  const vp = { width: size.x, height: size.y };
-  const r = nextView(tree, view, { center: point, zoom: far }, vp, { direction: "in", maxZoom });
-  if (r.kind === "stay") return own;
-  const there = viewZoomLimits(tree, r.view, size, maxZoom)[1] - (r.camera.zoom - far);
-  return Math.max(own, there);
+  to?: { spot: Point; now: number },
+) {
+  const size = map.getSize();
+  if (!(size.x > 0 && size.y > 0)) return;
+  const most = to
+    ? Math.max(to.now, depthAt(tree, view, to.spot, size))
+    : deepestZoom(tree, view, size);
+  setCeiling(map, most);
 }
 
 /** Turns an offset clockwise on screen by `turn` degrees. */
@@ -155,7 +143,7 @@ export function anchoredHandoff(
   const viewport = { width: size.x, height: size.y };
   const r = nextView(tree, view, { center: anchor.point, zoom }, viewport, opts);
   if (r.kind !== "handoff") return null;
-  const [lo, hi] = viewZoomLimits(tree, r.view, size, opts.maxZoom ?? Infinity);
+  const [lo, hi] = viewZoomLimits(tree, r.view, size);
   const z = Math.min(hi, Math.max(lo, r.camera.zoom));
   const k = 2 ** -z;
   const c = r.camera.center;

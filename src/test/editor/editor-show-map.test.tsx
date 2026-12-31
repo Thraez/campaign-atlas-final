@@ -22,10 +22,10 @@ const seen = (set: SourceSet, campaign: string) =>
       campaign,
     ).keys(),
   ].sort();
-const ask = (set: SourceSet, campaign: string, map = B) =>
-  planShowMap({ set, notes: TEST_NOTES }, campaign, map);
-const plan = (set: SourceSet, campaign: string, map = B): MapPlan => {
-  const p = ask(set, campaign, map);
+const ask = (set: SourceSet, campaign: string, map = B, notes = TEST_NOTES, isPublic = false) =>
+  planShowMap({ set, notes, isPublic }, campaign, map);
+const plan = (...given: Parameters<typeof ask>): MapPlan => {
+  const p = ask(...given);
   if ("why" in p) throw new Error(p.why);
   return p;
 };
@@ -104,6 +104,65 @@ describe("what showing a map does", () => {
     const fog = withEntry(testSet(), "sandbox", B, { state: "unknown", reveals });
     expect(plan(fog, "sandbox").fogged).toBe(true);
     expect(shown(fog)).toEqual({ state: "fogged", reveals });
+  });
+
+  it("names the areas whose own note stays hidden: the build refuses each", () => {
+    let set = withDocks();
+    expect(plan(set, "sandbox").leaks).toEqual([]);
+    set = runCommand(set, c.updateRegion(B, "docks", { entityId: "gilda-moth" }));
+    const hidden = TEST_NOTES.map((n) =>
+      n.id === "gilda-moth" ? { ...n, visibility: "dm" as const, secret: true } : n,
+    );
+    const p = plan(set, "sandbox", B, hidden);
+    expect(p.leaks).toEqual([{ name: "The Docks", on: "Brindlecross" }]);
+    expect(p.along.map((x) => x.name)).not.toContain("The Docks");
+    render(<ShowMapDialog plan={p} to="Sandbox" onShow={vi.fn()} onClose={vi.fn()} />);
+    screen.getByText(
+      /The area The Docks on Brindlecross is set to be seen, but its note is hidden/,
+    );
+    // One on a map they have already stops the build as it is: this step doesn't bring it.
+    const main = runCommand(
+      set,
+      c.setVisibility({ kind: "map", mapId: "tallowford" }, "main", "dm"),
+    );
+    expect(plan(main, "main", "tallowford", hidden).leaks).toEqual([]);
+  });
+
+  it("says what is in the notes that come out: secrets, and hidden parts by who gets them", () => {
+    let set = testSet();
+    for (const { world, map } of c.allMaps(set))
+      if (world === "quessaly") set = runCommand(set, c.setMapState("sandbox", map.id, "unknown"));
+    const part = (text: string, print: string) => ({ text, print, doubt: null });
+    const quessaly = set.worlds.get("quessaly")!;
+    const hiddenParts = { saltmeadow: { aa: "everyone", bb: { for: "Mira" }, cc: { for: "Oz" } } };
+    set = { ...set, worlds: new Map(set.worlds).set("quessaly", { ...quessaly, hiddenParts }) };
+    const notes = TEST_NOTES.map((n) =>
+      n.id === "saltmeadow"
+        ? {
+            ...n,
+            secrets: [
+              { index: 0, who: "Mira", teaser: "You know this smell" },
+              { index: 1, who: "", teaser: "" },
+            ],
+            hiddenParts: [part("a", "aa"), part("b", "bb"), part("c", "cc"), part("d", "dd")],
+          }
+        : n,
+    );
+    const p = plan(set, "sandbox", Q, notes);
+    const salt = p.along.find((x) => x.what === "note" && x.name === "saltmeadow")!;
+    expect(salt.holds).toEqual({
+      secrets: ["You know this smell", ""],
+      open: 1,
+      lockedFor: ["Mira", "Oz"],
+    });
+    render(<ShowMapDialog plan={p} to="Sandbox" onShow={vi.fn()} onClose={vi.fn()} />);
+    screen.getByText(/2 secrets in it stay locked, but they can read: "You know this smell"/);
+    screen.getByText(
+      /A hidden part of its text that you chose to show\. 2 hidden parts locked for Mira and Oz\./,
+    );
+    // Where anyone can read the repository no part is one character's.
+    const open = plan(set, "sandbox", Q, notes, true).along.find((x) => x.key === salt.key)!;
+    expect(open.holds).toMatchObject({ open: 1, lockedFor: [] });
   });
 
   it("gives the reason when something else hides the map", () => {

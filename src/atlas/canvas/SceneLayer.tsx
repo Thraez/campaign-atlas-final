@@ -33,12 +33,12 @@ import { CANVAS_IMAGE_PANE, fromLatLng, isBlended } from "./canvasGeometry";
 import { placeInView, sceneFor, viewToScreen, worldToView } from "./scene";
 import type { Scene, SceneCamera, SceneMap } from "./scene";
 import { invert, multiply, scaleOf, type Matrix } from "./matrix";
-import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import { CurrentReveal, type Cover } from "./CurrentReveal";
 import { SceneMarks, paintMark } from "./SceneMarks";
 import { PinLayer, type CanvasPins, type PinDriver } from "./PinLayer";
 import { PaperSheet } from "./PaperSheet";
 import { ScenePicture, SeaPicture } from "./ScenePicture";
+import { showGrain } from "./seaGrain";
 import { SceneShapes, type RenderMap, type ShapeDriver } from "./SceneShapes";
 import type { RevealRequest } from "./useMapReveal";
 
@@ -228,7 +228,6 @@ export function SceneLayer({
     (cam: SceneCamera) =>
       sceneFor(now.current.tree, now.current.view, cam, screen(), {
         reduceMotion: now.current.reduceMotion,
-        maxZoom: CANVAS_MAX_ZOOM,
         pixelRatio: window.devicePixelRatio || 1,
       }),
     [now, screen],
@@ -285,8 +284,9 @@ export function SceneLayer({
         if (copies) setStyle(copies, "opacity", String(+(by.get(id)?.copies ?? 0).toFixed(4)));
       }
       for (const [id, mark] of marks.current) paintMark(mark, by.get(id));
+      showGrain(root, scene.groundZoom, fades ? WITH_ZOOM : "");
     },
-    [now],
+    [now, root],
   );
 
   /** Tells the pins and names where the camera is, or is going (`from`: a zoom transition). */

@@ -42,6 +42,9 @@ const fake = {
   getCenter() {
     return this.center;
   },
+  containerPointToLatLng() {
+    return this.center;
+  },
   getZoom() {
     return this.zoom;
   },

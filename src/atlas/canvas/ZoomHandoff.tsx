@@ -22,8 +22,8 @@
  * flight with no zoom animation running ends that zoom: in calm mode a pinch
  * never fires zoomend (P-04 review).
  *
- * The zoom's direction (zoom at zoomstart against zoomend) and the map's zoom
- * limits go to `nextView`: a zoom in only enters, a zoom out only leaves.
+ * The zoom's direction (zoom at zoomstart against zoomend) and the canvas's
+ * floor go to `nextView`: a zoom in only enters, a zoom out only leaves.
  *
  * The anchor (P-04): a wheel, double-click or pinch zooms about the pointer,
  * not the centre, so zooming at a child frame's edge slides the frame off the
@@ -32,10 +32,10 @@
  * stayed put on screen), and the handoff keeps that ground under the same
  * screen point. A pinch's anchor is the ground under the fingers as they lift
  * (`pinchedGround`): fingers that move along leave nothing put. A zoom about
- * the centre (keyboard, buttons) has the centre as its anchor. The centre has
- * a say only when there is no anchor: with one near a map's edge the two lie
- * on different maps, and each would take the zoom back from the other at every
- * step (R-123).
+ * the centre (keyboard, buttons) has the centre as its anchor. Otherwise the
+ * centre has a say only when there is no anchor, or once a zoom in can go no
+ * closer (`viewAtDepth`): with one near a map's edge the two lie on different
+ * maps, and each would take the zoom back from the other at every step (R-123).
  *
  * A zoom hands off as many levels as it crossed (R-123): nothing on screen
  * moves, and the view is the map one is really in. A
@@ -54,9 +54,9 @@ import type { MapTree } from "../ocean/mapTree";
 import { nextView, type TreeView, type ViewCamera } from "../ocean/zoomHandoff";
 import type { Point } from "../content/schema";
 import { fromLatLng } from "./canvasGeometry";
-import { CANVAS_MAX_ZOOM } from "./OceanZoomLimit";
 import { INPUT_STOP_WINDOW_MS, anchoredHandoff, zoomAnchor } from "./zoomAnchor";
 import { pinchedGround } from "./quickPinch";
+import { viewAtDepth } from "./viewAfterPan";
 import type { GlideControl } from "./canvasMotion";
 import type { WheelGlideHooks } from "./wheelGlide";
 
@@ -111,7 +111,7 @@ export function ZoomHandoff({
       const { tree: t, view: v, onViewChange: report } = latest.current;
       if (!report) return false;
       const { x: width, y: height } = map.getSize();
-      const opts = { direction, minZoom: map.getMinZoom(), maxZoom: CANVAS_MAX_ZOOM };
+      const opts = { direction, minZoom: map.getMinZoom() };
       const center = fromLatLng(viewHeight, map.containerPointToLatLng(at));
       const camera = { center, zoom: map.getZoom() };
       return nextView(t, v, camera, { width, height }, opts).kind === "handoff";
@@ -126,6 +126,12 @@ export function ZoomHandoff({
     // The zoom in flight: its zoom and centre at zoomstart; null between zooms.
     // "glide": the canvas's own glide (P-06), which never hands off.
     let zoomFrom: { zoom: number; center: Point } | "glide" | null = null;
+    // Where the last move left the centre. After a drag, a zoom without animation (calm mode) first
+    // puts the map's pane back, so at its zoomstart Leaflet gives the centre from before the drag.
+    let rested: Point | null = null;
+    const onMove = () => {
+      rested = fromLatLng(viewHeight, map.getCenter());
+    };
     // When the last user input came (performance.now()).
     let inputAt = -Infinity;
     const el = map.getContainer();
@@ -146,7 +152,8 @@ export function ZoomHandoff({
       // A zoomstart during a glide is a new zoom: Leaflet stopped the flight
       // (`_stop`, no zoomend) for it. A user's wheel or pinch hands off as usual.
       if (zoomFrom !== null && zoomFrom !== "glide") return;
-      zoomFrom = { zoom: map.getZoom(), center: fromLatLng(viewHeight, map.getCenter()) };
+      const center = rested ?? fromLatLng(viewHeight, map.getCenter());
+      zoomFrom = { zoom: map.getZoom(), center };
     };
     // The zoom has settled: hand off if the user made it.
     const finish = () => {
@@ -184,19 +191,17 @@ export function ZoomHandoff({
       if (!report) return;
       const size = map.getSize();
       const center = fromLatLng(viewHeight, map.getCenter());
-      const opts = {
-        direction,
-        minZoom: map.getMinZoom(),
-        // Not this view's own ceiling: the enter zooms on the way up are other maps'.
-        maxZoom: CANVAS_MAX_ZOOM,
-      } as const;
+      const camera = { center, zoom, turn: turns?.(v) ?? 0 };
+      const opts = { direction, minZoom: map.getMinZoom() };
       // The ground under the fingers or the pointer, or the centre when nothing stayed put.
       const anchor = pinched() ??
         (from && zoomAnchor(from.center, from.zoom, center, zoom, size, turns?.(v))) ?? {
           point: center,
           offset: [0, 0] as Point,
         };
-      const r = anchoredHandoff(t, v, anchor, zoom, size, opts, turns);
+      const r =
+        anchoredHandoff(t, v, anchor, zoom, size, opts, turns) ??
+        (direction === "in" ? viewAtDepth(t, v, anchor.point, camera, size) : null);
       if (r) report(r.view, r.camera);
     };
     const onZoomEnd = finish;
@@ -218,11 +223,13 @@ export function ZoomHandoff({
       if (performance.now() - inputAt <= INPUT_STOP_WINDOW_MS) return;
       armed.current = false;
     };
+    map.on("move", onMove);
     map.on("zoomstart", onZoomStart);
     map.on("zoomend", onZoomEnd);
     map.on("moveend", onMoveEnd);
     return () => {
       for (const e of USER_INPUT) el.removeEventListener(e, mark, { capture: true });
+      map.off("move", onMove);
       map.off("zoomstart", onZoomStart);
       map.off("zoomend", onZoomEnd);
       map.off("moveend", onMoveEnd);

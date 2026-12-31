@@ -9,10 +9,20 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import type { MapPlan } from "../model/showMap";
+import { listWords } from "../history/words";
+import type { Holds, MapPlan } from "../model/showMap";
 import { useFocusBack } from "../shell/focusBack";
 import { Group, Hint, Problem } from "./fields";
-import { WHAT } from "./ShowManyDialog";
+import { lockedWords, WHAT } from "./ShowManyDialog";
+
+const partsWords = (n: number) => (n === 1 ? "A hidden part" : `${n} hidden parts`);
+const holdsWords = ({ secrets, open, lockedFor }: Holds): string[] => [
+  ...lockedWords(secrets),
+  ...(open > 0 ? [`${partsWords(open)} of its text that you chose to show.`] : []),
+  ...(lockedFor.length > 0
+    ? [`${partsWords(lockedFor.length)} locked for ${listWords([...new Set(lockedFor)])}.`]
+    : []),
+];
 
 export function ShowMapDialog({
   plan,
@@ -28,7 +38,7 @@ export function ShowMapDialog({
   onClose: () => void;
 }) {
   const back = useFocusBack();
-  const { map, fogged, along, clashes } = plan;
+  const { map, fogged, along, clashes, leaks } = plan;
   return (
     <AlertDialog open onOpenChange={(o) => !o && onClose()}>
       <AlertDialogContent
@@ -64,6 +74,11 @@ export function ShowMapDialog({
                       {x.what === "world" ? "World: its name and calendar" : WHAT[x.what]}
                       {x.on && ` on ${x.on}`}
                     </span>
+                    {x.holds && (
+                      <p className="text-xs text-muted-foreground">
+                        {holdsWords(x.holds).join(" ")}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -77,6 +92,12 @@ export function ShowMapDialog({
               . Publishing stops until you rename one of the two.
             </Problem>
           )}
+          {leaks.map((x, i) => (
+            <Problem key={i}>
+              The area {x.name} on {x.on} is set to be seen, but its note is hidden from {to}.
+              Publishing stops until you hide the area or show the note.
+            </Problem>
+          ))}
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep it hidden</AlertDialogCancel>

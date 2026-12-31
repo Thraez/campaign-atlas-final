@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** R-123: how far the canvas pans back when no map is within reach. */
 import { describe, expect, it } from "vitest";
-import { KEEP_PX, mapsToReach, panBack } from "@/atlas/canvas/panBack";
+import { KEEP_PX, mapsToReach, panBack, seaBack } from "@/atlas/canvas/panBack";
 import { placeInView, type SceneCamera } from "@/atlas/canvas/scene";
 import { apply } from "@/atlas/canvas/matrix";
 import type { TreeView } from "@/atlas/ocean/zoomHandoff";
@@ -11,6 +11,9 @@ import { deepTree, deepWorldMap } from "../helpers/deepWorld";
 import { makeProject } from "../helpers/makeProject";
 
 const VP = { width: 1000, height: 600 };
+const OCEAN: TreeView = { kind: "ocean" };
+const inMap = (mapId: string): TreeView => ({ kind: "map", mapId });
+const camera = (center: Point, zoom: number, turn = 0): SceneCamera => ({ center, zoom, turn });
 const box = (x0: number, y0: number, x1: number, y1: number): Point[] => [
   [x0, y0],
   [x1, y0],
@@ -73,10 +76,6 @@ describe("the way back", () => {
 });
 
 describe("the maps to come back to", () => {
-  const OCEAN: TreeView = { kind: "ocean" };
-  const inMap = (mapId: string): TreeView => ({ kind: "map", mapId });
-  const camera = (center: Point, zoom: number, turn = 0): SceneCamera => ({ center, zoom, turn });
-
   it("are the ones on the ocean, from any view", () => {
     expect(mapsToReach(deepTree, OCEAN, camera([9000, 5500], 0), VP)).toHaveLength(2);
     // From the reef, on the same ground.
@@ -122,5 +121,44 @@ describe("the maps to come back to", () => {
     };
     expect(spread(false)).toEqual([500]);
     expect(spread(true)).toEqual([1500]);
+  });
+});
+
+describe("the wide sea (R-125)", () => {
+  const tree = buildMapTree({
+    ...makeProject({
+      maps: [
+        deepWorldMap("land", 1000, 1000),
+        deepWorldMap("far", 1000, 1000),
+        deepWorldMap("town", 100, 100, {
+          parent: "land",
+          frame: { x: 400, y: 400, width: 50, height: 50, rotation: 0 },
+        }),
+      ],
+    }),
+    ocean: {
+      width: 10000,
+      height: 6000,
+      sea: "default",
+      onOcean: [
+        { map: "land", x: 1000, y: 1000, scale: 1, rotation: 0 },
+        { map: "far", x: 9500, y: 4000, scale: 1, rotation: 0 },
+      ],
+    },
+  });
+
+  it("slides only once the middle has left the ocean, and back to its edge", () => {
+    const by = (x: number, y: number, zoom = 0) => seaBack(tree, OCEAN, camera([x, y], zoom), VP);
+    expect([by(5000, 3000, 4), by(0, 0), by(5000, 6000)]).toEqual([null, null, null]);
+    expect(by(-300, 3000, 1)).toEqual([600, 0]);
+    // A map that lies past the ocean's edge is a place to be as well.
+    expect(by(10400, 4500)).toBeNull();
+    expect(by(10600, 7000)).toEqual([-100, -1000]);
+  });
+
+  it("from a town deep inside it is the same edge", () => {
+    // The town's px are half an ocean px; its corner lies at 1400, 1400.
+    const [x, y] = seaBack(tree, inMap("town"), camera([-3000, 100], 0), VP)!;
+    expect([x, y]).toEqual([expect.closeTo(200, 6), expect.closeTo(0, 6)]);
   });
 });

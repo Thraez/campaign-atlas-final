@@ -27,6 +27,7 @@ import type { MapTreeNode } from "../ocean/mapTree";
 import { normalizeAtlasAssetUrl } from "../url";
 import { isBlended } from "./canvasGeometry";
 import type { Cover } from "./CurrentReveal";
+import { GRAIN_CLASS, grainSizes } from "./seaGrain";
 import { PaperSheet } from "./PaperSheet";
 import {
   PICTURE_CLASS,
@@ -318,26 +319,30 @@ function Sea({ tint, style }: { tint: SeaTint; style: CSSProperties }) {
 const GRAIN_PAST = 1;
 
 /**
- * The grain of the water (R-122, engine 2): one small picture, repeated over the sea's colours
- * and far past them, so that its end is never seen. Its size is in parts of the sea's, so it
- * moves and grows with it and nothing is worked out on the way.
+ * The ripples of the water (R-122, engine 2): one small picture, repeated over the sea's colours
+ * and far past them, so that its end is never seen. It lies there in several sizes, in parts of
+ * the sea's, so they move and grow with it; `seaGrain.ts` says which of them show.
  */
 function SeaGrain({ tint, style }: { tint: SeaTint; style: CSSProperties }) {
   const { grain, width, height } = tint;
-  if (!grain?.src || !grain.size) return null;
+  const sizes = useMemo(() => grainSizes(tint), [tint]);
+  if (!grain || sizes.length === 0) return null;
   const all = 1 + 2 * GRAIN_PAST;
-  const share = (of: number) => `${(grain.size / (of * all)) * 100}%`;
+  const share = (size: number, of: number) => `${(size / (of * all)) * 100}%`;
   return (
     <div style={{ position: "absolute", pointerEvents: "none", ...style }}>
-      <div
-        className="atlas-sea-grain"
-        style={{
-          position: "absolute",
-          inset: `${-100 * GRAIN_PAST}%`,
-          backgroundImage: `url(${JSON.stringify(normalizeAtlasAssetUrl(grain.src))})`,
-          backgroundSize: `${share(width)} ${share(height)}`,
-        }}
-      />
+      {sizes.map((size) => (
+        <div
+          key={size}
+          className={GRAIN_CLASS}
+          data-size={size}
+          style={{
+            inset: `${-100 * GRAIN_PAST}%`,
+            backgroundImage: `url(${JSON.stringify(normalizeAtlasAssetUrl(grain.src))})`,
+            backgroundSize: `${share(size, width)} ${share(size, height)}`,
+          }}
+        />
+      ))}
     </div>
   );
 }

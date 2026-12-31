@@ -1,6 +1,6 @@
 /**
- * The way back from an empty sea (R-123): how far to pan so that some map shows again. Pure: no
- * React, no Leaflet; `KeepInReach` moves the map.
+ * No one gets lost at sea (R-123, R-125): how far to pan back. Pure: no React, no Leaflet;
+ * `KeepInReach` moves the map.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
@@ -8,7 +8,8 @@ import type { Point } from "../content/schema";
 import { pathReachesPolygon, pointInPolygon } from "../geometry/polygon";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView, Viewport } from "../ocean/zoomHandoff";
-import { apply, multiply, scaleOf, type Matrix } from "./matrix";
+import { apply, invert, multiply, scaleOf, type Matrix } from "./matrix";
+import { oceanReach } from "./canvasGeometry";
 import {
   copiesSeen,
   placeInView,
@@ -95,15 +96,51 @@ export function mapsToReach(
   camera: SceneCamera,
   viewport: Viewport,
 ): Point[][] {
-  const toScreen = viewToScreen(camera, viewport);
-  const roots = shownRoots(tree, view).flatMap((node) => {
-    const place = placeInView(tree, view, node.map.id);
-    return place ? [corners(tree, node, multiply(toScreen, place), viewport)] : [];
-  });
   const inside = sceneFor(tree, view, camera, viewport).maps.filter(
     (m) => m.node.parentId !== null && m.picture >= 0.5,
   );
-  return [...roots, ...inside.map((m) => corners(tree, m.node, m.screen, viewport))];
+  return [
+    ...lands(tree, view, camera, viewport),
+    ...inside.map((m) => corners(tree, m.node, m.screen, viewport)),
+  ];
+}
+
+/** The top-level maps' corners on screen. */
+function lands(tree: MapTree, view: TreeView, camera: SceneCamera, viewport: Viewport): Point[][] {
+  const toScreen = viewToScreen(camera, viewport);
+  return shownRoots(tree, view).flatMap((node) => {
+    const place = placeInView(tree, view, node.map.id);
+    return place ? [corners(tree, node, multiply(toScreen, place), viewport)] : [];
+  });
+}
+
+/**
+ * How far to pan, in screen px, before the middle of the screen is on the ocean again; null when it
+ * is, or on a map. The sea within the ocean's own edges is a place to be: the next land may lie
+ * more than a screen away.
+ */
+export function seaBack(
+  tree: MapTree,
+  view: TreeView,
+  camera: SceneCamera,
+  viewport: Viewport,
+): [number, number] | null {
+  const reach = oceanReach(tree);
+  const root = shownRoots(tree, view)[0];
+  // The ocean's px in the view's: by any map on it, as the view may be of one deep inside.
+  const inView = root && placeInView(tree, view, root.map.id);
+  const onOcean = root && placeInView(tree, { kind: "ocean" }, root.map.id);
+  if (!reach || !inView || !onOcean) return null;
+  const middle: Point = [viewport.width / 2, viewport.height / 2];
+  if (lands(tree, view, camera, viewport).some((l) => pointInPolygon(...middle, l))) return null;
+  const toScreen = multiply(viewToScreen(camera, viewport), multiply(inView, invert(onOcean)));
+  const [x, y] = apply(invert(toScreen), middle);
+  const edge = apply(toScreen, [
+    Math.min(reach.maxX, Math.max(reach.minX, x)),
+    Math.min(reach.maxY, Math.max(reach.minY, y)),
+  ]);
+  const way: Point = [edge[0] - middle[0], edge[1] - middle[1]];
+  return Math.hypot(...way) >= THERE_PX ? way : null;
 }
 
 /** A map's corners on screen, with the copies beside it that show. */
