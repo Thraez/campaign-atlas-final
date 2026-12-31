@@ -32,10 +32,10 @@
  * stayed put on screen), and the handoff keeps that ground under the same
  * screen point. A pinch's anchor is the ground under the fingers as they lift
  * (`pinchedGround`): fingers that move along leave nothing put. A zoom about
- * the centre (keyboard, buttons) has the centre as its anchor. The centre has
- * a say only when there is no anchor: with one near a map's edge the two lie
- * on different maps, and each would take the zoom back from the other at every
- * step (R-123).
+ * the centre (keyboard, buttons) has the centre as its anchor. Otherwise the
+ * centre has a say only when there is no anchor, or once a zoom in can go no
+ * closer (`viewAtDepth`): with one near a map's edge the two lie on different
+ * maps, and each would take the zoom back from the other at every step (R-123).
  *
  * A zoom hands off as many levels as it crossed (R-123): nothing on screen
  * moves, and the view is the map one is really in. A
@@ -56,6 +56,7 @@ import type { Point } from "../content/schema";
 import { fromLatLng } from "./canvasGeometry";
 import { INPUT_STOP_WINDOW_MS, anchoredHandoff, zoomAnchor } from "./zoomAnchor";
 import { pinchedGround } from "./quickPinch";
+import { viewAtDepth } from "./viewAfterPan";
 import type { GlideControl } from "./canvasMotion";
 import type { WheelGlideHooks } from "./wheelGlide";
 
@@ -190,6 +191,7 @@ export function ZoomHandoff({
       if (!report) return;
       const size = map.getSize();
       const center = fromLatLng(viewHeight, map.getCenter());
+      const camera = { center, zoom, turn: turns?.(v) ?? 0 };
       const opts = { direction, minZoom: map.getMinZoom() };
       // The ground under the fingers or the pointer, or the centre when nothing stayed put.
       const anchor = pinched() ??
@@ -197,7 +199,9 @@ export function ZoomHandoff({
           point: center,
           offset: [0, 0] as Point,
         };
-      const r = anchoredHandoff(t, v, anchor, zoom, size, opts, turns);
+      const r =
+        anchoredHandoff(t, v, anchor, zoom, size, opts, turns) ??
+        (direction === "in" ? viewAtDepth(t, v, anchor.point, camera, size) : null);
       if (r) report(r.view, r.camera);
     };
     const onZoomEnd = finish;

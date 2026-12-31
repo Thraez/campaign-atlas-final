@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { apply, scaleOf } from "@/atlas/canvas/matrix";
 import { placeInView } from "@/atlas/canvas/scene";
-import { viewAfterPan } from "@/atlas/canvas/viewAfterPan";
+import { viewAfterPan, viewAtDepth } from "@/atlas/canvas/viewAfterPan";
+import { depthAt } from "@/atlas/canvas/zoomDepth";
 import type { Point } from "@/atlas/content/schema";
 import { buildMapTree, worldTurn } from "@/atlas/ocean/mapTree";
 import type { TreeView } from "@/atlas/ocean/zoomHandoff";
@@ -87,5 +88,27 @@ describe("after a pan", () => {
   it("stays where the other view can't show the ground this large", () => {
     // Zoom 6 of the town's own is far past the closest the land allows.
     expect(after(on("town"), [300, 300], 5)).toBeNull();
+  });
+});
+
+describe("at the end of a zoom in on the water beside a land", () => {
+  const size = { x: VP.width, y: VP.height };
+  const water: Point = [-60, 500];
+  const middle: Point = [20, 500];
+  const depth = depthAt(tree, OCEAN, water, size);
+
+  it("the land in the middle of the screen is the one one is in", () => {
+    const at = { center: middle, zoom: depth, turn: 0 };
+    expect(viewAtDepth(tree, OCEAN, water, at, size)?.view).toEqual(on("land"));
+  });
+
+  it("not before the end: the next step would lead back out", () => {
+    const at = { center: middle, zoom: depth - 0.5, turn: 0 };
+    expect(viewAtDepth(tree, OCEAN, water, at, size)).toBeNull();
+  });
+
+  it("with open water in the middle too it stays the ocean", () => {
+    const at = { center: [-30, 500] as Point, zoom: depth, turn: 0 };
+    expect(viewAtDepth(tree, OCEAN, water, at, size)).toBeNull();
   });
 });
