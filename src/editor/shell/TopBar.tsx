@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  MonitorPlay,
   Redo2,
   Search,
   Undo2,
@@ -97,6 +98,7 @@ export function TopBar({
   onHelp,
   onPreview,
   onPublish,
+  onTable,
 }: {
   crumbs: BreadcrumbItem[];
   /** Whose players don't get the map on screen, and why. */
@@ -124,6 +126,8 @@ export function TopBar({
   onHelp: () => void;
   onPreview: () => void;
   onPublish: () => void;
+  /** Open the table window's bar. */
+  onTable: () => void;
 }) {
   // A deep map's trail is folded in the middle where the bar has no room for it.
   const folds = crumbs.length > 3;
@@ -228,6 +232,14 @@ export function TopBar({
             ))}
           </select>
         </label>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onTable}
+          title="Show your players the map on a second screen"
+        >
+          <MonitorPlay /> Table
+        </Button>
         <Button variant="secondary" size="sm" onClick={onPreview}>
           Preview as players
         </Button>

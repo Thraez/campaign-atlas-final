@@ -33,13 +33,11 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Parts 1 (#206), 2, names and pins (#208), and 3,
-sound that follows the zoom, R-124, hidden ground (#207), and the real world's six lands on one ocean with calm water and one rule for
-how close one can zoom (#211) are merged. Next, in this order:
+R-123, one endless canvas (ADR-0010), the most important wish for 1 February: all five parts are built, the last one the table
+window. For Isak: try it on a real second screen (`docs/DM_GUIDE.md`, "Show the map on a big screen").
 
-1. R-123 part 5, the table window: built, in review.
-2. The wheel with 200 pins on every map: smoother, not yet smooth on a slow device (R-123, "Part 2: open"). Next to try: paint the
-   names too.
+Next: the wheel with 200 pins on every map is smoother, not yet smooth on a slow device (R-123, "Part 2: open"). To try: paint the names
+too.
 
 Three real town pictures are ready to zoom into, on the local branch `real-towns` only. The repo is public, so pushing it would show
 them to anyone. For Isak: may they go there, or do they wait for private hosting? One of them also needs its real name.

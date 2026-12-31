@@ -94,9 +94,8 @@ function usePictureReveal(total: number, resetKey: string, covered: boolean, all
   );
   const onError = useCallback(
     (el: PictureElement, id: string) => {
-      if (!el || seen.current.has(el)) return;
-      seen.current.add(el);
-      settle(el, id, false);
+      // Not `seen`: it is asked for again.
+      if (el && !seen.current.has(el)) settle(el, id, false);
     },
     [settle],
   );
@@ -114,6 +113,40 @@ function useWholeIn(known: boolean): [whole: boolean, shown: () => void] {
     timer.current = setTimeout(() => setWhole(true), PICTURE_FADE_MS + 50);
   }, []);
   return [whole, shown];
+}
+
+/** The pauses before a picture that could not be loaded is asked for again. */
+const AGAIN_MS = [4000, 15_000, 60_000];
+
+/**
+ * Asks for a picture again that could not be loaded: after a pause, or once the device is online
+ * again. Else a land would stay blurred on a weak connection until it leaves the screen.
+ */
+function useAgain(src: string) {
+  const times = useRef(0);
+  const stop = useRef<(() => void) | null>(null);
+  const loaded = useCallback(() => stop.current?.(), []);
+  useEffect(() => loaded, [loaded]);
+  const failed = useCallback(
+    (el: HTMLImageElement) => {
+      loaded();
+      const again = () => {
+        loaded();
+        times.current++;
+        el.setAttribute("src", src);
+      };
+      const pause = AGAIN_MS[times.current];
+      const timer = pause === undefined ? undefined : setTimeout(again, pause);
+      window.addEventListener("online", again);
+      stop.current = () => {
+        clearTimeout(timer);
+        window.removeEventListener("online", again);
+        stop.current = null;
+      };
+    },
+    [src, loaded],
+  );
+  return { failed, loaded };
 }
 
 type Known = MutableRefObject<Set<string>>;
@@ -204,6 +237,7 @@ function Picture({
   onError: (el: HTMLImageElement) => void;
 }) {
   const [start] = useState(back);
+  const again = useAgain(src);
   return (
     <img
       alt=""
@@ -212,8 +246,14 @@ function Picture({
       className={start ? PICTURE_CLASS : PICTURE_START_CLASS}
       src={src}
       style={style}
-      onLoad={(e) => onLoad(e.currentTarget)}
-      onError={(e) => onError(e.currentTarget)}
+      onLoad={(e) => {
+        again.loaded();
+        onLoad(e.currentTarget);
+      }}
+      onError={(e) => {
+        again.failed(e.currentTarget);
+        onError(e.currentTarget);
+      }}
     />
   );
 }

@@ -356,7 +356,7 @@ function allowedHost(req: http.IncomingMessage, port: number): boolean {
   return host === `localhost:${port}` || host === `127.0.0.1:${port}`;
 }
 
-function plain(res: http.ServerResponse, status: number, body: string, head: boolean): void {
+export function plain(res: http.ServerResponse, status: number, body: string, head: boolean): void {
   res.writeHead(status, {
     "Content-Type": "text/plain; charset=utf-8",
     "X-Content-Type-Options": "nosniff",
@@ -367,7 +367,7 @@ function plain(res: http.ServerResponse, status: number, body: string, head: boo
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, port: number) => void;
 
-function guarded(handle: Handler): Handler {
+export function guarded(handle: Handler): Handler {
   return (req, res, port) => {
     const head = req.method === "HEAD";
     if (!allowedHost(req, port)) return plain(res, 403, "Forbidden host\n", head);

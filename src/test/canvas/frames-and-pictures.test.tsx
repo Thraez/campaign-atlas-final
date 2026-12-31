@@ -425,6 +425,38 @@ describe("small copies of pictures", () => {
     expect(o.paperDone()).toBe(true);
   });
 
+  it("a whole picture that couldn't be loaded is asked for again after a pause, or once online", () => {
+    vi.useFakeTimers();
+    const o = shownAt(true);
+    fireEvent.load(o.images()[0]);
+    const whole = o.images()[1];
+    const asked = vi.spyOn(whole, "setAttribute");
+    const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+    const online = () => act(() => void window.dispatchEvent(new Event("online")));
+    [4000, 15_000, 60_000].forEach((pause, i) => {
+      fireEvent.error(whole);
+      wait(pause - 1);
+      expect(asked).toHaveBeenCalledTimes(i);
+      wait(1);
+      expect(asked).toHaveBeenCalledTimes(i + 1);
+      expect(asked).toHaveBeenLastCalledWith("src", WHOLE);
+    });
+    fireEvent.error(whole);
+    wait(3_600_000);
+    expect(asked).toHaveBeenCalledTimes(3);
+    online();
+    expect(asked).toHaveBeenCalledTimes(4);
+    expect(o.paperDone()).toBe(true);
+    // It loads, takes the copy's place, and is left alone.
+    fireEvent.load(whole);
+    wait(PICTURE_FADE_MS + 60);
+    expect(o.images()).toEqual([whole]);
+    expect(whole.classList.contains("is-pending")).toBe(false);
+    online();
+    wait(3_600_000);
+    expect(asked).toHaveBeenCalledTimes(4);
+  });
+
   it("in the map view the copy stands in until the whole picture is there", () => {
     vi.useFakeTimers();
     const r = render(<Pictures node={withCopy} />);

@@ -186,9 +186,11 @@ function swells(shores: { unit: number }[], w: number, h: number) {
     const fc = c - c0;
     const fr = r - r0;
     const i = r0 * cols + c0;
-    const read = (a: Float32Array) =>
-      (a[i] * (1 - fc) + a[i + 1] * fc) * (1 - fr) +
-      (a[i + cols] * (1 - fc) + a[i + cols + 1] * fc) * fr;
-    return 0.05 * read(wide) + 0.035 * read(fine);
+    return 0.05 * between4(wide, i, cols, fc, fr) + 0.035 * between4(fine, i, cols, fc, fr);
   };
 }
+
+/** Out here and not in `swells`: a new function for each of a million pixels takes its time. */
+const between4 = (a: Float32Array, i: number, cols: number, fc: number, fr: number) =>
+  (a[i] * (1 - fc) + a[i + 1] * fc) * (1 - fr) +
+  (a[i + cols] * (1 - fc) + a[i + cols + 1] * fc) * fr;

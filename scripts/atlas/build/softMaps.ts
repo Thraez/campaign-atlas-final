@@ -10,11 +10,11 @@
  */
 import crypto from "node:crypto";
 import type { MapDocument, MapLayer } from "../../../src/atlas/content/schema";
-import type { Pixels } from "../ocean/grid";
-import { paintShore, type Surroundings } from "../ocean/paintShore";
+import type { Surroundings } from "../ocean/paintShore";
 import { after, backwards, reachOf, toCanvas, type PlacedShore } from "../ocean/placed";
-import type { BlendRecipe } from "../ocean/recipe";
-import { planShore, type Shore } from "../ocean/shore";
+import type { Tint } from "../ocean/seaTint";
+import type { SeaShore } from "../ocean/softSea";
+import type { Shore } from "../ocean/shore";
 import { okLab } from "../ocean/colour";
 import { makeWater, openOf, type Water } from "../ocean/water";
 import type { Parts } from "./keptResults";
@@ -141,17 +141,6 @@ export function surroundings(
   };
 }
 
-/** Paints `whole` from the same picture at the steps' size. */
-export function paintSoft(
-  whole: Pixels,
-  small: Pixels,
-  recipe: BlendRecipe,
-  seed: number,
-  round: Surroundings,
-): void {
-  paintShore(whole, planShore(small, recipe, seed), round);
-}
-
 /** A shore as parts to keep, and back. */
 export function shoreParts({ far, painted, ...rest }: Shore): Parts {
   const head = {
@@ -172,6 +161,33 @@ export function shoreFrom(parts: Parts): Shore {
     far: far && { ...far, data: numbersOf(parts.far) },
     painted: { steps: Float64Array.from(painted.steps), all: Float64Array.from(painted.all) },
   };
+}
+
+/** All that the sea of a canvas is made from (`softSea`), as a hash. */
+export function canvasKey(
+  placed: readonly SeaShore[],
+  deep: readonly number[],
+  under: Tint["picture"] | undefined,
+  canvas: { width: number; height: number } | undefined,
+): string {
+  const h = crypto.createHash("sha256");
+  // Each with its length, so that no two lists of things read as the same bytes.
+  const add = (b: Uint8Array) => h.update(`${b.byteLength}\0`).update(b);
+  const say = (v: unknown) => add(Buffer.from(JSON.stringify(v)));
+  say([deep, canvas ? [canvas.width, canvas.height] : null, placed.length]);
+  for (const { shore, corners, water } of placed) {
+    const { head, far } = shoreParts(shore);
+    add(head);
+    add(far);
+    add(bytesOf(water.scale));
+    say([water.deep, corners]);
+  }
+  if (under) {
+    const { data, width, height, x, y, w, h: high } = under;
+    say([width, height, x, y, w, high]);
+    add(data);
+  }
+  return h.digest("hex");
 }
 
 type Numbers = Int16Array | Float32Array | Float64Array;

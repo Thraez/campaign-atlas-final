@@ -1,7 +1,8 @@
 /**
  * Results that take long to work out, kept between builds in a git-ignored
- * folder (R-122). An entry's name is a hash of everything it was made from, so
- * it never goes stale: another picture or another setting is another entry.
+ * folder (R-122). An entry's name is a hash of everything it was made from, the
+ * code that paints included (`paintedBy`), so it never goes stale: another
+ * picture, setting or way to paint is another entry.
  *
  * An entry is one file, written beside its place and renamed onto it: a line
  * of JSON (its parts' names and lengths, and a hash of their bytes), then the
@@ -10,11 +11,14 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { paintedBy } from "./paintedBy";
 
 /** Under the project's root; in `.gitignore`, and ignored by the dev server and lint. */
 export const KEPT_DIR = path.join(".atlas-cache", "ocean");
 /** An entry no build has used for this long goes away. */
 const KEEP_DAYS = 30;
+/** More bytes than this together, and those used longest ago go. The real atlas has some 40 MB. */
+const KEEP_BYTES = 500_000_000;
 
 export type Parts = Record<string, Buffer>;
 
@@ -25,11 +29,11 @@ export interface KeptResults {
 
 const sha256 = (b: Buffer | string) => crypto.createHash("sha256").update(b).digest("hex");
 
-export function keptResults(dir: string): KeptResults {
-  dropOld(dir);
+export function keptResults(dir: string, most = KEEP_BYTES, painted = paintedBy()): KeptResults {
+  dropOld(dir, most);
   return {
     async get(from, make) {
-      const file = path.join(dir, `${sha256(JSON.stringify(from))}.bin`);
+      const file = path.join(dir, `${sha256(JSON.stringify([painted, from]))}.bin`);
       const kept = read(file);
       if (kept) return kept;
       const parts = await make();
@@ -78,7 +82,7 @@ function write(file: string, parts: Parts): void {
   fs.renameSync(beside, file);
 }
 
-function dropOld(dir: string): void {
+function dropOld(dir: string, most: number): void {
   let names: string[];
   try {
     names = fs.readdirSync(dir);
@@ -86,10 +90,21 @@ function dropOld(dir: string): void {
     return; // no folder yet
   }
   const oldest = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
-  for (const name of names) {
+  const files = names.flatMap((name) => {
     const file = path.join(dir, name);
     try {
-      if (fs.statSync(file).mtimeMs < oldest) fs.unlinkSync(file);
+      const { mtimeMs, size } = fs.statSync(file);
+      return [{ file, used: mtimeMs, size }];
+    } catch {
+      return []; // gone, or it can't be read
+    }
+  });
+  let all = 0;
+  for (const { file, used, size } of files.sort((a, b) => b.used - a.used)) {
+    all += size;
+    if (used >= oldest && all <= most) continue;
+    try {
+      fs.unlinkSync(file);
     } catch {
       // Another build took it, or it is in use.
     }
