@@ -1,16 +1,52 @@
 # R-70 Retire the old editor and the v1 path (phase 7)
 
-Status: step 1 in review, steps 2 to 4 open
-Blocked by: step 1 waits for the owner, who merges it when they trust the new editor. Steps 2 to 4 wait for section 8
+Status: steps 1 and 2 in review, steps 3 and 4 open
+Blocked by: steps 3 and 4 wait for section 8
 Size: L
-Branch: `phase6-retire-editor` for step 1. It starts from `phase6-switchover` and is a pull request of its own:
-never merge it into `phase6-all` or `phase6-switchover`
+Branch: `retire-old-editor`, from main of 2026-12-31. It holds `phase6-retire-editor`, where step 1 was first built
 Model: Opus
 
 Old editor: `src/pages/AtlasPlacementEditor.tsx`, `/atlas/edit`. New editor: `src/editor/`. The branches read
 for this: R-63 notes, R-64 publish, R-65 sync, R-66 world, R-67 cutover, as of 2026-12-23.
 
+## Steps 1 and 2 on today's main, 2026-12-31
+
+The owner gave his word that the old editor may go.
+
+**Step 1.** `phase6-retire-editor` joined with main in one merge. One conflict: `build-full-world-yaml.test.ts`, where
+main had renamed a map in a test that goes. `retire-graph.ts --cut src/pages/AtlasPlacementEditor.tsx`, run on main of
+that day, finds the same 118 files. Added: ESLint keeps every `**/editor/**` folder out of the player's entry files,
+and the scan looks for `EditorPage`, the name of the page's file in a build.
+
+**Step 2.** The old page's ten routes are gone, with what only they used: `runPublishCheck`, `runPublishPush`, the
+save client in `localFsSave`, the two sync-map calls in `useSyncSettings`, `CharacterKeysPanel`'s old way of saving,
+`computeAtlasDiff`, `writeRevealed` and the result types of the old Publish. The scan now looks for `/__atlas/`
+itself, so it also finds a route no list names.
+
+**What stays in step 2, against 4b and section 6.** `npm run atlas:sync` on v1 content runs through
+`fsVaultPort.ts`, which calls `handleSaveRequest`, `handleVaultScanRequest`, `handleVaultImageCopyRequest` and
+`handleLocalWriteRequest`. That is the v1 path, so they go in step 3, and so does `handleSaveRequest`'s `rebuild`,
+which only tests ask for now. `snapshot-baseline` stays too: the v1 chain of `atlas:publish` runs it.
+
+**Tests of step 2 that went, and what holds the same now**
+
+| Old test                                                                       | What it held                                                                             | Now                                                                                                           |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `runPublishPush.integration`                                                   | the push sends only its paths, never from a wrong branch, never without a green check    | `editor-publish`, `publish-push-v2`                                                                           |
+| same, and `writeRevealed`                                                      | `revealed.json` names only what ships                                                    | `editor-publish` ("records what a campaign's players newly get"), `campaign-revealed`, `revealed`             |
+| `build-lock-until-settled`                                                     | a build that outlives its request keeps the lock                                         | `editor-build-lock`, `buildLock`                                                                              |
+| `write-failed-not-saved`, `rebuildFailure`, the client half of `local-fs-save` | a write that was rolled back isn't shown as saved                                        | `editor-v2-routes` ("together, or neither"); the old page was the only caller                                 |
+| the image list, delete and `clean-asset` cases of `atlas-save-plugin`          | paths outside the picture folders refused, metadata out                                  | `editor-upload-metadata`, `editor-v2-routes`; the shared cleaning keeps its tests through `handleSaveRequest` |
+| the routes' cases in `sync-any-world`, `hosting-guard`, `live-content-v2`      | one world's sync map at a time, no vault picture while public, no v1 write on v2 content | the same files, asked of the functions `atlas:sync` uses                                                      |
+| `atlas-diff`                                                                   | the old list of changes                                                                  | `campaignChanges` has its own tests                                                                           |
+
+**Packages without a user**, still in `package.json`: `@radix-ui/react-label`, `-popover`, `-slider`, `-switch`,
+`-tabs`, `zod`, and for tests `fake-indexeddb`.
+
 ## Step 1, done 2026-12-24
+
+Written on `phase6-retire-editor`. What it says of the server routes, `CharacterKeysPanel` and the packages is
+answered by the section above.
 
 The old editor's page is deleted. `/atlas/edit` is the new editor and nothing else; `/atlas/edit-next` is gone.
 

@@ -11,22 +11,12 @@
 export const DEV_API_PREFIX = "/__atlas/";
 
 export const DEV_API_PATHS = {
-  read: "/__atlas/read",
-  vaultScan: "/__atlas/vault-scan",
   vaultFolders: "/__atlas/vault-folders",
-  vaultImageCopy: "/__atlas/vault-image-copy",
   localEditorSettings: "/__atlas/local/editor-settings.json",
-  localSyncMap: "/__atlas/local/sync-map.json",
-  localSyncMapWorld: "/__atlas/local/sync-map/world",
   localWrite: "/__atlas/local-write",
-  assetsImages: "/__atlas/assets/images",
-  save: "/__atlas/save",
-  cleanAsset: "/__atlas/clean-asset",
-  publishPush: "/__atlas/publish-push",
-  publishCheck: "/__atlas/publish-check",
 } as const;
 
-/** The new editor's routes (ADR-0005), one module each in `editor-routes/`. */
+/** The editor's own routes (ADR-0005), one module each in `editor-routes/`. */
 export const DEV_EDITOR_V2_PATHS = {
   source: "/__atlas/v2/source",
   notes: "/__atlas/v2/notes",

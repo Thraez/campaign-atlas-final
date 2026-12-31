@@ -5,13 +5,7 @@ import path from "node:path";
 import * as nodeCrypto from "node:crypto";
 import sharp from "sharp";
 import { MAX_IMAGE_WIDTH } from "@/atlas/assets/imageEncoding";
-import {
-  handleSaveRequest,
-  handleAssetsImagesRequest,
-  handleCleanAssetRequest,
-  handleDeleteImageRequest,
-  type FilePayload,
-} from "../../scripts/vite-plugin-atlas-save";
+import { handleSaveRequest, type FilePayload } from "../../scripts/vite-plugin-atlas-save";
 
 let tmp: string;
 beforeEach(() => {
@@ -1056,144 +1050,6 @@ describe("handleSaveRequest", () => {
 });
 
 // ---------------------------------------------------------------------------
-// handleAssetsImagesRequest
-// ---------------------------------------------------------------------------
-
-describe("handleAssetsImagesRequest", () => {
-  it("returns empty array when images directory does not exist", async () => {
-    const r = await handleAssetsImagesRequest(tmp);
-    expect(r.status).toBe(200);
-    expect((r as { status: 200; images: string[] }).images).toEqual([]);
-  });
-
-  it("lists image files from public/atlas/assets/images/", async () => {
-    const dir = path.join(tmp, "public", "atlas", "assets", "images");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "portrait.png"), "fake");
-    fs.writeFileSync(path.join(dir, "scene.webp"), "fake");
-    fs.writeFileSync(path.join(dir, "readme.txt"), "not an image");
-    const r = await handleAssetsImagesRequest(tmp);
-    expect(r.status).toBe(200);
-    const { images } = r as { status: 200; images: string[] };
-    expect(images).toContain("portrait.png");
-    expect(images).toContain("scene.webp");
-    expect(images).not.toContain("readme.txt");
-  });
-
-  it("returns filenames only, sorted, not full paths", async () => {
-    const dir = path.join(tmp, "public", "atlas", "assets", "images");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "zzz.jpg"), "x");
-    fs.writeFileSync(path.join(dir, "aaa.png"), "x");
-    const r = await handleAssetsImagesRequest(tmp);
-    const { images } = r as { status: 200; images: string[] };
-    expect(images).toEqual(["aaa.png", "zzz.jpg"]);
-    // no path separators in entries
-    expect(images.every((f) => !f.includes("/") && !f.includes("\\"))).toBe(true);
-  });
-
-  it("excludes subdirectories from the listing", async () => {
-    const dir = path.join(tmp, "public", "atlas", "assets", "images");
-    fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "ok.png"), "x");
-    const r = await handleAssetsImagesRequest(tmp);
-    const { images } = r as { status: 200; images: string[] };
-    expect(images).toEqual(["ok.png"]);
-  });
-
-  it("excludes files with uppercase extensions (case-sensitive match only)", async () => {
-    const dir = path.join(tmp, "public", "atlas", "assets", "images");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "portrait.PNG"), "fake");
-    fs.writeFileSync(path.join(dir, "scene.webp"), "fake");
-    const r = await handleAssetsImagesRequest(tmp);
-    const { images } = r as { status: 200; images: string[] };
-    expect(images).not.toContain("portrait.PNG");
-    expect(images).toContain("scene.webp");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// handleDeleteImageRequest
-// ---------------------------------------------------------------------------
-
-describe("handleDeleteImageRequest", () => {
-  const imageDir = () => path.join(tmp, "public", "atlas", "assets", "images");
-
-  it("returns 400 for empty name", async () => {
-    const r = await handleDeleteImageRequest(tmp, "");
-    expect(r.status).toBe(400);
-  });
-
-  it("returns 400 for path traversal attempt (../)", async () => {
-    const r = await handleDeleteImageRequest(tmp, "../secret.png");
-    expect(r.status).toBe(400);
-  });
-
-  it("returns 400 for non-allowlisted extension", async () => {
-    const r = await handleDeleteImageRequest(tmp, "notes.txt");
-    expect(r.status).toBe(400);
-  });
-
-  it("returns 404 when the image file does not exist", async () => {
-    const r = await handleDeleteImageRequest(tmp, "missing.png");
-    expect(r.status).toBe(404);
-  });
-
-  it("deletes the file and returns 200 on happy path, and creates a backup", async () => {
-    const dir = imageDir();
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "to-delete.png"), "fake-image");
-    const r = await handleDeleteImageRequest(tmp, "to-delete.png");
-    expect(r.status).toBe(200);
-    expect((r as { status: 200; deleted: string }).deleted).toBe("to-delete.png");
-    expect(fs.existsSync(path.join(dir, "to-delete.png"))).toBe(false);
-    // Backup should exist under .atlas-backups/<ts>/public/atlas/assets/images/
-    const backupRoot = path.join(tmp, ".atlas-backups");
-    const timestamps = fs.readdirSync(backupRoot);
-    expect(timestamps).toHaveLength(1);
-    const backupFile = path.join(
-      backupRoot,
-      timestamps[0],
-      "public",
-      "atlas",
-      "assets",
-      "images",
-      "to-delete.png",
-    );
-    expect(fs.existsSync(backupFile)).toBe(true);
-    expect(fs.readFileSync(backupFile, "utf8")).toBe("fake-image");
-  });
-
-  it("backup contains the original bytes", async () => {
-    const dir = imageDir();
-    fs.mkdirSync(dir, { recursive: true });
-    const originalBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]); // PNG magic bytes
-    fs.writeFileSync(path.join(dir, "original.png"), originalBytes);
-    await handleDeleteImageRequest(tmp, "original.png");
-    const backupRoot = path.join(tmp, ".atlas-backups");
-    const ts = fs.readdirSync(backupRoot)[0];
-    const backupBytes = fs.readFileSync(
-      path.join(backupRoot, ts, "public", "atlas", "assets", "images", "original.png"),
-    );
-    expect(backupBytes).toEqual(originalBytes);
-  });
-
-  it("second delete of the same name returns 404 (backup from first delete is unaffected)", async () => {
-    const dir = imageDir();
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "once.png"), "data");
-    await handleDeleteImageRequest(tmp, "once.png");
-    const r2 = await handleDeleteImageRequest(tmp, "once.png");
-    expect(r2.status).toBe(404);
-    // First backup still intact
-    const backupRoot = path.join(tmp, ".atlas-backups");
-    const timestamps = fs.readdirSync(backupRoot);
-    expect(timestamps).toHaveLength(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // EXIF / metadata stripping (MEDIUM-4)
 // ---------------------------------------------------------------------------
 
@@ -1334,35 +1190,6 @@ describe("handleSaveRequest — EXIF / metadata stripping", () => {
 // Mirrors the cap in vite-plugin-atlas-save.ts so the test can build a payload
 // that intentionally exceeds it without importing internal constants.
 const MAX_ASSET_BINARY_BYTES = 6 * 1024 * 1024;
-
-// The old import wizard's route. Nothing calls it now; it goes with R-70 step 2.
-describe("handleCleanAssetRequest", () => {
-  const jpeg = async () => toDataUrl("image/jpeg", await jpegWithExif());
-
-  it("gives back the picture without its metadata", async () => {
-    const target = "public/atlas/assets/images/clean.jpg";
-    const r = await handleCleanAssetRequest({ path: target, content: await jpeg() });
-    if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
-    expect(r.payload.path).toBe(target);
-    const meta = await sharp(Buffer.from(r.payload.base64, "base64")).metadata();
-    expect(meta.format).toBe("jpeg");
-    expect(meta.exif).toBeUndefined();
-  });
-
-  it.each(["content/world/clean.jpg", "public/atlas/assets/images/../../../../out.jpg"])(
-    "refuses the path %s",
-    async (target) => {
-      const r = await handleCleanAssetRequest({ path: target, content: await jpeg() });
-      expect(r).toMatchObject({ status: 400, payload: { error: "DisallowedPath" } });
-    },
-  );
-
-  it("refuses a map whose turn would be lost", async () => {
-    const target = "public/atlas/assets/maps/turned.jpg";
-    const r = await handleCleanAssetRequest({ path: target, content: await jpeg() });
-    expect(r).toMatchObject({ status: 400, payload: { reason: "map-format-refused" } });
-  });
-});
 
 // The editor's image picker is the second way a picture enters the atlas (the
 // first is the vault-import embed copier). Both must publish the same format,

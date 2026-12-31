@@ -13,7 +13,7 @@ command without opening a terminal. [`bin/README.md`](bin/README.md) explains ho
 
 ### `npm run dev` · Windows: `bin/dev.cmd`
 
-Starts the Vite dev server with the full editor and the local `/__atlas/save` endpoint. Open
+Starts the Vite dev server with the full editor and the local routes it saves through (`/__atlas/`). Open
 `http://localhost:8080/atlas` for the player view or `/atlas/edit` for the editor. Leave it
 running. When you open or reload `/atlas` after a change, it builds the DM atlas again first; if that
 fails, you see the last good one and the terminal says why. It answers only on this computer, also with
@@ -236,7 +236,7 @@ Makes the `.ogg` and `.m4a` copies of the starter-ambience WAVs that ship to pla
 ### `npm run atlas:snapshot` · Windows: `bin/atlas-snapshot.cmd`
 
 Saves a baseline of `public/atlas/`, for the old editor's list of changes. Nothing uses it now that the
-content is schema v2; the new editor compares with what is on GitHub.
+content is schema v2; the editor compares with what is on GitHub.
 
 ### `npm run atlas:backup` · Windows: `bin/atlas-backup.cmd`
 

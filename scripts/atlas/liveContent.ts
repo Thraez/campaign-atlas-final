@@ -1,7 +1,7 @@
 /**
  * Which content the editor works on (R-67). `atlas.config.json` names the live
- * content. Once that is schema v2 the editor owns it, and every write through
- * the old editor's routes is refused. While it is schema v1 the editor works on
+ * content. Once that is schema v2 the editor owns it, and the v1 write
+ * (`handleSaveRequest`) is refused. While it is schema v1 the editor works on
  * the test world: the page that edited v1 is gone (R-70), so going back to v1
  * also means bringing that page back. Live content that isn't there yet is an
  * atlas waiting to be started, and the editor's too.

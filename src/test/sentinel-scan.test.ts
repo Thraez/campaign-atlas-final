@@ -63,13 +63,16 @@ describe.sequential("sentinel scanner", () => {
     expect(cli.status).toBe(9);
   });
 
-  it("flags a bundle containing the publish endpoint string as an editor leak", async () => {
+  it("flags any address of the dev server as an editor leak, also one no list names", async () => {
     const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fp-")), "bundle.js");
-    fs.writeFileSync(f, 'fetch("/__atlas/publish-check")');
-    const hits = scanFile(f);
-    expect(hits.some((h) => h.kind === "editor" && h.pattern === "/__atlas/publish-check")).toBe(
-      true,
-    );
+    for (const [address, pattern] of [
+      ["/__atlas/v2/publish-check", "/__atlas/v2/publish-check"],
+      ["/__atlas/publish-check", "/__atlas/"],
+    ]) {
+      fs.writeFileSync(f, `fetch("${address}")`);
+      const hits = scanFile(f);
+      expect(hits.some((h) => h.kind === "editor" && h.pattern === pattern)).toBe(true);
+    }
   });
 
   it("knows the editor by the page App.tsx loads", () => {

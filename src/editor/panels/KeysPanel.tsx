@@ -120,14 +120,7 @@ export function KeysPanel({
       )}
       {/* Its own height, so Save keys follows the list. */}
       <div>
-        <CharacterKeysPanel
-          key={world}
-          contentRoot=""
-          world={world}
-          io={io}
-          unsaved={left}
-          onUnsaved={onUnsaved}
-        />
+        <CharacterKeysPanel key={world} io={io} unsaved={left} onUnsaved={onUnsaved} />
       </div>
       <Fold title="For a site that GitHub builds">
         <Hint>

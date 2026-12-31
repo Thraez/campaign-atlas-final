@@ -5,7 +5,7 @@
  *
  * Each folder was checked against its contents:
  * - atlas/editor: text box helpers and the list after `[[`.
- * - atlas/save: the local file-system writer behind `/__atlas/save`.
+ * - atlas/save: what a write to the source files is made of, and which paths may be written.
  * - atlas/sync: the engine of Sync from Obsidian.
  * - atlas/import: Obsidian/markdown import and staging.
  * - atlas/publish: what changed since the last publish.

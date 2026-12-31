@@ -2,8 +2,8 @@
 /**
  * Sync from Obsidian, end to end without a browser (eval-2026-10/04).
  *
- * Drives the real seams in the order the editor runs them:
- *   handleVaultScanRequest (GET /__atlas/vault-scan)
+ * Drives the real seams in the order a sync runs them:
+ *   handleVaultScanRequest
  *   → readVaultScanReply → planSync (Staging, sync map, holds)
  *   → buildImportChanges (what commitSync would write under content/)
  *   → scripts/build-atlas.ts --player (atlas.json, search-index.json).

@@ -17,7 +17,6 @@ export const SLOW_FILES: Record<string, number> = {
   "src/test/editor/editor-publish-attacks.test.ts": 35,
   "src/test/editor/editor-notes.test.tsx": 25,
   "scripts/atlas/migrate/migrateV2.test.ts": 20,
-  "scripts/atlas/runPublishPush.integration.test.ts": 18,
   "src/test/editor/editor-page.test.tsx": 16,
   "src/test/build/holds-at-size.test.ts": 15,
   "src/test/scan-fast-way.test.ts": 15,

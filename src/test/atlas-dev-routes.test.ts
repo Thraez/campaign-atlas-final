@@ -107,8 +107,8 @@ describe("dev route table: every route refuses a non-loopback request", () => {
     const router = createDevRouter(DEV_ROUTES, "/nonexistent-root");
     for (const [method, url] of [
       ["GET", "/__atlas/not-a-route"],
-      ["GET", DEV_API_PATHS.save],
-      ["PUT", DEV_API_PATHS.read],
+      ["GET", DEV_API_PATHS.localWrite],
+      ["PUT", DEV_API_PATHS.vaultFolders],
     ]) {
       const res = mockRes();
       const next = vi.fn();
@@ -134,6 +134,10 @@ describe("dev route table and the player-bundle fingerprints", () => {
       if (!route.path.startsWith(DEV_API_PREFIX)) continue;
       expect(EDITOR_CODE_FINGERPRINTS).toContain(route.path);
     }
+  });
+
+  it("and the start they all share, so a route nobody listed is found too", () => {
+    expect(EDITOR_CODE_FINGERPRINTS).toContain(DEV_API_PREFIX);
   });
 
   it("every path in devRoutes.ts has a route", () => {
@@ -230,10 +234,16 @@ describe("dev route table: body cap, parsing and the build lock", () => {
     expect(isBuildInFlight()).toBe(false);
   });
 
-  it("keeps each route's InvalidBody shape", async () => {
-    const port = await listen(DEV_ROUTES);
-    const save = await request(port, "POST", DEV_API_PATHS.save, { chunks: ["not json"] });
-    expect(save).toEqual({
+  it("400s a body that isn't JSON, with the route's own detail when it has one", async () => {
+    const port = await listen([
+      echoRoute({
+        takesBuildLock: true,
+        body: { maxBytes: 64, invalidDetail: "request body is not JSON" },
+      }),
+      ...DEV_ROUTES,
+    ]);
+    const own = await request(port, "POST", "/__atlas/test-echo", { chunks: ["not json"] });
+    expect(own).toEqual({
       status: 400,
       body: JSON.stringify({ error: "InvalidBody", detail: "request body is not JSON" }),
     });
@@ -243,21 +253,21 @@ describe("dev route table: body cap, parsing and the build lock", () => {
   });
 
   it("423s a locked route while a build is in flight, and leaves the lock with its holder", async () => {
-    const port = await listen(DEV_ROUTES);
+    const handle = vi.fn(async () => ({ status: 200, json: {} }));
+    const port = await listen([echoRoute({ handle, takesBuildLock: true })]);
     expect(tryAcquireBuildLock()).toBe(true);
-    for (const p of [DEV_API_PATHS.save, DEV_API_PATHS.publishCheck, DEV_API_PATHS.publishPush]) {
-      const r = await request(port, "POST", p, { chunks: ["{}"] });
-      expect(r).toEqual({
-        status: 423,
-        body: JSON.stringify({ error: "Locked", detail: "another build is in flight" }),
-      });
-    }
+    const r = await request(port, "POST", "/__atlas/test-echo", { chunks: ["{}"] });
+    expect(r).toEqual({
+      status: 423,
+      body: JSON.stringify({ error: "Locked", detail: "another build is in flight" }),
+    });
+    expect(handle).not.toHaveBeenCalled();
     expect(isBuildInFlight()).toBe(true);
   });
 
   it("hands a loopback request with no matching method on to Vite", async () => {
     const port = await listen(DEV_ROUTES);
-    const r = await request(port, "GET", DEV_API_PATHS.save);
+    const r = await request(port, "GET", DEV_API_PATHS.localWrite);
     expect(r).toEqual({ status: 404, body: "next" });
   });
 });
