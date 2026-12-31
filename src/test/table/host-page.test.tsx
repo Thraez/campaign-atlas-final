@@ -175,6 +175,16 @@ describe("a new version", () => {
     expect([cover(), frames()]).toEqual(["", 1]);
   });
 
+  it("given up on while it was dark is tried again after the next break", () => {
+    shows3();
+    breaks();
+    send(at(4));
+    vi.advanceTimersByTime(30_000);
+    breaks();
+    send(at(4));
+    expect([cover(), frames()]).toEqual(["", 1]);
+  });
+
   it("of another run of the server is one too, though its number is the same", () => {
     shows3();
     breaks();
