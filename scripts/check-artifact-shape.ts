@@ -76,8 +76,9 @@ function checkOceanSound(out: ShapeViolation[], ocean: unknown): void {
   const { bed, ...more } = (sound ?? {}) as Record<string, unknown>;
   for (const k of Object.keys(more)) bad(`sound.${k}`, `"${k}" must not ship in player builds`);
   if (!bed || typeof bed !== "object") return void bad("sound.bed", "is not a sound");
-  const { src, srcFallback, gain: _, ...rest } = bed as Record<string, unknown>;
+  const { src, srcFallback, gain, ...rest } = bed as Record<string, unknown>;
   for (const k of Object.keys(rest)) bad(`sound.bed.${k}`, `"${k}" must not ship in player builds`);
+  if (gain !== undefined && !Number.isFinite(gain)) bad("sound.bed.gain", "is not a number");
   for (const [k, v] of Object.entries({ src, srcFallback })) {
     if (v === undefined && k === "srcFallback") continue;
     if (typeof v === "string" && SHIPPED_SOUND.test(v)) continue;

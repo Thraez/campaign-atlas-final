@@ -4,6 +4,7 @@ ocean:
   width: 1000
   height: 1000
   sea: default
+  sound: { world: vale, visibility: { main: player }, bed: { src: audio/sea.ogg } }
 worlds:
   - vale
   - fen

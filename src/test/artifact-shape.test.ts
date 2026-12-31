@@ -210,6 +210,9 @@ describe("scanArtifactShape — the ocean's sound (R-123)", () => {
       "ocean.sound.visibility",
     ]);
     expect(fields({ bed: { src: "audio/kraken-wakes.ogg", srcFallback: `../${src}`, title: "x" } })).toEqual(["ocean.sound.bed.title", "ocean.sound.bed.src", "ocean.sound.bed.srcFallback"]); // prettier-ignore
+    for (const gain of ["loud", null]) {
+      expect(fields({ bed: { src, gain } })).toEqual(["ocean.sound.bed.gain"]);
+    }
     expect(fields({})).toEqual(["ocean.sound.bed"]);
     expect(fields(null)).toEqual(["ocean.sound.bed"]);
   });

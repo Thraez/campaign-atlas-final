@@ -31,6 +31,9 @@
  *     `parent`, a world's `defaultMapId`, an ocean placement or a pin names
  *     (the map it is on, the map it opens) is in `maps`, every pin's entity is in `entities`, and every
  *     search-index id is an atlas entity;
+ *   - the ocean's sound is there only when this campaign gets it, and every
+ *     sound area of a map has the place of one it gets, no more of them than
+ *     there are: a shipped sound has no id or name of its own (`soundFindings`);
  *   - the must-not-ship file equals the set resolved from the content
  *     (`mustNotShipDiff`; a stale or edited file can't vouch for the
  *     output), and both JSON files parse;
@@ -102,6 +105,7 @@ import {
 } from "./atlas/secretSearch";
 import {
   normalizePath,
+  oceanSoundShips,
   resolveCampaign,
   type MustNotShip,
   type PinLocation,
@@ -340,6 +344,35 @@ export function pinLocationFindings(
   return out;
 }
 
+/** The sounds a campaign gets: the ocean's, and the places of those on each map (`soundPlace`). */
+export interface HeardSounds {
+  ocean: boolean;
+  byMap: ReadonlyMap<string, readonly string[]>;
+}
+
+const soundPlace = (s: { regionId?: unknown; points?: unknown }) =>
+  JSON.stringify(s.regionId ?? s.points ?? null);
+
+/** Sounds in the output that the campaign doesn't get. They ship without an id, so by their place. */
+export function soundFindings(json: unknown, heard: HeardSounds): string[] {
+  const top = (json ?? {}) as Record<string, unknown>;
+  const out: string[] = [];
+  const ocean = top.ocean as Record<string, unknown> | null | undefined;
+  if (ocean?.sound !== undefined && !heard.ocean) {
+    out.push("ocean.sound: this campaign doesn't get it");
+  }
+  list(top.maps).forEach((m, i) => {
+    const left = [...(heard.byMap.get(String(m.id)) ?? [])];
+    const areas = (m.soundscape as Record<string, unknown> | null | undefined)?.areas;
+    list(areas).forEach((a, j) => {
+      const at = left.indexOf(soundPlace(a));
+      if (at < 0) out.push(`maps[${i}].soundscape.areas[${j}]: not a sound this campaign gets`);
+      else left.splice(at, 1);
+    });
+  });
+  return out;
+}
+
 /** Every search-index entry is a note of the store's atlas.json. */
 export function indexFindings(atlas: unknown, index: unknown): string[] {
   const ids = new Set(list((atlas as Record<string, unknown> | null)?.entities).map((e) => e.id));
@@ -483,6 +516,7 @@ interface Content {
   mustNotShip: (campaign: string) => MustNotShip;
   /** The image files of the maps a campaign doesn't get. */
   hiddenMapImages: (campaign: string) => string[];
+  heard: (campaign: string) => HeardSounds;
 }
 
 /** The content the config names. Throws when it can't load or is v1. */
@@ -493,12 +527,34 @@ function loadContent(configPath: string): Content {
   if (loaded.model.schemaVersion !== 2) {
     throw new Error("the content is v1: campaign isolation is checked on v2 outputs only");
   }
+  const known = new Map<string, ReturnType<typeof resolveCampaign>>();
+  const resolved = (id: string) => {
+    const r = known.get(id) ?? resolveCampaign(loaded.model, loaded.notes, id);
+    known.set(id, r);
+    return r;
+  };
   return {
     campaigns: loaded.model.campaigns.map((c) => ({ id: c.id, name: c.name })),
-    mustNotShip: (id) => resolveCampaign(loaded.model, loaded.notes, id).mustNotShip,
+    mustNotShip: (id) => resolved(id).mustNotShip,
+    heard: (id) => {
+      const ships = new Set(
+        resolved(id).sound.flatMap((s) => (s.ships ? [`${s.map}/${s.id}`] : [])),
+      );
+      return {
+        ocean: oceanSoundShips(loaded.model.ocean, id),
+        byMap: new Map(
+          loaded.model.worlds.flatMap((w) =>
+            w.maps.map((m) => [
+              m.id,
+              (m.sound ?? []).filter((s) => ships.has(`${m.id}/${s.id}`)).map(soundPlace),
+            ]),
+          ),
+        ),
+      };
+    },
     hiddenMapImages: (id) => {
       const hidden = new Set(
-        resolveCampaign(loaded.model, loaded.notes, id)
+        resolved(id)
           .maps.filter((m) => !m.ships)
           .map((m) => m.id),
       );
@@ -661,6 +717,9 @@ export function run(opts: RunOpts): number {
     }
     parsed[f] = json;
     structural.push(...structuralFindings(json, f, iso).map((h) => `${f}: ${h}`));
+    if (f === "atlas.json") {
+      structural.push(...soundFindings(json, content.heard(campaign.id)).map((h) => `${f}: ${h}`));
+    }
   }
   if ("atlas.json" in parsed && "search-index.json" in parsed) {
     structural.push(...indexFindings(parsed["atlas.json"], parsed["search-index.json"]));
