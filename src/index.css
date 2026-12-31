@@ -1233,6 +1233,28 @@ path.leaflet-interactive:focus-visible {
     bottom: 4.5rem;
   }
 }
+/* A phone on its side (LOW_SCREEN_QUERY): the welcome is a narrow card on the left, and the lands
+   move beside it (clearOfWelcome in AtlasViewer). It says what the hint under it says. */
+@media (min-width: 640px) and (max-height: 500px) {
+  .atlas-notice-dock:has(.atlas-welcome) {
+    top: 0.75rem;
+    left: 4rem;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .atlas-notice-dock .atlas-welcome {
+    align-self: flex-start;
+    flex-shrink: 0;
+    width: min(14rem, 40vw);
+    max-height: 100%;
+  }
+  .atlas-welcome .atlas-phone-target {
+    min-height: 2.5rem;
+  }
+  #atlas-main:has(.atlas-welcome) .atlas-canvas-legend {
+    display: none;
+  }
+}
 /* A gentle rise when a notice appears; none under reduced motion or calm
    mode (both blocks below). */
 @keyframes atlas-notice-in {

@@ -342,8 +342,8 @@ function clearOfSheet(
 const WELCOME_GAP_PX = 24;
 
 /**
- * The fitted ocean on a phone, moved up so that the welcome card lies over the sea and not
- * over a land, as far as there is sea above. Null when it is in the clear, or not the fit.
+ * The fitted ocean on a phone, moved so that the welcome card lies over the sea and not over a
+ * land, as far as there is sea: up, or to the right of a card in the left half (a phone on its side). Null when it is in the clear, or not the fit.
  */
 function clearOfWelcome(tree: MapTree, c: CanvasCameraState): CanvasCameraState | null {
   const main = document.getElementById("atlas-main");
@@ -357,8 +357,20 @@ function clearOfWelcome(tree: MapTree, c: CanvasCameraState): CanvasCameraState 
   ];
   if (Math.hypot(...off) * px > 2) return null;
   const yOf = (y: number) => main.clientHeight / 2 + (y - c.center[1]) * px;
-  const cardTop = card.getBoundingClientRect().top - main.getBoundingClientRect().top;
-  const by = Math.min(yOf(lands.maxY) + WELCOME_GAP_PX - cardTop, yOf(lands.minY) - WELCOME_GAP_PX);
+  const [at, box] = [card.getBoundingClientRect(), main.getBoundingClientRect()];
+  const half = main.clientWidth / 2;
+  if (at.right - box.left < half) {
+    const reach = ((lands.maxX - lands.minX) / 2) * px;
+    const right = Math.min(
+      at.right - box.left + WELCOME_GAP_PX - (half - reach),
+      half - reach - WELCOME_GAP_PX,
+    );
+    return right > 0 ? { ...c, center: [c.center[0] - right / px, c.center[1]] } : null;
+  }
+  const by = Math.min(
+    yOf(lands.maxY) + WELCOME_GAP_PX - (at.top - box.top),
+    yOf(lands.minY) - WELCOME_GAP_PX,
+  );
   return by > 0 ? { ...c, center: [c.center[0], c.center[1] + by / px] } : null;
 }
 

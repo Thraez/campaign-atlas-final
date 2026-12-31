@@ -266,6 +266,11 @@ describe("a phone's first view and the welcome card", () => {
     const after = fitted(375, 800, rect(12, 420, 350, 150));
     expect(after.now).toEqual(after.center);
   });
+
+  it("goes beside the card on a phone on its side", async () => {
+    await open("main");
+    expect(fitted(844, 330, rect(64, 12, 224, 230)).left).toBeGreaterThan(288);
+  });
 });
 
 describe("the story sheet on a phone (R-78)", () => {
