@@ -190,39 +190,15 @@ describe("validateWorldFileV2", () => {
     expect(validateWorldFileV2(sample)).toEqual({ ok: true, value: sample });
   });
 
-  it("keeps every field of today's overview map (content/astrath-deeprealm)", () => {
+  it("keeps every field of the real world's maps (content/astrath-deeprealm)", () => {
     const file = path.resolve(__dirname, "../../../content/astrath-deeprealm/_atlas/world.yaml");
-    const v1 = yaml.load(fs.readFileSync(file, "utf8")) as {
-      maps: Record<string, unknown>[];
-      import?: unknown;
-    };
-    const { soundscape, ...overview } = v1.maps[0] as {
-      soundscape?: { areas?: unknown[] } & Record<string, unknown>;
-    } & Record<string, unknown>;
-    const { areas, ...settings } = soundscape ?? {};
-    // The v1 -> v2 move for this map: soundscape areas go to `sound`, the rest
-    // of `soundscape` stays; v2 adds a zoom range.
-    const map = {
-      ...overview,
-      ...(Object.keys(settings).length > 0 ? { soundscape: settings } : {}),
-      ...(areas !== undefined ? { sound: areas } : {}),
-      zoom: { min: -4, max: 2 },
-    };
-    for (const key of ["name", "width", "height", "oceanColor", "wrapX", "grid", "scale", "layers"]) {
-      expect(map, key).toHaveProperty(key);
-    }
-    expect(v1.import, "import").toBeDefined();
-    const result = validateWorldFileV2({
-      schemaVersion: 2,
-      world: { id: "astrath-deeprealm", name: "Astrath Deeprealm" },
-      import: v1.import,
-      maps: [map],
-    });
+    const world = yaml.load(fs.readFileSync(file, "utf8")) as { maps: unknown[]; import?: unknown };
+    expect(world.maps.length).toBeGreaterThan(1);
+    expect(world.import, "import").toBeDefined();
+    const result = validateWorldFileV2(structuredClone(world));
     // On failure this shows every validator error with its path.
     expect(result.ok ? [] : result.errors.map((e) => `${e.path}: ${e.message}`)).toEqual([]);
-    if (!result.ok) return;
-    expect(result.value.maps[0]).toEqual(map);
-    expect(result.value.import).toEqual(v1.import);
+    if (result.ok) expect(result.value).toEqual(world);
   });
 
   it("names a missing required field", () => {

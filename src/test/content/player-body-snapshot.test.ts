@@ -20,5 +20,6 @@ describe("player body snapshot of content/", () => {
     await expect(JSON.stringify(bodies, null, 2) + "\n").toMatchFileSnapshot(
       "./__snapshots__/player-body-content.json",
     );
-  });
+    // The first build blends the six lands, which takes a minute or more on a busy computer.
+  }, 300_000);
 });

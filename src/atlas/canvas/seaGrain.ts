@@ -37,8 +37,10 @@ export const GRAIN_CLASS = "atlas-sea-grain";
 export function showGrain(scene: HTMLElement, zoom: number, transition: string): void {
   for (const { dataset, style } of scene.querySelectorAll<HTMLElement>(`.${GRAIN_CLASS}`)) {
     const opacity = String(+grainShare(Number(dataset.size), zoom).toFixed(3));
-    // One that is out costs the browser nothing. While a zoom runs it may still be on its way out.
-    const visibility = opacity !== "0" || transition ? "visible" : "hidden";
+    // One that is out costs the browser nothing. While a zoom runs one that showed may still be on its
+    // way out; the others stay hidden, as each is a layer as large as the screen.
+    const leaving = transition !== "" && style.visibility === "visible";
+    const visibility = opacity !== "0" || leaving ? "visible" : "hidden";
     if (style.transition !== transition) style.transition = transition;
     if (style.opacity !== opacity) style.opacity = opacity;
     if (style.visibility !== visibility) style.visibility = visibility;

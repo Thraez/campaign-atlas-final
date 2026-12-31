@@ -44,7 +44,10 @@ it("hides what is out, but not while a zoom still takes it out", () => {
   showGrain(scene, 0, "");
   expect(look()).toBe("vhh");
   showGrain(scene, -1, "opacity 1s");
-  expect(look()).toBe("vvv");
+  expect(look()).toBe("vvh");
+  // The next step of the zoom comes before the last has ended: the first is still on its way out.
+  showGrain(scene, -1.5, "opacity 1s");
+  expect(look()).toBe("vvh");
   showGrain(scene, -1, "");
   expect(look()).toBe("hvh");
 });
