@@ -23,7 +23,7 @@ export function PhoneWelcome({ name, onStart }: { name: string; onStart: () => v
   return (
     <section
       aria-label="Welcome"
-      className="atlas-notice max-h-[45vh] w-full max-w-sm space-y-3 overflow-y-auto rounded-lg border bg-background/95 p-4 shadow-md"
+      className="atlas-welcome atlas-notice max-h-[45vh] w-full max-w-sm space-y-3 overflow-y-auto rounded-lg border bg-background/95 p-4 shadow-md"
     >
       <div className="space-y-1">
         <h2 className="font-display text-lg text-primary">{name}</h2>

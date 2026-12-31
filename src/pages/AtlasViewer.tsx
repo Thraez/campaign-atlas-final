@@ -342,15 +342,20 @@ function clearOfSheet(
 const WELCOME_GAP_PX = 24;
 
 /**
- * The ocean's first view on a phone, moved up so that the welcome card lies over the sea and not
- * over a land, as far as there is sea above. Null when it is in the clear.
+ * The fitted ocean on a phone, moved up so that the welcome card lies over the sea and not
+ * over a land, as far as there is sea above. Null when it is in the clear, or not the fit.
  */
 function clearOfWelcome(tree: MapTree, c: CanvasCameraState): CanvasCameraState | null {
   const main = document.getElementById("atlas-main");
-  const card = main?.querySelector('[aria-label="Welcome"]');
+  const card = main?.querySelector(".atlas-welcome");
   const lands = oceanPlacedBox(tree);
   if (!main || !card || !lands) return null;
   const px = 2 ** c.zoom;
+  const off = [
+    c.center[0] - (lands.minX + lands.maxX) / 2,
+    c.center[1] - (lands.minY + lands.maxY) / 2,
+  ];
+  if (Math.hypot(...off) * px > 2) return null;
   const yOf = (y: number) => main.clientHeight / 2 + (y - c.center[1]) * px;
   const cardTop = card.getBoundingClientRect().top - main.getBoundingClientRect().top;
   const by = Math.min(yOf(lands.maxY) + WELCOME_GAP_PX - cardTop, yOf(lands.minY) - WELCOME_GAP_PX);
@@ -830,7 +835,16 @@ export default function AtlasViewer() {
    * v2: the canvas reports the camera of the view on screen; remember it per view. Not one that has
    * been dragged off its map: a crumb back to that map would show the ground beside it.
    */
-  const cameraHeard = useRef(false);
+  const touched = useRef(false);
+  useEffect(() => {
+    const touch = () => {
+      touched.current = true;
+    };
+    const inputs = ["pointerdown", "wheel", "keydown"] as const;
+    const how = { capture: true, passive: true };
+    inputs.forEach((e) => window.addEventListener(e, touch, how));
+    return () => inputs.forEach((e) => window.removeEventListener(e, touch, how));
+  }, []);
   const onCanvasCamera = useCallback(
     (c: CanvasCameraState) => {
       const mapId = activeMapIdRef.current;
@@ -847,10 +861,9 @@ export default function AtlasViewer() {
         );
       if (holds) viewMemory.current.set(viewKeyOf(mapId), c);
       else viewMemory.current.delete(viewKeyOf(mapId));
-      const first = !cameraHeard.current;
-      cameraHeard.current = true;
+      // Also when the canvas fits the ocean anew because the screen has changed.
       const clear =
-        first && data?.tree.ocean && mapId === null && !viewCenterRef.current
+        !touched.current && data?.tree.ocean && mapId === null
           ? clearOfWelcome(data.tree, c)
           : null;
       if (clear) setCamera(clear);

@@ -14,6 +14,7 @@ import { ownPlace } from "@/atlas/map/mapPlace";
 import { insideOfRegion } from "@/atlas/story/inside";
 import { apply } from "@/atlas/canvas/matrix";
 import { viewToScreen } from "@/atlas/canvas/scene";
+import { oceanPlacedBox } from "@/atlas/canvas/canvasGeometry";
 import { worldTurn } from "@/atlas/ocean/mapTree";
 
 vi.mock("react-leaflet", async () => {
@@ -219,6 +220,51 @@ describe("search opens any map (R-78)", () => {
     fireEvent.click((await searchFor("mossbeck"))[0]);
     await waitFor(() => expect(urlParam("entity")).toBe("mossbeck-well"));
     expect(canvasView()).toBe("map:tallowford");
+  });
+});
+
+describe("a phone's first view and the welcome card", () => {
+  const originalWidth = window.innerWidth;
+  beforeEach(() => {
+    localStorage.clear();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    vi.restoreAllMocks();
+  });
+  const rect = (x: number, y: number, width: number, height: number): DOMRect => {
+    const box = { x, y, width, height, left: x, top: y, right: x + width, bottom: y + height };
+    return { ...box, toJSON: () => box };
+  };
+  /** The screen, where the card is on it, and the canvas saying that it shows the whole ocean. */
+  const fitted = (width: number, height: number, card: DOMRect) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.getAttribute("aria-label") === "Welcome" ? card : rect(0, 0, width, height);
+    });
+    const lands = oceanPlacedBox(canvasProps.tree)!;
+    const center: [number, number] = [(lands.minX + lands.maxX) / 2, (lands.minY + lands.maxY) / 2];
+    const zoom = Math.log2(300 / Math.max(lands.maxX - lands.minX, lands.maxY - lands.minY));
+    act(() => canvasProps.onCameraChange!({ center, zoom }));
+    const now = canvasProps.camera as { center: [number, number]; zoom: number };
+    const at = (x: number, y: number) => [
+      width / 2 + (x - now.center[0]) * 2 ** zoom,
+      height / 2 + (y - now.center[1]) * 2 ** zoom,
+    ];
+    return { left: at(lands.minX, 0)[0], bottom: at(0, lands.maxY)[1], center, now: now.center };
+  };
+
+  it("stays clear of the card when the screen's height changes, until someone touches it", async () => {
+    await open("main");
+    expect(fitted(375, 800, rect(12, 420, 350, 150)).bottom).toBeLessThan(420);
+    expect(fitted(375, 740, rect(12, 390, 350, 150)).bottom).toBeLessThan(390);
+    fireEvent.pointerDown(document.querySelector("#atlas-main .leaflet-container, #atlas-main")!);
+    const after = fitted(375, 800, rect(12, 420, 350, 150));
+    expect(after.now).toEqual(after.center);
   });
 });
 
