@@ -79,7 +79,7 @@ export function tooBigFindings(c: Content, campaign?: string): Finding[] {
   const hum = model.ocean?.sound;
   if (hum && mine.some((r) => oceanSoundShips(model.ocean, r.campaign))) {
     for (const src of [hum.bed.src, hum.bed.srcFallback]) {
-      if (src) addSound("The sound of the ocean", folder(hum.world), src, () => ({}));
+      if (src) addSound("The sound of the sea", folder(hum.world), src, () => ({}));
     }
   }
   for (const n of notes) {

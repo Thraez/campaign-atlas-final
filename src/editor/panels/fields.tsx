@@ -70,7 +70,16 @@ export function Group({ title, children }: { title: string; children: ReactNode 
 const opened = new Set<string>();
 
 /** A part of a panel that is folded away until it is wanted. It stays as it was left. */
-export function Fold({ title, children }: { title: string; children: ReactNode }) {
+export function Fold({
+  title,
+  lazy = false,
+  children,
+}: {
+  title: string;
+  /** What is in it is made only once it is open, for a part that asks the server for something. */
+  lazy?: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(() => opened.has(title));
   return (
     <details
@@ -87,7 +96,7 @@ export function Fold({ title, children }: { title: string; children: ReactNode }
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         {title}
       </summary>
-      <div className="space-y-4 px-3 pb-3 pt-2">{children}</div>
+      <div className="space-y-4 px-3 pb-3 pt-2">{(!lazy || open) && children}</div>
     </details>
   );
 }

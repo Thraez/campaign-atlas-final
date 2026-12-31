@@ -146,7 +146,13 @@ function atlasDiffers(
     only("then", then, now);
     only("now", now, then);
   }
-  if (!same(then.ocean, now.ocean)) out.push("The size or look of the ocean was different.");
+  const [{ sound: heard, ...looked }, { sound, ...looks }] = [then.ocean, now.ocean];
+  if (!same(looked, looks)) out.push("The size or look of the ocean was different.");
+  if (!same(heard, sound)) {
+    if (!sound) out.push("The sea had a sound then.");
+    else if (!heard) out.push("The sea had no sound then.");
+    else out.push("The sound of the sea, or who hears it, was different.");
+  }
   const [was, is] = [then, now].map((a) => new Map(a.onOcean.map((p) => [p.map, p])));
   const list = (words: string, ids: string[]) => {
     if (ids.length > 0) out.push(`${words}: ${listWords(ids.map(mapName))}.`);

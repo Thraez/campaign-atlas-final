@@ -784,7 +784,7 @@ function withCampaign(
   return { ...set, campaigns: new Map(set.campaigns).set(id, change(c)) };
 }
 
-/** Change the visibility of every map and of everything on the maps. */
+/** Change the visibility of every map, of everything on the maps, and of the sound of the sea. */
 export function mapVisibility(
   set: SourceSet,
   change: (v: VisibilityValue | undefined) => VisibilityValue | undefined,
@@ -810,7 +810,10 @@ export function mapVisibility(
     });
     worlds.set(id, maps.some((m, i) => m !== w.maps[i]) ? { ...w, maps } : w);
   }
-  return { ...set, worlds };
+  const { ocean } = set.atlas;
+  const sound = ocean.sound && item(ocean.sound);
+  const atlas = sound === ocean.sound ? set.atlas : { ...set.atlas, ocean: { ...ocean, sound } };
+  return { ...set, atlas, worlds };
 }
 
 /** The same for the `notes:` entries, which each world file keeps apart. */

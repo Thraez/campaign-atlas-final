@@ -1,15 +1,23 @@
 /** Sound (R-66): add a sound to the map in view, and the settings of one that is picked. */
 import { useState } from "react";
-import { Volume2 } from "lucide-react";
+import { Trash2, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { MapV2, SoundAreaV2 } from "@/atlas/content/schemaV2";
+import type { SoundBed } from "@/atlas/content/schema";
+import type { MapV2, OceanSoundV2, SoundAreaV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { Command } from "../model/commands";
-import { moveSound, setSoundVisibility, soundName, updateSound } from "../model/sound";
+import {
+  moveSound,
+  setOceanSound,
+  setOceanSoundVisibility,
+  setSoundVisibility,
+  soundName,
+  updateSound,
+} from "../model/sound";
 import { typedSound } from "../model/soundFile";
 import type { Verdicts } from "../model/verdicts";
 import { useWorldFiles, type WorldFiles } from "../useWorldFiles";
-import { Group, Hint, Panel, Problem, RangeField, SelectField, TextField } from "./fields";
+import { Fold, Group, Hint, Panel, Problem, RangeField, SelectField, TextField } from "./fields";
 import { ListenButton } from "./ListenButton";
 import { DEFAULT_VOLUME } from "./MapSettings";
 import { WhoSees } from "./WhoSees";
@@ -83,6 +91,29 @@ function FileField({
       />
       {refused && <Problem>{refused}</Problem>}
     </>
+  );
+}
+
+/** Only where the first file is one that some browsers can't play. */
+function SecondFile({
+  files,
+  bed,
+  onChange,
+}: {
+  files: WorldFiles | null;
+  bed: SoundBed;
+  onChange: (src: string | undefined) => void;
+}) {
+  if (!bed.srcFallback && !bed.src.endsWith(".ogg")) return null;
+  return (
+    <FileField
+      label="Second file, for browsers that can't play ogg"
+      files={files}
+      value={bed.srcFallback ?? ""}
+      none="None"
+      typeLabel="Or type the second file's name or web address"
+      onChange={(v) => onChange(v || undefined)}
+    />
   );
 }
 
@@ -237,7 +268,8 @@ export function SoundInspector({
       {problem && <Problem>{problem}</Problem>}
       <Hint>
         A sound on {map.name}. It plays when the place fills at least half of the screen, or when
-        players zoom in on it as far as they can.
+        players zoom in on it as far as they can. Where two lie over each other, the smallest place
+        wins.
         {regionId === undefined &&
           " Drag a corner to move it, a small dot to add one; right-click a corner to remove it. The handle in the middle moves it all."}
       </Hint>
@@ -253,16 +285,11 @@ export function SoundInspector({
         value={bed.src}
         onChange={(src) => update("Change the sound", { bed: { src } })}
       />
-      {(bed.srcFallback || bed.src.endsWith(".ogg")) && (
-        <FileField
-          label="Second file, for browsers that can't play ogg"
-          files={files}
-          value={bed.srcFallback ?? ""}
-          none="None"
-          typeLabel="Or type the second file's name or web address"
-          onChange={(v) => update("Change the sound", { bed: { srcFallback: v || undefined } })}
-        />
-      )}
+      <SecondFile
+        files={files}
+        bed={bed}
+        onChange={(srcFallback) => update("Change the sound", { bed: { srcFallback } })}
+      />
       <FolderHint world={world} files={files} />
       <RangeField
         label="Loudness"
@@ -306,5 +333,114 @@ export function SoundInspector({
       )}
       {children}
     </Panel>
+  );
+}
+
+/** What plays wherever no map's own sound does (R-123). */
+export function OceanSoundFold({
+  set,
+  run,
+}: {
+  set: SourceSet;
+  run: (label: string, c: Command) => boolean;
+}) {
+  return (
+    <Fold title="Sound of the sea" lazy>
+      <Hint>
+        It plays wherever no other sound does, on land too. Where a place has its own, that one
+        plays instead.
+      </Hint>
+      {set.atlas.worlds.length > 0 ? (
+        <OceanSound set={set} run={run} />
+      ) : (
+        <Hint>Add a map first. The file lies in the folder of its world.</Hint>
+      )}
+    </Fold>
+  );
+}
+
+function OceanSound({ set, run }: Parameters<typeof OceanSoundFold>[0]) {
+  const { sound } = set.atlas.ocean;
+  /** Another world than the sound's, until a file is chosen there. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const world = picked && set.worlds.has(picked) ? picked : (sound?.world ?? set.atlas.worlds[0]);
+  const { files, problem } = useWorldFiles(world);
+  const here = sound?.world === world ? sound : undefined;
+  const change = (label: string, bed: OceanSoundV2["bed"]) =>
+    run(label, setOceanSound({ world, bed }));
+  return (
+    <>
+      {problem && <Problem>{problem}</Problem>}
+      {set.atlas.worlds.length > 1 && (
+        <SelectField
+          label="From the folder of"
+          value={world}
+          options={set.atlas.worlds.map((id) => ({
+            value: id,
+            label: set.worlds.get(id)?.world.name ?? id,
+          }))}
+          onChange={setPicked}
+        />
+      )}
+      {sound && !here && (
+        <Hint>The sound from the other folder plays until you choose a file here.</Hint>
+      )}
+      <FileField
+        label="Sound file"
+        files={files}
+        value={here?.bed.src ?? ""}
+        onChange={(src) =>
+          change(here ? "Change the sound of the sea" : "Give the sea a sound", {
+            // The other folder's second file isn't here.
+            ...(here ? here.bed : { gain: sound?.bed.gain }),
+            src,
+          })
+        }
+      />
+      {here && (
+        <SecondFile
+          files={files}
+          bed={here.bed}
+          onChange={(srcFallback) =>
+            change("Change the sound of the sea", { ...here.bed, srcFallback })
+          }
+        />
+      )}
+      <FolderHint world={world} files={files} />
+      {here && (
+        <>
+          <RangeField
+            label="Loudness"
+            value={here.bed.gain ?? DEFAULT_LOUDNESS}
+            onCommit={(gain) => change("Change the loudness", { ...here.bed, gain })}
+          />
+          <ListenButton
+            key={JSON.stringify([world, here.bed])}
+            world={world}
+            bed={here.bed}
+            volume={DEFAULT_VOLUME}
+          />
+        </>
+      )}
+      {sound && (
+        <>
+          <WhoSees
+            title="Who hears it"
+            set={set}
+            visibility={sound.visibility ?? "dm"}
+            whyHidden={() => null}
+            onVisibility={(c, v) => run("Change who hears the sea", setOceanSoundVisibility(c, v))}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => run("Remove the sound of the sea", setOceanSound(null))}
+          >
+            <Trash2 /> Remove the sound of the sea
+          </Button>
+        </>
+      )}
+    </>
   );
 }

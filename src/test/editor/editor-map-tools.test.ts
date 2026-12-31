@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** The commands behind the map tools (R-71), checked with the build's own rules. */
+import { setOceanSound } from "@/editor/model/sound";
 import { describe, expect, it } from "vitest";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { addMaps, newMapIds } from "@/editor/model/addMaps";
@@ -107,6 +108,8 @@ describe("a world", () => {
     expect(() => deleteWorld("isles", [note])(empty)).toThrow("1 note");
     expect(worldInUse(empty, TEST_NOTES, "isles")).toBeNull();
     expect(runCommand(empty, deleteWorld("isles", TEST_NOTES))).toEqual(testSet());
+    const heard = setOceanSound({ world: "isles", bed: { src: "audio/sea.ogg" } })(empty);
+    expect(worldInUse(heard, [], "isles")).toBe("It still has the sound of the sea.");
   });
 });
 

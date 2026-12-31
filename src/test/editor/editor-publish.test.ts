@@ -1026,7 +1026,7 @@ describe("what a failure is about", () => {
           return dump(y);
         });
       hear("player");
-      expect(names(ids[0])).toEqual([["The sound of the ocean is too big to publish", undefined]]);
+      expect(names(ids[0])).toEqual([["The sound of the sea is too big to publish", undefined]]);
       expect(names(ids[1])).toEqual([]);
       hear("dm");
       expect(names()).toEqual([]);

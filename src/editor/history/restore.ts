@@ -200,21 +200,15 @@ const inOrder = (there: ReadonlyMap<string, unknown>, ...lists: (readonly string
 ];
 
 /**
- * Who sees what in one world, without the campaigns `known` doesn't have: they
+ * How a visibility written for the campaigns `known` reads now, without the campaigns `known` doesn't have: they
  * weren't there when it was written. Campaigns that are gone are left out.
  */
-function closeWorld(
-  set: SourceSet,
-  id: string,
-  known: readonly string[],
-  names: { items: boolean },
-): SourceSet {
+function closerFor(set: SourceSet, known: readonly string[], names: { items: boolean }) {
   const there = known.filter((c) => set.campaigns.has(c));
   const spellOut = names.items && [...set.campaigns.keys()].some((c) => !known.includes(c));
   const orDm = (v: Record<string, string>): VisibilityValue =>
     Object.keys(v).length > 0 ? v : "dm";
-  const change =
-    (choice: (v: EntityVisibility, campaign: string) => EntityVisibility) =>
+  return (choice: (v: EntityVisibility, campaign: string) => EntityVisibility) =>
     <V extends VisibilityValue | undefined>(v: V): V => {
       if (typeof v === "string") {
         if (!spellOut || !isValidVisibility(v) || !isPlayerVisible(v)) return v;
@@ -223,6 +217,16 @@ function closeWorld(
       if (typeof v !== "object" || Object.keys(v).every((c) => set.campaigns.has(c))) return v;
       return orDm(Object.fromEntries(Object.entries(v).filter(([c]) => set.campaigns.has(c)))) as V;
     };
+}
+
+/** Who sees what in one world. */
+function closeWorld(
+  set: SourceSet,
+  id: string,
+  known: readonly string[],
+  names: { items: boolean },
+): SourceSet {
+  const change = closerFor(set, known, names);
   const one: SourceSet = { ...set, worlds: new Map([[id, set.worlds.get(id)!]]) };
   const closed = mapNoteVisibility(
     mapVisibility(
@@ -339,6 +343,14 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
       ).map((id) => places.get(id) ?? defaultPlacement(now.set, tops.get(id)!.map)),
     },
   };
+  // The sound of the sea, the one thing in there with players of its own.
+  const hears = closerFor(set, first.campaigns, { items: true })((v) => v);
+  set = { ...set, atlas: mapVisibility({ ...set, worlds: new Map() }, hears).atlas };
+  const soundOf = set.atlas.ocean.sound?.world;
+  if (soundOf !== undefined && !worlds.has(soundOf)) {
+    offer(worldFile(soundOf));
+    tell.push("The sound of the sea is from a world that won't be there, so it won't play.");
+  }
   if (ticked.has(ATLAS_FILE)) {
     // A place is brought back only for a map that lies on the ocean now.
     const lost = then.atlas.onOcean.filter((p) => !tops.has(p.map)).map((p) => p.map);
@@ -514,8 +526,13 @@ function oceanBrings(set: SourceSet, now: SourceSet): string[] {
     ),
   );
   const names = new Map(allMaps(set).map(({ map }) => [map.id, map.name]));
+  const [{ sound, ...looks }, { sound: soundNow, ...looksNow }] = [
+    set.atlas.ocean,
+    now.atlas.ocean,
+  ];
   const out = [
-    ...(differs(set.atlas.ocean, now.atlas.ocean) ? ["the size and look of the ocean"] : []),
+    ...(differs(looks, looksNow) ? ["the size and look of the ocean"] : []),
+    ...(differs(sound, soundNow) ? ["the sound of the sea"] : []),
     ...(placed.length > 0
       ? [
           `where ${listWords(placed.map((p) => names.get(p.map) ?? p.map))} ${placed.length === 1 ? "lies" : "lie"} on the ocean`,

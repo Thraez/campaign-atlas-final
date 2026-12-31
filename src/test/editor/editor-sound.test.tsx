@@ -2,12 +2,18 @@ import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Point } from "@/atlas/content/schema";
+import { oceanSoundShips } from "@/atlas/content/resolveCampaign";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import * as c from "@/editor/model/commands";
 import * as s from "@/editor/model/sound";
 import { typedSound } from "@/editor/model/soundFile";
 import { campaignVerdicts } from "@/editor/model/verdicts";
-import { SoundInspector, SoundPanel, type SoundTool } from "@/editor/panels/SoundPanels";
+import {
+  OceanSoundFold,
+  SoundInspector,
+  SoundPanel,
+  type SoundTool,
+} from "@/editor/panels/SoundPanels";
 import { runCommand, testSet, TEST_NOTES } from "../helpers/editorSet";
 
 const engine = vi.hoisted(() => ({
@@ -90,6 +96,35 @@ describe("sound commands", () => {
     expect(map(runCommand(set, s.deleteSound(M, "sound-1"))).sound).toEqual(
       map(testSet()).sound ?? [],
     );
+  });
+});
+
+describe("the sound of the sea", () => {
+  const sea = { world: "quessaly", bed: { src: SRC } };
+  const heardBy = (set: SourceSet) =>
+    set.atlas.campaigns.filter((id) => oceanSoundShips(set.atlas.ocean, id));
+
+  it("starts hidden, is shown to one campaign, keeps that with another file, and goes", () => {
+    const start = testSet();
+    const set = runCommand(start, s.setOceanSound(sea));
+    expect(heardBy(set)).toEqual([]);
+    const shown = runCommand(set, s.setOceanSoundVisibility("main", "player"));
+    expect(heardBy(shown)).toEqual(["main"]);
+    const other = runCommand(shown, s.setOceanSound({ ...sea, bed: { src: "audio/b.mp3" } }));
+    expect(heardBy(other)).toEqual(["main"]);
+    expect(runCommand(other, s.setOceanSound(null))).toEqual(start);
+    expect(() => s.setOceanSound({ ...sea, world: "gone" })(start)).toThrow("gone");
+    expect(() => s.setOceanSoundVisibility("main", "player")(start)).toThrow("gone");
+  });
+
+  it("isn't heard by a campaign made later, and forgets one that is deleted", () => {
+    const { atlas } = runCommand(testSet(), s.setOceanSound(sea));
+    const sound = { ...sea, visibility: "player" as const };
+    const all = { ...testSet(), atlas: { ...atlas, ocean: { ...atlas.ocean, sound } } };
+    const more = runCommand(all, c.addCampaign("third", "Third", null));
+    expect(heardBy(more)).toEqual(["main", "sandbox"]);
+    const less = runCommand(more, c.deleteCampaign("sandbox"));
+    expect(less.atlas.ocean.sound!.visibility).toEqual({ main: "player" });
   });
 });
 
@@ -179,6 +214,43 @@ describe("sound panels", () => {
     engine.dispose.mockClear();
     view.unmount();
     expect(engine.dispose).toHaveBeenCalled();
+  });
+
+  it("gives the sea a sound from another world's folder, and says who hears it", async () => {
+    let set = testSet();
+    const Harness = () => {
+      const [now, setNow] = useState(set);
+      set = now;
+      return (
+        <OceanSoundFold
+          set={now}
+          run={(_label, command) => {
+            setNow(runCommand(now, command));
+            return true;
+          }}
+        />
+      );
+    };
+    render(<Harness />);
+    expect(screen.queryByLabelText("Sound file")).toBeNull();
+    fireEvent.click(screen.getByText("Sound of the sea"));
+    await waitFor(() => screen.getByText(/Deep Drums.ogg/));
+    expect(screen.queryByText("Who hears it")).toBeNull();
+    fireEvent.change(screen.getByLabelText("From the folder of"), { target: { value: "skerrow" } });
+    expect(set.atlas.ocean.sound).toBeUndefined();
+    fireEvent.change(screen.getByLabelText("Sound file"), { target: { value: SRC } });
+    expect(set.atlas.ocean.sound).toMatchObject({ world: "skerrow", visibility: "dm" });
+    const [first] = screen.getAllByLabelText(/who sees it$/);
+    fireEvent.change(first, { target: { value: "player" } });
+    expect(set.atlas.ocean.sound!.visibility).toEqual({ main: "player", sandbox: "dm" });
+    // Looking in another folder changes nothing until a file is chosen there.
+    fireEvent.change(screen.getByLabelText("From the folder of"), {
+      target: { value: "quessaly" },
+    });
+    expect(set.atlas.ocean.sound!.world).toBe("skerrow");
+    fireEvent.click(screen.getByRole("button", { name: "Remove the sound of the sea" }));
+    expect(set.atlas).toEqual(testSet().atlas);
+    await act(async () => {});
   });
 
   it("takes a typed name for either file, and changes nothing for an unknown one", async () => {

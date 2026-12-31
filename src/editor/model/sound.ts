@@ -1,6 +1,6 @@
-/** Sound areas, as commands (`commands.ts`). A drawn one starts hidden from players. */
+/** Sound areas and the sound of the sea, as commands (`commands.ts`). A new one starts hidden from players. */
 import type { EntityVisibility, Point, SoundBed } from "@/atlas/content/schema";
-import type { MapV2, SoundAreaV2 } from "@/atlas/content/schemaV2";
+import type { MapV2, OceanSoundV2, SoundAreaV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import {
   allMaps,
@@ -120,3 +120,25 @@ export const deleteSound =
   (mapId: string, id: string): Command =>
   (set) =>
     withSound(set, mapId, id, () => null);
+
+/** What plays where no map's own sound does; null for nothing. Who hears it stays as it was. */
+export const setOceanSound =
+  (sound: Pick<OceanSoundV2, "world" | "bed"> | null): Command =>
+  (set) => {
+    const { sound: old, ...ocean } = set.atlas.ocean;
+    if (sound === null) return { ...set, atlas: { ...set.atlas, ocean } };
+    if (!sound.bed.src) throw new CommandError("Choose a sound file first.");
+    if (!set.worlds.has(sound.world)) throw new CommandError("That world is gone.");
+    const next = { ...sound, visibility: old?.visibility ?? "dm" };
+    return { ...set, atlas: { ...set.atlas, ocean: { ...ocean, sound: next } } };
+  };
+
+export const setOceanSoundVisibility =
+  (campaign: string, value: EntityVisibility): Command =>
+  (set) => {
+    const { ocean } = set.atlas;
+    if (!ocean.sound) throw new CommandError("That sound is gone.");
+    const visibility = perCampaign(set, ocean.sound.visibility, campaign, value);
+    const sound = { ...ocean.sound, visibility };
+    return { ...set, atlas: { ...set.atlas, ocean: { ...ocean, sound } } };
+  };

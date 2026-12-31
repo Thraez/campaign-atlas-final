@@ -44,7 +44,7 @@ import { campaignName, typeName, type NoteActions, type NoteView } from "./noteU
 import { PlaceNote } from "./PlaceNote";
 import { RouteFields } from "./RouteFields";
 import { RoutePoints, RouteWords } from "./RoutePoints";
-import { SoundInspector } from "./SoundPanels";
+import { OceanSoundFold, SoundInspector } from "./SoundPanels";
 import { WhoSees } from "./WhoSees";
 import { WhoSeesNote } from "./WhoSeesNote";
 import type { MapPlan } from "../model/showMap";
@@ -185,6 +185,7 @@ function OceanInspector({ set, actions }: Props) {
         flows={hasFlowing(set)}
         run={actions.run}
       />
+      <OceanSoundFold set={set} run={actions.run} />
       <Fold title="Size of the ocean">
         <div className="grid grid-cols-2 gap-3">
           <NumberField label="Width" value={width} onCommit={(w) => resize(w, height)} />

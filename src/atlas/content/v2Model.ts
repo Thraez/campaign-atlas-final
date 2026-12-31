@@ -294,7 +294,7 @@ export function assembleV2Model(src: V2Sources): V2ModelResult {
     sound?.visibility,
     atlasFile,
     "ocean.sound.visibility",
-    "the sound of the ocean",
+    "the sound of the sea",
     campaignIds,
     issues,
     warnings,
