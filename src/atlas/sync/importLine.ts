@@ -199,7 +199,7 @@ export interface ImportRequest {
     forget?: string[];
     /** The DM says that this is the whole vault. */
     whole?: boolean;
-    /** With `whole`: the notes the question named (`ImportCheck.notWhole`). */
+    /** With `whole`: only that these notes are gone, those the question named (`ImportCheck.notWhole`). */
     gone?: string[];
   };
   /** With `vault`: what the DM chose for its new notes, by vault path. */

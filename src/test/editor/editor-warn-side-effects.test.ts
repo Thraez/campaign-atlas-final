@@ -142,6 +142,72 @@ describe("names only what players still see (R-131)", () => {
     expect(said()).toHaveLength(1);
   });
 
+  it("it comes back, for its full time, when the hiding is undone", async () => {
+    showMirefold();
+    vi.runAllTimers();
+    hide("mirefold");
+    vi.advanceTimersByTime(NOTICED_MS - 1000);
+    // Others are of messages that only tell something.
+    const gone = () => vi.mocked(toast.dismiss).mock.calls.filter(([id]) => id === "warning");
+    expect(gone()).toHaveLength(1);
+    takeStep(store, "undo");
+    await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
+    vi.advanceTimersByTime(0);
+    expect(said()).toHaveLength(2);
+    expect(said()[1]).toBe(said()[0]);
+    // It is about the last change again, so it stays.
+    vi.advanceTimersByTime(NOTICED_MS * 2);
+    expect(gone()).toHaveLength(1);
+    button().onClick();
+    await vi.waitFor(() => expect(mirefold()).toEqual(frame(220, 350)));
+  });
+
+  it("a warning that was closed, or whose step was taken back, stays away", async () => {
+    showMirefold();
+    vi.runAllTimers();
+    const [, options] = vi.mocked(toast.warning).mock.calls[0];
+    options!.onDismiss!({} as never);
+    hide("mirefold");
+    vi.advanceTimersByTime(0);
+    takeStep(store, "undo");
+    await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
+    vi.advanceTimersByTime(0);
+    expect(said()).toHaveLength(1);
+  });
+
+  it("Undo and Redo of the step itself leave one message", async () => {
+    showMirefold();
+    vi.runAllTimers();
+    takeStep(store, "undo");
+    await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalled());
+    takeStep(store, "redo");
+    await vi.waitFor(() => expect(lastWords()).toBe("Done again: Edit"));
+    vi.advanceTimersByTime(1000);
+    expect(said()).toHaveLength(2);
+  });
+
+  it("a pin keeps its name when another of its note is deleted, or it is changed too", () => {
+    const pin = { note: "mossbeck-well", x: 400, y: 380, visibility: "player" as const };
+    const first = (s: Parameters<c.Command>[0]) =>
+      c.withMap(s, "oskmark", (m) => ({ ...m, pins: [pin, ...m.pins!] }));
+    expect(store.run("Add", first)).toBeNull();
+    run(c.deleteRegion("oskmark", "the-murkwater"));
+    vi.runAllTimers();
+    expect(said()[0]).toMatch(/Lantern Road: Mossbeck Well/);
+    run(c.deletePin("oskmark", 0));
+    vi.advanceTimersByTime(0);
+    expect(said()).toHaveLength(1);
+    const at = () =>
+      c.findMap(ready().set, "oskmark")!.map.pins!.findIndex((p) => p.note === "mossbeck-well");
+    run(c.setPinStyle("oskmark", at(), { priority: 5 }));
+    vi.advanceTimersByTime(0);
+    expect(said()).toEqual([said()[0]]);
+    // The exposed one itself: now it goes.
+    run(c.deletePin("oskmark", at()));
+    vi.advanceTimersByTime(0);
+    expect(said()[1]).not.toMatch(/Mossbeck Well/);
+  });
+
   it("the rest stays, in the same message, when only some of it is hidden again", () => {
     run(c.deleteRegion("oskmark", "the-murkwater"));
     vi.runAllTimers();

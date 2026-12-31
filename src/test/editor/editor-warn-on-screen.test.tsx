@@ -79,6 +79,20 @@ it("two changes in a row that show something can both be read, with more message
   expect(readable(/^After "Delete area"/)).toBe(true);
 });
 
+it("goes when the DM hides it again, and is there again after Undo (R-131)", async () => {
+  open("/atlas/edit");
+  showMirefold();
+  pass(100);
+  run("Hide", c.setVisibility({ kind: "map", mapId: "mirefold" }, "main", "dm"));
+  pass(1000);
+  // Faded out.
+  pass(500);
+  expect(screen.queryByText(/^After "Move Mirefold"/)).toBeNull();
+  await act(async () => void (await store.undo()));
+  pass(NOTICED_MS * 2);
+  expect(readable(/^After "Move Mirefold"/)).toBe(true);
+});
+
 it("only the editor lays them out so", () => {
   open("/atlas");
   act(() => void ["One.", "Two."].forEach((words) => toast(words)));

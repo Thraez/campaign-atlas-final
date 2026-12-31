@@ -61,6 +61,18 @@ it("a first campaign with the world's name gets another one where the second is 
   expect(form.getByLabelText("Name")).toHaveValue("Friday Table");
 });
 
+it("Enter in that field renames the first campaign and adds none (R-131)", () => {
+  const run = show(undefined, alone());
+  const form = within(screen.getByRole("button", { name: "Add campaign" }).closest("form")!);
+  fireEvent.change(form.getByLabelText("Name"), { target: { value: "Friday Table" } });
+  const field = form.getByLabelText(/^New name for Quessaly/);
+  fireEvent.change(field, { target: { value: "Lantern Road" } });
+  // False: the browser doesn't go on to submit the form.
+  expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false);
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run).toHaveBeenCalledWith("Rename campaign", expect.any(Function));
+});
+
 it("refuses a name too much like another campaign's while it is typed", () => {
   show();
   const add = screen.getByRole("button", { name: "Add campaign" });
