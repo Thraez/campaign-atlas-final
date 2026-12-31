@@ -8,8 +8,9 @@ in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and
 In this order:
 
 1. Use the new editor on the real atlas (`npm run dev`, `/atlas/edit`; the guide is `docs/DM_GUIDE.md`).
-2. Remove the old editor (R-70, branch `phase6-retire-editor`), once the new one is trusted.
-3. Private hosting, H-02 to H-04 (`docs/PRIVATE-HOSTING.md`). Blocks Sync and Tidemarrow.
+2. Private hosting, H-02 to H-04 (`docs/PRIVATE-HOSTING.md`), probably on Cloudflare; he does it later. Blocks Sync and Tidemarrow.
+
+The old editor may go (his word, 2026-12-31): R-70 is in work.
 
 Look and test on real hardware: the editor and a player site on a real phone (iPhone and Android), Safari,
 Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sound. The editor is at
@@ -17,8 +18,7 @@ Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sou
 
 Decisions:
 
-- The name of the city above "The Unseeing Sun" on Eloria. It stands as "Unnamed city"; change `name` in `world.yaml`.
-- Tick the three towns in the editor when players may see them (pick the land, **Maps inside it**). They are DM only now.
+- The real name of the city above "The Unseeing Sun" on Eloria, once he remembers it. It stands as "The Unseen City"; change `name` in `world.yaml`.
 - Secrets for one character: to have them on the site, put the players' keys on GitHub once
   (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
@@ -41,7 +41,7 @@ window. For Isak: try it on a real second screen (`docs/DM_GUIDE.md`, "Show the 
 The wheel with 200 pins on every map is now smooth on a slow device too, but for the very first zoom in (R-123, "Part 2: open"). Not
 tried on a real phone.
 
-Three real towns can be zoomed into (R-125), DM only. The owner said on 2026-12-31 that their pictures may be public.
+Three real towns can be zoomed into (R-125), and players see them since 2026-12-31.
 
 R-122, one sea: the engine, the editor's settings, the softer sea and seas of any colour are in `main` (PRs #202, #204, #205).
 

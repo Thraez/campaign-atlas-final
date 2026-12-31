@@ -424,14 +424,15 @@ maps:
       color: rgba(255,255,255,0.06)
       enabled: false
     wrapX: false
-  # Towns to zoom into (R-125). DM only until Isak shows them to players.
+  # Towns to zoom into (R-125). Players see them since 2026-12-31 (Isak).
 
   # The walled city, at its painted marker. The picture is spelled "Xhalthea"; the map's own spelling wins.
   - id: xhalteah
     name: Xhalteah
     width: 2048
     height: 1536
-    visibility: dm
+    visibility:
+      main: player
     parent: edoran
     frame:
       x: 481
@@ -457,12 +458,13 @@ maps:
     zoom:
       min: -1.5
       max: 2
-  # Its real name is forgotten (Isak, 2026-12-31): change `name` once it is known. It lies just above "The Unseeing Sun" on Eloria.
+  # A stand-in name (Isak, 2026-12-31): change `name` once the real one is known. It lies just above "The Unseeing Sun" on Eloria.
   - id: city-above-the-unsetting-sun
-    name: Unnamed city
+    name: The Unseen City
     width: 2048
     height: 1536
-    visibility: dm
+    visibility:
+      main: player
     parent: eloria
     frame:
       x: 90
@@ -491,7 +493,8 @@ maps:
     name: Dustbank
     width: 2048
     height: 1536
-    visibility: dm
+    visibility:
+      main: player
     parent: eloria
     frame:
       x: 169
