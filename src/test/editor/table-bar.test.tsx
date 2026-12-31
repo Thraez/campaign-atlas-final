@@ -158,7 +158,7 @@ it("sends its view again to a server that started again", async () => {
 
 it("says which place players don't have, to the DM", async () => {
   const { api, server } = fake({ blocked: { kind: "map", id: "thornhold" } });
-  render(<Bar api={api} />);
+  const { rerender } = render(<Bar api={api} />);
   await pass();
   expect(status()).toBe("Players don't have <thornhold>. The table stays where it was.");
   server.now = { ...INFO, blocked: { kind: "note", id: "nib" } };
@@ -170,6 +170,11 @@ it("says which place players don't have, to the DM", async () => {
   expect(status()).toBe("Players don't have the pin of <nib>. The table stays where it was.");
   // It may be one that was only just placed or moved.
   server.now = { ...INFO, blocked, building: true };
+  await pass(1100);
+  expect(status()).toBe("The table doesn't have the pin of <nib>. Your change is on its way.");
+  // Not even saved.
+  server.now = { ...INFO, blocked };
+  rerender(<Bar api={api} unsaved />);
   await pass(1100);
   expect(status()).toBe("The table doesn't have the pin of <nib>. Your change is on its way.");
 });

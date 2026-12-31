@@ -164,6 +164,7 @@ choices, not his.
   not sent, nor a reason: the table stays where it was, and only the DM's bar says why.
 - **A card opened by a pin or an area needs that pin or area.** Players may have a note and not its pin. The editor says what was picked,
   the server looks for it in the version's own atlas, and the window hears neither.
+  When it can't say (the pin was let go with its text still open), a hidden one on the map in view counts, unless players have another there.
 - **A hide goes dark first.** After every change the server works out what the campaign gets now and compares it with what is on the
   table. Something less, and the table is dark before a build starts, and the old site is off its port. In doubt it is dark.
 - **Another name is a hide too.** The table also goes dark when the words, shape or look of a map, area, route or pin change, or the title

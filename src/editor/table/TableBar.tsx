@@ -56,7 +56,7 @@ function statusOf(t: TableInfo, unsaved: boolean, nameOf: (b: Blocked) => string
   if (t.blocked) {
     const what = whatOf(t.blocked, nameOf(t.blocked));
     // It may be one that was only just placed or moved.
-    if (what !== nameOf(t.blocked) && t.building) {
+    if (what !== nameOf(t.blocked) && (t.building || unsaved)) {
       return { text: `The table doesn't have ${what}. Your change is on its way.` };
     }
     const stays = t.blocked.kind === "note" ? "It shows no card." : "The table stays where it was.";

@@ -448,12 +448,42 @@ describe("the rules", () => {
       table.look(byPin());
       await new Promise((r) => setTimeout(r, 100));
       expect(win.last.view).toEqual(seen(null));
-      // The note itself is theirs.
-      table.look(view("oskmark", "marra-quillon"));
+      // The note itself is theirs, where it has no hidden pin.
+      table.look(view(null, "marra-quillon"));
       await win.until((s) => s.view?.place === "marra-quillon");
       expect(win.text).not.toContain('"by"');
     },
   );
+
+  it("a hidden pin that is let go while its text is open keeps the card away too", async () => {
+    await shown();
+    edit(`${MARRA}player`, `${MARRA}dm`, WORLD);
+    await win.wentDark();
+    await win.until((s) => !s.covered);
+    table.look(byPin());
+    table.look(view("oskmark", "marra-quillon"));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(win.last.view).toEqual(seen(null));
+    expect(table.info().blocked).toEqual({ kind: "pin", id: "marra-quillon" });
+    // On a map without a pin of it, it is only a note.
+    table.look(view(null, "marra-quillon"));
+    await win.until((s) => s.view?.place === "marra-quillon");
+    // A pin that is new to the content and hidden counts before its version is up.
+    const g = gate();
+    made.control.gate = g.wait;
+    table.look(view("quessaly-world", "marra-quillon"));
+    await win.until((s) => s.view?.map === "quessaly-world");
+    edit(
+      "      - { note: the-lantern-arch",
+      "      - { note: marra-quillon, x: 9, y: 9, visibility: dm }\n      - { note: the-lantern-arch",
+      WORLD,
+    );
+    await vi.waitFor(() => expect(table.info().blocked?.kind).toBe("pin"), 5000);
+    expect(table.info().building).toBe(true);
+    g.open();
+    await table.idle();
+    expect(table.info().blocked?.kind).toBe("pin");
+  });
 
   const SECRET = "content-next/quessaly/npcs/";
   it("a version that is the one on the table is dropped", async () => {

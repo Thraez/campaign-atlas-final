@@ -179,7 +179,8 @@ export class TableServer {
       before: t.before,
       url: `http://${BIND_HOST}:${this.host?.port ?? this.port}/`,
       windows: this.host?.windows() ?? 0,
-      building: this.building,
+      // A change that is being looked at is on its way too.
+      building: this.building || this.checking !== null,
       shows: t.up?.builtAt ?? null,
       ready: t.ready !== null,
       hid: this.hid,
@@ -308,7 +309,7 @@ export class TableServer {
         for (const g of this.old) g.withheld.now = true;
         const less = t.up !== null && now !== null && withdrew(t.up.gets, now);
         if (t.up) t.up.withheld.now = less;
-        checked(t, t.up && now ? changedNotes(t.up.gets, now) : new Set(), less);
+        checked(t, t.up && now ? changedNotes(t.up.gets, now) : new Set(), less, now?.marks);
       });
       // Changed back before the build was done.
       if (content !== null && [t.up, t.ready].some((g) => g?.content === content)) {
@@ -435,7 +436,7 @@ export class TableServer {
             Object.assign(up, { content: made.content, gets: made.gets });
             up.withheld.now = false;
             this.t.ready = null;
-            checked(this.t, new Set(), false);
+            checked(this.t, new Set(), false, made.gets.marks);
           });
           return discard(made);
         }
