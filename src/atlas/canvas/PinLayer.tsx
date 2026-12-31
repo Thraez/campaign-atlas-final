@@ -24,6 +24,8 @@
  * - A blended map shows the keyboard's focus with its name (`focused`), wherever else the name
  *   would give way or has faded. It is the map's own name also where a pin carries it: that pin,
  *   which goes as one comes near, steps aside meanwhile.
+ * - The name of a map, its own or its pin's, that would be cut off at the edge of the screen moves
+ *   over until it is whole, once the map stands still (`keepWhole`).
  * - Only the pins of the current map are stops for the Tab key and a screen reader. One that opens
  *   the map it lies in is none while that map's outline is there (`SceneMarks.tsx`): it is one place.
  * - Such a pin has the name of that map too (`carries` in `pins.ts`), and the map draws none.
@@ -53,7 +55,7 @@ import type { Viewport } from "../ocean/zoomHandoff";
 import type { LabelSize } from "../pins/labelLayout";
 import type { PinSpot } from "../pins/pinName";
 import { guessSize, measureLabels, type LabelText } from "../pins/measureLabels";
-import { isBlended } from "./canvasGeometry";
+import { isBlended, shiftOntoScreen, type Box } from "./canvasGeometry";
 import { usePanToFocus } from "./focusPan";
 import { apply, invert, scaleOf, type Matrix } from "./matrix";
 import { pinSeen } from "./names";
@@ -62,6 +64,7 @@ import {
   inSlices,
   mapNameKey,
   middleOf,
+  nameBoxOf,
   MAX_PINS,
   pinHere,
   pinModel,
@@ -134,6 +137,15 @@ const OPENS_CLASS = "atlas-pin-label__opens";
 /** A map's name; its look is in `src/index.css`. */
 export const MAP_LABEL_CLASS = "atlas-canvas-label";
 const PIN = ".atlas-viewer-pin";
+const SHIFTED = "is-shifted";
+/** Its name is on its way to another shift: only while the map stands still. */
+const SHIFTING = "is-shifting";
+
+/** What `keepWhole` wrote on a pin's or name's element. */
+const shiftOn = (el: HTMLElement) =>
+  el.classList.contains(SHIFTED)
+    ? ["--shift-x", "--shift-y"].map((k) => el.style.getPropertyValue(k)).join(" ")
+    : "";
 
 interface Placed {
   el: HTMLElement;
@@ -145,6 +157,8 @@ interface Placed {
   /** It is on screen and visible, or was at the last step: then it goes along with the map. */
   awake?: boolean;
   was?: boolean;
+  /** How far its name has moved to be whole on the screen, as written. */
+  shift?: string;
   /** It is on the canvas of the painted ones, and its element is not drawn. */
   painted?: boolean;
   mark?: CanvasImageSource;
@@ -388,8 +402,9 @@ export function PinLayer({
         else names.current.delete(carries);
       }
       if (el) {
-        placed.current.set(key, { el, at, here: pin });
-        el.classList.remove("is-painted"); // the same element can come back for a changed pin
+        // The same element can come back for a changed pin or map, with its name where it was.
+        placed.current.set(key, { el, at, here: pin, shift: shiftOn(el) });
+        el.classList.remove("is-painted");
         fresh.current.add(key);
       } else {
         placed.current.delete(key);
@@ -640,6 +655,57 @@ export function PinLayer({
     if (p.el.style.zIndex !== z) p.el.style.zIndex = z;
   }, []);
 
+  /**
+   * The names of maps that the edge of the screen would cut off move over, for as long as the map
+   * stands still: a move takes them along as they are. Not onto another name: then it stays cut.
+   */
+  const keepWhole = useCallback((s: PinShot, maps: Map<string, SceneMap>) => {
+    const names: { p: Placed; box: Box; at: Point; stands: boolean }[] = [];
+    for (const [key, p] of placed.current) {
+      const mapId = p.here ? null : key.slice(mapNameKey("").length);
+      const named = mapId !== null && current.current.model.get(mapId)?.node.map.name;
+      const text = p.here ? textOf(p.here.pin) : named ? { text: named } : null;
+      const kind = p.here ? "pin" : "map";
+      const size = text && sizes.current.get(sizeKey(kind, text));
+      const m = mapId === null ? undefined : maps.get(mapId);
+      const at = apply(s.toScreen, p.at);
+      const shows = p.here ? Number(p.el.style.opacity) > 0 : !!m?.name;
+      if (!size || !shows) continue;
+      const box = nameBoxOf(kind, size, !!m?.sign);
+      const [x, y] = at;
+      const on = { minX: x + box.minX, maxX: x + box.maxX, minY: y + box.minY, maxY: y + box.maxY }; // prettier-ignore
+      const stands = p.here
+        ? p.el.classList.contains("is-named")
+        : p.el.style.getPropertyValue("--name") !== "0";
+      names.push({ p, box: on, at, stands });
+    }
+    const moved = new Map<Placed, string>();
+    for (const n of names) {
+      // Other pins' names are painted while the map zooms, right over their pins.
+      if (n.p.here && !n.p.here.pin.opens) continue;
+      const [dx, up] = shiftOntoScreen(n.box, n.at, s.screen);
+      const dy = n.p.here ? 0 : up; // a pin's stays over its mark
+      if (!dx && !dy) continue;
+      const { minX, maxX, minY, maxY } = n.box;
+      const to = { minX: minX + dx, maxX: maxX + dx, minY: minY + dy, maxY: maxY + dy };
+      const lies = ({ box }: (typeof names)[number]) =>
+        box.minX < to.maxX && to.minX < box.maxX && box.minY < to.maxY && to.minY < box.maxY;
+      if (n.stands && names.some((o) => o !== n && o.stands && lies(o))) continue;
+      n.box = to;
+      moved.set(n.p, `${num(dx)}px ${num(dy)}px`);
+    }
+    for (const p of placed.current.values()) {
+      const shift = moved.get(p) ?? "";
+      if ((p.shift ?? "") === shift) continue;
+      p.shift = shift;
+      p.el.classList.toggle(SHIFTING, !s.reduceMotion);
+      p.el.classList.toggle(SHIFTED, shift !== "");
+      const [x, y] = shift.split(" ");
+      p.el.style.setProperty("--shift-x", x || null);
+      p.el.style.setProperty("--shift-y", y || null);
+    }
+  }, []);
+
   const attend = useCallback((group: HTMLElement) => {
     const main = group.dataset.pins === current.current.currentId && group.dataset.copy === "0";
     const held = !main && group.contains(document.activeElement);
@@ -667,8 +733,10 @@ export function PinLayer({
     const stands = Math.min(s.from ?? Infinity, s.scene.groundZoom) + 1e-6;
     for (const [key, p] of placed.current)
       if (!p.here || p.awake || s.rest) paint(key, p, maps, stands, s.reduceMotion);
-    if (s.rest) for (const p of placed.current.values()) stack(p);
-  }, [paint, stack]);
+    if (!s.rest) return;
+    for (const p of placed.current.values()) stack(p);
+    keepWhole(s, maps);
+  }, [paint, stack, keepWhole]);
 
   // --- Which pins are in the page ---
   const key = useRef("");
@@ -794,6 +862,7 @@ export function PinLayer({
             }, STILL_MS);
           }
           shot.current = s;
+          if (!s.rest) for (const p of placed.current.values()) p.el.classList.remove(SHIFTING);
           const m = s.toScreen;
           const maps = byId(s.scene);
           const b = base.current;
@@ -862,6 +931,7 @@ export function PinLayer({
           p.born = performance.now();
         }
       }
+      if (s.rest) keepWhole(s, maps);
     }
     for (const g of touched) if (g) attend(g);
   });

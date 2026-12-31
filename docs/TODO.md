@@ -80,7 +80,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - Comments in `world.yaml` (ADR-0005): **Keep mine** over a file that was broken by hand drops the comments typed in that same edit;
   when two pins of one note change in one save, a comment can land on the other pin; moving thousands of pins at once is slow.
 - On a phone, pressing any pin folds the story sheet and seals an opened secret again (read in the code, not tried).
-- The DM's own `/atlas` page shows a town's picture with its straight edges: only player builds and the editor blend it.
+- Until a town's blended preview is ready, the editor fades its original with a plain mask: what is left out of the picture still shows, and
+  the small map has the hard edge. The DM's own `/atlas` page always shows it so.
 - The editor says nothing when fog is cleared off a map that was set to be seen (`warnNewlyShown.ts`); its tick says so before.
 - A link, search or list shows a note's title, also when its pin and card have another name. Show the pin's name there too?
 - The table window goes dark once more than needed after it reconnects. A card that is open there stays when the DM adds a hidden pin of the

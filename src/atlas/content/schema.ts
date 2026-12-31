@@ -284,6 +284,12 @@ export interface FogOverlay {
   featherPx?: number;    // soft-edge band width, default applied by consumers
 }
 
+/** From where to where a picture comes in from each side, as parts of its width and height. */
+export interface SoftEdge {
+  x: [from: number, to: number];
+  y: [from: number, to: number];
+}
+
 export interface MapLayer {
   id: string;
   src: string;
@@ -296,6 +302,8 @@ export interface MapLayer {
    * editor say it of one that is to fade into the land, whose original they show (R-125).
    */
   blended?: boolean;
+  /** Never in a player build: the original of a picture that is to fade, shown with an edge like it. */
+  softEdge?: SoftEdge;
   x: number;
   y: number;
   width: number;

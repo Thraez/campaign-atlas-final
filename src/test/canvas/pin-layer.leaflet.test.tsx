@@ -753,6 +753,158 @@ describe("names", () => {
   });
 });
 
+describe("a name at the edge of the screen", () => {
+  const LONG = "The Very Long Name of a Town";
+  const tree = (() => {
+    const t = deepTreeWith("town");
+    t.byId.get("town")!.map.name = LONG;
+    return t;
+  })();
+  const name = () => [...document.querySelectorAll<HTMLElement>(".atlas-pins__name")].find((n) => n.textContent === LONG)!; // prettier-ignore
+  const shift = (el: HTMLElement) => ["--shift-x", "--shift-y"].map((k) => parseFloat(el.style.getPropertyValue(k) || "0")); // prettier-ignore
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
+  });
+  /** The town's middle is about this far from the left of the screen. */
+  const at = (x: number, zoom = 0): ViewCamera => ({ center: [1650 + (VP.width / 2 - x) / 2 ** zoom, 1200], zoom }); // prettier-ignore
+
+  it("a map's moves over until it is whole, and back when there is room", async () => {
+    await show(tree, source([]), on("isle"), at(500));
+    expect(name()).not.toHaveClass("is-shifted");
+    await go(on("isle"), at(20));
+    expect(name()).toHaveClass("is-shifted");
+    expect(shift(name())[0]).toBeGreaterThan(0);
+    expect(shift(name())[1]).toBe(0);
+    await go(on("isle"), at(980));
+    expect(shift(name())[0]).toBeLessThan(0);
+    await go(on("isle"), at(500));
+    expect(name()).not.toHaveClass("is-shifted");
+    expect(shift(name())).toEqual([0, 0]);
+  });
+
+  it("nothing is worked out while the map moves, only once it stands still", async () => {
+    await show(tree, source([]), on("isle"), at(500));
+    const set = vi.spyOn(name().style, "setProperty");
+    act(() => {
+      map.fire("movestart");
+      map.panBy([480, 0], { animate: false });
+    });
+    expect(set.mock.calls.filter(([k]) => k === "--shift-x")).toEqual([]);
+    await settle();
+    expect(name()).toHaveClass("is-shifted");
+  });
+
+  it("a pin's that opens a map moves too, other pins' names stay", async () => {
+    const opens = (id: string) => (id === "town" ? LONG : undefined);
+    const town = pin(LONG, "isle", 1650, 1200, { opensMapId: "town" });
+    const mill = pin("The Mill by the River", "isle", 1700, 1700);
+    await show(tree, source([town, mill], { opens }), on("isle"), at(20, -1));
+    expect(holder(LONG)).toHaveClass("is-shifted");
+    expect(shift(holder(LONG))[0]).toBeGreaterThan(0);
+    expect(visible("The Mill")).toBe(true);
+    expect(screenSpot(holder("The Mill"))[0]).toBeLessThan(100); // half its name's width
+    expect(holder("The Mill")).not.toHaveClass("is-shifted");
+  });
+
+  describe("whose pin or map is another in the middle of a move", () => {
+    const opens = (id: string) => (id === "town" ? LONG : undefined);
+    const town = (title = LONG) => ({ ...pin(title, "isle", 1650, 1200, { id: "t", opensMapId: "town" }) }); // prettier-ignore
+    const drag = (by: number) => act(() => void map.panBy([by, 0], { animate: false }));
+
+    it("a pin's goes back to its spot, and stays whole where it still has to", async () => {
+      await show(tree, source([town()], { opens }), on("isle"), at(20, -1));
+      const el = holder(LONG);
+      const was = shift(el);
+      expect(was[0]).toBeGreaterThan(0);
+      drag(5);
+      give(source([town()], { opens }));
+      expect(holder(LONG)).toBe(el);
+      expect(shift(el)).toEqual(was); // as long as it moves
+      drag(-5);
+      await settle();
+      expect(shift(el)).toEqual(was);
+
+      drag(-400);
+      give(source([town()], { opens }));
+      await settle();
+      expect(holder(LONG)).toBe(el);
+      expect(el).not.toHaveClass("is-shifted");
+      expect(shift(el)).toEqual([0, 0]);
+    });
+
+    it("a new short name has the room it needs, not that of the old one", async () => {
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.textContent!.startsWith("Ox") ? 30 : 200;
+      });
+      await show(tree, source([town()], { opens }), on("isle"), at(20, -1));
+      const el = holder(LONG);
+      expect(el).toHaveClass("is-shifted");
+      drag(1);
+      give(source([town("Ox")], { opens: (id) => (id === "town" ? "Ox" : undefined) }));
+      await settle();
+      expect(holder("Ox")).toBe(el);
+      expect(el).not.toHaveClass("is-shifted");
+      expect(shift(el)).toEqual([0, 0]);
+    });
+
+    it("a map's own goes back to its spot too", async () => {
+      const renamed = (to: string) => {
+        const t = deepTreeWith("town");
+        t.byId.get("town")!.map.name = to;
+        return t;
+      };
+      const page = (t: MapTree, x: number) => (
+        <AtlasCanvas tree={t} view={on("isle")} camera={at(x)} pins={none}>
+          <Hold />
+        </AtlasCanvas>
+      );
+      const none = source([]);
+      const { rerender } = render(page(tree, 20));
+      await settle();
+      const el = name();
+      expect(el).toHaveClass("is-shifted");
+      drag(-1);
+      rerender(page(renamed("Ox"), 500));
+      await settle();
+      expect(el).toBeInTheDocument();
+      expect(el.textContent).toBe("Ox");
+      expect(el).not.toHaveClass("is-shifted");
+      expect(shift(el)).toEqual([0, 0]);
+    });
+  });
+
+  it("eases over at rest only, and not with reduced motion", async () => {
+    for (const eases of [true, false]) {
+      motion.on = eases;
+      await show(tree, source([]), on("isle"), at(500));
+      // jsdom never ends Leaflet's own animated move, so straight there.
+      act(() => void map.setView([1800, at(20).center[0]], 0, { animate: false }));
+      await settle();
+      expect(name()).toHaveClass("is-shifted");
+      expect(name().classList.contains("is-shifting")).toBe(eases);
+      act(() => void map.panBy([-3, 0], { animate: false }));
+      expect(name()).toHaveClass("is-shifted");
+      expect(name()).not.toHaveClass("is-shifting");
+      cleanup();
+    }
+  });
+
+  it("not onto another name that stands", async () => {
+    // On screen, where the isle lies turned, its name is just right of the town's.
+    const beside = pin("Crown", "isle", 1650 + 233, 1200 - 38);
+    await show(tree, source([]), on("isle"), at(20));
+    const far = shift(name())[0];
+    expect(far).toBeGreaterThan(0);
+    give(source([beside]));
+    await settle();
+    expect(standing()).toContain("Crown");
+    expect(name()).not.toHaveClass("is-shifted");
+  });
+});
+
 describe("many pins", () => {
   const crowd = () =>
     Array.from({ length: 700 }, (_, i) =>

@@ -25,7 +25,7 @@ import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import type { MapLayer, SeaTint } from "../content/schema";
 import type { MapTreeNode } from "../ocean/mapTree";
 import { normalizeAtlasAssetUrl } from "../url";
-import { isBlended } from "./canvasGeometry";
+import { isBlended, softEdgeStyle } from "./canvasGeometry";
 import type { Cover } from "./CurrentReveal";
 import { GRAIN_CLASS, grainSizes } from "./seaGrain";
 import { PaperSheet } from "./PaperSheet";
@@ -311,6 +311,8 @@ export function ScenePicture({
   const { id, width: w, height: h } = map;
   const layers = useMemo(() => [...map.layers].sort((a, b) => a.zIndex - b.zIndex), [map.layers]);
   const blended = isBlended(map);
+  // With a mask over it the picture must be a layer of its own, or it is less sharp.
+  const edge = useMemo(() => softEdgeStyle(map), [map]);
   const covered = !!cover && !cover.over;
   const [allKnown] = useState(() =>
     layers.every((l) => known.current.has(l.src) || (!!l.small && known.current.has(l.small))),
@@ -328,7 +330,7 @@ export function ScenePicture({
   const ref = useCallback((el: HTMLElement | null) => box(id, el), [box, id]);
   const rising = !blended || !covered ? "" : cover.phase === "running" ? " is-map-rising" : " is-map-waiting"; // prettier-ignore
   return (
-    <div ref={ref} className={`atlas-scene__map${rising}`} data-canvas-map={id}>
+    <div ref={ref} className={`atlas-scene__map${rising}`} data-canvas-map={id} style={edge}>
       {tint && map.tint && <Sea tint={map.tint} style={placeIn(map.tint, w, h)} />}
       {tint && map.tint && <SeaGrain tint={map.tint} style={placeIn(map.tint, w, h)} />}
       {paper && !blended && (
@@ -339,7 +341,7 @@ export function ScenePicture({
         <Layer
           key={l.id}
           layer={l}
-          style={{ ...placeIn(l, w, h), opacity: l.opacity }}
+          style={{ ...placeIn(l, w, h), opacity: l.opacity, willChange: edge && "transform" }}
           whole={whole}
           near={near}
           known={known}

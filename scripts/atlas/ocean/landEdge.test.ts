@@ -1,7 +1,14 @@
 /** `blend: { into: land }` (R-125, ADR-0009): a picture's edge fades into the map round it. */
 import { describe, expect, it } from "vitest";
 import { applyBlend } from "./blendPicture";
-import { fadingGround, landEdge, type FadingMap, type Ground, type Sides } from "./landEdge";
+import {
+  fadingGround,
+  landEdge,
+  softEdge,
+  type FadingMap,
+  type Ground,
+  type Sides,
+} from "./landEdge";
 import { landRecipe, type LandRecipe } from "./recipe";
 
 const W = 400;
@@ -124,6 +131,33 @@ describe("what fades", () => {
       for (let y = 0; y <= 48; y++)
         expect(Math.abs(all[0](0, y) - last(map.layers[all.length - 1].width, y))).toBeLessThan(0.01); // prettier-ignore
     }
+  });
+});
+
+describe("the same edge for a browser", () => {
+  const alone = (): FadingMap => ({ width: W, height: H, layers: [layer(0, 0, W, H)] });
+  const soft = (map: FadingMap, recipe: Partial<LandRecipe> = {}) =>
+    softEdge(map, map.layers[0], { ...USUAL, ...recipe });
+
+  it("starts and ends where a straight one does", () => {
+    for (const recipe of [{}, { trim: 0.05 }, { fade: 0.5, trim: 0.1 }]) {
+      const { x, y } = soft(alone(), recipe)!;
+      const { alpha } = edge({ ...recipe, coast: 0 });
+      for (const [[from, to], size, along] of [
+        [x, W, (n: number) => at(alpha, n, H / 2)],
+        [y, H, (n: number) => at(alpha, W / 2, n)],
+      ] as const) {
+        expect(along(Math.max(0, Math.floor(from * size) - 1))).toBe(0);
+        expect(along(Math.round(((from + to) / 2) * size))).toBeCloseTo(0.5, 1);
+        expect(along(Math.ceil(to * size) + 1)).toBeCloseTo(1, 2);
+      }
+    }
+  });
+
+  it("is not there for several pictures, or for a map that goes round", () => {
+    const map = alone();
+    expect(soft({ ...map, layers: [layer(0, 0, 200, H), layer(200, 0, 200, H)] })).toBeUndefined();
+    expect(soft({ ...map, wrapX: true })).toBeUndefined();
   });
 });
 

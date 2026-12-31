@@ -6,6 +6,8 @@ import {
   boxOf,
   fromLatLng,
   placementCorners,
+  shiftOntoScreen,
+  softEdgeStyle,
   toLatLng,
 } from "@/atlas/canvas/canvasGeometry";
 import { apply } from "@/atlas/canvas/matrix";
@@ -39,6 +41,40 @@ const MAP = {
     { id: "base", src: "atlas/a.png", x: 10, y: 20, width: 300, height: 200, zIndex: 1 },
   ],
 } as unknown as MapDocument;
+
+describe("a soft edge", () => {
+  it("is a mask over both ways, clear at the edge and whole in the middle", () => {
+    const having = (over: object) => ({ ...MAP, layers: [{ ...MAP.layers[0], ...over }] });
+    expect(softEdgeStyle(having({}))).toBeUndefined();
+    const softEdge = { x: [0.1, 0.2], y: [0, 0.4] };
+    const { maskImage, maskComposite } = softEdgeStyle(having({ softEdge }))!;
+    expect(maskComposite).toBe("intersect");
+    const [across, down] = String(maskImage).split(/, (?=linear)/);
+    expect(across).toMatch(/^linear-gradient\(to right, rgb\(0 0 0 \/ 0\) 10%, .*\/ 1\) 20%, .*\/ 1\) 80%, .*\/ 0\) 90%\)$/); // prettier-ignore
+    expect(down).toMatch(/^linear-gradient\(to bottom, .*\/ 0\) 0%, .*\/ 1\) 40%, .*\/ 1\) 60%, .*\/ 0\) 100%\)$/); // prettier-ignore
+    // A picture on a part of its map: the mask is where the picture is.
+    const part = String(softEdgeStyle(having({ softEdge, x: 60, width: 300 }))!.maskImage);
+    expect(part).toMatch(/^linear-gradient\(to right, rgb\(0 0 0 \/ 0\) 15%, .*\/ 0\) 55%\), /);
+    // The box would cut these off.
+    for (const past of [{ x: -10 }, { y: 20 }, { width: 700 }])
+      expect(softEdgeStyle(having({ softEdge, ...past }))).toBeUndefined();
+    expect(softEdgeStyle({ ...having({ softEdge }), wrapX: true })).toBeUndefined();
+  });
+});
+
+describe("a name at the edge of the screen", () => {
+  const screen = { width: 400, height: 300 };
+  const shift = (x: number, y: number, w = 100) =>
+    shiftOntoScreen({ minX: x - w / 2, maxX: x + w / 2, minY: y - 10, maxY: y + 10 }, [x, y], screen); // prettier-ignore
+
+  it("moves just far enough, and only one whose spot is on screen and that fits", () => {
+    expect(shift(200, 150)).toEqual([0, 0]);
+    expect(shift(20, 150)).toEqual([36, 0]);
+    expect(shift(390, 295)).toEqual([-46, -11]);
+    expect(shift(-1, 150)).toEqual([0, 0]);
+    expect(shift(20, 150, 395)).toEqual([0, 0]);
+  });
+});
 
 describe("ocean geometry", () => {
   const place: OceanPlacement = { map: "m", x: 200, y: 300, scale: 2, rotation: 15 };

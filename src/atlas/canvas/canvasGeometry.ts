@@ -4,7 +4,8 @@
 // for the ocean view, a map's pixels for a map view. Leaflet's FlatCRS puts
 // pixel (x, y) at lat = viewHeight - y, lng = x.
 
-import type { MapDocument, OceanPlacement, Point } from "../content/schema";
+import type { CSSProperties } from "react";
+import type { MapDocument, OceanPlacement, Point, SoftEdge } from "../content/schema";
 import { mapToOcean, type MapTree } from "../ocean/mapTree";
 
 export interface Box {
@@ -57,6 +58,57 @@ export function boxBounds(viewHeight: number, b: Box): [LatLngTuple, LatLngTuple
  */
 export const isBlended = (map: Pick<MapDocument, "layers">): boolean =>
   map.layers.some((l) => l.blended === true);
+
+/** How a strip that fades comes in (`landEdge.ts`), at each quarter of it. */
+const COMES_IN = [0, 0.16, 0.5, 0.84, 1];
+
+/**
+ * The style of a map whose one picture has a soft edge: a mask, which costs nothing to make or to
+ * load. It is for the map's box: on the picture itself, the browser would draw that less sharp.
+ * So none for a picture that reaches past the box, or a map with copies beside it: it would cut them.
+ */
+export function softEdgeStyle({
+  layers,
+  width,
+  height,
+  wrapX,
+}: Pick<MapDocument, "layers" | "width" | "height" | "wrapX">): CSSProperties | undefined {
+  const l = layers.length === 1 ? layers[0] : undefined;
+  const edge = l?.softEdge;
+  if (!edge || wrapX) return undefined;
+  if (Math.min(l.x, l.y, width - l.x - l.width, height - l.y - l.height) < -0.5) return undefined;
+  const pc = (n: number) => `${+(n * 100).toFixed(2)}%`;
+  /** `at`, `size`: where the picture lies on the map, in parts of it. */
+  const over = (way: string, [from, to]: [number, number], at: number, size: number) => {
+    const stops = COMES_IN.map((a, i) => ({ a, at: from + ((to - from) * i) / 4 }));
+    const all = [...stops, ...stops.map((s) => ({ a: s.a, at: 1 - s.at })).reverse()];
+    return `linear-gradient(to ${way}, ${all.map((s) => `rgb(0 0 0 / ${s.a}) ${pc(at + s.at * size)}`).join(", ")})`;
+  };
+  return {
+    maskImage: `${over("right", edge.x, l.x / width, l.width / width)}, ${over("bottom", edge.y, l.y / height, l.height / height)}`,
+    maskComposite: "intersect",
+  };
+}
+
+/** How far a box that is centred on a spot must move to be whole on a screen, along one side of it. */
+function shiftAlong(min: number, max: number, size: number): number {
+  if (max - min > size - 2 * SCREEN_AIR) return 0;
+  return Math.max(0, SCREEN_AIR - min) + Math.min(0, size - SCREEN_AIR - max);
+}
+const SCREEN_AIR = 6;
+
+/** The way a name must move to be whole on the screen. One whose spot is off it goes with its spot. */
+export function shiftOntoScreen(
+  box: Box,
+  [x, y]: Point,
+  screen: { width: number; height: number },
+): Point {
+  if (x < 0 || y < 0 || x > screen.width || y > screen.height) return [0, 0];
+  return [
+    shiftAlong(box.minX, box.maxX, screen.width),
+    shiftAlong(box.minY, box.maxY, screen.height),
+  ];
+}
 
 /** A top-level map's four corners on the ocean (TL, TR, BR, BL), turned about its centre. */
 export function placementCorners(

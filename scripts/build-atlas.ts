@@ -93,6 +93,8 @@ import { withFormerAddresses } from "./atlas/build/formerAddresses";
 import { notesShippingNowhere } from "./atlas/build/notesShippingNowhere";
 import { MapBlender, type CanvasSea } from "./atlas/build/blendMaps";
 import { KEPT_DIR, keptResults } from "./atlas/build/keptResults";
+import { softEdge } from "./atlas/ocean/landEdge";
+import { landRecipe } from "./atlas/ocean/recipe";
 import {
   campaignStoreDir,
   fileInside,
@@ -1897,14 +1899,17 @@ export async function buildAtlas(
     // Validation errors fail the build (exit 1), so nothing is written.
     errors.push(...storeErrors);
   } else if (v2) {
-    // The DM's own atlas has the originals; one that is to fade into the land shows no edge either (R-125).
+    // The DM's own atlas has the originals: one that is to fade into the land gets a soft edge there (R-125).
     const drawn = model.worlds.flatMap((w) => w.maps);
-    const fades = (map: string, layer: string) =>
-      drawn.some((m) => m.id === map && m.layers.some((l) => l.id === layer && l.blend?.into === "land")); // prettier-ignore
-    maps = maps.map((m) => ({
-      ...m,
-      layers: m.layers.map((l) => (fades(m.id, l.id) ? { ...l, blended: true } : l)),
-    }));
+    maps = maps.map((m) => {
+      const own = drawn.find((d) => d.id === m.id);
+      const layers = m.layers.map((l) => {
+        const blend = own?.layers.find((o) => o.id === l.id)?.blend;
+        const land = blend && landRecipe(blend);
+        return land ? { ...l, blended: true, softEdge: softEdge(m, l, land) } : l;
+      });
+      return { ...m, layers };
+    });
   }
 
   // Live asset inventory: every entity image + map layer src, deduped.

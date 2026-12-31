@@ -501,7 +501,7 @@ describe("a picture that fades into the map round it (R-125)", () => {
       expect(px(450, 200)[3]).toBe(c === "sandbox" ? 0 : 255);
       expect(await scans(faded, c)).toEqual([0, 0, 0]);
       const text = fs.readFileSync(path.join(store(faded, c), "atlas.json"), "utf8");
-      expect(text).not.toMatch(/"(blend|into|leaveOut|fade)":/);
+      expect(text).not.toMatch(/"(blend|into|leaveOut|fade|softEdge)":/);
     }
   }, 60_000);
 
@@ -513,6 +513,10 @@ describe("a picture that fades into the map round it (R-125)", () => {
     const flagged = maps.filter((m) => m.layers.some((l) => "blended" in l));
     expect(flagged.map((m) => m.id)).toEqual(["oskmark"]);
     expect(flagged[0].layers[0]).toMatchObject({ blended: true });
+    const { x, y } = flagged[0].layers[0].softEdge!;
+    expect([x[0], y[0]]).toEqual([0, 0]);
+    // The strip is as wide on every side; the picture is 600 by 400.
+    expect(x[1] * 600).toBeCloseTo(y[1] * 400);
     expect(flagged[0].layers[0].src).toMatch(/oskmark\.png$/);
   }, 60_000);
 
