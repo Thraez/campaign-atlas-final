@@ -30,6 +30,8 @@ To stop, close the window. Your work is already saved.
 - At the top: **Saved**, undo and redo, **Find**, the list that says whose eyes you look through,
   **Preview as players**, **Publish**, and **Keys and help**.
 - **Find** (Ctrl+K) goes to any map, note, route or task by name.
+- **Map tree** lists every map under the one it lies in, and the notes on no map yet.
+- **Ruler**, on the corner of the map, measures between two points. **View** beside it chooses what is drawn while you work.
 - Lost? Press **Ocean** at the top left.
 - There is no save button. **Not saved yet** means that a field is saved when you leave it.
 - **Ctrl+Z** takes back a step, as far back as when you opened the page. After a reload, use **Earlier versions**.
@@ -70,6 +72,9 @@ A city inside a continent, or a cellar inside a city.
 1. Press **Add map** and choose the picture.
 2. Under **Where does it go?**, choose **Inside** and the bigger map.
 3. Press **Add map**, drag it to where it lies, and press **Done**. Zooming in there opens it.
+
+To move a map later, press **Map tree** and drag it onto another map, or onto **Ocean** to take it out. With the
+keyboard: press Enter on the map there, then choose under **Where it sits**.
 
 For a place you can't see from above, such as a cellar or a portal, you can also let a pin open it: pick the
 pin and choose the map under **Opens a map**.
@@ -337,6 +342,9 @@ Keys are saved on this computer only, and in your full copies. Send a key to its
 3. Under **Its players start with**, choose **Everything hidden** or what another campaign sees.
 4. Press **Add campaign**.
 
+With two campaigns, neither may have a name that the other's site says, such as the name of your world: you couldn't publish. If your
+first campaign has such a name, the form says so while you type the second's. Give the first one another name right there.
+
 Each campaign has its own visibility and fog. **Notes start** decides what a note does that you haven't set
 for them: hidden until you show it, or shown when the note says players.
 
@@ -356,7 +364,7 @@ too. **Check** still works. The panel says how to turn Sync on: make the reposit
    `01_Lore` and `02_Regions` start on **Players**. **Folders inside**
    lets a folder deeper down have its own. The atlas remembers it, so you do this once. Press **Check**.
 4. Read the list. For each note you can **Read the text**, or change the type, who sees it or the folder.
-   The first line says what it does, such as "3 new for players, 1 taken away. 5 for you only."
+   In a text, what players don't get is marked **Hidden from players**. The first line says what it does, such as "3 new for players, 1 taken away. 5 for you only."
 5. Press **Sync** with the number of notes. **Undo this sync** takes it back.
 6. Press **Place them** to put the new notes on a map.
 
@@ -374,8 +382,10 @@ If a note for players says the name of something hidden, the list says which nam
 change the sentence in Obsidian and sync again, or let players see what has that name. **Hidden parts** says the same beside a part you ticked.
 
 After you change who gets a folder, press **Check** before you publish: Publish asks for it. If notes that only you have are missing
-then, Sync names them. Wait until your vault has finished downloading and check again. If you deleted or renamed them, press **Yes, it's gone**
-(**This is my whole vault** when there are many). Until then their names stay hidden from players.
+then, Sync names them. Wait until your vault has finished downloading and check again. If you deleted them, press **Yes, it's gone**
+(**This is my whole vault** when there are many). Until then their names stay hidden from players. A note you only renamed stands under
+**Renamed**, and its old name stays hidden too. Sync asks about it only when a note for players still says the old name, or when it can't
+tell which note it was.
 
 Sync leaves a note unticked and says why when:
 

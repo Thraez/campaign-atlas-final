@@ -144,8 +144,8 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
       {none && (
         <div className="space-y-4">
           <p role="status" className="font-prose text-base text-muted-foreground">
-            Nothing is written for this key yet. If you expected something, check the key with your
-            DM.
+            This key opens nothing here. Check it first: every letter has to be right. If it is,
+            there may be nothing for you yet. Ask your DM.
           </p>
           {keyForm}
         </div>

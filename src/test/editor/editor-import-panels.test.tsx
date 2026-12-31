@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import fs from "node:fs";
+import { toast } from "sonner";
 import path from "node:path";
 import type {
   ImportCheck,
@@ -240,6 +241,21 @@ describe("Sync", () => {
     expect(ready().undo).toBe("Who gets your vault's folders");
   });
 
+  it("one click on Check does it with the folder just typed (R-131)", async () => {
+    open();
+    const box = await screen.findByLabelText("Vault folder on this computer");
+    await waitFor(() => expect(box).toBeEnabled());
+    const button = screen.getByRole("button", { name: "Check" });
+    expect(button).toBeDisabled();
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: "C:\\Invented vault" } });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(await screen.findByLabelText(/Pip Sorrel/)).toBeChecked();
+    expect(api.check).toHaveBeenCalledTimes(1);
+    await act(async () => void (await store.saveFirst()));
+  });
+
   it("asks if it is the right folder when none of the vault's notes are in it (R-97)", async () => {
     check = { lines: [], unchanged: 0, folders: [], otherVault: true };
     open();
@@ -318,6 +334,32 @@ describe("Sync", () => {
     fireEvent.click(screen.getByRole("button", { name: /^See what changes in the text of Mine/ }));
     expect(screen.getByLabelText("Goes away")).toHaveTextContent(/^Old words\.$/);
     expect(screen.getByLabelText("Comes in its place")).toHaveTextContent(/^New words\.$/);
+  });
+
+  it("marks what players don't get in the text, also when only that changes (R-131)", async () => {
+    const [now, after] = [
+      "Open.\nWas hidden.\nSame.",
+      "Open.\nWas hidden.\n%%Lies.\nMore.%% Seen.",
+    ];
+    const at = after.indexOf("%%");
+    const text = {
+      now,
+      after,
+      hiddenNow: [{ start: 6, end: 17 }],
+      hidden: [{ start: at, end: after.lastIndexOf("%%") + 2 }],
+    };
+    check = { unchanged: 0, folders: [], lines: [line({ title: "Mine", what: "update", text })] };
+    open();
+    await typeVault();
+    await press("Check");
+    fireEvent.click(await screen.findByRole("button", { name: /^See what changes in the text/ }));
+    expect(screen.getByLabelText("Goes away").textContent).toBe(
+      "Hidden from players:Was hidden.\nSame.",
+    );
+    // Once for the part, over its lines; what is after it is plain.
+    expect(screen.getByLabelText("Comes in its place").textContent).toBe(
+      "Was hidden.\nHidden from players:%%Lies.\nMore.%% Seen.",
+    );
   });
 
   it("ticks the overwrites when asked, but none that changes who sees the note", async () => {
@@ -1125,7 +1167,7 @@ describe("the store", () => {
   });
 });
 
-it("the map tree opens at the notes on no map", () => {
+const tree = (over: Partial<Parameters<typeof MapTreePanel>[0]> = {}) =>
   render(
     <MapTreePanel
       set={ready().set}
@@ -1134,13 +1176,42 @@ it("the map tree opens at the notes on no map", () => {
       unplaced={[note("pip", "Pip")]}
       toUnplaced
       onOpen={() => {}}
+      onOpenedByKey={() => {}}
       onNest={() => {}}
       onNewNote={() => undefined}
       onWorld={() => undefined}
       onToOcean={() => {}}
       onPlaceNote={() => {}}
       onClose={() => {}}
+      {...over}
     />,
   );
+
+it("the map tree opens at the notes on no map", () => {
+  tree();
   expect(screen.getByRole("button", { name: /Pip/ })).toHaveFocus();
+});
+
+it("the map tree says how to move a map by keyboard, and makes way for it on Enter (R-131)", () => {
+  const [onOpen, onOpenedByKey] = [vi.fn(), vi.fn()];
+  tree({ onOpen, onOpenedByKey });
+  screen.getByText(/With the keyboard: press Enter on a map, then choose under Where it sits/);
+  const row = screen.getByRole("button", { name: "Mirefold" });
+  fireEvent.click(row, { detail: 1 });
+  expect(onOpen).toHaveBeenCalledWith("mirefold");
+  expect(onOpenedByKey).not.toHaveBeenCalled();
+  // As a browser clicks for Enter.
+  fireEvent.click(row, { detail: 0 });
+  expect(onOpenedByKey).toHaveBeenCalledTimes(1);
+});
+
+it("a map dropped on itself in the tree is told why nothing happens (R-131)", () => {
+  const onNest = vi.fn();
+  tree({ onNest });
+  const row = screen.getByRole("button", { name: "Mirefold" });
+  const dataTransfer = { getData: () => "mirefold", types: [], setData: () => {}, dropEffect: "" };
+  fireEvent.drop(row, { dataTransfer });
+  expect(onNest).not.toHaveBeenCalled();
+  const last = toast.getHistory().at(-1);
+  expect(last && "title" in last && last.title).toMatch(/can't go inside itself/);
 });

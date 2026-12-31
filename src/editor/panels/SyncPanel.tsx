@@ -45,6 +45,9 @@ const asChoices = (saved: unknown): VaultFolders =>
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** As Windows copies a path: in quotes. */
+const cleanPath = (typed: string) => typed.trim().replace(/^"(.*)"$/, "$1");
+
 const OPENING = "Opening your vault";
 
 export function SyncPanel({
@@ -69,6 +72,10 @@ export function SyncPanel({
   const [settings, setSettings] = useState<SyncSettings>({});
   const [status, setStatus] = useState<ImportStatus | null>(null);
   const [vault, setVault] = useState("");
+  /** The folder as it is typed, until the field is left. */
+  const [typed, setTyped] = useState<string | null>(null);
+  /** Check was pressed while the vault still had to be opened. */
+  const [checkNext, setCheckNext] = useState(false);
   const [folders, setFolders] = useState<VaultFolder[]>([]);
   /** The folder choices while the atlas is public: they can't be saved with it then. */
   const [draft, setDraft] = useState<VaultFolders | null>(null);
@@ -222,7 +229,10 @@ export function SyncPanel({
     });
 
   /** `said`: what the DM pressed a button for. The server keeps it, so it is asked once. */
-  const look = async (said: { forget?: string[]; whole?: boolean } = {}, sees = choices) => {
+  const look = async (
+    said: { forget?: string[]; whole?: boolean; gone?: string[] } = {},
+    sees = choices,
+  ) => {
     setDone(null);
     setUndone(null);
     setBack(null);
@@ -262,8 +272,27 @@ export function SyncPanel({
     await saveSettings(next);
     return found;
   };
-  const check = (said?: { whole?: boolean }) =>
+  const check = (said?: { whole?: boolean; gone?: string[] }) =>
     during("Checking", async () => void (await look(said)));
+  const pressCheck = () => {
+    if (typed === null && busy === null) return void check();
+    setCheckNext(true);
+    // Leaving the field opens the vault, as always.
+    if (typed !== null) (document.activeElement as HTMLElement | null)?.blur();
+  };
+  // Drawn again since, so it goes by the folders and choices of the vault that was opened.
+  useEffect(() => {
+    if (!checkNext || busy !== null) return;
+    setCheckNext(false);
+    if (vault && world && folders.length > 0) void check();
+    // Only when the vault is open, or couldn't be.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkNext, busy]);
+  const mayCheck =
+    world !== "" &&
+    (typed === null
+      ? vault !== "" && (folders.length > 0 || busy === OPENING)
+      : cleanPath(typed) !== "");
 
   /**
    * The DM says that this hidden folder is really gone. New folders then go by the one they are in,
@@ -372,12 +401,13 @@ export function SyncPanel({
           value={vault}
           placeholder="C:\Users\you\Documents\My vault"
           onCommit={(v) => {
-            const path = v.trim().replace(/^"(.*)"$/, "$1");
+            const path = cleanPath(v);
             forget();
             if (path)
               void during(OPENING, () => openVault(path, { ignoreGlobs: settings.ignoreGlobs }));
             return true;
           }}
+          onTyping={setTyped}
         />
         <SelectField
           label="Goes to the world"
@@ -407,13 +437,15 @@ export function SyncPanel({
         {folders.length > 0 && <SkipList entries={settings.ignoreGlobs ?? []} onChange={skip} />}
         <Button
           type="button"
-          disabled={!vault || !world || folders.length === 0}
-          onClick={() => void check()}
+          disabled={!mayCheck}
+          // The field keeps the keyboard until the click is done: what opens then could move this.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={pressCheck}
         >
           Check
         </Button>
         {emptyVault && <Hint>There are no folders to read in there. Is it the right place?</Hint>}
-        {folders.length > 0 && !world && <Hint>Choose a world first.</Hint>}
+        {(folders.length > 0 || typed) && !world && <Hint>Choose a world first.</Hint>}
       </fieldset>
       {busy && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -481,7 +513,7 @@ export function SyncPanel({
                 variant="outline"
                 size="sm"
                 disabled={busy !== null}
-                onClick={() => void check({ whole: true })}
+                onClick={() => void check({ whole: true, gone: notWhole.deleted })}
               >
                 {wholeVaultButton(notWhole.deleted)}
               </Button>

@@ -2,6 +2,7 @@
  * What the new editor's Sync and Paste notes screens (R-65) and their
  * dev-server routes say to each other. Types only, so both sides can import it.
  */
+import type { Span } from "../content/dmMarkup";
 import type { StagingRow } from "../import/stagingState";
 import type { SyncedFolders } from "../import/vaultFolders";
 
@@ -99,8 +100,11 @@ export interface ImportLine {
   unsurePictures?: UnsurePicture[];
   /** The text may be as it was, but a picture in it is new or redrawn. */
   pictureChanged?: boolean;
-  /** The note's text without its settings: here now, if it is here, and as ticking leaves it. */
-  text?: { now?: string; after: string };
+  /**
+   * The note's text without its settings: here now, if it is here, and as ticking leaves it.
+   * `hiddenNow` and `hidden`: where the parts of each are that the build leaves out for players.
+   */
+  text?: { now?: string; after: string; hiddenNow?: Span[]; hidden?: Span[] };
   warning?: string;
   canTick: boolean;
   /** Ticked when the list opens. */
@@ -145,7 +149,8 @@ export interface ImportCheck {
   /**
    * This may not be the whole vault: why, and what to do. `stops`: the atlas can't be published
    * until that is known. `canSay`: the DM can say that it is all of it. `deleted`: the few
-   * notes that are gone while the rest is there, when that is why.
+   * notes that are gone while the rest is there, when that is why, or those with another
+   * name now whose old one a note for players says.
    */
   notWhole?: { why: string; stops: boolean; canSay: boolean; deleted?: string[] };
   /**
@@ -194,6 +199,8 @@ export interface ImportRequest {
     forget?: string[];
     /** The DM says that this is the whole vault. */
     whole?: boolean;
+    /** With `whole`: only that these notes are gone, those the question named (`ImportCheck.notWhole`). */
+    gone?: string[];
   };
   /** With `vault`: what the DM chose for its new notes, by vault path. */
   choices?: Record<string, NoteChoice>;

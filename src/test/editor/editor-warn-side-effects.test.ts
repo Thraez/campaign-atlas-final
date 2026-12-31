@@ -130,6 +130,102 @@ it("undone at the top, the warning goes, since nothing is shown any more", async
   await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("warning"));
 });
 
+describe("names only what players still see (R-131)", () => {
+  const hide = (mapId: string) => run(c.setVisibility({ kind: "map", mapId }, "main", "dm"));
+
+  it("the message goes at once when the DM hides what it named", () => {
+    showMirefold();
+    vi.runAllTimers();
+    hide("mirefold");
+    vi.advanceTimersByTime(0);
+    expect(toast.dismiss).toHaveBeenCalledWith("warning");
+    expect(said()).toHaveLength(1);
+  });
+
+  it("it comes back, for its full time, when the hiding is undone", async () => {
+    showMirefold();
+    vi.runAllTimers();
+    hide("mirefold");
+    vi.advanceTimersByTime(NOTICED_MS - 1000);
+    // Others are of messages that only tell something.
+    const gone = () => vi.mocked(toast.dismiss).mock.calls.filter(([id]) => id === "warning");
+    expect(gone()).toHaveLength(1);
+    takeStep(store, "undo");
+    await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
+    vi.advanceTimersByTime(0);
+    expect(said()).toHaveLength(2);
+    expect(said()[1]).toBe(said()[0]);
+    // It is about the last change again, so it stays.
+    vi.advanceTimersByTime(NOTICED_MS * 2);
+    expect(gone()).toHaveLength(1);
+    button().onClick();
+    await vi.waitFor(() => expect(mirefold()).toEqual(frame(220, 350)));
+  });
+
+  it("a warning that was closed, or whose step was taken back, stays away", async () => {
+    showMirefold();
+    vi.runAllTimers();
+    const [, options] = vi.mocked(toast.warning).mock.calls[0];
+    options!.onDismiss!({} as never);
+    hide("mirefold");
+    vi.advanceTimersByTime(0);
+    takeStep(store, "undo");
+    await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
+    vi.advanceTimersByTime(0);
+    expect(said()).toHaveLength(1);
+  });
+
+  it("Undo and Redo of the step itself leave one message", async () => {
+    showMirefold();
+    vi.runAllTimers();
+    takeStep(store, "undo");
+    await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalled());
+    takeStep(store, "redo");
+    await vi.waitFor(() => expect(lastWords()).toBe("Done again: Edit"));
+    vi.advanceTimersByTime(1000);
+    expect(said()).toHaveLength(2);
+  });
+
+  it("a pin keeps its name when another of its note is deleted, or it is changed too", () => {
+    const pin = { note: "mossbeck-well", x: 400, y: 380, visibility: "player" as const };
+    const first = (s: Parameters<c.Command>[0]) =>
+      c.withMap(s, "oskmark", (m) => ({ ...m, pins: [pin, ...m.pins!] }));
+    expect(store.run("Add", first)).toBeNull();
+    run(c.deleteRegion("oskmark", "the-murkwater"));
+    vi.runAllTimers();
+    expect(said()[0]).toMatch(/Lantern Road: Mossbeck Well/);
+    run(c.deletePin("oskmark", 0));
+    vi.advanceTimersByTime(0);
+    expect(said()).toHaveLength(1);
+    const at = () =>
+      c.findMap(ready().set, "oskmark")!.map.pins!.findIndex((p) => p.note === "mossbeck-well");
+    run(c.setPinStyle("oskmark", at(), { priority: 5 }));
+    vi.advanceTimersByTime(0);
+    expect(said()).toEqual([said()[0]]);
+    // The exposed one itself: now it goes.
+    run(c.deletePin("oskmark", at()));
+    vi.advanceTimersByTime(0);
+    expect(said()[1]).not.toMatch(/Mossbeck Well/);
+  });
+
+  it("the rest stays, in the same message, when only some of it is hidden again", () => {
+    run(c.deleteRegion("oskmark", "the-murkwater"));
+    vi.runAllTimers();
+    expect(said()[0]).toMatch(/Lantern Road: .*Sunken Bell.*Sandbox: .*Sunken Bell/);
+    const bell = { kind: "region", mapId: "oskmark", regionId: "sunken-bell" } as const;
+    run(c.setVisibility(bell, "main", "dm"));
+    vi.advanceTimersByTime(0);
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    expect(said()).toHaveLength(2);
+    expect(said()[1]).toMatch(/Lantern Road: .*Frog Chorus.*Sandbox: .*Sunken Bell/);
+    expect(said()[1]).not.toMatch(/Lantern Road: [^.]*Sunken Bell/);
+    expect(vi.mocked(toast.warning).mock.calls[1][1]).toMatchObject({ id: "warning" });
+    // And it still goes when its time is up.
+    vi.advanceTimersByTime(NOTICED_MS);
+    expect(toast.dismiss).toHaveBeenCalledWith("warning");
+  });
+});
+
 const TALLOWFORD = 'After "Edit", players see what was hidden before. Sandbox: Tallowford.';
 const oskmarkFog = (how: "reveal" | "cover") =>
   c.paintFog("sandbox", "oskmark", [[[300, 0], [600, 0], [600, 400], [300, 400]]], how); // prettier-ignore

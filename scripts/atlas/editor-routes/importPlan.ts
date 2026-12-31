@@ -23,6 +23,8 @@ import type {
 import type { VisibilityValue, WorldFileV2 } from "../../../src/atlas/content/schemaV2";
 import { noteProblem, unreadableNote } from "../../../src/atlas/content/noteSource";
 import { stripDmBlocks } from "../../../src/atlas/content/dmMarkup";
+import { hiddenFromPlayers } from "../../../src/atlas/content/hiddenParts";
+import { fileStem } from "../../../src/atlas/content/vaultFileName";
 import { findWikilinks } from "../../../src/atlas/content/parseWikilinks";
 import type { ProjectionContext } from "../../../src/atlas/content/projectEntityForPlayer";
 import { checkSourceTexts, type SourceSet } from "../../../src/atlas/content/v2SourceSet";
@@ -43,6 +45,7 @@ import {
   pictureFolder,
   stricterRule,
   vaultFolderRule,
+  wholeVaultButton,
   type FolderRule,
   type SyncedFolders,
 } from "../../../src/atlas/import/vaultFolders";
@@ -375,7 +378,11 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       rule: hides,
       hadNames: hasVaultNames(root, req.world),
       isWhole: req.vault.whole === true,
+      saidGone: req.vault.gone,
       followed: first.rows.flatMap((r) => r.renamedFrom ?? []),
+      sure: first.rows.flatMap((r) =>
+        first.plan.guessed.has(r.vaultRelPath!) ? [] : (r.renamedFrom ?? []),
+      ),
     });
     const open = new Set(found.open.map(looseNameKey));
     const goneNames = look.goneNames.filter((n) => !open.has(looseNameKey(n)));
@@ -522,13 +529,33 @@ export function rememberVault(
   // First: with a list and no memory, the next check couldn't tell what is missing.
   if (memory) saveVaultMemory(root, worldId, memory);
   saveVaultNames(root, worldId, vaultNames, { seenBefore, why, choices: atlas.world.vaultFolders });
-  if (why === null || !hasVaultNames(root, worldId)) return undefined;
+  if (!hasVaultNames(root, worldId)) return undefined;
+  if (why === null) return oldNameSaid(look.renamed, check);
   const stops = worldsWithOldVaultNames(root, atlas.cfg.contentRoot).includes(worldId);
   const canSay = why === "unsure" || "missing" in why;
   // Without a stop: only that the names of notes that are gone stay hidden. The rest is said already.
   if (!stops && (why === "unsure" || !canSay || check.otherVault)) return undefined;
   const deleted = why !== "unsure" && "missing" in why && why.deleted ? why.missing : undefined;
   return { why: notWholeText(why, true), stops, canSay, ...(deleted && { deleted }) };
+}
+
+/** The old name of a renamed note stays hidden without a word, until a note for players says it. */
+function oldNameSaid(
+  renamed: VaultLook["renamed"],
+  { lines, saysHidden = [] }: ImportCheck,
+): ImportCheck["notWhole"] {
+  const said = new Set(
+    [...lines.flatMap((l) => l.hiddenNames ?? []), ...saysHidden.flatMap((n) => n.names)].map(
+      looseNameKey,
+    ),
+  );
+  const deleted = Object.entries(renamed).flatMap(([p, names]) =>
+    names.some((n) => said.has(looseNameKey(n))) ? [p] : [],
+  );
+  if (deleted.length === 0) return undefined;
+  const one = deleted.length === 1;
+  const why = `${deleted.map(fileStem).join(", ")} ${one ? "has another name" : "have other names"} in your vault now, but a note for players still says the old ${one ? "one" : "ones"}. If players may read ${one ? "it" : "them"}, press "${wholeVaultButton(deleted)}".`;
+  return { why, stops: false, canSay: true, deleted };
 }
 
 /** What the DM has to choose for again, for the panel and the command to say. */
@@ -1022,9 +1049,12 @@ async function finishPlan(
     const was = isNew ? undefined : engine.entityMeta?.get(row.resolvedId)?.visibility;
     const now = isNew ? undefined : byPath.get(file)?.raw;
     const wasType = isNew ? undefined : engine.entityMeta?.get(row.resolvedId)?.type;
+    const noteNow = now === undefined ? undefined : readNote(now, file);
+    const hiddenIn = (n: Note) => hiddenFromPlayers(n, atlas.world.hiddenParts, !isPrivate);
     const shownText = note && {
-      ...(now !== undefined && { now: readNote(now, file).body }),
+      ...(noteNow && { now: noteNow.body, hiddenNow: hiddenIn(noteNow) }),
       after: note.body,
+      hidden: hiddenIn(note),
     };
     lines.push({
       ...stamped(

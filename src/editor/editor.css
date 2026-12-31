@@ -131,6 +131,17 @@
     right: 29.5rem;
   }
 }
+/* On a phone they would be as wide as the screen: they begin where the tools end. */
+@media (max-width: 600px) {
+  :root:has(.atlas-editor) [data-sonner-toaster] {
+    left: 7rem;
+    right: 0.75rem;
+    width: auto;
+  }
+  :root:has(.atlas-editor) [data-sonner-toaster] [data-sonner-toast] {
+    width: 100%;
+  }
+}
 :root:has(.atlas-editor) [data-sonner-toast] [data-close-button] {
   background: hsl(var(--card));
   color: hsl(var(--foreground));

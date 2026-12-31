@@ -1189,6 +1189,11 @@ function Editor({
           unplaced={unplaced}
           toUnplaced={tool.toUnplaced}
           onOpen={open}
+          onOpenedByKey={() => {
+            setTool(null);
+            // Once the panel of the map is there.
+            setTimeout(() => focusField("Where it sits"));
+          }}
           onNest={(id, parent) => {
             if (cmd.findMap(set, id)?.map.parent === parent) return;
             if (run("Move map", cmd.nestMap(id, parent))) startAlign(id);

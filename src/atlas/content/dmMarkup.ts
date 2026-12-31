@@ -67,7 +67,7 @@ const SECRET_OPEN = "{{secret:";
 export type DmSyntax = "%%" | ":::dm" | "<!--" | "<?" | "[//]: #" | "{{secret:";
 
 /** A hidden part of a text: from `start` up to `end`. */
-interface Span {
+export interface Span {
   start: number;
   end: number;
 }
@@ -396,6 +396,9 @@ const hiddenSpans = (input: string): Found =>
     findHiddenHtml(input),
     findMarkdownComments(input),
   ]);
+
+/** Where the parts are that `stripDmBlocks` takes out. */
+export const hiddenRanges = (input: string): Span[] => hiddenSpans(input).spans;
 
 // Strip the DM block syntaxes from a body: `%%`, `:::dm`, HTML and Markdown comments.
 //

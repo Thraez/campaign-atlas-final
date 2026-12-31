@@ -466,6 +466,18 @@ describe("the view Fog was opened with (R-130)", () => {
   });
 });
 
+it("Enter on a map in the tree puts the tree away and goes to where the map sits (R-131)", async () => {
+  fireEvent.click(task("Map tree"));
+  const row = await screen.findByRole("button", { name: "Oskmark" });
+  // A click with the mouse leaves the tree open.
+  fireEvent.click(row, { detail: 1 });
+  expect(row).toBeInTheDocument();
+  row.focus();
+  fireEvent.click(row, { detail: 0 });
+  await waitFor(() => expect(screen.getByLabelText("Where it sits")).toHaveFocus());
+  expect(row).not.toBeInTheDocument();
+});
+
 it("on a narrow window the panel can be put away, and comes back with what is picked (R-130)", async () => {
   cleanup();
   vi.stubGlobal("matchMedia", (query: string) => ({

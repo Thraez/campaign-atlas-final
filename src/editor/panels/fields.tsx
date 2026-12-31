@@ -190,6 +190,7 @@ export function TextField({
   placeholder,
   onCommit,
   onEnter,
+  onTyping,
 }: {
   label: string;
   value: string;
@@ -198,8 +199,19 @@ export function TextField({
   onCommit: (v: string) => boolean;
   /** Enter was pressed, after `onCommit`: what is in the field. */
   onEnter?: (v: string) => void;
+  /** What is typed and not committed yet; null once it is, or dropped. */
+  onTyping?: (v: string | null) => void;
 }) {
-  const { text, type, commit } = useDraft(value, onCommit);
+  const draft = useDraft(value, onCommit);
+  const { text } = draft;
+  const type = (v: string | null) => {
+    draft.type(v);
+    onTyping?.(v);
+  };
+  const commit = () => {
+    draft.commit();
+    onTyping?.(null);
+  };
   return (
     <Field label={label}>
       {(id) => (
