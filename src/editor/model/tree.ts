@@ -8,12 +8,16 @@ import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import { placementCorners } from "@/atlas/canvas/canvasGeometry";
 import { buildMapTree, type MapTree } from "@/atlas/ocean/mapTree";
+import { intoLand } from "./blend";
 import { allMaps } from "./commands";
 
 /** A layer's path under the content root. */
 export const layerPath = (world: string, src: string) => `${world}/_atlas/${src}`;
 
-/** A map's pictures as the canvas and the small map draw them. */
+/**
+ * A map's pictures as the canvas and the small map draw them. One that fades into the land has no
+ * edge from the start, also before its blended picture is there.
+ */
 export const drawnLayers = (
   world: string,
   map: MapV2,
@@ -26,6 +30,7 @@ export const drawnLayers = (
     src: imageUrl(layerPath(world, l.src)),
     opacity: (l.opacity ?? 1) * strength,
     zIndex: l.zIndex ?? i + 1,
+    ...(l.blend && intoLand(l.blend) && { blended: true }),
   }));
 
 /** The blended pictures there are, and the sea round the maps of the view. */

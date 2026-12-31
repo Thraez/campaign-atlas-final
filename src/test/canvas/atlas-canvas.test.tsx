@@ -271,7 +271,8 @@ describe("AtlasCanvas, map view", () => {
     expect(d.onFrameHover).toHaveBeenLastCalledWith("tallowford", expect.any(MouseEvent));
     const idle = parse<{ opacity: number }>(d.polygons[0], "data-path");
     const lit = parse<{ opacity: number }>(d.polygons[1], "data-path");
-    expect(lit.opacity).toBeGreaterThan(idle.opacity); // the hovered frame is highlighted
+    // Both blend into Oskmark: no edge, hovered or not (R-125).
+    expect([idle.opacity, lit.opacity]).toEqual([0, 0]);
     fireEvent.click(d.polygons[0]);
     expect(d.onEnterMap).toHaveBeenCalledWith("brindlecross");
   });

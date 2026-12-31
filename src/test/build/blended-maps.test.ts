@@ -505,6 +505,17 @@ describe("a picture that fades into the map round it (R-125)", () => {
     }
   }, 60_000);
 
+  it("the DM's own atlas shows the original, and says it has no edge; the ones in the sea don't", async () => {
+    const r = town(LAND);
+    const built = await quietly(() => runBuild({ player: false, strict: false }, r));
+    expect(built, built.error).toMatchObject({ ok: true });
+    const { maps } = JSON.parse(fs.readFileSync(path.join(r, ".local-atlas/atlas.json"), "utf8")) as AtlasProject; // prettier-ignore
+    const flagged = maps.filter((m) => m.layers.some((l) => "blended" in l));
+    expect(flagged.map((m) => m.id)).toEqual(["oskmark"]);
+    expect(flagged[0].layers[0]).toMatchObject({ blended: true });
+    expect(flagged[0].layers[0].src).toMatch(/oskmark\.png$/);
+  }, 60_000);
+
   it("changing pixels under fog changes nothing that ships", async () => {
     const other = town(LAND, root);
     const { data, info } = await rgba(inner);

@@ -210,6 +210,8 @@ export function SceneLayer({
   const marks = useRef(new Map<string, L.Polygon>());
   /** The maps' names in the page, by map id. */
   const names = useRef(new Map<string, HTMLElement>());
+  /** The blended map that has the keyboard's focus: its name shows it. */
+  const [focused, setFocused] = useState<string | null>(null);
   const pinDriver = useRef<PinDriver>(null);
   const shapeDriver = useRef<ShapeDriver>(null);
   /** The camera of the last layout. */
@@ -508,6 +510,7 @@ export function SceneLayer({
         pins={pins}
         named={nodes.filter((n) => n.marked).map((n) => n.node)}
         names={names}
+        focused={focused}
         currentId={currentId}
         standIn={standIn}
         reduceMotion={reduceMotion}
@@ -520,6 +523,7 @@ export function SceneLayer({
         maps={nodes.filter((n) => n.marked).map((n) => n.node)}
         marks={marks}
         names={names}
+        onFocused={setFocused}
         onEnterMap={onEnterMap}
         onFrameHover={onFrameHover}
       />

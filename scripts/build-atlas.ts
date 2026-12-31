@@ -1896,6 +1896,15 @@ export async function buildAtlas(
     }
     // Validation errors fail the build (exit 1), so nothing is written.
     errors.push(...storeErrors);
+  } else if (v2) {
+    // The DM's own atlas has the originals; one that is to fade into the land shows no edge either (R-125).
+    const drawn = model.worlds.flatMap((w) => w.maps);
+    const fades = (map: string, layer: string) =>
+      drawn.some((m) => m.id === map && m.layers.some((l) => l.id === layer && l.blend?.into === "land")); // prettier-ignore
+    maps = maps.map((m) => ({
+      ...m,
+      layers: m.layers.map((l) => (fades(m.id, l.id) ? { ...l, blended: true } : l)),
+    }));
   }
 
   // Live asset inventory: every entity image + map layer src, deduped.

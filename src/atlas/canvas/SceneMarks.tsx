@@ -11,12 +11,21 @@
  *   look from pointer-down to release. Both looks live in `src/index.css` ("Shared canvas"),
  *   keyed by the classes here: `is-hover`, `is-pressed`, and `atlas-canvas-eased` (the
  *   transitions), which is never set under reduced motion.
- * - Blended maps (R-122): their pictures run over into the sea, so nothing draws an edge
- *   round one. Its name shows the hover.
+ * - Blended maps, into the sea (R-122) or into the land they lie on (R-125): nothing ever draws
+ *   an edge round one. Its name shows the hover and the press, and a ring round the name the
+ *   keyboard's focus (`onFocused`): `PinLayer` has the name stand for as long as that lasts.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
 import type L from "leaflet";
 import type { PathOptions } from "leaflet";
 import { Polygon, useMap } from "react-leaflet";
@@ -26,7 +35,9 @@ import { stackOverAreas } from "../map/stackBySize";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { isBlended, toLatLng } from "./canvasGeometry";
+import { usePanToFocus, type PanToFocus } from "./focusPan";
 import { apply } from "./matrix";
+import { PIN_LABEL_CLASS } from "./PinLayer";
 import { EASED_CLASS } from "./pictureReveal";
 import { placeInView, type SceneMap } from "./scene";
 
@@ -47,7 +58,7 @@ const OCEAN_IDLE: PathOptions = {
   fillOpacity: 0,
 };
 const OCEAN_HOVER: PathOptions = { ...OCEAN_IDLE, opacity: 0.85, weight: 2, fillOpacity: 0.06 };
-/** A blended map on the ocean has no edge: its outline is there for the click, and shows for the keyboard only. */
+/** A blended map has no edge: its outline is there for the click and the keyboard, and never shows. */
 const BLENDED: PathOptions = {
   ...OCEAN_IDLE,
   className: "atlas-canvas-frame atlas-canvas-frame--blended",
@@ -68,6 +79,9 @@ const FRAME_HOVER: PathOptions = {
   fillOpacity: 0.14,
 };
 
+/** Room round the middle of a map that takes the focus, so that its name is on screen: x, y. */
+const NAME_ROOM: [number, number] = [120, 40];
+
 interface Handlers {
   onEnterMap?: (mapId: string) => void;
   /** `ev`: the pointer coming onto the map; none when it leaves. */
@@ -76,8 +90,11 @@ interface Handlers {
 
 /** The outlines on the map, by map id. */
 type Marks = MutableRefObject<Map<string, L.Polygon>>;
-/** The elements that hold the names, by map id. */
+/** The elements that hold the names, by map id: a map's own, or the pin that carries it. */
 type Names = MutableRefObject<Map<string, HTMLElement>>;
+
+/** The blended map that has the keyboard's focus. */
+type SetFocused = Dispatch<SetStateAction<string | null>>;
 
 /** Shows an outline as far as the scene has it; a map the scene doesn't have has none. */
 export function paintMark(mark: L.Polygon, at: SceneMap | undefined): void {
@@ -115,7 +132,7 @@ function useHover(onFrameHover: Handlers["onFrameHover"]) {
 
 /** The outline's path and the map's name: what the state classes go on. */
 function outlineElements(layer: L.Polygon | null, name: HTMLElement | undefined): HTMLElement[] {
-  const els = [layer?.getElement(), name?.firstElementChild];
+  const els = [layer?.getElement(), name?.lastElementChild];
   return els.filter((e): e is HTMLElement => e instanceof Element);
 }
 
@@ -132,6 +149,8 @@ function Outline({
   main,
   marks,
   names,
+  onFocused,
+  panToFocus,
 }: {
   id: string;
   name: string;
@@ -146,25 +165,40 @@ function Outline({
   main: boolean;
   marks: Marks;
   names: Names;
+  /** Only for a map whose outline doesn't show the focus itself. */
+  onFocused?: SetFocused;
+  panToFocus: PanToFocus;
 }) {
   const map = useMap();
   // The Leaflet layer, from its `add` event (no ref: the test mocks of Polygon take none).
   const layer = useRef<L.Polygon | null>(null);
   const [pressed, setPressed] = useState(false);
 
-  // Hover, press and the ease, as classes on the outline and its label.
+  // Leaflet sets a path's class once, and a map can come to blend, or no longer, while its
+  // outline is there. The element stays: it has its place among the others, and maybe the focus.
+  const look = idle.className!;
+  useEffect(() => {
+    const el = layer.current?.getElement();
+    if (!el) return;
+    const own = look.split(" ");
+    el.classList.add(...own);
+    return () => el.classList.remove(...own);
+  }, [look]);
+
+  // Hover, press and the ease, as classes on the outline and its label. A pin's label has its
+  // own ease, which this one would take the place of.
   useEffect(() => {
     for (const el of outlineElements(layer.current, names.current.get(id))) {
       el.classList.toggle(HOVER_CLASS, hovered);
       el.classList.toggle(PRESSED_CLASS, pressed);
-      el.classList.toggle(EASED_CLASS, motion);
+      el.classList.toggle(EASED_CLASS, motion && !el.classList.contains(PIN_LABEL_CLASS));
     }
   }, [hovered, pressed, motion, names, id]);
   // The name stays when one goes into its map, and the outline doesn't.
   useEffect(() => {
     const all = names.current;
     return () => {
-      all.get(id)?.firstElementChild?.classList.remove(HOVER_CLASS, PRESSED_CLASS);
+      all.get(id)?.lastElementChild?.classList.remove(HOVER_CLASS, PRESSED_CLASS);
     };
   }, [names, id]);
 
@@ -185,6 +219,30 @@ function Outline({
     if (main) el.removeAttribute("aria-hidden");
     else el.setAttribute("aria-hidden", "true");
   }, [main]);
+
+  useEffect(() => {
+    const el = layer.current?.getElement();
+    if (!el || !onFocused) return;
+    const focus = () => {
+      if (!el.matches(":focus-visible")) return; // a click
+      onFocused(id);
+      panToFocus(el, () => layer.current!.getBounds().getCenter(), {
+        padding: NAME_ROOM,
+        animate: motion ? undefined : false,
+      });
+    };
+    const blur = () => onFocused((now) => (now === id ? null : now));
+    // It had the focus before it was blended.
+    if (document.activeElement === el && el.matches(":focus-visible")) onFocused(id);
+    el.addEventListener("focus", focus);
+    el.addEventListener("blur", blur);
+    return () => {
+      el.removeEventListener("focus", focus);
+      el.removeEventListener("blur", blur);
+    };
+  }, [id, motion, onFocused, panToFocus]);
+  // An outline that goes sends no blur.
+  useEffect(() => () => onFocused?.((now) => (now === id ? null : now)), [id, onFocused]);
 
   // Pressed: from a pointer-down on the outline until it is released anywhere,
   // or the press turns into a map drag.
@@ -215,9 +273,8 @@ function Outline({
     <Polygon
       positions={positions}
       pathOptions={hovered ? hover : idle}
-      // A creation option: Leaflet sets a path's class once and `pathOptions`
-      // (setStyle) never touches it.
-      className={idle.className}
+      // A creation option: `pathOptions` (setStyle) never touches the class (`look`, above).
+      className={look}
       eventHandlers={{
         add: (e) => {
           layer.current = e.target as L.Polygon;
@@ -254,6 +311,7 @@ function MapMark({
   view,
   viewHeight,
   node,
+  onFocused,
   ...rest
 }: {
   tree: MapTree;
@@ -266,6 +324,8 @@ function MapMark({
   motion: boolean;
   marks: Marks;
   names: Names;
+  onFocused?: SetFocused;
+  panToFocus: PanToFocus;
 }) {
   const { id, name, width: w, height: h } = node.map;
   const kind = view.kind;
@@ -293,8 +353,9 @@ function MapMark({
       id={id}
       name={name}
       positions={positions}
-      idle={top ? (blended ? BLENDED : OCEAN_IDLE) : FRAME_IDLE}
-      hover={top ? (blended ? BLENDED : OCEAN_HOVER) : FRAME_HOVER}
+      idle={blended ? BLENDED : top ? OCEAN_IDLE : FRAME_IDLE}
+      hover={blended ? BLENDED : top ? OCEAN_HOVER : FRAME_HOVER}
+      onFocused={blended ? onFocused : undefined}
       main={kind === "ocean" ? top : node.parentId === at}
     />
   );
@@ -307,6 +368,7 @@ export function SceneMarks({
   maps,
   marks,
   names,
+  onFocused,
   onEnterMap,
   onFrameHover,
 }: {
@@ -317,9 +379,11 @@ export function SceneMarks({
   maps: MapTreeNode[];
   marks: Marks;
   names: Names;
+  onFocused?: SetFocused;
 } & Handlers) {
   const [hovered, setHovered] = useHover(onFrameHover);
   const motion = !useReduceMotion();
+  const panToFocus = usePanToFocus();
   const inside = roundAbout(tree, view);
   const shown = maps.filter((n) => !inside.has(n.map.id));
   // An outline that goes from under the pointer sends no mouseout.
@@ -353,6 +417,8 @@ export function SceneMarks({
           motion={motion}
           marks={marks}
           names={names}
+          onFocused={onFocused}
+          panToFocus={panToFocus}
         />
       ))}
     </>
