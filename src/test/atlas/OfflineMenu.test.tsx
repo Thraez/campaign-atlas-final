@@ -221,6 +221,32 @@ describe("OfflineStatus banner while offline", () => {
   });
 });
 
+describe("OfflineStatus when the atlas is opened with a connection that leads nowhere", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("says so though the browser calls itself online, and stops once the site answers", async () => {
+    vi.useFakeTimers();
+    const ask = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", ask);
+    pwa.state.coverage = "notes-and-map";
+    render(<OfflineStatus />);
+    await act(async () => {});
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Offline: showing the saved map and stories",
+    );
+    ask.mockResolvedValue(new Response(null));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    // It asks no more once it has had an answer.
+    const asked = ask.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(ask).toHaveBeenCalledTimes(asked);
+  });
+});
+
 describe("UpdateNotice (P-01)", () => {
   afterEach(() => {
     pwa.state.updateWaiting = false;

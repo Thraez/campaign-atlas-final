@@ -93,6 +93,19 @@ function useCoverageText(): CoverageText {
   return COVERAGE_TEXT[coverage ?? "checking"];
 }
 
+/** Between two tries to reach the site while it doesn't answer. */
+const ASK_AGAIN_MS = 15_000;
+
+/**
+ * Does the site itself answer? Past the saved copy: the service worker takes no HEAD. A login
+ * page in between is an answer too.
+ */
+const siteAnswers = () =>
+  fetch(import.meta.env.BASE_URL, { method: "HEAD", cache: "no-store", redirect: "manual" }).then(
+    () => true,
+    () => false,
+  );
+
 /**
  * Offline indicator for /atlas, under the toolbar: a row of its own on a phone
  * or tablet, where a floating one lay over the map's hint and buttons.
@@ -103,7 +116,26 @@ export function OfflineStatus() {
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
+  // The browser says "online" for any network, also one that leads nowhere: opening asks the site.
+  const [reached, setReached] = useState(true);
   const text = useCoverageText();
+
+  useEffect(() => {
+    if (!enabled || !online) return;
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      const answers = await siteAnswers();
+      if (gone) return;
+      setReached(answers);
+      if (!answers) timer = setTimeout(() => void ask(), ASK_AGAIN_MS);
+    };
+    void ask();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [enabled, online]);
 
   useEffect(() => {
     const on = () => setOnline(true);
@@ -116,7 +148,7 @@ export function OfflineStatus() {
     };
   }, []);
 
-  if (!enabled || online) return null;
+  if (!enabled || (online && reached)) return null;
 
   return (
     <div
