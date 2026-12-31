@@ -1,118 +1,97 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
-import { groundDepth } from "@/atlas/canvas/zoomDepth";
-import type { MapDocument } from "@/atlas/content/schema";
+import { fromLatLng } from "@/atlas/canvas/canvasGeometry";
 import type { MapTree } from "@/atlas/ocean/mapTree";
-import { prepareAreas, selectActiveBed, type PreparedArea } from "@/atlas/sound/resolveSoundscape";
-import { readViewport, type LeafletViewLike } from "@/atlas/sound/readViewport";
+import type { TreeView } from "@/atlas/ocean/zoomHandoff";
+import { soundAt, type AtlasSounds } from "@/atlas/sound/resolveSoundscape";
 import { useSoundSettings } from "@/atlas/sound/SoundSettingsProvider";
+import { useCalmMode } from "@/hooks/use-reduce-motion";
 
 const DEBOUNCE_MS = 150;
 
-/** Pure: read the current view and pick the active area id. Exported for tests. */
-export function computeActiveId(
-  prepared: PreparedArea[],
-  map: LeafletViewLike,
-  mapHeight: number,
-  prevId: string | null,
-  closest = false,
-): string | null {
-  const { cx, cy, view } = readViewport(map, mapHeight);
-  return selectActiveBed(prepared, cx, cy, view, prevId, closest);
+interface Props {
+  sounds: AtlasSounds;
+  tree: MapTree;
+  view: TreeView;
+  /** The height of the view's map, or of the ocean: Leaflet counts from the bottom. */
+  viewHeight: number;
+  /** How far the view lies turned on screen, in degrees. */
+  turn: number;
 }
 
-/** Leaflet's zooms are rarely whole numbers. */
-const ZOOM_SLACK = 0.01;
-
-export function SoundscapeLayer({ map: mapDoc, tree }: { map: MapDocument; tree: MapTree }) {
+/**
+ * Plays what `soundAt` says, once the canvas rests. It stands over every view alike and never stops
+ * the sound when the view changes: a handoff moves nothing on screen, so one hears nothing of it.
+ */
+export function SoundscapeLayer(props: Props) {
   const leaflet = useMap();
-  const { soundEnabled, audioUnlocked, engine, setMapMasterGain, setAmbiencePlaying } =
-    useSoundSettings();
-  const prepared = useMemo(() => prepareAreas(mapDoc), [mapDoc]);
-  const activeId = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const { soundEnabled, audioUnlocked, muted, engine, setAmbiencePlaying } = useSoundSettings();
+  const calmMode = useCalmMode();
+  // Muted or calm fetches nothing; what is here then plays when it comes back.
+  const on = soundEnabled && audioUnlocked && !muted && !calmMode;
+
+  const here = useRef(props);
+  const ask = useRef<() => void>();
+  /** The place whose sound was asked for last. */
+  const placed = useRef<string | null>(null);
 
   useEffect(() => {
-    if (mapDoc.soundscape?.enabled === false) return;
-    setMapMasterGain(mapDoc.soundscape?.masterGain ?? 0.6);
-  }, [setMapMasterGain, mapDoc.soundscape?.enabled, mapDoc.soundscape?.masterGain]);
-
-  useEffect(() => {
-    // Before unlock there is no AudioContext and nothing can play, so don't
-    // pick a bed (and don't claim one is playing) until the gesture arrives.
-    if (
-      !soundEnabled ||
-      !audioUnlocked ||
-      mapDoc.soundscape?.enabled === false ||
-      prepared.length === 0
-    )
-      return;
-
-    let cancelled = false;
-    // The first settle of each run always reaches the engine, so the playing
-    // state is reported again after the cleanup cleared it (crossfadeTo the
-    // bed already playing reports it at once, and to null stops a stale bed).
-    let settledOnce = false;
+    if (!on) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /** The newest answer, to leave the engine alone while it stays the same. */
+    let asked: string | undefined;
     const settle = () => {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        // Not Leaflet's own limit: that has room to spare over a map inside this one.
-        const view = { kind: "map", mapId: mapDoc.id } as const;
-        const closest = groundDepth(tree, view, leaflet.getSize());
-        const next = computeActiveId(
-          prepared,
-          leaflet as unknown as LeafletViewLike,
-          mapDoc.height,
-          activeId.current,
-          leaflet.getZoom() >= closest - ZOOM_SLACK,
-        );
-        if (settledOnce && next === activeId.current) return;
-        settledOnce = true;
-        activeId.current = next;
-        if (next === null) setAmbiencePlaying(false);
-        // Announce playback only once the bed has really started.
-        const bed = prepared.find((a) => a.id === next)?.bed;
-        const play = bed ? { ...bed, gain: bed.gain ?? 0.7 } : null;
-        void engine.crossfadeTo(play).then((result) => {
-          // A bed counts while the context is suspended (muted or hidden) too;
-          // SoundControl hides the label while muted.
-          if (!cancelled && activeId.current === next)
-            setAmbiencePlaying(result !== "locked" && engine.hasBed);
-        });
-      }, DEBOUNCE_MS);
+      const { sounds, tree, view, viewHeight, turn } = here.current;
+      const { x: width, y: height } = leaflet.getSize();
+      const camera = {
+        center: fromLatLng(viewHeight, leaflet.getCenter()),
+        zoom: leaflet.getZoom(),
+        turn,
+      };
+      const next = soundAt(sounds, tree, view, camera, { width, height }, placed.current);
+      placed.current = next?.key ?? null;
+      const now = JSON.stringify(next);
+      if (now === asked) return;
+      asked = now;
+      void engine.crossfadeTo(next?.bed ?? null).then((result) => {
+        // A bed counts while the context is suspended (muted or hidden) too;
+        // SoundControl hides the label while muted.
+        if (asked === now) setAmbiencePlaying(result !== "locked" && engine.hasBed);
+      });
     };
-
-    settle();
-    leaflet.on("moveend", settle);
-    leaflet.on("zoomend", settle);
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(settle, DEBOUNCE_MS);
+    };
+    ask.current = wait;
+    wait();
+    leaflet.on("moveend", wait);
+    leaflet.on("zoomend", wait);
     return () => {
-      cancelled = true;
-      leaflet.off("moveend", settle);
-      leaflet.off("zoomend", settle);
-      if (timer.current) clearTimeout(timer.current);
-      setAmbiencePlaying(false);
+      clearTimeout(timer);
+      asked = undefined;
+      ask.current = undefined;
+      leaflet.off("moveend", wait);
+      leaflet.off("zoomend", wait);
     };
-  }, [
-    leaflet,
-    soundEnabled,
-    audioUnlocked,
-    prepared,
-    engine,
-    mapDoc.height,
-    mapDoc.id,
-    tree,
-    mapDoc.soundscape?.enabled,
-    setAmbiencePlaying,
-  ]);
+  }, [leaflet, on, engine, setAmbiencePlaying]);
 
-  // Stop sound when switching maps.
+  const { sounds, tree, view, viewHeight, turn } = props;
+  const mapId = view.kind === "map" ? view.mapId : null;
   useEffect(() => {
-    return () => {
-      activeId.current = null;
+    here.current = props;
+  });
+  useEffect(() => ask.current?.(), [sounds, tree, mapId, viewHeight, turn]);
+
+  // Only leaving the page's map altogether stops the sound.
+  useEffect(
+    () => () => {
+      placed.current = null;
       setAmbiencePlaying(false);
       void engine.crossfadeTo(null);
-    };
-  }, [engine, mapDoc.id, setAmbiencePlaying]);
+    },
+    [engine, setAmbiencePlaying],
+  );
 
   return null;
 }

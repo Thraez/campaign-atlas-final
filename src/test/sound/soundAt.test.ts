@@ -154,6 +154,17 @@ describe("soundAt", () => {
     expect(hear(tree, OCEAN, "reef", [450, 450], 2)?.bed.src).toBe("reef.ogg");
   });
 
+  it("leaves out a sound without a shape: its region is gone, or it has too few points", () => {
+    const bed = { src: "x.ogg" };
+    const three = box(0, 0, 9, 9).slice(1);
+    const areas = [
+      { id: "a", regionId: "gone", bed },
+      { id: "b", points: three.slice(1), bed },
+      { id: "c", points: three, bed },
+    ];
+    expect(atlasSounds(world({ reef: { areas } })).places.map((p) => p.key)).toEqual(["reef/2"]);
+  });
+
   it("without an ocean another top-level map is another world", () => {
     const [isle, reef] = ["isle", "reef"].map((id) => deepTree.byId.get(id)!.map);
     const maps = [{ ...isle, soundscape: ISLE }, reef];

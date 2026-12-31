@@ -19,7 +19,6 @@ const sq = (id: string, x0: number, y0: number, x1: number, y1: number): Prepare
   ],
   bbox: rect(x0, y0, x1, y1),
   bboxArea: (x1 - x0) * (y1 - y0),
-  bed: { src: `${id}.ogg` },
 });
 
 // Region 0..1000 (large), city 400..600 (small, nested), on a 0..1000 world.

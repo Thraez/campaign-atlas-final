@@ -15,7 +15,6 @@ interface SoundSettings extends SoundPrefs {
   enableSound: () => void;
   setMuted: (m: boolean) => void;
   setVolume: (v: number) => void;
-  setMapMasterGain: (g: number) => void;
   /**
    * True once the AudioContext has reached "running". A saved soundEnabled
    * survives a reload, but the browser only lets audio start from a user
@@ -79,8 +78,6 @@ export function SoundSettingsProvider({
   );
   // deps is a constant (realAudioDeps or a test stub) — stable across renders.
   const [engine] = useState(() => new AudioEngine(deps));
-  // mapMasterGain is reported by SoundscapeLayer and is not persisted.
-  const [mapMasterGain, setMapMasterGain] = useState(0.6);
   // ambiencePlaying is reported by SoundscapeLayer when a bed is active.
   const [ambiencePlaying, setAmbiencePlaying] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
@@ -114,10 +111,10 @@ export function SoundSettingsProvider({
     }
   }, [engine, prefs.muted, calmMode]);
 
-  // Push combined effective master gain = playerVolume × mapMasterGain.
+  // The master is the player's volume; a map's own volume comes with its bed (`atlasSounds`).
   useEffect(() => {
-    engine.setMasterGain(prefs.volume * mapMasterGain);
-  }, [engine, prefs.volume, mapMasterGain]);
+    engine.setMasterGain(prefs.volume);
+  }, [engine, prefs.volume]);
 
   // iOS: resume on return to foreground; suspend on hide for battery.
   // Skip resume while muted/calm — the mute effect owns the context in that case.
@@ -193,7 +190,6 @@ export function SoundSettingsProvider({
       enableSound,
       setMuted: (m) => update({ muted: m }),
       setVolume: (v) => update({ volume: Math.min(1, Math.max(0, v)) }),
-      setMapMasterGain,
       audioUnlocked,
       resumeDismissed,
       dismissResume,

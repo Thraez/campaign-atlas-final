@@ -21,12 +21,12 @@ import type { MapTree, MapTreeNode } from "@/atlas/ocean/mapTree";
 import type { TreeView, Viewport } from "@/atlas/ocean/zoomHandoff";
 import type { PlayBed } from "@/atlas/sound/AudioEngine";
 
+/** A shape to choose between, in the same pixels as the view. */
 export interface PreparedArea {
   id: string;
   points: Point[];
   bbox: BBox;
   bboxArea: number;
-  bed: SoundBed;
 }
 
 /** Fraction of the screen an area must cover before it can play. */
@@ -44,19 +44,7 @@ function areaPoints(map: MapDocument, a: SoundArea): Point[] | null {
   return points && points.length >= 3 ? points : null;
 }
 
-export function prepareAreas(map: MapDocument): PreparedArea[] {
-  const out: PreparedArea[] = [];
-  for (const a of map.soundscape?.areas ?? []) {
-    const points = areaPoints(map, a);
-    if (!points) continue;
-    const bbox = bboxOf(points);
-    if (!bbox) continue;
-    out.push({ id: a.id, points, bbox, bboxArea: rectArea(bbox), bed: a.bed });
-  }
-  return out;
-}
-
-/** A viewport rectangle in map coords (same shape as a BBox). */
+/** A viewport rectangle (same shape as a BBox). */
 export type ViewRect = BBox;
 
 /**
@@ -68,7 +56,7 @@ export type ViewRect = BBox;
  * Pure: callers pass plain numbers.
  */
 export function selectActiveBed(
-  areas: Omit<PreparedArea, "bed">[],
+  areas: PreparedArea[],
   cx: number,
   cy: number,
   view: ViewRect,
@@ -78,8 +66,8 @@ export function selectActiveBed(
   const viewArea = rectArea(view);
   if (viewArea <= 0) return prevId;
 
-  const coverage = (a: Omit<PreparedArea, "bed">) => rectIntersectArea(a.bbox, view) / viewArea;
-  const contains = (a: Omit<PreparedArea, "bed">) => pointInPolygon(cx, cy, a.points);
+  const coverage = (a: PreparedArea) => rectIntersectArea(a.bbox, view) / viewArea;
+  const contains = (a: PreparedArea) => pointInPolygon(cx, cy, a.points);
 
   const eligible = areas.filter((a) => contains(a) && (closest || coverage(a) >= FILL_MIN));
 

@@ -42,7 +42,7 @@ async function enable() {
   });
 }
 
-const renderControl = (props: { hasSoundscape?: boolean } = {}) =>
+const renderControl = (props: { hasSoundscape?: boolean; inviteHere?: boolean } = {}) =>
   render(
     <SoundSettingsProvider deps={stubDeps as any} audioAvailable={true}>
       <SoundControl {...props} />
@@ -209,6 +209,24 @@ describe("Q36 — hide sound controls when map has no soundscape", () => {
     expect(screen.queryByRole("button", { name: /hear the sounds of this place/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /mute sound|unmute sound/i })).toBeNull();
     expect(screen.queryByRole("slider", { name: /volume/i })).toBeNull();
+  });
+
+  it("where nothing can sound there is no invite, but one can mute what is on (R-123)", async () => {
+    const page = (inviteHere: boolean) => (
+      <SoundSettingsProvider deps={stubDeps as any} audioAvailable={true}>
+        <SoundControl inviteHere={inviteHere} />
+      </SoundSettingsProvider>
+    );
+    const { rerender } = render(page(false));
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(page(true));
+    await enable();
+    rerender(page(false));
+    expect(screen.getByRole("button", { name: "Mute sound" })).toBeTruthy();
+    // The next visit: sound is on, but waits for a tap.
+    cleanup();
+    render(page(false));
+    expect(screen.queryByRole("button", { name: /turn the sound back on/i })).toBeNull();
   });
 
   it("all controls render when hasSoundscape is true", () => {

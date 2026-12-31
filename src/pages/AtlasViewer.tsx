@@ -54,6 +54,7 @@ import { OceanBackground } from "@/atlas/ocean/OceanBackground";
 import { SoundSettingsProvider } from "@/atlas/sound/SoundSettingsProvider";
 import { SoundscapeLayer } from "@/atlas/sound/SoundscapeLayer";
 import { SoundControl } from "@/atlas/sound/SoundControl";
+import { atlasSounds, canSoundAt, type AtlasSounds } from "@/atlas/sound/resolveSoundscape";
 import { OfflineMenu, OfflineStatus } from "@/atlas/OfflineStatus";
 import { UpdateNotice } from "@/atlas/UpdateNotice";
 import { MapNoticeDock } from "@/atlas/MapNoticeDock";
@@ -292,6 +293,8 @@ const keepZoom = (vc: { zoom: number } | null, map: MapDocument | undefined) =>
 function cameraAt(t: FlyTarget, fallbackZoom: number): CanvasCameraState {
   return { center: [t.x, t.y], zoom: t.zoom ?? fallbackZoom };
 }
+
+const NO_SOUNDS: AtlasSounds = { places: [], ocean: null };
 
 /** How far a map lies turned on the canvas, in degrees. */
 const turnOf = (tree: MapTree, mapId: string | null | undefined) => {
@@ -621,6 +624,8 @@ export default function AtlasViewer() {
     map ? { kind: "map", mapId: map.id } : { kind: "ocean" };
   const view = viewOf(activeMap);
   const pageView = viewOf(pageMap);
+  const sounds = useMemo(() => (data ? atlasSounds(data.tree) : NO_SOUNDS), [data]);
+  const hasSounds = sounds.places.length > 0 || sounds.ocean !== null;
   // The offline menu and banner describe what is stored for this map.
   const offlineMap: OfflineMap | null = useMemo(() => {
     // On the ocean, the maps that lie on it are on screen.
@@ -1393,16 +1398,22 @@ export default function AtlasViewer() {
           onChange={onScaleBar}
         />
       )}
+      {hasSounds && (
+        <SoundscapeLayer
+          sounds={sounds}
+          tree={data.tree}
+          view={view}
+          viewHeight={activeMap?.height ?? data.tree.ocean?.height ?? 0}
+          turn={turnOf(data.tree, activeMapId)}
+        />
+      )}
       {activeMap && (
-        <>
-          <SoundscapeLayer map={activeMap} tree={data.tree} />
-          <RulerLayer
-            active={rulerActive}
-            mapId={activeMap.id}
-            mapHeight={activeMap.height}
-            scale={activeMap.scale}
-          />
-        </>
+        <RulerLayer
+          active={rulerActive}
+          mapId={activeMap.id}
+          mapHeight={activeMap.height}
+          scale={activeMap.scale}
+        />
       )}
       {showMinimap && chromeMap && (
         <AtlasMinimap map={chromeMap} layers={chromeMap.layers} frozen={chromeMap !== activeMap} />
@@ -1785,13 +1796,8 @@ export default function AtlasViewer() {
                     You have been everywhere you can go for now.
                   </div>
                 )}
-                {chromeMap && (
-                  <SoundControl
-                    hasSoundscape={
-                      chromeMap.soundscape?.enabled !== false &&
-                      (chromeMap.soundscape?.areas?.length ?? 0) > 0
-                    }
-                  />
+                {hasSounds && (
+                  <SoundControl inviteHere={canSoundAt(sounds, data.tree, viewOf(chromeMap))} />
                 )}
               </MapNoticeDock>
 

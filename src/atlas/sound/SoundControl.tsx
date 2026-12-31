@@ -92,10 +92,13 @@ function SoundInvite({
 }
 
 interface SoundControlProps {
+  /** The atlas has any sound: then the sound can be muted wherever one is. */
   hasSoundscape?: boolean;
+  /** Something can sound here, so there is something to invite to. */
+  inviteHere?: boolean;
 }
 
-export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
+export function SoundControl({ hasSoundscape = true, inviteHere = true }: SoundControlProps) {
   const {
     soundEnabled,
     audioUnlocked,
@@ -118,7 +121,7 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
   const focusSpeaker = useRef(false);
   // Calm mode keeps the atlas silent, so it offers no sound and no controls for it.
   const canSound = hasSoundscape && audioAvailable && !calmMode;
-  const welcomeShown = canSound && !soundEnabled && !dismissed;
+  const welcomeShown = canSound && inviteHere && !soundEnabled && !dismissed;
 
   // The welcome invite folds to its speaker button after a while (Q-04). A
   // timer on the invite's look only; nothing here touches sound.
@@ -162,7 +165,7 @@ export function SoundControl({ hasSoundscape = true }: SoundControlProps) {
       <span role="status" aria-live="polite" className="sr-only">
         {ambienceActive ? "Ambience playing" : ""}
       </span>
-      {canSound && awaitingGesture && !resumeDismissed && (
+      {canSound && inviteHere && awaitingGesture && !resumeDismissed && (
         <SoundInvite
           label="Turn the sound back on"
           onEnable={enableSound}
