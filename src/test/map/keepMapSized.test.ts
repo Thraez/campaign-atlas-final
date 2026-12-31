@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 describe("keepMapSized", () => {
-  it("re-measures the map every time its container changes size, without panning", () => {
+  it("re-measures the map every time its container changes size, about the middle", () => {
     const container = document.createElement("div");
     const invalidateSize = vi.fn();
     keepMapSized({ invalidateSize, getContainer: () => container });
@@ -41,7 +41,7 @@ describe("keepMapSized", () => {
     observers[0].callback();
     observers[0].callback();
     expect(invalidateSize).toHaveBeenCalledTimes(2);
-    expect(invalidateSize).toHaveBeenLastCalledWith({ pan: false });
+    expect(invalidateSize).toHaveBeenLastCalledWith();
     expect(observers[0].disconnected).toBe(false);
   });
 

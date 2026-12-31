@@ -8,13 +8,13 @@ type ResizableMap = Pick<LeafletMap, "invalidateSize" | "getContainer">;
  * container that changes width on its own (the viewer's side panel opening or
  * closing) would leave the map drawing, fitting and limiting zoom for the old
  * width. `invalidateSize` fires Leaflet's `resize`, which `OceanZoomLimit`
- * listens to. A no-op where `ResizeObserver` is missing.
+ * listens to. The place in the middle stays there, as on a window resize. A no-op where `ResizeObserver` is missing.
  *
  * Player-safe: no editor imports.
  */
 export function keepMapSized(map: ResizableMap): () => void {
   if (typeof ResizeObserver === "undefined") return () => {};
-  const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+  const observer = new ResizeObserver(() => map.invalidateSize());
   observer.observe(map.getContainer());
   return () => observer.disconnect();
 }

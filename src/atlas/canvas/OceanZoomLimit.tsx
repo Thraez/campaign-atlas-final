@@ -77,10 +77,9 @@ function setFloor(map: Map, min: number) {
  *   (the user's, a P-06 glide, a handoff), a drag, a touch or a pointer press
  *   disarms it, and the user's input always wins over a running slide. The
  *   fit, Reset and the crumb land on the fit already, so they don't move.
- * - A resize (the window, the side panel) while the camera is at the floor
- *   re-fits: new floor, fit centre, no animation, even after a drag at the
- *   floor. Elsewhere the zoom is only raised to a floor that rose above it,
- *   and the slide that follows is a jump too.
+ * - A resize (the window, a phone's address bar, the side panel) keeps the
+ *   place in the middle: the zoom is only raised to a floor that rose above it.
+ *   A camera on the fit is fitted anew, without animation.
  * - The fit itself changes under an open ocean (the editor moved a map, R-96):
  *   a camera below the new floor re-fits, as raising only the zoom about the old
  *   centre could leave every map off screen. Any other camera stays put.
@@ -141,8 +140,8 @@ export function OceanZoomLimit({
     const centre: Point | null =
       cx !== undefined && cy !== undefined && viewHeight !== undefined ? [cx, cy] : null;
     let floor: number | null = null;
-    /** A resize is moving the map: its slides jump. */
-    let resizing = false;
+    /** The floor is being set: what follows from it is no zoom of the user's. */
+    let setting: "first" | "resize" | null = null;
     /** A zoom (the user's, a glide, a handoff's) is running. */
     let zooming = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -164,14 +163,13 @@ export function OceanZoomLimit({
       if (!(size.x > 0 && size.y > 0)) return;
       const min = oceanMinZoom(size, fitWidth, fitHeight);
       if (min === null) return;
-      const wasAtFloor = atFloor();
+      const wasFit = centre && atFloor() && !offCentre(centre);
       const fitChanged = floor === null && floorFor.current === viewKey;
+      setting = floor === null ? "first" : "resize";
       floor = min;
       floorFor.current = viewKey;
-      resizing = true;
       try {
-        if (centre && (wasAtFloor || (fitChanged && map.getZoom() < min))) {
-          // The fit stays the fit across a resize, even after a drag at the floor.
+        if (centre && (wasFit || (fitChanged && map.getZoom() < min))) {
           map.options.minZoom = min;
           map.fire("zoomlevelschange");
           if (armed) armed.current = false;
@@ -181,7 +179,7 @@ export function OceanZoomLimit({
         if (map.getZoom() < min && armed) armed.current = false;
         setFloor(map, min);
       } finally {
-        resizing = false;
+        setting = null;
       }
     };
     // Settle when idle: one timer, armed by a zoom ending at the floor or by a
@@ -204,8 +202,8 @@ export function OceanZoomLimit({
     // After ZoomHandoff's own zoomend listener, which is attached first.
     const onZoomEnd = () => {
       zooming = false;
-      if (!centre || !atFloor() || !offCentre(centre)) return;
-      if (resizing) slide(centre, false);
+      if (setting === "resize" || !centre || !atFloor() || !offCentre(centre)) return;
+      if (setting) slide(centre, false);
       else arm();
     };
     // Some zooms end with a moveend only: a glide stopped by a drag

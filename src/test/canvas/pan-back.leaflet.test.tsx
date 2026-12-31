@@ -29,6 +29,16 @@ L.Map.addInitHook(function (this: L.Map) {
   map = this;
 });
 let calm = false;
+/** How often the way back was asked of a whole new scene; the canvas's own scenes have options. */
+let scenes = 0;
+vi.mock("@/atlas/canvas/scene", async (importActual) => {
+  const real = await importActual<typeof import("@/atlas/canvas/scene")>();
+  const sceneFor: typeof real.sceneFor = (...args) => {
+    if (args.length === 4) scenes++;
+    return real.sceneFor(...args);
+  };
+  return { ...real, sceneFor };
+});
 vi.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => calm }));
 
 const SEA = 6000;
@@ -57,7 +67,7 @@ let rests: number[];
 
 /** Zoom 0, so an ocean px is one on screen; `screen` 1440 x 700, `isle` 1000..2000. */
 async function show(
-  center: [number, number],
+  center: [number, number] | "fit",
   view = OCEAN,
   roam = false,
   keepView = false,
@@ -66,7 +76,7 @@ async function show(
   function Page() {
     const [at, setAt] = useState<{ view: CanvasView; camera: CanvasCamera }>({
       view,
-      camera: { center, zoom: 0 },
+      camera: center === "fit" ? center : { center, zoom: 0 },
     });
     now = at.view;
     return (
@@ -130,6 +140,76 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe("the screen changes size", () => {
+  const resized: (() => void)[] = [];
+  beforeEach(() => {
+    resized.length = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(told: () => void) {
+          resized.push(told);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {
+          resized.length = 0;
+        }
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const resize = async (width: number, height: number) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+    await act(async () => resized.forEach((told) => told()));
+    await pass(1000);
+  };
+  /** Px on screen from the middle of the screen to a spot. */
+  const off = (from: L.LatLng) => map.project(from).distanceTo(map.project(map.getCenter()));
+  const SIZES = [
+    [1440, 640],
+    [1440, 700],
+    [1440, 780],
+    [390, 700],
+  ];
+
+  it("the ocean, dragged at its outermost zoom, keeps the place in the middle", async () => {
+    await show("fit");
+    await drag(96);
+    await pass(1000);
+    const middle = map.getCenter();
+    for (const [w, h] of SIZES) {
+      await resize(w, h);
+      expect(off(middle)).toBeLessThan(2);
+      expect(map.getZoom()).toBeGreaterThanOrEqual(map.getMinZoom());
+    }
+    expect(handoffs).toBe(0);
+  });
+
+  it("the ocean no one has touched is fitted anew", async () => {
+    await show("fit");
+    const middle = map.getCenter();
+    for (const [w, h] of SIZES) {
+      await resize(w, h);
+      expect(off(middle)).toBeLessThan(2);
+      expect(map.getZoom()).toBeCloseTo(map.getMinZoom(), 6);
+    }
+  });
+
+  it("closer in, and in a map, the middle stays too", async () => {
+    for (const view of [OCEAN, { kind: "map", mapId: "isle" } as const]) {
+      await show([400, 300], view);
+      const middle = map.getCenter();
+      await resize(1000, 500);
+      expect(off(middle)).toBeLessThan(2);
+      expect(map.getZoom()).toBe(0);
+      cleanup();
+      await resize(1440, 700);
+    }
+  });
 });
 
 describe("lost at sea", () => {
@@ -221,6 +301,17 @@ describe("lost at sea", () => {
     await show([500, 500], { kind: "map", mapId: "isle" }, false, false, alone);
     await flicks(6, -750, 150);
     expect(map.getCenter().lng).toBeCloseTo(1000 - KEEP_PX + 720, -1);
+  });
+
+  it("without an ocean a drag looks for its maps once", async () => {
+    await show([500, 500], { kind: "map", mapId: "isle" }, false, false, alone);
+    scenes = 0;
+    mouse("mousedown", 700);
+    for (let i = 1; i <= 30; i++) mouse("mousemove", 700 - i * 60);
+    expect(scenes).toBe(1);
+    // Held where the isle is just off the screen.
+    expect(map.getCenter().lng).toBeCloseTo(1000 + 720, 0);
+    mouse("mouseup", -1100);
   });
 
   it("one flick runs on for about a screen at most, in the editor too", async () => {
