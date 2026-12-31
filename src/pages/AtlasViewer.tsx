@@ -88,7 +88,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { RulerLayer } from "@/atlas/ruler/RulerLayer";
 import { ScaleBarController, type ScaleBarState } from "@/atlas/scale/ScaleBar";
 import { serializeDeepLink, parseDeepLink } from "@/atlas/deepLink";
-import { oceanReach } from "@/atlas/canvas/canvasGeometry";
+import { oceanPlacedBox, oceanReach } from "@/atlas/canvas/canvasGeometry";
 import { resolveDeepLink } from "@/atlas/resolveDeepLink";
 import { currentAddress } from "@/atlas/formerAddress";
 import { pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
@@ -336,6 +336,25 @@ function clearOfSheet(
     apply(toScreen, spot)[1] - (height - sheetHeightPx(size, window.innerHeight) - SHEET_GAP_PX);
   if (over <= 0) return null;
   return { center: apply(invert(toScreen), [0, height / 2 + over]), zoom: vc.zoom };
+}
+
+/** Sea between the lowest land and the welcome card, and above the highest one. */
+const WELCOME_GAP_PX = 24;
+
+/**
+ * The ocean's first view on a phone, moved up so that the welcome card lies over the sea and not
+ * over a land, as far as there is sea above. Null when it is in the clear.
+ */
+function clearOfWelcome(tree: MapTree, c: CanvasCameraState): CanvasCameraState | null {
+  const main = document.getElementById("atlas-main");
+  const card = main?.querySelector('[aria-label="Welcome"]');
+  const lands = oceanPlacedBox(tree);
+  if (!main || !card || !lands) return null;
+  const px = 2 ** c.zoom;
+  const yOf = (y: number) => main.clientHeight / 2 + (y - c.center[1]) * px;
+  const cardTop = card.getBoundingClientRect().top - main.getBoundingClientRect().top;
+  const by = Math.min(yOf(lands.maxY) + WELCOME_GAP_PX - cardTop, yOf(lands.minY) - WELCOME_GAP_PX);
+  return by > 0 ? { ...c, center: [c.center[0], c.center[1] + by / px] } : null;
 }
 
 /**
@@ -811,6 +830,7 @@ export default function AtlasViewer() {
    * v2: the canvas reports the camera of the view on screen; remember it per view. Not one that has
    * been dragged off its map: a crumb back to that map would show the ground beside it.
    */
+  const cameraHeard = useRef(false);
   const onCanvasCamera = useCallback(
     (c: CanvasCameraState) => {
       const mapId = activeMapIdRef.current;
@@ -827,8 +847,15 @@ export default function AtlasViewer() {
         );
       if (holds) viewMemory.current.set(viewKeyOf(mapId), c);
       else viewMemory.current.delete(viewKeyOf(mapId));
+      const first = !cameraHeard.current;
+      cameraHeard.current = true;
+      const clear =
+        first && data?.tree.ocean && mapId === null && !viewCenterRef.current
+          ? clearOfWelcome(data.tree, c)
+          : null;
+      if (clear) setCamera(clear);
       // The canvas is there already: the page follows when it has time (R-123).
-      startTransition(() => setCamera(c));
+      else startTransition(() => setCamera(c));
       handleViewChange(c.center[0], c.center[1], c.zoom);
     },
     [data, handleViewChange],
@@ -868,6 +895,19 @@ export default function AtlasViewer() {
     },
     [data, goView, setActiveMapId, hasDesktopAside],
   );
+
+  /**
+   * The side panel's focus: opening or closing a story there takes away the button that was
+   * pressed. Where it goes once the panel has changed, and the row of the list it came from.
+   */
+  const panelFocus = useRef<(() => HTMLElement | null) | null>(null);
+  const openedFromRow = useRef<string | null>(null);
+  useEffect(() => {
+    const to = panelFocus.current;
+    panelFocus.current = null;
+    const at = document.activeElement;
+    if (to && (!at || at === document.body)) to()?.focus({ preventScroll: true });
+  }, [openId]);
 
   /** The pin the open story came from, when one pressed it on the v2 canvas. */
   const pressedPin = useRef<PressedPin | null>(null);
@@ -959,6 +999,11 @@ export default function AtlasViewer() {
       shownSearchRef.current = window.location.search;
       setNotFound(false);
       setOpenId(id);
+      if (document.activeElement?.closest("aside")) {
+        const row = document.activeElement.closest<HTMLElement>("[data-starter]");
+        if (row) openedFromRow.current = row.dataset.starter!;
+        panelFocus.current = () => document.querySelector<HTMLElement>("aside h2");
+      } else openedFromRow.current = null;
       pressedPin.current = at ?? null;
       // The story is opening: its small card has done its work.
       dismissPeek();
@@ -1237,12 +1282,17 @@ export default function AtlasViewer() {
   }, [searchOpen]);
 
   // Closing the panel or the sheet takes its buttons away: the focus goes back to
-  // the map. The sheet hands it over once it has gone (`onCloseAutoFocus`).
+  // the row of the list that opened it, else to the map. The sheet hands it over once it has gone (`onCloseAutoFocus`).
   const sheetReturnRef = useRef<HTMLElement | null>(null);
   const closePanel = useCallback(() => {
     if (document.activeElement?.closest("aside")) {
-      mapFocusTarget()?.focus({ preventScroll: true });
+      const row = openedFromRow.current;
+      const onMap = mapFocusTarget();
+      panelFocus.current = () =>
+        (row && document.querySelector<HTMLElement>(`[data-starter="${CSS.escape(row)}"]`)) ||
+        onMap;
     }
+    openedFromRow.current = null;
     setOpenId(null);
   }, []);
 
@@ -1382,6 +1432,9 @@ export default function AtlasViewer() {
   const minimapHeight = chromeMap && showMinimap ? minimapHeightFor(chromeMap) : null;
   // While measuring, a tap on a map's frame is a point, and the hint would be wrong.
   const canMeasureHere = hasScale(chromeMap?.scale);
+  const noRuler = chromeMap
+    ? "This map has no scale to measure by"
+    : "The sea has no scale. Go into a map to measure";
   const showLegend = isV2 && !(rulerOn && canMeasureHere) && (!chromeMap || hasChildFrames);
 
   // What stands in the map of both outputs. The scale bar and the minimap are the chrome's.
@@ -1451,6 +1504,7 @@ export default function AtlasViewer() {
                         }
                         rulerActive={rulerActive}
                         onToggleRuler={canMeasureHere ? () => setRulerActive((v) => !v) : undefined}
+                        noRuler={noRuler}
                         close={close}
                         legend={
                           <PinLegendList placements={placementsOnMap} entityById={entityById} />
@@ -1543,11 +1597,7 @@ export default function AtlasViewer() {
                 className="atlas-touch-target disabled:pointer-events-auto disabled:hover:bg-transparent disabled:hover:text-inherit"
                 onClick={() => setRulerActive((v) => !v)}
                 disabled={!canMeasureHere}
-                title={
-                  chromeMap && !canMeasureHere
-                    ? "This map has no scale to measure by"
-                    : "Measure distance (click two points)"
-                }
+                title={canMeasureHere ? "Measure distance (click two points)" : noRuler}
                 aria-label="Toggle distance ruler"
                 aria-pressed={rulerActive}
               >
@@ -1678,7 +1728,7 @@ export default function AtlasViewer() {
             )}
             {showLegend && (
               <div className="atlas-canvas-legend pointer-events-none absolute z-map-control rounded border border-border bg-background/85 px-2 py-1 text-xs text-muted-foreground">
-                <span aria-hidden="true">▭</span> map: zoom in or {pointerFine ? "click" : "tap"}
+                {`${pointerFine ? "Click" : "Tap"} or zoom into a map`}
               </div>
             )}
             {!isV2 && activeMap && (
