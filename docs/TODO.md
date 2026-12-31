@@ -8,8 +8,7 @@ in `docs/tracker/`, `docs/RELEASE.md` says what is needed for which release, and
 In this order:
 
 1. Use the new editor on the real atlas (`npm run dev`, `/atlas/edit`; the guide is `docs/DM_GUIDE.md`).
-2. Remove the old editor (R-70, branch `phase6-retire-editor`), once the new one is trusted.
-3. Private hosting, H-02 to H-04 (`docs/PRIVATE-HOSTING.md`). Blocks Sync and Tidemarrow.
+2. Private hosting, H-02 to H-04 (`docs/PRIVATE-HOSTING.md`), probably on Cloudflare; he does it later. Blocks Sync and Tidemarrow.
 
 Look and test on real hardware: the editor and a player site on a real phone (iPhone and Android), Safari,
 Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sound. The editor is at
@@ -17,8 +16,7 @@ Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sou
 
 Decisions:
 
-- The name of the city above "The Unseeing Sun" on Eloria. It stands as "Unnamed city"; change `name` in `world.yaml`.
-- Tick the three towns in the editor when players may see them (pick the land, **Maps inside it**). They are DM only now.
+- The real name of the city above "The Unseeing Sun" on Eloria, once he remembers it. It stands as "The Unseen City"; change `name` in `world.yaml`.
 - Secrets for one character: to have them on the site, put the players' keys on GitHub once
   (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
@@ -41,7 +39,7 @@ window. For Isak: try it on a real second screen (`docs/DM_GUIDE.md`, "Show the 
 The wheel with 200 pins on every map is now smooth on a slow device too, but for the very first zoom in (R-123, "Part 2: open"). Not
 tried on a real phone.
 
-Three real towns can be zoomed into (R-125), DM only. The owner said on 2026-12-31 that their pictures may be public.
+Three real towns can be zoomed into (R-125), and players see them since 2026-12-31.
 
 R-122, one sea: the engine, the editor's settings, the softer sea and seas of any colour are in `main` (PRs #202, #204, #205).
 
@@ -55,7 +53,7 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 1. Private hosting (H-02, H-03, H-04), once the owner has done the steps; by about 22 January.
 2. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
 3. A first session at the table with the real atlas, then what it shows.
-4. R-70 steps 2 to 4, after its step 1 is merged.
+4. R-70 steps 3 and 4 (the v1 path), after four weeks of normal use and two real publishes from the new editor.
 5. R-80 parts 2 to 4, integrations: when a real app needs them.
 
 ## 4. Small fixes without a ticket (write one before building)
@@ -72,6 +70,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - "Write it, then place it" makes two undo steps, the note and its pin. One step needs a change in the store.
 - While one zooms into a land, its neighbours in sight load whole too (R-91).
 - A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
+- The names of Dustbank and Xhalteah lie over a name painted on the land ("Ousbaink", "Port of Cimera") while the city is small. A place
+  for the name, set by the DM, would solve it.
 - Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
 - With reduced motion, one name in fifty is now and then missing while the map zooms, and is there when it rests (R-123).
 - A dragged ocean turned from portrait to landscape and back stays at the closer zoom.
@@ -82,6 +82,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - A link, search or list shows a note's title, also when its pin and card have another name. Show the pin's name there too?
 - The table window goes dark once more than needed after it reconnects. A card that is open there stays when the DM adds a hidden pin of the
   same note, until the DM looks elsewhere (players had the card already).
+- Secrets page: after **Forget on this device** the keyboard's focus is lost; it belongs in the key field.
+- On a wide screen, pressing the pin of the open story again adds a Back step (R-126 fixed it for phones).
 - The isolation scan compares a map's sounds by place, not by file.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.

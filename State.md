@@ -17,10 +17,11 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
   name and picture appear; and to hear: the sound.
 - **Live since 2026-12-31:** everything up to PR #217: the drags that end at the ocean's edge (#215), the map that keeps its place at a new
   screen size (#216), painted names while zooming (#217), one name on pin and card,
-  joined lines, comments kept in `world.yaml` and three hidden towns (#218). Then: a tick to show a
+  joined lines, comments kept in `world.yaml` and three towns, hidden at first (#218). Then: a tick to show a
   city and no outline over it (#219), soft city edges in the editor from the start, with names kept whole at the screen's edge
   (#220), a city's name that grows with its picture and goes once one is close (#221),
-  and three small fixes, the first that a pin on a phone keeps the story sheet and an opened secret (R-126).
+  and three small fixes, the first that a pin on a phone keeps the story sheet and an opened secret (R-126, #222).
+  Players see the three cities: Xhalteah, Dustbank and "The Unseen City", whose real name Isak fills in later.
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **The old editor is gone (R-70):** page and server side, on the owner's word of 2026-12-31. The v1 build, the
