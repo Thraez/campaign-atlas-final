@@ -55,6 +55,7 @@ export async function bringBack(
       return out.set;
     },
     out.texts,
+    out.sources,
   );
   if (problem) return failed(problem);
   await store.flush();

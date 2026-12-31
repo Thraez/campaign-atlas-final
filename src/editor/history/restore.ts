@@ -79,6 +79,8 @@ export interface Outcome {
   notes: EditorNote[];
   /** The notes to write: their text, or null for one to delete. */
   texts: Map<string, string | null>;
+  /** The texts of the atlas's own files that come back, for the comments in them. */
+  sources: Map<string, string>;
   /** Map pictures to take out of the trash first. */
   pictures: Picture[];
   /** Paths that have to be ticked too. */
@@ -501,6 +503,9 @@ function assemble(now: Now, version: Version, ticked: ReadonlySet<string>): Outc
     set,
     notes,
     texts,
+    sources: new Map(
+      chosen.flatMap((f) => (readSourcePath(f.path) && f.text !== null ? [[f.path, f.text]] : [])),
+    ),
     removes: lines.flatMap((l) => (l.how === "added" && isChosen.has(l.path) ? [l.label] : [])),
     pictures: detail.inTrash.filter((p) => wanted.has(p.path)),
     needs: [...needs],

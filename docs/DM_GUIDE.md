@@ -86,6 +86,16 @@ A new note and its pin are two steps, so **Ctrl+Z** takes back the pin first, th
 
 Press **Settings of this pin** to change its name, who sees it or how it looks. Drag a pin to move it.
 
+**A name of its own.** Under **Name on the map** a pin can have another name than its note, for a place in
+disguise, say. Players see that name on the map, on the small card when they point at the pin, and on the story it
+opens, also when they come to it by a link. If a note has pins with different names, the story has the name of the pin
+they pressed; come to in another way, it has the note's title.
+
+This doesn't keep the note's title secret. Players who may read the note still find the title in the search, in **Browse**,
+in the timeline, in lists such as **Inside**, in links from other notes and in the note's own text. The page's address
+often holds it too. The note's other names stand on the card under **aka**. Is the real name a secret? Then make a note
+titled with the name players may know, and write the real one in a second note that stays on **DM only**.
+
 **How early it shows**, under **Look**, says from how far out players see a pin. An **Early** pin shows from
 furthest out, then **Medium**, then **Late**. The pin itself stays the same size. Where names crowd each other the earlier pin
 keeps its name; the others show theirs when you zoom in or point at them. **Automatic** goes by what the pin is about, one step
@@ -130,6 +140,9 @@ them its name.
 
 Ties between notes that are written in a note's file (`relationships`, such as `lives_in`) stay as they are. You can't see
 or change them here yet.
+
+One Enter doesn't start a new line: the two lines are joined. Leave an empty line for a new paragraph. For a break within one,
+end the line with two spaces or a `\`.
 
 ## Show things to your players
 
@@ -411,8 +424,8 @@ A bar in the editor says what the table shows, and has:
 - **Close**: you are done. The window goes dark and shows nothing more. Leave it open, press **Table** next time,
   and it carries on by itself.
 
-The card has the note's own title and its summary, no more. The title is the note's also when its pin has another name
-on the map.
+The card has a name and the note's summary, no more. The name is the one on the pin, as in **A name of its own** under
+**Put a pin on a map**.
 
 Go to a place your players don't have, and the table stays where it was. Only you are told. The same goes for a pin or
 an area you hid, also when its note is one they may read. Open such a note from a list and its card stays away too: pick

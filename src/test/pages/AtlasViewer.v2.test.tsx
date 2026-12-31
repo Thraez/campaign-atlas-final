@@ -540,6 +540,138 @@ describe("a region with no note (R-79)", () => {
   });
 });
 
+describe("a pin with a name of its own", () => {
+  const Q = "quessaly-world";
+  /** The arch in disguise; `more`: names of further pins of it, beside the first. */
+  const disguised = (label: string, ...more: string[]) => {
+    const project = structuredClone(projects.main);
+    const pins = project.placements;
+    const arch = pins.find((p) => p.entityId === "the-lantern-arch" && p.mapId === Q)!;
+    project.placements = pins.filter((p) => p.entityId !== "the-lantern-arch");
+    for (const [i, name] of [label, ...more].entries()) {
+      project.placements.push({ ...arch, x: arch.x + 9 * i, label: name, opensMapId: undefined });
+    }
+    return project;
+  };
+  const pinOf = (name: string) =>
+    document.querySelector<HTMLElement>(`.atlas-viewer-pin[title^="${name}"]`)!;
+  const heading = (name: string) => screen.queryByRole("heading", { name });
+  const width = window.innerWidth;
+  afterEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  });
+
+  it("the pin, its small card and its story all have it", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("pointer: fine") || query.includes("min-width"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await open("main", `/?map=${Q}`, disguised("Old Gate"));
+    await waitFor(() => expect(pinOf("Old Gate")).not.toBeNull());
+    fireEvent.mouseOver(pinOf("Old Gate"));
+    const card = await screen.findByRole("dialog", { name: "Old Gate preview" });
+    expect(card).not.toHaveTextContent("The Lantern Arch");
+    fireEvent.click(within(card).getByRole("button", { name: "Old Gate" }));
+    await waitFor(() => expect(heading("Old Gate")).not.toBeNull());
+    expect(heading("The Lantern Arch")).toBeNull();
+  });
+
+  it("a link straight to the note has it too, on a phone as well", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+    await open("main", "/?entity=the-lantern-arch", disguised("Old Gate"));
+    const sheet = await screen.findByRole("dialog", { name: "Old Gate" });
+    // The sheet's own name, and the story's.
+    expect(within(sheet).getAllByRole("heading", { name: "Old Gate" })).toHaveLength(2);
+  });
+
+  it("with two names the pressed pin's counts, and by a link the note's title", async () => {
+    await open("main", `/?map=${Q}&entity=the-lantern-arch`, disguised("Old Gate", "Toll House"));
+    await waitFor(() => expect(heading("The Lantern Arch")).not.toBeNull());
+    await waitFor(() => expect(pinOf("Toll House")).not.toBeNull());
+    fireEvent.click(pinOf("Toll House"));
+    await waitFor(() => expect(heading("Toll House")).not.toBeNull());
+    fireEvent.click(pinOf("Old Gate"));
+    await waitFor(() => expect(heading("Old Gate")).not.toBeNull());
+    expect(heading("Toll House")).toBeNull();
+  });
+
+  it("a sealed part stays as the player left it when another pin of the note is pressed", async () => {
+    const project = disguised("Old Gate", "Toll House");
+    const note = project.entities.find((e) => e.id === "the-lantern-arch")!;
+    note.bodyHtml = '<p>Stone.</p><span data-secret-id="s1"></span>';
+    note.secrets = [{ id: "s1", lockType: "password", salt: "", iv: "", ciphertext: "" } as never];
+    await open("main", `/?map=${Q}`, project);
+    await waitFor(() => expect(pinOf("Old Gate")).not.toBeNull());
+    fireEvent.click(pinOf("Old Gate"));
+    const field = await screen.findByLabelText("Password for this secret");
+    fireEvent.change(field, { target: { value: "half a wo" } });
+    for (const name of ["Old Gate", "Toll House"]) {
+      fireEvent.click(pinOf(name));
+      await waitFor(() => expect(heading(name)).not.toBeNull());
+      expect(screen.getByLabelText("Password for this secret")).toBe(field);
+      expect(field).toHaveValue("half a wo");
+    }
+  });
+
+  it("Back, Forward and a reload show the name of the pin that was pressed then", async () => {
+    const project = disguised("Old Gate", "Toll House");
+    const is = (name: string) => waitFor(() => expect(heading(name)).not.toBeNull());
+    await open("main", `/?map=${Q}`, project);
+    await waitFor(() => expect(pinOf("Old Gate")).not.toBeNull());
+    fireEvent.click(pinOf("Old Gate"));
+    await is("Old Gate");
+    // The very same address.
+    fireEvent.click(pinOf("Toll House"));
+    await is("Toll House");
+    act(() => window.history.back());
+    await is("Old Gate");
+    // After a move of the map.
+    act(() => canvasProps.onCameraChange!({ center: [120, 130], zoom: 1 }));
+    await waitFor(() => expect(urlParam("cx")).toBe("120"));
+    fireEvent.click(pinOf("Toll House"));
+    await is("Toll House");
+    act(() => canvasProps.onCameraChange!({ center: [90, 80], zoom: 1 }));
+    await waitFor(() => expect(urlParam("cx")).toBe("90"));
+    act(() => window.history.back());
+    await is("Old Gate");
+    act(() => window.history.forward());
+    await is("Toll House");
+    // Another story, and back.
+    fireEvent.click((await searchFor("mossbeck"))[0]);
+    await waitFor(() => expect(urlParam("entity")).toBe("mossbeck-well"));
+    act(() => window.history.back());
+    await is("Toll House");
+    expect(window.location.href).not.toMatch(/pin|toll/i);
+
+    const page = () =>
+      render(
+        <MemoryRouter>
+          <AtlasViewer />
+        </MemoryRouter>,
+      );
+    cleanup();
+    page();
+    await is("Toll House");
+    // The pin is gone by the next visit: the name of the one that is left.
+    cleanup();
+    project.placements.pop();
+    page();
+    await is("Old Gate");
+  });
+
+  it("a pin that opens a map brings its story under the pin's name", async () => {
+    const project = disguised("Old Gate", "Toll House");
+    project.placements.at(-1)!.opensMapId = "brindlecross";
+    await open("main", `/?map=${Q}`, project);
+    await waitFor(() => expect(pinOf("Toll House")).not.toBeNull());
+    fireEvent.click(pinOf("Toll House"));
+    await waitFor(() => expect(canvasView()).toBe("map:brindlecross"));
+    expect(heading("Toll House")).not.toBeNull();
+  });
+});
+
 describe("AtlasViewer, v2 output", () => {
   it.each(["main", "sandbox"] as const)(
     "%s: opens on the ocean with an Ocean crumb and no Select",

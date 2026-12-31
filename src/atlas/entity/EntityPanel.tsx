@@ -433,19 +433,21 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
   );
 
   // Post-render: mount SecretBlock DOM views into placeholder spans.
-  // Runs whenever the entity body changes (new entity or re-render after edit).
+  // Runs whenever the entity body changes (new entity or re-render after edit), and not for the
+  // same story under another name: that would seal again what a player has opened.
+  const { id: storyId, bodyHtml, secrets } = entity ?? {};
   useEffect(() => {
     const el = bodyRef.current;
-    if (!el || !entity) return;
+    if (!el || storyId === undefined) return;
     const nodes = el.querySelectorAll<HTMLElement>("[data-secret-id]");
     if (nodes.length === 0) return;
-    const byId = new Map((entity.secrets ?? []).map((s) => [s.id, s]));
+    const byId = new Map((secrets ?? []).map((s) => [s.id, s]));
     nodes.forEach((node) => {
       const id = node.getAttribute("data-secret-id");
       const secret = id ? byId.get(id) : undefined;
       if (secret) mountSecretBlock(node, secret);
     });
-  }, [entity]);
+  }, [storyId, bodyHtml, secrets]);
 
   const imageCount = entity?.images.length ?? 0;
 

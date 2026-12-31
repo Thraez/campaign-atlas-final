@@ -35,6 +35,7 @@ import type { AtlasProject, Entity } from "../content/schema";
 import { MapShapes } from "../map/MapShapes";
 import { buildMapTree, worldTurn, type MapTree } from "../ocean/mapTree";
 import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
+import { namedAsPin } from "../pins/pinName";
 import { pinsToMaps } from "../pins/rank";
 import { normalizeAtlasAssetUrl } from "../url";
 import { hostOrigin, readTableMessage, type TableMessage, type TableReady } from "./messages";
@@ -183,6 +184,14 @@ function TableMap({
   );
   const open = (look?.place && entityById.get(look.place)) || null;
   const openId = open?.id ?? null;
+  const by = look?.pin;
+  const card =
+    open &&
+    namedAsPin(
+      open,
+      project.placements,
+      by && look.map !== null ? { entityId: open.id, mapId: look.map, x: by[0], y: by[1] } : null,
+    );
   const pins = useMemo<CanvasPins | undefined>(
     () =>
       tree.ocean
@@ -226,7 +235,7 @@ function TableMap({
           <Hold map={leaflet} />
         </AtlasCanvas>
       </div>
-      {open && <PlaceCard key={open.id} entity={open} />}
+      {card && <PlaceCard key={card.id} entity={card} />}
     </>
   );
 }

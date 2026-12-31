@@ -20,6 +20,8 @@ const placements = [
   makePlacement({ id: "mill@m", entityId: "mill", x: 115, y: 100 }),
 ];
 const opened = vi.fn();
+/** The pin goes along, for the name on the card. */
+const by = (entityId: string) => ({ through: expect.objectContaining({ entityId }) as unknown });
 let mouse = false;
 const area = (x: number) => ({ x, y: 78, width: 44, height: 44 }) as DOMRect;
 
@@ -61,25 +63,25 @@ describe("a press where pins overlap", () => {
   it("opens the pin whose middle is nearest, once", () => {
     const { mill } = crowded();
     fireEvent.click(mill, { clientX: 101, clientY: 100, detail: 1 });
-    expect(opened.mock.calls).toEqual([["inn", false]]);
+    expect(opened.mock.calls).toEqual([["inn", false, by("inn")]]);
   });
 
   it("opens the one on top when that is the nearest", () => {
     const { mill } = crowded();
     fireEvent.click(mill, { clientX: 112, clientY: 100, detail: 1 });
-    expect(opened.mock.calls).toEqual([["mill", false]]);
+    expect(opened.mock.calls).toEqual([["mill", false, by("mill")]]);
   });
 
   it("leaves a press without a place, as a screen reader's, to its own pin", () => {
     const { mill } = crowded();
     fireEvent.click(mill, { clientX: 0, clientY: 0, detail: 0 });
-    expect(opened.mock.calls).toEqual([["mill", false]]);
+    expect(opened.mock.calls).toEqual([["mill", false, by("mill")]]);
   });
 
   it("with a mouse opens the pin that lit up", () => {
     mouse = true;
     const { mill } = crowded();
     fireEvent.click(mill, { clientX: 101, clientY: 100, detail: 1 });
-    expect(opened.mock.calls).toEqual([["mill", false]]);
+    expect(opened.mock.calls).toEqual([["mill", false, by("mill")]]);
   });
 });

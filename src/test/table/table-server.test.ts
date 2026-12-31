@@ -435,6 +435,8 @@ describe("the rules", () => {
       await shown();
       table.look(byPin());
       await win.until((s) => s.view?.place === "marra-quillon");
+      // For the name on its card.
+      expect(win.last.view).toEqual({ ...seen("oskmark", "marra-quillon"), pin: [60, 180] });
       await table.mode(mode);
       edit(`${MARRA}player`, `${MARRA}dm`, WORLD);
       await win.wentDark();

@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { PinSpot } from "../pins/pinName";
 import { computePeekPosition, type PeekPosition } from "./computePeekPosition";
 
 const OPEN_DELAY = 200;
@@ -6,8 +7,18 @@ const CLOSE_GRACE = 80;
 const COOLING = 400;
 const CARD = { width: 240, height: 130 };
 
+/** What on the map brought a card up; empty for a link. */
+export interface PeekFrom {
+  /** The map it is on. */
+  mapId?: string | null;
+  pin?: PinSpot;
+  /** The outline of the map the note is about. */
+  frame?: boolean;
+}
+
 export interface PeekState {
   entityId: string;
+  from: PeekFrom;
   position: PeekPosition;
 }
 
@@ -17,7 +28,7 @@ export function usePeekController({
 }: {
   pointerFine: boolean;
   /** How much taller than the plain card this entry's card is, so it stays on the screen. */
-  extraHeight?: (entityId: string) => number;
+  extraHeight?: (entityId: string, from: PeekFrom) => number;
 }) {
   const extraRef = useRef(extraHeight);
   useLayoutEffect(() => {
@@ -42,13 +53,13 @@ export function usePeekController({
     }
   };
 
-  const show = useCallback((entityId: string, rect: DOMRect) => {
+  const show = useCallback((entityId: string, rect: DOMRect, from: PeekFrom = {}) => {
     const position = computePeekPosition(
       rect,
       { width: window.innerWidth, height: window.innerHeight },
-      { ...CARD, height: CARD.height + (extraRef.current?.(entityId) ?? 0) },
+      { ...CARD, height: CARD.height + (extraRef.current?.(entityId, from) ?? 0) },
     );
-    setPeek({ entityId, position });
+    setPeek({ entityId, from, position });
   }, []);
 
   const scheduleClose = useCallback(() => {
@@ -60,17 +71,17 @@ export function usePeekController({
   }, []);
 
   const onTriggerEnter = useCallback(
-    (entityId: string, rect: DOMRect, start?: { x: number; y: number }) => {
+    (entityId: string, rect: DOMRect, start?: { x: number; y: number }, from?: PeekFrom) => {
       if (!pointerFine) return;
       if (Date.now() < coolingUntil.current) return;
       clearClose();
       if (peek) {
-        show(entityId, rect);
+        show(entityId, rect, from);
         return;
       }
       clearOpen();
       startPt.current = start ?? null;
-      openTimer.current = window.setTimeout(() => show(entityId, rect), OPEN_DELAY);
+      openTimer.current = window.setTimeout(() => show(entityId, rect, from), OPEN_DELAY);
     },
     [pointerFine, peek, show],
   );

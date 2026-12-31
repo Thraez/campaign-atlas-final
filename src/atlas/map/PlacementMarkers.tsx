@@ -24,6 +24,7 @@ import {
   opensLine,
 } from "@/atlas/pins/labelLayout";
 import { guessSize, measureLabels, placeBySize } from "@/atlas/pins/measureLabels";
+import type { PinSpot } from "@/atlas/pins/pinName";
 import { pinDiscoveryClass } from "@/atlas/wander/pinDiscoveryClass";
 import { pinIcon, pinTitle } from "./pinIcon";
 import { useNearestPin } from "./nearestPin";
@@ -32,8 +33,12 @@ import { useNearestPin } from "./nearestPin";
 export interface PinWays {
   /** The map's name; undefined when this atlas doesn't have it, and the pin stays plain. */
   nameOf: (mapId: string) => string | undefined;
-  enter: (mapId: string, entityId: string) => void;
+  enter: (mapId: string, entityId: string, through?: PinSpot) => void;
 }
+
+/** `through`: the pin that was pressed, for the name on the card. */
+export type OpenEntity = (id: string, fly?: boolean, how?: { through?: PinSpot }) => void;
+export type PinPeek = (id: string, ev: MouseEvent, mapId?: string, through?: PinSpot) => void;
 
 interface EnrichedPin {
   /** A note's pins on one map share a placement id, so the second is `id#2`. */
@@ -109,7 +114,7 @@ function labelDecisions(
   if (model.labels?.key === key) return model.labels.list;
   const texts = model.pins.map(({ p, ent }) => {
     const opens = opensOf(p, model.ways);
-    const text = p.label ?? ent.title;
+    const text = p.label || ent.title;
     return { text, opens: opens && opensLine(text, opens) };
   });
   model.sizes ??= measureLabels(texts, LABEL_CLASS, OPENS_CLASS) ?? undefined;
@@ -144,10 +149,10 @@ interface PlacementMarkersProps {
   wrapWidth?: number;
   placements: MapPlacement[];
   entityById: Map<string, Entity>;
-  onOpenEntity: (id: string, fly?: boolean) => void;
+  onOpenEntity: OpenEntity;
   visited: Set<string>;
   openId: string | null;
-  onPinPeek?: (id: string, ev: MouseEvent) => void;
+  onPinPeek?: PinPeek;
   onPinPeekLeave?: () => void;
   ways?: PinWays;
 }
@@ -223,8 +228,8 @@ interface PinMarkerProps {
   labelSize: LabelSize | undefined;
   discoveryClass: string;
   active: boolean;
-  onOpenEntity: (id: string, fly?: boolean) => void;
-  onPinPeek?: (id: string, ev: MouseEvent) => void;
+  onOpenEntity: OpenEntity;
+  onPinPeek?: PinPeek;
   onPinPeekLeave?: () => void;
   /** The name of the map the pin opens, if it opens one. */
   opens: string | undefined;
@@ -249,7 +254,8 @@ const PinMarker = memo(function PinMarker({
 }: PinMarkerProps) {
   const map = useMap();
   const dim = ent.visibility === "rumor";
-  const a11yLabel = pinTitle(ent, opens);
+  const name = p.label || ent.title;
+  const a11yLabel = pinTitle({ title: name, type: ent.type }, opens);
   const icon = pinIcon(style, {
     dim,
     extraClass: active ? `${discoveryClass} atlas-viewer-pin--active` : discoveryClass,
@@ -260,7 +266,8 @@ const PinMarker = memo(function PinMarker({
   const entityId = p.entityId;
   const target = opens && onEnter ? p.opensMapId : undefined;
   const eventHandlers = useMemo<L.LeafletEventHandlerFnMap>(() => {
-    const press = () => (target ? onEnter!(target, entityId) : onOpenEntity(entityId, false));
+    const press = () =>
+      target ? onEnter!(target, entityId, p) : onOpenEntity(entityId, false, { through: p });
     return {
       click: press,
       // Leaflet forwards keydown on the focused icon to its marker, but only
@@ -273,10 +280,10 @@ const PinMarker = memo(function PinMarker({
         if (target) map.getContainer().focus({ preventScroll: true });
         press();
       },
-      mouseover: (e) => onPinPeek?.(entityId, e.originalEvent as MouseEvent),
+      mouseover: (e) => onPinPeek?.(entityId, e.originalEvent as MouseEvent, p.mapId, p),
       mouseout: () => onPinPeekLeave?.(),
     };
-  }, [map, entityId, target, onEnter, onOpenEntity, onPinPeek, onPinPeekLeave]);
+  }, [map, p, entityId, target, onEnter, onOpenEntity, onPinPeek, onPinPeekLeave]);
   const nameRef = useCallback(
     (tooltip: L.Tooltip | null) => {
       if (tooltip && labelSize) placeBySize(tooltip, labelSize);
@@ -305,8 +312,8 @@ const PinMarker = memo(function PinMarker({
           opacity={dim ? 0.7 : 0.95}
           className={`${LABEL_CLASS} ${LABEL_CLASS}--${ent.visibility}`}
         >
-          {p.label ?? ent.title}
-          {opens && <span className={OPENS_CLASS}>{opensLine(p.label ?? ent.title, opens)}</span>}
+          {name}
+          {opens && <span className={OPENS_CLASS}>{opensLine(name, opens)}</span>}
         </Tooltip>
       )}
     </Marker>

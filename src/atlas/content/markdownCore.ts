@@ -198,9 +198,11 @@ function footnoteRefExtension() {
 // Marked instance
 // ---------------------------------------------------------------------------
 
-// breaks:true — Obsidian reading view (default "Strict line breaks" OFF)
-// renders a single newline as a hard line break. Parity requires the same.
-const marked = new Marked({ async: false, gfm: true, breaks: true });
+// breaks:false: a single newline inside a paragraph joins the lines, so a note
+// with wrapped lines reads as running text. A break is written out: two spaces or
+// a backslash at the line's end, or <br>. The owner's choice; Obsidian shows a
+// single newline as a break unless its "Strict line breaks" is on.
+const marked = new Marked({ async: false, gfm: true, breaks: false });
 marked.use({ extensions: [calloutExtension(), highlightExtension()] });
 
 marked.use({

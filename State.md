@@ -15,6 +15,8 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
   same way, and the ocean has one of its own: the hum (R-123 part 3). The table window is a second window for the big screen that shows only what one campaign's players may see and
   follows the DM (R-123 part 5, built). For Isak's look: the water, the zoom, and when a map's outline,
   name and picture appear; and to hear: the sound.
+- **Live since 2026-12-31:** everything up to PR #217: the drags that end at the ocean's edge (#215), the map that keeps its place at a new
+  screen size (#216), painted names while zooming (#217). Nothing is in work. Next: the owner's answers (`docs/TODO.md`, section 1).
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **Removing the old editor (R-70):** built on the branch `phase6-retire-editor`. Waits for the owner's word that the

@@ -140,6 +140,18 @@ Status: proposed (2026-12-23), made provisionally by R-63.
 - A deleted note moves to its world's `archive/` folder. A new note that is undone goes to the
   editor's trash.
 
+## Addendum: Comments are kept
+
+Status: accepted (2026-12-31). Isak answered question 1 the other way: a save keeps the comments.
+
+- `src/editor/keepComments.ts` writes every source file the editor saves. It cuts the old text into
+  keys and list items with the places the `yaml` package finds, and writes anew only what changed;
+  the rest stays letter for letter. A comment follows its item by id and goes when it is deleted.
+- The data is never up to it: the text is read back with js-yaml and must hold exactly what
+  `sourceText` would write. If not, `sourceText`'s own text is saved, without the comments.
+- Undo and "Earlier versions" bring the comments of what they bring back.
+- `yaml` is a dev dependency, for the editor only. No player page may import it.
+
 ## Open for Isak
 
 1. **Comments in YAML files.** Recommended: today's way, keep only the leading comment block; other

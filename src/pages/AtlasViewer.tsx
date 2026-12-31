@@ -91,7 +91,7 @@ import { serializeDeepLink, parseDeepLink } from "@/atlas/deepLink";
 import { oceanPlacedBox, oceanReach } from "@/atlas/canvas/canvasGeometry";
 import { resolveDeepLink } from "@/atlas/resolveDeepLink";
 import { currentAddress } from "@/atlas/formerAddress";
-import { pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
+import { pinOfEntry, pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
 import { WrappedWorld } from "@/atlas/map/WrappedWorld";
 import type { PinWays } from "@/atlas/map/PlacementMarkers";
 import { MapShapes } from "@/atlas/map/MapShapes";
@@ -108,7 +108,7 @@ import { WanderControl } from "@/atlas/wander/WanderControl";
 import { createPortal } from "react-dom";
 import { HoverPeekCard, PEEK_OPENS_HEIGHT } from "@/atlas/peek/HoverPeekCard";
 import { ClosePeekOnZoom } from "@/atlas/peek/ClosePeekOnZoom";
-import { usePeekController } from "@/atlas/peek/usePeekController";
+import { usePeekController, type PeekFrom } from "@/atlas/peek/usePeekController";
 import { resolvePeekEntityId } from "@/atlas/peek/resolvePeekEntityId";
 import { FlatCRS } from "@/atlas/map/flatCRS";
 import {
@@ -121,6 +121,7 @@ import {
 } from "@/atlas/canvas/AtlasCanvas";
 import { apply, invert, scaleOf } from "@/atlas/canvas/matrix";
 import { placeInView, viewToScreen } from "@/atlas/canvas/scene";
+import { namedAsPin, type PinSpot } from "@/atlas/pins/pinName";
 import { pinsToMaps } from "@/atlas/pins/rank";
 import { pinDiscoveryClass } from "@/atlas/wander/pinDiscoveryClass";
 import { buildMapTree, worldTurn, type MapTree } from "@/atlas/ocean/mapTree";
@@ -438,6 +439,8 @@ export default function AtlasViewer() {
   const [glide, setGlide] = useState(0);
   const viewMemory = useRef(new Map<string, CanvasCameraState>());
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The pin the open story was reached through: its name is on the card. */
+  const [openPin, setOpenPin] = useState<PinSpot | null>(null);
   // v2: a link named another campaign or something this output doesn't have (R-35).
   const [notFound, setNotFound] = useState(false);
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
@@ -520,9 +523,10 @@ export default function AtlasViewer() {
         center: at ? { x: at.x, y: at.y } : null,
         zoom: at?.zoom ?? null,
       }),
+      openPin?.entityId === openId ? openPin : null,
     );
     shownSearchRef.current = window.location.search;
-  }, [data, urlReady, activeMapId, openId, viewCenter]);
+  }, [data, urlReady, activeMapId, openId, openPin, viewCenter]);
 
   // Load and Back/Forward read the viewport at call time, not at render.
   const hasDesktopAsideRef = useRef(hasDesktopAside);
@@ -568,6 +572,7 @@ export default function AtlasViewer() {
       );
       setActiveMapId(r.mapId);
       setOpenId(r.openId);
+      setOpenPin(pinOfEntry());
       setMobilePanelOpen(r.openSheet);
       if (r.openSheet) setSheetSize("half");
       if (!tree.ocean) {
@@ -603,7 +608,11 @@ export default function AtlasViewer() {
   // Back navigation: restore entity/map when the user presses Back
   const popStateHandler = useCallback(() => {
     if (!data || window.location.pathname !== viewerPathRef.current) return;
-    if (window.location.search === shownSearchRef.current) return;
+    if (window.location.search === shownSearchRef.current) {
+      // The same address, but maybe another pin of the note. An in-page `#` link has no state.
+      if (window.history.state) setOpenPin(pinOfEntry());
+      return;
+    }
     dismissPeekRef.current();
     applyUrl(data, activeMapId);
   }, [data, activeMapId, applyUrl]);
@@ -720,6 +729,12 @@ export default function AtlasViewer() {
   }, [data, entityById, openId]);
   /** The open story: its note, its spots, where it is, and the maps it leads to besides the one in view. */
   const openEntity_ = openId ? (entityById.get(openId) ?? null) : null;
+  /** The same under the name of its pin, for what shows it. */
+  const openStory = useMemo(
+    () =>
+      data && openEntity_ ? namedAsPin(openEntity_, data.project.placements, openPin) : openEntity_,
+    [data, openEntity_, openPin],
+  );
   const openPlacements = useMemo(
     () =>
       data && openEntity_ ? spotsOf(data.project).filter((p) => p.entityId === openEntity_.id) : [],
@@ -744,28 +759,25 @@ export default function AtlasViewer() {
 
   const pointerFine =
     typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches;
-  /** The note whose card is up for a map: one line, not what is inside, so the map stays in view. */
-  const [mapCard, setMapCard] = useState<string | null>(null);
-  /** The map of the pin whose card is up; null: the one in view. */
-  const [peekMapId, setPeekMapId] = useState<string | null>(null);
-  /** The maps that the pins of a note open, on the map its card came up on. */
+  /** The maps that the pins of a note open, on the map its card came up on: without one, the one in view. */
   const opensOf = useCallback(
-    (id: string) => {
-      const at = peekMapId ?? activeMapId;
+    (id: string, { mapId }: PeekFrom) => {
+      const at = mapId ?? activeMapId;
       return (data?.project.placements ?? []).flatMap((p) =>
         p.entityId === id && p.mapId === at && p.opensMapId ? [p.opensMapId] : [],
       );
     },
-    [data, peekMapId, activeMapId],
+    [data, activeMapId],
   );
   const peekExtraHeight = useCallback(
-    (id: string) => {
-      if (id === mapCard) return 0;
+    (id: string, from: PeekFrom) => {
+      // For a map one line, not what is inside, so the map stays in view.
+      if (from.frame) return 0;
       const e = entityById.get(id);
-      const line = opensOf(id).length > 0 ? PEEK_OPENS_HEIGHT : 0;
+      const line = opensOf(id, from).length > 0 ? PEEK_OPENS_HEIGHT : 0;
       return data && e ? insideBriefHeight(insideOf(data.project, e)) + line : 0;
     },
-    [data, entityById, mapCard, opensOf],
+    [data, entityById, opensOf],
   );
   const peekCtl = usePeekController({ pointerFine, extraHeight: peekExtraHeight });
 
@@ -775,7 +787,7 @@ export default function AtlasViewer() {
   useLayoutEffect(() => {
     peekEnterRef.current = peekCtl.onTriggerEnter;
   }, [peekCtl.onTriggerEnter]);
-  const onPinPeek = useCallback((id: string, ev: MouseEvent, mapId: string | null = null) => {
+  const showPeek = useCallback((id: string, ev: MouseEvent, from: PeekFrom) => {
     const r = {
       top: ev.clientY,
       bottom: ev.clientY + 1,
@@ -784,10 +796,12 @@ export default function AtlasViewer() {
       width: 1,
       height: 1,
     } as DOMRect;
-    setMapCard(null);
-    setPeekMapId(mapId);
-    peekEnterRef.current(id, r);
+    peekEnterRef.current(id, r, undefined, from);
   }, []);
+  const onPinPeek = useCallback(
+    (id: string, ev: MouseEvent, mapId?: string, pin?: PinSpot) => showPeek(id, ev, { mapId, pin }),
+    [showPeek],
+  );
   /** The story card of a map on the ocean or in this one (ux-flows p1). Without a story: only its name. */
   const { onTriggerLeave: onPeekLeave } = peekCtl;
   const onFrameHover = useCallback(
@@ -797,10 +811,9 @@ export default function AtlasViewer() {
       const map = data.tree.byId.get(mapId)?.map;
       const about = map && noteOfMap(data.project, map);
       if (!about?.summary) return;
-      onPinPeek(about.id, ev);
-      setMapCard(about.id);
+      showPeek(about.id, ev, { frame: true });
     },
-    [data, rulerActive, onPinPeek, onPeekLeave],
+    [data, rulerActive, showPeek, onPeekLeave],
   );
   // Turning the ruler on unbinds region handlers mid-hover, so no mouseout comes.
   const { dismiss: dismissPeek } = peekCtl;
@@ -823,6 +836,7 @@ export default function AtlasViewer() {
       push: boolean,
       entityId = openId,
       byZoom = false,
+      through = openPin,
     ) => {
       const mapId = next.kind === "map" ? next.mapId : null;
       const kept = cam === "memory" ? viewMemory.current.get(viewKeyOf(mapId)) : undefined;
@@ -838,6 +852,7 @@ export default function AtlasViewer() {
             center: vc ? { x: vc.x, y: vc.y } : null,
             zoom: vc?.zoom ?? null,
           }),
+          through?.entityId === entityId ? through : null,
         );
       }
       shownSearchRef.current = window.location.search;
@@ -847,7 +862,7 @@ export default function AtlasViewer() {
       setViewCenter(vc);
       viewCenterRef.current = vc;
     },
-    [data, openId, setActiveMapId],
+    [data, openId, openPin, setActiveMapId],
   );
 
   /** The map has been moved by hand: the ocean's view is no longer the page's to move clear of the welcome. */
@@ -980,7 +995,8 @@ export default function AtlasViewer() {
    * `findMap`: a spot on another map is gone to as well (search, which looks
    * through the whole atlas). `inSheet`: asked for inside the open story, which
    * keeps its height. `at`: the pin pressed on the v2 canvas, of any map on screen: one stays
-   * where one is, whichever map that pin is on.
+   * where one is, whichever map that pin is on. `through`: the pin it is reached by, whose name
+   * the card has.
    */
   const openEntity = useCallback(
     (
@@ -990,7 +1006,8 @@ export default function AtlasViewer() {
         findMap = false,
         inSheet = false,
         at,
-      }: { findMap?: boolean; inSheet?: boolean; at?: PressedPin } = {},
+        through,
+      }: { findMap?: boolean; inSheet?: boolean; at?: PressedPin; through?: PinSpot } = {},
     ) => {
       const activeId = activeMapIdRef.current;
       const size: SheetSize = inSheet ? sheetSize : fly ? "half" : "peek";
@@ -1032,10 +1049,12 @@ export default function AtlasViewer() {
           center: cam ? { x: cam.center[0], y: cam.center[1] } : vc ? { x: vc.x, y: vc.y } : null,
           zoom: cam ? cam.zoom : (vc?.zoom ?? null),
         }),
+        through,
       );
       shownSearchRef.current = window.location.search;
       setNotFound(false);
       setOpenId(id);
+      setOpenPin(through ?? null);
       if (document.activeElement?.closest("aside")) {
         const row = document.activeElement.closest<HTMLElement>("[data-starter]");
         if (row) openedFromRow.current = row.dataset.starter!;
@@ -1100,9 +1119,10 @@ export default function AtlasViewer() {
       data && !rulerActive
         ? {
             nameOf: opensName!,
-            enter: (mapId, entityId) => {
-              goView({ kind: "map", mapId }, "fit", true, entityId);
+            enter: (mapId, entityId, through) => {
+              goView({ kind: "map", mapId }, "fit", true, entityId, false, through ?? null);
               setOpenId(entityId);
+              setOpenPin(through ?? null);
               dismissPeek();
               if (!hasDesktopAside) {
                 setSheetSize("peek");
@@ -1124,9 +1144,9 @@ export default function AtlasViewer() {
             opens: opensName,
             lookOf: (id) => pinDiscoveryClass(id, visited),
             openId,
-            onOpen: (pin) => openEntity(pin.entityId, false, { at: pin }),
-            onEnter: (mapId, entityId) => pinWays?.enter(mapId, entityId),
-            onPeek: (pin, ev) => onPinPeek(pin.entityId, ev, pin.mapId),
+            onOpen: (pin) => openEntity(pin.entityId, false, { at: pin, through: pin }),
+            onEnter: (mapId, entityId, pin) => pinWays?.enter(mapId, entityId, pin),
+            onPeek: (pin, ev) => onPinPeek(pin.entityId, ev, pin.mapId, pin),
             onPeekLeave,
           }
         : undefined,
@@ -1214,12 +1234,12 @@ export default function AtlasViewer() {
     setWanderEmpty(false);
     if (data.tree.ocean) {
       showPlacement(target, false);
-      openEntity(target.entityId, false);
+      openEntity(target.entityId, false, { through: target });
       return;
     }
     if (target.mapId !== activeMapId) setActiveMapId(target.mapId);
     const targetMap = data.project.maps.find((m) => m.id === target.mapId);
-    openEntity(target.entityId, false);
+    openEntity(target.entityId, false, { through: target });
     if (targetMap) setFlyTarget({ x: target.x, y: target.y, height: targetMap.height });
   }, [data, visited, activeMapId, openEntity, showPlacement, setActiveMapId]);
 
@@ -1260,7 +1280,6 @@ export default function AtlasViewer() {
       const a = (e.target as HTMLElement).closest<HTMLElement>("a.atlas-wikilink");
       if (!a) return;
       const id = resolvePeekEntityId(a);
-      setPeekMapId(null);
       if (id) peekCtl.onTriggerEnter(id, a.getBoundingClientRect(), { x: e.clientX, y: e.clientY });
     };
     const out = (e: MouseEvent) => {
@@ -1949,7 +1968,7 @@ export default function AtlasViewer() {
                 </button>
                 <EntityPanel
                   ref={setPanelEl}
-                  entity={openEntity_}
+                  entity={openStory}
                   placements={openPlacements}
                   entityById={entityById}
                   onOpenEntity={openEntity}
@@ -1998,7 +2017,7 @@ export default function AtlasViewer() {
         <Held still={still}>
           {!hasDesktopAside && (
             <StorySheet
-              entity={mobilePanelOpen ? openEntity_ : null}
+              entity={mobilePanelOpen ? openStory : null}
               where={openWhere}
               size={sheetSize}
               onSize={resizeSheet}
@@ -2012,7 +2031,7 @@ export default function AtlasViewer() {
             >
               <EntityPanel
                 ref={setPanelEl}
-                entity={openEntity_}
+                entity={openStory}
                 placements={openPlacements}
                 entityById={entityById}
                 onOpenEntity={openFromSheet}
@@ -2088,31 +2107,36 @@ export default function AtlasViewer() {
               }}
             >
               <HoverPeekCard
-                entity={entityById.get(peekCtl.peek.entityId)!}
+                entity={namedAsPin(
+                  entityById.get(peekCtl.peek.entityId)!,
+                  data.project.placements,
+                  peekCtl.peek.from.pin,
+                )}
                 hasPlacement={spotsOf(data.project).some(
                   (p) => p.entityId === peekCtl.peek!.entityId,
                 )}
                 onOpen={() => {
-                  const id = peekCtl.peek!.entityId;
+                  const { entityId: id, from } = peekCtl.peek!;
                   peekCtl.dismiss();
-                  openEntity(id);
+                  openEntity(id, true, { through: from.pin });
                 }}
                 onFlyToMap={() => {
-                  const id = peekCtl.peek!.entityId;
+                  const { entityId: id, from } = peekCtl.peek!;
                   peekCtl.dismiss();
-                  const pl = spotsOf(data.project).find((p) => p.entityId === id);
+                  // From a pin's card to that pin, as the card has its name.
+                  const pl = from.pin ?? spotsOf(data.project).find((p) => p.entityId === id);
                   if (pl && isV2) {
                     showPlacement(pl, false);
-                    openEntity(id, false);
+                    openEntity(id, false, { through: from.pin });
                   } else if (pl) {
                     if (pl.mapId !== activeMapId) setActiveMapId(pl.mapId);
                     const m = data.project.maps.find((mm) => mm.id === pl.mapId);
-                    openEntity(id, false);
+                    openEntity(id, false, { through: from.pin });
                     if (m) setFlyTarget({ x: pl.x, y: pl.y, height: m.height });
                   }
                 }}
                 inside={
-                  peekCtl.peek.entityId === mapCard
+                  peekCtl.peek.from.frame
                     ? undefined
                     : insideOf(data.project, entityById.get(peekCtl.peek.entityId)!)
                 }
@@ -2120,7 +2144,7 @@ export default function AtlasViewer() {
                   peekCtl.dismiss();
                   openEntity(id);
                 }}
-                opens={opensOf(peekCtl.peek.entityId).flatMap(
+                opens={opensOf(peekCtl.peek.entityId, peekCtl.peek.from).flatMap(
                   (id) => data.tree.byId.get(id)?.map.name ?? [],
                 )}
                 onMouseEnter={peekCtl.onCardEnter}

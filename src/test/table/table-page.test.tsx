@@ -21,8 +21,15 @@ vi.mock("@/pwa", async (original) => ({
 const project = {
   ...makeProject({
     maps: [...deepTree.byId.values()].map((n) => n.map),
-    entities: [makeEntity({ id: "mill", title: "The Mill", summary: "It turns at night." })],
-    placements: [makePlacement({ id: "mill@isle", entityId: "mill", mapId: "isle" })],
+    entities: [
+      makeEntity({ id: "mill", title: "The Mill", summary: "It turns at night." }),
+      makeEntity({ id: "lair", title: "The Lair" }),
+    ],
+    placements: [
+      makePlacement({ id: "mill@isle", entityId: "mill", mapId: "isle" }),
+      makePlacement({ id: "lair@isle", entityId: "lair", mapId: "isle", x: 10, y: 20, label: "Inn" }), // prettier-ignore
+      makePlacement({ id: "lair@isle", entityId: "lair", mapId: "isle", x: 30, y: 40, label: "Shop" }), // prettier-ignore
+    ],
   }),
   ocean: {
     width: 10000,
@@ -100,6 +107,16 @@ it("opens the card of a place it has, and nothing for another", async () => {
   expect(screen.getByText("It turns at night.")).toBeTruthy();
   await say(view({ place: "somewhere-hidden" }));
   expect(screen.queryByRole("heading")).toBeNull();
+});
+
+it("a card has the name of the pin it was opened by", async () => {
+  await open();
+  await say(view({ place: "lair", pin: [30, 40] }));
+  expect(screen.getByRole("heading").textContent).toBe("Shop");
+  await say(view({ place: "lair", pin: [10, 20] }));
+  expect(screen.getByRole("heading").textContent).toBe("Inn");
+  await say(view({ place: "lair" }));
+  expect(screen.getByRole("heading").textContent).toBe("The Lair");
 });
 
 it("stays where it is for a map it doesn't have", async () => {

@@ -58,7 +58,7 @@ Places.
 
 | What                                                                                   | Why                                                                     |
 | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Line breaks in a story follow the note's own lines                                     | On purpose, as Obsidian shows them (`breaks` in `markdownCore.ts`)      |
+| Line breaks in a story follow the note's own lines                                     | Changed later: single breaks are joined (`docs/MARKDOWN_PARITY.md`)     |
 | `atlas/revealed.json` gives a 404 when search opens                                    | Only a push writes that file. The "recent" filter hides without it      |
 | Links in running text, and entry names on Browse, are lower than 40 px                 | Text links keep the text's height. On Browse the whole card is the link |
 | At 200% text on a phone, the scale bar lies over Wander and the last breadcrumb is cut | Needs another layout of the map's corners                               |

@@ -16,13 +16,29 @@ describe("markdownCore", () => {
     expect(html).not.toContain("<script>");
   });
 
-  // Phase 3 parity: Obsidian reading view (default "Strict line breaks" OFF)
-  // renders a single newline inside a paragraph as a hard line break.
-  it("converts a single newline to <br> (Obsidian reading-view parity)", () => {
-    const html = markdownToHtml("first line\nsecond line");
-    expect(html).toContain("<br>");
-    expect(html).toContain("first line");
-    expect(html).toContain("second line");
+  it.each([
+    ["a paragraph", "first line\nsecond line"],
+    ["Windows line ends", "first line\r\nsecond line"],
+    ["a list item", "- first line\n  second line"],
+    ["a quote", "> first line\n> second line"],
+    ["a callout", "> [!note] Title\n> first line\n> second line"],
+  ])("a single newline joins the lines in %s", (_where, md) => {
+    const html = renderMarkdownBodyToSafeHtml(md);
+    expect(html).toMatch(/first line\ssecond line/);
+    expect(html).not.toContain("<br");
+  });
+
+  it.each([
+    ["two spaces", "first line  \nsecond line"],
+    ["a backslash", "first line\\\nsecond line"],
+    ["<br>", "first line<br>second line"],
+    ["two spaces in a callout", "> [!note] Title\n> first line  \n> second line"],
+  ])("a break that is written out stays: %s", (_how, md) => {
+    expect(renderMarkdownBodyToSafeHtml(md)).toMatch(/first line<br>\s*second line/);
+  });
+
+  it("code keeps its lines", () => {
+    expect(markdownToHtml("```\none\ntwo\n```")).toContain("one\ntwo");
   });
 
   it("a blank line still separates paragraphs (not a <br>)", () => {
@@ -39,7 +55,7 @@ describe("markdownCore", () => {
   });
 });
 
-describe("line-break parity does not regress block constructs", () => {
+describe("line breaks do not regress block constructs", () => {
   it("multi-line list stays a list, not <br>-joined", () => {
     const html = markdownToHtml("- one\n- two\n- three");
     expect(html).toContain("<li>one</li>");

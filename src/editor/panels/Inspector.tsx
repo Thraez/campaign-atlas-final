@@ -402,6 +402,12 @@ function PinInspector({
         placeholder={note?.title ?? pin.note}
         onCommit={(v) => actions.run("Name pin", cmd.setPinLabel(map.id, index, v))}
       />
+      {note && pin.label && pin.label !== note.title && (
+        <Hint>
+          The story it opens has this name too. "{note.title}" is no secret: players who may read
+          the note still find it in search, lists and links.
+        </Hint>
+      )}
       <PinOpensMap
         set={set}
         map={map}

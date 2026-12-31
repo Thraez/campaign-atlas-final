@@ -97,3 +97,22 @@ it("dismiss immediately closes the peek card", () => {
   act(() => result.current.dismiss());
   expect(result.current.peek).toBeNull();
 });
+
+it("crossing pins redraws nothing until a card opens, and the card knows its pin", () => {
+  let draws = 0;
+  const { result } = renderHook(() => {
+    draws++;
+    return usePeekController({ pointerFine: true });
+  });
+  const pin = (x: number) => ({ entityId: "a", mapId: "m", x, y: 0 });
+  for (const x of [1, 2, 3]) {
+    act(() => result.current.onTriggerEnter("a", rect, undefined, { mapId: "m", pin: pin(x) }));
+  }
+  expect(draws).toBe(1);
+  act(() => vi.advanceTimersByTime(200));
+  expect(draws).toBe(2);
+  expect(result.current.peek?.from.pin).toEqual(pin(3));
+  // A link to the same note says nothing of a pin.
+  act(() => result.current.onTriggerEnter("a", rect));
+  expect(result.current.peek?.from).toEqual({});
+});

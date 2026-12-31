@@ -156,7 +156,7 @@ describe("PlacementMarkers: a pin that opens a map (R-83)", () => {
     press("Enter");
     press(" ");
     press("x");
-    expect(enter.mock.calls).toEqual(Array(3).fill(["cellar", "loc-1"]));
+    expect(enter.mock.calls).toEqual(Array(3).fill(["cellar", "loc-1", WAY]));
     expect(onOpenEntity).not.toHaveBeenCalled();
     expect(container.textContent).toContain("Opens The Cellar");
     expect(handlers.title).toBe("Loc One, Location, opens the map The Cellar");
@@ -170,7 +170,7 @@ describe("PlacementMarkers: a pin that opens a map (R-83)", () => {
     const { onOpenEntity, enter, container } = setup(() => undefined, withWays);
     handlers.last.click({});
     press("Enter");
-    expect(onOpenEntity.mock.calls).toEqual(Array(2).fill(["loc-1", false]));
+    expect(onOpenEntity.mock.calls).toEqual(Array(2).fill(["loc-1", false, { through: WAY }]));
     expect(enter).not.toHaveBeenCalled();
     expect(`${container.textContent} ${handlers.title} ${handlers.html}`).not.toMatch(
       /opens|cellar/i,
@@ -203,7 +203,7 @@ describe("PlacementMarkers: keyboard opens a pin", () => {
   it.each(["Enter", " "])("opens the note on %j and prevents the default", (key) => {
     const { onOpenEntity, press } = setup();
     const ev = press(key);
-    expect(onOpenEntity).toHaveBeenCalledWith("loc-1", false);
+    expect(onOpenEntity).toHaveBeenCalledWith("loc-1", false, { through: PLACEMENT });
     expect(ev.defaultPrevented).toBe(true);
   });
 
