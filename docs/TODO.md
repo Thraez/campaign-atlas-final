@@ -77,6 +77,7 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - A link or list shows a note's title, also when its pin and card have another name. The search shows both (R-129). Show the pin's name there too?
 - Sliders other than the fade's (loudness, area strength, waves) make one undo step per arrow press (R-130).
 - The fog brush has no keyboard way; **Shape** and **Reveal at once** do (R-130).
+- Sync doesn't say why a removed name stays hidden when its memory file was deleted and a note is too large to read (R-132).
 - The isolation scan compares a map's sounds by place, not by file.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.

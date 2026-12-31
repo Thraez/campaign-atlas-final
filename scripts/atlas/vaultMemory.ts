@@ -14,7 +14,7 @@ import {
   type FolderRule,
   type VaultNow,
 } from "../../src/atlas/import/vaultFolders";
-import type { OldNamesWhy, VaultNames } from "./vaultNames";
+import { splitNames, type FoundNote, type OldNamesWhy, type VaultNames } from "./vaultNames";
 
 export const VAULT_MEMORY_FILE = ".local-atlas/vault-memory.json";
 
@@ -29,11 +29,19 @@ export interface VaultMemory {
    * Every note, and those that are gone until the DM says that this is the whole vault. `renamed`:
    * Sync found it under another name. Its old names stay hidden, but nothing is asked about it.
    */
-  notes: Record<string, { names: string[]; hidden?: true; renamed?: true }>;
+  notes: Record<string, RememberedNote>;
   /** What is under Never read and was found once, or forgotten: its folders are in `folders`. */
   never: string[];
   /** There was a list of hidden names before this: nobody knows whether this is all of that vault. */
   unsure?: true;
+}
+
+interface RememberedNote {
+  names: string[];
+  hidden?: true;
+  renamed?: true;
+  /** No check could read it yet. `listed`: the list is from before this memory, and may have more of its names. */
+  unread?: "new" | "listed";
 }
 
 interface MemoryFile {
@@ -200,7 +208,53 @@ export function vaultNow(
   };
 }
 
+/**
+ * What a check found, with what is known of the notes it couldn't read: their names of before too,
+ * and hidden if they were. `emptied`: a hidden note that is empty now counts as missing, since it may
+ * still be downloading; not one that keeps its names hidden as it is, or that the DM `answered` for.
+ */
+function withRemembered(
+  found: VaultNames,
+  memory: VaultMemory | null,
+  hadNames: boolean,
+  rule: FolderRule,
+  answered: (p: string, n: RememberedNote) => boolean,
+) {
+  const known = new Map(Object.entries(memory?.notes ?? {}).map(([p, n]) => [folderKey(p), n]));
+  const emptied: string[] = [];
+  let complete = true;
+  const notes = Object.entries(found.notes).flatMap(([p, n]): [string, RememberedNote][] => {
+    const { unread, empty, ...note }: FoundNote = n;
+    const old = known.get(folderKey(p));
+    const wasHidden = !!old && old.unread !== "new" && (old.hidden || rule(p) !== "players");
+    if (empty && old && wasHidden && !answered(p, old)) {
+      const has = new Set(note.names.map(looseNameKey));
+      if (note.hidden && old.names.every((x) => has.has(looseNameKey(x)))) return [[p, note]];
+      emptied.push(p);
+      return [];
+    }
+    if (!unread) return [[p, note]];
+    const listed = old ? old.unread === "listed" : memory ? memory.unsure === true : hadNames;
+    if (listed) complete = false;
+    const never = listed ? "listed" : unread === "all" && (!old || old.unread) ? "new" : undefined;
+    return [
+      [
+        p,
+        {
+          names: [...new Set([...note.names, ...(old?.names ?? [])])],
+          ...((note.hidden || wasHidden) && { hidden: true }),
+          ...(never && { unread: never }),
+        },
+      ],
+    ];
+  });
+  const byPath = Object.fromEntries(notes);
+  return { ...splitNames(byPath), complete, notes: byPath, emptied };
+}
+
 export interface VaultLook {
+  /** What the check found, with what is known of the notes it couldn't read. */
+  found: Omit<VaultNames, "notes">;
   /** What to remember of the vault from now on. */
   memory: VaultMemory | null;
   /** Null when this is known to be the whole vault, and all of it could be opened. */
@@ -213,16 +267,23 @@ export interface VaultLook {
 
 /**
  * Whether this is the whole vault the last check saw, and what to remember of it.
+ *
+ * Every hidden note a check ever saw is remembered, also one of a vault that may be another. Its
+ * names stay hidden until one of these, and nothing else lets one go (R-132):
+ * - the note is there, can be read, has something in it, and doesn't have the name any more;
+ * - a note for players has the name;
+ * - the note is missing or empty and the DM says so: `isWhole`, of the notes in `saidGone`, or without that
+ *   of all that are missing but the renamed ones.
+ *
  * `rule`: who gets each folder now. `hadNames`: there is a list of hidden names already.
- * `isWhole`: the DM says so. With `saidGone` only that these notes are gone, so nothing else is let go;
- * without it every note that is missing is, but a renamed one keeps its old name hidden. `followed`: the notes that Sync found under another name; `sure`: not by a guess.
+ * `followed`: the notes that Sync found under another name; `sure`: not by a guess.
  */
 export function lookAtVault(
   memory: VaultMemory | null,
   vault: VaultPaths,
   rules: VaultRules,
   now: VaultNow,
-  found: VaultNames,
+  inVault: VaultNames,
   {
     rule,
     hadNames,
@@ -239,33 +300,55 @@ export function lookAtVault(
     sure: readonly string[];
   },
 ): VaultLook {
-  const seen = new Map(Object.entries(found.notes));
   // An empty folder is nobody's whole vault.
-  const said = isWhole && seen.size > 0;
+  const said = isWhole && Object.keys(inVault.notes).length > 0;
   const saidAll = said && saidGone === undefined;
   const moved = keysOf(sure);
   const all = Object.entries(memory?.notes ?? {}).map(
     ([p, n]) => [p, moved.has(folderKey(p)) ? { ...n, renamed: true as const } : n] as const,
   );
+  const forgotten = keysOf(saidGone ?? []);
+  const isAnswered = (p: string, n: RememberedNote) =>
+    said && (saidGone ? forgotten.has(folderKey(p)) : !n.renamed);
+  const {
+    emptied,
+    notes: read,
+    ...known
+  } = withRemembered(inVault, memory, hadNames, rule, isAnswered);
+  const found = {
+    ...known,
+    ...(inVault.unopened && { unopened: inVault.unopened }),
+  };
+  const seen = new Map(Object.entries(read));
   const there = keysOf(vault.files);
+  const empty = keysOf(emptied);
+  for (const p of empty) there.delete(p);
   const names = new Set([...found.names, ...found.open].map(looseNameKey));
-  // Moved is not gone: its names are still in the vault.
+  // Not while all its names are in the vault: it may only have moved.
   const isGone = ([p, n]: (typeof all)[number]) =>
     !there.has(folderKey(p)) && !n.names.every((name) => names.has(looseNameKey(name)));
-  const forgotten = keysOf(saidGone ?? []);
   // Only what the DM answered for is let go.
-  const before = all.filter(([p, n]) => {
-    const answered = saidGone ? forgotten.has(folderKey(p)) : !n.renamed;
-    return !(said && answered && isGone([p, n]));
-  });
+  const before = all.filter(([p, n]) => !(isAnswered(p, n) && isGone([p, n])));
   const gone = before.filter(isGone);
+  // Other notes have all its names now, so it is asked about once they don't. Not when players may
+  // know them, or when one of the same file name has them all: then that is the note.
+  const open = new Set(found.open.map(looseNameKey));
+  const fileOf = (p: string) => folderKey(path.posix.basename(p));
+  const elsewhere = before.filter(([p, n]) => {
+    if (there.has(folderKey(p)) || isGone([p, n])) return false;
+    const allIn = (names: ReadonlySet<string>) => n.names.every((x) => names.has(looseNameKey(x)));
+    const isMoved = ([q, s]: [string, { names: string[]; hidden?: true }]) =>
+      s.hidden && fileOf(q) === fileOf(p) && allIn(new Set(s.names.map(looseNameKey)));
+    // An empty file is still at its place, so it didn't move.
+    return !allIn(open) && (empty.has(folderKey(p)) || ![...seen].some(isMoved));
+  });
   // Another vault, or one that hardly started to download: it says nothing about this one.
   // Only what the last check saw counts: every old name stays in `notes`, so those add up.
   const last = keysOf(memory?.files ?? []);
-  const known = keysOf(followed);
+  const elsewhereNow = keysOf(followed);
   const wasThere = all.filter(([p]) => last.has(folderKey(p)));
   const left = gone.filter(
-    ([p, n]) => last.has(folderKey(p)) && !known.has(folderKey(p)) && !n.renamed,
+    ([p, n]) => last.has(folderKey(p)) && !elsewhereNow.has(folderKey(p)) && !n.renamed,
   );
   const isOther = !saidAll && left.length * 2 > wasThere.length;
   const hidden = gone.filter(([p, n]) => n.hidden || rule(p) !== "players");
@@ -300,26 +383,26 @@ export function lookAtVault(
           ? "hidden"
           : "players";
   if (isOther && memory) {
-    // It may still be this one, so what it hides is remembered too. That only hides more.
+    // It may still be this one, so what it hides is remembered too: the next check asks about it.
     const hiding = vault.folders
       .map((f) => [f, was(f)] as const)
       .filter(([, w]) => w !== "players");
     const folders = { ...memory.folders, ...Object.fromEntries(hiding) };
     const notes = Object.fromEntries(before);
-    // So are its notes, when some of this one's are in it: the next question names those that go.
-    if (left.length < wasThere.length) {
-      for (const [p, n] of seen) {
-        const old = Object.hasOwn(notes, p) ? notes[p] : undefined;
-        notes[p] = {
-          names: [...new Set([...n.names, ...(old?.names ?? [])])],
-          ...((n.hidden || old?.hidden) && { hidden: true }),
-        };
-      }
+    for (const [p, n] of seen) {
+      if (!n.hidden) continue;
+      const old = Object.hasOwn(notes, p) ? notes[p] : undefined;
+      const unread = old?.unread === "listed" ? old.unread : n.unread;
+      notes[p] = {
+        names: [...new Set([...n.names, ...(old?.names ?? [])])],
+        hidden: true,
+        ...(unread && { unread }),
+      };
     }
-    return { memory: { ...memory, folders, notes }, why, goneNames, renamed };
+    return { found, memory: { ...memory, folders, notes }, why, goneNames, renamed };
   }
-  const old = new Map(before);
   return {
+    found,
     why,
     goneNames,
     renamed,
@@ -329,16 +412,7 @@ export function lookAtVault(
         ...vault.folders.map((f) => [f, was(f)] as const),
       ]),
       files: vault.files,
-      notes: Object.fromEntries([
-        ...gone,
-        // Some of its names may be missing when it can't be read.
-        ...[...seen].map(([p, n]) => [
-          p,
-          found.complete
-            ? n
-            : { ...n, names: [...new Set([...n.names, ...(old.get(p)?.names ?? [])])] },
-        ]),
-      ]),
+      notes: Object.fromEntries([...gone, ...elsewhere, ...seen]),
       never: [
         ...new Set([...(memory?.never ?? []), ...rules.never.filter((e) => !now.lost.includes(e))]),
       ],

@@ -465,6 +465,131 @@ describe("a hidden note that gets another name (R-131)", () => {
     expect((await check()).notWhole).toBeUndefined();
   });
 
+  it("one that came while every other note was missing is remembered too (R-132)", async () => {
+    choose({ ...USUAL_FOLDERS, Prep: "skip" });
+    await sync();
+    const KELL = "Prep/Zorvane Kell.md";
+    for (const p of [OATH, PIP]) fs.rmSync(path.join(vault, p));
+    inVault(KELL, "The traitor.\n");
+    await check();
+    fs.rmSync(path.join(vault, KELL));
+    inVault(OATH, "Sworn at the ford by [[Zorvane Kell]].\n");
+    inVault(PIP, "Pip sells rope.\n");
+    expect((await check()).notWhole).toMatchObject({ stops: false, canSay: true, deleted: [KELL] });
+    await sync((l) => l.id === "the-oath");
+    expect(names()).toContain("Zorvane Kell");
+    expect(await shipped()).not.toContain("Zorvane Kell");
+    // One answer, and it isn't asked again.
+    const said = await check(request({ whole: true, gone: [KELL] }));
+    expect(said.notWhole).toBeUndefined();
+    expect(names()).not.toContain("Zorvane Kell");
+    expect((await check()).notWhole).toBeUndefined();
+  });
+
+  it("one whose name another hidden note took over is asked about once that one drops it (R-132)", async () => {
+    choose({ ...USUAL_FOLDERS, Prep: "skip" });
+    const KELL = "Prep/Zorvane Kell.md";
+    inVault(KELL, "The traitor.\n");
+    await sync();
+    fs.rmSync(path.join(vault, KELL));
+    inVault("Prep/Plans.md", "---\naliases: [Zorvane Kell]\n---\nSoon.\n");
+    expect((await check()).notWhole).toBeUndefined();
+    inVault("Prep/Plans.md", "Soon.\n");
+    expect((await check()).notWhole).toMatchObject({ deleted: [KELL] });
+    expect(names()).toContain("Zorvane Kell");
+  });
+
+  it("one that moved to another folder isn't asked about, then or later (R-132)", async () => {
+    choose({ ...USUAL_FOLDERS, Prep: "skip" });
+    inVault("Prep/Zorvane Kell.md", "---\naliases: [The Heron]\n---\nThe traitor.\n");
+    await sync();
+    move("Prep/Zorvane Kell.md", "Prep/Old/Zorvane Kell.md");
+    expect((await check()).notWhole).toBeUndefined();
+    inVault("Prep/Old/Zorvane Kell.md", "The traitor.\n");
+    expect((await check()).notWhole).toBeUndefined();
+    expect(names()).not.toContain("The Heron");
+  });
+
+  describe("whose file can't be read any more (R-132)", () => {
+    const KELL = "Prep/Zorvane Kell.md";
+    const TEXT = "---\naliases: [The Heron]\n---\nThe traitor.\n";
+    beforeEach(async () => {
+      choose({ ...USUAL_FOLDERS, Prep: "skip" });
+      inVault(KELL, TEXT);
+      await sync();
+      inVault(OATH, "Sworn at the ford by [[The Heron]].\n");
+    });
+    const heronIsKept = async () => {
+      expect(names()).toContain("The Heron");
+      await sync((l) => l.id === "the-oath");
+      expect(await shipped()).not.toContain("The Heron");
+    };
+
+    it("larger than 1 MB: it keeps its names, and other notes can still be let go", async () => {
+      inVault("Prep/Raid.md", "Soon.\n");
+      await check();
+      inVault(KELL, TEXT + "x".repeat(1024 * 1024));
+      fs.rmSync(path.join(vault, "Prep/Raid.md"));
+      expect((await check()).notWhole).toMatchObject({ deleted: ["Prep/Raid.md"] });
+      await check(request({ whole: true, gone: ["Prep/Raid.md"] }));
+      expect(names()).not.toContain("Raid");
+      await heronIsKept();
+      // Read again, it has the names it has.
+      inVault(KELL, "The traitor.\n");
+      expect((await check()).notWhole).toBeUndefined();
+      expect(names()).not.toContain("The Heron");
+    });
+
+    it("nor when only the list of before knows its names", async () => {
+      inVault(KELL, TEXT + "x".repeat(1024 * 1024));
+      fs.rmSync(path.join(root, VAULT_MEMORY_FILE));
+      await check();
+      await check(request({ whole: true }));
+      expect((await check()).notWhole).toBeUndefined();
+      await heronIsKept();
+    });
+
+    it("a link: it keeps them too", async () => {
+      const abs = path.join(vault, KELL);
+      fs.renameSync(abs, path.join(tmp, "elsewhere.md"));
+      fs.symlinkSync(path.join(tmp, "elsewhere.md"), abs);
+      expect((await check()).notWhole).toBeUndefined();
+      await heronIsKept();
+    });
+
+    it("empty: it is asked about, and one answer lets them go", async () => {
+      inVault(KELL, "");
+      const { notWhole } = await check();
+      expect(notWhole).toMatchObject({ stops: false, canSay: true, deleted: [KELL] });
+      expect(notWhole!.why).toMatch(/isn't in your vault any more, or is empty/);
+      expect(notWhole!.why).toMatch(/may also come from another folder you checked before\./);
+      await heronIsKept();
+      expect((await check(request({ whole: true, gone: [KELL] }))).notWhole).toBeUndefined();
+      expect(names()).toContain("Zorvane Kell");
+      expect(names()).not.toContain("The Heron");
+      expect((await check()).notWhole).toBeUndefined();
+    });
+
+    it("empty or too large in a folder for players, and it said itself that it is hidden", async () => {
+      const TAGGED = "03_Entities/Zorvane.md";
+      choose({ ...USUAL_FOLDERS, "03_Entities": "players" });
+      inVault(TAGGED, "---\natlas: { visibility: dm }\n---\nx\n");
+      await check();
+      for (const text of ["", "x".repeat(1024 * 1024 + 1)]) {
+        inVault(TAGGED, text);
+        await check();
+        expect(names()).toContain("Zorvane");
+      }
+    });
+
+    it("a new empty note is only that", async () => {
+      inVault("Prep/Idea.md", "");
+      expect((await check()).notWhole).toBeUndefined();
+      expect((await check()).notWhole).toBeUndefined();
+      expect(names()).toContain("Idea");
+    });
+  });
+
   describe("and most of the vault is deleted too", () => {
     const KELL = "Prep/Zorvane Kell.md";
     const SOME = ["Ann", "Bob", "Cid", "Dov", "Eli"].map((n) => `03_Entities/${n}.md`);
@@ -853,6 +978,7 @@ describe("the list of hidden names after a change of folders", () => {
     fs.mkdirSync(elsewhere);
     await check(request({ root: elsewhere }));
     expect(await stopped()).toMatch(/didn't find.*The Oath\.md.*press Check/);
+    expect(await stopped()).toMatch(/may also come from another folder you checked before\./);
     await check();
     expect(await build()).toMatchObject({ ok: true });
     expect(names()).toContain("The Oath");

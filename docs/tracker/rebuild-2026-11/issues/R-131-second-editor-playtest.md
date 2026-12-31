@@ -1,6 +1,6 @@
 # R-131 What a second playtest of the editor found
 
-Status: in-review
+Status: done (2026-12-31, #229)
 Blocked by: none
 Size: S
 Model: Opus
