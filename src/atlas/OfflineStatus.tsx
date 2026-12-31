@@ -95,16 +95,26 @@ function useCoverageText(): CoverageText {
 
 /** Between two tries to reach the site while it doesn't answer. */
 const ASK_AGAIN_MS = 15_000;
+/** No answer by then is none: a bad network can swallow a question whole. */
+const ANSWER_MS = 10_000;
 
 /**
  * Does the site itself answer? Past the saved copy: the service worker takes no HEAD. A login
  * page in between is an answer too.
  */
-const siteAnswers = () =>
-  fetch(import.meta.env.BASE_URL, { method: "HEAD", cache: "no-store", redirect: "manual" }).then(
-    () => true,
-    () => false,
-  );
+async function siteAnswers(): Promise<boolean> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ANSWER_MS);
+  try {
+    const how = { method: "HEAD", cache: "no-store", redirect: "manual" } as const;
+    await fetch(import.meta.env.BASE_URL, { ...how, signal: stop.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Offline indicator for /atlas, under the toolbar: a row of its own on a phone
@@ -116,24 +126,33 @@ export function OfflineStatus() {
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
-  // The browser says "online" for any network, also one that leads nowhere: opening asks the site.
+  // The browser says "online" for any network, also one that leads nowhere: the site is asked
+  // when it opens and when one comes back to its tab.
   const [reached, setReached] = useState(true);
   const text = useCoverageText();
 
   useEffect(() => {
     if (!enabled || !online) return;
     let gone = false;
+    let asking = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
+      if (asking || document.hidden) return;
+      clearTimeout(timer);
+      asking = true;
       const answers = await siteAnswers();
+      asking = false;
       if (gone) return;
       setReached(answers);
       if (!answers) timer = setTimeout(() => void ask(), ASK_AGAIN_MS);
     };
-    void ask();
+    const back = () => void ask();
+    back();
+    document.addEventListener("visibilitychange", back);
     return () => {
       gone = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [enabled, online]);
 
