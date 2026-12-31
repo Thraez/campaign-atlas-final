@@ -478,6 +478,8 @@ export default function AtlasViewer() {
 
   const [viewCenter, setViewCenter] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const viewCenterRef = useRef<{ x: number; y: number; zoom: number } | null>(null);
+  /** The address that was opened named a centre: a shared view is shown as it was shared. */
+  const linkedCentre = useRef(false);
   const fitMapRef = useRef<(() => void) | null>(null);
   const [scaleBar, setScaleBar] = useState<ScaleBarState | null>(null);
   const onScaleBar = useCallback((next: ScaleBarState | null) => {
@@ -574,6 +576,7 @@ export default function AtlasViewer() {
       }
       // v2: the camera is the canvas's. Same view and no point named: leave it where it is.
       const sameView = r.mapId === currentMapId;
+      linkedCentre.current = !!(r.fly && link.center);
       if (r.fly) {
         const flyMap = project.maps.find((m) => m.id === r.mapId);
         const at = cameraAt(
@@ -881,7 +884,7 @@ export default function AtlasViewer() {
       else viewMemory.current.delete(viewKeyOf(mapId));
       // Also when the canvas fits the ocean anew because the screen has changed.
       const clear =
-        !touched.current && data?.tree.ocean && mapId === null
+        !touched.current && !linkedCentre.current && data?.tree.ocean && mapId === null
           ? clearOfWelcome(data.tree, c)
           : null;
       const screenSize = `${size.width}x${size.height}`;

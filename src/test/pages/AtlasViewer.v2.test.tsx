@@ -16,6 +16,7 @@ import { apply } from "@/atlas/canvas/matrix";
 import { viewToScreen } from "@/atlas/canvas/scene";
 import { oceanPlacedBox } from "@/atlas/canvas/canvasGeometry";
 import { worldTurn } from "@/atlas/ocean/mapTree";
+import { serializeDeepLink } from "@/atlas/deepLink";
 
 vi.mock("react-leaflet", async () => {
   const { makeReactLeafletModule } = await import("../helpers/reactLeafletMock");
@@ -289,6 +290,24 @@ describe("a phone's first view and the welcome card", () => {
     expect(again.now).toEqual(again.center);
     fitted(375, 740, rect(12, 390, 350, 150));
     expect(fitted(375, 800, card).bottom).toBeLessThan(420);
+  });
+
+  it("never moves a shared view, though it is the whole ocean", async () => {
+    await open("main");
+    const { center } = fitted(375, 800, rect(12, 790, 350, 10));
+    const link = serializeDeepLink({
+      campaign: null,
+      mapId: null,
+      entityId: null,
+      center: { x: center[0], y: center[1] },
+      zoom: -4,
+    });
+    cleanup();
+    vi.restoreAllMocks();
+    await open("main", `/?${link}`);
+    const card = rect(12, 420, 350, 150);
+    expect(fitted(375, 800, card).now).toEqual(center);
+    expect(fitted(375, 740, card).now).toEqual(center);
   });
 
   it("goes beside the card on a phone on its side", async () => {
