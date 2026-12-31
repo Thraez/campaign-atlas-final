@@ -301,6 +301,18 @@ describe("results kept between builds", () => {
     keptResults(dir);
     expect(fs.readdirSync(dir)).toEqual(["new.bin"]);
   });
+
+  it("and the oldest, when together they are too large", () => {
+    const dir = path.join(root, "large");
+    fs.mkdirSync(dir);
+    const now = Date.now() / 1000;
+    for (const [i, name] of ["b.bin", "a.bin", "c.bin", "d.bin"].entries()) {
+      fs.writeFileSync(path.join(dir, name), Buffer.alloc(100));
+      fs.utimesSync(path.join(dir, name), now - 100 + i, now - 100 + i);
+    }
+    keptResults(dir, 250);
+    expect(fs.readdirSync(dir).sort()).toEqual(["c.bin", "d.bin"]);
+  });
 });
 
 it.each([

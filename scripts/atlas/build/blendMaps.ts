@@ -375,9 +375,8 @@ export class MapBlender {
     const color = rgbHex(deep);
     const under = seaTint(beside, { ...this.sea, color: deep });
     const options = BLENDED_MAP_WEBP_OPTIONS;
-    // Kept like the pictures: most changes leave most seas as they are (R-123). Another way to
-    // paint a sea or its grain needs another number here.
-    const key = ["soft sea 1", options, canvasKey(soft, deep, under?.picture, canvas)];
+    // Kept like the pictures: most changes leave most seas as they are (R-123).
+    const key = ["soft sea", options, canvasKey(soft, deep, under?.picture, canvas)];
     const kept = await this.kept.get(key, async (): Promise<Parts> => {
       const made = softSea(soft, deep, under?.picture, canvas);
       if (!made) return {};
@@ -393,7 +392,7 @@ export class MapBlender {
     const round = (n: number) => Math.round(n * 100) / 100;
     const src = put(kept.bytes, SEA_TINT_NAME);
     const middle = middleOf(soft, deep);
-    const grain = await this.kept.get(["grain 1", options, this.sea.grain, middle], async () => ({
+    const grain = await this.kept.get(["grain", options, this.sea.grain, middle], async () => ({
       bytes: await imageOf(grainPicture(grainTile(this.sea.grain), middle))
         .webp(options)
         .toBuffer(),
