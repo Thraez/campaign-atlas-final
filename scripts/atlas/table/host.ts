@@ -106,8 +106,9 @@ function page(port: number) {
     if (first && now && now.key !== key) {
       now.el.remove();
       now = null;
-      slow = gaveUp = "";
     }
+    // A new connection may load again what this window gave up on.
+    if (first) slow = gaveUp = "";
     setCover();
     if (now?.key === key) {
       drop(next);
