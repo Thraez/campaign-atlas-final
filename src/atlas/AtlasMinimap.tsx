@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
 import type { MapDocument, MapLayer } from "@/atlas/content/schema";
+import { smallMapSide } from "@/atlas/assets/imageEncoding";
 import { isBlended } from "@/atlas/canvas/canvasGeometry";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
@@ -31,6 +32,13 @@ export const minimapGround = (map: MapDocument): string =>
   map.parent !== undefined && isBlended(map)
     ? "var(--atlas-paper, #bfae86)"
     : (map.oceanColor ?? "#18313f");
+
+/** The small copy of a picture where it has the pixels for this scale on this screen, else the whole. */
+const pictureFor = (l: MapLayer, sx: number, sy: number) =>
+  l.small &&
+  Math.max(l.width * sx, l.height * sy) * (window.devicePixelRatio || 1) <= smallMapSide(l)
+    ? l.small
+    : l.src;
 
 /**
  * Lightweight minimap for FlatCRS Leaflet maps. Renders a scaled rectangle of
@@ -117,7 +125,7 @@ export function AtlasMinimap({ map, layers, width = 180, className, frozen = fal
         .map((layer) => (
           <img
             key={layer.id}
-            src={normalizeAtlasAssetUrl(layer.src)}
+            src={normalizeAtlasAssetUrl(pictureFor(layer, sx, sy))}
             alt=""
             loading="lazy"
             decoding="async"

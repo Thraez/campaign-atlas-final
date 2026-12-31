@@ -72,7 +72,7 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
   recorded.
 - "Write it, then place it" makes two undo steps, the note and its pin. One step needs a change in the store.
 - A save in the editor writes `world.yaml` anew and drops the comments in it; the data stays the same (ADR-0005). Keep them?
-- While one zooms into a land, its neighbours in sight load whole too; and the minimap always loads the whole picture (R-91).
+- While one zooms into a land, its neighbours in sight load whole too (R-91).
 - On a phone held on its side the welcome card lies over the lands. A phone's first view, moved clear of the card, moves back when the
   height of the screen changes late.
 - The ruler's reason says "go into a map to measure", also in a world where no map has a scale.
