@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import L from "leaflet";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fromLatLng, oceanFitBox, oceanPlacedBox } from "@/atlas/canvas/canvasGeometry";
 import { oceanMinZoom } from "@/atlas/canvas/OceanZoomLimit";
 import { buildMapTree } from "@/atlas/ocean/mapTree";
@@ -213,6 +213,48 @@ it("a view one has dragged keeps its middle", async () => {
   const middle = map.getCenter();
   await resize(390, 640);
   expect(map.project(middle).distanceTo(map.project(map.getCenter()))).toBeLessThan(2);
+});
+
+describe("a dragged ocean, turned from portrait to landscape", () => {
+  const drag = async (by: [number, number]) => {
+    act(() => {
+      map.fire("dragstart");
+      map.panBy(by, { animate: false });
+    });
+    await settled();
+  };
+  const camera = () => ({ zoom: map.getZoom(), middle: fromLatLng(SEA, map.getCenter()) });
+  /** Within two pixels on screen. */
+  const expectAt = (was: ReturnType<typeof camera>) => {
+    const now = camera();
+    expect(now.zoom).toBeCloseTo(was.zoom, 6);
+    const off = Math.hypot(now.middle[0] - was.middle[0], now.middle[1] - was.middle[1]);
+    expect(off * 2 ** now.zoom).toBeLessThan(2);
+  };
+
+  it("and back is the view one had, also over sizes in between", async () => {
+    await open(390, 700);
+    await drag([60, 40]);
+    const was = camera();
+    for (let turn = 0; turn < 2; turn++) {
+      await resize(844, 330);
+      expect(map.getZoom()).toBeCloseTo(floor(), 6);
+      expect(map.getZoom()).toBeGreaterThan(was.zoom + 0.1);
+      await resize(600, 600);
+      await resize(390, 700);
+      expectAt(was);
+    }
+  });
+
+  it("stays where one moved to in between", async () => {
+    await open(390, 700);
+    await drag([60, 40]);
+    await resize(844, 330);
+    await drag([30, 0]);
+    const now = camera();
+    await resize(390, 700);
+    expectAt(now);
+  });
 });
 
 it("the ocean one has zoomed out to from a map stays where it is", async () => {

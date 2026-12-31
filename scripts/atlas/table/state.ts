@@ -150,7 +150,8 @@ export function checked(
   t.withheld = withheld;
   t.marks = marks;
   t.shut = shut;
-  t.view = withoutShut(t, t.view);
+  // A card that is open goes by the pins of its note as they are now, as one to be opened does.
+  t.view = withoutShut(t, t.view && t.up ? stillThere(t.view, t.up.atlas, marks) : t.view);
   follow(t);
 }
 

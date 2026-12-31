@@ -141,7 +141,9 @@ function page(port: number) {
   const connect = () => {
     who = crypto.randomUUID();
     toldOf = "";
-    const stream = new EventSource(`/events?w=${who}`);
+    // What is on screen is drawn: nothing of it has to be read again.
+    const has = now ? `&has=${encodeURIComponent(now.key)}` : "";
+    const stream = new EventSource(`/events?w=${who}${has}`);
     stream.onmessage = (e) => take(JSON.parse(e.data as string) as TableState);
     stream.onerror = () => {
       stream.close();
@@ -240,7 +242,10 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
       }
       if (url.pathname === "/events" && req.method === "GET") {
         res.writeHead(200, { ...HEADERS, "Content-Type": "text/event-stream" });
-        const w: Window = { id: url.searchParams.get("w"), told: null, drew: null, dark: true };
+        // One whose stream broke off still has its picture: of this run's versions only.
+        const [run, n] = (url.searchParams.get("has") ?? "").split(":");
+        const drew = run === on.state(null).run ? Number(n) : null;
+        const w: Window = { id: url.searchParams.get("w"), told: null, drew, dark: true };
         open.set(res, w);
         tell(w, res);
         res.on("close", () => {

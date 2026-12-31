@@ -57,11 +57,17 @@ export function oceanMinZoom(
  * bounce). Leaflet's own `getMinZoom` reads `options.minZoom`; `zoomlevelschange`
  * tells the controls. `setView`/`fitBounds` then clamp to it without animation,
  * and a zoom already below the floor is moved to it at once.
+ *
+ * `had`: the zoom before an earlier floor raised it. It comes back as far as this floor lets it.
+ * Returns the zoom that is raised now, or null.
  */
-function setFloor(map: Map, min: number) {
+function setFloor(map: Map, min: number, had: number | null = null): number | null {
   map.options.minZoom = min;
   map.fire("zoomlevelschange");
-  if (map.getZoom() < min) map.setZoom(min, { animate: false });
+  const own = had ?? map.getZoom();
+  const zoom = Math.max(own, min);
+  if (map.getZoom() !== zoom) map.setZoom(zoom, { animate: false });
+  return own < min ? own : null;
 }
 
 /**
@@ -79,7 +85,8 @@ function setFloor(map: Map, min: number) {
  *   disarms it, and the user's input always wins over a running slide. The
  *   fit, Reset and the crumb land on the fit already, so they don't move.
  * - A resize (the window, a phone's address bar, the side panel) keeps the
- *   place in the middle: the zoom is only raised to a floor that rose above it.
+ *   place in the middle: the zoom is only raised to a floor that rose above it, and is itself
+ *   again once the floor lets it (a phone turned and turned back), unless something moved the map.
  *   The fit, as long as no one has moved it, is fitted anew, without animation.
  *   Whether it is that is kept (`lies`), not worked out from where the map lies
  *   after the change: a page may have moved the fit clear of its welcome
@@ -135,6 +142,9 @@ export function OceanZoomLimit({
    * place of its own, or one asked for. "moving": it is on its way, and is looked at when it rests.
    */
   const lies = useRef<"fit" | "kept" | "moving">("moving");
+  /** The zoom one had before a new size raised it, until the map moves. */
+  const had = useRef<number | null>(null);
+  const raising = useRef(false);
   const latest = useRef({ onMoved, reduceMotion });
   useEffect(() => {
     latest.current = { onMoved, reduceMotion };
@@ -146,6 +156,7 @@ export function OceanZoomLimit({
       latest.current.onMoved?.();
     };
     const onMoveStart = () => {
+      if (!raising.current) had.current = null;
       if (armed?.current) byHand();
     };
     map.on("dragstart", byHand);
@@ -156,6 +167,15 @@ export function OceanZoomLimit({
     };
   }, [map, armed, asked]);
   useEffect(() => {
+    /** At first the view's own camera is still to come, so its zoom is no one's. */
+    const raise = (min: number, first: boolean) => {
+      const own = first ? null : had.current;
+      if ((own !== null || map.getZoom() < min) && armed) armed.current = false;
+      raising.current = true;
+      const now = setFloor(map, min, own);
+      raising.current = false;
+      had.current = first ? null : now;
+    };
     if (!ocean) {
       floorFor.current = null;
       lies.current = "moving";
@@ -163,9 +183,9 @@ export function OceanZoomLimit({
         setFloor(map, CANVAS_MIN_ZOOM);
         return;
       }
-      const apply = () => setFloor(map, outermost(map.getSize()));
+      const apply = () => raise(outermost(map.getSize()), false);
       const cancel = whenMapHasSize(map, () => {
-        apply();
+        raise(outermost(map.getSize()), true);
         map.on("resize", apply);
       });
       return () => {
@@ -241,11 +261,11 @@ export function OceanZoomLimit({
           // The raised zoom would end the way there: at once, then.
           moveTo(to.center, Math.max(to.zoom, min));
           lies.current = to.asFit ? "fit" : "kept";
+          if (to.zoom < min && !to.asFit) had.current = to.zoom;
           asked!.current = null;
           return;
         }
-        if (map.getZoom() < min && armed) armed.current = false;
-        setFloor(map, min);
+        raise(min, setting === "first");
       } finally {
         // At first the view's own camera is still to come.
         if (centre && fitChanged && lies.current !== "fit") lies.current = onFit() ? "fit" : "kept";

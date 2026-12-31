@@ -158,6 +158,37 @@ const searchFor = async (text: string) => {
   return screen.queryAllByRole("option");
 };
 
+describe("the open story's own pin on a wide screen", () => {
+  const story = () => screen.queryByRole("heading", { name: "Haskel Thimbleby", level: 2 });
+  const pin = () => document.querySelector<HTMLElement>('.atlas-viewer-pin[title^="Haskel"]')!;
+  const press = async () => {
+    await waitFor(() => expect(pin()).not.toBeNull());
+    fireEvent.click(pin());
+    await waitFor(() => expect(story()).not.toBeNull());
+  };
+
+  it("changes nothing", async () => {
+    await open("main", "/?map=oskmark");
+    const before = window.history.length;
+    await press();
+    expect(window.history.length).toBe(before + 1);
+    const { href } = window.location;
+    await press();
+    expect(window.history.length).toBe(before + 1);
+    expect(window.location.href).toBe(href);
+  });
+
+  it("brings the side panel back when it was folded away, without a Back step", async () => {
+    await open("main", "/?map=oskmark");
+    await press();
+    const steps = window.history.length;
+    fireEvent.click(screen.getByRole("button", { name: "Collapse side panel" }));
+    expect(story()).toBeNull();
+    await press();
+    expect(window.history.length).toBe(steps);
+  });
+});
+
 describe("search opens any map (R-78)", () => {
   it("finds a map by its name and opens it from another one", async () => {
     await open("main", "/?map=skerrow-isles");

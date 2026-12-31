@@ -15,6 +15,7 @@ let host: TableHost;
 let said: string[];
 let send: (s: TableState) => void;
 let stream: string;
+let fail: () => void;
 
 beforeEach(async () => {
   host = await openHost({ state: () => state, onWindows: () => {}, onSaid: () => {} }, 0);
@@ -30,8 +31,11 @@ beforeEach(async () => {
   said = [];
   class Stream {
     onmessage: (e: { data: string }) => void = () => {};
+    onerror = () => {};
+    close = () => {};
     constructor(url: string) {
       stream = url;
+      fail = () => this.onerror();
       send = (s) => this.onmessage({ data: JSON.stringify(s) });
     }
   }
@@ -91,6 +95,27 @@ it("says who it is when it says what it drew", () => {
   const w = new URL(stream, "http://x").searchParams.get("w");
   expect(w).toMatch(/^[\w-]{36}$/);
   expect(said).toEqual([`/said?w=${w}&n=3&drawn=1`]);
+});
+
+it("says what is on its screen when its stream breaks off, and keeps it", () => {
+  const has = () => new URL(stream, "http://x").searchParams.get("has");
+  const breaks = () => {
+    fail();
+    vi.advanceTimersByTime(1000);
+  };
+  send(at(3));
+  // Not drawn yet.
+  breaks();
+  expect(has()).toBeNull();
+  const frame = document.querySelector("iframe")!;
+  answer(frame, 3);
+  breaks();
+  expect(has()).toBe("r:3");
+  send(at(3));
+  expect(document.querySelector("iframe")).toBe(frame);
+  send(dark);
+  breaks();
+  expect(has()).toBeNull();
 });
 
 it("tries a version it gave up on again after the dark", () => {

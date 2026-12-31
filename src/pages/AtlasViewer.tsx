@@ -1108,8 +1108,9 @@ export default function AtlasViewer() {
   );
 
   /**
-   * v2: a pin's story. One that is open keeps its height, and its own pin changes nothing. One
-   * opened by no pin (a link, search, an area) takes the pin.
+   * v2: a pin's story. One that is open keeps its height, and its own pin changes nothing; folded
+   * away with the side panel, it comes back. One opened by no pin (a link, search, an area) takes
+   * the pin. Only another story, or another pin of the same note, is a new Back step.
    */
   const pressPin = useCallback(
     (pin: PressedPin) => {
@@ -1118,9 +1119,10 @@ export default function AtlasViewer() {
         openPin?.mapId === pin.mapId &&
         openPin.x === pin.x &&
         openPin.y === pin.y;
-      if (sheetOpen && isOpen) dismissPeek();
+      if (isOpen && (sheetOpen || (hasDesktopAside && asideExpanded))) dismissPeek();
       else {
-        const sameStory = openId === pin.entityId && !openPin;
+        const sameStory = isOpen || (openId === pin.entityId && !openPin);
+        setAsideExpanded(true);
         openEntity(pin.entityId, false, {
           at: pin,
           through: pin,
@@ -1129,7 +1131,7 @@ export default function AtlasViewer() {
         });
       }
     },
-    [openId, openPin, sheetOpen, dismissPeek, openEntity],
+    [openId, openPin, sheetOpen, hasDesktopAside, asideExpanded, dismissPeek, openEntity],
   );
 
   const enterMap = useCallback(

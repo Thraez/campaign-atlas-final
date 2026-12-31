@@ -122,6 +122,27 @@ describe("CharacterSecretsPage — SecretsBody state machine", () => {
     expect(mockForgetAll).toHaveBeenCalledOnce();
   });
 
+  it.each(["found", "nothing found", "no key"] as const)(
+    "after Forget the keyboard is in the key field (%s)",
+    async (how) => {
+      const secret = { id: "s1", lockType: "password", salt: "Q", iv: "Q", ciphertext: "b" };
+      if (how !== "no key") mockGetKey.mockReturnValue("some-key");
+      else playerSecretsStore.keepOpened(secret as never, "<p>hidden lore</p>");
+      if (how === "found")
+        mockCollect.mockResolvedValue([
+          { entityId: "keep", entityTitle: "The Keep", secretId: "s1", html: "<p>Treasure</p>" },
+        ]);
+      renderPage();
+      if (how === "found") await screen.findByText("Treasure");
+      if (how === "nothing found") await screen.findByText(/Nothing is written/);
+      const forget = await screen.findByRole("button", { name: /forget on this device/i });
+      forget.focus();
+      fireEvent.click(forget);
+      expect(forget).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Your character key")).toHaveFocus();
+    },
+  );
+
   it("key present: it can be forgotten while the search runs", async () => {
     mockGetKey.mockReturnValue("some-key");
     mockCollect.mockReturnValue(new Promise(() => {}));
