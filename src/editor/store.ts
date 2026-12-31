@@ -28,7 +28,6 @@ import {
   checkSourceSet,
   checkSourceTexts,
   checkSourceValue,
-  sourceText,
   worldFile,
   type SourceSet,
 } from "@/atlas/content/v2SourceSet";
@@ -38,6 +37,7 @@ import { noteEntry, noteProblem } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import { ApiError, type EditorApi, type EditorNote, type SourceReply } from "./api";
 import { importApi, type ImportApi } from "./importApi";
+import { sourceTextWithComments } from "./keepComments";
 import { forgetNote } from "./model/noteCommands";
 import { allMaps, CommandError, spelledOutFor, type Command } from "./model/commands";
 import { pictureUses } from "./model/pictures";
@@ -136,6 +136,11 @@ export class EditorStore {
   private state: EditorState = { status: "loading" };
   private readonly listeners = new Set<() => void>();
   private saved = new Map<string, SavedFile>();
+  /**
+   * The text whose comments a value goes with: its own once it is saved, before that the one of the
+   * value it was made from. So undoing "Delete map" brings the map's comments back with it.
+   */
+  private comments = new WeakMap<FileValue, string>();
   private undoSteps: Step[] = [];
   private redoSteps: Step[] = [];
   private images = new Map<string, TrackedImage>();
@@ -237,14 +242,22 @@ export class EditorStore {
     this.saved = new Map(
       source.files.map((f) => [f.path, { value: values.get(f.path)!, text: f.text, hash: f.hash }]),
     );
+    // Only what is on disk now: after Keep mine it may have comments of its own.
+    this.comments = new WeakMap([...this.saved.values()].map((f) => [f.value, f.text]));
   }
 
   /**
    * Run a command, with the notes it changes: their new text, or null for one
    * it deletes. A path not opened before is a new note. Returns why it
-   * couldn't be done, or null when it was.
+   * couldn't be done, or null when it was. `earlier`: the text of a source
+   * file that is brought back, for its comments.
    */
-  run(label: string, command: Command, notes: NoteTexts = new Map()): string | null {
+  run(
+    label: string,
+    command: Command,
+    notes: NoteTexts = new Map(),
+    earlier: ReadonlyMap<string, string> = new Map(),
+  ): string | null {
     this.endTyping();
     if (this.state.status !== "ready") return "The atlas isn't loaded.";
     const before = this.state.set;
@@ -265,6 +278,7 @@ export class EditorStore {
     }
     const check = checkSourceSet(next);
     if (check.ok === false) return check.issues[0].message;
+    this.keepComments(before, next, earlier);
     const was = new Map(texts);
     for (const [path] of changed) {
       if (texts.has(path)) continue;
@@ -274,6 +288,22 @@ export class EditorStore {
     this.addStep(label, { set: before, texts: was });
     this.take({ set: next, texts: new Map([...was, ...changed]) });
     return null;
+  }
+
+  /** The files made from those of `before` go with the same comments, or with those of `earlier`. */
+  private keepComments(
+    before: SourceSet,
+    next: SourceSet,
+    earlier: ReadonlyMap<string, string> = new Map(),
+  ) {
+    const old = filesOf(before);
+    for (const [path, value] of filesOf(next)) {
+      const was = old.get(path);
+      const from = earlier.get(path) ?? (was && this.comments.get(was));
+      if (value !== was && from !== undefined && !this.comments.has(value)) {
+        this.comments.set(value, from);
+      }
+    }
   }
 
   private addStep(label: string, before: Doc) {
@@ -424,6 +454,7 @@ export class EditorStore {
     const without = (set: SourceSet) => {
       const next = done.get(set) ?? notes.reduce((s, n) => forgetNote(n)(s), set);
       done.set(set, next);
+      this.keepComments(set, next);
       return next;
     };
     try {
@@ -640,6 +671,11 @@ export class EditorStore {
     return out;
   }
 
+  private textOf(path: string, value: FileValue): string {
+    const from = this.comments.get(value) ?? this.saved.get(path)?.text ?? null;
+    return sourceTextWithComments(path, value, from);
+  }
+
   private scheduleSave(delay = SAVE_DELAY_MS) {
     if (this.state.status !== "ready" || this.state.save.kind === "conflict") return;
     this.patch({ save: { kind: "saving" } });
@@ -677,7 +713,7 @@ export class EditorStore {
         return {
           path,
           value,
-          text: value && sourceText(path, value, old?.text ?? null),
+          text: value && this.textOf(path, value),
           baseHash: old?.hash ?? null,
         };
       });
@@ -700,7 +736,10 @@ export class EditorStore {
         for (const f of files) {
           const hash = hashOf.get(f.path);
           if (f.value === null || f.text === null || !hash) this.saved.delete(f.path);
-          else this.saved.set(f.path, { value: f.value, text: f.text, hash });
+          else {
+            this.saved.set(f.path, { value: f.value, text: f.text, hash });
+            this.comments.set(f.value, f.text);
+          }
         }
         for (const { path, text } of notes) {
           this.savedNotes.set(path, { text, hash: hashOf.get(path) ?? null });
@@ -883,7 +922,7 @@ export class EditorStore {
     }
     const mine = [
       ...this.dirty(s.set).flatMap(({ path, value }) =>
-        value ? [{ path, text: sourceText(path, value, this.saved.get(path)?.text ?? null) }] : [],
+        value ? [{ path, text: this.textOf(path, value) }] : [],
       ),
       ...this.dirtyNotes(s.texts).flatMap(({ path, text }) =>
         text === null ? [] : [{ path, text }],

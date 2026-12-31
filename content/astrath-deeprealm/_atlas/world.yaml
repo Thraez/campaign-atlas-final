@@ -425,6 +425,7 @@ maps:
       enabled: false
     wrapX: false
   # Towns to zoom into (R-125). DM only until Isak shows them to players.
+
   # The walled city, at its painted marker. The picture is spelled "Xhalthea"; the map's own spelling wins.
   - id: xhalteah
     name: Xhalteah

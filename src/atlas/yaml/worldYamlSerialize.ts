@@ -16,16 +16,15 @@
  *     serialized output.
  *   - If `existing` is null (new world), prepend the default boilerplate
  *     header so first-time saves still carry the canon warning.
- *   - Inline comments BETWEEN YAML keys are not preserved — this is a
- *     documented Phase 1 limitation (no inline comments exist in the
- *     repo today).
+ *   - Comments BETWEEN YAML keys are not preserved here. The editor's save
+ *     keeps them (`src/editor/keepComments.ts`); this is what it falls back to.
  */
 
 const DEFAULT_HEADER = `# World atlas — map / region / fog / route / calendar config.
 #
-# Generated and maintained by the atlas editor. Hand-edits to comments at
-# the top of this file are preserved across saves; inline comments between
-# keys may be lost on the next save.
+# Generated and maintained by the atlas editor. Comments you write in this file
+# are kept when the editor saves it. One above a map, pin or other item goes
+# with it when it is moved or deleted.
 #
 # CANON: YAML / Markdown frontmatter is the source of truth. Generated
 # artifacts (public/atlas/atlas.json, search-index.json) are DERIVED — never
