@@ -143,6 +143,51 @@ export function seaBack(
   return Math.hypot(...way) >= THERE_PX ? way : null;
 }
 
+/** How far to pan, in screen px, from a camera at which one is lost; null where one may be. */
+export function wayBack(
+  tree: MapTree,
+  view: TreeView,
+  camera: SceneCamera,
+  viewport: Viewport,
+): Point | null {
+  return tree.ocean
+    ? seaBack(tree, view, camera, viewport)
+    : panBack(mapsToReach(tree, view, camera, viewport), viewport);
+}
+
+/**
+ * Where the run-on of a drag ends, in screen px: at the edge when it would pass it. Nowhere when
+ * the hand let go past the edge and it would end there too: the slide back is for that.
+ * `back`: the way back from the place so many px on.
+ */
+export function runOn(by: Point, back: (by: Point) => Point | null): Point {
+  const way = back(by);
+  if (!way) return by;
+  return back([0, 0]) ? [0, 0] : [by[0] + way[0], by[1] + way[1]];
+}
+
+/**
+ * How far the hand may pull the canvas, in screen px: past the edge only by `slack`, so that quick
+ * drags without a rest between them cannot add up. From further out (a link) any way but on.
+ */
+export function pulled(
+  by: Point,
+  back: (by: Point) => Point | null,
+  slack: readonly [number, number],
+): Point {
+  const over = (at: Point): Point | null => {
+    const way = back(at);
+    if (!way) return null;
+    const [x, y] = way.map((d, i) => Math.sign(d) * Math.max(0, Math.abs(d) - slack[i]));
+    return Math.hypot(x, y) >= THERE_PX ? [x, y] : null;
+  };
+  const far = over(by);
+  if (!far) return by;
+  const now = over([0, 0]);
+  if (now) return Math.hypot(...far) <= Math.hypot(...now) ? by : [0, 0];
+  return [by[0] + far[0], by[1] + far[1]];
+}
+
 /** A map's corners on screen, with the copies beside it that show. */
 export function corners(tree: MapTree, node: MapTreeNode, screen: Matrix, vp: Viewport): Point[] {
   const { width: w, height: h } = node.map;

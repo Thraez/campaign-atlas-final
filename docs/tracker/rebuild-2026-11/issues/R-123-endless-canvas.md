@@ -154,8 +154,6 @@ reveals nothing (left open by R-124).
 
 - A drag back onto a map that lies inside the current one goes into it only at the next zoom, and where the zoom is closer than
   the other map allows, the current one stays.
-- A slow drag over a wide sea, with rests, slides back each time. One crosses it with quick drags or by zooming out.
-
 - Not tried on a real phone, a trackpad or in Safari.
 - The wheel is closer to its goal with 200 pins on every map, but misses it. While the map zooms, pins without a standing name
   are now painted on one surface (`pinSurface.ts`). Frames within 25 ms, before and after (4x slowdown, with a GPU, medians of

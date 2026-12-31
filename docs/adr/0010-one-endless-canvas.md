@@ -131,6 +131,9 @@ On the real ocean the lands lie more than a screen apart, and the slide back to 
 
 - **The sea inside the ocean's rectangle is a place to be.** Nothing slides there. The canvas slides only once the middle of the screen has left
   that rectangle (or the box of the maps, where they reach past it), and only back to its edge. Without an ocean the 80 px rule stays.
+- **Quick drags end at the edge too.** A drag's run-on stops there, softly, and is 1,000 px or so at most. The hand itself gets the middle of the
+  screen no more than half a screen past the edge (without an ocean: 80 px past the 80 px rule), since the slide back waits for a rest that
+  quick drags never give it. In the editor only the length of the run-on is limited.
 - **A zoom in over open sea goes on** to the sea's own depth, see below. Water shows at every level.
 - **A link to a place on a map that is gone** opens the place where it is now, without the notice. A camera outside the ocean is dropped, and
   the default view opens.

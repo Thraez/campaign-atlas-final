@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** R-123: how far the canvas pans back when no map is within reach. */
 import { describe, expect, it } from "vitest";
-import { KEEP_PX, mapsToReach, panBack, seaBack } from "@/atlas/canvas/panBack";
+import { KEEP_PX, mapsToReach, panBack, pulled, runOn, seaBack } from "@/atlas/canvas/panBack";
 import { placeInView, type SceneCamera } from "@/atlas/canvas/scene";
 import { apply } from "@/atlas/canvas/matrix";
 import type { TreeView } from "@/atlas/ocean/zoomHandoff";
@@ -160,5 +160,30 @@ describe("the wide sea (R-125)", () => {
     // The town's px are half an ocean px; its corner lies at 1400, 1400.
     const [x, y] = seaBack(tree, inMap("town"), camera([-3000, 100], 0), VP)!;
     expect([x, y]).toEqual([expect.closeTo(200, 6), expect.closeTo(0, 6)]);
+  });
+});
+
+describe("the ways of the hand", () => {
+  /** A place 0 to 1000 px wide, seen from `x`: the way back into it. */
+  const from =
+    (x: number) =>
+    ([dx]: Point): Point | null => {
+      const to = Math.min(1000, Math.max(0, x + dx));
+      return to === x + dx ? null : [to - x - dx, 0];
+    };
+
+  it("a drag's run-on ends at the edge, and goes on along it", () => {
+    expect(runOn([300, 20], from(500))).toEqual([300, 20]);
+    expect(runOn([900, 20], from(500))).toEqual([500, 20]);
+    // Let go past the edge: the slide back takes over, unless it runs back in by itself.
+    expect(runOn([50, 20], from(1100))).toEqual([0, 0]);
+    expect(runOn([-300, 20], from(1100))).toEqual([-300, 20]);
+  });
+
+  it("the hand pulls a little past the edge, and from far out only back", () => {
+    expect(pulled([550, 5], from(500), [100, 100])).toEqual([550, 5]);
+    expect(pulled([900, 5], from(500), [100, 100])).toEqual([600, 5]);
+    expect(pulled([10, 0], from(2000), [100, 100])).toEqual([0, 0]);
+    expect(pulled([-10, 0], from(2000), [100, 100])).toEqual([-10, 0]);
   });
 });
