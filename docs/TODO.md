@@ -36,8 +36,8 @@ and four vault notes with an unclosed DM block (named in this file's history).
 R-123, one endless canvas (ADR-0010), the most important wish for 1 February: all five parts are built, the last one the table
 window. For Isak: try it on a real second screen (`docs/DM_GUIDE.md`, "Show the map on a big screen").
 
-Next: the wheel with 200 pins on every map is smoother, not yet smooth on a slow device (R-123, "Part 2: open"). To try: paint the names
-too.
+The wheel with 200 pins on every map is now smooth on a slow device too, but for the very first zoom in (R-123, "Part 2: open"). Not
+tried on a real phone.
 
 Three real town pictures are ready to zoom into, on the local branch `real-towns` only. The repo is public, so pushing it would show
 them to anyone. For Isak: may they go there, or do they wait for private hosting? One of them also needs its real name.
@@ -76,6 +76,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
 - Notes: a hard line wrap in the Markdown shows as a break in the middle of a sentence. The owner decides: join such lines, or keep them?
 - Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
+- With reduced motion, one name in fifty is now and then missing while the map zooms, and is there when it rests (R-123).
+- A dragged ocean turned from portrait to landscape and back stays at the closer zoom.
 - A pin with a name of its own still shows the note's real title on its card. That matters for a place in disguise.
 - The table window goes dark once more than needed after it reconnects. A card that is open there stays when the DM adds a hidden pin of the
   same note, until the DM looks elsewhere (players had the card already).

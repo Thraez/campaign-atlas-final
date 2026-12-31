@@ -693,8 +693,8 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .atlas-pins__pin.is-away {
   display: none;
 }
-/* Its mark is painted meanwhile (`pinSurface.ts`). Not `display: none`: its look is kept, so it is
-   back at once. */
+/* Its mark and name are painted meanwhile (`pinSurface.ts`). Not `display: none`: its look is kept,
+   so it is back at once. */
 .atlas-canvas .atlas-pins__pin.is-painted {
   content-visibility: hidden;
 }
@@ -702,7 +702,7 @@ path.leaflet-interactive:focus-visible {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 99999; /* under the elements */
+  z-index: 95000; /* under the elements with a name, over those without */
   pointer-events: none;
 }
 .atlas-canvas .atlas-pins__pin.is-late {
@@ -748,6 +748,7 @@ path.leaflet-interactive:focus-visible {
   left: 0;
   bottom: 30px;
   margin: 0;
+  --shown: 0.95; /* how it stands: `pinSurface.ts` reads it */
   opacity: 0;
   visibility: hidden;
   transform: translateX(-50%);
@@ -758,14 +759,12 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .atlas-pins__pin.is-named > .atlas-pin-label,
 .atlas-canvas .atlas-pins__pin[data-open] > .atlas-pin-label,
 .atlas-canvas .atlas-viewer-pin:focus-visible + .atlas-pin-label {
-  opacity: 0.95;
+  opacity: var(--shown);
   visibility: inherit;
   transition: opacity 150ms linear;
 }
-.atlas-canvas .atlas-pins__pin.is-named > .atlas-pin-label--rumor,
-.atlas-canvas .atlas-pins__pin[data-open] > .atlas-pin-label--rumor,
-.atlas-canvas .atlas-viewer-pin:focus-visible + .atlas-pin-label--rumor {
-  opacity: 0.7;
+.atlas-canvas .atlas-pins .atlas-pin-label--rumor {
+  --shown: 0.7;
 }
 .atlas-canvas .atlas-pins__pin[data-open] {
   z-index: 200000 !important; /* over the one it has among the others */
@@ -776,12 +775,9 @@ path.leaflet-interactive:focus-visible {
 /* After a tap a touch screen keeps `:hover` on the pin, and its name would stay. */
 @media (hover: hover) {
   .atlas-canvas .atlas-viewer-pin:hover + .atlas-pin-label {
-    opacity: 0.95;
+    opacity: var(--shown);
     visibility: inherit;
     transition: opacity 150ms linear;
-  }
-  .atlas-canvas .atlas-viewer-pin:hover + .atlas-pin-label--rumor {
-    opacity: 0.7;
   }
   .atlas-canvas .atlas-pins__pin:hover {
     z-index: 300000 !important;
@@ -790,6 +786,8 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .atlas-pins__pin:has(> .atlas-viewer-pin:focus-visible) {
   z-index: 300000 !important;
 }
+/* `is-back`: it was painted a moment ago, with its name as it is now. */
+.atlas-canvas .atlas-pins__pin.is-back > .atlas-pin-label.atlas-pin-label,
 .atlas-canvas .atlas-pins.is-still .atlas-pin-label {
   transition: none;
 }
