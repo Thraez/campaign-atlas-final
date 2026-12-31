@@ -9,9 +9,18 @@ import { readSourceFiles } from "../../../scripts/atlas/editor-routes/contentRoo
 
 const checked = checkSourceTexts(readSourceFiles(path.resolve("content-next")));
 if (checked.ok === false) throw new Error(checked.issues[0].message);
-const { set } = checked;
+const all = checked.set;
+/** One campaign, with the world's own name. */
+const alone = () => {
+  const main = { ...all.campaigns.get("main")!, name: all.worlds.get("quessaly")!.world.name };
+  return {
+    ...all,
+    atlas: { ...all.atlas, campaigns: ["main"] },
+    campaigns: new Map([["main", main]]),
+  };
+};
 
-const show = (online?: string) => {
+const show = (online?: string, set = all) => {
   const run = vi.fn(() => true);
   render(
     <CampaignsPanel
@@ -36,6 +45,20 @@ it("warns while a new campaign's name is typed, and still lets the DM add it", (
   expect(screen.getByRole("status").textContent).toMatch(/world "Quessaly.*has this name too/);
   fireEvent.click(form.getByRole("button", { name: "Add campaign" }));
   expect(run).toHaveBeenCalled();
+});
+
+it("a first campaign with the world's name gets another one where the second is added (R-131)", () => {
+  const run = show(undefined, alone());
+  // Alone it may have it.
+  expect(screen.queryByRole("status")).toBeNull();
+  const form = within(screen.getByRole("button", { name: "Add campaign" }).closest("form")!);
+  fireEvent.change(form.getByLabelText("Name"), { target: { value: "Friday Table" } });
+  expect(screen.getByRole("status")).toHaveTextContent(/^Give "Quessaly.*has this name too/);
+  const field = form.getByLabelText(/^New name for Quessaly/);
+  fireEvent.change(field, { target: { value: "Lantern Road" } });
+  fireEvent.blur(field);
+  expect(run).toHaveBeenCalledWith("Rename campaign", expect.any(Function));
+  expect(form.getByLabelText("Name")).toHaveValue("Friday Table");
 });
 
 it("refuses a name too much like another campaign's while it is typed", () => {

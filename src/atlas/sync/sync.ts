@@ -150,6 +150,8 @@ export interface SyncPlan {
   counts: FolderCounts[];
   /** Sync-map entries whose note has moved: old path, new path. */
   moves: [from: string, to: string][];
+  /** The new paths of those where several notes had one text, so which was which is a guess. */
+  guessed: ReadonlySet<string>;
   gone: GoneNote[];
 }
 
@@ -429,7 +431,7 @@ export async function planSync(
       ? [{ vaultRelPath, id, path }]
       : [];
   });
-  return { source, rows, counts: countByFolder(rows), moves, gone };
+  return { source, rows, counts: countByFolder(rows), moves, guessed, gone };
 }
 
 /** See `StagingRow.hadPictures`. */

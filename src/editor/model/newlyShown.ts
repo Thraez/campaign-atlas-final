@@ -12,6 +12,25 @@ interface Judged {
   verdicts: Verdicts;
 }
 
+/** One name of the message, and what it stands for: `itemsOf`'s keys. */
+export interface Shown {
+  name: string;
+  keys: string[];
+}
+
+/** Those of `shown` that players still get, by any of what each stands for. */
+export function stillShown(
+  shown: readonly Shown[],
+  set: SourceSet,
+  notes: readonly EditorNote[],
+  v: Verdicts,
+): Shown[] {
+  const seen = new Set(
+    itemsOf(set, new Map(notes.map((n) => [n.id, n])), v).flatMap((x) => (x.seen ? [x.key] : [])),
+  );
+  return shown.filter((s) => s.keys.some((k) => seen.has(k)));
+}
+
 interface Item {
   key: string;
   name: string;
@@ -81,11 +100,11 @@ function newMapsOf(before: Judged, now: Judged) {
  * for fog, or a map round it, to go. Its tick said so (`MapTick`). Whatever else comes out from
  * under fog was uncovered on purpose, and so was a map just set to be seen, with all that is on it.
  */
-export function mapsUncovered(before: Judged, now: Judged, campaign: string): string[] {
+export function mapsUncovered(before: Judged, now: Judged, campaign: string): Shown[] {
   const { all, inside } = newMapsOf(before, now);
   return all
     .filter((m) => !inside.has(m.id) && mapSetting(before.set, campaign, m.id).on)
-    .map((m) => m.name);
+    .map((m) => ({ name: m.name, keys: [`map ${m.id}`] }));
 }
 
 /**
@@ -94,12 +113,16 @@ export function mapsUncovered(before: Judged, now: Judged, campaign: string): st
  * is itself new to the players stands for all that is on it, unless the DM just
  * set that map to be seen. The notes of a world they had no map of are one line.
  */
-export function newlyShown(
+export const newlyShown = (...of: Parameters<typeof newItemsShown>): string[] =>
+  newItemsShown(...of).map((s) => s.name);
+
+/** `newlyShown`, each name with what it stands for. */
+export function newItemsShown(
   notes: ReadonlyMap<string, EditorNote>,
   before: Judged,
   now: Judged,
   noteChanged: (id: string) => boolean = () => false,
-): string[] {
+): Shown[] {
   const old = new Map(itemsOf(before.set, notes, before.verdicts).map((x) => [x.key, x]));
   const { all, inside } = newMapsOf(before, now);
   const newMaps = all.map((m) => m.id);
@@ -108,7 +131,8 @@ export function newlyShown(
       before.verdicts.map(map.id) === null ? [world] : [],
     ),
   );
-  const names = itemsOf(now.set, notes, now.verdicts)
+  const names = new Map<string, string[]>();
+  itemsOf(now.set, notes, now.verdicts)
     .filter((x) => {
       const was = old.get(x.key);
       if (!was || was.seen || !x.seen) return false;
@@ -122,10 +146,13 @@ export function newlyShown(
       if (x.map === undefined) return true;
       return x.isMap ? !inside.has(x.map) : !newMaps.includes(x.map);
     })
-    .map((x) => {
+    .forEach((x) => {
       const world = x.map === undefined ? notes.get(x.note!)!.world : undefined;
-      if (world === undefined || found.has(world)) return x.name;
-      return `the notes of ${now.set.worlds.get(world)?.world.name ?? world}`;
+      const name =
+        world === undefined || found.has(world)
+          ? x.name
+          : `the notes of ${now.set.worlds.get(world)?.world.name ?? world}`;
+      names.set(name, [...(names.get(name) ?? []), x.key]);
     });
-  return [...new Set(names)];
+  return [...names].map(([name, keys]) => ({ name, keys }));
 }

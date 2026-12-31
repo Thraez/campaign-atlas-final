@@ -25,8 +25,11 @@ export interface VaultMemory {
   /** Every folder, and the hidden ones that are gone until the DM presses Forget. */
   folders: Record<string, FolderWas>;
   files: string[];
-  /** Every note, and those that are gone until the DM says that this is the whole vault. */
-  notes: Record<string, { names: string[]; hidden?: true }>;
+  /**
+   * Every note, and those that are gone until the DM says that this is the whole vault. `renamed`:
+   * Sync found it under another name. Its old names stay hidden, but nothing is asked about it.
+   */
+  notes: Record<string, { names: string[]; hidden?: true; renamed?: true }>;
   /** What is under Never read and was found once, or forgotten: its folders are in `folders`. */
   never: string[];
   /** There was a list of hidden names before this: nobody knows whether this is all of that vault. */
@@ -204,12 +207,15 @@ export interface VaultLook {
   why: OldNamesWhy | null;
   /** The names of hidden notes that aren't in the vault now. */
   goneNames: string[];
+  /** Of those, the old names of notes that only have another name now, by their old path. */
+  renamed: Record<string, string[]>;
 }
 
 /**
  * Whether this is the whole vault the last check saw, and what to remember of it.
  * `rule`: who gets each folder now. `hadNames`: there is a list of hidden names already.
- * `isWhole`: the DM says so. `followed`: the notes that Sync found under another name.
+ * `isWhole`: the DM says so, of the notes `saidGone`: a renamed one keeps its old name hidden
+ * unless it is named. `followed`: the notes that Sync found under another name; `sure`: not by a guess.
  */
 export function lookAtVault(
   memory: VaultMemory | null,
@@ -221,13 +227,28 @@ export function lookAtVault(
     rule,
     hadNames,
     isWhole,
+    saidGone = [],
     followed,
-  }: { rule: FolderRule; hadNames: boolean; isWhole: boolean; followed: readonly string[] },
+    sure,
+  }: {
+    rule: FolderRule;
+    hadNames: boolean;
+    isWhole: boolean;
+    saidGone?: readonly string[];
+    followed: readonly string[];
+    sure: readonly string[];
+  },
 ): VaultLook {
   const seen = new Map(Object.entries(found.notes));
   // An empty folder is nobody's whole vault.
   const said = isWhole && seen.size > 0;
-  const before = Object.entries(said ? {} : (memory?.notes ?? {}));
+  const moved = keysOf(sure);
+  const forgotten = keysOf(saidGone);
+  const before = Object.entries(memory?.notes ?? {}).flatMap(([p, n]) => {
+    const now = moved.has(folderKey(p)) ? { ...n, renamed: true as const } : n;
+    const stays = !said || (now.renamed && !forgotten.has(folderKey(p)));
+    return stays ? [[p, now] as const] : [];
+  });
   const there = keysOf(vault.files);
   const names = new Set([...found.names, ...found.open].map(looseNameKey));
   // Moved is not gone: its names are still in the vault.
@@ -242,7 +263,7 @@ export function lookAtVault(
   const left = gone.filter(([p]) => last.has(folderKey(p)) && !known.has(folderKey(p)));
   const isOther = left.length * 2 > wasThere.length;
   const hidden = gone.filter(([p, n]) => n.hidden || rule(p) !== "players");
-  const missing = isOther ? gone : hidden;
+  const missing = (isOther ? gone : hidden).filter(([, n]) => !n.renamed);
   const unsure = !said && (memory ? memory.unsure === true : hadNames);
   const why: OldNamesWhy | null = found.unopened
     ? { unopened: found.unopened }
@@ -256,6 +277,9 @@ export function lookAtVault(
         ? "unsure"
         : null;
   const goneNames = hidden.flatMap(([, n]) => n.names);
+  const renamed = Object.fromEntries(
+    hidden.flatMap(([p, n]) => (n.renamed ? [[p, n.names] as const] : [])),
+  );
   const asChosen = vaultFolderRule(rules.saved);
   const byNow = vaultFolderRule(rules.saved, now);
   const partly = new Set(
@@ -275,12 +299,14 @@ export function lookAtVault(
       .map((f) => [f, was(f)] as const)
       .filter(([, w]) => w !== "players");
     const folders = { ...memory.folders, ...Object.fromEntries(hiding) };
-    return { memory: { ...memory, folders }, why, goneNames };
+    const notes = Object.fromEntries(before);
+    return { memory: { ...memory, folders, notes }, why, goneNames, renamed };
   }
   const old = new Map(before);
   return {
     why,
     goneNames,
+    renamed,
     memory: {
       folders: Object.fromEntries([
         ...goneHidden(memory, vault, rules).map((f) => [f, "hidden"] as const),

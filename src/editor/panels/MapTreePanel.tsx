@@ -11,6 +11,7 @@ import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import type { Verdicts } from "../model/verdicts";
+import { say } from "../shell/say";
 import { Group, Hint, Panel } from "./fields";
 
 const MIME = "application/x-atlas-map";
@@ -22,6 +23,7 @@ export function MapTreePanel({
   unplaced,
   toUnplaced = false,
   onOpen,
+  onOpenedByKey,
   onNest,
   onToOcean,
   onPlaceNote,
@@ -37,6 +39,8 @@ export function MapTreePanel({
   toUnplaced?: boolean;
   /** null opens the ocean. */
   onOpen: (mapId: string | null) => void;
+  /** A map was opened with the keyboard: its own panel is next, and this one is in its place. */
+  onOpenedByKey: () => void;
   onNest: (mapId: string, parentId: string) => void;
   onToOcean: (mapId: string) => void;
   onPlaceNote: (noteId: string) => void;
@@ -62,7 +66,8 @@ export function MapTreePanel({
       e.preventDefault();
       setOver(null);
       const id = e.dataTransfer.getData(MIME);
-      if (id && id !== key) act(id);
+      if (id && id === key) say("A map can't go inside itself. Drop it on another map.");
+      else if (id) act(id);
     },
   });
   const row = (key: string, current: boolean) =>
@@ -85,7 +90,11 @@ export function MapTreePanel({
                   e.dataTransfer.effectAllowed = "move";
                 }}
                 {...drop(m.id, (id) => onNest(id, m.id))}
-                onClick={() => onOpen(m.id)}
+                onClick={(e) => {
+                  onOpen(m.id);
+                  // No mouse button was pressed.
+                  if (e.detail === 0) onOpenedByKey();
+                }}
                 aria-current={here === m.id ? "true" : undefined}
                 className={row(m.id, here === m.id)}
               >
@@ -133,7 +142,10 @@ export function MapTreePanel({
             </Group>
           );
         })}
-        <Hint>Drag a map onto another to put it inside.</Hint>
+        <Hint>
+          Drag a map onto another to put it inside, or onto Ocean to take it out. With the keyboard:
+          press Enter on a map, then choose under Where it sits.
+        </Hint>
       </div>
       <Group
         title={unplaced.length === 1 ? "1 note on no map" : `${unplaced.length} notes on no map`}

@@ -420,6 +420,62 @@ it("names the notes that are in no folder, and the ones that are gone", async ()
   expect(c.notWhole).toMatchObject({ deleted: [PIP], stops: false });
 });
 
+describe("a hidden note that gets another name (R-131)", () => {
+  const TOBIN = "03_Entities/Tobin.md";
+
+  it("is only a rename, and its old name stays hidden", async () => {
+    await sync();
+    move(PIP, TOBIN);
+    for (const after of [[], []] as const) {
+      const c = await check();
+      expect(c.lines.map((l) => l.what)).toEqual(["rename", ...after]);
+      expect(c.notWhole).toBeUndefined();
+    }
+    await sync();
+    const c = await check();
+    expect(c).toMatchObject({ lines: [] });
+    expect(c.notWhole).toBeUndefined();
+    expect(names()).toEqual(expect.arrayContaining(["Pip", "Tobin"]));
+    // Another note that is gone is asked about alone, and the answer frees only its name.
+    inVault("03_Entities/Mara.md", "Mara sells tar.\n");
+    await sync();
+    fs.rmSync(path.join(vault, "03_Entities/Mara.md"));
+    const { notWhole } = await check();
+    expect(notWhole).toMatchObject({ deleted: ["03_Entities/Mara.md"] });
+    const said = await check(request({ whole: true, gone: notWhole!.deleted }));
+    expect(said.notWhole).toBeUndefined();
+    expect(names()).toContain("Pip");
+    expect(names()).not.toContain("Mara");
+  });
+
+  it("is asked about when a note for players says the old name, which the answer frees", async () => {
+    const ZORVANE = "03_Entities/Zorvane Kell.md";
+    inVault(ZORVANE, "The traitor.\n");
+    await sync();
+    move(ZORVANE, TOBIN);
+    await sync();
+    inVault(OATH, "Sworn at the ford by Zorvane Kell.\n");
+    const { notWhole } = await check();
+    expect(notWhole).toMatchObject({ deleted: [ZORVANE], stops: false, canSay: true });
+    expect(notWhole!.why).toMatch(/^Zorvane Kell has another name/);
+    expect(names()).toContain("Zorvane Kell");
+    const c = await check(request({ whole: true, gone: notWhole!.deleted }));
+    expect(c.notWhole).toBeUndefined();
+    expect(names()).not.toContain("Zorvane Kell");
+    expect((await check()).notWhole).toBeUndefined();
+  });
+
+  it("is asked about as before when Sync can only guess which note it was", async () => {
+    fs.rmSync(path.join(vault, PIP));
+    inVault("03_Entities/A.md", "Still to write.\n");
+    inVault("03_Entities/B.md", "Still to write.\n");
+    await sync();
+    move("03_Entities/A.md", "03_Entities/C.md");
+    move("03_Entities/B.md", "03_Entities/D.md");
+    expect((await check()).notWhole).toMatchObject({ canSay: true });
+  });
+});
+
 describe("a hidden folder that is still there, or was never chosen for", () => {
   // Every folder on DM only is in the vault, or that one would be the one that is gone.
   beforeEach(() => void fs.mkdirSync(path.join(vault, "04_Factions")));

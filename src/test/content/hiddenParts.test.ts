@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  hiddenFromPlayers,
   hiddenParts,
   lostChoices,
   partsNotBeside,
@@ -34,6 +35,18 @@ it("a ticked part is shown and the one beside it is not", () => {
   const choices = { "old-mill": { [first.print]: "everyone" } };
   expect(read(n, choices)).toBe("The mill. The miller owes money. It turns. \n");
   expect(read(n, null)).toBe("The mill.  It turns. \n");
+});
+
+it("says where the parts are that players don't get, by the build's own rule (R-131)", () => {
+  const n = note("A %%one%% b <!-- two --> c %%three%%\n:::dm\nfour\n:::\nd\n");
+  const hidden = (choices: unknown, isPublic = false) =>
+    hiddenFromPlayers(n, choices, isPublic).map((s) => n.body.slice(s.start, s.end).trim());
+  const [one, three] = hiddenParts(n).map((p) => p.print);
+  const all = ["%%one%%", "<!-- two -->", "%%three%%", ":::dm\nfour\n:::"];
+  expect(hidden(undefined)).toEqual(all);
+  const choices = { "old-mill": { [one]: "everyone", [three]: { for: "pip" } } };
+  // One character's part is still hidden from the others.
+  expect(hidden(choices)).toEqual(all.slice(1));
 });
 
 describe("shown to nobody, though every part is ticked", () => {

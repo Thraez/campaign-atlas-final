@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { ImportLine, ImportResult, NoteChoice } from "@/atlas/sync/importLine";
 import { gainsPlayers, losesPlayers } from "@/atlas/sync/lineEffects";
 import type { EditorNote } from "../api";
-import { lineChanges } from "../history/lines";
+import { noteLineChanges, type Piece } from "../history/lines";
 import { Lines } from "../history/WhatDiffers";
 import { Group, Hint } from "./fields";
 import { NoteChoices } from "./NoteChoices";
@@ -191,18 +191,43 @@ export function ImportList({
 }
 
 /** What ticking a note does to its text. */
-function TextChanges({ now, after }: { now?: string; after: string }) {
-  const lines = lineChanges(after, now ?? "");
+function TextChanges({ now, after, hiddenNow, hidden }: NonNullable<ImportLine["text"]>) {
+  const lines = noteLineChanges(
+    { text: after, hidden: hidden ?? [] },
+    { text: now ?? "", hidden: hiddenNow ?? [] },
+  );
   if (lines.then.length + lines.now.length === 0) {
     return <Hint>{now === undefined ? "It has no text." : "The text stays the same."}</Hint>;
   }
   return (
     <div className="space-y-2">
-      <Lines title="Goes away" lines={lines.now} />
-      <Lines title={now === undefined ? "The text" : "Comes in its place"} lines={lines.then} />
+      <Lines title="Goes away" lines={withMarks(lines.now)} />
+      <Lines
+        title={now === undefined ? "The text" : "Comes in its place"}
+        lines={withMarks(lines.then)}
+      />
     </div>
   );
 }
+
+/** Each run of hidden text says so where it begins. */
+const withMarks = (lines: readonly Piece[][]) =>
+  lines.map((line, n) =>
+    line.map((p, i) => {
+      if (!p.hidden) return p.text;
+      const before = i > 0 ? line[i - 1] : n > 0 ? lines[n - 1].at(-1) : undefined;
+      return (
+        <span key={i} className="bg-primary/10 text-muted-foreground">
+          {!before?.hidden && (
+            <span className="mr-1 rounded bg-primary/20 px-1 font-sans font-semibold text-primary">
+              Hidden from players:
+            </span>
+          )}
+          {p.text}
+        </span>
+      );
+    }),
+  );
 
 /** A new note, unless nothing chosen here could bring it in. */
 const canChoose = (l: ImportLine) =>

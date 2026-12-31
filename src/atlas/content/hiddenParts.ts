@@ -15,7 +15,15 @@
  * Browser-safe, and imports stay relative (see `noteSource.ts`).
  */
 import { dmMarksIn } from "../import/unknownDmMarks";
-import { findPctParts, replacePctParts, secretMarkerIds, type PctDoubt, type PctPart } from "./dmMarkup";
+import {
+  findPctParts,
+  hiddenRanges,
+  replacePctParts,
+  secretMarkerIds,
+  type PctDoubt,
+  type PctPart,
+  type Span,
+} from "./dmMarkup";
 import { secretsIn } from "./noteSecrets";
 import type { Note } from "./readNote";
 import { sha256 } from "./sha256";
@@ -174,6 +182,23 @@ export function withShownParts(
   if (shown.length === 0) return none;
   const body = replacePctParts(note.body, shown);
   return body === null ? none : { body, locked };
+}
+
+/** Where the parts of a note's text are that players don't get, but for those the DM gave to everyone. */
+export function hiddenFromPlayers(
+  note: Pick<Note, "id" | "body" | "atlas">,
+  choices: unknown,
+  isPublic: boolean,
+): Span[] {
+  const hidden = hiddenRanges(note.body);
+  if (hidden.length === 0 || withShownParts(note, choices, isPublic).body === note.body)
+    return hidden;
+  const shown = new Set(
+    partsOfBody(note).flatMap(({ start, end, ...part }) =>
+      shownTo(part, note.id, choices, isPublic) === "everyone" ? [`${start}-${end}`] : [],
+    ),
+  );
+  return hidden.filter((s) => !shown.has(`${s.start}-${s.end}`));
 }
 
 /**

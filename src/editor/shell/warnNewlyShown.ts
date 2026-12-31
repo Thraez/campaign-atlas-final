@@ -1,11 +1,26 @@
 import { toast } from "sonner";
-import { mapsUncovered, newlyShown } from "../model/newlyShown";
+import { mapsUncovered, newItemsShown, stillShown, type Shown } from "../model/newlyShown";
 import { noteChoice } from "../model/noteCommands";
 import { campaignVerdicts } from "../model/verdicts";
 import type { EditorState, EditorStore } from "../store";
 import { refuse, say, settled } from "./say";
 
 type Ready = Extract<EditorState, { status: "ready" }>;
+
+/** What one campaign's players newly see. */
+interface ShownTo {
+  campaign: string;
+  name: string;
+  shown: Shown[];
+}
+
+/** What of it is still true. */
+const stillTrue = (all: readonly ShownTo[], { set, notes }: Ready): ShownTo[] =>
+  all.flatMap((to) => {
+    if (!set.campaigns.has(to.campaign)) return [];
+    const shown = stillShown(to.shown, set, notes, campaignVerdicts(set, notes, to.campaign));
+    return shown.length > 0 ? [{ ...to, shown }] : [];
+  });
 
 /** The warning on screen about a step: gone when that step is taken back. */
 const warnings = new WeakMap<object, string | number>();
@@ -107,7 +122,7 @@ export function warnNewlyShown(
     clearTimeout(timer);
     running.delete(store);
   };
-  const say = (shown: string[], ...states: EditorState[]) => {
+  const say = (shown: ShownTo[], ...states: EditorState[]) => {
     // Undone meanwhile: nothing is shown any more.
     const undone = states.some((s) => s.status !== "ready" || isBack(was, ready, s));
     if (!undone) tell(store, shown, back, own, change);
@@ -132,11 +147,11 @@ export function warnNewlyShown(
   });
 }
 
-/** What each campaign newly sees, as "campaign: names"; pauses after each campaign. */
-function* compare(before: Ready, now: Ready): Generator<undefined, string[]> {
+/** What each campaign newly sees; pauses after each campaign. */
+function* compare(before: Ready, now: Ready): Generator<undefined, ShownTo[]> {
   const notes = new Map(now.notes.map((n) => [n.id, n]));
   const old = new Map(before.notes.map((n) => [n.id, n]));
-  const shown: string[] = [];
+  const shown: ShownTo[] = [];
   const setInCampaign = before.set.campaigns !== now.set.campaigns;
   for (const c of now.set.atlas.campaigns) {
     const [file, was] = [now.set.campaigns.get(c), before.set.campaigns.get(c)];
@@ -148,10 +163,10 @@ function* compare(before: Ready, now: Ready): Generator<undefined, string[]> {
     };
     const then = { set: before.set, verdicts: campaignVerdicts(before.set, before.notes, c) };
     const here = { set: now.set, verdicts: campaignVerdicts(now.set, now.notes, c) };
-    const names = setInCampaign
+    const found = setInCampaign
       ? mapsUncovered(then, here, c)
-      : newlyShown(notes, then, here, noteChanged);
-    if (names.length > 0) shown.push(`${file?.name ?? c}: ${names.join(", ")}`);
+      : newItemsShown(notes, then, here, noteChanged);
+    if (found.length > 0) shown.push({ campaign: c, name: file?.name ?? c, shown: found });
     yield;
   }
   return shown;
@@ -160,36 +175,87 @@ function* compare(before: Ready, now: Ready): Generator<undefined, string[]> {
 /**
  * It is about one step (`change`), so it goes when the DM does something else or
  * leaves the map, but never before it could be noticed. Taking the step back
- * takes it away at once (`takeStep`).
+ * takes it away at once (`takeStep`). Until it is gone it names only what players
+ * still see: a name they lost goes at once, and with the last one the message.
  */
 function tell(
   store: EditorStore,
-  shown: string[],
+  shown: ShownTo[],
   back: "undo" | "redo",
   own: object | null,
   change: string | null,
 ) {
   if (shown.length === 0) return;
+  // Something of it may be hidden again since.
+  const state = store.getState();
+  let left = state.status === "ready" ? stillTrue(shown, state) : shown;
+  if (left.length === 0) return;
   const after = `After ${back === "redo" ? "undoing " : ""}"${change ?? "Edit"}"`;
   const label = back === "undo" ? "Undo" : "Redo";
-  const words = `${after}, players see what was hidden before. ${shown.join(". ")}.`;
   const since = Date.now();
-  const id = toast.warning(words, {
-    duration: Infinity,
-    action: { label, onClick: wayBack(store, own, back) },
+  const takeBack = wayBack(store, own, back);
+  const show = (again: { id?: string | number }) =>
+    toast.warning(
+      `${after}, players see what was hidden before. ${left.map((to) => `${to.name}: ${to.shown.map((s) => s.name).join(", ")}`).join(". ")}.`,
+      {
+        ...again,
+        duration: Infinity,
+        action: {
+          label,
+          onClick: () => {
+            // The button closes it.
+            stopLooking();
+            takeBack();
+          },
+        },
+        onDismiss: () => stopLooking(),
+      },
+    );
+  const id = show({});
+  // After the edit is on screen, as `warnNewlyShown`.
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  const look = () => {
+    const now = store.getState();
+    if (now.status !== "ready") return;
+    const count = (all: ShownTo[]) => all.reduce((n, to) => n + to.shown.length, 0);
+    const still = stillTrue(left, now);
+    if (count(still) === count(left)) return;
+    left = still;
+    if (left.length > 0) return void show({ id });
+    gone();
+    toast.dismiss(id);
+  };
+  const unlisten = store.subscribe(() => {
+    clearTimeout(soon);
+    soon = setTimeout(look);
   });
+  const stopLooking = () => {
+    clearTimeout(soon);
+    unlisten();
+  };
   const all = upNow.get(store) ?? new Set();
   upNow.set(store, all);
   const go = () => {
     stop();
     all.delete(go);
-    setTimeout(() => toast.dismiss(id), Math.max(0, since + NOTICED_MS - Date.now()));
+    setTimeout(
+      () => {
+        stopLooking();
+        toast.dismiss(id);
+      },
+      Math.max(0, since + NOTICED_MS - Date.now()),
+    );
   };
   all.add(go);
   const seeIfDone = () => {
     if (store.nextStep(back) !== own) go();
   };
   const stop = store.subscribe(seeIfDone);
+  const gone = () => {
+    stop();
+    all.delete(go);
+    stopLooking();
+  };
   // Something else was done while this was worked out.
   seeIfDone();
   if (own) warnings.set(own, id);

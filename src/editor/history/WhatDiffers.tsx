@@ -1,5 +1,5 @@
 /** What differs from now in one file, in words and as lines, and its old text to copy. */
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { readSourcePath } from "@/atlas/content/v2SourceSet";
 import { Fold, Hint, Problem } from "../panels/fields";
@@ -82,7 +82,7 @@ export function WhatDiffers({
   );
 }
 
-export function Lines({ title, lines }: { title: string; lines: string[] }) {
+export function Lines({ title, lines }: { title: string; lines: readonly ReactNode[] }) {
   if (lines.length === 0) return null;
   return (
     <div>
@@ -92,7 +92,12 @@ export function Lines({ title, lines }: { title: string; lines: string[] }) {
         aria-label={title}
         className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded border p-2 text-xs"
       >
-        {lines.slice(0, MOST_LINES).join("\n")}
+        {lines.slice(0, MOST_LINES).map((line, i) => (
+          <Fragment key={i}>
+            {i > 0 && "\n"}
+            {line}
+          </Fragment>
+        ))}
       </pre>
       {lines.length > MOST_LINES && <Hint>And {lines.length - MOST_LINES} more lines.</Hint>}
     </div>

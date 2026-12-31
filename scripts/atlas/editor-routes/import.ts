@@ -45,7 +45,7 @@ function readRequest(body: unknown): ImportRequest {
   const { world, vault, choices, drafts } = record(body);
   if (!isText(world) || !world) throw bad("Choose the world the notes go to.");
   if (vault !== undefined) {
-    const { root, folders, ignore, sees, forget, whole } = record(vault);
+    const { root, folders, ignore, sees, forget, whole, gone } = record(vault);
     if (!isText(root) || !path.isAbsolute(root)) {
       throw bad("Type the whole path of the vault folder, starting with the drive.");
     }
@@ -59,6 +59,7 @@ function readRequest(body: unknown): ImportRequest {
         ...(sees !== undefined && { sees }),
         ...(isTextList(forget) && { forget }),
         ...(whole === true && { whole }),
+        ...(isTextList(gone) && { gone }),
       },
       choices: Object.fromEntries(
         Object.entries(record(choices)).map(([key, c]) => [key, readChoice(c)]),

@@ -56,6 +56,12 @@ export function CampaignsPanel({
     list.length === 0,
   );
   const refusal = name.trim() ? nameRefusal(set, name, "") : null;
+  // Alone it may have any name. With a second campaign, no other site may say it.
+  const [only] = list;
+  const nameOfOnly =
+    list.length === 1 && name.trim()
+      ? nameWarning(set, notes, only.name, verdictsFor(only.id), false)
+      : null;
   const add = () => {
     const id = cmd.newCampaignId(set, name);
     if (run(`Add ${name.trim()}`, cmd.addCampaign(id, name, copyFrom || null))) {
@@ -132,6 +138,18 @@ export function CampaignsPanel({
             )}
           </Field>
           {refusal ? <Problem>{refusal}</Problem> : <NameWarning of={warning} />}
+          {nameOfOnly && (
+            <div className="space-y-2 rounded border border-primary/50 bg-primary/10 p-2">
+              <p role="status" className="text-xs">
+                Give &quot;{only.name}&quot; another name first. {nameOfOnly}
+              </p>
+              <TextField
+                label={`New name for ${only.name}`}
+                value={only.name}
+                onCommit={(v) => run("Rename campaign", cmd.updateCampaign(only.id, { name: v }))}
+              />
+            </div>
+          )}
           <SelectField
             label="Its players start with"
             value={copyFrom}
