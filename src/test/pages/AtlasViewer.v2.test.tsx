@@ -731,6 +731,16 @@ describe("AtlasViewer, v2 output", () => {
     expect(ruler).toHaveAttribute("title", "The sea has no scale. Go into a map to measure");
   });
 
+  it("on the ocean the ruler sends no one into a map where none has a scale", async () => {
+    const project = structuredClone(projects.main);
+    for (const m of project.maps) m.scale = { unitsPerPixel: 1, unitLabel: "px" };
+    await open("main", "/", project);
+    expect(screen.getByRole("button", { name: /distance ruler/i })).toHaveAttribute(
+      "title",
+      "No map here has a scale to measure by",
+    );
+  });
+
   describe("a campaign site's home is the ocean (R-79)", () => {
     beforeEach(() => vi.stubGlobal("__CAMPAIGN_SITE__", true));
     const home = () =>

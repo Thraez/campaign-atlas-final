@@ -1434,7 +1434,9 @@ export default function AtlasViewer() {
   const canMeasureHere = hasScale(chromeMap?.scale);
   const noRuler = chromeMap
     ? "This map has no scale to measure by"
-    : "The sea has no scale. Go into a map to measure";
+    : [...data.tree.byId.values()].some((n) => hasScale(n.map.scale))
+      ? "The sea has no scale. Go into a map to measure"
+      : "No map here has a scale to measure by";
   const showLegend = isV2 && !(rulerOn && canMeasureHere) && (!chromeMap || hasChildFrames);
 
   // What stands in the map of both outputs. The scale bar and the minimap are the chrome's.

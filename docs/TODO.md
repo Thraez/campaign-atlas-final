@@ -75,7 +75,6 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - While one zooms into a land, its neighbours in sight load whole too (R-91).
 - On a phone held on its side the welcome card lies over the lands. A phone's first view, moved clear of the card, moves back when the
   height of the screen changes late.
-- The ruler's reason says "go into a map to measure", also in a world where no map has a scale.
 - A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
 - Notes: a hard line wrap in the Markdown shows as a break in the middle of a sentence. The owner decides: join such lines, or keep them?
 - Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
