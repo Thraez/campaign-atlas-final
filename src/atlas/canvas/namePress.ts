@@ -50,7 +50,9 @@ export function useNamePress(
       if (was?.isConnected && was !== e.target)
         was.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); // a mouseleave doesn't
       telling = true;
-      now?.dispatchEvent(new MouseEvent("mouseover", e));
+      // Without where it came from: from the picture itself, Leaflet would take it for no change.
+      const { clientX, clientY } = e;
+      now?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, clientX, clientY }));
       telling = false;
     };
     // The map can move the name away from under a pointer that stands still.

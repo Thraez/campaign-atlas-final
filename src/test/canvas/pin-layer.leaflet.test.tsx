@@ -1072,6 +1072,13 @@ describe("a name at the edge of the screen", () => {
       expect(box).not.toHaveClass("is-on-name");
       fireEvent.mouseOut(outline(), { relatedTarget: box });
       expect(outline()).not.toHaveClass("is-hover");
+      // And from the picture straight onto the name.
+      fireEvent.mouseOver(outline(), { clientX: 500, clientY: 299 });
+      fireEvent.mouseOut(outline(), { clientX: 500, clientY: 310, relatedTarget: box });
+      fireEvent.mouseOver(box, { clientX: 500, clientY: 310, relatedTarget: outline() });
+      expect(outline()).toHaveClass("is-hover");
+      fireEvent.mouseMove(box, { clientX: 500, clientY: 330 });
+      expect(outline()).not.toHaveClass("is-hover");
       fireEvent.mouseMove(box, { clientX: 500, clientY: 310 });
       fireEvent.mouseMove(box, { clientX: 500, clientY: 330 });
       expect(outline()).not.toHaveClass("is-hover");
