@@ -1,9 +1,10 @@
 # One client for reading and saving canon
 
-Status: ready-for-agent
+Status: wontfix (2026-12-31): the callers went with the old editor (R-70).
 Area: editor (save), sync
 
 Was a parked note; the fifth sweep (2026-10-28) verified it and found it wider.
+
 - `/__atlas/read` is fetched by hand in six places (`CharacterKeysPanel.tsx`,
   `buildImportChanges.ts` twice, `canonicalPlacementSave.ts`, reused by `EntityEditPanel.tsx`,
   and `useWorldYamlBaseline.ts`), plus `devEndpointPort.readAtlasFile` on code-retro-07.
@@ -21,10 +22,11 @@ the protocol types and caps move to `src/atlas/save/saveProtocol.ts`, imported b
 ## Shape
 
 `src/atlas/save/canonClient.ts`, built with a `fetchFn`:
+
 - `read(path) → {contents, baseHash} | null`; the hash always comes from the read that produced
   it.
 - `save(changes, {rebuild}) → SaveOutcome`: `saved | saved-not-rebuilt | conflict{reason, path,
-  currentHash} | busy | refused{error, reason, path} | write-failed{failedPath, rolledBack}`.
+currentHash} | busy | refused{error, reason, path} | write-failed{failedPath, rolledBack}`.
 
 It hides URL building, the allowlist pre-check, hashing, the status-to-outcome mapping (including
 ticket 33's 207) and the caps. Two adapters: the dev endpoint, and an in-process one that calls

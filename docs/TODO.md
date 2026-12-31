@@ -25,7 +25,6 @@ Decisions:
 - Fog on a map inside another: since R-123 the outer map's picture, which players already have, shows through the fog. Keep it,
   or lay plain fog there?
 - Vite 8 with Vitest 5, after Tidemarrow (eval-2026-10/07).
-- arch-2026-11/03 (editor player lens): probably closed by the new editor and R-70; close it then.
 
 Housekeeping, his own hands: old branches (yes given, waits on a permission; each tip gets an `archive/` tag
 first), the two old stashes in the main checkout, an `.atlas-campaigns/` with no root marker, `docs/PC-CLEANUP.md`,
