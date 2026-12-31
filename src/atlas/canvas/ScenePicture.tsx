@@ -116,6 +116,36 @@ function useWholeIn(known: boolean): [whole: boolean, shown: () => void] {
   return [whole, shown];
 }
 
+/** The pauses before a picture that could not be loaded is asked for again. */
+const AGAIN_MS = [4000, 15_000, 60_000];
+
+/**
+ * How often a picture has been asked for again. `failed` is told of each failure: after a pause, or
+ * once the device is online again, it goes up. Without it a land would stay blurred on a weak
+ * connection until it leaves the screen.
+ */
+function useAgain(): [times: number, failed: () => void] {
+  const [times, setTimes] = useState(0);
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), []);
+  const failed = useCallback(() => {
+    stop.current?.();
+    const again = () => {
+      stop.current?.();
+      setTimes((n) => n + 1);
+    };
+    const pause = AGAIN_MS[times];
+    const timer = pause === undefined ? undefined : setTimeout(again, pause);
+    window.addEventListener("online", again);
+    stop.current = () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", again);
+      stop.current = null;
+    };
+  }, [times]);
+  return [times, failed];
+}
+
 type Known = MutableRefObject<Set<string>>;
 type Box = (key: string, el: HTMLElement | null) => void;
 
@@ -152,6 +182,7 @@ function Layer({
 }) {
   const [noCopy, setNoCopy] = useState(false);
   const [wholeIn, wholeShown] = useWholeIn(known.current.has(l.src));
+  const [again, wholeFailed] = useAgain();
   const small = noCopy ? undefined : l.small;
   const img = (src: string, handlers: { onLoad: () => void; onError: () => void }) => {
     const back = known.current.has(src);
@@ -161,7 +192,8 @@ function Layer({
     small &&
       !wholeIn &&
       img(small, { onLoad: () => known.current.add(small), onError: () => setNoCopy(true) }),
-    (whole || !small) && img(l.src, { onLoad: () => known.current.add(l.src), onError: () => {} }),
+    (whole || !small) &&
+      img(l.src, { onLoad: () => known.current.add(l.src), onError: wholeFailed }),
   ];
   return (
     <>
@@ -169,7 +201,7 @@ function Layer({
         (p, i) =>
           p && (
             <Picture
-              key={i}
+              key={i === 1 ? `whole ${again}` : "copy"}
               src={p.src}
               back={p.back}
               style={style}

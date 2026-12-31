@@ -425,6 +425,33 @@ describe("small copies of pictures", () => {
     expect(o.paperDone()).toBe(true);
   });
 
+  it("a whole picture that couldn't be loaded is asked for again after a pause, or once online", () => {
+    vi.useFakeTimers();
+    const o = shownAt(true);
+    fireEvent.load(o.images()[0]);
+    const fail = () => {
+      const failed = o.images()[1];
+      fireEvent.error(failed);
+      return () => o.images()[1] !== failed;
+    };
+    for (const pause of [4000, 15_000, 60_000]) {
+      const again = fail();
+      act(() => vi.advanceTimersByTime(pause - 1));
+      expect(again()).toBe(false);
+      act(() => vi.advanceTimersByTime(1));
+      expect(again()).toBe(true);
+    }
+    const again = fail();
+    act(() => vi.advanceTimersByTime(3_600_000));
+    expect(again()).toBe(false);
+    act(() => void window.dispatchEvent(new Event("online")));
+    expect(again()).toBe(true);
+    expect(o.paperDone()).toBe(true);
+    fireEvent.load(o.images()[1]);
+    act(() => vi.advanceTimersByTime(PICTURE_FADE_MS + 60));
+    expect(o.shown()).toEqual([WHOLE]);
+  });
+
   it("in the map view the copy stands in until the whole picture is there", () => {
     vi.useFakeTimers();
     const r = render(<Pictures node={withCopy} />);
