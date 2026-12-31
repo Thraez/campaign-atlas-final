@@ -82,6 +82,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - A link, search or list shows a note's title, also when its pin and card have another name. Show the pin's name there too?
 - The table window goes dark once more than needed after it reconnects. A card that is open there stays when the DM adds a hidden pin of the
   same note, until the DM looks elsewhere (players had the card already).
+- Secrets page: after **Forget on this device** the keyboard's focus is lost; it belongs in the key field.
+- On a wide screen, pressing the pin of the open story again adds a Back step (R-126 fixed it for phones).
 - The isolation scan compares a map's sounds by place, not by file.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
