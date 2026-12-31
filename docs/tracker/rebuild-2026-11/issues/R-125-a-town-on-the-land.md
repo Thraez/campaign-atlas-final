@@ -85,8 +85,8 @@ Open after step 7:
 
 ## Three towns in the real world
 
-- Three of Isak's pictures lie on the real lands, DM only: no pin, not in `main.yaml`. Showing one takes `visibility` and the campaign's
-  `state: open`. The player build is the same as without them, but for its time.
+- Three of Isak's pictures lie on the real lands, without a pin. They were DM only at first; players see them since 2026-12-31, by
+  `visibility` and the campaign's `state: open`.
 - A town on a coast works with what there is: lay the two coasts on each other, and `leaveOut` the painted sea.
 - The six lands have `zoom.max: 2` now.
 

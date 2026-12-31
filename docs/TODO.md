@@ -72,6 +72,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - "Write it, then place it" makes two undo steps, the note and its pin. One step needs a change in the store.
 - While one zooms into a land, its neighbours in sight load whole too (R-91).
 - A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
+- The names of Dustbank and Xhalteah lie over a name painted on the land ("Ousbaink", "Port of Cimera") while the city is small. A place
+  for the name, set by the DM, would solve it.
 - Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
 - With reduced motion, one name in fifty is now and then missing while the map zooms, and is there when it rests (R-123).
 - A dragged ocean turned from portrait to landscape and back stays at the closer zoom.
