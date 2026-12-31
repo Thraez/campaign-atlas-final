@@ -110,6 +110,21 @@ export function shiftOntoScreen(
   ];
 }
 
+/** The nearest spot to `at` that is on the screen and in the box round `corners`; null if none is. */
+export function nearestInView(
+  [x, y]: Point,
+  corners: Point[],
+  screen: { width: number; height: number },
+): Point | null {
+  const near = (v: number, side: 0 | 1, size: number) => {
+    const on = corners.map((c) => c[side]);
+    const [min, max] = [Math.max(0, Math.min(...on)), Math.min(size, Math.max(...on))];
+    return min > max ? null : Math.min(max, Math.max(min, v));
+  };
+  const [to, down] = [near(x, 0, screen.width), near(y, 1, screen.height)];
+  return to === null || down === null ? null : [to, down];
+}
+
 /** A top-level map's four corners on the ocean (TL, TR, BR, BL), turned about its centre. */
 export function placementCorners(
   placement: OceanPlacement,

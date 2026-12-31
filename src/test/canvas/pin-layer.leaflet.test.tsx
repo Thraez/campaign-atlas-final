@@ -17,6 +17,17 @@ import { screenSpot } from "../helpers/pinSpots";
 // Leaflet looks for SVG support as it loads, and jsdom lacks this one method.
 vi.hoisted(() => {
   (SVGElement.prototype as unknown as { createSVGRect: () => object }).createSVGRect = () => ({});
+  // And it keeps the page's frame functions as it loads, so that its moves would run in real time,
+  // beside the fake timers: an animated one began after `settle`, or before, as the machine was
+  // fast. So it gets one that asks for whichever the page has now.
+  const real = window.requestAnimationFrame.bind(window);
+  const realCancel = window.cancelAnimationFrame.bind(window);
+  const now = (fn: FrameRequestCallback): number =>
+    window.requestAnimationFrame === now ? real(fn) : window.requestAnimationFrame(fn);
+  const cancel = (id: number): void =>
+    window.cancelAnimationFrame === cancel ? realCancel(id) : window.cancelAnimationFrame(id);
+  window.requestAnimationFrame = now;
+  window.cancelAnimationFrame = cancel;
 });
 vi.mock("@/hooks/use-reduce-motion", async (original) => ({
   ...(await original<object>()),
@@ -312,6 +323,232 @@ describe("a town with a pin (R-125, D10)", () => {
   });
 });
 
+describe("the name of a map one is near", () => {
+  const at = (zoom: number): ViewCamera => ({ center: [1650, 1200], zoom });
+  const town = pin("Town", "isle", 1650, 1200, { opensMapId: "town" });
+  const opens = (id: string) => (id === "town" ? "Town" : undefined);
+  const outline = () => document.querySelector<SVGPathElement>('path[aria-label="Open the map town"]')!; // prettier-ignore
+  const own = () => [...document.querySelectorAll<HTMLElement>(".atlas-pins__name")].find((n) => n.textContent === "town"); // prettier-ignore
+  const read = (el: HTMLElement, name: string) => Number(el.style.getPropertyValue(name));
+  const load = async () => {
+    for (const img of document.querySelectorAll('[data-canvas-map="town"] img'))
+      fireEvent.load(img);
+    await settle();
+  };
+
+  it("grows, stays until the picture is there, and then only answers the pointer and the focus", async () => {
+    await show(deepTree, source(WORLD), on("isle"), at(-2));
+    const small = read(own()!, "--grown");
+    expect(small).toBeLessThan(0.3);
+    expect(read(own()!, "--name")).toBe(1);
+    await go(on("isle"), at(-0.05));
+    expect(read(own()!, "--grown")).toBe(1);
+    expect(read(own()!, "--name")).toBe(1);
+    await load();
+    expect(read(own()!, "--name")).toBe(0);
+    expect(read(own()!, "--able")).toBe(1);
+
+    const label = own()!.firstElementChild!;
+    fireEvent.mouseOver(outline());
+    expect(label).toHaveClass("is-hover");
+    fireEvent.mouseOut(outline());
+    expect(label).not.toHaveClass("is-hover");
+    // One with an edge shows the focus there, and its name too.
+    act(() => outline().focus());
+    expect(label).toHaveClass("is-hover");
+    expect(outline()).not.toHaveClass("is-hover");
+    act(() => outline().blur());
+    expect(label).not.toHaveClass("is-hover");
+  });
+
+  it("goes from its pin too, and comes back as the map's own, for the pointer", async () => {
+    await show(deepTree, source([town, ...WORLD], { opens }), on("isle"), at(-1));
+    expect(read(holder("Town"), "--name")).toBe(1);
+    expect(read(holder("Town"), "--grown")).toBeLessThan(1);
+    fireEvent.mouseOver(outline());
+    // The pin's name stands: the other waits under it, not seen.
+    expect(own()).toHaveAttribute("data-pointed");
+    expect(read(own()!, "--late")).toBe(0);
+    fireEvent.mouseOut(outline());
+    expect(own()).toBeUndefined();
+
+    await go(on("isle"), at(-0.05));
+    await load();
+    expect(read(holder("Town"), "--name")).toBe(0);
+    expect(holder("Town")).toHaveClass("is-nameless");
+    fireEvent.mouseOver(outline());
+    expect(read(own()!, "--late")).toBe(1);
+  });
+
+  it.each([true, false])(
+    "is there once for the pointer at every zoom, its pin's or its own (motion: %s)",
+    async (moves) => {
+      motion.on = moves;
+      await show(deepTree, source([town, ...WORLD], { opens }), on("isle"), at(-3.09));
+      fireEvent.mouseOver(outline());
+      const seen: [pin: number, own: number][] = [];
+      for (let zoom = -3.09; zoom < 0.3; zoom += 0.05) {
+        act(() => void map.setView([1800, 1650], zoom, { animate: false }));
+        await settle();
+        await load();
+        const el = named("Town")?.parentElement;
+        const pins = el ? Number(el.style.opacity) * read(el, "--name") : 0;
+        seen.push([pins, read(own()!, "--late")]);
+      }
+      for (const [pins, late] of seen) expect(pins + late).toBeCloseTo(1, 2);
+      expect(seen[0]).toEqual([1, 0]);
+      expect(seen.at(-1)).toEqual([0, 1]);
+      expect(seen.some(([pins]) => pins > 0 && pins < 1)).toBe(moves);
+    },
+  );
+
+  it("stays with its pin where there is no picture to say it", async () => {
+    const pins = source([town, ...WORLD], { opens });
+    await show(deepTree, pins, on("isle"), at(-0.05));
+    // Not there yet.
+    expect(visible("Town")).toBe(true);
+    expect(read(holder("Town"), "--name")).toBe(1);
+    await load();
+    expect(visible("Town")).toBe(false);
+    cleanup();
+    const bare = deepTreeWith("town");
+    bare.byId.get("town")!.map.layers = [];
+    await show(bare, pins, on("isle"), at(-0.05));
+    expect(visible("Town")).toBe(true);
+    expect(read(holder("Town"), "--name")).toBe(1);
+  });
+
+  describe("in one movement from far to near", () => {
+    const hut = pin("Hut", "isle", 1600, 1180);
+    const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const fly = async (loads: boolean) => {
+      const seen: { picture: number; hut: number; name: number; since: number }[] = [];
+      let came = Infinity;
+      act(() => void map.flyTo([1800, 1650], 0.8, { duration: 3, easeLinearity: 1 }));
+      for (let t = 0; t < 2900; t += 50) {
+        await advance(50);
+        expect(document.querySelector("[data-canvas-view]")).toHaveAttribute("data-moving");
+        const img = document.querySelector('[data-canvas-map="town"] img');
+        if (loads && img && came === Infinity) {
+          for (const i of document.querySelectorAll('[data-canvas-map="town"] img')) fireEvent.load(i); // prettier-ignore
+          came = t;
+        }
+        const box = document.querySelector<HTMLElement>('[data-canvas-map="town"]');
+        const name = own() ? read(own()!, "--name") : read(holder("Town"), "--name");
+        const pinNow = Number(holder("Hut").style.opacity);
+        seen.push({ picture: Number(box?.style.opacity ?? 0), hut: pinNow, name, since: t - came });
+      }
+      await settle();
+      return seen;
+    };
+
+    it.each(["its own", "its pin's"])(
+      "it goes as the picture comes, and so do the pins under it: %s",
+      async (whose) => {
+        motion.on = true;
+        const list = whose === "its own" ? [hut, ...WORLD] : [town, hut, ...WORLD];
+        await show(deepTree, source(list, { opens }), on("isle"), at(-2));
+        act(() => void map.setView([1800, 1650], -2, { animate: false }));
+        await settle();
+        for (const visit of ["first", "second"]) {
+          const seen = await fly(visit === "first");
+          const there = seen.filter((s) => s.picture > 0 && (visit === "second" || s.since > 300));
+          expect(there.length).toBeGreaterThan(5);
+          for (const s of there) expect(s.hut).toBeCloseTo(1 - s.picture, 1);
+          expect(there.some((s) => s.hut > 0.05 && s.hut < 0.95)).toBe(true);
+          expect(seen[0].name).toBe(1);
+          expect(seen.at(-1)!.name).toBe(0);
+          // Never in one step.
+          for (const k of ["hut", "name"] as const)
+            seen.slice(1).forEach((s, i) => expect(seen[i][k] - s[k]).toBeLessThan(0.5));
+          act(() => void map.setView([1800, 1650], -2, { animate: false }));
+          await settle();
+        }
+      },
+    );
+
+    it("a picture that comes late, close by, takes them away in a fade, not in one frame", async () => {
+      motion.on = true;
+      await show(deepTree, source([hut, ...WORLD]), on("isle"), at(0.05));
+      act(() => void map.setView([1800, 1650], 0.05, { animate: false }));
+      await settle();
+      expect(visible("Hut")).toBe(true);
+      act(() => void map.fire("movestart"));
+      for (const i of document.querySelectorAll('[data-canvas-map="town"] img')) fireEvent.load(i);
+      await advance(125);
+      for (const n of [Number(holder("Hut").style.opacity), read(own()!, "--name")]) {
+        expect(n).toBeGreaterThan(0.2);
+        expect(n).toBeLessThan(0.8);
+      }
+      await advance(200);
+      const picture = Number(document.querySelector<HTMLElement>('[data-canvas-map="town"]')!.style.opacity); // prettier-ignore
+      expect(picture).toBeGreaterThan(0.7);
+      expect(Number(holder("Hut").style.opacity)).toBeCloseTo(1 - picture, 2);
+      expect(read(own()!, "--name")).toBe(0);
+    });
+  });
+
+  it("without a picture it goes only where one leaves the map, and the pins under it with it", async () => {
+    const hut = pin("Hut", "isle", 1600, 1180);
+    const bare = deepTreeWith("town");
+    bare.byId.get("town")!.map.layers = [];
+    for (const [tree, how] of [
+      [bare, "none"],
+      [deepTree, "failed"],
+    ] as const) {
+      await show(tree, source([town, hut, ...WORLD], { opens }), on("isle"), at(0));
+      if (how === "failed")
+        for (const i of document.querySelectorAll('[data-canvas-map="town"] img'))
+          fireEvent.error(i);
+      expect([visible("Town"), visible("Hut")]).toEqual([true, true]);
+      act(() => void map.setView([1800, 1650], 3.5, { animate: false }));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+      expect([visible("Town"), visible("Hut")]).toEqual([false, false]);
+      cleanup();
+    }
+  });
+
+  it("the focus keeps it when the pointer has been on another map", async () => {
+    await show(deepTree, source(WORLD), on("isle"), at(-0.05));
+    await load();
+    const label = own()!.firstElementChild!;
+    const port = document.querySelector('path[aria-label="Open the map port"]')!;
+    act(() => outline().focus());
+    fireEvent.mouseOver(port);
+    fireEvent.mouseOut(port);
+    expect(label).toHaveClass("is-hover");
+    cleanup();
+
+    // Where its pin has the name, and its middle is off the screen.
+    await show(deepTree, source([town, ...WORLD], { opens }), on("isle"), at(-0.05));
+    await load();
+    act(() => outline().focus());
+    expect(own()).toHaveAttribute("data-pointed");
+    fireEvent.mouseOver(document.querySelector('path[aria-label="Open the map port"]')!);
+    fireEvent.mouseOut(document.querySelector('path[aria-label="Open the map port"]')!);
+    expect(own()).toHaveAttribute("data-pointed");
+  });
+
+  it("a land on the ocean keeps its look: no name for the focus, and its own light", async () => {
+    await show(deepTree, source([]), OCEAN, { center: ground("isle", 2000, 1500), zoom: -3 });
+    const isle = document.querySelector<SVGPathElement>('path[aria-label="Open the map isle"]')!;
+    const label = [...document.querySelectorAll(".atlas-canvas-label")].find((l) => l.textContent === "isle")!; // prettier-ignore
+    expect(label).not.toHaveClass("atlas-canvas-label--inner");
+    act(() => isle.focus());
+    expect(label).not.toHaveClass("is-hover");
+    fireEvent.mouseOver(isle);
+    expect(label).toHaveClass("is-hover");
+  });
+
+  it("(hidden) is quieter than the name, and still said", async () => {
+    const tree = deepTreeWith("town"); // a map of its own to rename
+    tree.byId.get("town")!.map.name = "Town (hidden)";
+    await show(tree, source(WORLD), on("isle"), at(-1));
+    expect(document.querySelector(".atlas-canvas-label__note")).toHaveTextContent("(hidden)");
+    expect(document.querySelector('path[aria-label="Open the map Town (hidden)"]')).not.toBeNull();
+  });
+});
+
 describe("a town blended into the land (R-125)", () => {
   const NEAR: ViewCamera = { center: [1650, 1200], zoom: 0 };
   const blended = deepTreeWith("town");
@@ -368,7 +605,7 @@ describe("a town blended into the land (R-125)", () => {
     const beside = async (pins = source(WORLD)) => {
       motion.on = true;
       await show(blended, pins, on("isle"), BESIDE);
-      // Leaflet took the page's own frames as it loaded: its moves run in real time.
+      // From here on moves run in real time.
       vi.useRealTimers();
       await wait(300);
       const c = map.getCenter();
@@ -794,6 +1031,28 @@ describe("a name at the edge of the screen", () => {
     await settle();
     expect(name()).toHaveClass("is-shifted");
   });
+
+  it.each(["its own", "its pin's"])(
+    "that of a map whose middle is off it comes on screen for the pointer: %s",
+    async (whose) => {
+      const opens = (id: string) => (id === "town" ? LONG : undefined);
+      const town = pin(LONG, "isle", 1650, 1200, { opensMapId: "town" });
+      const pins = source(whose === "its own" ? [] : [town], { opens });
+      await show(tree, pins, on("isle"), at(-60));
+      const el = () => (whose === "its own" ? name() : holder(LONG));
+      const spot = screenSpot(el())[0];
+      expect(spot).toBeLessThan(0);
+      expect(el()).not.toHaveClass("is-shifted");
+      const outline = document.querySelector(`path[aria-label="Open the map ${LONG}"]`)!;
+      fireEvent.mouseOver(outline);
+      expect(spot + shift(el())[0]).toBeGreaterThanOrEqual(100); // half the name's width
+      expect(spot + shift(el())[0]).toBeLessThan(120);
+      expect(el()).toHaveClass("is-apart");
+      fireEvent.mouseOut(outline);
+      expect(el()).not.toHaveClass("is-shifted");
+      expect(el()).not.toHaveClass("is-apart");
+    },
+  );
 
   it("a pin's that opens a map moves too, other pins' names stay", async () => {
     const opens = (id: string) => (id === "town" ? LONG : undefined);

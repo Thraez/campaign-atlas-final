@@ -45,6 +45,16 @@ export const FADE_LEVELS = 1.5;
 export const WHOLE_BEFORE = 0.25;
 /** The marks on a map (the maps in it) begin to come this far below its leave zoom. */
 export const MARKS_BEFORE = 0.5;
+/**
+ * The name of a map that lies in another grows with it: from its least size while the map's longer
+ * side is this share of the screen's shorter one, to its full size. That it has as it begins to go.
+ */
+export const NAME_GROWS: readonly [from: number, to: number] = [0.05, 0.3];
+/** That name has gone by the time the map is this share: its picture says enough. */
+export const NAME_GONE = 0.4;
+/** It goes over this many levels, and never before the picture has come in for as many as this. */
+const NAME_FADE = 0.4;
+const NAME_PICTURE = 0.5;
 /** While one zooms in, a whole picture is asked for this many levels before its copy is too small. */
 export const WHOLE_AHEAD = 0.5;
 /** How far round the screen a map still counts as near, in screens. */
@@ -66,8 +76,12 @@ export interface SceneMap {
   screen: Matrix;
   /** 0 to 1. */
   picture: number;
+  /** How far it hides the pins of the map it lies on: as its picture does, if that is there. */
+  covers: number;
   outline: number;
   name: number;
+  /** The name's size: 0 its least, 1 its full one. */
+  grown: number;
   /** The sign beside the name: one can go in. */
   sign: number;
   /** log2 of screen px per map px; and that below which a zoom out leaves the map. */
@@ -103,6 +117,11 @@ export interface SceneOptions {
   pixelRatio?: number;
   /** Zooming in: the small copies must do for this many levels more (`WHOLE_AHEAD`). */
   ahead?: number;
+  /**
+   * How far a map's picture is there, 0 to 1 (`SceneLayer` eases one that has just come): until
+   * then its name stays, and so do the pins under it. All are, when left out.
+   */
+  loaded?: (mapId: string) => number;
 }
 
 /** 0 at `from` and below, 1 at `to` and above; with no motion a step halfway. */
@@ -239,7 +258,7 @@ export function sceneFor(
   view: TreeView,
   camera: SceneCamera,
   viewport: Viewport,
-  { reduceMotion: step = false, pixelRatio = 1, ahead = 0 }: SceneOptions = {},
+  { reduceMotion: step = false, pixelRatio = 1, ahead = 0, loaded }: SceneOptions = {},
 ): Scene {
   const world = worldToView(tree, view);
   if (!world) return EMPTY;
@@ -265,7 +284,8 @@ export function sceneFor(
     const picture = side < TINY_PX ? 0 : seen * notHuge(side, step);
     const outline = top ? 0 : room * (1 - seen);
     const sign = top ? room * (1 - ramp(zoom, leave - 0.15, leave, step)) : outline;
-    const name = room && room * (1 - ramp(zoom, ...nameFades(tree, node, viewport), step));
+    const look = nameLook(tree, node, zoom, viewport, step, loaded);
+    const name = room && room * look.seen;
     const copied = node.map.layers.filter((l) => l.small);
     const fits = (l: MapLayer) =>
       Math.max(l.width, l.height) * 2 ** (zoom + ahead) * pixelRatio <= smallMapSide(l);
@@ -279,8 +299,10 @@ export function sceneFor(
           place,
           screen,
           picture,
+          covers: look.there * picture + (1 - look.there) * (1 - look.bare),
           outline,
           name,
+          grown: look.grown,
           sign,
           zoom,
           leave,
@@ -303,7 +325,7 @@ export function sceneFor(
 
   // The largest on screen first, when there are more than the page should hold.
   const drawn = found.filter((f) => f.map.drawn).sort((a, b) => b.area - a.area);
-  for (const f of drawn.slice(MAX_MAPS)) f.map.drawn = false;
+  for (const f of drawn.slice(MAX_MAPS)) Object.assign(f.map, { drawn: false, covers: 0 });
   for (const { map } of found) {
     if (map.detail === 0) continue;
     const over = found.filter((f) => f.map.drawn && f.map.node.parentId === map.id);
@@ -339,17 +361,71 @@ function outermostZoom(tree: MapTree, node: MapTreeNode, vp: Viewport): number {
  * leaves the map, so none ever stands over the map one is in. One exception: a map so large that
  * the whole ocean shows it closer than that has its name out there, and it goes on the way to
  * where a click into the map lands.
+ *
+ * That of a map in another goes much sooner: as soon as one can tell what its picture is
+ * (`NAME_GONE`). From then on it shows only for the pointer and the keyboard. Not where there is
+ * no picture (`pictured`): the name is all there is.
  */
 export function nameFades(
   tree: MapTree,
   node: MapTreeNode,
   vp: Viewport,
+  pictured = true,
 ): [from: number, to: number] {
-  const gone = leaveZoom(tree, node, vp) - 0.1;
+  const leave = leaveZoom(tree, node, vp);
+  const gone = leave - 0.1;
+  if (node.parentId !== null && pictured && node.map.layers.length > 0) {
+    const recognised = Math.max(
+      zoomAtShare(node, NAME_GONE, vp),
+      leave - WHOLE_BEFORE - FADE_LEVELS + NAME_PICTURE,
+    );
+    const to = Math.min(gone, recognised);
+    return [to - NAME_FADE, to];
+  }
   const out = node.parentId === null ? outermostZoom(tree, node, vp) : -Infinity;
   if (out < gone - 0.5) return [gone - 0.5, gone];
   const to = Math.max(gone, Math.min(out + 0.5, mapFitZoom(tree, node, vp)));
   return to > out ? [out, to] : [gone - 0.5, gone];
+}
+
+/** The own zoom at which a map's longer side is so large a share of the screen's shorter one. */
+const zoomAtShare = ({ map }: MapTreeNode, share: number, vp: Viewport) =>
+  Math.log2((share * Math.min(vp.width, vp.height)) / Math.max(map.width, map.height));
+
+/** The own zooms between which the name of a map in another grows; null for one on the ocean. */
+export const nameGrows = (node: MapTreeNode, vp: Viewport): [number, number] | null =>
+  node.parentId === null
+    ? null
+    : [zoomAtShare(node, NAME_GROWS[0], vp), zoomAtShare(node, NAME_GROWS[1], vp)];
+
+/** How large such a name is, 0 to 1: it grows as the map's side on screen does. */
+export function grownAt(zoom: number, from: number, to: number): number {
+  if (zoom >= to) return 1;
+  return Math.max(0, (2 ** (zoom - from) - 1) / (2 ** (to - from) - 1));
+}
+
+/**
+ * How a map's name looks at its own zoom: how much of it is left, and how large it is (`grown`).
+ * `there`: how far its picture is there; and `bare`: how much would be left without one.
+ */
+export function nameLook(
+  tree: MapTree,
+  node: MapTreeNode,
+  zoom: number,
+  vp: Viewport,
+  step: boolean,
+  loaded?: SceneOptions["loaded"],
+): { seen: number; grown: number; there: number; bare: number } {
+  const grows = nameGrows(node, vp);
+  const left = (pictured: boolean) => 1 - ramp(zoom, ...nameFades(tree, node, vp, pictured), step);
+  const there = node.map.layers.length ? (loaded?.(node.map.id) ?? 1) : 0;
+  const bare = left(false);
+  return {
+    seen: there * left(true) + (1 - there) * bare,
+    there,
+    bare,
+    grown: grows ? grownAt(zoom, ...grows) : 1,
+  };
 }
 
 /** The top-level maps of the world one is in. Without an ocean each is a world of its own. */
@@ -392,8 +468,10 @@ function unsized(tree: MapTree, view: TreeView, world: Matrix): Scene {
       place,
       screen: place,
       picture: 1,
+      covers: 0,
       outline: drawn ? 0 : 1,
       name: 1,
+      grown: 1,
       sign: drawn && view.kind === "map" ? 0 : 1,
       zoom: 0,
       leave: -Infinity,

@@ -150,6 +150,7 @@ const wheelIn = async (spot: [number, number], height: number, notches: number, 
     const later = (f: FrameRequestCallback) =>
       setTimeout(() => f(performance.now()), frameMs) as unknown as number;
     vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(later);
+    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((id) => clearTimeout(id));
   }
   for (let i = 0; i < notches; i++) {
     await act(async () => {

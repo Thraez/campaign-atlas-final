@@ -17,12 +17,13 @@ import { resolvePinStyle, type PinOverride, type PinPreset } from "../pins/prese
 import { pinPriority, rankOf, type Rank } from "../pins/rank";
 import type { Box } from "./canvasGeometry";
 import { apply, invert, scaleOf, type Matrix } from "./matrix";
-import { nameSteps, PIN_BEFORE, type NameSpot } from "./names";
+import { boxBetween, nameSteps, PIN_BEFORE, type NameSpot } from "./names";
 import {
   copiesFrom,
   MARGIN,
   MARKS_BEFORE,
   nameFades,
+  nameGrows,
   pictureBox,
   placeInView,
   toParent,
@@ -242,19 +243,28 @@ export const middleOf = ({ ground, node }: PinMap): Point =>
 
 export const mapNameKey = (mapId: string) => `~map/${mapId}`;
 
-/** Half the air between two names; the mark of a pin; and the sign beside a map's name. */
+/** Half the air between two names, and the mark of a pin. */
 const AIR = 2;
 const MARK: Box = { minX: -11 - AIR, minY: -20 - AIR, maxX: 11 + AIR, maxY: AIR };
-const SIGN_PX = 21;
 /** Before any pin's. */
 const MAP_PRIORITY = 100;
+/** A name as large as it gets, and, for one that grows with its map, at its least. */
+export interface NameSize extends LabelSize {
+  least?: LabelSize;
+}
 /** The room a name takes round its spot on screen, with half the air to the next. */
-export function nameBoxOf(kind: "pin" | "map", { width, height }: LabelSize, sign: boolean): Box {
+export function nameBoxOf(kind: "pin" | "map", size: NameSize, sign: boolean, grown = 1): Box {
+  const full = boxOf(kind, size, sign);
+  if (!size.least || grown === 1) return full;
+  return boxBetween(boxOf(kind, size.least, sign), full, grown);
+}
+function boxOf(kind: "pin" | "map", { width, height }: LabelSize, sign: boolean): Box {
   const w = width / 2 + AIR;
   if (kind === "pin")
     return { minX: -w, minY: -LABEL_RISE_PX - height - AIR, maxX: w, maxY: -LABEL_RISE_PX + AIR };
   const h = height / 2 + AIR;
-  return { minX: -w, minY: -h, maxX: w + (sign ? SIGN_PX : 0), maxY: h };
+  // The sign beside it (`src/index.css`) is 1.45em with its gap, about as much as the name is high.
+  return { minX: -w, minY: -h, maxX: w + (sign ? height : 0), maxY: h };
 }
 
 /** Names measured in one go. */
@@ -262,14 +272,17 @@ const BATCH = 25;
 
 /**
  * From which zoom of the ground each name of the atlas stands (`nameStarts`), by a pin's id or
- * `mapNameKey`. In steps of a millisecond or so, for `inSlices`.
+ * `mapNameKey`. In steps of a millisecond or so, for `inSlices`. `measure`: `least`
+ * asks for the names' least size. `failed`: the maps whose picture could not be loaded. They keep
+ * their names, and the pins under them, for longer.
  */
 export function* standingNames(
   tree: MapTree,
   model: PinModel,
   vp: Viewport,
   turn: number,
-  measure: (labels: LabelText[], kind: "pin" | "map") => LabelSize[],
+  measure: (labels: LabelText[], kind: "pin" | "map", least?: boolean) => LabelSize[],
+  failed?: ReadonlySet<string>,
 ): Generator<void, Map<string, number>, void> {
   const spots: NameSpot[] = [];
   const zooms = new Map<string, { leave: number; up: number }>();
@@ -278,6 +291,16 @@ export function* standingNames(
     zooms.set(id, { leave: leaveZoom(tree, node, vp), up: Math.log2(scaleOf(ground)) });
   }
   yield;
+  /** How the name of a map in another grows, in the ground's zooms. */
+  const growing = (mapId: string, kind: "pin" | "map", size: NameSize): NameSpot["grows"] => {
+    const own = nameGrows(tree.byId.get(mapId)!, vp);
+    if (!own || !size.least) return undefined;
+    const { up } = zooms.get(mapId)!;
+    const least = nameBoxOf(kind, size, kind === "map", 0);
+    return { least, from: own[0] - up, to: own[1] - up };
+  };
+  const goneBy = (mapId: string) =>
+    nameFades(tree, tree.byId.get(mapId)!, vp, !failed?.has(mapId))[1] - zooms.get(mapId)!.up;
   const carried = carriedMaps(model);
   const depthOf = (node: MapTreeNode | undefined): number =>
     node?.parentId == null ? 0 : 1 + depthOf(tree.byId.get(node.parentId));
@@ -286,7 +309,9 @@ export function* standingNames(
     const { leave, up } = zooms.get(mapId)!;
     const depth = depthOf(node);
     if (!carried.has(mapId)) {
-      const [size] = measure([{ text: node.map.name }], "map");
+      const text = [{ text: node.map.name }];
+      const size: NameSize = { ...measure(text, "map")[0] };
+      if (node.parentId !== null) size.least = measure(text, "map", true)[0];
       const parent = node.parentId === null ? undefined : zooms.get(node.parentId);
       spots.push({
         key: mapNameKey(mapId),
@@ -294,10 +319,11 @@ export function* standingNames(
         depth,
         at: middleOf(map),
         box: nameBoxOf("map", size, true),
+        grows: growing(mapId, "map", size),
         priority: MAP_PRIORITY,
         mode: "always",
         from: parent ? parent.leave - MARKS_BEFORE - parent.up : -Infinity,
-        to: nameFades(tree, node, vp)[1] - up,
+        to: goneBy(mapId),
       });
     }
     yield;
@@ -305,21 +331,37 @@ export function* standingNames(
     const named = pins.filter(isNamed);
     for (let i = 0; i < named.length; i += BATCH) {
       const some = named.slice(i, i + BATCH);
-      const sizes = measure(some.map(textOf), "pin");
+      const sizes: NameSize[] = measure(some.map(textOf), "pin");
+      const growers = [...some.keys()].filter((n) => some[n].carries);
+      const least = growers.length
+        ? measure(
+            growers.map((n) => textOf(some[n])),
+            "pin",
+            true,
+          )
+        : [];
+      growers.forEach((n, i) => (sizes[n] = { ...sizes[n], least: least[i] }));
       some.forEach((pin, n) => {
-        const covered = pin.under.map((id) => zooms.get(id)!.leave - WHOLE_BEFORE - zooms.get(id)!.up); // prettier-ignore
+        // Under a map without a picture they go as its name does.
+        const covered = pin.under.map((id) => {
+          const under = tree.byId.get(id)!;
+          const bare = !!failed?.has(id) || !under.map.layers.length;
+          const { leave, up } = zooms.get(id)!;
+          return (bare ? nameFades(tree, under, vp, false)[1] : leave - WHOLE_BEFORE) - up;
+        });
         spots.push({
           key: pin.id,
           mapId,
           depth,
           at: pin.at,
           box: nameBoxOf("pin", sizes[n], false),
+          grows: pin.carries ? growing(pin.carries, "pin", sizes[n]) : undefined,
           mark: MARK,
           // The name of a map is never lost to that of a place in the same land.
           priority: pin.carries ? MAP_PRIORITY : pin.priority,
           mode: pin.carries ? "always" : pin.style.labelMode,
           from: leave - PIN_BEFORE[pin.rank] - up,
-          to: Math.min(Infinity, ...covered),
+          to: Math.min(pin.carries ? goneBy(pin.carries) : Infinity, ...covered),
           ...copies,
         });
       });

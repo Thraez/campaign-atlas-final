@@ -14,6 +14,8 @@
  * - Blended maps, into the sea (R-122) or into the land they lie on (R-125): nothing ever draws
  *   an edge round one. Its name shows the hover and the press, and a ring round the name the
  *   keyboard's focus (`onFocused`): `PinLayer` has the name stand for as long as that lasts.
+ * - Any other map's name shows for the pointer and the focus as well (`onPointed`), also once the
+ *   map is so near that the name has gone.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
@@ -96,6 +98,8 @@ type Names = MutableRefObject<Map<string, HTMLElement>>;
 /** The blended map that has the keyboard's focus. */
 type SetFocused = Dispatch<SetStateAction<string | null>>;
 
+type SetPointed = (id: string, on: boolean) => void;
+
 /** Shows an outline as far as the scene has it; a map the scene doesn't have has none. */
 export function paintMark(mark: L.Polygon, at: SceneMap | undefined): void {
   const outline = String(+(at?.outline ?? 0).toFixed(2));
@@ -147,9 +151,11 @@ function Outline({
   onEnterMap,
   motion,
   main,
+  inner,
   marks,
   names,
   onFocused,
+  onPointed,
   panToFocus,
 }: {
   id: string;
@@ -163,16 +169,22 @@ function Outline({
   motion: boolean;
   /** It lies right in the current map: it is in the tab order, and a screen reader hears of it. */
   main: boolean;
+  /** It lies in another map: its name can have gone, and comes back for the focus as well. */
+  inner: boolean;
   marks: Marks;
   names: Names;
   /** Only for a map whose outline doesn't show the focus itself. */
   onFocused?: SetFocused;
+  onPointed?: SetPointed;
   panToFocus: PanToFocus;
 }) {
   const map = useMap();
   // The Leaflet layer, from its `add` event (no ref: the test mocks of Polygon take none).
   const layer = useRef<L.Polygon | null>(null);
   const [pressed, setPressed] = useState(false);
+  /** It has the keyboard's focus, and shows that itself. */
+  const [held, setHeld] = useState(false);
+  const pointed = hovered || (inner && held && !onFocused);
 
   // Leaflet sets a path's class once, and a map can come to blend, or no longer, while its
   // outline is there. The element stays: it has its place among the others, and maybe the focus.
@@ -189,11 +201,28 @@ function Outline({
   // own ease, which this one would take the place of.
   useEffect(() => {
     for (const el of outlineElements(layer.current, names.current.get(id))) {
-      el.classList.toggle(HOVER_CLASS, hovered);
+      el.classList.toggle(HOVER_CLASS, el instanceof SVGElement ? hovered : pointed);
       el.classList.toggle(PRESSED_CLASS, pressed);
       el.classList.toggle(EASED_CLASS, motion && !el.classList.contains(PIN_LABEL_CLASS));
     }
-  }, [hovered, pressed, motion, names, id]);
+  }, [hovered, pointed, pressed, motion, names, id]);
+  useEffect(() => {
+    if (!pointed || !onPointed) return;
+    onPointed(id, true);
+    return () => onPointed(id, false);
+  }, [pointed, onPointed, id]);
+  useEffect(() => {
+    const el = layer.current?.getElement();
+    if (!el) return;
+    const focus = () => setHeld(el.matches(":focus-visible"));
+    const blur = () => setHeld(false);
+    el.addEventListener("focus", focus);
+    el.addEventListener("blur", blur);
+    return () => {
+      el.removeEventListener("focus", focus);
+      el.removeEventListener("blur", blur);
+    };
+  }, []);
   // The name stays when one goes into its map, and the outline doesn't.
   useEffect(() => {
     const all = names.current;
@@ -312,6 +341,7 @@ function MapMark({
   viewHeight,
   node,
   onFocused,
+  onPointed,
   ...rest
 }: {
   tree: MapTree;
@@ -325,6 +355,7 @@ function MapMark({
   marks: Marks;
   names: Names;
   onFocused?: SetFocused;
+  onPointed?: SetPointed;
   panToFocus: PanToFocus;
 }) {
   const { id, name, width: w, height: h } = node.map;
@@ -356,6 +387,8 @@ function MapMark({
       idle={blended ? BLENDED : top ? OCEAN_IDLE : FRAME_IDLE}
       hover={blended ? BLENDED : top ? OCEAN_HOVER : FRAME_HOVER}
       onFocused={blended ? onFocused : undefined}
+      onPointed={top ? undefined : onPointed}
+      inner={!top}
       main={kind === "ocean" ? top : node.parentId === at}
     />
   );
@@ -369,6 +402,7 @@ export function SceneMarks({
   marks,
   names,
   onFocused,
+  onPointed,
   onEnterMap,
   onFrameHover,
 }: {
@@ -380,6 +414,7 @@ export function SceneMarks({
   marks: Marks;
   names: Names;
   onFocused?: SetFocused;
+  onPointed?: SetPointed;
 } & Handlers) {
   const [hovered, setHovered] = useHover(onFrameHover);
   const motion = !useReduceMotion();
@@ -418,6 +453,7 @@ export function SceneMarks({
           marks={marks}
           names={names}
           onFocused={onFocused}
+          onPointed={onPointed}
           panToFocus={panToFocus}
         />
       ))}
