@@ -76,6 +76,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
 - Notes: a hard line wrap in the Markdown shows as a break in the middle of a sentence. The owner decides: join such lines, or keep them?
 - Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
+- With reduced motion, one name in fifty is now and then missing while the map zooms, and is there when it rests (R-123).
+- A dragged ocean turned from portrait to landscape and back stays at the closer zoom.
 - A pin with a name of its own still shows the note's real title on its card. That matters for a place in disguise.
 - The table window goes dark once more than needed after it reconnects. A card that is open there stays when the DM adds a hidden pin of the
   same note, until the DM looks elsewhere (players had the card already).
