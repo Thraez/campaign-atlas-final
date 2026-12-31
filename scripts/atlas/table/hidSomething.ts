@@ -16,10 +16,7 @@ import {
 import type { FogOverlay, Point } from "../../../src/atlas/content/schema";
 import type { CampaignFileV2 } from "../../../src/atlas/content/schemaV2";
 import { litRings } from "../../../src/editor/model/fog";
-
-/** The notes that have a pin or an area on a map, by `markKey`, whoever sees it. */
-export type Marks = ReadonlyMap<string, "pin" | "area">;
-export const markKey = (map: string | null, note: string | null) => JSON.stringify([map, note]);
+import { spotKey, type Marks } from "./whatTableGets";
 
 /** What one campaign gets of the content. */
 export interface Gets {
@@ -29,7 +26,7 @@ export interface Gets {
   pins: ReadonlyMap<string, readonly string[]>;
   /** Pins they don't get, the same way. */
   hiddenPins: ReadonlySet<string>;
-  /** Also what they don't get. */
+  /** Of each note with any: all its pins and areas, on every map. */
   marks: Marks;
   /** Of the maps they get. */
   maps: ReadonlyMap<string, { picture: string; fog: FogOverlay | null; size: FogMapSize }>;
@@ -83,10 +80,14 @@ export function getsOf(
       ]),
     });
   }
-  const marks = new Map<string, "pin" | "area">();
+  const marks = new Map<string, (string | null)[]>();
+  const mark = (note: string, key: string, ships: boolean) =>
+    marks.set(note, [...(marks.get(note) ?? []), ships ? key : null]);
   for (const r of gets.regions) {
     const it = byId.get(r.map)?.map.regions?.find((x) => x.id === r.id);
-    if (it?.entityId !== undefined) marks.set(markKey(r.map, it.entityId), "area");
+    if (it?.entityId !== undefined) {
+      mark(it.entityId, spotKey(r.map, it.entityId, { kind: "area", id: r.id }), r.ships);
+    }
     if (r.ships) add(`area ${r.map} ${r.id}`, shown(it));
   }
   for (const r of gets.routes) {
@@ -109,7 +110,7 @@ export function getsOf(
   for (const p of gets.pins) {
     const { x, y, label, pin, opensMap } = byId.get(p.map)!.map.pins![p.index];
     const key = `pin ${p.map} ${p.note}`;
-    marks.set(markKey(p.map, p.note), "pin");
+    mark(p.note, spotKey(p.map, p.note, { kind: "pin", x, y }), p.ships);
     if (!p.ships) hiddenPins.add(`${key} ${x},${y}`);
     else {
       pins.set(key, [...(pins.get(key) ?? []), `${x},${y}`]);

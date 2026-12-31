@@ -448,42 +448,67 @@ describe("the rules", () => {
       table.look(byPin());
       await new Promise((r) => setTimeout(r, 100));
       expect(win.last.view).toEqual(seen(null));
-      // The note itself is theirs, where it has no hidden pin.
-      table.look(view(null, "marra-quillon"));
-      await win.until((s) => s.view?.place === "marra-quillon");
       expect(win.text).not.toContain('"by"');
     },
   );
 
-  it("a hidden pin that is let go while its text is open keeps the card away too", async () => {
+  it("a hidden pin that is let go while its text is open keeps the card away on every map", async () => {
     await shown();
+    // All its pins are the players', then none is, and then there is none.
+    table.look(view(null, "marra-quillon"));
+    await win.until((s) => s.view?.place === "marra-quillon");
     edit(`${MARRA}player`, `${MARRA}dm`, WORLD);
     await win.wentDark();
     await win.until((s) => !s.covered);
-    table.look(byPin());
-    table.look(view("oskmark", "marra-quillon"));
-    await new Promise((r) => setTimeout(r, 100));
     expect(win.last.view).toEqual(seen(null));
-    expect(table.info().blocked).toEqual({ kind: "pin", id: "marra-quillon" });
-    // On a map without a pin of it, it is only a note.
+    table.look(byPin());
+    const from = win.states.length;
+    // Its own map, outer ones and the ocean, and an inner one.
+    for (const map of ["oskmark", "quessaly-world", null, "brindlecross"]) {
+      table.look(view(map, "marra-quillon"));
+      expect(table.info().blocked).toMatchObject(
+        maps().includes(map!) || map === null
+          ? { kind: "card", id: "marra-quillon" }
+          : { kind: "map" },
+      );
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    expect(win.states.slice(from).every((s) => !s.view?.place)).toBe(true);
+    edit(`      - { ${MARRA}dm }\n`, "", WORLD);
     table.look(view(null, "marra-quillon"));
     await win.until((s) => s.view?.place === "marra-quillon");
-    // A pin that is new to the content and hidden counts before its version is up.
-    const g = gate();
-    made.control.gate = g.wait;
-    table.look(view("quessaly-world", "marra-quillon"));
-    await win.until((s) => s.view?.map === "quessaly-world");
-    edit(
-      "      - { note: the-lantern-arch",
-      "      - { note: marra-quillon, x: 9, y: 9, visibility: dm }\n      - { note: the-lantern-arch",
-      WORLD,
-    );
-    await vi.waitFor(() => expect(table.info().blocked?.kind).toBe("pin"), 5000);
-    expect(table.info().building).toBe(true);
-    g.open();
-    await table.idle();
-    expect(table.info().blocked?.kind).toBe("pin");
   });
+
+  it.each(["follow", "hold"] as const)(
+    "a hidden pin that is new, on any map, counts before its version is up (%s)",
+    async (mode) => {
+      await shown();
+      table.look(view("oskmark", "marra-quillon"));
+      await win.until((s) => s.view?.place === "marra-quillon");
+      await table.mode(mode);
+      const g = gate();
+      made.control.gate = g.wait;
+      const arch = "      - { note: the-lantern-arch";
+      edit(arch, `      - { note: marra-quillon, x: 9, y: 9, visibility: dm }\n${arch}`, WORLD);
+      edit(...REVEAL);
+      if (mode === "follow") {
+        await vi.waitFor(() => expect(table.info().blocked?.kind).toBe("card"), 5000);
+        expect(table.info().building).toBe(true);
+      }
+      g.open();
+      const { n } = win.last.site!;
+      if (mode === "hold") {
+        await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+        await table.show();
+      }
+      await win.until((s) => s.site!.n > n);
+      expect(win.last.view).toEqual(seen("oskmark"));
+      // The one they have, picked.
+      await table.mode("follow");
+      table.look(byPin());
+      await win.until((s) => s.view?.place === "marra-quillon");
+    },
+  );
 
   const SECRET = "content-next/quessaly/npcs/";
   it("a version that is the one on the table is dropped", async () => {

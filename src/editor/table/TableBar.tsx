@@ -54,6 +54,12 @@ function statusOf(t: TableInfo, unsaved: boolean, nameOf: (b: Blocked) => string
   if (t.windows === 0) return { text: "No table window is open" };
   if (t.late) return { text: "The table window hasn't drawn the new version", bad: true };
   if (t.blocked) {
+    if (t.blocked.kind === "card") {
+      const name = nameOf(t.blocked);
+      return {
+        text: `${name} has a pin or an area your players don't have. To show its card, pick one they have.`,
+      };
+    }
     const what = whatOf(t.blocked, nameOf(t.blocked));
     // It may be one that was only just placed or moved.
     if (what !== nameOf(t.blocked) && (t.building || unsaved)) {

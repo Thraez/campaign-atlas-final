@@ -4,8 +4,7 @@
  */
 import type { TableState } from "../../../src/atlas/table/messages";
 import type { Blocked, DmView, TableMode } from "../../../src/editor/table/types";
-import type { Marks } from "./hidSomething";
-import { stillThere, whatTableGets, type TableAtlas } from "./whatTableGets";
+import { stillThere, whatTableGets, type Marks, type TableAtlas } from "./whatTableGets";
 
 /** One build that passed every scan. */
 export interface Version {
@@ -14,7 +13,7 @@ export interface Version {
   url: string;
   builtAt: string;
   atlas: TableAtlas;
-  /** What its players get, and what else has a place on their maps. */
+  /** Of the content it was made from. */
   gets: { marks: Marks };
 }
 

@@ -6,7 +6,6 @@ import EditorPage from "@/editor/EditorPage";
 import { EmptyClickLayer } from "@/editor/canvas/ToolLayers";
 import type { DmView } from "@/editor/table/types";
 import { DEV_EDITOR_V2_PATHS as P } from "../../../scripts/atlas/devRoutes";
-import { markKey } from "../../../scripts/atlas/table/hidSomething";
 import { readDmView, whatTableGets } from "../../../scripts/atlas/table/whatTableGets";
 import { editorServer } from "../helpers/editorServer";
 
@@ -67,11 +66,10 @@ it("an empty click with the text of a hidden pin's note open puts no card on the
     maps: new Set(["oskmark"]),
     notes: new Set(["marra-quillon"]),
     spots: new Set<string>(),
-    marks: new Set<string>(),
   };
-  const marks = new Map([[markKey("oskmark", "marra-quillon"), "pin"]] as const);
+  const marks = new Map([["marra-quillon", [null]]]);
   expect(whatTableGets(views.at(-1)!, hidden, marks)).toEqual({
     send: null,
-    blocked: { kind: "pin", id: "marra-quillon" },
+    blocked: { kind: "card", id: "marra-quillon" },
   });
 });

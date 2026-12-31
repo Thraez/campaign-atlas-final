@@ -16,8 +16,8 @@ export interface DmView extends TableView {
 
 /** A place the players don't have. */
 export interface Blocked {
-  /** Of a pin or an area, `id` is its note. */
-  kind: "map" | "note" | "pin" | "area";
+  /** Of a pin, an area or a card, `id` is its note. A card: opened by itself, while the note has a pin or area they don't have. */
+  kind: "map" | "note" | "pin" | "area" | "card";
   /** Null: the ocean. */
   id: string | null;
 }

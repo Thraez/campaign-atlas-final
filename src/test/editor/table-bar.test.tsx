@@ -168,6 +168,11 @@ it("says which place players don't have, to the DM", async () => {
   server.now = { ...INFO, blocked };
   await pass(1100);
   expect(status()).toBe("Players don't have the pin of <nib>. The table stays where it was.");
+  server.now = { ...INFO, blocked: { kind: "card", id: "nib" } };
+  await pass(1100);
+  expect(status()).toBe(
+    "<nib> has a pin or an area your players don't have. To show its card, pick one they have.",
+  );
   // It may be one that was only just placed or moved.
   server.now = { ...INFO, blocked, building: true };
   await pass(1100);

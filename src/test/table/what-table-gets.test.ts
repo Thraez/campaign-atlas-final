@@ -1,9 +1,9 @@
 /** R-123, part 5: only what the version on the table holds goes there. */
 import { expect, it } from "vitest";
-import { markKey } from "../../../scripts/atlas/table/hidSomething";
 import {
   readDmView,
   readTableAtlas,
+  spotKey,
   stillThere,
   whatTableGets,
 } from "../../../scripts/atlas/table/whatTableGets";
@@ -73,33 +73,38 @@ it("stays where it is for a pin or an area players don't have, also when its not
   expect(stillThere(view({ map: "thornhold" }), atlas, NONE)).toBeNull();
 });
 
-it("takes a card that nothing was picked for as its hidden pin's, on that pin's map", () => {
-  const marks = new Map([
-    [markKey("reef", "mill"), "pin"],
-    [markKey("isle", "mill"), "pin"],
-    [markKey("isle", "inn"), "area"],
-  ] as const);
-  const inn = { ...atlas, notes: new Set(["mill", "inn"]) };
-  for (const [map, place, kind] of [
-    ["reef", "mill", "pin"],
-    ["isle", "inn", "area"],
-  ] as const) {
-    const it = view({ map, place });
-    expect(whatTableGets(it, inn, marks)).toEqual({ send: null, blocked: { kind, id: place } });
-    expect(stillThere(it, inn, marks)).toEqual({ ...it, place: null });
+it("opens a card that nothing was picked for only when no pin or area of its note is hidden", () => {
+  const theirs = spotKey("isle", "mill", { kind: "pin", x: 10.5, y: 20 });
+  const bay = spotKey("isle", "mill", { kind: "area", id: "bay" });
+  const newer = spotKey("isle", "mill", { kind: "pin", x: 1, y: 1 });
+  const land = { ...atlas, maps: new Set(["world", "isle", "reef", "cellar"]) };
+  // Hidden from them: null. Not in this version yet: not among its spots.
+  for (const hidden of [[null], [theirs, null], [theirs, newer]]) {
+    const marks = new Map([["mill", hidden]]);
+    // Its own map, the ocean, an outer and an inner one.
+    for (const map of ["isle", null, "world", "cellar"]) {
+      const it = view({ map });
+      expect(whatTableGets(it, land, marks)).toEqual({
+        send: null,
+        blocked: { kind: "card", id: "mill" },
+      });
+      expect(stillThere(it, land, marks)).toEqual({ ...it, place: null });
+    }
+    // One they have, picked.
+    const by = { kind: "pin", x: 10.5, y: 20 } as const;
+    expect(whatTableGets(view({ by }), land, marks)).toEqual({ send: view({ by }), blocked: null });
   }
-  // One of its pins there is the players'; its hidden one is on another map.
-  for (const over of [{}, { map: null }]) {
-    expect(whatTableGets(view(over), inn, marks)).toEqual({ send: view(over), blocked: null });
+  for (const marks of [new Map([["mill", [theirs, bay]]]), new Map([["inn", [null]]])]) {
+    for (const map of ["isle", null]) {
+      expect(whatTableGets(view({ map }), land, marks)).toEqual({
+        send: view({ map }),
+        blocked: null,
+      });
+    }
   }
-  const areaOnly = readTableAtlas(
-    JSON.stringify({
-      maps: [{ id: "reef", regions: [{ id: "bay", entityId: "mill" }] }],
-      entities: [{ id: "mill" }],
-      placements: [],
-    }),
-  );
-  expect(whatTableGets(view({ map: "reef" }), areaOnly, marks).blocked).toBeNull();
+  // Of a note they don't have, that is said.
+  const marks = new Map([["traitor", [null]]]);
+  expect(whatTableGets(view({ place: "traitor" }), land, marks).blocked?.kind).toBe("note");
 });
 
 it("reads only a view that says how its card was opened", () => {

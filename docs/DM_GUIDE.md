@@ -415,7 +415,8 @@ The card has the note's own title and its summary, no more. The title is the not
 on the map.
 
 Go to a place your players don't have, and the table stays where it was. Only you are told. The same goes for a pin or
-an area you hid, also when its note is one they may read.
+an area you hid, also when its note is one they may read. Open such a note from a list and its card stays away too: pick
+a pin they have.
 
 **Blank first when it matters.** When you hide something, or change a name or a picture, the table goes dark
 by itself until the new version is ready. But that comes just after your change, not before it. So press
