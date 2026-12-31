@@ -9,24 +9,31 @@
  * move of the canvas's own never starts it, nor does its own slide. It clears the user-input flag
  * (`armed`), so its slide is no zoom of the user's.
  *
+ * The hand gets only a little past the edge, and a drag's run-on ends at it, so that quick drags,
+ * which never let the canvas rest, cannot leave it behind.
+ *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
 import { useEffect, useRef, type MutableRefObject } from "react";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
+import type { Point } from "../content/schema";
 import type { MapTree } from "../ocean/mapTree";
 import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
 import { fromLatLng } from "./canvasGeometry";
 import { GLIDE_SECONDS } from "./canvasMotion";
 import { SETTLE_IDLE_MS } from "./OceanZoomLimit";
-import { mapsToReach, panBack, seaBack } from "./panBack";
+import { KEEP_PX, pulled, runOn, wayBack } from "./panBack";
 import { viewAfterPan } from "./viewAfterPan";
 
 /** What of a running move Leaflet's types leave out. */
 type Moving = {
   _animatingZoom?: boolean;
   _panAnim?: { _inProgress?: boolean };
-  dragging?: { moving?: () => boolean };
+  dragging?: { moving?: () => boolean; _draggable?: L.Evented & { _newPos: L.Point } };
+  _getMapPanePos: () => L.Point;
+  /** Leaflet asks it how far a drag may run on; `bounds` are the map's `maxBounds`, here none. */
+  _limitOffset: (offset: L.Point, bounds?: L.LatLngBounds) => L.Point;
 };
 
 const isPanKey = (e: KeyboardEvent) =>
@@ -74,22 +81,38 @@ export function KeepInReach({
       wait();
       panned = slid = false;
     };
+    const inner = map as unknown as Moving;
+    /** The way back from the place `by` px on; null where one may be. */
+    const back = (by: Point) => {
+      const { x: width, y: height } = map.getSize();
+      if (!(width > 0 && height > 0)) return null;
+      const middle = map.containerPointToLatLng([width / 2 + by[0], height / 2 + by[1]]);
+      const camera = { center: fromLatLng(viewHeight, middle), zoom: map.getZoom(), turn };
+      const here: TreeView = at === null ? { kind: "ocean" } : { kind: "map", mapId: at };
+      return wayBack(tree, here, camera, { width, height });
+    };
+    const onPull = () => {
+      const hand = inner.dragging?._draggable;
+      if (!hand) return;
+      const from = inner._getMapPanePos();
+      const by = from.subtract(hand._newPos);
+      const { x, y } = map.getSize();
+      const slack = tree.ocean ? ([x / 2, y / 2] as const) : ([KEEP_PX, KEEP_PX] as const);
+      const [px, py] = pulled([by.x, by.y], back, slack);
+      if (px !== by.x || py !== by.y) hand._newPos = from.subtract(L.point(px, py)).round();
+    };
     const settle = () => {
-      const { _animatingZoom, _panAnim, dragging } = map as unknown as Moving;
+      const { _animatingZoom, _panAnim, dragging } = inner;
       // Its own end comes, and asks again.
       if (_animatingZoom || _panAnim?._inProgress || dragging?.moving?.()) return;
-      const back = !slid;
+      const first = !slid;
       panned = slid = false;
       const { x: width, y: height } = map.getSize();
       if (!(width > 0 && height > 0)) return;
       const camera = { center: fromLatLng(viewHeight, map.getCenter()), zoom: map.getZoom(), turn };
       const here: TreeView = at === null ? { kind: "ocean" } : { kind: "map", mapId: at };
       const size = { width, height };
-      const by =
-        back &&
-        (tree.ocean
-          ? seaBack(tree, here, camera, size)
-          : panBack(mapsToReach(tree, here, camera, size), size));
+      const by = first && wayBack(tree, here, camera, size);
       if (by) {
         armed.current = false;
         // Its end asks which map one is in now.
@@ -119,6 +142,12 @@ export function KeepInReach({
       keyHeld = false;
       look();
     };
+    const hand = inner.dragging?._draggable;
+    hand?.on("predrag", onPull);
+    inner._limitOffset = (offset, bounds) =>
+      bounds
+        ? (L.Map.prototype as unknown as Moving)._limitOffset.call(map, offset, bounds)
+        : L.point(runOn([offset.x, offset.y], back)).round();
     map.on("dragstart zoomstart", forget);
     map.on("dragend", onDragEnd);
     map.on("moveend", look);
@@ -130,6 +159,9 @@ export function KeepInReach({
     window.addEventListener("pointerup", look);
     return () => {
       wait();
+      hand?.off("predrag", onPull);
+      // Leaflet's own again.
+      delete (inner as Partial<Moving>)._limitOffset;
       map.off("dragstart zoomstart", forget);
       map.off("dragend", onDragEnd);
       map.off("moveend", look);

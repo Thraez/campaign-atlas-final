@@ -4,10 +4,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { readTableView } from "../../../src/atlas/table/messages";
 import type { DevRoute } from "../../vite-plugin-atlas-save";
 import { DEV_EDITOR_V2_PATHS } from "../devRoutes";
 import type { TableServer } from "../table";
+import { readDmView } from "../table/whatTableGets";
 import { EditorRouteError, editorReply, readEditorConfig } from "./contentRoot";
 
 let loaded: Promise<typeof import("../table")> | null = null;
@@ -43,7 +43,7 @@ export const TABLE_ROUTES: readonly DevRoute[] = [
     await table.open(campaign);
   }),
   route("POST", P.tableView, (table, body) => {
-    const view = readTableView(body);
+    const view = readDmView(body);
     if (!view) throw new EditorRouteError(400, "InvalidBody", "Which view?");
     table.look(view);
   }),

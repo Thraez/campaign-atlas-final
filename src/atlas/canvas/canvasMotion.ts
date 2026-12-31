@@ -43,6 +43,13 @@ export const WHEEL_PX_PER_LEVEL_AT_FACTOR_1 = 144;
 /** How long a crumb click or Reset glides, in seconds (Leaflet's `duration`). */
 export const GLIDE_SECONDS = 0.4;
 
+/**
+ * The most a drag runs on with as the hand lets go, in Leaflet's measure (a fifth of the hand's px
+ * a second): 1,000 px or so in 1.8 s. Without a limit it goes by the square of the hand's speed, and
+ * one quick flick is worth many screens.
+ */
+export const RUN_ON_SPEED = 1200;
+
 /** Leaflet 1.9's `wheelPxFactor` (DomEvent.js), which it keeps private. */
 export function leafletWheelPxFactor(
   browser: { linux?: boolean; chrome?: boolean; mac?: boolean },

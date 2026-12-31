@@ -116,36 +116,51 @@ function useWholeIn(known: boolean): [whole: boolean, shown: () => void] {
 }
 
 /** The pauses before a picture that could not be loaded is asked for again. */
-const AGAIN_MS = [4000, 15_000, 60_000];
+const AGAIN_MS = [2000, 4000, 8000, 15_000, 30_000, 60_000];
 
 /**
- * Asks for a picture again that could not be loaded: after a pause, or once the device is online
- * again. Else a land would stay blurred on a weak connection until it leaves the screen.
+ * Asks for a picture again that could not be loaded: after a pause, once the device is online
+ * again, or as one comes `near` its map again. Else a land would stay blurred on a weak connection
+ * until it leaves the screen. The last two start the pauses anew: a browser is online a moment
+ * before its service worker is, so the first try then often fails too.
  */
-function useAgain(src: string) {
+function useAgain(src: string, near: boolean) {
   const times = useRef(0);
+  /** Asks at once; null while there is nothing to ask for. */
+  const now = useRef<(() => void) | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const loaded = useCallback(() => stop.current?.(), []);
-  useEffect(() => loaded, [loaded]);
+  useEffect(() => loaded, [loaded, src]);
   const failed = useCallback(
     (el: HTMLImageElement) => {
       loaded();
       const again = () => {
         loaded();
-        times.current++;
         el.setAttribute("src", src);
       };
+      const later = () => {
+        times.current++;
+        again();
+      };
+      now.current = () => {
+        times.current = 0;
+        again();
+      };
+      const online = now.current;
       const pause = AGAIN_MS[times.current];
-      const timer = pause === undefined ? undefined : setTimeout(again, pause);
-      window.addEventListener("online", again);
+      const timer = pause === undefined ? undefined : setTimeout(later, pause);
+      window.addEventListener("online", online);
       stop.current = () => {
         clearTimeout(timer);
-        window.removeEventListener("online", again);
-        stop.current = null;
+        window.removeEventListener("online", online);
+        stop.current = now.current = null;
       };
     },
     [src, loaded],
   );
+  useEffect(() => {
+    if (near) now.current?.();
+  }, [near]);
   return { failed, loaded };
 }
 
@@ -171,14 +186,17 @@ function Layer({
   layer: l,
   style,
   whole,
+  near,
   known,
   onLoad,
   onError,
 }: {
   layer: MapLayer;
   style: CSSProperties;
-  /** The map is shown too large for the small copy. */
+  /** The map is shown too large for the small copy, or has been. */
   whole: boolean;
+  /** It is so now. */
+  near: boolean;
   known: Known;
   onLoad: (el: PictureElement, id: string, shown?: () => void) => void;
   onError: (el: PictureElement, id: string) => void;
@@ -205,6 +223,7 @@ function Layer({
               key={i}
               src={p.src}
               back={p.back}
+              near={near}
               style={style}
               onLoad={(el) => {
                 p.onLoad();
@@ -225,6 +244,7 @@ function Layer({
 function Picture({
   src,
   back,
+  near = true,
   style,
   onLoad,
   onError,
@@ -232,12 +252,14 @@ function Picture({
   src: string;
   /** Shown before: it is there at once. */
   back: boolean;
+  /** One looks at its map from close by. */
+  near?: boolean;
   style: CSSProperties;
   onLoad: (el: HTMLImageElement) => void;
   onError: (el: HTMLImageElement) => void;
 }) {
   const [start] = useState(back);
-  const again = useAgain(src);
+  const again = useAgain(src, near);
   return (
     <img
       alt=""
@@ -261,6 +283,7 @@ function Picture({
 export function ScenePicture({
   node,
   whole,
+  near,
   copies,
   paper,
   tint,
@@ -271,6 +294,7 @@ export function ScenePicture({
 }: {
   node: MapTreeNode;
   whole: boolean;
+  near: boolean;
   /** Draw the copies beside a map that wraps. */
   copies: boolean;
   paper: boolean;
@@ -317,6 +341,7 @@ export function ScenePicture({
           layer={l}
           style={{ ...placeIn(l, w, h), opacity: l.opacity }}
           whole={whole}
+          near={near}
           known={known}
           onLoad={onLoad}
           onError={onError}

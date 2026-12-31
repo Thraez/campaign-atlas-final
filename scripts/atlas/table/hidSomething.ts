@@ -16,6 +16,7 @@ import {
 import type { FogOverlay, Point } from "../../../src/atlas/content/schema";
 import type { CampaignFileV2 } from "../../../src/atlas/content/schemaV2";
 import { litRings } from "../../../src/editor/model/fog";
+import { spotKey, type Marks } from "./whatTableGets";
 
 /** What one campaign gets of the content. */
 export interface Gets {
@@ -25,6 +26,8 @@ export interface Gets {
   pins: ReadonlyMap<string, readonly string[]>;
   /** Pins they don't get, the same way. */
   hiddenPins: ReadonlySet<string>;
+  /** Of each note with any: all its pins and areas, on every map. */
+  marks: Marks;
   /** Of the maps they get. */
   maps: ReadonlyMap<string, { picture: string; fog: FogOverlay | null; size: FogMapSize }>;
   /** The words and looks of what they get, by the keys above; and all else that the atlas's files are made from. */
@@ -77,8 +80,14 @@ export function getsOf(
       ]),
     });
   }
+  const marks = new Map<string, (string | null)[]>();
+  const mark = (note: string, key: string, ships: boolean) =>
+    marks.set(note, [...(marks.get(note) ?? []), ships ? key : null]);
   for (const r of gets.regions) {
     const it = byId.get(r.map)?.map.regions?.find((x) => x.id === r.id);
+    if (it?.entityId !== undefined) {
+      mark(it.entityId, spotKey(r.map, it.entityId, { kind: "area", id: r.id }), r.ships);
+    }
     if (r.ships) add(`area ${r.map} ${r.id}`, shown(it));
   }
   for (const r of gets.routes) {
@@ -101,6 +110,7 @@ export function getsOf(
   for (const p of gets.pins) {
     const { x, y, label, pin, opensMap } = byId.get(p.map)!.map.pins![p.index];
     const key = `pin ${p.map} ${p.note}`;
+    mark(p.note, spotKey(p.map, p.note, { kind: "pin", x, y }), p.ships);
     if (!p.ships) hiddenPins.add(`${key} ${x},${y}`);
     else {
       pins.set(key, [...(pins.get(key) ?? []), `${x},${y}`]);
@@ -120,7 +130,7 @@ export function getsOf(
       rest(`map ${m.id}`, [itself, onOcean.find((p) => p.map === m.id)]);
     }
   }
-  return { has, pins, hiddenPins, maps, says, shows };
+  return { has, pins, hiddenPins, marks, maps, says, shows };
 }
 
 /** `clipper-lib` counts in whole numbers: a pixel is so many of them, or its own rounding shows. */

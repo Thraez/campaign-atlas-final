@@ -15,6 +15,7 @@ export function PhoneBarTools({
   grid,
   rulerActive,
   onToggleRuler,
+  noRuler,
   close,
   legend,
 }: {
@@ -23,6 +24,8 @@ export function PhoneBarTools({
   rulerActive: boolean;
   /** Absent where there is no scale to measure by: the ocean, or a map without one. */
   onToggleRuler?: () => void;
+  /** Why it is absent. */
+  noRuler?: string;
   close: () => void;
   /** What the pins on the map in view stand for; the map itself has no room for it. */
   legend?: ReactNode;
@@ -44,7 +47,7 @@ export function PhoneBarTools({
       )}
       <Button
         variant={rulerActive ? "secondary" : "ghost"}
-        className={ROW}
+        className={`${ROW} h-auto min-h-10 whitespace-normal`}
         disabled={!onToggleRuler}
         onClick={() => {
           onToggleRuler?.();
@@ -53,7 +56,12 @@ export function PhoneBarTools({
         aria-pressed={rulerActive}
       >
         <Ruler className="h-4 w-4" aria-hidden="true" />
-        Measure distance
+        <span className="text-left">
+          Measure distance
+          {!onToggleRuler && noRuler && (
+            <span className="block text-xs text-muted-foreground">{noRuler}</span>
+          )}
+        </span>
       </Button>
       <Button
         variant={calm ? "secondary" : "ghost"}

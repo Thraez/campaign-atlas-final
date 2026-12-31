@@ -154,8 +154,6 @@ reveals nothing (left open by R-124).
 
 - A drag back onto a map that lies inside the current one goes into it only at the next zoom, and where the zoom is closer than
   the other map allows, the current one stays.
-- A slow drag over a wide sea, with rests, slides back each time. One crosses it with quick drags or by zooming out.
-
 - Not tried on a real phone, a trackpad or in Safari.
 - The wheel is closer to its goal with 200 pins on every map, but misses it. While the map zooms, pins without a standing name
   are now painted on one surface (`pinSurface.ts`). Frames within 25 ms, before and after (4x slowdown, with a GPU, medians of
@@ -205,6 +203,10 @@ Plan: `../assets/R-123-part-5-plan.md`. What was decided: ADR-0010, "Decided whi
 
 Reviewed by Opus in rounds until clean. Each round but the last found a way for withdrawn text to stay or for the table to stay dark; each
 has a test that fails without its fix.
+
+Played through as a session night (one run): the table follows in about 0.1 s, a prepared reveal shows in 0.8 s, a hide, a new name or
+fog is dark for 6 to 12 s, and the first opening takes about 30 s. Nothing hidden was seen on it. Seven rough spots were fixed after it. A
+card opened without its pin now shows only when players have every pin of its note.
 
 Open:
 

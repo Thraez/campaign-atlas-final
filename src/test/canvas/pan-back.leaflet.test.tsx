@@ -155,6 +155,81 @@ describe("lost at sea", () => {
     expect(handoffs).toBe(0);
   });
 
+  it("slow drags over a wide sea, with rests, reach the next land (R-125)", async () => {
+    await show([1300, 3000]);
+    for (let i = 0; i < 7; i++) {
+      await drag(-900);
+      await pass(2000);
+      expect(x()).toBe(1300 + 900 * (i + 1));
+    }
+  });
+
+  it("the hand gets no further past the edge than half a screen", async () => {
+    await show([300, 1500]);
+    await drag(1300);
+    expect(x()).toBe(-720);
+    await pass(2000);
+    expect(x()).toBe(0);
+  });
+
+  /** Quick drags of `by` px, `rest` ms apart: each runs on by itself as the hand lets go. */
+  async function flicks(times: number, by: number, rest: number) {
+    const far: number[] = [];
+    const note = () => far.push(Math.round(map.getCenter().lng));
+    map.on("move", note);
+    for (let i = 0; i < times; i++) {
+      mouse("mousedown", 700);
+      for (const part of [0.25, 0.5, 0.75, 1]) {
+        await pass(10);
+        mouse("mousemove", 700 + by * part);
+      }
+      mouse("mouseup", 700 + by);
+      await pass(rest);
+    }
+    const left = far.length;
+    await pass(8000);
+    map.off("move", note);
+    return { far, after: far.slice(left) };
+  }
+
+  it.each([
+    [150, 750],
+    [1000, 750],
+    [150, -750],
+  ])("quick drags, %i ms apart, never leave the ocean behind (%i px)", async (rest, by) => {
+    await show([5000, 3000]);
+    const { far } = await flicks(8, by, rest);
+    // No further than the ocean's edge at the edge of the screen, and at rest in the middle of it.
+    expect(Math.min(...far)).toBeGreaterThanOrEqual(-720);
+    expect(Math.max(...far)).toBeLessThanOrEqual(10720);
+    expect(x()).toBe(by > 0 ? 0 : 10000);
+    expect(handoffs).toBe(0);
+  });
+
+  it("the run-on of a drag ends at the ocean's edge, not past it and back", async () => {
+    await show([1000, 500]);
+    const { far } = await flicks(1, 750, 0);
+    expect(x()).toBe(0);
+    expect(Math.min(...far)).toBe(0);
+    // It slows down to the edge: always on, and in small steps at the end.
+    const steps = far.slice(1).map((v, i) => far[i] - v);
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+    expect(steps.at(-1)).toBeLessThan(5);
+  });
+
+  it("without an ocean a quick drag ends where the map still shows", async () => {
+    await show([500, 500], { kind: "map", mapId: "isle" }, false, false, alone);
+    await flicks(6, -750, 150);
+    expect(map.getCenter().lng).toBeCloseTo(1000 - KEEP_PX + 720, -1);
+  });
+
+  it("one flick runs on for about a screen at most, in the editor too", async () => {
+    await show([5000, 3000], OCEAN, true);
+    await flicks(1, -750, 0);
+    expect(x()).toBeGreaterThan(6000);
+    expect(x()).toBeLessThan(5000 + 750 + 1440);
+  });
+
   it("jumps with reduced motion", async () => {
     calm = true;
     await show([300, 1500]);

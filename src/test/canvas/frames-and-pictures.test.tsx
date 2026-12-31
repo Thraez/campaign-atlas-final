@@ -135,11 +135,13 @@ function marksOf(kind: "map" | "ocean" = "map", onEnterMap?: (id: string) => voi
 function Pictures({
   node,
   whole = true,
+  near = whole,
   copies = false,
   known = new Set<string>(),
 }: {
   node: MapTreeNode;
   whole?: boolean;
+  near?: boolean;
   copies?: boolean;
   known?: Set<string>;
 }) {
@@ -147,6 +149,7 @@ function Pictures({
     <ScenePicture
       node={node}
       whole={whole}
+      near={near}
       copies={copies}
       paper
       tint={false}
@@ -383,6 +386,7 @@ describe("small copies of pictures", () => {
       paperDone: () =>
         r.container.querySelector(".atlas-chart-paper")!.classList.contains("is-done"),
       grow: () => r.rerender(<Pictures node={withCopy} whole />),
+      goOut: () => r.rerender(<Pictures node={withCopy} whole near={false} />),
     };
   }
 
@@ -433,7 +437,8 @@ describe("small copies of pictures", () => {
     const asked = vi.spyOn(whole, "setAttribute");
     const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
     const online = () => act(() => void window.dispatchEvent(new Event("online")));
-    [4000, 15_000, 60_000].forEach((pause, i) => {
+    const pauses = [2000, 4000, 8000, 15_000, 30_000, 60_000];
+    pauses.forEach((pause, i) => {
       fireEvent.error(whole);
       wait(pause - 1);
       expect(asked).toHaveBeenCalledTimes(i);
@@ -443,9 +448,13 @@ describe("small copies of pictures", () => {
     });
     fireEvent.error(whole);
     wait(3_600_000);
-    expect(asked).toHaveBeenCalledTimes(3);
+    expect(asked).toHaveBeenCalledTimes(6);
     online();
-    expect(asked).toHaveBeenCalledTimes(4);
+    expect(asked).toHaveBeenCalledTimes(7);
+    // The network is not there yet as the browser says so: the pauses start again with the short one.
+    fireEvent.error(whole);
+    wait(2000);
+    expect(asked).toHaveBeenCalledTimes(8);
     expect(o.paperDone()).toBe(true);
     // It loads, takes the copy's place, and is left alone.
     fireEvent.load(whole);
@@ -454,7 +463,32 @@ describe("small copies of pictures", () => {
     expect(whole.classList.contains("is-pending")).toBe(false);
     online();
     wait(3_600_000);
+    expect(asked).toHaveBeenCalledTimes(8);
+  });
+
+  it("back at a land whose whole picture failed, it is asked for at once", () => {
+    vi.useFakeTimers();
+    const o = shownAt(true);
+    const whole = o.images()[1];
+    const asked = vi.spyOn(whole, "setAttribute");
+    for (const pause of [2000, 4000, 8000]) {
+      fireEvent.error(whole);
+      act(() => vi.advanceTimersByTime(pause));
+    }
+    fireEvent.error(whole);
+    expect(asked).toHaveBeenCalledTimes(3);
+    o.goOut();
+    expect(o.images()[1]).toBe(whole);
+    expect(asked).toHaveBeenCalledTimes(3);
+    o.grow();
     expect(asked).toHaveBeenCalledTimes(4);
+    // Still under way: not asked for twice.
+    o.goOut();
+    o.grow();
+    expect(asked).toHaveBeenCalledTimes(4);
+    fireEvent.error(whole);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(asked).toHaveBeenCalledTimes(5);
   });
 
   it("in the map view the copy stands in until the whole picture is there", () => {

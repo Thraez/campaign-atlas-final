@@ -49,8 +49,12 @@ const sha256 = (b: Buffer | string) => crypto.createHash("sha256").update(b).dig
 /**
  * One hash for the whole site dir. Throws on a link or anything but a file
  * or directory, so a site the stamp can't fully describe gets no stamp.
+ * `as` can give other bytes for a file, to leave out what differs between two builds of the same.
  */
-export function siteDigest(siteDir: string): string {
+export function siteDigest(
+  siteDir: string,
+  as: (file: string, bytes: Buffer) => Buffer = (_, bytes) => bytes,
+): string {
   const h = crypto.createHash("sha256");
   const files: string[] = [];
   const walk = (d: string, rel: string) => {
@@ -64,7 +68,7 @@ export function siteDigest(siteDir: string): string {
   walk(siteDir, "");
   files.sort();
   for (const r of files) {
-    const bytes = fs.readFileSync(path.join(siteDir, ...r.split("/")));
+    const bytes = as(r, fs.readFileSync(path.join(siteDir, ...r.split("/"))));
     h.update(`${r}\0${bytes.length}\0`);
     h.update(bytes);
   }

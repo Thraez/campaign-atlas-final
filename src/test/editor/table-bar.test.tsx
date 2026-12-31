@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TableApi } from "@/editor/table/api";
 import { TableBar } from "@/editor/table/TableBar";
 import type { TableInfo } from "@/editor/table/types";
-import { useTable, viewForTable, type Looking } from "@/editor/table/useTable";
+import { tableToo, useTable, viewForTable, type Looking } from "@/editor/table/useTable";
 
 const TWO = [
   { id: "main", name: "Lantern Road" },
@@ -22,6 +22,7 @@ const INFO: TableInfo = {
   shows: "2026-12-31T19:14:00Z",
   ready: false,
   hid: false,
+  dark: false,
   blocked: null,
   late: false,
   failed: null,
@@ -31,6 +32,7 @@ const at = (x: number): Looking => ({
   camera: { center: [x, 0], zoom: 0 },
   size: { width: 10, height: 10 },
   place: null,
+  by: null,
 });
 const STAGE = {
   current: Object.defineProperties(document.createElement("div"), {
@@ -62,8 +64,14 @@ function fake(first: Partial<TableInfo> | null) {
 }
 const onShow = vi.fn();
 const save = vi.fn(async (): Promise<string | null> => null);
-function Bar({ api, campaign = "", x = 0 }: { api: TableApi; campaign?: string; x?: number }) {
-  const table = useTable({ looking: at(x), stage: STAGE, save, api });
+interface BarProps {
+  api: TableApi;
+  campaign?: string;
+  x?: number;
+  unsaved?: boolean;
+}
+function Bar({ api, campaign = "", x = 0, unsaved = false }: BarProps) {
+  const table = useTable({ looking: at(x), stage: STAGE, save, unsaved, api });
   return (
     <>
       <button onClick={() => table.open(table.info?.campaign ?? campaign)}>Table</button>
@@ -150,23 +158,51 @@ it("sends its view again to a server that started again", async () => {
 
 it("says which place players don't have, to the DM", async () => {
   const { api, server } = fake({ blocked: { kind: "map", id: "thornhold" } });
-  render(<Bar api={api} />);
+  const { rerender } = render(<Bar api={api} />);
   await pass();
   expect(status()).toBe("Players don't have <thornhold>. The table stays where it was.");
   server.now = { ...INFO, blocked: { kind: "note", id: "nib" } };
   await pass(1100);
   expect(status()).toBe("Players don't have <nib>. It shows no card.");
+  const blocked = { kind: "pin", id: "nib" } as const;
+  server.now = { ...INFO, blocked };
+  await pass(1100);
+  expect(status()).toBe("Players don't have the pin of <nib>. The table stays where it was.");
+  server.now = { ...INFO, blocked: { kind: "card", id: "nib" } };
+  await pass(1100);
+  expect(status()).toBe(
+    "<nib> has a pin or an area your players don't have. To show its card, pick one they have.",
+  );
+  // It may be one that was only just placed or moved.
+  server.now = { ...INFO, blocked, building: true };
+  await pass(1100);
+  expect(status()).toBe("The table doesn't have the pin of <nib>. Your change is on its way.");
+  // Not even saved.
+  server.now = { ...INFO, blocked };
+  rerender(<Bar api={api} unsaved />);
+  await pass(1100);
+  expect(status()).toBe("The table doesn't have the pin of <nib>. Your change is on its way.");
 });
 
 it("says how the table stands", async () => {
-  const { api, server } = fake({ shows: null, building: true });
+  const { api, server } = fake({ shows: null, building: true, dark: true });
   render(<Bar api={api} />);
   await pass();
-  expect(status()).toBe("Getting the table ready");
+  expect(status()).toBe("Getting the table ready. It is dark until then");
   for (const [now, text] of [
     [{}, "On the table"],
     [{ windows: 0 }, "No table window is open"],
-    [{ shows: null, hid: true }, "The table is dark until the change is in"],
+    [{ shows: null, hid: true, dark: true }, "The table is dark until the change is in"],
+    // After a restart: nothing was hidden.
+    [
+      { mode: "hold", shows: null, ready: true, dark: true },
+      "Ready to show. The table is dark until then",
+    ],
+    // Its window was loaded anew, and may not have the old text again.
+    [{ mode: "hold", ready: true, dark: true }, "Ready to show. The table is dark until then"],
+    [{ mode: "hold", building: true, dark: true }, "The table is dark until the change is in"],
+    [{ mode: "blank", dark: true }, "The table is dark"],
+    [{ mode: "blank", ready: true, dark: true }, "The table is dark. A new version is ready"],
     [{ mode: "hold", ready: true }, "Ready to show"],
   ] as const) {
     server.now = { ...INFO, ...now };
@@ -177,6 +213,29 @@ it("says how the table stands", async () => {
   expect(api.show).toHaveBeenCalled();
   await press("Follow me");
   expect(api.mode).toHaveBeenLastCalledWith("follow");
+});
+
+it("takes Show now away until the last change is saved and the server was asked after it", async () => {
+  const { api, server } = fake({ mode: "hold", ready: true });
+  const { rerender } = render(<Bar api={api} />);
+  await pass();
+  screen.getByRole("button", { name: "Show now" });
+  rerender(<Bar api={api} unsaved />);
+  const gone = () => expect(screen.queryByRole("button", { name: "Show now" })).toBeNull();
+  gone();
+  expect(status()).toBe("Your last change isn't saved yet");
+  await pass(1100);
+  gone();
+  // Saved: what the server said before doesn't count.
+  server.now = { ...server.now!, ready: false, building: true };
+  rerender(<Bar api={api} />);
+  gone();
+  await pass();
+  gone();
+  expect(status()).toBe("On the table. Your change is on its way");
+  server.now = { ...server.now!, ready: true, building: false };
+  await pass(1100);
+  screen.getByRole("button", { name: "Show now" });
 });
 
 it("Blank goes back to what it was", async () => {
@@ -203,10 +262,18 @@ it("gives the table the ground the DM sees", () => {
   const size = { width: 1000, height: 600 };
   const stage = { clientWidth: 800, clientHeight: 400 };
   expect(
-    viewForTable({ view: { kind: "ocean" }, camera: "fit", size, place: null }, stage),
-  ).toEqual({ map: null, center: [500, 300], span: [1000, 600], place: null });
+    viewForTable({ view: { kind: "ocean" }, camera: "fit", size, place: null, by: null }, stage),
+  ).toEqual({ map: null, center: [500, 300], span: [1000, 600], place: null, by: null });
   const camera = { center: [10, 20] as [number, number], zoom: 1 };
+  const by = { kind: "pin", x: 1, y: 2 } as const;
   expect(
-    viewForTable({ view: { kind: "map", mapId: "m" }, camera, size, place: "n" }, stage),
-  ).toEqual({ map: "m", center: [10, 20], span: [400, 200], place: "n" });
+    viewForTable({ view: { kind: "map", mapId: "m" }, camera, size, place: "n", by }, stage),
+  ).toEqual({ map: "m", center: [10, 20], span: [400, 200], place: "n", by });
+});
+
+it("says when a campaign's table gets what its players get later", () => {
+  expect(tableToo(null, "main")).toBe("");
+  expect(tableToo(INFO, "main")).toBe("");
+  expect(tableToo(INFO, "sandbox")).toMatch(/by itself/);
+  expect(tableToo({ ...INFO, mode: "blank", before: "hold" }, "sandbox")).toMatch(/Show now/);
 });

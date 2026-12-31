@@ -445,7 +445,7 @@ describe("AtlasViewer, v2 output", () => {
       expect(canvasView()).toBe("ocean");
       expect(crumbs()).toEqual(["Ocean"]);
       expect(screen.queryByRole("combobox", { name: /choose map/i })).not.toBeInTheDocument();
-      expect(screen.getByText(/map: zoom in or (click|tap)/)).toBeInTheDocument();
+      expect(screen.getByText(/^(Click|Tap) or zoom into a map$/)).toBeInTheDocument();
       expect(document.querySelector("header")!.textContent).toContain(projects[c].campaign!.name);
     },
   );
@@ -722,6 +722,13 @@ describe("AtlasViewer, v2 output", () => {
     } finally {
       map.scale = scale;
     }
+  });
+
+  it("the ruler is off, and says why, on the ocean", async () => {
+    await open("main");
+    const ruler = screen.getByRole("button", { name: /distance ruler/i });
+    expect(ruler).toBeDisabled();
+    expect(ruler).toHaveAttribute("title", "The sea has no scale. Go into a map to measure");
   });
 
   describe("a campaign site's home is the ocean (R-79)", () => {
@@ -1216,6 +1223,19 @@ describe("AtlasViewer, v2: closing the side note and the sheet (R-48)", () => {
   const headingShows = (title: string) =>
     [...document.querySelectorAll("h2")].some((h) => h.textContent === title);
   const entityParam = () => new URLSearchParams(window.location.search).get("entity");
+
+  it("a note opened from the side list takes the focus, and Escape gives it back", async () => {
+    await open("main");
+    const row = () => within(screen.getByTestId("reading-panel-welcome")).getAllByRole("button")[0];
+    const name = row().firstChild!.textContent!;
+    row().focus();
+    fireEvent.click(row());
+    const title = await screen.findByRole("heading", { level: 2, name });
+    await waitFor(() => expect(title).toHaveFocus());
+    fireEvent.keyDown(title, { key: "Escape" });
+    await waitFor(() => expect(row()).toHaveFocus());
+    expect(row()).toHaveTextContent(name);
+  });
 
   it("Escape closes the side note on a wide screen and drops entity= from the URL", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });

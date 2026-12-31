@@ -131,6 +131,9 @@ On the real ocean the lands lie more than a screen apart, and the slide back to 
 
 - **The sea inside the ocean's rectangle is a place to be.** Nothing slides there. The canvas slides only once the middle of the screen has left
   that rectangle (or the box of the maps, where they reach past it), and only back to its edge. Without an ocean the 80 px rule stays.
+- **Quick drags end at the edge too.** A drag's run-on stops there, softly, and is 1,000 px or so at most. The hand itself gets the middle of the
+  screen no more than half a screen past the edge (without an ocean: 80 px past the 80 px rule), since the slide back waits for a rest that
+  quick drags never give it. In the editor only the length of the run-on is limited.
 - **A zoom in over open sea goes on** to the sea's own depth, see below. Water shows at every level.
 - **A link to a place on a map that is gone** opens the place where it is now, without the notice. A camera outside the ocean is dropped, and
   the default view opens.
@@ -162,6 +165,9 @@ choices, not his.
   skipped or its result remembered. The window's own page holds a cover and that site in a frame, on port 4290 of this computer.
 - **What the server tells the window** is a version, a map or note id that this version holds, and a camera. A place players don't have is
   not sent, nor a reason: the table stays where it was, and only the DM's bar says why.
+- **A card opened by a pin or an area needs that pin or area.** Players may have a note and not its pin. The editor says what was picked,
+  the server looks for it in the version's own atlas, and the window hears neither.
+  When it can't say (the pin was let go with its text still open), the card stays away if any pin or area of that note, on any map, is hidden from them.
 - **A hide goes dark first.** After every change the server works out what the campaign gets now and compares it with what is on the
   table. Something less, and the table is dark before a build starts, and the old site is off its port. In doubt it is dark.
 - **Another name is a hide too.** The table also goes dark when the words, shape or look of a map, area, route or pin change, or the title
@@ -173,6 +179,9 @@ choices, not his.
 - **On Hold a version waits only while it is the content.** Any change after it throws it away, so Show now never brings back what was
   just taken out. The content is compared once more right before a version goes up.
 - **After a hide on Hold** the dark lifts by itself only if the new version adds nothing. Otherwise it waits for Show now.
+- **A version that is the same is dropped.** Every change is built and scanned; when the site differs from the one that is up only in the time
+  it was made, the one that is up stays and counts as made from the new content.
+- **While the first version is made** the window says that the map is being made ready. Any later dark says nothing: it may be a hide.
 - **Without ears it is dark.** If the content folder can't be watched, a change could go by unseen: dark until it can.
 - **A hide is noticed after it is saved,** a moment later. So the DM guide says: Blank first when it matters.
 - **Two dev servers.** The first has the port and the table; the second says the port is taken and leaves the other's files alone.

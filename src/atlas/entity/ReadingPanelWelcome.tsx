@@ -48,6 +48,7 @@ export function ReadingPanelWelcome({
                   <li key={e.id}>
                     <button
                       type="button"
+                      data-starter={e.id}
                       onClick={() => onOpenEntity(e.id)}
                       className="w-full text-left rounded px-2 py-1.5 hover:bg-accent/50 transition"
                     >

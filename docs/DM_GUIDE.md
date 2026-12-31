@@ -397,26 +397,41 @@ follows you while you work in the editor.
 
 1. Press **Table** in the top bar, and pick the campaign if it asks.
 2. Press **Open the window**. Drag that window to the big screen and click it once for full screen.
-3. Wait until the map is there. This takes a few seconds, and longer the first time.
+3. Wait until the map is there. The first time takes about half a minute, and the big screen says so; after that, a
+   few seconds.
 
 A bar in the editor says what the table shows, and has:
 
 - **Follow me**: the table goes where you go and opens the card of the place you pick. What you change comes by
-  itself, after the safety checks. That takes some seconds.
+  itself, after the safety checks. That takes some seconds. Change a note whose card is open, and the card closes
+  and comes back with the new text.
 - **Hold still**: the table stays where it is while you look around or prepare. When a change is ready, the bar
   says **Ready to show**. Press **Show now** and it is there in about a second.
 - **Blank**: the table is dark at once. Press it again to go back.
+- **Close**: you are done. The window goes dark and shows nothing more. Leave it open, press **Table** next time,
+  and it carries on by itself.
 
-Go to a place your players don't have, and the table stays where it was. Only you are told.
+The card has the note's own title and its summary, no more. The title is the note's also when its pin has another name
+on the map.
+
+Go to a place your players don't have, and the table stays where it was. Only you are told. The same goes for a pin or
+an area you hid, also when its note is one they may read. Open such a note from a list and its card stays away too: pick
+a pin they have.
 
 **Blank first when it matters.** When you hide something, or change a name or a picture, the table goes dark
 by itself until the new version is ready. But that comes just after your change, not before it. So press
 **Blank**, make the change, look at **Seen by** yourself, and only then end **Blank**.
 
+On **Hold still**, a new name or picture leaves the table dark until you press **Show now**. After a hide it comes
+back by itself, unless something new is waiting too. The bar always says when the table is dark.
+
 When you change a note's text, the map stays and that note's card closes. A window you open or reload then is dark
 until the new version is up. On **Hold still**, that is when you press **Show now**.
 
 To have a reveal ready in time, press **Hold still** beforehand, make it, and press **Show now** when the moment comes.
+
+If the editor's server stops and starts again, the window finds it by itself. It is dark while the map is made anew, and
+on **Hold still** until you press **Show now**.
 
 ## Publish
 

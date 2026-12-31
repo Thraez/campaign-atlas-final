@@ -103,6 +103,21 @@ describe("MapBreadcrumb, compact (R-38)", () => {
       expect(items.map((i) => i.textContent)).toEqual(["Ocean", "Map A", "Map B", "Map C"]);
     });
 
+    it("folds when there comes to be less room, or larger text, later on", () => {
+      render(
+        <MapBreadcrumb
+          tree={chainTree()}
+          view={{ kind: "map", mapId: "a" }}
+          onGo={vi.fn()}
+          compact
+        />,
+      );
+      expect(within(nav()).getByRole("button", { name: "Ocean" })).toBeInTheDocument();
+      cutWhile((el) => (el.closest("ol")?.querySelectorAll("button").length ?? 0) > 0);
+      fireEvent(window, new Event("resize"));
+      expect(within(nav()).queryByRole("button", { name: "Ocean" })).not.toBeInTheDocument();
+    });
+
     it("stops at the last name, however little room there is, and tries again on a resize", () => {
       cutWhile(() => true);
       render(

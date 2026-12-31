@@ -18,7 +18,7 @@ import { JobFailure } from "../editor-publish/jobs";
 import { previewDirOf } from "../editor-publish/preview";
 import { buildPlayerSite, closeServer, servePlayerSite } from "../editor-publish/playerSite";
 import { EditorRouteError, readEditorConfig } from "../editor-routes/contentRoot";
-import { contentDigest } from "../scansStamp";
+import { contentDigest, siteDigest } from "../scansStamp";
 import { getsOf, type Gets } from "./hidSomething";
 import type { Version } from "./state";
 import { readTableAtlas } from "./whatTableGets";
@@ -28,6 +28,8 @@ export interface Generation extends Version {
   name: string;
   /** What it was built from (`contentDigest`). */
   content: string;
+  /** Its whole site as one hash, but for when it was made. */
+  site: string;
   /** What its players get. */
   gets: Gets;
   dir: string;
@@ -78,6 +80,13 @@ function notePictureHash(assetDir: string, src: string): string | null {
     return null;
   }
 }
+
+/** Two builds of the same differ only in the time that the atlas itself says. */
+const withoutTime = (file: string, bytes: Buffer): Buffer => {
+  if (file !== "atlas/atlas.json") return bytes;
+  const atlas = JSON.parse(bytes.toString("utf8")) as Record<string, unknown>;
+  return Buffer.from(JSON.stringify({ ...atlas, version: 0, publishedAt: 0 }));
+};
 
 /** What a campaign's players get of the content as it is on disk. Throws when it can't be read. */
 export function getsNow(root: string, campaign: string): Gets {
@@ -178,6 +187,7 @@ export async function buildGeneration(
       const atlas = readTableAtlas(
         fs.readFileSync(path.join(made.site, "atlas", "atlas.json"), "utf8"),
       );
+      const site = siteDigest(made.site, withoutTime);
       const withheld = { now: false };
       const { server, origin } = await servePlayerSite(made.site, campaign, () => withheld.now);
       const it: Generation = {
@@ -188,6 +198,7 @@ export async function buildGeneration(
         campaign,
         name: made.name,
         content,
+        site,
         gets,
         dir: own,
         server,

@@ -25,7 +25,7 @@ export function WanderControl({ discovered, total, canWander, onWander }: Wander
         </button>
       ) : (
         <div className="rounded-lg border bg-background/95 px-3 py-2 text-sm text-muted-foreground">
-          All {total} places found
+          All {total} found
         </div>
       )}
       {/* A quiet pill like the other map overlays (Q-04), so the count reads over
@@ -35,7 +35,7 @@ export function WanderControl({ discovered, total, canWander, onWander }: Wander
           <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
         </div>
         <span className="whitespace-nowrap text-xs text-muted-foreground">
-          {discovered} of {total} places
+          {discovered} of {total} found
         </span>
       </div>
     </div>

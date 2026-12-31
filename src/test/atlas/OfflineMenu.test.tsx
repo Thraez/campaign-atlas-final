@@ -221,6 +221,65 @@ describe("OfflineStatus banner while offline", () => {
   });
 });
 
+describe("OfflineStatus when the atlas is opened with a connection that leads nowhere", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("says so though the browser calls itself online, and stops once the site answers", async () => {
+    vi.useFakeTimers();
+    const ask = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", ask);
+    pwa.state.coverage = "notes-and-map";
+    render(<OfflineStatus />);
+    await act(async () => {});
+    // Once may be a phone that just woke up.
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Offline: showing the saved map and stories",
+    );
+    ask.mockResolvedValue(new Response(null));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    // It asks no more once it has had an answer.
+    const asked = ask.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(ask).toHaveBeenCalledTimes(asked);
+  });
+
+  it("takes no answer for none, and asks again when one comes back to the tab", async () => {
+    vi.useFakeTimers();
+    const silent = (_: string, { signal }: RequestInit) =>
+      new Promise<Response>((_, no) => signal!.addEventListener("abort", () => no(signal!.reason)));
+    const ask = vi.fn().mockResolvedValue(new Response(null));
+    vi.stubGlobal("fetch", ask);
+    pwa.state.coverage = "notes-and-map";
+    render(<OfflineStatus />);
+    await act(async () => {});
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    ask.mockImplementation(silent);
+    const hidden = vi.spyOn(document, "hidden", "get");
+    const turn = (away: boolean) =>
+      act(async () => {
+        hidden.mockReturnValue(away);
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    await turn(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+    await turn(false);
+    expect(ask).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(22_000));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    // Out of sight it doesn't ask.
+    await turn(true);
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(ask).toHaveBeenCalledTimes(3);
+    hidden.mockRestore();
+  });
+});
+
 describe("UpdateNotice (P-01)", () => {
   afterEach(() => {
     pwa.state.updateWaiting = false;

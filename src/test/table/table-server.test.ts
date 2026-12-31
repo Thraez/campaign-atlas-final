@@ -9,11 +9,13 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TableState, TableView } from "@/atlas/table/messages";
+import type { TableState } from "@/atlas/table/messages";
+import type { DmView } from "@/editor/table/types";
 import { readContent } from "../../../scripts/atlas/editor-publish/content";
 import { JobFailure } from "../../../scripts/atlas/editor-publish/jobs";
 import { writeScansStamp } from "../../../scripts/atlas/scansStamp";
 import { TableServer, type TableOptions } from "../../../scripts/atlas/table";
+import { getsNow } from "../../../scripts/atlas/table/generations";
 
 vi.mock("../../../scripts/atlas/liveContent", async (original) => {
   const real = await original<typeof import("../../../scripts/atlas/liveContent")>();
@@ -84,12 +86,14 @@ class Win {
     status(new URL(`/said?w=${this.id}&n=${n}&drawn=1`, this.url).href).catch(() => {});
   close = () => this.req.destroy();
 }
-const view = (map: string | null, place: string | null = null): TableView => ({
+const seen = (map: string | null, place: string | null = null) => ({
   map,
-  center: [100, 100],
-  span: [200, 100],
+  center: [100, 100] as [number, number],
+  span: [200, 100] as [number, number],
   place,
 });
+/** The same as the editor sends it. */
+const view = (...at: Parameters<typeof seen>): DmView => ({ ...seen(...at), by: null });
 const status = (url: string, headers: Record<string, string> = {}) =>
   new Promise<number | undefined>((resolve, reject) => {
     http
@@ -163,6 +167,30 @@ describe("on the real build", () => {
     expect(secret.filter((n) => all.includes(n))).toEqual([]);
     // The DM hears of them.
     expect(table.info().blocked?.kind).toBeDefined();
+    // The pins and areas in the site are found by what the editor calls them.
+    const set = content.loaded.model.worlds.flatMap((w) => w.maps);
+    const by = (map: string, note: string, how: DmView["by"]) => {
+      table.look({ ...seen(map, note), by: how });
+      return table.info().blocked?.kind ?? null;
+    };
+    const wrong: unknown[] = [];
+    let pins = 0;
+    for (const p of gets.pins) {
+      const { x, y } = set.find((m) => m.id === p.map)!.pins![p.index];
+      const says = by(p.map, p.note, { kind: "pin", x, y });
+      if (p.ships ? says !== null : says === null) wrong.push([p, says]);
+      if (p.ships) pins++;
+    }
+    let areas = 0;
+    for (const r of gets.regions) {
+      const note = set.find((m) => m.id === r.map)!.regions!.find((x) => x.id === r.id)!.entityId;
+      const says = note ? by(r.map, note, { kind: "area", id: r.id }) : null;
+      if (note && (r.ships ? says !== null : says === null)) wrong.push([r, says]);
+      if (note && r.ships) areas++;
+    }
+    expect(wrong).toEqual([]);
+    expect(pins).toBeGreaterThan(0);
+    expect(areas).toBeGreaterThan(0);
   });
 
   it("lets nobody else in", async () => {
@@ -176,6 +204,11 @@ describe("on the real build", () => {
     expect(await status(`${url}atlas/atlas.json`)).toBe(404);
   });
 });
+
+const pinsOf = (root: string, map: string) =>
+  readContent(root)
+    .loaded.model.worlds.flatMap((w) => w.maps)
+    .find((m) => m.id === map)!.pins!;
 
 /** The invented world in a folder of its own, and a build that makes a site of what players get. */
 function pretend(over: Partial<TableOptions> = {}) {
@@ -200,7 +233,21 @@ function pretend(over: Partial<TableOptions> = {}) {
       l.filter((x) => x.ships).map(({ id }) => ({ id }));
     fs.writeFileSync(
       path.join(site, "atlas", "atlas.json"),
-      JSON.stringify({ ocean: {}, maps: ids(gets.maps), entities: ids(gets.notes) }),
+      JSON.stringify({
+        // As the real one: new for each build.
+        version: String(control.builds),
+        publishedAt: new Date().toISOString(),
+        ocean: {},
+        maps: ids(gets.maps),
+        entities: ids(gets.notes),
+        placements: gets.pins
+          .filter((p) => p.ships)
+          .map((p) => {
+            const { x, y } = pinsOf(root, p.map)[p.index];
+            return { mapId: p.map, entityId: p.note, x, y };
+          }),
+        holds: [[...getsNow(root, campaign).says], [...getsNow(root, campaign).maps]],
+      }),
     );
     fs.writeFileSync(path.join(site, "atlas", "a.webp"), "x");
     fs.writeFileSync(path.join(site, "atlas", "search-index.json"), "[]");
@@ -216,6 +263,7 @@ function pretend(over: Partial<TableOptions> = {}) {
   const make = () => new TableServer({ root, places, port: 0, build, ...over });
   return { root, control, make, places };
 }
+const DARK = { covered: true, making: false, site: null, view: null };
 /** A watcher that hears nothing. */
 class Deaf extends EventEmitter {
   close = () => {};
@@ -254,11 +302,13 @@ describe("the rules", () => {
     win = new Win(table.info().url);
     table.look(view(null));
     await win.until((s) => s.covered);
-    expect(win.last).toMatchObject({ covered: true, site: null, view: null });
+    // Nothing more than that: no name, no reason.
+    expect(win.last).toEqual({ ...DARK, run: win.last.run, making: true });
     g.open();
     await win.until((s) => !s.covered);
+    expect(win.last.making).toBe(false);
     expect(await status(win.last.site!.url)).toBe(200);
-    expect(win.last.view).toEqual(view(null));
+    expect(win.last.view).toEqual(seen(null));
   });
 
   it("puts up nothing when a scan fails, and tells only the DM why", async () => {
@@ -296,7 +346,7 @@ describe("the rules", () => {
     await table.mode("hold");
     table.look(view(maps()[0]));
     await new Promise((r) => setTimeout(r, 100));
-    expect(win.last.view).toEqual(view(null));
+    expect(win.last.view).toEqual(seen(null));
     await table.mode("follow");
     await win.until((s) => s.view?.map === maps()[0]);
   });
@@ -345,6 +395,12 @@ describe("the rules", () => {
     expect(next).not.toBe(text);
     fs.writeFileSync(p, next);
   };
+  const WORLD = "content-next/quessaly/_atlas/world.yaml";
+  const MARRA = "note: marra-quillon, x: 60, y: 180, visibility: ";
+  const byPin = (x = 60): DmView => ({
+    ...seen("oskmark", "marra-quillon"),
+    by: { kind: "pin", x, y: 180 },
+  });
   const HIDE = ["state: fogged", "state: unknown"] as const;
   const REVEAL = ["[300, 0], [300, 400]", "[400, 0], [400, 400]"] as const;
   const shown = async () => {
@@ -363,13 +419,137 @@ describe("the rules", () => {
     made.control.gate = g.wait;
     edit(...HIDE);
     await win.until((s) => s.covered);
-    expect(win.last).toMatchObject({ site: null, view: null });
+    // Dark, and not a word that something is on its way.
+    expect(win.last).toEqual({ ...DARK, run: win.last.run });
     await expect(status(url)).rejects.toThrow();
     expect(table.info()).toMatchObject({ hid: true, shows: null });
     g.open();
     await win.until((s) => !s.covered && s.site!.n > n);
-    expect(win.last.view).toEqual(view(null));
+    expect(win.last.view).toEqual(seen(null));
     expect(table.info().hid).toBe(false);
+  });
+
+  it.each(["follow", "hold"] as const)(
+    "a hidden pin's card stays away after the dark, also when its note is the players' (%s)",
+    async (mode) => {
+      await shown();
+      table.look(byPin());
+      await win.until((s) => s.view?.place === "marra-quillon");
+      await table.mode(mode);
+      edit(`${MARRA}player`, `${MARRA}dm`, WORLD);
+      await win.wentDark();
+      await win.until((s) => !s.covered);
+      expect(win.last.view).toEqual(seen("oskmark"));
+      await table.mode("follow");
+      expect(table.info().blocked).toEqual({ kind: "pin", id: "marra-quillon" });
+      // Picked once more, from elsewhere.
+      table.look(view(null));
+      await win.until((s) => s.view?.map === null);
+      table.look(byPin());
+      await new Promise((r) => setTimeout(r, 100));
+      expect(win.last.view).toEqual(seen(null));
+      expect(win.text).not.toContain('"by"');
+    },
+  );
+
+  it("a hidden pin that is let go while its text is open keeps the card away on every map", async () => {
+    await shown();
+    // All its pins are the players', then none is, and then there is none.
+    table.look(view(null, "marra-quillon"));
+    await win.until((s) => s.view?.place === "marra-quillon");
+    edit(`${MARRA}player`, `${MARRA}dm`, WORLD);
+    await win.wentDark();
+    await win.until((s) => !s.covered);
+    expect(win.last.view).toEqual(seen(null));
+    table.look(byPin());
+    const from = win.states.length;
+    // Its own map, outer ones and the ocean, and an inner one.
+    for (const map of ["oskmark", "quessaly-world", null, "brindlecross"]) {
+      table.look(view(map, "marra-quillon"));
+      expect(table.info().blocked).toMatchObject(
+        maps().includes(map!) || map === null
+          ? { kind: "card", id: "marra-quillon" }
+          : { kind: "map" },
+      );
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    expect(win.states.slice(from).every((s) => !s.view?.place)).toBe(true);
+    edit(`      - { ${MARRA}dm }\n`, "", WORLD);
+    table.look(view(null, "marra-quillon"));
+    await win.until((s) => s.view?.place === "marra-quillon");
+  });
+
+  it.each(["follow", "hold"] as const)(
+    "a hidden pin that is new, on any map, counts before its version is up (%s)",
+    async (mode) => {
+      await shown();
+      table.look(view("oskmark", "marra-quillon"));
+      await win.until((s) => s.view?.place === "marra-quillon");
+      await table.mode(mode);
+      const g = gate();
+      made.control.gate = g.wait;
+      const arch = "      - { note: the-lantern-arch";
+      edit(arch, `      - { note: marra-quillon, x: 9, y: 9, visibility: dm }\n${arch}`, WORLD);
+      edit(...REVEAL);
+      if (mode === "follow") {
+        await vi.waitFor(() => expect(table.info().blocked?.kind).toBe("card"), 5000);
+        expect(table.info().building).toBe(true);
+      }
+      g.open();
+      const { n } = win.last.site!;
+      if (mode === "hold") {
+        await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+        await table.show();
+      }
+      await win.until((s) => s.site!.n > n);
+      expect(win.last.view).toEqual(seen("oskmark"));
+      // The one they have, picked.
+      await table.mode("follow");
+      table.look(byPin());
+      await win.until((s) => s.view?.place === "marra-quillon");
+    },
+  );
+
+  const SECRET = "content-next/quessaly/npcs/";
+  it("a version that is the one on the table is dropped", async () => {
+    const { n, url } = await shown();
+    await table.mode("hold");
+    const gets = readContent(made.root).resolved.find((r) => r.campaign === "sandbox")!;
+    const hidden = new Set(gets.notes.filter((x) => !x.ships).map((x) => `${x.id}.md`));
+    const file = fs.readdirSync(path.join(made.root, SECRET)).find((f) => hidden.has(f))!;
+    const builds = made.control.builds;
+    fs.appendFileSync(path.join(made.root, SECRET, file), "\nThe king is a ghost.\n");
+    await vi.waitFor(() => expect(made.control.builds).toBe(builds + 1), 5000);
+    await table.idle();
+    expect(table.info()).toMatchObject({ ready: false, building: false, dark: false });
+    expect(win.last).toMatchObject({ covered: false, site: { n } });
+    expect(await status(`${new URL(url).origin}/atlas/atlas.json`)).toBe(200);
+    const left = fs
+      .readdirSync(made.places.dir)
+      .flatMap((d) => fs.readdirSync(path.join(made.places.dir, d)));
+    expect(left).toEqual([String(n)]);
+    // It counts as made from what the content is now: the next one is looked at as ever.
+    append("\nThe king is well.\n");
+    await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+    await table.show();
+    await win.until((s) => s.site!.n > n);
+  });
+
+  it("tells the DM of a window that is dark, also when a version is up", async () => {
+    await shown();
+    await table.mode("hold");
+    expect(table.info().dark).toBe(false);
+    append("\nThe king is a ghost.\n");
+    await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+    expect(table.info().dark).toBe(false);
+    // The table is loaded anew.
+    win.close();
+    win = new Win(table.info().url);
+    await win.until((s) => s.covered);
+    await vi.waitFor(() => expect(table.info()).toMatchObject({ windows: 1, dark: true }), 5000);
+    expect(table.info().shows).not.toBeNull();
+    await table.show();
+    expect(table.info().dark).toBe(false);
   });
 
   it("goes dark for a hide on Hold too, comes back by itself, and where it was", async () => {
@@ -378,7 +558,7 @@ describe("the rules", () => {
     edit(...HIDE);
     await win.wentDark();
     await win.until((s) => !s.covered);
-    expect(win.last.view).toEqual(view(null));
+    expect(win.last.view).toEqual(seen(null));
     expect(table.info()).toMatchObject({ mode: "hold", ready: false });
   });
 
@@ -454,7 +634,7 @@ describe("the rules", () => {
   it("Show now never puts up what was hidden a moment before", async () => {
     await shown();
     await table.mode("hold");
-    edit("tallowford:", "tallowford: # x");
+    edit(...REVEAL);
     await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
     const waiting = made.control.builds;
     edit(...HIDE);
@@ -501,7 +681,11 @@ describe("the rules", () => {
         "/atlas/revealed.json",
         "/ATLAS/atlas.JSON",
         "/%61tlas//atlas.json?x=1",
-      ].map((p) => status(new URL(url).origin + p)),
+      ].map(async (p) => {
+        const code = await status(new URL(url).origin + p);
+        // Where capitals count (Linux), there is no such file.
+        return p.startsWith("/ATLAS") && code === 404 ? 410 : code;
+      }),
     );
 
   it.each(["waits on Hold", "can't be built"] as const)(

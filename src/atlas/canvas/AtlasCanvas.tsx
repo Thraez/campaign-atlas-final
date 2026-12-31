@@ -84,6 +84,7 @@ import { RedrawVectorsWhileMoving } from "./RedrawVectorsWhileMoving";
 import { CANVAS_WHEEL_PX_PER_ZOOM_LEVEL, useCanvasWheelZoom } from "./canvasWheel";
 import {
   GLIDE_SECONDS,
+  RUN_ON_SPEED,
   newGlideControl,
   runGlide,
   takeGlide,
@@ -348,6 +349,7 @@ export function AtlasCanvas({
         zoomControl
         // A pinch stops at the limit, and does not spring back to it.
         bounceAtZoomLimits={false}
+        inertiaMaxSpeed={RUN_ON_SPEED}
         // No box to zoom to (shift and drag): it would go by the limit of the screen's middle.
         boxZoom={false}
         keyboard

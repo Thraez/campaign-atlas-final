@@ -2,14 +2,22 @@
  * What the table (R-123, part 5) tells the DM's bar. `scripts/atlas/table/` fills it in. DM-only:
  * it can name what is hidden, and none of it goes to the table window.
  */
+import type { TableView } from "@/atlas/table/messages";
 import type { Finding } from "../publish/types";
 
 /** What the table does with the DM's moves and changes. */
 export type TableMode = "follow" | "hold" | "blank";
 
+/** What the DM sees. How its card was opened never goes to the window. */
+export interface DmView extends TableView {
+  /** The pin or area on the map that was picked for it; null: the note itself, or there is none. */
+  by: { kind: "pin"; x: number; y: number } | { kind: "area"; id: string } | null;
+}
+
 /** A place the players don't have. */
 export interface Blocked {
-  kind: "map" | "note";
+  /** Of a pin, an area or a card, `id` is its note. A card: opened by itself, while the note has a pin or area they don't have. */
+  kind: "map" | "note" | "pin" | "area" | "card";
   /** Null: the ocean. */
   id: string | null;
 }
@@ -35,6 +43,8 @@ export interface TableInfo {
   ready: boolean;
   /** Something on the table was hidden, so it is dark until a version without it is up. */
   hid: boolean;
+  /** The table is dark now, or one of its windows is. */
+  dark: boolean;
   /** The place the DM is at and the players don't have. */
   blocked: Blocked | null;
   /** The window didn't get the version drawn in time. */

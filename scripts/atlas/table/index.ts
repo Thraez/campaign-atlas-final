@@ -6,9 +6,8 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { TableView } from "../../../src/atlas/table/messages";
 import type { Finding } from "../../../src/editor/publish/types";
-import type { TableInfo, TableMode } from "../../../src/editor/table/types";
+import type { DmView, TableInfo, TableMode } from "../../../src/editor/table/types";
 import { EditorRouteError, readEditorConfig } from "../editor-routes/contentRoot";
 import { BIND_HOST } from "../serveCampaigns";
 import { hearChanges, type Ears } from "./changes";
@@ -85,6 +84,8 @@ export class TableServer {
   private over: Promise<void> = Promise.resolve();
   private building = false;
   private failed: Finding[] | null = null;
+  /** This campaign had a version before. */
+  private had = false;
   private late = false;
   /** Something on the table was hidden, and no version without it is up. */
   private hid = false;
@@ -178,10 +179,12 @@ export class TableServer {
       before: t.before,
       url: `http://${BIND_HOST}:${this.host?.port ?? this.port}/`,
       windows: this.host?.windows() ?? 0,
-      building: this.building,
+      // A change that is being looked at is on its way too.
+      building: this.building || this.checking !== null,
       shows: t.up?.builtAt ?? null,
       ready: t.ready !== null,
       hid: this.hid,
+      dark: this.host?.windows() ? this.host.dark() : stateOf(t).covered,
       blocked: t.blocked,
       late: this.late,
       failed: this.failed,
@@ -199,12 +202,13 @@ export class TableServer {
       // The view of the DM is the same whoever may see it.
       this.t = { ...newTable<Generation>(this.run), dm };
       this.campaign = campaign;
+      this.had = false;
       this.remember();
     }
     this.rebuild();
   }
 
-  look(view: TableView): void {
+  look(view: DmView): void {
     look(this.t, view);
     this.tell();
   }
@@ -305,7 +309,7 @@ export class TableServer {
         for (const g of this.old) g.withheld.now = true;
         const less = t.up !== null && now !== null && withdrew(t.up.gets, now);
         if (t.up) t.up.withheld.now = less;
-        checked(t, t.up && now ? changedNotes(t.up.gets, now) : new Set(), less);
+        checked(t, t.up && now ? changedNotes(t.up.gets, now) : new Set(), less, now?.marks);
       });
       // Changed back before the build was done.
       if (content !== null && [t.up, t.ready].some((g) => g?.content === content)) {
@@ -401,6 +405,8 @@ export class TableServer {
     const stop = (this.stop = new AbortController());
     const before = this.over;
     this.building = true;
+    // A version was up or waited before: the window isn't told that the next is on its way.
+    if (!this.had) this.change(() => (this.t.making = true));
     this.over = (async () => {
       await before;
       try {
@@ -422,6 +428,18 @@ export class TableServer {
           return;
         }
         this.failed = null;
+        this.had = true;
+        const { up } = this.t;
+        if (up?.site === made.site) {
+          // Players can't see the change: what is up is the new version, and nobody is asked.
+          this.change(() => {
+            Object.assign(up, { content: made.content, gets: made.gets });
+            up.withheld.now = false;
+            this.t.ready = null;
+            checked(this.t, new Set(), false, made.gets.marks);
+          });
+          return discard(made);
+        }
         // It lifts the dark by itself also on Hold, unless it would show something more.
         const lifts = this.took !== null && addsNothing(this.took, made.gets);
         this.change(() => passed(this.t, made, lifts));
@@ -429,7 +447,10 @@ export class TableServer {
         if (stop.signal.aborted) return;
         this.failed = explain(e);
       } finally {
-        if (this.stop === stop) this.building = false;
+        if (this.stop === stop) {
+          this.building = false;
+          if (this.t.making) this.change(() => (this.t.making = false));
+        }
       }
     })();
   }

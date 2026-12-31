@@ -57,6 +57,7 @@ export function ShowManyDialog({
   mapId,
   pins,
   load,
+  alsoTable = "",
   onShow,
   onGo,
   onClose,
@@ -67,6 +68,8 @@ export function ShowManyDialog({
   pins: readonly PinV2[];
   /** Read a note's text. */
   load: (path: string) => Promise<string | null>;
+  /** What to say when they have a table window. */
+  alsoTable?: string;
   /** Do it: one step. */
   onShow: (plan: ShowPlan) => void;
   /** Open a map, to show that one first. */
@@ -108,7 +111,7 @@ export function ShowManyDialog({
           </AlertDialogTitle>
           <AlertDialogDescription>
             {count > 0 &&
-              `The players of ${to} get this the next time you publish. You can undo it until then.${
+              `The players of ${to} get this the next time you publish. You can undo it until then.${alsoTable}${
                 others.length > 0
                   ? ` Nothing changes for ${others.map((c) => campaignName(set, c)).join(" and ")}.`
                   : ""

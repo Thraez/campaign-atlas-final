@@ -98,6 +98,7 @@ function CopyLinkButton({ title }: { title: string }) {
     const result = await shareLink({ title, url: window.location.href });
     if (result === "copied") {
       setCopied(true);
+      toast.success("Link copied");
       setTimeout(() => setCopied(false), 1500);
     } else if (result === "failed") {
       toast.error("Could not copy link");
@@ -109,7 +110,7 @@ function CopyLinkButton({ title }: { title: string }) {
       size="icon"
       onClick={handle}
       title="Copy share link"
-      aria-label={copied ? "Link copied" : "Copy share link"}
+      aria-label="Copy share link"
     >
       {copied ? <Check className="h-4 w-4 text-green-500" /> : <Link2 className="h-4 w-4" />}
     </Button>
@@ -546,7 +547,13 @@ export const EntityPanel = forwardRef<HTMLDivElement, EntityPanelProps>(function
                 </Badge>
               )}
             </div>
-            <h2 className="font-display text-xl text-foreground break-words">{entity.title}</h2>
+            <h2
+              // The focus goes here when the story opens from inside the panel.
+              tabIndex={-1}
+              className="atlas-focus-ring rounded-sm font-display text-xl text-foreground break-words"
+            >
+              {entity.title}
+            </h2>
             {entity.aliases.length > 0 && (
               <div className="text-xs text-muted-foreground mt-0.5">
                 aka {entity.aliases.join(", ")}

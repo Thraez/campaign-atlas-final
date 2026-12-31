@@ -56,7 +56,10 @@ interface Cast {
   id: string;
   drawn: boolean;
   marked: boolean;
+  /** Its whole picture is there, or asked for. */
   whole: boolean;
+  /** It is shown too large for its small copy. */
+  near: boolean;
   copies: boolean;
   /** Its areas and routes are there, or nearly. */
   detail: boolean;
@@ -78,6 +81,7 @@ const castOf = (m: SceneMap): Cast => ({
   drawn: m.drawn,
   marked: m.marked,
   whole: !m.small,
+  near: !m.small,
   copies: m.copies > 0,
   detail: m.drawn && m.zoom >= m.leave - SHAPES_BEFORE && (m.detail > 0 || m.zoom < m.leave),
 });
@@ -95,6 +99,7 @@ function joined(a: Cast[], b: Cast[]): Cast[] {
             drawn: o.drawn || c.drawn,
             marked: o.marked || c.marked,
             whole: o.whole || c.whole,
+            near: o.near || c.near,
             copies: o.copies || c.copies,
             detail: o.detail || c.detail,
           }
@@ -105,7 +110,9 @@ function joined(a: Cast[], b: Cast[]): Cast[] {
 }
 
 const keyOf = (cast: Cast[]) =>
-  cast.map((c) => `${c.id}:${+c.drawn}${+c.marked}${+c.whole}${+c.copies}${+c.detail}`).join(" ");
+  cast
+    .map((c) => `${c.id}:${+c.drawn}${+c.marked}${+c.whole}${+c.near}${+c.copies}${+c.detail}`)
+    .join(" ");
 
 /** Writes a style only when it changes. */
 function setStyle(
@@ -465,6 +472,7 @@ export function SceneLayer({
                 key={n.id}
                 node={n.node}
                 whole={n.whole}
+                near={n.near}
                 copies={n.copies}
                 // Only a map that would leave a hole has a paper; another comes in over its parent.
                 paper={n.node.parentId === null || (n.id === currentId && !reveal.byZoom)}

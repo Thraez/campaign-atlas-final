@@ -4,7 +4,7 @@
 /** The bottom row's offset from the map edge (Tailwind bottom-3). */
 const ROW_OFFSET_PX = 12;
 /**
- * Wander plus its "n of m places" meter, on a phone: the 40 px button
+ * Wander plus its "n of m found" meter, on a phone: the 40 px button
  * (Q-03, `.atlas-wander` in src/index.css), a 6 px gap and the 16 px meter.
  */
 const WANDER_HEIGHT_PX = 62;
