@@ -115,7 +115,9 @@ async function open(w: number, h: number, url = "/") {
     </MemoryRouter>,
   );
   await waitFor(() => expect(document.querySelector(".leaflet-container")).not.toBeNull());
-  await waitFor(() => expect(document.querySelector(".atlas-welcome")).not.toBeNull());
+  // The welcome stands on the ocean only.
+  if (!url.includes("map="))
+    await waitFor(() => expect(document.querySelector(".atlas-welcome")).not.toBeNull());
   await settled();
 }
 let moves = 0;
@@ -211,6 +213,25 @@ it("a view one has dragged keeps its middle", async () => {
   const middle = map.getCenter();
   await resize(390, 640);
   expect(map.project(middle).distanceTo(map.project(map.getCenter()))).toBeLessThan(2);
+});
+
+it("the ocean one has zoomed out to from a map stays where it is", async () => {
+  await open(390, 844, "/?map=reef");
+  act(() => {
+    map.fire("dragstart");
+    map.panBy([5, 5], { animate: false });
+  });
+  await settled();
+  act(() => {
+    fireEvent.pointerDown(map.getContainer());
+    map.setZoom(map.getMinZoom(), { animate: false });
+  });
+  await waitFor(() => expect(document.querySelector(".atlas-welcome")).not.toBeNull());
+  await settled();
+  await resize(390, 480);
+  const l = lands();
+  expect(map.getZoom()).toBeCloseTo(floor(), 6);
+  expect(Math.abs(l.top - (height - l.bottom))).toBeLessThan(4);
 });
 
 it("a shared view stays where it was shared, though it is the fit", async () => {

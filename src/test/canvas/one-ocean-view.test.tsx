@@ -105,6 +105,7 @@ const fake = {
   moveTo(center: LL, zoom: number) {
     const zoomed = zoom !== this.zoom;
     if (zoomed) this.fire("zoomstart");
+    this.fire("movestart");
     this.center = center;
     this.zoom = zoom;
     if (zoomed) this.fire("zoomend");
@@ -480,7 +481,7 @@ describe("one ocean view (Q-01)", () => {
 
   it("a resize after a drag at the floor keeps the middle", () => {
     mount(OCEAN, "fit");
-    act(() => fake.moveTo(at([700, 600]), fake.zoom)); // a drag: moveend only
+    act(() => fake.moveTo(at([700, 600]), fake.zoom)); // a drag
     expect(shown().center).toEqual([700, 600]);
     fake.size = { x: 1440, y: 839 }; // the side panel closes
     act(() => fake.fire("resize"));

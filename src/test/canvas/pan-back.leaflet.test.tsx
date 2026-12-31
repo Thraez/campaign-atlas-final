@@ -4,7 +4,8 @@ import L from "leaflet";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasCamera, CanvasView } from "@/atlas/canvas/AtlasCanvas";
-import { fromLatLng } from "@/atlas/canvas/canvasGeometry";
+import { fromLatLng, oceanFitBox } from "@/atlas/canvas/canvasGeometry";
+import { oceanMinZoom } from "@/atlas/canvas/OceanZoomLimit";
 import { KEEP_PX } from "@/atlas/canvas/panBack";
 import { buildMapTree } from "@/atlas/ocean/mapTree";
 import { deepWorldMap } from "../helpers/deepWorld";
@@ -57,11 +58,20 @@ const tree = buildMapTree({
 /** The isle in an atlas without an ocean. */
 const alone = buildMapTree(makeProject({ maps: [deepWorldMap("isle", 1000, 1000)] }));
 const OCEAN: CanvasView = { kind: "ocean" };
+const FIT = oceanFitBox(tree)!;
+const fitZoom = (x: number, y: number) =>
+  oceanMinZoom({ x, y }, FIT.maxX - FIT.minX, FIT.maxY - FIT.minY)!;
 let handoffs: number;
 /** What the canvas said of the last one. */
 let panned: boolean | undefined;
 /** The view on screen. */
 let now: CanvasView;
+/** Asks the canvas for a camera; `gliding` as the page's Reset does. */
+let ask: (camera: CanvasCamera, gliding?: boolean) => void;
+/** Draws the page again. */
+let again: () => void;
+/** The last camera the canvas told of. */
+let told: { center: [number, number]; zoom: number } | null = null;
 /** Every place the map came to rest at. */
 let rests: number[];
 
@@ -79,15 +89,26 @@ async function show(
       view,
       camera: center === "fit" ? center : { center, zoom },
     });
+    const [glide, setGlide] = useState(0);
+    const [, draw] = useState(0);
+    ask = (camera, gliding) => {
+      if (gliding) setGlide((g) => g + 1);
+      setAt((o) => ({ ...o, camera }));
+    };
+    again = () => draw((n) => n + 1);
     now = at.view;
     return (
       <AtlasCanvas
         tree={world}
         view={at.view}
         camera={at.camera}
+        glide={glide}
         roam={roam}
         keepView={keepView}
-        onCameraChange={(camera) => setAt((o) => ({ ...o, camera }))}
+        onCameraChange={(camera) => {
+          told = camera;
+          setAt((o) => ({ ...o, camera }));
+        }}
         onViewChange={(v, camera, byPan) => {
           handoffs++;
           panned = byPan;
@@ -218,6 +239,88 @@ describe("the screen changes size", () => {
       last = `${w}x${h}`;
     }
     expect(missed).toEqual([]);
+  });
+
+  it("1 px more on an odd width or height is a new size, too", async () => {
+    // Leaflet takes that size without a word.
+    for (const view of [OCEAN, { kind: "map", mapId: "isle" } as const]) {
+      for (const [from, to] of [
+        [
+          [391, 561],
+          [392, 562],
+        ],
+        [
+          [391, 560],
+          [392, 560],
+        ],
+        [
+          [390, 561],
+          [390, 562],
+        ],
+      ]) {
+        // prettier-ignore
+        await resize(from[0], from[1]);
+        await show("fit", view);
+        await resize(to[0], to[1]);
+        if (view === OCEAN) expect(map.getZoom()).toBeCloseTo(fitZoom(to[0], to[1]), 6);
+        const moves = [() => map.panBy([40, 0], { animate: false }), () => map.setZoom(-1)];
+        for (const move of moves) {
+          act(() => void move());
+          await pass(1000);
+          expect(told!.zoom).toBe(map.getZoom());
+          expect(told!.center[0]).toBeCloseTo(map.getCenter().lng, 6);
+        }
+        cleanup();
+      }
+    }
+  });
+
+  it("is on its fit still after a zoom to where it is, a Reset, and calm mode on or off", async () => {
+    await show("fit");
+    const middle = map.getCenter();
+    const ways: Record<string, () => void> = {
+      zoom: () => map.setView(middle, map.getZoom(), { reset: true } as L.ZoomPanOptions),
+      "2 px": () => map.panBy([1, 1], { animate: false }),
+      Reset: () => ask("fit", true),
+      calm: () => ((calm = true), again()),
+      "not calm": () => ((calm = false), again()),
+    };
+    const lost: string[] = [];
+    for (const [way, go] of Object.entries(ways)) {
+      act(go);
+      await pass(2000);
+      await resize(700, 700);
+      if (Math.abs(map.getZoom() - fitZoom(700, 700)) > 1e-6 || off(middle) >= 1) lost.push(way);
+      cleanup();
+      await resize(1440, 700);
+      await show("fit");
+    }
+    expect(lost).toEqual([]);
+  });
+
+  it("a new size doesn't take back a pan, or a place asked for, that is on its way", async () => {
+    for (const [w, h] of [
+      [1440, 640],
+      [1440, 760],
+      [900, 700],
+    ]) {
+      // prettier-ignore
+      for (const asked of [true, false]) {
+        await show("fit");
+        const from = fromLatLng(SEA, map.getCenter());
+        const to: [number, number] = [from[0] + 200 / 2 ** map.getZoom(), from[1]];
+        act(() => (asked ? ask({ center: to, zoom: map.getZoom() }) : void map.panBy([200, 0])));
+        await pass(40);
+        await resize(w, h);
+        const gone = (map.getCenter().lng - from[0]) * 2 ** map.getZoom();
+        const what = `${asked ? "asked" : "panned"} ${w}x${h}`;
+        // A pan by hand may be cut short by a floor that rises: it doesn't go back.
+        if (asked) expect(off(L.latLng(SEA - to[1], to[0])), what).toBeLessThan(2);
+        else expect(gone, what).toBeGreaterThan(5);
+        cleanup();
+        await resize(1440, 700);
+      }
+    }
   });
 
   it("a camera one asked for keeps its middle, though it is the fit", async () => {

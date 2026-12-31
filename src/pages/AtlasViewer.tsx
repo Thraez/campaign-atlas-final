@@ -850,11 +850,11 @@ export default function AtlasViewer() {
     [data, openId, setActiveMapId],
   );
 
-  /** The ocean has been moved: its view is no longer the page's to move clear of the welcome. */
+  /** The map has been moved by hand: the ocean's view is no longer the page's to move clear of the welcome. */
   const moved = useRef(false);
   /** The zooms the view was moved clear of the welcome at, on a screen of this size: once each. */
   const cleared = useRef({ size: "", zooms: new Set<string>() });
-  const onOceanMoved = useCallback(() => {
+  const onMovedByHand = useCallback(() => {
     moved.current = true;
   }, []);
   /**
@@ -1751,7 +1751,7 @@ export default function AtlasViewer() {
                 seenMaps={seenMaps}
                 className={rulerActive ? "atlas-ruler" : ""}
                 onCameraChange={onCanvasCamera}
-                onOceanMoved={onOceanMoved}
+                onMovedByHand={onMovedByHand}
                 // A click on a frame while measuring is a measuring point.
                 onEnterMap={rulerActive ? undefined : onCanvasEnterMap}
                 onFrameHover={onFrameHover}

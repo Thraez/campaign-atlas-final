@@ -263,7 +263,7 @@ describe("a phone's first view and the welcome card", () => {
     await open("main");
     expect(fitted(375, 800, rect(12, 420, 350, 150)).bottom).toBeLessThan(420);
     expect(fitted(375, 740, rect(12, 390, 350, 150)).bottom).toBeLessThan(390);
-    act(() => canvasProps.onOceanMoved!());
+    act(() => canvasProps.onMovedByHand!());
     const after = fitted(375, 800, rect(12, 420, 350, 150));
     expect(after.now).toEqual(after.center);
   });

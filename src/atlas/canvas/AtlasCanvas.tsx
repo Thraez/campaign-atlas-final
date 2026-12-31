@@ -104,8 +104,8 @@ export interface AtlasCanvasProps {
   /** Hand back the very object `onCameraChange` gave, at any later time; a request is a new one. */
   camera: CanvasCamera;
   onCameraChange?: (camera: CanvasCameraState) => void;
-  /** Someone has moved the ocean off its fit (`OceanZoomLimit`). Told before the camera is. */
-  onOceanMoved?: () => void;
+  /** Someone moves the map by hand, in any view. Told before the camera is. */
+  onMovedByHand?: () => void;
   onEnterMap?: (mapId: string) => void;
   onFrameHover?: (mapId: string | null, ev?: MouseEvent) => void;
   /**
@@ -225,7 +225,7 @@ export function AtlasCanvas({
   view,
   camera,
   onCameraChange,
-  onOceanMoved,
+  onMovedByHand,
   onEnterMap,
   onFrameHover,
   onViewChange,
@@ -423,7 +423,7 @@ export function AtlasCanvas({
               reduceMotion={reduceMotion}
               armed={armed}
               asked={asked}
-              onMoved={onOceanMoved}
+              onMoved={onMovedByHand}
             />
             <ViewZoomCeiling
               tree={tree}
@@ -456,6 +456,7 @@ export function AtlasCanvas({
               bounds={boxBounds(resolved.height, resolved.fit)}
               skip={!isFit}
               fit={(map, b) => {
+                asked.current = null;
                 openCeiling(map, tree, view);
                 const g = takeGlide(glideControl);
                 if (turn && resolved.kind === "map") {
