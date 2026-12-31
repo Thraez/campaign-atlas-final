@@ -109,6 +109,19 @@ describe("what changes for a campaign's players", () => {
     ]);
   });
 
+  it("names the ocean's sound as a sound, not as a change of the water (R-123)", () => {
+    const sea = { width: 100, sea: "default" };
+    const heard = (src: string): PlayerAtlas => ({
+      ...before,
+      ocean: { ...sea, sound: { bed: { src: `atlas/assets/audio/${src}` } } },
+    });
+    const silent: PlayerAtlas = { ...before, ocean: sea };
+    const change = (how: string) => [{ what: "sound", how, name: "the ocean" }];
+    expect(campaignChanges(silent, heard("a.ogg"))).toEqual(change("new"));
+    expect(campaignChanges(heard("a.ogg"), heard("b.ogg"))).toEqual(change("changed"));
+    expect(campaignChanges(heard("a.ogg"), silent)).toEqual(change("gone"));
+  });
+
   it("names a sound by its own name, its area or its file, not by the map alone", () => {
     const after = structuredClone(before);
     const bed = (src: string) => ({ src: `atlas/assets/audio/${src}` });

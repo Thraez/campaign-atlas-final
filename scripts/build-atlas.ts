@@ -83,6 +83,7 @@ import { soundAreaIdProblems, soundAreaIdTrusted } from "../src/atlas/content/so
 import { AtlasModelError } from "../src/atlas/content/atlasModel";
 import {
   campaignFog,
+  oceanSoundShips,
   resolveCampaign,
   type MustNotShip,
 } from "../src/atlas/content/resolveCampaign";
@@ -138,10 +139,13 @@ import type {
   MapPlacement,
   Region,
   FogOverlay,
+  OceanSound,
   ResolvedLink,
   Route,
   Point,
+  SoundArea,
 } from "../src/atlas/content/schema";
+import type { CampaignId, OceanV2 } from "../src/atlas/content/schemaV2";
 import { collectAssets } from "../src/atlas/assets/collectAssets";
 import { HOSTING_VALUES, type Hosting } from "../src/atlas/sync/hosting";
 import { textFindings } from "./atlas/secretSearch";
@@ -1674,6 +1678,14 @@ export async function buildAtlas(
   // borrow another area's (the adapter skips malformed areas), so every area
   // such an id names is dropped, and a strict build fails on it (exit 22).
   let audioPlan: AudioPlan | undefined;
+  const oceanSound = v2OceanSound(
+    model.ocean,
+    flags.player ? (campaignFile?.id ?? "") : null,
+    sourceById,
+    warnings,
+    errors,
+    storeFiles,
+  );
   if (flags.player && v2) {
     maps = maps.map((m) => {
       if (!m.soundscape) return m;
@@ -1934,6 +1946,7 @@ export async function buildAtlas(
             sea: model.ocean.sea,
             ...oceanSea,
             onOcean,
+            ...(oceanSound ? { sound: oceanSound } : {}),
           },
         }
       : {}),
@@ -2358,7 +2371,51 @@ function v2PlayerAudio(
   if (!sc?.areas?.length) return sc;
   const dir = sourceById.get(m.worldId)?.assetDir;
   if (!dir) return { ...sc, areas: [] };
-  const inside = sc.areas.filter((a) =>
+  const kept = storePlayerAudio(sc.areas, dir, `map "${m.id}"`, errors, files);
+  if (kept.length < sc.areas.length) {
+    const w = `map "${m.id}": ${sc.areas.length - kept.length} sound area(s) with an audio file not in ${path.basename(path.dirname(dir))}/_atlas — dropped`;
+    warnings.push(w);
+  }
+  return { ...sc, areas: kept };
+}
+
+/**
+ * The ocean's sound for a build (R-123). Players get the bed alone, by its
+ * hashed name, and only in a campaign it ships to; for any other it is as if
+ * there were none, and nothing reads or names its file. The DM build keeps the
+ * world, whose folder the file is in.
+ */
+function v2OceanSound(
+  ocean: OceanV2 | null,
+  player: CampaignId | null,
+  sourceById: ReadonlyMap<string, WorldSource>,
+  warnings: string[],
+  errors: string[],
+  files: StoreFiles,
+): OceanSound | undefined {
+  const sound = ocean?.sound;
+  if (!sound) return undefined;
+  if (player === null) return { world: sound.world, bed: { ...sound.bed } };
+  if (!oceanSoundShips(ocean, player)) return undefined;
+  const dir = sourceById.get(sound.world)?.assetDir;
+  // A world that isn't there has its own warning (assembleV2Model).
+  if (!dir) return undefined;
+  const area = { id: "ocean", bed: sound.bed };
+  const [kept] = storePlayerAudio([area], dir, "the ocean", errors, files);
+  if (kept) return { bed: kept.bed };
+  warnings.push(`the ocean: its sound has an audio file not in ${sound.world}/_atlas — dropped`);
+  return undefined;
+}
+
+/** The areas whose files are in `dir`, with hashed srcs; those files go into `files`. */
+function storePlayerAudio(
+  areas: SoundArea[],
+  dir: string,
+  what: string,
+  errors: string[],
+  files: StoreFiles,
+): SoundArea[] {
+  const inside = areas.filter((a) =>
     [a.bed.src, a.bed.srcFallback].every(
       (src) => src === undefined || /^https?:\/\//i.test(src) || fileInside(dir, src) !== null,
     ),
@@ -2369,7 +2426,7 @@ function v2PlayerAudio(
     clean: (src, bytes) => {
       const stripped = stripAudioMetadata(bytes);
       if (stripped.ok) return stripped.bytes;
-      errors.push(`map "${m.id}": sound file "${src}" can't ship: ${stripped.reason}`);
+      errors.push(`${what}: sound file "${src}" can't ship: ${stripped.reason}`);
       return null;
     },
   });
@@ -2377,10 +2434,6 @@ function v2PlayerAudio(
   const found = (src: string | undefined) =>
     src === undefined || /^https?:\/\//i.test(src) || rewrite.has(src);
   const kept = inside.filter((a) => found(a.bed.src) && found(a.bed.srcFallback));
-  if (kept.length < sc.areas.length) {
-    const w = `map "${m.id}": ${sc.areas.length - kept.length} sound area(s) with an audio file not in ${path.basename(path.dirname(dir))}/_atlas — dropped`;
-    warnings.push(w);
-  }
   // Copy only the files a kept area plays (a dropped area's file stays out).
   const played = new Set(
     kept.flatMap((a) => [a.bed.src, a.bed.srcFallback]).flatMap((s) => (s ? [rewrite.get(s)] : [])),
@@ -2390,7 +2443,7 @@ function v2PlayerAudio(
       storeAudioFile(files, c.path, c.bytes);
     }
   }
-  return { ...sc, areas: rewriteAudioSrcs(kept, rewrite) };
+  return rewriteAudioSrcs(kept, rewrite);
 }
 
 /**

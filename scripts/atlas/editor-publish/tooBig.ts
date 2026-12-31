@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { formatMb, HOST_FILE_LIMIT_BYTES, SIZE_ERROR_BYTES } from "../../../src/atlas/assets/assetSize"; // prettier-ignore
 import { noteEntry } from "../../../src/atlas/content/noteSource";
+import { oceanSoundShips } from "../../../src/atlas/content/resolveCampaign";
 import type { Finding } from "../../../src/editor/publish/types";
 import { fileInside } from "../build/campaignStore";
 import { stripImageMetadata } from "../pngMetadata";
@@ -39,6 +40,11 @@ export function tooBigFindings(c: Content, campaign?: string): Finding[] {
       detail: src,
       ...at,
     });
+  const addSound = (what: string, dir: string, src: string, at: () => object) => {
+    const size = over(dir, src, HOST_FILE_LIMIT_BYTES);
+    if (size === null) return;
+    add(what, src, size, HOST_FILE_LIMIT_BYTES, "Save it shorter, or as OGG or M4A.", at());
+  };
   const known = (target: Known["target"]) =>
     c.known.find((k) => JSON.stringify(k.target) === JSON.stringify(target));
 
@@ -63,13 +69,17 @@ export function tooBigFindings(c: Content, campaign?: string): Finding[] {
           continue;
         }
         for (const src of [s.bed.src, s.bed.srcFallback]) {
-          const size = over(dir, src, HOST_FILE_LIMIT_BYTES);
-          if (size === null) continue;
-          const what = `The sound ${s.name ? `"${s.name}"` : path.basename(src!)} on ${m.name}`;
-          const todo = "Save it shorter, or as OGG or M4A.";
-          add(what, src!, size, HOST_FILE_LIMIT_BYTES, todo, at());
+          if (!src) continue;
+          const what = `The sound ${s.name ? `"${s.name}"` : path.basename(src)} on ${m.name}`;
+          addSound(what, dir, src, at);
         }
       }
+    }
+  }
+  const hum = model.ocean?.sound;
+  if (hum && mine.some((r) => oceanSoundShips(model.ocean, r.campaign))) {
+    for (const src of [hum.bed.src, hum.bed.srcFallback]) {
+      if (src) addSound("The sound of the sea", folder(hum.world), src, () => ({}));
     }
   }
   for (const n of notes) {

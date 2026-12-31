@@ -53,7 +53,7 @@ async function fetchedUrl(src: string): Promise<string> {
   const fetchAudio = vi.fn(async (_url: string) => new ArrayBuffer(8));
   const eng = new AudioEngine({ createContext: mockCtx, fetchAudio, canPlay: () => true });
   await eng.unlock();
-  await eng.crossfadeTo({ id: "a", bed: { src } } as any);
+  await eng.crossfadeTo({ src, gain: 0.7 });
   return fetchAudio.mock.calls[0][0];
 }
 

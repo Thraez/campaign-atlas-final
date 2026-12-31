@@ -193,6 +193,31 @@ describe("scanArtifactShape — soundscape assertions", () => {
   });
 });
 
+describe("scanArtifactShape — the ocean's sound (R-123)", () => {
+  const fields = (sound: unknown) =>
+    scanArtifactShape({ maps: [], entities: [], ocean: { sound } }).violations.map((v) => v.field);
+  const src = "atlas/assets/audio/0a1b2c3d.ogg";
+
+  it("takes a bed with hashed files or a web address, and an ocean without one", () => {
+    expect(fields({ bed: { src, srcFallback: src, gain: 0.5 } })).toEqual([]);
+    expect(fields({ bed: { src: "https://example.test/sea.ogg" } })).toEqual([]);
+    expect(fields(undefined)).toEqual([]);
+  });
+
+  it("names whatever else is in it", () => {
+    expect(fields({ world: "vale", visibility: "player", bed: { src } })).toEqual([
+      "ocean.sound.world",
+      "ocean.sound.visibility",
+    ]);
+    expect(fields({ bed: { src: "audio/kraken-wakes.ogg", srcFallback: `../${src}`, title: "x" } })).toEqual(["ocean.sound.bed.title", "ocean.sound.bed.src", "ocean.sound.bed.srcFallback"]); // prettier-ignore
+    for (const gain of ["loud", null]) {
+      expect(fields({ bed: { src, gain } })).toEqual(["ocean.sound.bed.gain"]);
+    }
+    expect(fields({})).toEqual(["ocean.sound.bed"]);
+    expect(fields(null)).toEqual(["ocean.sound.bed"]);
+  });
+});
+
 describe("scanSearchIndex — leak coverage lives on bodyText, not the removed body field", () => {
   it("flags a DM sentinel leaked in bodyText (the shipped field)", async () => {
     const r = scanSearchIndex([

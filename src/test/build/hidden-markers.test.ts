@@ -14,7 +14,7 @@ import { KEYS } from "@/atlas/content/schemaV2";
 import { CAMPAIGNS, M, markerWorld, markersIn, marks, storeOf } from "@/test/helpers/markerWorld";
 import { pngWithText } from "@/test/helpers/pngWithText";
 import { tinyOgg } from "@/test/helpers/tinyOgg";
-import { runBuild } from "../../../scripts/build-atlas";
+import { buildAtlas, runBuild } from "../../../scripts/build-atlas";
 import { scanTasks } from "../../../scripts/atlas/scanRegistry";
 
 const tmps: string[] = [];
@@ -59,7 +59,7 @@ describe("a marker in every hidden field", () => {
       load(fs.readFileSync(path.join(root, "content", rel), "utf8")) as Obj;
 
     const atlas = see("atlas", read("_atlas/atlas.yaml"));
-    see("ocean", atlas.ocean);
+    see("bed", see("oceanSound", see("ocean", atlas.ocean).sound).bed);
     each("onOcean", atlas.onOcean);
     for (const c of CAMPAIGNS)
       each("campaignMap", see("campaign", read(`_atlas/campaigns/${c}.yaml`)).maps);
@@ -113,6 +113,21 @@ describe("a marker in every hidden field", () => {
   it.each(CAMPAIGNS)("%s gets none of the words it may not see", (c) => {
     expect(marks.size).toBeGreaterThan(500);
     expect(markersIn(storeOf(root, c), c)).toEqual([]);
+  });
+
+  it("the ocean's sound reaches alpha as a hashed bed, and nothing says to bravo that there is one", () => {
+    const { sound } = atlasOf(root, "alpha").ocean;
+    const hashed = expect.stringMatching(/^atlas\/assets\/audio\/[0-9a-f]{8}\.ogg$/);
+    expect(sound).toEqual({ bed: { src: hashed, srcFallback: hashed, gain: 0.61237 } });
+    const file = (c: (typeof CAMPAIGNS)[number], src: string) =>
+      path.join(storeOf(root, c), src.replace(/^atlas\//, ""));
+    for (const src of [sound.bed.src, sound.bed.srcFallback]) {
+      expect(fs.existsSync(file("alpha", src))).toBe(true);
+      expect(fs.existsSync(file("bravo", src))).toBe(false);
+      for (const name of ["atlas.json", "search-index.json"])
+        expect(fs.readFileSync(file("bravo", name), "utf8")).not.toContain(path.basename(src));
+    }
+    expect(atlasOf(root, "bravo").ocean).not.toHaveProperty("sound");
   });
 
   it("alpha does get what only bravo may not see, so the search has something to find", () => {
@@ -343,6 +358,64 @@ maps:
     expect(r, `${r.error}\n${said}`).toMatchObject({ ok: true });
     expect(marks.size).toBeGreaterThan(0);
     for (const c of CAMPAIGNS) expect(markersIn(storeOf(root, c), c)).toEqual([]);
+  });
+
+  describe("the ocean's sound (R-123)", () => {
+    const ocean = (sound: string) =>
+      put(
+        "_atlas/atlas.yaml",
+        `schemaVersion: 2\nocean: { width: 3000, height: 2000, sea: default${sound && `, sound: ${sound}`} }\nworlds: [vale]\ncampaigns: [alpha, bravo]\nonOcean: [{ map: top, x: 0, y: 0, scale: 1, rotation: 0 }]\n`,
+      );
+    /** Everything in both stores, without the time of the build. */
+    const shipped = () =>
+      CAMPAIGNS.map((c) =>
+        (fs.readdirSync(storeOf(root, c), { recursive: true }) as string[])
+          .sort()
+          .map((f) => path.join(storeOf(root, c), f))
+          .filter((f) => fs.statSync(f).isFile())
+          .map((f) => {
+            const text = fs.readFileSync(f, "latin1");
+            return [f, text.replace(/"(version|publishedAt)":\s*"[^"]*"/g, "")];
+          }),
+      );
+
+    it.each([
+      ["with no visibility", ""],
+      ["for the DM", "visibility: dm, "],
+      ["with a word that isn't one", "visibility: everyone, "],
+      ["in no campaign", "visibility: {}, "],
+    ])("%s, players get the very bytes they'd get without one", async (_, visibility) => {
+      expect(await build(root), said).toMatchObject({ ok: true });
+      const without = shipped();
+      expect(without[0].length).toBeGreaterThan(2);
+      put(`vale/_atlas/audio/${M("humfile")}.ogg`, tinyOgg("hum", M("humtitle")));
+      ocean(`{ world: vale, ${visibility}bed: { src: audio/${M("humfile")}.ogg } }`);
+      expect(await build(root), said).toMatchObject({ ok: true });
+      expect(shipped()).toEqual(without);
+    });
+
+    it.each([
+      ["a world that isn't there", "nowhere", "hum", 'ocean.sound.world: "nowhere"'],
+      ["a file that isn't there", "vale", "gone", "the ocean: its sound"],
+      ["a file outside the folder", "vale", "../../inn", "the ocean: its sound"],
+    ])("%s: no sound, and the DM is told", async (_, world, file, told) => {
+      put("vale/_atlas/audio/hum.ogg", tinyOgg("hum"));
+      ocean(`{ world: ${world}, visibility: player, bed: { src: audio/${file}.ogg } }`);
+      expect(await build(root), said).toMatchObject({ ok: true });
+      expect(said).toContain(told);
+      for (const c of CAMPAIGNS) expect(atlasOf(root, c).ocean).not.toHaveProperty("sound");
+      expect(JSON.stringify(shipped())).not.toMatch(/\.ogg|nowhere/);
+    });
+
+    it("the DM build keeps its world and its file's own name", async () => {
+      put("vale/_atlas/audio/hum.ogg", tinyOgg("hum"));
+      ocean("{ world: vale, visibility: dm, bed: { src: audio/hum.ogg, gain: 0.4 } }");
+      const { project } = await buildAtlas(root, { player: false, strict: false });
+      expect(project.ocean?.sound).toEqual({
+        world: "vale",
+        bed: { src: "audio/hum.ogg", gain: 0.4 },
+      });
+    });
   });
 
   const STOPS: Record<string, () => void> = {

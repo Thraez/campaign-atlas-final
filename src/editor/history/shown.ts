@@ -5,6 +5,7 @@
  * file itself shows, and what they saw all along but now see as it was, such as
  * a text or a picture a secret has been taken out of since.
  */
+import { oceanSoundShips } from "@/atlas/content/resolveCampaign";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import { allMaps, findMap } from "../model/commands";
@@ -51,7 +52,11 @@ function seenBy(
     out.set(key, { name, is: [...(old?.is ?? []), JSON.stringify(is)].sort() });
   };
   add(null, "campaign", `the campaign name "${file.name}"`, { name: file.name });
-  add(null, "ocean", "the size and look of the ocean", set.atlas.ocean);
+  const { sound: seaSound, ...ocean } = set.atlas.ocean;
+  add(null, "ocean", "the size and look of the ocean", ocean);
+  if (seaSound && oceanSoundShips(set.atlas.ocean, campaign)) {
+    add(null, "sea sound", "the sound of the sea", seaSound);
+  }
   for (const p of set.atlas.onOcean) {
     const name = `the place of ${findMap(set, p.map)?.map.name ?? p.map} on the ocean`;
     add(v.map(p.map), `place ${p.map}`, name, p);

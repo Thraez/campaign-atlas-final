@@ -5,6 +5,15 @@ ocean:
   width: 20000
   height: 15000
   sea: default
+  # The hum of the deep: it plays wherever no other sound does.
+  sound:
+    world: astrath-deeprealm
+    visibility:
+      main: player
+    bed:
+      src: audio/cavern-drone.ogg
+      srcFallback: audio/cavern-drone.m4a
+      gain: 0.5
 worlds:
   - astrath-deeprealm
 campaigns:

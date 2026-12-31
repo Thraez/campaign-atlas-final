@@ -1,27 +1,24 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, act, cleanup, fireEvent } from "@testing-library/react";
 import type { MapDocument } from "@/atlas/content/schema";
-import type { MapTree } from "@/atlas/ocean/mapTree";
+import { buildMapTree } from "@/atlas/ocean/mapTree";
 import { SoundSettingsProvider } from "@/atlas/sound/SoundSettingsProvider";
 import { SoundControl } from "@/atlas/sound/SoundControl";
 import { SoundscapeLayer } from "@/atlas/sound/SoundscapeLayer";
 import { AudioEngine } from "@/atlas/sound/AudioEngine";
-import { prepareAreas } from "@/atlas/sound/resolveSoundscape";
+import { atlasSounds } from "@/atlas/sound/resolveSoundscape";
 import {
   _resetSoundPrefsForTests,
   saveSoundPrefs,
   loadSoundPrefs,
   DEFAULT_PREFS,
 } from "@/atlas/sound/soundPrefs";
+import { makeProject } from "../helpers/makeProject";
 
 let zoom = 0;
 // The view sits well inside the single area, so the bed is chosen at once.
 const fakeLeaflet = {
   getCenter: () => ({ lat: 500, lng: 500 }),
-  getBounds: () => ({
-    getSouthWest: () => ({ lat: 100, lng: 100 }),
-    getNorthEast: () => ({ lat: 900, lng: 900 }),
-  }),
   getSize: () => ({ x: 800, y: 800 }),
   getZoom: () => zoom,
   on: () => {},
@@ -105,13 +102,24 @@ function makeDeps({ resume = "works" }: { resume?: "works" | "ignored" | "reject
   };
 }
 
-const treeOf = (map: MapDocument) =>
-  ({ byId: new Map([[map.id, { map, children: [] }]]) }) as unknown as MapTree;
+function Layer({ map }: { map: MapDocument }) {
+  const tree = buildMapTree(makeProject({ maps: [map] }));
+  const view = { kind: "map", mapId: map.id } as const;
+  return (
+    <SoundscapeLayer
+      sounds={atlasSounds(tree)}
+      tree={tree}
+      view={view}
+      viewHeight={1000}
+      turn={0}
+    />
+  );
+}
 
 function renderPage(deps: ReturnType<typeof makeDeps>["deps"], map: MapDocument = mapDoc) {
   return render(
     <SoundSettingsProvider deps={deps} audioAvailable={true}>
-      <SoundscapeLayer map={map} tree={treeOf(map)} />
+      <Layer map={map} />
       <SoundControl />
       <p>Map body</p>
     </SoundSettingsProvider>,
@@ -311,7 +319,7 @@ describe("sound after a reload with sound saved on", () => {
     // A new map object with the same id re-runs the effect; the bed keeps playing.
     view.rerender(
       <SoundSettingsProvider deps={deps} audioAvailable={true}>
-        <SoundscapeLayer map={{ ...mapDoc }} tree={treeOf(mapDoc)} />
+        <Layer map={{ ...mapDoc }} />
         <SoundControl />
         <p>Map body</p>
       </SoundSettingsProvider>,
@@ -328,7 +336,7 @@ describe("AudioEngine.crossfadeTo results", () => {
     const { deps, started } = makeDeps();
     const engine = new AudioEngine(deps);
     expect(await engine.unlock()).toBe(true);
-    const [area] = prepareAreas(mapDoc);
+    const area = { src: "sea.ogg", gain: 0.7 };
 
     const results = await Promise.all([engine.crossfadeTo(area), engine.crossfadeTo(area)]);
 
@@ -339,7 +347,7 @@ describe("AudioEngine.crossfadeTo results", () => {
   it("reports locked before unlock and paused while the context is suspended", async () => {
     const { deps } = makeDeps({ resume: "ignored" });
     const engine = new AudioEngine(deps);
-    const [area] = prepareAreas(mapDoc);
+    const area = { src: "sea.ogg", gain: 0.7 };
 
     expect(await engine.crossfadeTo(area)).toBe("locked");
     expect(await engine.unlock()).toBe(false);

@@ -102,6 +102,19 @@ function validTint(v: unknown): boolean {
   );
 }
 
+/** The ocean's sound: a bed that can play, and a DM build's world as text. */
+function validOceanSound(v: unknown): boolean {
+  if (!isRecord(v) || !isRecord(v.bed)) return false;
+  const { src, srcFallback, gain } = v.bed;
+  return (
+    typeof src === "string" &&
+    src !== "" &&
+    (srcFallback === undefined || typeof srcFallback === "string") &&
+    (gain === undefined || (isNum(gain) && gain >= 0)) &&
+    (v.world === undefined || typeof v.world === "string")
+  );
+}
+
 function validPlacement(v: unknown): boolean {
   return (
     isRecord(v) &&
@@ -141,9 +154,10 @@ function dropMalformedV2Fields(obj: Record<string, unknown>): void {
   if (obj.ocean !== undefined) {
     if (!validOcean(obj.ocean)) delete obj.ocean;
     else {
-      const ocean = obj.ocean as { onOcean: unknown[]; color?: unknown; tint?: unknown };
+      const ocean = obj.ocean as { onOcean: unknown[]; color?: unknown; tint?: unknown; sound?: unknown };
       if (ocean.color !== undefined && typeof ocean.color !== "string") delete ocean.color;
       if (ocean.tint !== undefined && !validTint(ocean.tint)) delete ocean.tint;
+      if (ocean.sound !== undefined && !validOceanSound(ocean.sound)) delete ocean.sound;
       if (!ocean.onOcean.every(validPlacement)) ocean.onOcean = ocean.onOcean.filter(validPlacement);
     }
   }

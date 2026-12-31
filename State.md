@@ -11,8 +11,9 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
   vault's folders, and all hidden parts are in one list (R-118).
 - **One sea and one canvas:** the real world is six lands on one ocean, each a map of its own, blended into calm water (R-122). One
   zooms from the ocean into the deepest map without a door, with the pins and names of every map in sight (R-123, #206, #208), and
-  the picture at the spot says how close one gets (R-125). The hum is copied onto each land until the ocean can hold sounds (R-123
-  part 3). For Isak's look: the water, the zoom, and when a map's outline, name and picture appear.
+  the picture at the spot says how close one gets (R-125). Sound follows the zoom the
+  same way, and the ocean has one of its own: the hum (R-123 part 3). For Isak's look: the water, the zoom, and when a map's outline,
+  name and picture appear; and to hear: the sound.
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **Removing the old editor (R-70):** built on the branch `phase6-retire-editor`. Waits for the owner's word that the

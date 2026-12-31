@@ -57,21 +57,6 @@ function VolumeProbe() {
   );
 }
 
-function GainProbe() {
-  const { engine, setMapMasterGain, setVolume } = useSoundSettings();
-  return (
-    <>
-      <button id="vol" onClick={() => setVolume(0.5)}>
-        set-vol
-      </button>
-      <button id="gain" onClick={() => setMapMasterGain(0.6)}>
-        set-gain
-      </button>
-      <span data-testid="engine-ref">{String(!!engine)}</span>
-    </>
-  );
-}
-
 describe("SoundSettingsProvider", () => {
   beforeEach(() => {
     _resetSoundPrefsForTests();
@@ -377,21 +362,16 @@ describe("SoundSettingsProvider", () => {
     });
   });
 
-  it("combined effective gain = volume × mapMasterGain pushed to engine.setMasterGain", () => {
+  it("the master is the player's volume alone", () => {
     const { deps } = makeStubDeps();
     const engines: any[] = [];
     function CaptureEngine() {
-      const { engine, setVolume, setMapMasterGain } = useSoundSettings();
+      const { engine, setVolume } = useSoundSettings();
       engines.push(engine);
       return (
-        <>
-          <button id="vol" onClick={() => setVolume(0.5)}>
-            vol
-          </button>
-          <button id="gain" onClick={() => setMapMasterGain(0.6)}>
-            gain
-          </button>
-        </>
+        <button id="vol" onClick={() => setVolume(0.5)}>
+          vol
+        </button>
       );
     }
     render(
@@ -400,11 +380,7 @@ describe("SoundSettingsProvider", () => {
       </SoundSettingsProvider>,
     );
     const spy = vi.spyOn(engines[0], "setMasterGain");
-    // Set volume to 0.5; mapMasterGain remains 0.6 → effective = 0.5 × 0.6 = 0.3
     act(() => screen.getByText("vol").click());
-    expect(spy).toHaveBeenCalledWith(0.5 * 0.6);
-    // Set mapMasterGain to 0.6 again (already 0.6, but triggers effect); volume is 0.5
-    act(() => screen.getByText("gain").click());
-    expect(spy).toHaveBeenCalledWith(0.5 * 0.6);
+    expect(spy).toHaveBeenCalledWith(0.5);
   });
 });

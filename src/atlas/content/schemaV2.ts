@@ -66,6 +66,15 @@ export type VisibilityValue = WrittenVisibility | Record<CampaignId, WrittenVisi
 // atlas.yaml
 // ---------------------------------------------------------------------------
 
+/** What plays wherever no map's own sound does (R-123). */
+export interface OceanSoundV2 {
+  /** The world whose `_atlas/` folder holds the file. */
+  world: WorldId;
+  /** Missing is `dm`. */
+  visibility?: VisibilityValue;
+  bed: SoundBed;
+}
+
 export interface OceanV2 {
   width: number;
   height: number;
@@ -77,6 +86,7 @@ export interface OceanV2 {
   reach?: number;
   /** How much the water's grain shows, 0 to 1. Engine 2 only. */
   texture?: number;
+  sound?: OceanSoundV2;
 }
 
 /** Where a top-level map sits on the ocean, in ocean pixels. */
@@ -395,7 +405,8 @@ const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor",
 // A new one needs a marker in src/test/helpers/markerWorld.ts.
 export const KEYS = {
   atlas: ["schemaVersion", "ocean", "worlds", "campaigns", "onOcean"],
-  ocean: ["width", "height", "sea", "color", "reach", "texture"],
+  ocean: ["width", "height", "sea", "color", "reach", "texture", "sound"],
+  oceanSound: ["world", "visibility", "bed"],
   onOcean: ["map", "x", "y", "scale", "rotation"],
   world: [
     "schemaVersion",
@@ -713,7 +724,22 @@ function readOcean(r: Reader, o: Obj): OceanV2 | undefined {
     color,
     reach: r.within(ocean, "reach", "ocean", 0, 1),
     texture: r.within(ocean, "texture", "ocean", 0, 1),
+    sound: readOceanSound(r, ocean),
   });
+}
+
+function readOceanSound(r: Reader, ocean: Obj): OceanSoundV2 | undefined {
+  const s = r.sub(ocean, "sound", "ocean", false, KEYS.oceanSound);
+  if (!s) return undefined;
+  const before = r.errors.length;
+  return r.okSince(
+    before,
+    compact<OceanSoundV2>({
+      world: r.id(s, "world", "ocean.sound", true) as string,
+      visibility: r.visibility(s, "visibility", "ocean.sound", false),
+      bed: readBed(r, s, "ocean.sound") as SoundBed,
+    }),
+  );
 }
 
 /** Validate a parsed `atlas.yaml`. */

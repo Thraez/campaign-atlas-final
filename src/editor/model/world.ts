@@ -8,6 +8,7 @@ import type {
 } from "@/atlas/content/schema";
 import type { VaultFolders } from "@/atlas/import/vaultFolders";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
+import { listWords } from "../history/words";
 import { CommandError, findMap, withWorld, type Command } from "./commands";
 
 export const renameWorld =
@@ -28,8 +29,9 @@ export function worldInUse(
   const has = [
     ...(maps > 0 ? [maps === 1 ? "1 map" : `${maps} maps`] : []),
     ...(own > 0 ? [own === 1 ? "1 note" : `${own} notes`] : []),
+    ...(set.atlas.ocean.sound?.world === world ? ["the sound of the sea"] : []),
   ];
-  return has.length > 0 ? `It still has ${has.join(" and ")}.` : null;
+  return has.length > 0 ? `It still has ${listWords(has)}.` : null;
 }
 
 /** Take an empty world out of the atlas. Pictures and keys in its folder stay on disk. */

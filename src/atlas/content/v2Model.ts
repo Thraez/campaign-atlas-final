@@ -282,7 +282,23 @@ export function assembleV2Model(src: V2Sources): V2ModelResult {
     }
   }
 
+  const { sound } = atlas.ocean;
+  if (sound && !atlas.worlds.includes(sound.world)) {
+    warnings.push(
+      `${atlasFile}: ocean.sound.world: "${sound.world}" is not a world listed here, so the ocean has no sound`,
+    );
+  }
+
   // --- visibility keys -------------------------------------------------------
+  checkVisibility(
+    sound?.visibility,
+    atlasFile,
+    "ocean.sound.visibility",
+    "the sound of the sea",
+    campaignIds,
+    issues,
+    warnings,
+  );
   for (const w of src.worlds) checkWorldVisibility(w, campaignIds, issues, warnings);
 
   // --- campaign files --------------------------------------------------------

@@ -173,3 +173,19 @@ Isak looks at these:
 - Lost at sea: the canvas slides back, without a button. Since R-125 only from past the ocean's edge, and a zoom in over open
   sea ends at the sea's own depth (ADR-0010, "how close one can zoom in").
 - Legend, minimap, scale bar and credits change 0.2 seconds after the map stops.
+
+## Part 3: built (2026-12-31)
+
+Plan: `../assets/R-123-part-3-plan.md`. One sound for the whole canvas, by what is on screen and how close one is.
+
+- One rule for every map and the ocean (`src/atlas/sound/resolveSoundscape.ts`): the smallest place that fills half the screen wins, or
+  that one has zoomed in on as far as it goes (`depthAt`). The sound round it goes on where a place has none.
+- The ocean can have a sound of its own (`ocean.sound` in `atlas.yaml`, with the world it comes from and who hears it). The real world's hum is
+  that one now, instead of a copy on each land. The editor sets it under **Sound of the sea**, and History has it.
+- One engine: a zoom from sea to town never breaks a sound that goes on, two are heard at most, and one that couldn't be loaded is asked for again.
+- The scans know `ocean.sound`, and a hidden map sound no longer passes for a shipped one.
+
+Two Opus reviews; one must-fix (more than two sounds at once) and three smaller ones, all fixed, then clean.
+
+Open: not heard on a real phone or by the owner. After a failed load nothing plays until one moves. The scan compares a map's sounds by
+place, not by file.

@@ -3,12 +3,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { oceanSoundShips } from "@/atlas/content/resolveCampaign";
 import { checkSourceTexts } from "@/atlas/content/v2SourceSet";
 import type { HistoryApi } from "@/editor/history/api";
 import { bringBack } from "@/editor/history/bringBack";
+import { differsInWords } from "@/editor/history/differs";
 import { outcomeOf, readVersion, type Outcome } from "@/editor/history/restore";
 import { shownBy } from "@/editor/history/shown";
 import * as c from "@/editor/model/commands";
+import { setOceanSound } from "@/editor/model/sound";
 import { forgetNote } from "@/editor/model/noteCommands";
 import { deleteWorld, renameWorld } from "@/editor/model/world";
 import { campaignVerdicts } from "@/editor/model/verdicts";
@@ -354,6 +357,33 @@ water: { intensity: 0.9 }
       fresh: [],
       older: ["the size and look of the ocean", "the place of Valley on the ocean"],
     });
+  });
+
+  it("names the sound of the sea apart, for those who heard it, and not for a campaign made since", async () => {
+    const sound =
+      "sound: { world: vale, visibility: { red: player }, bed: { src: audio/sea.ogg } }";
+    const heard = (visibility: string) => {
+      const text = String(ATLAS_FILES[ATLAS]).replace(/(ocean: \{[^}]*) \}/, `$1, ${sound} }`);
+      expect(text).toContain(sound);
+      return { ...ATLAS_FILES, [ATLAS]: text.replace("{ red: player }", visibility) };
+    };
+    await start(heard("{ red: player }"));
+    run(setOceanSound(null));
+    const { now, version, what } = await look();
+    const file = version.detail.files.find((f) => f.path === ATLAS)!;
+    expect(differsInWords(file, version, now)).toEqual(["The sea had a sound then."]);
+    expect(what(ATLAS).brings).toEqual(["the sound of the sea"]);
+    expect(shownBy(now, what(ATLAS))).toMatchObject([
+      { campaign: "red", fresh: ["the sound of the sea"], older: [] },
+    ]);
+
+    await start(heard("player"));
+    run(setOceanSound(null));
+    run(c.addCampaign("green", "Green", null));
+    await bring(ATLAS);
+    const back = ready().set;
+    expect(oceanSoundShips(back.atlas.ocean, "red")).toBe(true);
+    expect(oceanSoundShips(back.atlas.ocean, "green")).toBe(false);
   });
 
   it("names a picture and a fog that go back", async () => {

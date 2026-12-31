@@ -88,6 +88,18 @@ describe("AtlasViewer smoke", () => {
   });
 
   it("isolates the map area and puts map notices in one dock inside it (P-01)", async () => {
+    // An atlas without a sound has no sound button.
+    const area = {
+      id: "hum",
+      visibility: "player" as const,
+      points: [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+      ] as [number, number][],
+      bed: { src: "hum.ogg" },
+    };
+    stubFetch(makeProject({ maps: [makeMap({ soundscape: { enabled: true, areas: [area] } })] }));
     render(
       <MemoryRouter>
         <AtlasViewer />

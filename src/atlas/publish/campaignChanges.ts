@@ -53,9 +53,12 @@ function entries(a: PlayerAtlas): Map<string, Entry> {
   }
   if (a.ocean) {
     // What the blended maps give the ocean changes with them: the map is the change.
-    const { onOcean: _, tint: _t, color, colorFromMaps, ...sea } = a.ocean;
+    const { onOcean: _, tint: _t, color, colorFromMaps, sound, ...sea } = a.ocean;
     if (color && !colorFromMaps) sea.color = color;
     out.set("ocean", { what: "ocean", name: "size and water", value: JSON.stringify(sea) });
+    if (sound) {
+      out.set("ocean sound", { what: "sound", name: "the ocean", value: JSON.stringify(sound) });
+    }
   }
   const worlds = list(a.worlds);
   for (const { calendar, defaultMapId: _, assetCredits, ...w } of worlds) {

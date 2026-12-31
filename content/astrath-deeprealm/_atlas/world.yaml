@@ -35,8 +35,7 @@ import:
 # `leaveOut` holds what is drawn on the picture and is no part of the land, in
 # parts of its width and height.
 #
-# The ocean itself can't hold a sound, so "Deep hum" is on every map, over the
-# same ground as before; a smaller sound on a map wins over it.
+# The hum is the ocean's own sound (`content/_atlas/atlas.yaml`); a sound on a map wins over it.
 maps:
   - id: eloria
     name: Eloria
@@ -101,15 +100,6 @@ maps:
       enabled: false
     wrapX: false
     sound:
-      - id: deep-hum
-        points: [[-6216.9, -1021.5], [2105.8, -1021.5], [2105.8, 5567.3], [-6216.9, 5567.3]]
-        visibility:
-          main: player
-        name: Deep hum
-        bed:
-          src: audio/cavern-drone.ogg
-          srcFallback: audio/cavern-drone.m4a
-          gain: 0.5
       - id: howling-reaches
         points: [[-148.3, -154.6], [1446.9, -154.6], [1446.9, 1232.5], [-148.3, 1232.5]]
         visibility:
@@ -179,16 +169,6 @@ maps:
       color: rgba(255,255,255,0.06)
       enabled: false
     wrapX: false
-    sound:
-      - id: deep-hum
-        points: [[-4208.5, -2104.3], [2104.3, -2104.3], [2104.3, 2893.4], [-4208.5, 2893.4]]
-        visibility:
-          main: player
-        name: Deep hum
-        bed:
-          src: audio/cavern-drone.ogg
-          srcFallback: audio/cavern-drone.m4a
-          gain: 0.5
   - id: the-depths
     name: The Depths
     width: 1448
@@ -271,16 +251,6 @@ maps:
         x: 701.13
         'y': 560.61
         visibility: dm
-    sound:
-      - id: deep-hum
-        points: [[-2290.9, -1250.5], [3320.6, -1250.5], [3320.6, 3192], [-2290.9, 3192]]
-        visibility:
-          main: player
-        name: Deep hum
-        bed:
-          src: audio/cavern-drone.ogg
-          srcFallback: audio/cavern-drone.m4a
-          gain: 0.5
   - id: the-northlands
     name: The Northlands
     width: 1448
@@ -336,16 +306,6 @@ maps:
       color: rgba(255,255,255,0.06)
       enabled: false
     wrapX: false
-    sound:
-      - id: deep-hum
-        points: [[-5560.3, -745.7], [5560.3, -745.7], [5560.3, 8058.1], [-5560.3, 8058.1]]
-        visibility:
-          main: player
-        name: Deep hum
-        bed:
-          src: audio/cavern-drone.ogg
-          srcFallback: audio/cavern-drone.m4a
-          gain: 0.5
   - id: elyssria
     name: Elyssria
     width: 1448
@@ -401,15 +361,6 @@ maps:
       enabled: false
     wrapX: false
     sound:
-      - id: deep-hum
-        points: [[-1758.7, -6038.2], [12310.9, -6038.2], [12310.9, 5100.2], [-1758.7, 5100.2]]
-        visibility:
-          main: player
-        name: Deep hum
-        bed:
-          src: audio/cavern-drone.ogg
-          srcFallback: audio/cavern-drone.m4a
-          gain: 0.5
       - id: springs
         points: [[-117.2, -175.9], [1524.2, -175.9], [1524.2, 1231.1], [-117.2, 1231.1]]
         visibility:
@@ -473,13 +424,3 @@ maps:
       color: rgba(255,255,255,0.06)
       enabled: false
     wrapX: false
-    sound:
-      - id: deep-hum
-        points: [[-975.3, -2340.8], [8387.8, -2340.8], [8387.8, 5071.7], [-975.3, 5071.7]]
-        visibility:
-          main: player
-        name: Deep hum
-        bed:
-          src: audio/cavern-drone.ogg
-          srcFallback: audio/cavern-drone.m4a
-          gain: 0.5

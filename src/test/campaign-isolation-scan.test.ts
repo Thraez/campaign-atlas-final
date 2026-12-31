@@ -128,6 +128,7 @@ function cleanMustNotShip(): MustNotShipFile {
       "base-cellar",
       "c1",
       "chart",
+      "crypt-drums",
       "fen",
       "fen-reach",
       "gloomharbour-vault",
@@ -419,6 +420,34 @@ describe("check-campaign-isolation: structural (exit 23)", () => {
   it("a must-not-ship file whose campaign list disagrees with the content's", () => {
     const o = output();
     o.m.otherCampaigns = [];
+    write(o);
+    expect(scan(o)).toBe(EXIT.structural);
+  });
+});
+
+describe("check-campaign-isolation: a sound this campaign hides, in the form of a shipped one (exit 23)", () => {
+  const bed = { src: `atlas/${BED_OGG}` };
+  const areas = (o: Out) => (maps(o)[0].soundscape as { areas: Json[] }).areas;
+
+  it("the sound of the ocean, unless the campaign gets it", () => {
+    const o = output();
+    (o.atlas.ocean as Json).sound = { bed };
+    write(o);
+    expect(scan(o)).toBe(EXIT.structural);
+    expect(errors()).toContain("ocean.sound: this campaign doesn't get it");
+    const file = path.join(o.root, "content", "_atlas", "atlas.yaml");
+    put(file, fs.readFileSync(file, "utf8").replace("{ main: player }", "{ a: player }"));
+    expect(scan(o)).toBe(EXIT.ok);
+  });
+
+  it("a sound on a map: another shape, or one more on the same area", () => {
+    const o = output();
+    const points = [[500, 500], [600, 500], [600, 600]]; // prettier-ignore
+    areas(o).push({ id: "area-1", visibility: "player", points, bed });
+    write(o);
+    expect(scan(o)).toBe(EXIT.structural);
+    expect(errors()).toContain("maps[0].soundscape.areas[1]: not a sound this campaign gets");
+    areas(o)[1] = { ...areas(o)[0], id: "area-1" };
     write(o);
     expect(scan(o)).toBe(EXIT.structural);
   });

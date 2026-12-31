@@ -67,12 +67,27 @@ export function ViewZoomCeiling({
       // Closer than that already, after a pan from a deeper spot: it stays where it is.
       setCeiling(map, Math.max(depth, map.getZoom()));
     };
+    let zooming = false;
+    const onZoomStart = () => {
+      zooming = true;
+    };
+    const onZoomEnd = () => {
+      zooming = false;
+    };
+    /** The zoom button goes by the middle again; not before the hand's own zoom has run out. */
+    const letGoIn = (ms: number) => {
+      clearTimeout(rest);
+      rest = setTimeout(() => {
+        if (!zooming || !hand.current) return aim();
+        hand.current.until = performance.now() + HAND_MS;
+        letGoIn(HAND_MS);
+      }, ms);
+    };
     const aimAt = (x: number, y: number, forMs: number) => {
       hand.current = { x, y, until: performance.now() + forMs };
       aim();
-      clearTimeout(rest);
-      // The zoom button goes by the middle again.
-      if (forMs < Infinity) rest = setTimeout(aim, forMs);
+      if (forMs < Infinity) letGoIn(forMs);
+      else clearTimeout(rest);
     };
     const onMoveEnd = () => aim();
     const onResize = () => {
@@ -113,6 +128,8 @@ export function ViewZoomCeiling({
       seenKey.current = viewKey;
       map.on("resize", onResize);
       map.on("moveend", onMoveEnd);
+      map.on("zoomstart", onZoomStart);
+      map.on("zoomend", onZoomEnd);
       box.addEventListener("wheel", onWheel, { capture: true, passive: true });
       box.addEventListener("touchstart", onTouch, { capture: true, passive: true });
       box.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
@@ -125,6 +142,8 @@ export function ViewZoomCeiling({
       clearTimeout(rest);
       map.off("resize", onResize);
       map.off("moveend", onMoveEnd);
+      map.off("zoomstart", onZoomStart);
+      map.off("zoomend", onZoomEnd);
       box.removeEventListener("wheel", onWheel, { capture: true });
       box.removeEventListener("touchstart", onTouch, { capture: true });
       box.removeEventListener("touchend", onTouchEnd, { capture: true });

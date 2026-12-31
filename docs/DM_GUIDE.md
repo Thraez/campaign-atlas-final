@@ -221,6 +221,13 @@ A new sound is hidden. A sound in an area goes with its area. Players hear nothi
 somewhere, and can turn it off. With an `.ogg` file, add an `.m4a` or `.mp3` under **Second file**, for
 browsers that can't play it.
 
+Where two sounds lie over each other, the smallest place wins. A place inside another keeps the music round it
+until it has its own.
+
+The sea can have a sound too. Open the ocean, unfold **Sound of the sea** and choose a **Sound file**. It plays
+wherever no other sound does, on land too, stops where a place has its own, and comes back after. It starts
+hidden: set **Who hears it** to **Players**.
+
 ## Keep a secret behind a password
 
 The players' site holds the text locked. Anyone who knows the password can open it.

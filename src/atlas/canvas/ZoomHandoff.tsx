@@ -56,7 +56,7 @@ import type { Point } from "../content/schema";
 import { fromLatLng } from "./canvasGeometry";
 import { INPUT_STOP_WINDOW_MS, anchoredHandoff, zoomAnchor } from "./zoomAnchor";
 import { pinchedGround } from "./quickPinch";
-import { viewAtDepth } from "./viewAfterPan";
+import { SAME_ZOOM, viewAtDepth } from "./viewAfterPan";
 import type { GlideControl } from "./canvasMotion";
 import type { WheelGlideHooks } from "./wheelGlide";
 
@@ -201,7 +201,9 @@ export function ZoomHandoff({
         };
       const r =
         anchoredHandoff(t, v, anchor, zoom, size, opts, turns) ??
-        (direction === "in" ? viewAtDepth(t, v, anchor.point, camera, size) : null);
+        (direction === "in" && zoom >= map.getMaxZoom() - SAME_ZOOM
+          ? viewAtDepth(t, v, camera, size)
+          : null);
       if (r) report(r.view, r.camera);
     };
     const onZoomEnd = finish;

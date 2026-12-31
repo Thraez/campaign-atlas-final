@@ -6,6 +6,7 @@ import { Polygon } from "react-leaflet";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasCamera, CanvasCameraState, CanvasView } from "@/atlas/canvas/AtlasCanvas";
 import { SETTLE_IDLE_MS } from "@/atlas/canvas/OceanZoomLimit";
+import { depthAt } from "@/atlas/canvas/zoomDepth";
 import { boxCentre, fromLatLng, oceanFitBox } from "@/atlas/canvas/canvasGeometry";
 import { stackBySize } from "@/atlas/map/stackBySize";
 import { buildMapTree } from "@/atlas/ocean/mapTree";
@@ -39,31 +40,33 @@ afterEach(() => {
 });
 
 const SEA_HEIGHT = 6000;
-const tree = buildMapTree({
-  ...makeProject({
-    maps: [
-      deepWorldMap("isle", 1000, 1000),
-      deepWorldMap("town", 300, 300, {
-        parent: "isle",
-        frame: { x: 350, y: 350, width: 300, height: 300, rotation: 0 },
-      }),
-      deepWorldMap("wood", 60, 60, {
-        parent: "isle",
-        frame: { x: 900, y: 20, width: 60, height: 60, rotation: 0 },
-      }),
-      deepWorldMap("reef", 1000, 1000),
-    ],
-  }),
-  ocean: {
-    width: 10000,
-    height: SEA_HEIGHT,
-    sea: "default",
-    onOcean: [
-      { map: "isle", x: 1000, y: 1000, scale: 1, rotation: 0 },
-      { map: "reef", x: 7000, y: 4000, scale: 1, rotation: 0 },
-    ],
-  },
-});
+const world = (reef: number) =>
+  buildMapTree({
+    ...makeProject({
+      maps: [
+        deepWorldMap("isle", 1000, 1000),
+        deepWorldMap("town", 300, 300, {
+          parent: "isle",
+          frame: { x: 350, y: 350, width: 300, height: 300, rotation: 0 },
+        }),
+        deepWorldMap("wood", 60, 60, {
+          parent: "isle",
+          frame: { x: 900, y: 20, width: 60, height: 60, rotation: 0 },
+        }),
+        deepWorldMap("reef", 1000, 1000),
+      ],
+    }),
+    ocean: {
+      width: 10000,
+      height: SEA_HEIGHT,
+      sea: "default",
+      onOcean: [
+        { map: "isle", x: 1000, y: 1000, scale: 1, rotation: 0 },
+        { map: "reef", x: 7000, y: 4000, scale: reef, rotation: 0 },
+      ],
+    },
+  });
+const tree = world(1);
 const OCEAN: CanvasView = { kind: "ocean" };
 const ISLE: CanvasView = { kind: "map", mapId: "isle" };
 
@@ -80,11 +83,13 @@ function Page({
   camera,
   beside,
   children,
+  on = tree,
 }: {
   view: CanvasView;
   camera: CanvasCamera;
   beside?: ReactNode;
   children?: ReactNode;
+  on?: typeof tree;
 }) {
   const [at, setAt] = useState({ view, camera });
   const [glide, setGlide] = useState(0);
@@ -95,7 +100,7 @@ function Page({
   return (
     <>
       <AtlasCanvas
-        tree={tree}
+        tree={on}
         view={at.view}
         camera={at.camera}
         glide={glide}
@@ -129,7 +134,7 @@ const expectWhole = () => {
 const centre = () => fromLatLng(SEA_HEIGHT, map.getCenter()).map(Math.round);
 
 /** Turns the wheel in at a spot of the view, notch by notch. */
-const wheelIn = async (spot: [number, number], height: number, notches: number) => {
+const wheelIn = async (spot: [number, number], height: number, notches: number, frameMs = 0) => {
   const at = map.latLngToContainerPoint([height - spot[1], spot[0]]);
   vi.useFakeTimers({
     toFake: [
@@ -141,6 +146,11 @@ const wheelIn = async (spot: [number, number], height: number, notches: number) 
       "Date",
     ],
   });
+  if (frameMs) {
+    const later = (f: FrameRequestCallback) =>
+      setTimeout(() => f(performance.now()), frameMs) as unknown as number;
+    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(later);
+  }
   for (let i = 0; i < notches; i++) {
     await act(async () => {
       map.getContainer().dispatchEvent(
@@ -177,6 +187,32 @@ describe("a zoom in with the pointer near a map's edge", () => {
     await wheelIn([345, 500], 1000, 5);
     expect(map.getCenter().lng).toBeGreaterThan(350);
     expect(handoffs).toEqual([]);
+  });
+
+  it("beside a coast it is the land in the middle, once one gets no closer", async () => {
+    render(<Page view={OCEAN} camera={{ center: [1700, 1300], zoom: -1.2 }} />);
+    await arrived(-1.2);
+    await wheelIn([2007.3, 1301.7], SEA_HEIGHT, 6);
+    expect(handoffs, "not before the end").toEqual([]);
+    await wheelIn([2007.3, 1301.7], SEA_HEIGHT, 20);
+    expect(handoffs).toEqual(["isle"]);
+  });
+
+  it("gets just as close there on a slow device, whose zoom runs on long after the wheel", async () => {
+    // A smaller reef's picture is sharper, so the open sea goes closer than the isle.
+    const sharper = world(0.5);
+    render(<Page on={sharper} view={OCEAN} camera={{ center: [1700, 1300], zoom: 0 }} />);
+    await arrived(0);
+    const size = map.getSize();
+    const most = depthAt(sharper, OCEAN, [2007, 1300], size);
+    // The middle of the screen lies on the isle, which goes less close than the water here.
+    expect(depthAt(sharper, OCEAN, [1990, 1300], size)).toBeLessThan(most - 0.1);
+    await wheelIn([2007, 1300], SEA_HEIGHT, 12, 250);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(handoffs).toEqual(["isle"]);
+    expect(map.getZoom()).toBeCloseTo(most, 6);
   });
 });
 
@@ -344,8 +380,10 @@ describe("a pinch", () => {
     // On the town, but not far enough to go in; then in beside it.
     await pinch(100, 150, [820, 350]);
     expect(handoffs).toEqual([]);
-    await wheelIn([343, 500], 1000, 5);
-    expect(map.getZoom()).toBeGreaterThan(1.5);
+    await wheelIn([343, 500], 1000, 3);
+    // Close enough to go into the town, not yet as close as one gets here.
+    expect(map.getZoom()).toBeGreaterThan(1.3);
+    expect(map.getZoom()).toBeLessThan(2.4);
     expect(handoffs).toEqual([]);
   });
 

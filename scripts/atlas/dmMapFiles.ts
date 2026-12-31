@@ -6,30 +6,37 @@
  */
 import { DEV_EDITOR_V2_PATHS } from "./devRoutes";
 
+interface Heard {
+  bed?: { src?: unknown; srcFallback?: unknown };
+}
 interface DmAtlas {
   maps?: {
     worldId?: string;
     layers?: { src?: unknown }[];
-    soundscape?: { areas?: { bed?: { src?: unknown; srcFallback?: unknown } }[] };
+    soundscape?: { areas?: Heard[] };
   }[];
+  ocean?: { sound?: Heard & { world?: string } };
 }
 
 export function serveDmMapFiles(atlasJson: string): string {
   const atlas = JSON.parse(atlasJson) as DmAtlas;
+  /** The dev server's address of a file in the world's folder; anything else stays as it is. */
+  const at = (world: string | undefined, route: string, folder: string, src: unknown) =>
+    typeof src === "string" && src.startsWith(folder)
+      ? `${route}?${new URLSearchParams({ path: `${world}/_atlas/${src}` })}`
+      : src;
+  const hear = (world: string | undefined, { bed }: Heard) => {
+    if (!bed) return;
+    bed.src = at(world, DEV_EDITOR_V2_PATHS.audio, "audio/", bed.src);
+    bed.srcFallback = at(world, DEV_EDITOR_V2_PATHS.audio, "audio/", bed.srcFallback);
+  };
   for (const map of atlas.maps ?? []) {
-    /** The dev server's address of a file in the world's folder; anything else stays as it is. */
-    const at = (route: string, folder: string, src: unknown) =>
-      typeof src === "string" && src.startsWith(folder)
-        ? `${route}?${new URLSearchParams({ path: `${map.worldId}/_atlas/${src}` })}`
-        : src;
     for (const layer of map.layers ?? []) {
-      layer.src = at(DEV_EDITOR_V2_PATHS.image, "images/", layer.src);
+      layer.src = at(map.worldId, DEV_EDITOR_V2_PATHS.image, "images/", layer.src);
     }
-    for (const { bed } of map.soundscape?.areas ?? []) {
-      if (!bed) continue;
-      bed.src = at(DEV_EDITOR_V2_PATHS.audio, "audio/", bed.src);
-      bed.srcFallback = at(DEV_EDITOR_V2_PATHS.audio, "audio/", bed.srcFallback);
-    }
+    for (const area of map.soundscape?.areas ?? []) hear(map.worldId, area);
   }
+  const sound = atlas.ocean?.sound;
+  if (sound) hear(sound.world, sound);
   return JSON.stringify(atlas);
 }

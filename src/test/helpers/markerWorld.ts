@@ -59,7 +59,7 @@ export async function markerWorld(root: string): Promise<void> {
     "content/_atlas/atlas.yaml",
     `# ${M("yamlcommentatlas")}
 schemaVersion: 2
-ocean: { width: 3000, height: 2000, sea: default, color: auto, reach: 0.51234, texture: 0.41234 }
+ocean: { width: 3000, height: 2000, sea: default, color: auto, reach: 0.51234, texture: 0.41234, sound: { world: vale, visibility: { alpha: player, bravo: dm }, bed: { src: audio/${M("oceansoundfile")}.ogg, srcFallback: audio/${M("oceansoundfallback")}.ogg, gain: 0.61237 } } }
 worlds: [vale, farisle, ${M("hiddenworldid")}]
 campaigns: [alpha, bravo]
 onOcean:
@@ -296,6 +296,8 @@ notes:
     "chsoundfile",
     "aosoundfile",
     "ubsoundfile",
+    "oceansoundfile",
+    "oceansoundfallback",
   ]) {
     const n = `zq${f}kx`;
     w(`content/vale/_atlas/audio/${n}.ogg`, tinyOgg(f, M("oggtitle" + f)));
