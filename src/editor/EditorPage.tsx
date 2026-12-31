@@ -94,6 +94,8 @@ import { grewTooBig } from "./model/bigPicture";
 import { clashNames } from "./model/hideToo";
 import { stillFound } from "./model/stillFound";
 import { StillFoundHere } from "./panels/SearchOnly";
+import { TableBar } from "./table/TableBar";
+import { useTable } from "./table/useTable";
 import { useGoTo } from "./useGoTo";
 import { whatChanged } from "./shell/whatChanged";
 import { panelFromLink } from "./shell/panelLink";
@@ -1600,6 +1602,20 @@ function Editor({
     onBack: () => setScreen(null),
   };
 
+  /** The place the DM has open, for the table's card. */
+  const openPlace = () => {
+    if (openNotePath !== null) return state.notes.find((n) => n.path === openNotePath)?.id ?? null;
+    if (picked?.mapId !== here?.id || !here) return null;
+    if (picked?.kind === "pin") return here.pins?.[picked.index]?.note ?? null;
+    if (picked?.kind !== "region") return null;
+    return here.regions?.find((r) => r.id === picked.regionId)?.entityId ?? null;
+  };
+  const table = useTable({
+    looking: { view: here ? view : { kind: "ocean" }, camera, size: viewSize, place: openPlace() },
+    stage,
+    save: screenProps.save,
+  });
+
   return (
     <div className="atlas-editor flex h-screen flex-col overflow-hidden [color-scheme:dark]">
       <AreaHatch />
@@ -1641,6 +1657,19 @@ function Editor({
         onHelp={() => openAside("help")}
         onPreview={() => setScreen("preview")}
         onPublish={() => setScreen("publish")}
+        onTable={() => table.open(table.info?.campaign ?? campaign)}
+      />
+      <TableBar
+        table={table}
+        campaigns={campaigns}
+        nameOf={({ kind, id }) =>
+          id === null
+            ? "the ocean"
+            : ((kind === "map" ? cmd.findMap(set, id)?.map.name : notes.get(id)?.title) ??
+              "this place")
+        }
+        canShow={screenProps.canShow}
+        onShow={screenProps.onShow}
       />
       <UnreadableNotes notes={state.notes} onOpen={(path) => setTool({ kind: "note", path })} />
       {screen === "preview" && (

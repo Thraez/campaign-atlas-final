@@ -24,6 +24,8 @@ const route = (
   body: method === "POST" ? { maxBytes: 2048 } : null,
   handle: ({ root, body }) =>
     editorReply(async () => {
+      // Nobody opened one: asking after it shouldn't load it.
+      if (method === "GET" && !loaded) return { status: 200, json: { table: null } };
       const table = (await load()).tableOf(root);
       await act(table, body, root);
       return { status: 200, json: { table: table.info() } };
