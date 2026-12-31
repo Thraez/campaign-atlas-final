@@ -10,7 +10,8 @@
 import ClipperLib from "clipper-lib";
 import type { ClipType, IntPoint, Path, Paths, PolyNode, PolyTree } from "clipper-lib";
 import type { Point } from "@/atlas/content/schema";
-import { fogShapeProblem } from "@/atlas/fog/fogShape";
+// By its own path: the table's server loads this file too, and has no "@".
+import { fogShapeProblem } from "../../atlas/fog/fogShape";
 
 export interface FogShapes {
   reveals: Point[][];

@@ -2,17 +2,19 @@
  * One build after another for the table (R-123, part 5): the same build and the same scans as the
  * player preview, each in a folder and on a port of its own.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import type { Finding } from "../../../src/editor/publish/types";
 import { Stopped } from "../editor-publish/child";
-import { configPathOf } from "../editor-publish/content";
+import { configPathOf, readContent } from "../editor-publish/content";
 import { JobFailure } from "../editor-publish/jobs";
 import { previewDirOf } from "../editor-publish/preview";
 import { buildPlayerSite, closeServer, servePlayerSite } from "../editor-publish/playerSite";
 import { EditorRouteError, readEditorConfig } from "../editor-routes/contentRoot";
 import { contentDigest } from "../scansStamp";
+import { getsOf, type Gets } from "./hidSomething";
 import type { Version } from "./state";
 import { readTableAtlas } from "./whatTableGets";
 
@@ -21,6 +23,8 @@ export interface Generation extends Version {
   name: string;
   /** What it was built from (`contentDigest`). */
   content: string;
+  /** What its players get. */
+  gets: Gets;
   dir: string;
   server: http.Server;
 }
@@ -46,6 +50,32 @@ const TRIES = 20;
 
 const digestOf = (root: string) =>
   contentDigest(readEditorConfig(root).contentRoot, configPathOf(root));
+
+const pictures = new Map<string, string>();
+/** A picture file by what it holds; read again only when it was written again. */
+function pictureHash(file: string): string {
+  const { size, mtimeMs, ctimeMs } = fs.statSync(file);
+  const key = `${file}\0${size}\0${mtimeMs}\0${ctimeMs}`;
+  const hash =
+    pictures.get(key) ?? createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  pictures.set(key, hash);
+  return hash;
+}
+
+/** What a campaign's players get of the content as it is on disk. Throws when it can't be read. */
+export function getsNow(root: string, campaign: string): Gets {
+  const { cfg, loaded, resolved } = readContent(root);
+  const gets = resolved.find((r) => r.campaign === campaign);
+  const file = loaded.model.campaigns.find((c) => c.id === campaign);
+  if (!gets || !file) throw new Error("there is no such campaign");
+  return getsOf(
+    gets,
+    loaded.model.worlds,
+    file,
+    (world, src) => pictureHash(path.join(cfg.contentRoot, world, "_atlas", src)),
+    new Map(loaded.notes.map(({ note }) => [note.id, JSON.stringify([note.data, note.body])])),
+  );
+}
 
 /** What the content is now; null while a save is under way. */
 export function contentNow(root: string): string | null {
@@ -82,7 +112,9 @@ export async function buildGeneration(
       }
       unread = 0;
       let made: Awaited<ReturnType<typeof build>>;
+      let gets: Gets;
       try {
+        gets = getsNow(root, campaign);
         made = await build({ signal, step, detail: () => {} }, { root, campaign, appDir, own });
       } catch (e) {
         // What was wrong may have been the half of a save.
@@ -102,6 +134,7 @@ export async function buildGeneration(
         campaign,
         name: made.name,
         content,
+        gets,
         dir: own,
         server,
       };

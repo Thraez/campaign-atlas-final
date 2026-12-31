@@ -20,10 +20,11 @@ import { RESCUE_ROUTES } from "./rescue";
 import { removeVaultNotesRoute } from "./removeVaultNotes";
 import { sourceRoute } from "./source";
 import { startRoute } from "./start";
+import { tellsTable } from "../table/changes";
 import { TABLE_ROUTES } from "./table";
 import { writeRoute } from "./write";
 
-export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
+const ROUTES: readonly DevRoute[] = [
   sourceRoute,
   notesRoute,
   noteRoute,
@@ -54,5 +55,7 @@ export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
   fullCopyRoute,
   asideRoute,
   ...RESCUE_ROUTES,
-  ...TABLE_ROUTES,
 ];
+
+/** The table window looks after every route that can write (R-123). */
+export const EDITOR_V2_ROUTES: readonly DevRoute[] = [...ROUTES.map(tellsTable), ...TABLE_ROUTES];

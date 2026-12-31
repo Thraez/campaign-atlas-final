@@ -29,13 +29,28 @@ export interface Table<V extends Version = Version> {
   up: V | null;
   /** Waits for Show now. */
   ready: V | null;
+  /** Notes that changed since the version on the table: they show no card. */
+  shut: ReadonlySet<string>;
+  /** The content is being looked at after a change: the DM's moves wait. */
+  checking: boolean;
 }
 
 export const newTable = <V extends Version>(
   run: string,
   mode: TableMode = "follow",
   before: "follow" | "hold" = "follow",
-): Table<V> => ({ run, mode, before, dm: null, view: null, blocked: null, up: null, ready: null });
+): Table<V> => ({
+  run,
+  mode,
+  before,
+  dm: null,
+  view: null,
+  blocked: null,
+  up: null,
+  ready: null,
+  shut: new Set(),
+  checking: false,
+});
 
 /** Hold still, also while it is dark. */
 export const holds = (t: Table) => (t.mode === "blank" ? t.before : t.mode) === "hold";
@@ -48,11 +63,14 @@ export const stateOf = (t: Table): TableState => ({
   view: t.up && t.view,
 });
 
+const withoutShut = (t: Table, view: TableView | null): TableView | null =>
+  view?.place && t.shut.has(view.place) ? { ...view, place: null } : view;
+
 /** Look where the DM looks, as far as the players can. */
 function follow(t: Table): void {
-  if (!t.up || !t.dm || holds(t)) return;
+  if (!t.up || !t.dm || t.checking || holds(t)) return;
   const { send, blocked } = whatTableGets(t.dm, t.up.atlas);
-  if (send) t.view = send;
+  if (send) t.view = withoutShut(t, send);
   t.blocked = blocked;
 }
 
@@ -65,6 +83,7 @@ export function look(t: Table, dm: TableView): void {
 function put<V extends Version>(t: Table<V>, v: V): void {
   t.up = v;
   t.ready = null;
+  t.shut = new Set();
   t.view = t.view && whatTableGets(t.view, v.atlas).send;
   follow(t);
 }
@@ -87,9 +106,16 @@ export function setMode(t: Table, mode: TableMode): void {
   else follow(t);
 }
 
-/** Dark, and nothing of the version stays behind it. */
+/** The content was looked at, and nothing that is on the table was hidden. */
+export function checked(t: Table, shut: ReadonlySet<string>): void {
+  t.checking = false;
+  t.shut = shut;
+  t.view = withoutShut(t, t.view);
+  follow(t);
+}
+
+/** Dark, and nothing of the version stays behind it. Where it looked is kept, and not sent. */
 export function takeDown(t: Table): void {
   t.up = null;
-  t.view = null;
   t.blocked = null;
 }

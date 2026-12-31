@@ -9,18 +9,22 @@ import path from "node:path";
 import type { TableView } from "../../../src/atlas/table/messages";
 import type { Finding } from "../../../src/editor/publish/types";
 import type { TableInfo, TableMode } from "../../../src/editor/table/types";
-import { EditorRouteError } from "../editor-routes/contentRoot";
+import { EditorRouteError, readEditorConfig } from "../editor-routes/contentRoot";
 import { BIND_HOST } from "../serveCampaigns";
+import { hearChanges } from "./changes";
 import {
   buildGeneration,
+  contentNow,
   discard,
   explain,
+  getsNow,
   placesOf,
   type Generation,
   type Places,
 } from "./generations";
+import { addsNothing, changedNotes, hidSomething, type Gets } from "./hidSomething";
 import { openHost, TABLE_PORT, type TableHost } from "./host";
-import { look, newTable, passed, setMode, showNow, stateOf, takeDown } from "./state";
+import { checked, look, newTable, passed, setMode, showNow, stateOf, takeDown } from "./state";
 
 /** How long an old version stays served after the new one is drawn: pictures may still be coming in. */
 const LEAVE_MS = 10_000;
@@ -51,6 +55,16 @@ export class TableServer {
   private building = false;
   private failed: Finding[] | null = null;
   private late = false;
+  /** Something on the table was hidden, and no version without it is up. */
+  private hid = false;
+  /** What was on the table then. */
+  private took: Gets | null = null;
+  /** The content as it was last looked at. */
+  private seen: string | null = null;
+  private deaf: (() => void) | null = null;
+  /** While a change is being looked at: until it is. */
+  private checking: Promise<void> | null = null;
+  private wasChecked = () => {};
   /** Left the table, and may still be on screen. */
   private old: Generation[] = [];
 
@@ -83,9 +97,12 @@ export class TableServer {
     if (typeof was?.campaign !== "string" || !isMode(was.mode)) return;
     this.campaign = was.campaign;
     this.t = newTable(this.run, was.mode, was.before === "hold" ? "hold" : "follow");
-    await this.openPort().catch((e: unknown) => {
+    try {
+      this.listen();
+      await this.openPort();
+    } catch (e) {
       this.failed = explain(e);
-    });
+    }
   }
 
   /** Another start of the dev server may hold the port for a moment longer. */
@@ -132,7 +149,7 @@ export class TableServer {
       building: this.building,
       shows: t.up?.builtAt ?? null,
       ready: t.ready !== null,
-      hid: false,
+      hid: this.hid,
       blocked: t.blocked,
       late: this.late,
       failed: this.failed,
@@ -142,6 +159,7 @@ export class TableServer {
   /** Open the table for a campaign, or give it another one. */
   async open(campaign: string): Promise<void> {
     await this.openPort();
+    this.listen();
     if (this.campaign === campaign && (this.t.up || this.building)) return;
     if (this.campaign !== campaign) {
       const { dm } = this.t;
@@ -159,13 +177,16 @@ export class TableServer {
     this.tell();
   }
 
-  mode(mode: unknown): void {
+  /** Dark at once. The others can put up a version that waits, so a look at a change comes first. */
+  async mode(mode: unknown): Promise<void> {
     if (!isMode(mode)) throw new EditorRouteError(400, "InvalidBody", "Which mode?");
+    while (this.checking && mode !== "blank") await this.checking;
     this.change(() => setMode(this.t, mode));
     this.remember();
   }
 
-  show(): void {
+  async show(): Promise<void> {
+    while (this.checking) await this.checking;
     this.change(() => showNow(this.t));
   }
 
@@ -181,6 +202,9 @@ export class TableServer {
   /** The dev server ends. What the window shows stays: it was allowed. */
   shut(): void {
     this.stop?.abort();
+    this.deaf?.();
+    this.deaf = null;
+    this.endCheck();
     for (const g of [this.t.up, this.t.ready, ...this.old]) discard(g);
     this.old = [];
     this.t.up = this.t.ready = null;
@@ -188,9 +212,66 @@ export class TableServer {
     this.host = null;
   }
 
-  /** For tests: until nothing is being built. */
+  /** For tests: until nothing is being looked at or built. */
   async idle(): Promise<void> {
-    while (this.building) await this.over;
+    while (this.checking || this.building) await (this.checking ?? this.over);
+  }
+
+  /** Hear of changes, as long as there is a table. */
+  private listen(): void {
+    const { root } = this.places;
+    this.deaf ??= hearChanges(root, readEditorConfig(root).contentRoot, {
+      begins: () => {
+        this.t.checking = true;
+        this.checking ??= new Promise((r) => (this.wasChecked = r));
+      },
+      rests: () => this.check(),
+    });
+  }
+
+  private endCheck(): void {
+    this.t.checking = false;
+    this.checking = null;
+    this.wasChecked();
+  }
+
+  /**
+   * The content may have changed. What was hidden goes dark first, then comes the build. Nothing in
+   * here waits, so no version, view or press comes in between.
+   */
+  private check(): void {
+    const { t, campaign } = this;
+    try {
+      if (campaign === null) return;
+      const content = contentNow(this.places.root);
+      if (content !== null && content === this.seen) return this.change(() => checked(t, t.shut));
+      let now: Gets | null = null;
+      try {
+        now = getsNow(this.places.root, campaign);
+      } catch {
+        // Then nothing is known: dark.
+      }
+      const lost = (g: Generation | null) => g !== null && (!now || hidSomething(g.gets, now));
+      const hides = lost(t.up);
+      if (hides) {
+        this.hid = true;
+        this.took = t.up!.gets;
+      }
+      this.change(() => {
+        if (lost(t.ready)) t.ready = null;
+        if (hides) takeDown(t);
+        checked(t, t.up && now ? changedNotes(t.up.gets, now) : new Set());
+      });
+      // Changed back before the build was done.
+      if (content !== null && [t.up, t.ready].some((g) => g?.content === content)) {
+        this.stop?.abort();
+        this.failed = null;
+        this.seen = content;
+        if (t.ready?.content !== content) this.change(() => (t.ready = null));
+      } else if (t.up || t.ready || this.building || this.hid || this.failed) this.rebuild(content);
+    } finally {
+      this.endCheck();
+    }
   }
 
   private tell(): void {
@@ -208,6 +289,10 @@ export class TableServer {
       else discard(g);
     }
     if (this.t.up !== up) this.late = false;
+    if (this.t.up && this.t.up !== up) {
+      this.hid = false;
+      this.took = null;
+    }
     if (stateOf(this.t).covered || !this.host?.windows()) this.leave();
   }
 
@@ -236,6 +321,8 @@ export class TableServer {
   private clear(): void {
     this.stop?.abort();
     this.failed = null;
+    this.hid = false;
+    this.took = null;
     this.change(() => {
       takeDown(this.t);
       this.t.ready = null;
@@ -243,9 +330,10 @@ export class TableServer {
   }
 
   /** One build at a time: a newer one stops the one that runs. */
-  private rebuild(): void {
+  private rebuild(content = contentNow(this.places.root)): void {
     const { campaign } = this;
     if (campaign === null) return;
+    this.seen = content;
     this.stop?.abort();
     const stop = (this.stop = new AbortController());
     const before = this.over;
@@ -260,8 +348,13 @@ export class TableServer {
           ++this.n,
           this.build,
         );
+        // A change that isn't looked at yet may hide something of it.
+        while (this.checking) await this.checking;
+        if (stop.signal.aborted) return discard(made);
         this.failed = null;
-        this.change(() => passed(this.t, made));
+        // It lifts the dark by itself also on Hold, unless it would show something more.
+        const lifts = this.took !== null && addsNothing(this.took, made.gets);
+        this.change(() => passed(this.t, made, lifts));
       } catch (e) {
         if (stop.signal.aborted) return;
         this.failed = explain(e);

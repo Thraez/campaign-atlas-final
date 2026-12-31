@@ -50,6 +50,12 @@ class Win {
   }
   until = (ok: (s: TableState) => boolean) =>
     vi.waitFor(() => expect(this.states.length > 0 && ok(this.last)).toBe(true), 5000);
+  /** Dark at some moment after the first time there was a map; it can be over soon. */
+  wentDark = () =>
+    vi.waitFor(() => {
+      const first = this.states.findIndex((s) => !s.covered);
+      expect(this.states.slice(first).some((s) => s.covered && !s.site)).toBe(true);
+    }, 5000);
   close = () => this.req.destroy();
 }
 const view = (map: string | null, place: string | null = null): TableView => ({
@@ -250,22 +256,22 @@ describe("the rules", () => {
     await start();
     await win.until((s) => !s.covered);
     table.look(view(null));
-    table.mode("hold");
+    await table.mode("hold");
     table.look(view(maps()[0]));
     await new Promise((r) => setTimeout(r, 100));
     expect(win.last.view).toEqual(view(null));
-    table.mode("follow");
+    await table.mode("follow");
     await win.until((s) => s.view?.map === maps()[0]);
   });
 
   it("is dark on Blank, and goes back to the mode before", async () => {
     await start();
     await win.until((s) => !s.covered);
-    table.mode("hold");
-    table.mode("blank");
+    await table.mode("hold");
+    await table.mode("blank");
     await win.until((s) => s.covered);
     expect(table.info()).toMatchObject({ mode: "blank", before: "hold" });
-    table.mode("hold");
+    await table.mode("hold");
     await win.until((s) => !s.covered);
   });
 
@@ -292,5 +298,154 @@ describe("the rules", () => {
     await expect(status(url)).rejects.toThrow();
     g.open();
     await win.until((s) => s.site !== null && s.site.n > n);
+  });
+
+  const FILE = "content-next/_atlas/campaigns/sandbox.yaml";
+  const edit = (from: string | RegExp, to: string, file = FILE) => {
+    const p = path.join(made.root, file);
+    const text = fs.readFileSync(p, "utf8");
+    const next = text.replace(from, to);
+    expect(next).not.toBe(text);
+    fs.writeFileSync(p, next);
+  };
+  const HIDE = ["state: fogged", "state: unknown"] as const;
+  const REVEAL = ["[300, 0], [300, 400]", "[400, 0], [400, 400]"] as const;
+  const shown = async () => {
+    await start();
+    table.look(view(null));
+    await win.until((s) => !s.covered && s.view !== null);
+    // The copy of the content was only just made: let the watcher get over it.
+    await new Promise((r) => setTimeout(r, 400));
+    await table.idle();
+    return win.last.site!;
+  };
+
+  it("goes dark for a hide before anything is built, and comes back without it", async () => {
+    const { url, n } = await shown();
+    const g = gate();
+    made.control.gate = g.wait;
+    edit(...HIDE);
+    await win.until((s) => s.covered);
+    expect(win.last).toMatchObject({ site: null, view: null });
+    await expect(status(url)).rejects.toThrow();
+    expect(table.info()).toMatchObject({ hid: true, shows: null });
+    g.open();
+    await win.until((s) => !s.covered && s.site!.n > n);
+    expect(win.last.view).toEqual(view(null));
+    expect(table.info().hid).toBe(false);
+  });
+
+  it("goes dark for a hide on Hold too, comes back by itself, and where it was", async () => {
+    await shown();
+    await table.mode("hold");
+    edit(...HIDE);
+    await win.wentDark();
+    await win.until((s) => !s.covered);
+    expect(win.last.view).toEqual(view(null));
+    expect(table.info()).toMatchObject({ mode: "hold", ready: false });
+  });
+
+  it("stays dark on Hold when the version without it shows something new as well", async () => {
+    await shown();
+    await table.mode("hold");
+    edit(...HIDE);
+    edit("  tallowford:", "  skerrow-isles:\n    state: open\n  tallowford:");
+    await win.until((s) => s.covered);
+    await table.idle();
+    expect(table.info()).toMatchObject({ ready: true, hid: true });
+    expect(win.last.covered).toBe(true);
+    await table.show();
+    await win.until((s) => !s.covered);
+  });
+
+  it("keeps the old version when a reveal fails, and the dark when a hide does", async () => {
+    const { n } = await shown();
+    made.control.fail = new JobFailure([{ message: "Two places share a name." }]);
+    edit(...REVEAL);
+    await vi.waitFor(() => expect(table.info().failed).not.toBeNull(), 5000);
+    expect(win.last).toMatchObject({ covered: false, site: { n } });
+    edit(...HIDE);
+    await win.until((s) => s.covered);
+    await table.idle();
+    expect(win.last.covered).toBe(true);
+    expect(table.info()).toMatchObject({
+      hid: true,
+      failed: [{ message: "Two places share a name." }],
+    });
+  });
+
+  it("goes dark when the content can't be read", async () => {
+    await shown();
+    edit("id: sandbox", "id: [");
+    await win.until((s) => s.covered);
+  });
+
+  it("never serves a version whose content changed while it was built", async () => {
+    const { n } = await shown();
+    const g = gate();
+    made.control.gate = g.wait;
+    const builds = made.control.builds;
+    edit(...REVEAL);
+    await vi.waitFor(() => expect(made.control.builds).toBe(builds + 1), 5000);
+    edit("[400, 0], [400, 400]", "[500, 0], [500, 400]");
+    g.open();
+    await win.until((s) => s.site !== null && s.site.n > n);
+    await table.idle();
+    const now = fs.readFileSync(path.join(made.root, FILE), "utf8");
+    expect(now).toContain("[500, 0]");
+    expect(made.control.builds).toBeGreaterThan(builds + 1);
+    // Only the last one was ever told of.
+    expect(new Set(win.states.flatMap((s) => (s.site ? [s.site.n] : []))).size).toBe(2);
+  });
+
+  it("a reveal waits for Show now on Hold, and comes by itself without it", async () => {
+    const { n } = await shown();
+    await table.mode("hold");
+    edit(...REVEAL);
+    await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+    expect(win.last.site!.n).toBe(n);
+    await table.show();
+    await win.until((s) => s.site!.n > n);
+    expect(table.info()).toMatchObject({ mode: "hold", ready: false });
+    await table.mode("follow");
+    const second = win.last.site!.n;
+    edit("[400, 0], [400, 400]", "[500, 0], [500, 400]");
+    await win.until((s) => s.site!.n > second);
+    expect(win.states.slice(1).every((s, i) => !s.covered || win.states[i].covered)).toBe(true);
+  });
+
+  it("Show now never puts up what was hidden a moment before", async () => {
+    await shown();
+    await table.mode("hold");
+    edit("tallowford:", "tallowford: # x");
+    await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+    const waiting = made.control.builds;
+    edit(...HIDE);
+    await new Promise((r) => setTimeout(r, 60));
+    await table.show();
+    await win.wentDark();
+    await table.idle();
+    expect(win.states.some((s) => s.site && s.site.n === waiting)).toBe(false);
+  });
+
+  it("covers after a restart until a build passes", async () => {
+    await shown();
+    await table.mode("hold");
+    win.close();
+    table.shut();
+    const g = gate();
+    made.control.gate = g.wait;
+    table = made.make();
+    await table.resume();
+    const builds = made.control.builds;
+    expect(table.info()).toMatchObject({ campaign: "sandbox", mode: "hold", building: false });
+    win = new Win(table.info().url);
+    await win.until((s) => s.covered);
+    await vi.waitFor(() => expect(made.control.builds).toBe(builds + 1), 5000);
+    expect(win.last.site).toBeNull();
+    g.open();
+    await table.idle();
+    await table.show();
+    await win.until((s) => !s.covered);
   });
 });

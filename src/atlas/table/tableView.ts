@@ -3,6 +3,7 @@
  *
  * PLAYER-SAFE: the player page imports this file. Import nothing editor-only.
  */
+import { oceanFitBox } from "../canvas/canvasGeometry";
 import { apply, invert, multiply, scaleOf } from "../canvas/matrix";
 import { worldToView } from "../canvas/scene";
 import type { Point } from "../content/schema";
@@ -19,6 +20,19 @@ export function zoomForSpan([w, h]: Point, turn: number, screen: Viewport): numb
   return Math.log2(
     Math.min(screen.width / (w * cos + h * sin), screen.height / (w * sin + h * cos)),
   );
+}
+
+/**
+ * On the ocean never further out than all the maps players have: the canvas stops there, and past it
+ * lies only sea, where the DM may have more maps.
+ */
+export function withinOcean(tree: MapTree, camera: ViewCamera, screen: Viewport): ViewCamera {
+  const box = oceanFitBox(tree);
+  if (!box) return camera;
+  const span: Point = [box.maxX - box.minX, box.maxY - box.minY];
+  const zoom = zoomForSpan(span, 0, screen);
+  if (camera.zoom > zoom) return camera;
+  return { center: [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2], zoom };
 }
 
 /** The outermost space a view lies in: the ocean, or without one its outermost map. */

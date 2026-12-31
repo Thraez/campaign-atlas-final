@@ -1,0 +1,189 @@
+// @vitest-environment node
+/** R-123, part 5: which changes take something from the players, on a copy of the invented world. */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import yaml from "js-yaml";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { CampaignFileV2, WorldFileV2 } from "@/atlas/content/schemaV2";
+import type { Point } from "@/atlas/content/schema";
+import { paint, strokeShape } from "@/editor/model/fog";
+import { getsNow } from "../../../scripts/atlas/table/generations";
+import {
+  addsNothing,
+  changedNotes,
+  hidSomething,
+  type Gets,
+} from "../../../scripts/atlas/table/hidSomething";
+
+vi.mock("../../../scripts/atlas/liveContent", async (original) => {
+  const real = await original<typeof import("../../../scripts/atlas/liveContent")>();
+  return { ...real, editorConfigFile: () => real.TEST_WORLD_CONFIG };
+});
+
+let root: string;
+let before: Gets;
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "table-hid-")));
+  fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
+  fs.copyFileSync("atlas.next.config.json", path.join(root, "atlas.next.config.json"));
+  before = getsNow(root, "sandbox");
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+const at = (rel: string) => path.join(root, "content-next", rel);
+function edit<T>(rel: string, change: (v: T) => void): Gets {
+  const v = yaml.load(fs.readFileSync(at(rel), "utf8")) as T;
+  change(v);
+  fs.writeFileSync(at(rel), yaml.dump(v));
+  return getsNow(root, "sandbox");
+}
+const campaign = (change: (c: CampaignFileV2) => void) =>
+  edit("_atlas/campaigns/sandbox.yaml", change);
+const world = (change: (w: WorldFileV2) => void) => edit("quessaly/_atlas/world.yaml", change);
+const map = (w: WorldFileV2, id = "oskmark") => w.maps.find((m) => m.id === id)!;
+const box = (x0: number, y0: number, x1: number, y1: number): Point[] => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+];
+const SIZE = { width: 600, height: 400 };
+const paintOn = (c: CampaignFileV2, shape: Point[], how: "reveal" | "cover") =>
+  Object.assign(c.maps.oskmark, paint(c.maps.oskmark, [shape], how, SIZE));
+
+it("nothing, when nothing changed", () => {
+  expect(before.has.size).toBeGreaterThan(8);
+  expect(hidSomething(before, getsNow(root, "sandbox"))).toBe(false);
+});
+
+it("not a reveal, painted over what was lit already, nor fog taken off", () => {
+  const more = campaign((c) => void paintOn(c, box(280, 20, 420, 210), "reveal"));
+  expect(hidSomething(before, more)).toBe(false);
+  expect(addsNothing(before, more)).toBe(false);
+  // And covered again it is.
+  expect(hidSomething(more, before)).toBe(true);
+  const open = campaign((c) => void (c.maps.oskmark = { state: "open" }));
+  expect(hidSomething(more, open)).toBe(false);
+});
+
+it("not any brush stroke that reveals, but each one that covers", () => {
+  const strokes = Array.from({ length: 30 }, (_, i): Point[] => {
+    const x = 60 + ((i * 97) % 480);
+    const y = 50 + ((i * 61) % 300);
+    return Array.from({ length: 9 }, (_, k): Point => [x + k * (7 - (i % 11)), y + k * (i % 5)]);
+  });
+  const go = (how: "reveal" | "cover") => {
+    let was = getsNow(root, "sandbox");
+    return strokes.map((points) => {
+      const now = campaign((c) => {
+        const shape = strokeShape(points, 12);
+        Object.assign(c.maps.oskmark, paint(c.maps.oskmark, shape, how, SIZE));
+      });
+      const same = JSON.stringify([...was.maps]) === JSON.stringify([...now.maps]);
+      const hid = hidSomething(was, now);
+      was = now;
+      return same ? null : hid;
+    });
+  };
+  const reveals = go("reveal").filter((x) => x !== null);
+  expect(reveals.length).toBeGreaterThan(15);
+  expect(new Set(reveals)).toEqual(new Set([false]));
+  const covers = go("cover").filter((x) => x !== null);
+  expect(covers.length).toBeGreaterThan(15);
+  expect(new Set(covers)).toEqual(new Set([true]));
+});
+
+it("not a map, area, or pin they get as well", () => {
+  const after = world((w) => {
+    map(w, "brindlecross").visibility = "player";
+    map(w).regions!.find((r) => r.id === "reedmere")!.visibility = "player";
+  });
+  expect(after.has.size).toBeGreaterThan(before.has.size);
+  expect(hidSomething(before, after)).toBe(false);
+});
+
+it("a map", () => {
+  const after = campaign((c) => void (c.maps.oskmark = { state: "unknown" }));
+  expect(hidSomething(before, after)).toBe(true);
+  expect(addsNothing(before, after)).toBe(true);
+});
+
+it("a note, though its pin was the only thing on screen", () => {
+  const [key] = [...before.has].filter((k) => k.startsWith("note "));
+  const after = world((w) => void (w.notes![key.slice(5)].visibility = { sandbox: "dm" }));
+  expect(hidSomething(before, after)).toBe(true);
+});
+
+it("a pin, hidden or gone, but not one that moved", () => {
+  const [mapId, note] = [...before.pins.keys()][0].slice(4).split(" ");
+  const pin = (w: WorldFileV2) => map(w, mapId).pins!.find((p) => p.note === note)!;
+  const moved = world((w) => void (pin(w).x += 3));
+  expect(hidSomething(before, moved)).toBe(false);
+  const hidden = world((w) => void (pin(w).visibility = "dm"));
+  expect(hidSomething(moved, hidden)).toBe(true);
+  // Another pin of the same note doesn't make up for it.
+  const swapped = world(
+    (w) => void map(w, mapId).pins!.push({ note, x: 5, y: 5, visibility: "player" }),
+  );
+  expect(hidSomething(moved, swapped)).toBe(true);
+});
+
+it("an area and a route", () => {
+  const without = (kind: "regions" | "routes", word: string) => {
+    const key = [...before.has].find((k) => k.startsWith(word))!;
+    const [, mapId, id] = key.split(" ");
+    return world((w) => {
+      const all: { id: string; visibility?: unknown }[] = map(w, mapId)[kind]!;
+      all.find((x) => x.id === id)!.visibility = "dm";
+    });
+  };
+  expect(hidSomething(before, without("regions", "area "))).toBe(true);
+  fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
+  expect(hidSomething(before, without("routes", "route "))).toBe(true);
+});
+
+it("ground: fog painted back, a small spot too, a softer edge, fog on an open map", () => {
+  const changes: ((c: CampaignFileV2) => void)[] = [
+    (c) => paintOn(c, box(100, 100, 104, 104), "cover"),
+    (c) => void (c.maps.oskmark.featherPx = 40),
+    (c) => void (c.maps["quessaly-world"] = { state: "fogged", reveals: [box(0, 0, 600, 400)] }),
+  ];
+  for (const change of changes) {
+    fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
+    expect(hidSomething(before, campaign(change))).toBe(true);
+  }
+});
+
+it("a map's picture: another file, other bytes in the same one, a shape left out", () => {
+  const file = at("quessaly/_atlas/images/oskmark.png");
+  const bytes = fs.readFileSync(file);
+  fs.writeFileSync(file, Buffer.concat([bytes, Buffer.from("x")]));
+  expect(hidSomething(before, getsNow(root, "sandbox"))).toBe(true);
+  fs.writeFileSync(file, bytes);
+  const blended = world((w) => {
+    map(w).layers[0].blend = { into: "land", leaveOut: [box(0, 0, 1, 1)] };
+  });
+  expect(hidSomething(before, blended)).toBe(true);
+});
+
+it("anything, when it can't be compared", () => {
+  const broken = { ...before, has: null } as unknown as Gets;
+  expect(hidSomething(before, broken)).toBe(true);
+});
+
+it("a note's text alone hides no place, and is told apart", () => {
+  const [key] = [...before.has].filter((k) => k.startsWith("note "));
+  const id = key.slice(5);
+  const files = fs.readdirSync(at("quessaly"), { recursive: true, encoding: "utf8" });
+  const rel = files.find(
+    (f) =>
+      (f.endsWith(".md") && fs.readFileSync(at(`quessaly/${f}`), "utf8").includes(id)) ||
+      path.basename(f, ".md") === id,
+  )!;
+  fs.appendFileSync(at(`quessaly/${rel}`), "\nOne more line.\n");
+  const after = getsNow(root, "sandbox");
+  expect(hidSomething(before, after)).toBe(false);
+  expect(changedNotes(before, after).size).toBe(1);
+  expect(addsNothing(before, after)).toBe(false);
+});

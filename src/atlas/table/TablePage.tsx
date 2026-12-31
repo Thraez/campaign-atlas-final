@@ -38,7 +38,7 @@ import type { TreeView, ViewCamera } from "../ocean/zoomHandoff";
 import { pinsToMaps } from "../pins/rank";
 import { normalizeAtlasAssetUrl } from "../url";
 import { hostOrigin, readTableMessage, type TableMessage, type TableReady } from "./messages";
-import { sameGround, zoomForSpan } from "./tableView";
+import { sameGround, withinOcean, zoomForSpan } from "./tableView";
 
 const noop = () => {};
 const heightOf = (tree: MapTree, view: TreeView) =>
@@ -123,10 +123,11 @@ function TableMap({
       if (heightOf(tree, view) === undefined) return;
       const node = view.kind === "map" ? tree.byId.get(view.mapId) : undefined;
       const screen = { width: el.clientWidth, height: el.clientHeight };
-      const camera: ViewCamera = {
+      const wanted: ViewCamera = {
         center: look.center,
         zoom: zoomForSpan(look.span, node ? worldTurn(tree, node) : 0, screen),
       };
+      const camera = view.kind === "ocean" ? withinOcean(tree, wanted, screen) : wanted;
       const { view: from, camera: before, glide } = shown.current;
       const map = leaflet.current;
       const fromHeight = heightOf(tree, from);

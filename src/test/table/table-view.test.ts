@@ -6,7 +6,7 @@ import type { Point } from "@/atlas/content/schema";
 import { buildMapTree, worldTurn } from "@/atlas/ocean/mapTree";
 import type { TreeView } from "@/atlas/ocean/zoomHandoff";
 import { hostOrigin, readTableMessage, readTableView } from "@/atlas/table/messages";
-import { sameGround, zoomForSpan } from "@/atlas/table/tableView";
+import { sameGround, withinOcean, zoomForSpan } from "@/atlas/table/tableView";
 import { deepTree as tree, deepWorldMap } from "../helpers/deepWorld";
 import { makeProject } from "../helpers/makeProject";
 
@@ -72,6 +72,16 @@ describe("the same ground in another view", () => {
     );
     expect(sameGround(apart, at("a"), camera, at("b"))).toBeNull();
   });
+});
+
+it("never goes further out at sea than all the maps players have", () => {
+  const screen = SCREENS[0];
+  const far = withinOcean(tree, { center: [99999, 0], zoom: -20 }, screen);
+  expect(withinOcean(tree, { center: [0, 0], zoom: -30 }, screen)).toEqual(far);
+  expect(far.zoom).toBeGreaterThan(-20);
+  expect(far.center[0]).toBeLessThan(99999);
+  const close = { center: [1, 2] as Point, zoom: far.zoom + 1 };
+  expect(withinOcean(tree, close, screen)).toEqual(close);
 });
 
 describe("messages", () => {

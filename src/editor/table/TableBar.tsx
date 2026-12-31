@@ -35,7 +35,9 @@ function statusOf(t: TableInfo, nameOf: (b: Blocked) => string): Status {
       detail: first?.detail,
     };
   }
-  if (t.ready) return { text: "Ready to show" };
+  if (t.ready) {
+    return { text: t.hid ? "Ready to show. The table is dark until then" : "Ready to show" };
+  }
   if (!t.shows) {
     return { text: t.hid ? "The table is dark until the change is in" : "Getting the table ready" };
   }
