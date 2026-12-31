@@ -1,4 +1,4 @@
-import { useMatch } from "react-router";
+import { matchPath, useLocation } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
 
 /**
@@ -6,8 +6,8 @@ import { Toaster } from "@/components/ui/sonner";
  * and shows three at most, so a warning of what players now see could go unread (R-130).
  */
 export function Messages() {
-  const editing = useMatch("/atlas/edit") !== null;
-  return (
-    <Toaster {...(__INCLUDE_EDITOR__ && editing && { expand: true, visibleToasts: Infinity })} />
-  );
+  const { pathname } = useLocation();
+  // The gate comes first: a player build must not hold the editor's address.
+  const editing = __INCLUDE_EDITOR__ && matchPath("/atlas/edit", pathname);
+  return <Toaster {...(editing && { expand: true, visibleToasts: Infinity })} />;
 }
