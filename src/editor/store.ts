@@ -37,7 +37,8 @@ import { noteEntry, noteProblem } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import { ApiError, type EditorApi, type EditorNote, type SourceReply } from "./api";
 import { importApi, type ImportApi } from "./importApi";
-import { sourceTextWithComments } from "./keepComments";
+import { sourceTextWithComments, statesToWrite } from "./keepComments";
+import { withTypedComments } from "./typedComments";
 import { forgetNote } from "./model/noteCommands";
 import { allMaps, CommandError, spelledOutFor, type Command } from "./model/commands";
 import { pictureUses } from "./model/pictures";
@@ -138,9 +139,14 @@ export class EditorStore {
   private saved = new Map<string, SavedFile>();
   /**
    * The text whose comments a value goes with: its own once it is saved, before that the one of the
-   * value it was made from. So undoing "Delete map" brings the map's comments back with it.
+   * value it was made from (`madeFrom`). So undoing "Delete map" brings the map's comments back with it.
    */
   private comments = new WeakMap<FileValue, string>();
+  /**
+   * What a value that isn't saved yet was changed from. One change after the other says which of two
+   * pins of one note is which; the first and the last alone don't.
+   */
+  private madeFrom = new WeakMap<FileValue, FileValue>();
   private undoSteps: Step[] = [];
   private redoSteps: Step[] = [];
   private images = new Map<string, TrackedImage>();
@@ -239,11 +245,17 @@ export class EditorStore {
 
   private adopt(source: SourceReply, set: SourceSet) {
     const values = filesOf(set);
+    const was = this.saved;
     this.saved = new Map(
       source.files.map((f) => [f.path, { value: values.get(f.path)!, text: f.text, hash: f.hash }]),
     );
     // Only what is on disk now: after Keep mine it may have comments of its own.
     this.comments = new WeakMap([...this.saved.values()].map((f) => [f.value, f.text]));
+    // What was changed here since the last save starts from there too.
+    for (const [path, f] of this.saved) {
+      const mine = was.get(path)?.value;
+      if (mine && !this.comments.has(mine)) this.comments.set(mine, f.text);
+    }
   }
 
   /**
@@ -299,10 +311,10 @@ export class EditorStore {
     const old = filesOf(before);
     for (const [path, value] of filesOf(next)) {
       const was = old.get(path);
-      const from = earlier.get(path) ?? (was && this.comments.get(was));
-      if (value !== was && from !== undefined && !this.comments.has(value)) {
-        this.comments.set(value, from);
-      }
+      if (value === was || this.comments.has(value) || this.madeFrom.has(value)) continue;
+      const from = earlier.get(path);
+      if (from !== undefined) this.comments.set(value, from);
+      else if (was) this.madeFrom.set(value, was);
     }
   }
 
@@ -672,8 +684,19 @@ export class EditorStore {
   }
 
   private textOf(path: string, value: FileValue): string {
-    const from = this.comments.get(value) ?? this.saved.get(path)?.text ?? null;
-    return sourceTextWithComments(path, value, from);
+    const steps = [value];
+    let from = this.comments.get(value);
+    for (let v = this.madeFrom.get(value); from === undefined && v; v = this.madeFrom.get(v)) {
+      from = this.comments.get(v);
+      steps.unshift(v);
+    }
+    let text = from ?? this.saved.get(path)?.text ?? null;
+    const write = steps.length > 1 && from !== undefined ? statesToWrite(steps) : [value];
+    for (const v of write) {
+      text = sourceTextWithComments(path, v, text);
+      this.comments.set(v, text);
+    }
+    return text!;
   }
 
   private scheduleSave(delay = SAVE_DELAY_MS) {
@@ -739,6 +762,7 @@ export class EditorStore {
           else {
             this.saved.set(f.path, { value: f.value, text: f.text, hash });
             this.comments.set(f.value, f.text);
+            this.madeFrom.delete(f.value);
           }
         }
         for (const { path, text } of notes) {
@@ -984,6 +1008,7 @@ export class EditorStore {
     if (disk.ok === false) {
       // The disk's files are broken: ours replace the ones we know. One we
       // don't know is left alone, never deleted; the server then says why.
+      this.takeTypedComments(source);
       this.saved = new Map(
         source.files
           .filter((f) => known.has(f.path))
@@ -1011,6 +1036,7 @@ export class EditorStore {
     const ours = atlas.campaigns.every((c) => oldCampaigns.includes(c))
       ? s.set
       : spelledOutFor(s.set, oldCampaigns);
+    this.keepComments(s.set, ours);
     // And theirs before one added here.
     const theirCampaigns = disk.set.atlas.campaigns;
     const theirs = atlas.campaigns.every((c) => theirCampaigns.includes(c))
@@ -1032,6 +1058,30 @@ export class EditorStore {
     this.patch({ set: merged, folders: source.folders, save: { kind: "saving" } });
     await this.flush();
     return null;
+  }
+
+  /**
+   * The disk's files can't be read, and what the DM typed there goes: its comments go into the texts
+   * ours are written from. Those of the undo steps too, or Undo would take the comments away.
+   */
+  private takeTypedComments(source: SourceReply): void {
+    if (this.state.status !== "ready") return;
+    const sets = [this.state, ...this.undoSteps, ...this.redoSteps].flatMap((s) =>
+      "set" in s ? [s.set] : [],
+    );
+    for (const { path, text: disk } of source.files) {
+      const saved = this.saved.get(path);
+      if (!saved || saved.text === disk) continue;
+      const values = new Set([saved.value, ...sets.flatMap((s) => filesOf(s).get(path) ?? [])]);
+      const done = new Map<string, string>();
+      for (const value of values) {
+        const text = this.comments.get(value);
+        if (text === undefined) continue;
+        const next = done.get(text) ?? withTypedComments(text, disk);
+        done.set(text, next);
+        this.comments.set(value, next);
+      }
+    }
   }
 }
 

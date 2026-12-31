@@ -71,11 +71,9 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
 - Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
 - With reduced motion, one name in fifty is now and then missing while the map zooms, and is there when it rests (R-123).
-- Comments in `world.yaml` (ADR-0005): **Keep mine** over a file that was broken by hand drops the comments typed in that same edit;
-  when two pins of one note change in one save, a comment can land on the other pin; moving thousands of pins at once is slow.
-- Until a town's blended preview is ready, the editor fades its original with a plain mask: what is left out of the picture still shows, and
-  the small map has the hard edge. The DM's own `/atlas` page always shows it so.
-- A link, search or list shows a note's title, also when its pin and card have another name. Show the pin's name there too?
+- Comments in `world.yaml` (ADR-0005): moving thousands of pins at once is slow.
+- A map blended into the sea shows its original in the editor until its preview is ready, and always in the DM's own `/atlas` (R-129).
+- A link or list shows a note's title, also when its pin and card have another name. The search shows both (R-129). Show the pin's name there too?
 - The isolation scan compares a map's sounds by place, not by file.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.

@@ -304,10 +304,11 @@ export interface MapLayer {
   pxWidth?: number;
   /**
    * This picture has no edge to show (R-122). Player builds: it is blended. A DM build and the
-   * editor say it of one that is to fade into the land, whose original they show (R-125).
+   * editor say it of one that is to fade into the land; `src` is its original there until the dev
+   * server (`dmMapFiles.ts`) or the preview (`useBlend.ts`) gives the blended one (R-125, R-129).
    */
   blended?: boolean;
-  /** Never in a player build: the original of a picture that is to fade, shown with an edge like it. */
+  /** The editor's only: the original of a picture that can't be blended, shown with an edge like it. */
   softEdge?: SoftEdge;
   x: number;
   y: number;

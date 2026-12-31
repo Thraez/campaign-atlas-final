@@ -19,6 +19,8 @@ import { WorldChips } from "@/atlas/browse/WorldChips";
 import { FILTER_GROUP, FilterRow } from "@/atlas/browse/FilterRow";
 import { SearchBox } from "@/atlas/browse/SearchBox";
 import { leadLine } from "@/atlas/browse/leadLine";
+import { pinNamesOf } from "@/atlas/pins/pinName";
+import { PinNames } from "@/atlas/pins/PinNames";
 import { shortDate } from "@/atlas/browse/shortDate";
 import { AtlasImage } from "@/atlas/content/AtlasImage";
 import { PageHeader } from "@/atlas/shell/PageHeader";
@@ -91,7 +93,8 @@ export default function AtlasTimeline() {
     const q = compileQuery(query);
     const filtered = dated.filter((e) => {
       if (activeType && typeGroup(e.type) !== activeType) return false;
-      return searchMatches(entitySearchDoc(e), q);
+      const pinNames = project ? pinNamesOf(project, e.id) : undefined;
+      return searchMatches(entitySearchDoc(e, { pinNames }), q);
     });
     const sorted = [...filtered].sort((a, b) => a.dateValue! - b.dateValue!);
     // Group by year, then order the groups by year: a dateValue override can
@@ -118,7 +121,7 @@ export default function AtlasTimeline() {
         entries,
       }));
     return undated.entries.length > 0 ? [...years, undated] : years;
-  }, [dated, query, activeType, calendar]);
+  }, [project, dated, query, activeType, calendar]);
 
   if (error || !project) {
     return (
@@ -276,6 +279,7 @@ export default function AtlasTimeline() {
                                   <span className="min-w-0 break-words font-medium font-prose text-lg leading-snug group-hover:text-primary">
                                     {e.title}
                                   </span>
+                                  {query && <PinNames names={pinNamesOf(project, e.id)} />}
                                   {playerTypeLabel(e.type) && (
                                     <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
                                       {playerTypeLabel(e.type)}

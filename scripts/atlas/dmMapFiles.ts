@@ -11,8 +11,9 @@ interface Heard {
 }
 interface DmAtlas {
   maps?: {
+    id?: string;
     worldId?: string;
-    layers?: { src?: unknown }[];
+    layers?: { id?: string; src?: unknown; blended?: boolean; softEdge?: unknown }[];
     soundscape?: { areas?: Heard[] };
   }[];
   ocean?: { sound?: Heard & { world?: string } };
@@ -32,7 +33,17 @@ export function serveDmMapFiles(atlasJson: string): string {
   };
   for (const map of atlas.maps ?? []) {
     for (const layer of map.layers ?? []) {
-      layer.src = at(map.worldId, DEV_EDITOR_V2_PATHS.image, "images/", layer.src);
+      const src = at(map.worldId, DEV_EDITOR_V2_PATHS.image, "images/", layer.src);
+      // One that fades into the land comes blended, as the editor's preview is.
+      const world = `${map.worldId}`;
+      const path = `${world}/_atlas/${layer.src}`;
+      const spot = { world, map: `${map.id}`, layer: `${layer.id}`, path };
+      // An atlas built before R-129 still has it.
+      delete layer.softEdge;
+      layer.src =
+        layer.blended && src !== layer.src
+          ? `${DEV_EDITOR_V2_PATHS.blendedImage}?${new URLSearchParams(spot)}`
+          : src;
     }
     for (const area of map.soundscape?.areas ?? []) hear(map.worldId, area);
   }

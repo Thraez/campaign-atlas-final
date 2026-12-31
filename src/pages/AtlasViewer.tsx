@@ -121,7 +121,7 @@ import {
 } from "@/atlas/canvas/AtlasCanvas";
 import { apply, invert, scaleOf } from "@/atlas/canvas/matrix";
 import { placeInView, viewToScreen } from "@/atlas/canvas/scene";
-import { namedAsPin, type PinSpot } from "@/atlas/pins/pinName";
+import { namedAsPin, pinNamesOf, type PinSpot } from "@/atlas/pins/pinName";
 import { pinsToMaps } from "@/atlas/pins/rank";
 import { pinDiscoveryClass } from "@/atlas/wander/pinDiscoveryClass";
 import { buildMapTree, worldTurn, type MapTree } from "@/atlas/ocean/mapTree";
@@ -1355,8 +1355,10 @@ export default function AtlasViewer() {
   );
 
   const searchList = useMemo(
-    () => searchIndex && currentEntries(searchIndex, entityById),
-    [searchIndex, entityById],
+    () =>
+      searchIndex &&
+      currentEntries(searchIndex, entityById, (id) => (data ? pinNamesOf(data.project, id) : [])),
+    [searchIndex, entityById, data],
   );
 
   // Fetch the search index on first search-open, not at mount. The ref guards

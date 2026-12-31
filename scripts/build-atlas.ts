@@ -93,7 +93,6 @@ import { withFormerAddresses } from "./atlas/build/formerAddresses";
 import { notesShippingNowhere } from "./atlas/build/notesShippingNowhere";
 import { MapBlender, type CanvasSea } from "./atlas/build/blendMaps";
 import { KEPT_DIR, keptResults } from "./atlas/build/keptResults";
-import { softEdge } from "./atlas/ocean/landEdge";
 import { landRecipe } from "./atlas/ocean/recipe";
 import {
   campaignStoreDir,
@@ -1899,14 +1898,15 @@ export async function buildAtlas(
     // Validation errors fail the build (exit 1), so nothing is written.
     errors.push(...storeErrors);
   } else if (v2) {
-    // The DM's own atlas has the originals: one that is to fade into the land gets a soft edge there (R-125).
+    // The DM's own atlas names the originals. One that fades into the land says so, and the dev
+    // server blends it when it is asked for (`dmMapFiles.ts`).
     const drawn = model.worlds.flatMap((w) => w.maps);
     maps = maps.map((m) => {
       const own = drawn.find((d) => d.id === m.id);
       const layers = m.layers.map((l) => {
         const blend = own?.layers.find((o) => o.id === l.id)?.blend;
         const land = blend && landRecipe(blend);
-        return land ? { ...l, blended: true, softEdge: softEdge(m, l, land) } : l;
+        return land ? { ...l, blended: true } : l;
       });
       return { ...m, layers };
     });

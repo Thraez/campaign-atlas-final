@@ -11,6 +11,8 @@ import { MemoryRouter } from "react-router";
 import AtlasBrowse from "@/pages/AtlasBrowse";
 import AtlasTimeline from "@/pages/AtlasTimeline";
 import { SearchPalette } from "@/atlas/search/SearchPalette";
+import { currentEntries } from "@/atlas/search/currentEntries";
+import { pinNamesOf } from "@/atlas/pins/pinName";
 import { loadAtlasContent, type SearchIndexEntry } from "@/atlas/content/loader";
 import type { AtlasProject, Entity } from "@/atlas/content/schema";
 
@@ -66,8 +68,8 @@ const BODY_TEXT: Record<string, string> = {
   ashford: "",
 };
 
-// What loadSearchIndex() hands the palette: bodyText shipped, body lowercased on load.
-const INDEX: SearchIndexEntry[] = ENTITIES.map((e) => ({
+// What loadSearchIndex() hands the viewer: bodyText shipped, body lowercased on load.
+const LOADED: SearchIndexEntry[] = ENTITIES.map((e) => ({
   id: e.id,
   title: e.title,
   type: e.type,
@@ -84,9 +86,18 @@ const PROJECT = {
   worlds: [{ id: "w1", name: "Tidemarrow", maps: [] }],
   maps: [],
   entities: ENTITIES,
-  placements: [],
+  // The tower stands on the map in disguise (R-129).
+  placements: [
+    { id: "p1", entityId: "iron-tower", mapId: "m1", x: 1, y: 1, label: "Quiet Inn" },
+    { id: "p2", entityId: "ashford", mapId: "m1", x: 2, y: 2, label: "Ashford" },
+  ],
   assets: [],
 } as unknown as AtlasProject;
+
+// And the viewer the palette.
+const INDEX = currentEntries(LOADED, new Map(ENTITIES.map((e) => [e.id, e])), (id) =>
+  pinNamesOf(PROJECT, id),
+);
 
 /** Entity ids linked from a page's results (`/atlas?entity=<id>` links). */
 function linkedEntityIds(container: HTMLElement): string[] {
@@ -158,10 +169,48 @@ describe("one search across the palette, Browse and Timeline", () => {
     ["posting watch", ["silver-lake"]], // unquoted words only in a note body
     ['"iron tower" near', ["iron-tower"]], // phrase plus unquoted remainder
     ["ruined", ["ashford"]], // summary
+    ["quiet inn", ["iron-tower"]], // what its pin is called
+    ['"quiet inn" tower', ["iron-tower"]], // that and its title
     ['""', ["ashford", "iron-tower", "silver-lake"]], // only empty quotes: like a blank query
   ])("%s returns the same entities on every page", async (query, expected) => {
     expect(paletteIds(query)).toEqual(expected);
     expect(await browseIds(query)).toEqual(expected);
     expect(await timelineIds(query)).toEqual(expected);
+  });
+
+  it("shows the pin's name beside the title, and only where they differ", async () => {
+    const said = (container: HTMLElement) =>
+      [...container.querySelectorAll("span")]
+        .map((s) => s.textContent)
+        .filter((t) => t?.startsWith("on the map:"));
+    const palette = render(
+      <MemoryRouter>
+        <SearchPalette
+          query="quiet"
+          setQuery={vi.fn()}
+          index={INDEX}
+          placements={[]}
+          onPick={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    const row = screen.getByRole("option");
+    expect(row.textContent).toContain("Iron Tower");
+    expect(said(row)).toEqual(["on the map: Quiet Inn"]);
+    expect(row.querySelector("mark")?.textContent).toBe("Quiet");
+    palette.unmount();
+    vi.mocked(loadAtlasContent).mockResolvedValue(PROJECT);
+    for (const [path, page] of [
+      ["browse", <AtlasBrowse mode="browse" />],
+      ["timeline", <AtlasTimeline />],
+    ] as const) {
+      const at = (q: string) =>
+        render(<MemoryRouter initialEntries={[`/atlas/${path}?q=${q}`]}>{page}</MemoryRouter>);
+      const found = at("o");
+      await screen.findByText("Iron Tower");
+      expect(said(found.container)).toEqual(["on the map: Quiet Inn"]);
+      found.unmount();
+    }
   });
 });

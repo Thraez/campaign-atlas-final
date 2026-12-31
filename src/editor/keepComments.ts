@@ -107,6 +107,12 @@ export function matchItems(old: readonly unknown[], next: readonly unknown[]): n
     });
   const oldNames = old.map(nameOf);
   const nextNames = next.map(nameOf);
+  // Where it was, before another one that is the same: a pin moved onto its note's other pin.
+  next.forEach((b, i) => {
+    if (i >= old.length || !same(old[i], b)) return;
+    from[i] = i;
+    free.delete(i);
+  });
   take((a, b) => same(a, b));
   // Renamed, before a new one with its old id can take its place.
   next.forEach((b, j) => {
@@ -145,6 +151,57 @@ export function matchItems(old: readonly unknown[], next: readonly unknown[]): n
     j = end;
   }
   return from;
+}
+
+/** Each item of the lists that aren't the same any more, with the one it was. `twins`: two of that list have one name. */
+function eachItem(
+  old: unknown,
+  next: unknown,
+  see: (was: object | undefined, now: object, twins: boolean) => void,
+): void {
+  if (old === next) return;
+  if (isObj(old) && isObj(next)) {
+    for (const k of Object.keys(next)) if (Object.hasOwn(old, k)) eachItem(old[k], next[k], see);
+  }
+  if (!Array.isArray(old) || !Array.isArray(next) || !next.some(isObj)) return;
+  const twins = [old, next].some((list) => new Set(list.map(nameOf)).size < list.length);
+  matchItems(old, next).forEach((i, j) => {
+    if (!isObj(next[j])) return;
+    see(isObj(old[i]) ? old[i] : undefined, next[j], twins);
+    if (i >= 0) eachItem(old[i], next[j], see);
+  });
+}
+
+/**
+ * `values` are one file's states, each made from the one before; the first has its text. Which of the
+ * others must be written, in turn, so that each comment stays with its item? Mostly only the last: ids
+ * say what is what. Two pins of one note have one name, and only the steps between say which is which.
+ */
+export function statesToWrite<T>(values: readonly T[]): T[] {
+  /** What an item was when it was first seen. */
+  const first = new Map<object, object>();
+  const firstOf = (item: object) => first.get(item) ?? item;
+  /** Items that stood beside another of their name, now or before. */
+  const twin = new Set<object>();
+  const out: T[] = [];
+  let from = values[0];
+  for (let n = 1; n < values.length; n++) {
+    const [was, now] = [values[n - 1], values[n]];
+    eachItem(was, now, (a, b, twins) => {
+      if (a && a !== b) first.set(b, firstOf(a));
+      if (twins || (a && twin.has(a))) twin.add(b);
+    });
+    let mixed = false;
+    if (from !== was) {
+      eachItem(from, now, (a, b) => {
+        if (a && twin.has(b) && firstOf(a) !== firstOf(b)) mixed = true;
+      });
+    }
+    if (!mixed) continue;
+    out.push(was);
+    from = was;
+  }
+  return values.length > 1 ? [...out, values[values.length - 1]] : out;
 }
 
 /** The places of every comment (a `#` in a text is none), and of every anchor and alias. */

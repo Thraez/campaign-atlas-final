@@ -21,6 +21,8 @@ export interface SearchDoc {
   /** The raw type ("npc"); its label ("Person") is found too. */
   type?: string;
   summary?: string;
+  /** What its pins are called where that isn't its title (`pinNamesOf`). */
+  pinNames?: readonly string[];
   /** Where the entry is, in words ("Brindlecross, Oskmark"). */
   where?: string | null;
   /** Lowercased plain-text note body (`toSearchText(searchBodyText(markdown))`), not markdown. */
@@ -121,6 +123,7 @@ function foldChar(c: string): string {
 
 interface Folded {
   title: string;
+  pinNames: string[];
   aliases: string[];
   tags: string[];
   type: string;
@@ -136,6 +139,7 @@ function foldDoc(e: SearchDoc): Folded {
   if (!f) {
     f = {
       title: fold(e.title),
+      pinNames: (e.pinNames ?? []).map(fold),
       aliases: e.aliases.map(fold),
       tags: e.tags.map(fold),
       type: fold(`${playerTypeLabel(e.type)} ${e.type ?? ""}`),
@@ -150,13 +154,13 @@ function foldDoc(e: SearchDoc): Folded {
 
 /**
  * Returns true when every phrase appears as an exact contiguous case- and
- * accent-insensitive substring somewhere in the doc's title, aliases, summary,
+ * accent-insensitive substring somewhere in the doc's title, its pins' names, aliases, summary,
  * tags, or note text.
  */
 export function matchesPhrases(e: SearchDoc, phrases: string[]): boolean {
   if (phrases.length === 0) return true;
   const d = foldDoc(e);
-  const haystack = [d.title, ...d.aliases, d.summary, ...d.tags, d.body].join(" ");
+  const haystack = [d.title, ...d.pinNames, ...d.aliases, d.summary, ...d.tags, d.body].join(" ");
   return phrases.every((p) => haystack.includes(fold(p)));
 }
 
@@ -219,7 +223,8 @@ const best = (texts: string[], word: string, start: number, inside: number) =>
 /** Ranking weight of one folded word in a doc; 0 means it is nowhere in it. */
 function scoreWord(d: Folded, w: string): number {
   return (
-    hit(d.title, w, 24, 14) +
+    // On the map a pin's name is what the entry is called.
+    best([d.title, ...d.pinNames], w, 24, 14) +
     best(d.aliases, w, 12, 7) +
     hit(d.type, w, 6, 0) +
     best(d.tags, w, 5, 3) +
@@ -238,14 +243,15 @@ function scoreDoc(e: SearchDoc, words: string[], term: string): number {
     if (one === 0) return 0;
     s += one;
   }
-  if (term && d.title === term) s += 60;
-  else if (term && d.title.startsWith(term)) s += 20;
+  const names = [d.title, ...d.pinNames];
+  if (term && names.includes(term)) s += 60;
+  else if (term && names.some((n) => n.startsWith(term))) s += 20;
   return s;
 }
 
 /**
  * The match rule every page shares: every quoted phrase is present, and every
- * unquoted word is somewhere in the title, an alias, a tag, the kind of entry,
+ * unquoted word is somewhere in the title, a pin's name, an alias, a tag, the kind of entry,
  * its place, the summary or the note text. An empty query matches everything.
  */
 export function searchMatches(e: SearchDoc, q: CompiledQuery): boolean {
@@ -365,7 +371,7 @@ export function closeEntries<T extends SearchDoc>(
   for (const e of pool) {
     if (q.phrases.length > 0 && !matchesPhrases(e, q.phrases)) continue;
     const d = foldDoc(e);
-    const names = [d.title, ...d.aliases].flatMap((name) => {
+    const names = [d.title, ...d.pinNames, ...d.aliases].flatMap((name) => {
       const parts = name.split(/[^\p{L}\p{N}']+/u).filter(Boolean);
       return parts.length > 1 ? [...parts, parts.join("")] : parts;
     });
@@ -388,11 +394,15 @@ const entityDocs = new WeakMap<Entity, SearchDoc>();
 
 /**
  * An atlas.json entity as search sees it: same fields and note text as its index
- * entry. `where` (from `whereIs`) lets a page find entries by their place.
+ * entry. `where` (from `whereIs`) lets a page find entries by their place, `pinNames` (from
+ * `pinNamesOf`) by what the map calls them.
  */
-export function entitySearchDoc(entity: Entity, where?: string | null): SearchDoc {
+export function entitySearchDoc(
+  entity: Entity,
+  { where, pinNames }: Pick<SearchDoc, "where" | "pinNames"> = {},
+): SearchDoc {
   let doc = entityDocs.get(entity);
-  if (!doc || (where !== undefined && doc.where !== where)) {
+  if (!doc || doc.where !== where || doc.pinNames !== pinNames) {
     doc = {
       title: entity.title,
       aliases: entity.aliases,
@@ -400,6 +410,7 @@ export function entitySearchDoc(entity: Entity, where?: string | null): SearchDo
       type: entity.type,
       summary: entity.summary,
       where,
+      pinNames,
       searchText: toSearchText(searchBodyText(entity.body ?? "")),
     };
     entityDocs.set(entity, doc);

@@ -28,6 +28,7 @@ export interface SearchIndexEntry {
   title: string;
   type: string;
   aliases: string[];
+  pinNames?: readonly string[];  // from the atlas's pins on load (`currentEntries`), not shipped
   tags: string[];
   summary?: string;
   excerpt?: string;

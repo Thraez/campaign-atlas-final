@@ -25,6 +25,8 @@ import { WorldChips } from "@/atlas/browse/WorldChips";
 import { leadLine, noteStart } from "@/atlas/browse/leadLine";
 import { loadAllNotes } from "@/atlas/notes/playerNotes";
 import { PageHeader } from "@/atlas/shell/PageHeader";
+import { pinNamesOf } from "@/atlas/pins/pinName";
+import { PinNames } from "@/atlas/pins/PinNames";
 import { whereIs } from "@/atlas/story/whereIs";
 import { normalizeAtlasAssetUrl } from "@/atlas/url";
 
@@ -71,14 +73,17 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
   const notes = useMemo(() => (project ? loadAllNotes() : {}), [project]);
 
   const facetFilteredEntries = useMemo(() => {
-    const all = project?.entities ?? [];
+    if (!project) return [];
     const q = compileQuery(query);
-    return all.filter((e) => {
+    return project.entities.filter((e) => {
       if (mine && !notes[e.id]?.text.trim()) return false;
       if (activeWorld && e.world !== activeWorld) return false;
       if (mode === "tag" && !e.tags.includes(facetDecoded)) return false;
       if (mode === "type" && typeGroup(e.type) !== typeGroup(facetDecoded)) return false;
-      const doc = entitySearchDoc(e, project && whereIs(project, e));
+      const doc = entitySearchDoc(e, {
+        where: whereIs(project, e),
+        pinNames: pinNamesOf(project, e.id),
+      });
       if (!mine) return searchMatches(doc, q);
       // Among my notes, what I wrote counts too.
       const text = `${doc.searchText ?? ""} ${toSearchText(notes[e.id].text)}`;
@@ -204,6 +209,7 @@ export default function AtlasBrowse({ mode = "browse" }: { mode?: Mode }) {
             >
               {e.title}
             </Link>
+            {query && <PinNames names={pinNamesOf(project, e.id)} />}
             {type && (
               <Link
                 to={`/atlas/type/${encodeURIComponent(e.type)}`}

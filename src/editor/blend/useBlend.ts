@@ -19,6 +19,10 @@ import { BlendPreviews, type ShownPicture, type WantedPicture } from "./previews
 
 const slotOf = (mapId: string, layerId: string) => JSON.stringify([mapId, layerId]);
 
+/** Nothing to see: what stands in for a picture that isn't made yet. */
+const NOTHING =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E";
+
 type SeaSettings = Pick<OceanV2, "color" | "reach" | "texture">;
 
 type Trying = { mapId: string; layerId: string; blend: BlendV2 } | null;
@@ -164,8 +168,12 @@ export function useBlend({
         mapId === plain
           ? layers.map((l) => ({ ...l, softEdge: undefined }))
           : layers.map((l) => {
-              const url = pictures.get(slotOf(mapId, l.id))?.url;
-              return url ? { ...l, src: url, blended: true, softEdge: undefined } : l;
+              const { url, problem } = pictures.get(slotOf(mapId, l.id)) ?? {};
+              // One that goes into the land comes when it is made. Its original would show what is left
+              // out, and cover the land with it; it shows only when the blended one can't be made.
+              // Not by `softEdge`: a map of two pictures, or one that goes round, has none.
+              const src = url ?? (l.blended && !problem ? NOTHING : undefined);
+              return src ? { ...l, src, blended: true, softEdge: undefined } : l;
             }),
       seaOf: (mapId) => (mapId === null ? sea : null),
     }),

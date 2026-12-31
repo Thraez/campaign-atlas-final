@@ -1,6 +1,6 @@
 /** The new editor's dev-server routes (ADR-0005), one module each. */
 import type { DevRoute } from "../../vite-plugin-atlas-save";
-import { blendPictureRoute, blendSeaRoute } from "./blend";
+import { blendedImageRoute, blendPictureRoute, blendSeaRoute } from "./blend";
 import { audioRoute, filesRoute } from "./files";
 import { asideRoute, fullCopyRoute, historyRoute, keepVersionRoute, versionRoute } from "./history";
 import { hiddenNamesRoute } from "./hiddenNames";
@@ -33,6 +33,7 @@ const ROUTES: readonly DevRoute[] = [
   uploadRoute,
   trashRoute,
   blendPictureRoute,
+  blendedImageRoute,
   blendSeaRoute,
   writeRoute,
   startRoute,
