@@ -17,6 +17,9 @@ Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sou
 
 Decisions:
 
+- Asked on 2026-12-31, no answer yet: may the three town pictures go on the public GitHub, or do they wait for private hosting; the real
+  name of one of the towns; is the size of another right; should a pin with a name of its own show that name on its card (a place in
+  disguise); join hard line wraps in notes; keep the comments in `world.yaml` when the editor saves.
 - Secrets for one character: to have them on the site, put the players' keys on GitHub once
   (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
