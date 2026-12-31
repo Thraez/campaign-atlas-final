@@ -65,11 +65,11 @@ describe("Phase 3 parity fixture — representative DM note", () => {
     expect(html).toContain("<h2>Overview</h2>");
   });
 
-  it("renders a single newline inside a paragraph as <br> (Obsidian parity)", () => {
-    expect(html).toMatch(/A flooded dwarven vault beneath the city\.<br>\s*The water rises a foot each night\./);
+  it("joins lines with a single newline between them, unlike Obsidian's default", () => {
+    expect(html).toMatch(/beneath the city\.\sThe water rises a foot each night\./);
   });
 
-  it("keeps a blank line as a separate paragraph, not a <br>-join", () => {
+  it("keeps a blank line as a separate paragraph", () => {
     expect(html).toContain("<p>A flooded dwarven vault");
     // The "It hides a relic..." sentence is after a blank line → its own <p>.
     expect(html).toMatch(/<p>It hides a <strong>relic<\/strong>/);
@@ -129,7 +129,6 @@ describe("Phase 3 parity fixture — representative DM note", () => {
     expect(safe).toContain("atlas-callout-warning");
     expect(safe).toContain("atlas-task-done");
     expect(safe).toContain('id="fn-t"');
-    expect(safe).toContain("<br>");
     expect(safe).not.toContain("<script");
   });
 

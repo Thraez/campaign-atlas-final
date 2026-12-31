@@ -12,6 +12,10 @@ The atlas's content layer (`content/`) **is already an Obsidian-compatible vault
 
 This is the lowest-friction path. If you have an existing vault you want to fold in, just copy its folder under `content/<your-world>/` and add an `_atlas/world.yaml`.
 
+**Line breaks.** Obsidian shows a single line break inside a paragraph; the atlas joins the lines. For a
+break players should see (a poem, a letter), end the line with two spaces or a backslash, or write `<br>`.
+A blank line starts a new paragraph in both. Sync changes nothing in the text for this.
+
 ### Hosting guard (R-01, 2026-11-07)
 
 The GitHub repo is public, so real vault content waits until hosting is private (plan ticket H-04:
