@@ -2,7 +2,7 @@
  * The table's state and its rules (R-123, part 5): which version is on it, which waits, and where it
  * looks. No I/O.
  */
-import type { TableState } from "../../../src/atlas/table/messages";
+import type { SeenView, TableState } from "../../../src/atlas/table/messages";
 import type { Blocked, DmView, TableMode } from "../../../src/editor/table/types";
 import { stillThere, whatTableGets, type Marks, type TableAtlas } from "./whatTableGets";
 
@@ -66,8 +66,17 @@ export const newTable = <V extends Version>(
 /** Hold still, also while it is dark. */
 export const holds = (t: Table) => (t.mode === "blank" ? t.before : t.mode) === "hold";
 
-/** The window gets this and nothing else of it: not how a card was opened. */
-const seenBy = ({ map, center, span, place }: DmView) => ({ map, center, span, place });
+/**
+ * The window gets this and nothing else of it. The pin a card was opened by is one its version has
+ * (`whatTableGets`): the card has that pin's name.
+ */
+const seenBy = ({ map, center, span, place, by }: DmView): SeenView => ({
+  map,
+  center,
+  span,
+  place,
+  ...(place !== null && by?.kind === "pin" ? { pin: [by.x, by.y] } : {}),
+});
 
 /** What the window is sent. */
 export const stateOf = (t: Table): TableState => ({

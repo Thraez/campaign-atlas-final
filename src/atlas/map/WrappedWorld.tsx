@@ -15,7 +15,7 @@ import { memo, useCallback, useMemo, type ReactNode } from "react";
 import type { Entity, MapDocument, MapPlacement, Region } from "@/atlas/content/schema";
 import { ownPlace } from "./mapPlace";
 import { MapShapes } from "./MapShapes";
-import { PlacementMarkers, type PinWays } from "./PlacementMarkers";
+import { PlacementMarkers, type OpenEntity, type PinPeek, type PinWays } from "./PlacementMarkers";
 import { MapImageLayers } from "./MapImageLayers";
 
 export interface WrappedWorldProps {
@@ -24,10 +24,10 @@ export interface WrappedWorldProps {
   placements: MapPlacement[];
   entityById: Map<string, Entity>;
   showGrid: boolean | null;
-  onOpenEntity: (id: string, fly?: boolean) => void;
+  onOpenEntity: OpenEntity;
   visited: Set<string>;
   openId: string | null;
-  onPinPeek?: (id: string, ev: MouseEvent) => void;
+  onPinPeek?: PinPeek;
   onPinPeekLeave?: () => void;
   /** Region hover cards: true only for a fine pointer (touch can't hover). */
   peekEnabled?: boolean;

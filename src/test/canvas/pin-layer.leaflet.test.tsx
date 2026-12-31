@@ -422,7 +422,7 @@ describe("a pin, by pointer and by key", () => {
     expect(holder("Gate")).toHaveTextContent("GateOpens Town");
     act(() => named("Gate")!.focus());
     fireEvent.keyDown(named("Gate")!, { key: "Enter" });
-    expect(pins.onEnter).toHaveBeenCalledWith("town", "gate");
+    expect(pins.onEnter).toHaveBeenCalledWith("town", "gate", gate.placement);
     // The pin goes with this view.
     expect(document.activeElement).toBe(map.getContainer());
 
@@ -430,6 +430,12 @@ describe("a pin, by pointer and by key", () => {
     expect(document.body.innerHTML).not.toContain("not-here");
     fireEvent.click(named("Well")!, { detail: 1 });
     expect(pins.onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes by its own name, for a screen reader and the pointer too", async () => {
+    await show(deepTree, source([pin("Lair", "isle", 1000, 800, { label: "Inn" })]), on("isle"), HOME); // prettier-ignore
+    expect(document.querySelector('[data-pin="isle/lair@isle"]')).toHaveAccessibleName("Inn, Capital"); // prettier-ignore
+    expect(document.body.innerHTML).not.toContain("Lair");
   });
 
   it("comes into view with the focus", async () => {

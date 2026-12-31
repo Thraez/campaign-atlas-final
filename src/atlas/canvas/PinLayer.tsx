@@ -44,10 +44,11 @@ import L from "leaflet";
 import { useMap } from "react-leaflet";
 import { useNearestPin } from "../map/nearestPin";
 import { pinHtml, pinTitle } from "../map/pinIcon";
-import type { MapPlacement, Point } from "../content/schema";
+import type { Point } from "../content/schema";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { Viewport } from "../ocean/zoomHandoff";
 import type { LabelSize } from "../pins/labelLayout";
+import type { PinSpot } from "../pins/pinName";
 import { guessSize, measureLabels, type LabelText } from "../pins/measureLabels";
 import { isBlended } from "./canvasGeometry";
 import { apply, invert, scaleOf, type Matrix } from "./matrix";
@@ -75,7 +76,7 @@ import { EASED_CLASS } from "./pictureReveal";
 import type { Scene, SceneMap } from "./scene";
 
 /** A pin with its map: what the caller hears of. */
-export type PressedPin = Pick<MapPlacement, "entityId" | "mapId" | "x" | "y">;
+export type PressedPin = PinSpot;
 
 /** The pins of the atlas and what they do. Keep it the same object while nothing in it changes. */
 export interface CanvasPins extends PinSource {
@@ -85,7 +86,7 @@ export interface CanvasPins extends PinSource {
   openId?: string | null;
   onOpen: (pin: PressedPin) => void;
   /** A pin that opens a map: `opens` gave it a name. */
-  onEnter?: (mapId: string, entityId: string) => void;
+  onEnter?: (mapId: string, entityId: string, pin: PressedPin) => void;
   onPeek?: (pin: PressedPin, ev: MouseEvent) => void;
   onPeekLeave?: () => void;
 }
@@ -172,7 +173,7 @@ const PinMark = memo(function PinMark({
     (el: HTMLElement | null) => register(id, el, here.at, here),
     [register, id, here],
   );
-  const title = pinTitle(ent, opens);
+  const title = pinTitle({ title: pin.text, type: ent.type }, opens);
   const html = useMemo(
     () => ({
       __html: pinHtml(pin.style, {
@@ -855,7 +856,7 @@ export function PinLayer({
     };
     const press = (pin: ScenePin) => {
       const { pins: now } = current.current;
-      if (pin.opens && now?.onEnter) now.onEnter(pin.p.opensMapId!, pin.p.entityId);
+      if (pin.opens && now?.onEnter) now.onEnter(pin.p.opensMapId!, pin.p.entityId, pin.p);
       else now?.onOpen(pin.p);
     };
     const click = (e: MouseEvent) => {

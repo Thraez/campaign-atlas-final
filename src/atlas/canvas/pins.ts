@@ -117,7 +117,7 @@ export function pinModel(tree: MapTree, source: PinSource | undefined): PinModel
           rank: rankOf(priority),
           at: apply(ground, at),
           under,
-          text: p.label ?? ent.title,
+          text: p.label || ent.title,
           opens,
           within: opens && under.find((id) => id === p.opensMapId),
         },

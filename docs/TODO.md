@@ -17,9 +17,8 @@ Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sou
 
 Decisions:
 
-- Asked on 2026-12-31, no answer yet: may the three town pictures go on the public GitHub, or do they wait for private hosting; the real
-  name of one of the towns; is the size of another right; should a pin with a name of its own show that name on its card (a place in
-  disguise); join hard line wraps in notes; keep the comments in `world.yaml` when the editor saves.
+- The name of the city above "The Unseeing Sun" on Eloria. It stands as "Unnamed city"; change `name` in `world.yaml`.
+- Show the three towns to players? They are DM only now.
 - Secrets for one character: to have them on the site, put the players' keys on GitHub once
   (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
@@ -42,8 +41,7 @@ window. For Isak: try it on a real second screen (`docs/DM_GUIDE.md`, "Show the 
 The wheel with 200 pins on every map is now smooth on a slow device too, but for the very first zoom in (R-123, "Part 2: open"). Not
 tried on a real phone.
 
-Three real town pictures are ready to zoom into, on the local branch `real-towns` only. The repo is public, so pushing it would show
-them to anyone. For Isak: may they go there, or do they wait for private hosting? One of them also needs its real name.
+Three real towns can be zoomed into (R-125), DM only. The owner said on 2026-12-31 that their pictures may be public.
 
 R-122, one sea: the engine, the editor's settings, the softer sea and seas of any colour are in `main` (PRs #202, #204, #205).
 
@@ -74,14 +72,15 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - Removing the synced notes of a public atlas leaves the pictures they brought: which of them came from the vault isn't
   recorded.
 - "Write it, then place it" makes two undo steps, the note and its pin. One step needs a change in the store.
-- A save in the editor writes `world.yaml` anew and drops the comments in it; the data stays the same (ADR-0005). Keep them?
 - While one zooms into a land, its neighbours in sight load whole too (R-91).
 - A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
-- Notes: a hard line wrap in the Markdown shows as a break in the middle of a sentence. The owner decides: join such lines, or keep them?
 - Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
 - With reduced motion, one name in fifty is now and then missing while the map zooms, and is there when it rests (R-123).
 - A dragged ocean turned from portrait to landscape and back stays at the closer zoom.
-- A pin with a name of its own still shows the note's real title on its card. That matters for a place in disguise.
+- Comments in `world.yaml` (ADR-0005): **Keep mine** over a file that was broken by hand drops the comments typed in that same edit;
+  when two pins of one note change in one save, a comment can land on the other pin; moving thousands of pins at once is slow.
+- On a phone, pressing any pin folds the story sheet and seals an opened secret again (read in the code, not tried).
+- A link, search or list shows a note's title, also when its pin and card have another name. Show the pin's name there too?
 - The table window goes dark once more than needed after it reconnects. A card that is open there stays when the DM adds a hidden pin of the
   same note, until the DM looks elsewhere (players had the card already).
 - The isolation scan compares a map's sounds by place, not by file.

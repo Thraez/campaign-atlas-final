@@ -8,7 +8,7 @@ import type { Finding } from "../publish/types";
 /** What the table does with the DM's moves and changes. */
 export type TableMode = "follow" | "hold" | "blank";
 
-/** What the DM sees. How its card was opened never goes to the window. */
+/** What the DM sees. Of how its card was opened the window hears only of a pin players have. */
 export interface DmView extends TableView {
   /** The pin or area on the map that was picked for it; null: the note itself, or there is none. */
   by: { kind: "pin"; x: number; y: number } | { kind: "area"; id: string } | null;

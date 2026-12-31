@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { BrowserRouter, useNavigate, type NavigateFunction } from "react-router";
-import { pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
+import { pinOfEntry, pushViewerSearch, replaceViewerSearch } from "@/atlas/viewerHistory";
 
 type RouterState = { key?: string; idx?: number } | null;
 const state = () => window.history.state as RouterState;
@@ -37,6 +37,21 @@ describe("viewer history writes keep react-router's index", () => {
     replaceViewerSearch("map=a&entity=x&cx=1&cy=2");
     expect(state()).toEqual(pushed);
     expect(window.location.search).toBe("?map=a&entity=x&cx=1&cy=2");
+  });
+
+  it("keeps the pin of an entry beside the router's state, and reads nothing else for one", () => {
+    const pin = { entityId: "x", mapId: "a", x: 1, y: 2 };
+    pushViewerSearch("entity=x", pin);
+    replaceViewerSearch("entity=x&cx=1");
+    expect(pinOfEntry()).toEqual(pin);
+    expect(state()?.idx).toBe(1);
+    replaceViewerSearch("", null);
+    expect(pinOfEntry()).toBeNull();
+    expect(state()?.idx).toBe(1);
+    for (const atlasPin of [null, "x", {}, { ...pin, x: "1" }]) {
+      window.history.replaceState({ atlasPin }, "");
+      expect(pinOfEntry()).toBeNull();
+    }
   });
 
   it("a router navigation after viewer writes counts on from the right index", () => {

@@ -18,6 +18,12 @@ export interface TableView {
   place: string | null;
 }
 
+/** What a window gets of it. */
+export interface SeenView extends TableView {
+  /** The players' pin the card was opened by: a note's pins can have different names. */
+  pin?: Point;
+}
+
 /** From the server to the window. */
 export interface TableState {
   /** New for each start of the server. */
@@ -27,14 +33,14 @@ export interface TableState {
   making: boolean;
   /** The build to show. */
   site: { n: number; url: string } | null;
-  view: TableView | null;
+  view: SeenView | null;
 }
 
 /** From the window to the player page inside it. */
 export interface TableMessage {
   /** The build's number, for the answer. */
   n: number;
-  view: TableView | null;
+  view: SeenView | null;
 }
 
 /** The page's answer: 0 once it listens, a build's number once its map is drawn. */
@@ -63,7 +69,9 @@ export function readTableMessage(v: unknown): TableMessage | null {
   if (!isRecord(v) || typeof v.n !== "number" || !Number.isInteger(v.n) || v.n < 1) return null;
   if (v.view === null) return { n: v.n, view: null };
   const view = readTableView(v.view);
-  return view && { n: v.n, view };
+  if (!view) return null;
+  const { pin } = v.view as { pin?: unknown };
+  return { n: v.n, view: isPoint(pin) ? { ...view, pin: [pin[0], pin[1]] } : view };
 }
 
 /** The window's own origin, from the page's address (`?host=4290`): only that one is listened to. */
