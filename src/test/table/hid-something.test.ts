@@ -187,3 +187,79 @@ it("a note's text alone hides no place, and is told apart", () => {
   expect(changedNotes(before, after).size).toBe(1);
   expect(addsNothing(before, after)).toBe(false);
 });
+
+const route = (w: WorldFileV2) =>
+  map(w, "quessaly-world").routes!.find((r) => r.id === "gull-road")!;
+const area = (w: WorldFileV2) =>
+  map(w, "quessaly-world").regions!.find((r) => r.id === "saltmeadow")!;
+const pinOf = (w: WorldFileV2) =>
+  map(w, "quessaly-world").pins!.find((p) => p.note === "the-lantern-arch")!;
+
+it.each<[string, (w: WorldFileV2) => void]>([
+  ["a route's last leg", (w) => void route(w).waypoints.pop()],
+  ["a route's name", (w) => void (route(w).name = "The Road")],
+  ["an area's name", (w) => void (area(w).name = "The Meadow")],
+  ["an area's shape", (w) => void area(w).points.pop()],
+  ["a map's name", (w) => void (map(w).name = "The Mark")],
+  ["the map a pin opens", (w) => void delete pinOf(w).opensMap],
+])("what stands on a map and says something else now: %s", (_, change) => {
+  expect(hidSomething(before, world(change))).toBe(true);
+});
+
+it("a pin's name, also when it moves at once", () => {
+  const named = world((w) => void (pinOf(w).label = "Grave of the king"));
+  const plain = world((w) => {
+    delete pinOf(w).label;
+    pinOf(w).x += 3;
+  });
+  expect(hidSomething(named, plain)).toBe(true);
+});
+
+it("not who else gets an area", () => {
+  const after = world((w) => void (area(w).visibility = { main: "dm", sandbox: "player" }));
+  expect(hidSomething(before, after)).toBe(false);
+});
+
+it("a note's title, and not its text", () => {
+  const file = at("quessaly/places/the-lantern-arch.md");
+  const text = fs.readFileSync(file, "utf8");
+  const title = /^title: .*$/m;
+  expect(text).toMatch(title);
+  // With an id of its own, or another title makes it another note.
+  const own = text.replace("atlas:\n", "atlas:\n  id: the-lantern-arch\n");
+  fs.writeFileSync(file, own);
+  const was = getsNow(root, "sandbox");
+  expect(hidSomething(before, was)).toBe(false);
+  fs.writeFileSync(file, own.replace(title, "title: The Arch"));
+  const now = getsNow(root, "sandbox");
+  expect(now.has).toEqual(was.has);
+  expect(hidSomething(was, now)).toBe(true);
+});
+
+it("a sound that is gone", () => {
+  const sound = {
+    id: "gulls",
+    points: box(10, 10, 60, 60),
+    visibility: "player" as const,
+    bed: { src: "audio/frog-chorus.ogg" },
+  };
+  const loud = world((w) => void (map(w, "quessaly-world").sound = [sound]));
+  expect(hidSomething(before, loud)).toBe(false);
+  expect(addsNothing(before, loud)).toBe(false);
+  const still = world((w) => void delete map(w, "quessaly-world").sound);
+  expect(hidSomething(loud, still)).toBe(true);
+});
+
+it("a note's picture and its hidden parts close its card and count as new", () => {
+  const changed = (now: Gets) => {
+    expect([...changedNotes(before, now)]).toEqual(["the-lantern-arch"]);
+    expect(addsNothing(before, now)).toBe(false);
+    fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
+  };
+  const arch = (w: WorldFileV2) => w.notes!["the-lantern-arch"];
+  changed(world((w) => void (arch(w).picture = "images/oskmark.png")));
+  changed(world((w) => void (w.hiddenParts = { "the-lantern-arch": { abc: "everyone" } })));
+  // Other bytes under the same name.
+  fs.appendFileSync(at("quessaly/_atlas/images/the-lantern-arch.png"), "x");
+  changed(getsNow(root, "sandbox"));
+});

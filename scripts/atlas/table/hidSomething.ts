@@ -18,7 +18,7 @@ import { litRings } from "../../../src/editor/model/fog";
 
 /** What one campaign gets of the content. */
 export interface Gets {
-  /** Maps, areas, routes and notes, by kind and id. */
+  /** Maps, areas, routes, sounds and notes, by kind and id. */
   has: ReadonlySet<string>;
   /** Pins, by map and note: where each that players get lies. */
   pins: ReadonlyMap<string, readonly string[]>;
@@ -32,14 +32,17 @@ export interface Gets {
 
 export const noteKey = (id: string) => `note ${id}`;
 
+/** Without who else gets it. */
+const shown = (it: object | undefined) => it && { ...it, visibility: undefined };
+
 export function getsOf(
   gets: CampaignResolution,
   worlds: readonly WorldModel[],
   file: CampaignFileV2,
   /** What a map's picture file holds, as a hash. */
   pictureOf: (world: string, src: string) => string,
-  /** All that a note says, to its players or not. */
-  textOf: ReadonlyMap<string, string>,
+  /** Of a note: how it stands on a map, and all it says and shows, to its players or not. */
+  noteOf: (world: string, id: string) => { name: unknown; all: unknown },
 ): Gets {
   const has = new Set<string>();
   const says = new Map<string, string>();
@@ -72,13 +75,22 @@ export function getsOf(
   }
   for (const r of gets.regions) {
     const it = byId.get(r.map)?.map.regions?.find((x) => x.id === r.id);
-    if (r.ships) add(`area ${r.map} ${r.id}`, it);
+    if (r.ships) add(`area ${r.map} ${r.id}`, shown(it));
   }
   for (const r of gets.routes) {
     const it = byId.get(r.map)?.map.routes?.find((x) => x.id === r.id);
-    if (r.ships) add(`route ${r.map} ${r.id}`, it);
+    if (r.ships) add(`route ${r.map} ${r.id}`, shown(it));
   }
-  for (const n of gets.notes) if (n.ships) add(noteKey(n.id), textOf.get(n.id));
+  for (const s of gets.sound) {
+    const it = byId.get(s.map)?.map.sound?.find((x) => x.id === s.id);
+    if (s.ships) add(`sound ${s.map} ${s.id}`, shown(it));
+  }
+  for (const n of gets.notes) {
+    if (!n.ships) continue;
+    const { name, all } = noteOf(n.world, n.id);
+    add(noteKey(n.id), all);
+    add(`name ${n.id}`, name);
+  }
   const pins = new Map<string, string[]>();
   const hiddenPins = new Set<string>();
   for (const p of gets.pins) {
@@ -124,13 +136,24 @@ function fogBack(was: FogOverlay | null, now: FogOverlay | null, size: FogMapSiz
   return litLost(was, now, size);
 }
 
-/** Whether players had something in `was` that they don't have in `now`. */
+/**
+ * Whether players had something in `was` that they don't have in `now`. What stands on a map and
+ * says or looks something else counts too: the old name may be what had to go. A note's text doesn't:
+ * only its card shows it (`changedNotes`).
+ */
 export function hidSomething(was: Gets, now: Gets): boolean {
   try {
-    for (const key of was.has) if (!now.has.has(key)) return true;
+    for (const key of was.has) {
+      if (!now.has.has(key)) return true;
+      if (!key.startsWith(noteKey("")) && now.says.get(key) !== was.says.get(key)) return true;
+    }
     for (const [key, spots] of was.pins) {
-      if ((now.pins.get(key)?.length ?? 0) < spots.length) return true;
+      const next = now.pins.get(key) ?? [];
+      if (next.length < spots.length) return true;
       if (spots.some((at) => now.hiddenPins.has(`${key} ${at}`))) return true;
+      // A pin may move, but what it said has to be there still.
+      const says = next.map((at) => now.says.get(`${key} ${at}`));
+      if (spots.some((at) => !says.includes(was.says.get(`${key} ${at}`)))) return true;
     }
     for (const [id, m] of was.maps) {
       const next = now.maps.get(id);
@@ -146,7 +169,7 @@ export function hidSomething(was: Gets, now: Gets): boolean {
 export const addsNothing = (was: Gets, now: Gets): boolean =>
   !hidSomething(now, was) && [...now.says].every(([key, words]) => was.says.get(key) === words);
 
-/** The notes players had whose text or properties changed. */
+/** The notes players had whose text, properties, pictures or hidden parts changed. */
 export function changedNotes(was: Gets, now: Gets): Set<string> {
   const out = new Set<string>();
   for (const [key, words] of was.says) {

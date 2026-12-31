@@ -3,6 +3,7 @@
  * R-123, part 5: the table's server on the invented world. One real build with every scan, for what
  * the window can get at; the rules round it with a build that only pretends.
  */
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -17,6 +18,22 @@ import { TableServer, type TableOptions } from "../../../scripts/atlas/table";
 vi.mock("../../../scripts/atlas/liveContent", async (original) => {
   const real = await original<typeof import("../../../scripts/atlas/liveContent")>();
   return { ...real, editorConfigFile: () => real.TEST_WORLD_CONFIG };
+});
+
+/** Runs once a site is served, before the table takes it: nothing else happens in between. */
+const served = vi.hoisted(() => ({ then: null as (() => void) | null }));
+vi.mock("../../../scripts/atlas/editor-publish/playerSite", async (original) => {
+  const real =
+    await original<typeof import("../../../scripts/atlas/editor-publish/playerSite")>();
+  return {
+    ...real,
+    servePlayerSite: async (site: string, campaign: string) => {
+      const up = await real.servePlayerSite(site, campaign);
+      served.then?.();
+      served.then = null;
+      return up;
+    },
+  };
 });
 
 const ROOT = process.cwd();
@@ -109,7 +126,8 @@ describe("on the real build", () => {
       fs
         .readdirSync(d, { withFileTypes: true })
         .flatMap((e) => (e.isDirectory() ? files(path.join(d, e.name)) : [path.join(d, e.name)]));
-    const site = path.join(dir, "table", String(win.last.site!.n), "site");
+    const runs = path.join(dir, "table");
+    const site = path.join(runs, fs.readdirSync(runs)[0], String(win.last.site!.n), "site");
     // The app's own code is the same for every campaign.
     const shipped = files(site).filter((f) => !f.startsWith(path.join(site, "assets") + path.sep));
     const all = [
@@ -186,6 +204,10 @@ function pretend(over: Partial<TableOptions> = {}) {
   const make = () => new TableServer({ root, places, port: 0, build, ...over });
   return { root, control, make, places };
 }
+/** A watcher that hears nothing. */
+class Deaf extends EventEmitter {
+  close = () => {};
+}
 const gate = () => {
   let open = () => {};
   const wait = new Promise<void>((r) => (open = r));
@@ -238,7 +260,10 @@ describe("the rules", () => {
     expect(win.last.site).toBeNull();
     expect(win.text).not.toContain(HIDDEN);
     expect(table.info().failed).toEqual([{ message: `Players could read ${HIDDEN}` }]);
-    expect(fs.readdirSync(made.places.dir)).toEqual([]);
+    const left = fs.readdirSync(made.places.dir).flatMap((d) =>
+      fs.readdirSync(path.join(made.places.dir, d)),
+    );
+    expect(left).toEqual([]);
   });
 
   it("stays where it was for a hidden map", async () => {
@@ -426,6 +451,96 @@ describe("the rules", () => {
     await win.wentDark();
     await table.idle();
     expect(win.states.some((s) => s.site && s.site.n === waiting)).toBe(false);
+  });
+
+  it.each(["show", "follow"] as const)(
+    "a version that waits goes when its text is taken out again (%s)",
+    async (how) => {
+      await shown();
+      await table.mode("hold");
+      const note = "content-next/quessaly/places/the-lantern-arch.md";
+      const file = path.join(made.root, note);
+      const plain = fs.readFileSync(file, "utf8");
+      fs.writeFileSync(file, `${plain}\nThe king is a ghost.\n`);
+      await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+      const withText = made.control.builds;
+      const g = gate();
+      made.control.gate = g.wait;
+      // Not quite as it was: a new build has to be made.
+      fs.writeFileSync(file, `${plain}\nThe king is well.\n`);
+      await vi.waitFor(() => expect(made.control.builds).toBe(withText + 1), 5000);
+      expect(table.info().ready).toBe(false);
+      await (how === "show" ? table.show() : table.mode("follow"));
+      g.open();
+      await table.idle();
+      await table.show();
+      await win.until((s) => s.site!.n > withText);
+      expect(win.states.some((s) => s.site?.n === withText)).toBe(false);
+    },
+  );
+
+  it("looks at the content once more before a version goes up", async () => {
+    await shown();
+    // The change isn't told of: the watcher is late.
+    const quiet = vi.spyOn(fs, "watch").mockImplementation(() => new Deaf() as never);
+    table.close();
+    let early = "";
+    served.then = () => {
+      early = fs.readdirSync(made.places.dir).flatMap((d) =>
+        fs.readdirSync(path.join(made.places.dir, d)),
+      )[0];
+      edit(...HIDE);
+    };
+    await table.open("sandbox");
+    win.close();
+    win = new Win(table.info().url);
+    await win.until((s) => !s.covered);
+    expect(Number(early)).toBeGreaterThan(0);
+    expect(win.states.flatMap((s) => (s.site ? [s.site.n] : []))).not.toContain(Number(early));
+    quiet.mockRestore();
+  });
+
+  it("goes dark when it can't hear of changes, and comes back when it can", async () => {
+    const { n } = await shown();
+    table.close();
+    const ears: Deaf[] = [];
+    let works = true;
+    const watch = vi.spyOn(fs, "watch").mockImplementation(() => {
+      if (!works) throw new Error("no more watchers");
+      ears.push(new Deaf());
+      return ears.at(-1) as never;
+    });
+    await table.open("sandbox");
+    win.close();
+    win = new Win(table.info().url);
+    await win.until((s) => !s.covered);
+    // Once broken, it listens again.
+    ears[0].emit("error", new Error("broken"));
+    await vi.waitFor(() => expect(ears.length).toBe(2));
+    await table.idle();
+    expect(win.last.covered).toBe(false);
+    works = false;
+    ears[1].emit("error", new Error("broken"));
+    await win.until((s) => s.covered && s.site === null);
+    expect(table.info().failed).toHaveLength(1);
+    works = true;
+    await win.until((s) => !s.covered && s.site!.n > n);
+    expect(table.info().failed).toBeNull();
+    watch.mockRestore();
+  });
+
+  it("leaves the files of another dev server alone, and takes those of one that is gone", async () => {
+    await shown();
+    const gone = path.join(made.places.dir, "999999999-x", "1");
+    fs.mkdirSync(gone, { recursive: true });
+    const { url } = win.last.site!;
+    const memory = fs.readFileSync(`${made.places.dir}.json`, "utf8");
+    const second = made.make();
+    expect(fs.existsSync(gone)).toBe(false);
+    expect(await status(url)).toBe(200);
+    second.close();
+    expect(fs.readFileSync(`${made.places.dir}.json`, "utf8")).toBe(memory);
+    expect(await status(url)).toBe(200);
   });
 
   it("covers after a restart until a build passes", async () => {

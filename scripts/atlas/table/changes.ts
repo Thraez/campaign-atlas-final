@@ -10,6 +10,8 @@ import type { DevRoute } from "../../vite-plugin-atlas-save";
 const QUIET_MS = 150;
 /** But it doesn't wait longer than this for quiet. */
 const MOST_MS = 1000;
+/** How long after a watcher that can't be had the next try is. */
+const AGAIN_MS = 1000;
 
 const listeners = new Map<string, () => void>();
 
@@ -28,12 +30,20 @@ export const tellsTable = (route: DevRoute): DevRoute =>
         },
       };
 
-/** Calls `begins` at each change, and `rests` once it is quiet. */
+export interface Ears {
+  /** Whether the folder is being watched. If not, a change can go by unseen. */
+  hears(): boolean;
+  /** As if something had changed. */
+  heard(): void;
+  stop(): void;
+}
+
+/** Calls `begins` at each change, and `rests` once it is quiet. A watcher that breaks is a change too. */
 export function hearChanges(
   root: string,
   contentRoot: string,
   on: { begins: () => void; rests: () => void },
-): () => void {
+): Ears {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let since = 0;
   const heard = () => {
@@ -47,12 +57,39 @@ export function hearChanges(
     }, wait);
   };
   listeners.set(root, heard);
-  const watcher = fs.watch(contentRoot, { recursive: true, persistent: false }, heard);
-  // The folder itself is gone or can't be watched: that is a change too.
-  watcher.on("error", heard);
-  return () => {
-    clearTimeout(timer);
-    watcher.close();
-    if (listeners.get(root) === heard) listeners.delete(root);
+  let watcher: fs.FSWatcher | null = null;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  const watch = () => {
+    try {
+      const mine = fs.watch(contentRoot, { recursive: true, persistent: false }, heard);
+      watcher = mine;
+      mine.on("error", () => {
+        if (watcher !== mine) return;
+        mine.close();
+        watcher = null;
+        watch();
+        // Something may have changed while nobody listened.
+        heard();
+      });
+    } catch {
+      again = setTimeout(() => {
+        watch();
+        if (watcher) heard();
+      }, AGAIN_MS);
+      again.unref();
+    }
+  };
+  watch();
+  return {
+    hears: () => watcher !== null,
+    heard,
+    stop: () => {
+      clearTimeout(timer);
+      clearTimeout(again);
+      const last = watcher;
+      watcher = null;
+      last?.close();
+      if (listeners.get(root) === heard) listeners.delete(root);
+    },
   };
 }

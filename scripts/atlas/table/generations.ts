@@ -8,6 +8,9 @@ import type http from "node:http";
 import path from "node:path";
 import type { Finding } from "../../../src/editor/publish/types";
 import { Stopped } from "../editor-publish/child";
+import { fileInside } from "../build/campaignStore";
+import { noteImagePath } from "../../../src/atlas/content/noteSource";
+import { extractImageEmbedFilenames } from "../../../src/atlas/content/renderEntityMarkdown";
 import { configPathOf, readContent } from "../editor-publish/content";
 import { JobFailure } from "../editor-publish/jobs";
 import { previewDirOf } from "../editor-publish/preview";
@@ -33,7 +36,7 @@ export interface Places {
   root: string;
   /** Holds the app, shared with the preview. */
   appDir: string;
-  /** Holds a folder per build, and nothing else. */
+  /** Holds a folder per run of the table with one per build in it, and nothing else. */
   dir: string;
 }
 
@@ -62,18 +65,52 @@ function pictureHash(file: string): string {
   return hash;
 }
 
+/** The same for a picture a note names, which may not be there: then the build says so. */
+function notePictureHash(assetDir: string, src: string): string | null {
+  const file = fileInside(assetDir, noteImagePath(src));
+  try {
+    return file && pictureHash(file);
+  } catch {
+    return null;
+  }
+}
+
 /** What a campaign's players get of the content as it is on disk. Throws when it can't be read. */
 export function getsNow(root: string, campaign: string): Gets {
   const { cfg, loaded, resolved } = readContent(root);
   const gets = resolved.find((r) => r.campaign === campaign);
   const file = loaded.model.campaigns.find((c) => c.id === campaign);
   if (!gets || !file) throw new Error("there is no such campaign");
+  const assets = (world: string) => path.join(cfg.contentRoot, world, "_atlas");
+  const notes = new Map(loaded.notes.map((n) => [`${n.world}\0${n.note.id}`, n.note]));
+  const worlds = new Map(loaded.model.worlds.map((w) => [w.world.id, w]));
   return getsOf(
     gets,
     loaded.model.worlds,
     file,
-    (world, src) => pictureHash(path.join(cfg.contentRoot, world, "_atlas", src)),
-    new Map(loaded.notes.map(({ note }) => [note.id, JSON.stringify([note.data, note.body])])),
+    (world, src) => pictureHash(path.join(assets(world), src)),
+    (world, id) => {
+      const note = notes.get(`${world}\0${id}`)!;
+      const { notes: entries, hiddenParts } = worlds.get(world)!;
+      const entry = entries?.[id];
+      const own = Array.isArray(note.atlas.images) ? note.atlas.images : [];
+      const pictures = [
+        ...(entry?.picture ? [entry.picture] : []),
+        ...own.filter((x): x is string => typeof x === "string"),
+        ...extractImageEmbedFilenames(note.body).map((f) => `images/${f}`),
+      ];
+      return {
+        // Its kind too: that is how its pin looks.
+        name: [note.title, note.type],
+        all: [
+          note.data,
+          note.body,
+          entry,
+          pictures.map((src) => notePictureHash(assets(world), src)),
+          (hiddenParts as Record<string, unknown> | null | undefined)?.[id],
+        ],
+      };
+    },
   );
 }
 

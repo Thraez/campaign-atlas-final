@@ -21,6 +21,7 @@ function page(port: number) {
   let state: TableState | null = null;
   let now: Frame | null = null;
   let next: Frame | null = null;
+  let slow = "";
   let gaveUp = "";
   let timer = 0;
 
@@ -44,10 +45,15 @@ function page(port: number) {
     document.body.insertBefore(el, cover);
     clearTimeout(timer);
     timer = window.setTimeout(() => {
-      gaveUp = key;
       drop(next);
       next = null;
       said(site.n, false);
+      // Once more: the computer may only have been busy.
+      if (slow === key) gaveUp = key;
+      else {
+        slow = key;
+        load(key, site);
+      }
     }, READY_MS);
   };
   const swap = (f: Frame) => {

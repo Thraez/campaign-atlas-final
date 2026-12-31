@@ -11,7 +11,7 @@ import type { Finding } from "../../../src/editor/publish/types";
 import type { TableInfo, TableMode } from "../../../src/editor/table/types";
 import { EditorRouteError, readEditorConfig } from "../editor-routes/contentRoot";
 import { BIND_HOST } from "../serveCampaigns";
-import { hearChanges } from "./changes";
+import { hearChanges, type Ears } from "./changes";
 import {
   buildGeneration,
   contentNow,
@@ -38,10 +38,29 @@ export interface TableOptions {
   build?: Parameters<typeof buildGeneration>[4];
 }
 
+const DEAF: Finding = {
+  message: "The folder with your content can't be watched, so a change could go by unseen.",
+};
+
+/** The folders of runs whose process is gone. Another dev server may be at work in one. */
+function sweep(dir: string): void {
+  if (!fs.existsSync(dir)) return;
+  for (const run of fs.readdirSync(dir)) {
+    const pid = Number(/^(\d+)-/.exec(run)?.[1]);
+    try {
+      if (pid) process.kill(pid, 0);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ESRCH") continue;
+      fs.rmSync(path.join(dir, run), { recursive: true, force: true });
+    }
+  }
+}
+
 const isMode = (v: unknown): v is TableMode => v === "follow" || v === "hold" || v === "blank";
 
 export class TableServer {
   private readonly places: Places;
+  private readonly memory: string;
   private readonly port: number;
   private readonly build: TableOptions["build"];
   private readonly run = randomUUID();
@@ -61,7 +80,9 @@ export class TableServer {
   private took: Gets | null = null;
   /** The content as it was last looked at. */
   private seen: string | null = null;
-  private deaf: (() => void) | null = null;
+  /** The content is other than when it was last looked at, and nobody told of it. */
+  private stale = false;
+  private ears: Ears | null = null;
   /** While a change is being looked at: until it is. */
   private checking: Promise<void> | null = null;
   private wasChecked = () => {};
@@ -69,17 +90,16 @@ export class TableServer {
   private old: Generation[] = [];
 
   constructor({ root, places = placesOf(root), port = TABLE_PORT, build }: TableOptions) {
-    this.places = places;
+    this.places = { ...places, dir: path.join(places.dir, `${process.pid}-${this.run}`) };
+    this.memory = `${places.dir}.json`;
     this.port = port;
     this.build = build;
-    fs.rmSync(places.dir, { recursive: true, force: true });
+    sweep(places.dir);
   }
 
-  private get memory(): string {
-    return `${this.places.dir}.json`;
-  }
-
+  /** Only with the port: without it another dev server has the table, and this file is its own. */
   private remember(): void {
+    if (!this.host) return;
     if (this.campaign === null) return fs.rmSync(this.memory, { force: true });
     fs.mkdirSync(path.dirname(this.memory), { recursive: true });
     const { mode, before } = this.t;
@@ -202,14 +222,15 @@ export class TableServer {
   /** The dev server ends. What the window shows stays: it was allowed. */
   shut(): void {
     this.stop?.abort();
-    this.deaf?.();
-    this.deaf = null;
+    this.ears?.stop();
+    this.ears = null;
     this.endCheck();
     for (const g of [this.t.up, this.t.ready, ...this.old]) discard(g);
     this.old = [];
     this.t.up = this.t.ready = null;
     this.host?.close();
     this.host = null;
+    void this.over.finally(() => fs.rmSync(this.places.dir, { recursive: true, force: true }));
   }
 
   /** For tests: until nothing is being looked at or built. */
@@ -220,7 +241,7 @@ export class TableServer {
   /** Hear of changes, as long as there is a table. */
   private listen(): void {
     const { root } = this.places;
-    this.deaf ??= hearChanges(root, readEditorConfig(root).contentRoot, {
+    this.ears ??= hearChanges(root, readEditorConfig(root).contentRoot, {
       begins: () => {
         this.t.checking = true;
         this.checking ??= new Promise((r) => (this.wasChecked = r));
@@ -243,8 +264,13 @@ export class TableServer {
     const { t, campaign } = this;
     try {
       if (campaign === null) return;
+      if (!this.ears?.hears()) return this.goDeaf();
       const content = contentNow(this.places.root);
-      if (content !== null && content === this.seen) return this.change(() => checked(t, t.shut));
+      // It waits for Show now, and may hold what the DM just took out again.
+      if (t.ready && t.ready.content !== content) this.change(() => (t.ready = null));
+      if (content !== null && content === this.seen && !this.stale) {
+        return this.change(() => checked(t, t.shut));
+      }
       let now: Gets | null = null;
       try {
         now = getsNow(this.places.root, campaign);
@@ -258,7 +284,6 @@ export class TableServer {
         this.took = t.up!.gets;
       }
       this.change(() => {
-        if (lost(t.ready)) t.ready = null;
         if (hides) takeDown(t);
         checked(t, t.up && now ? changedNotes(t.up.gets, now) : new Set());
       });
@@ -267,11 +292,28 @@ export class TableServer {
         this.stop?.abort();
         this.failed = null;
         this.seen = content;
-        if (t.ready?.content !== content) this.change(() => (t.ready = null));
-      } else if (t.up || t.ready || this.building || this.hid || this.failed) this.rebuild(content);
+        this.stale = false;
+      } else if (t.up || this.building || this.hid || this.failed || this.stale) {
+        this.rebuild(content);
+      }
     } finally {
       this.endCheck();
     }
+  }
+
+  /** Dark, and nothing is built, until the content is watched again. */
+  private goDeaf(): void {
+    const { t } = this;
+    this.stop?.abort();
+    this.building = false;
+    this.failed = [DEAF];
+    this.stale = true;
+    this.took ??= t.up && t.up.gets;
+    this.change(() => {
+      t.ready = null;
+      takeDown(t);
+      checked(t, new Set());
+    });
   }
 
   private tell(): void {
@@ -334,6 +376,7 @@ export class TableServer {
     const { campaign } = this;
     if (campaign === null) return;
     this.seen = content;
+    this.stale = false;
     this.stop?.abort();
     const stop = (this.stop = new AbortController());
     const before = this.over;
@@ -351,6 +394,13 @@ export class TableServer {
         // A change that isn't looked at yet may hide something of it.
         while (this.checking) await this.checking;
         if (stop.signal.aborted) return discard(made);
+        // Nobody may have told of the last change yet. From here to the window nothing waits.
+        if (!this.ears?.hears() || contentNow(this.places.root) !== made.content) {
+          discard(made);
+          this.stale = true;
+          this.ears?.heard();
+          return;
+        }
         this.failed = null;
         // It lifts the dark by itself also on Hold, unless it would show something more.
         const lifts = this.took !== null && addsNothing(this.took, made.gets);
