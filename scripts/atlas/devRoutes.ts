@@ -78,6 +78,13 @@ export const DEV_EDITOR_V2_PATHS = {
   historyAside: "/__atlas/v2/history/aside",
   /** Files that can't be read: GET which, and what can be put back; POST does it. */
   rescue: "/__atlas/v2/rescue",
+  /** The table window (R-123): GET how it stands; each POST changes it and answers the same. */
+  table: "/__atlas/v2/table",
+  tableOpen: "/__atlas/v2/table/open",
+  tableView: "/__atlas/v2/table/view",
+  tableMode: "/__atlas/v2/table/mode",
+  tableShow: "/__atlas/v2/table/show",
+  tableClose: "/__atlas/v2/table/close",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
   page: "/atlas/edit-next",
 } as const;

@@ -367,7 +367,7 @@ function plain(res: http.ServerResponse, status: number, body: string, head: boo
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, port: number) => void;
 
-function guarded(handle: Handler): Handler {
+export function guarded(handle: Handler): Handler {
   return (req, res, port) => {
     const head = req.method === "HEAD";
     if (!allowedHost(req, port)) return plain(res, 403, "Forbidden host\n", head);

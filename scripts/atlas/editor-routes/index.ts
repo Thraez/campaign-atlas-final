@@ -20,6 +20,7 @@ import { RESCUE_ROUTES } from "./rescue";
 import { removeVaultNotesRoute } from "./removeVaultNotes";
 import { sourceRoute } from "./source";
 import { startRoute } from "./start";
+import { TABLE_ROUTES } from "./table";
 import { writeRoute } from "./write";
 
 export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
@@ -53,4 +54,5 @@ export const EDITOR_V2_ROUTES: readonly DevRoute[] = [
   fullCopyRoute,
   asideRoute,
   ...RESCUE_ROUTES,
+  ...TABLE_ROUTES,
 ];

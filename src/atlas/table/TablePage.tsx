@@ -146,7 +146,9 @@ function TableMap({
   // Only for a new place: the open card alone moves nothing.
   const spot = JSON.stringify(look && [look.map, look.center, look.span]);
   const goRef = useRef(go);
-  goRef.current = go;
+  useEffect(() => {
+    goRef.current = go;
+  }, [go]);
   useEffect(() => goRef.current(reduceMotion), [spot, reduceMotion]);
   useEffect(() => {
     if (shot.then) show({ ...shot, camera: shot.then, glide: shot.glide + 1, then: null });

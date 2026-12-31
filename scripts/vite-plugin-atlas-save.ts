@@ -92,6 +92,7 @@ import {
 } from "./atlas/buildLock";
 import { DEV_API_PATHS, DEV_API_PREFIX } from "./atlas/devRoutes";
 import { EDITOR_V2_ROUTES } from "./atlas/editor-routes";
+import { endTable, resumeTable } from "./atlas/editor-routes/table";
 import { syncWritesAllowed } from "./atlas/hosting";
 import { serveDmMapFiles } from "./atlas/dmMapFiles";
 import { refreshDmAtlas } from "./atlas/dmAtlas";
@@ -2297,6 +2298,9 @@ export function atlasSavePlugin(): Plugin {
       server.middlewares.use(
         createDevRouter([...DEV_ROUTES, ...EDITOR_V2_ROUTES], server.config.root),
       );
+      // The table window (R-123) lives as long as this server.
+      resumeTable(server.config.root);
+      server.httpServer?.once("close", endTable);
     },
   };
 }
