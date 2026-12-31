@@ -4,8 +4,8 @@
  *
  * - Chart paper (P-07): a map that would leave a hole while it loads lies on a drawn chart
  *   until its pictures are in. A map inside another needs none: it comes in over its parent.
- * - Small copies (R-91): a player build gives a big picture a small copy (`layer.small`). It
- *   comes first, and the whole picture when the map is on screen larger than the copy.
+ * - Small copies (R-91): a player build gives a picture a small copy (`layer.small`). It comes
+ *   first, and the whole picture when the map is on screen larger than the copy, or soon will be.
  * - Blended maps (R-122): their pictures run over into the sea, past the map's edge, so they
  *   have no paper. All of it comes finished from the build: the browser only stacks pictures.
  *

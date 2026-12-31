@@ -17,7 +17,7 @@ import { runBuild } from "../../../scripts/build-atlas";
 import { smallMapCopy } from "../../../scripts/atlas/build/smallMap";
 import { run as checkFogSafety } from "../../../scripts/check-fog-safety";
 import { run as checkIsolation } from "../../../scripts/check-campaign-isolation";
-import { SMALL_MAP_SIDE } from "../../atlas/assets/imageEncoding";
+import { SMALL_MAP_SIDES, smallMapSide } from "../../atlas/assets/imageEncoding";
 import { isLit } from "../../atlas/fog/effectiveLit";
 import type { AtlasProject, FogOverlay, MapLayer } from "../../atlas/content/schema";
 
@@ -30,6 +30,9 @@ const FOG: FogOverlay = {
   conceals: [[[101, 31], [133, 33], [117, 62]]], // prettier-ignore
 };
 const BIG = { width: 3600, height: 2400 };
+/** The size of a real land; it lies in the world as `INSIDE`. */
+const MIDDLE = { width: 1500, height: 1000 };
+const INSIDE = "oskmark";
 
 let root: string;
 const store = (c: string) => path.join(root, ".atlas-campaigns", c, "atlas");
@@ -41,9 +44,9 @@ const read = (dir: string, src: string) =>
   fs.readFileSync(path.join(dir, src.replace(/^atlas\//, "")));
 
 /** Grain, so that it is heavy, as painted art is. */
-function painted(): Buffer {
+function painted({ width, height } = BIG): Buffer {
   let seed = 5;
-  const px = Buffer.alloc(BIG.width * BIG.height * 3);
+  const px = Buffer.alloc(width * height * 3);
   for (let i = 0; i < px.length; i++) {
     seed = (seed * 16807) % 2147483647;
     px[i] = 90 + (seed & 63);
@@ -71,10 +74,9 @@ beforeAll(async () => {
     .png({ compressionLevel: 1 })
     .toFile(path.join(root, "content-next/quessaly/_atlas/images/quessaly-world.png"));
   // A map inside it, open in main and under fog in sandbox.
-  fs.copyFileSync(
-    path.join(root, "content-next/quessaly/_atlas/images/quessaly-world.png"),
-    path.join(root, "content-next/quessaly/_atlas/images/oskmark.png"),
-  );
+  await sharp(painted(MIDDLE), { raw: { ...MIDDLE, channels: 3 } })
+    .png({ compressionLevel: 1 })
+    .toFile(path.join(root, "content-next/quessaly/_atlas/images/oskmark.png"));
   const yaml = path.join(root, "content-next/_atlas/campaigns/sandbox.yaml");
   const text = fs.readFileSync(yaml, "utf8");
   const open = `  ${WORLD}:\n    state: open\n`;
@@ -98,7 +100,7 @@ describe("which pictures get a copy", () => {
     expect(small).toMatch(/^atlas\/assets\/maps\/[0-9a-f]{16}\.webp$/);
     const copy = read(store("main"), small!);
     const { width, height, format, exif } = await sharp(copy).metadata();
-    expect({ width, height, format }).toEqual({ width: SMALL_MAP_SIDE, height: 1365, format: "webp" }); // prettier-ignore
+    expect({ width, height, format }).toEqual({ width: SMALL_MAP_SIDES.large, height: 1365, format: "webp" }); // prettier-ignore
     expect(exif).toBeUndefined();
     expect(copy.length * 2).toBeLessThan(read(store("main"), src).length);
     // Listed with the other pictures.
@@ -107,14 +109,16 @@ describe("which pictures get a copy", () => {
     );
   });
 
-  it("a map inside another too: it shows small there (R-123)", async () => {
-    const open = layerOf(store("main"), "oskmark");
+  it("a map inside another too, and a smaller picture a smaller one (R-123)", async () => {
+    const open = layerOf(store("main"), INSIDE);
     expect(open.small).toMatch(/\.webp$/);
-    const fogged = layerOf(store("sandbox"), "oskmark");
+    const copy = await sharp(read(store("main"), open.small!)).metadata();
+    expect([copy.width, smallMapSide(open)]).toEqual([1024, 1024]);
+    const fogged = layerOf(store("sandbox"), INSIDE);
     // Fog keeps a copy a PNG; the scans below read this one as well.
     expect(fogged.small).toMatch(/\.png$/);
     const { width } = await sharp(read(store("sandbox"), fogged.small!)).metadata();
-    expect(width).toBe(SMALL_MAP_SIDE);
+    expect(width).toBe(1024);
   });
 
   it("the whole picture ships as before, every pixel", async () => {
@@ -141,10 +145,12 @@ describe("which pictures get a copy", () => {
 
   it("a big picture that is light already gets none, and one that can't be read none", async () => {
     const plain = sharp({
-      create: { width: SMALL_MAP_SIDE + 50, height: 900, channels: 3, background: "#456" },
+      create: { width: SMALL_MAP_SIDES.large + 50, height: 900, channels: 3, background: "#456" },
     });
-    expect(await smallMapCopy(await plain.webp({ quality: 1 }).toBuffer())).toBeNull();
-    expect(await smallMapCopy(Buffer.from("no picture"))).toBeNull();
+    expect(
+      await smallMapCopy(await plain.webp({ quality: 1 }).toBuffer(), SMALL_MAP_SIDES.large),
+    ).toBeNull();
+    expect(await smallMapCopy(Buffer.from("no picture"), SMALL_MAP_SIDES.large)).toBeNull();
   });
 });
 
@@ -155,7 +161,7 @@ describe("the copy of a fogged map", () => {
     const { data, info } = await sharp(read(store("sandbox"), layer.small!))
       .raw()
       .toBuffer({ resolveWithObject: true });
-    expect([info.width, info.channels]).toEqual([SMALL_MAP_SIDE, 4]);
+    expect([info.width, info.channels]).toEqual([SMALL_MAP_SIDES.large, 4]);
     let fogged = 0;
     let shown = 0;
     let leaks = 0;
@@ -180,7 +186,7 @@ describe("the copy of a fogged map", () => {
   it("is far lighter than one that keeps every colour (R-108)", async () => {
     const copy = read(store("sandbox"), layerOf(store("sandbox")).small!);
     const everyColour = await sharp(read(store("sandbox"), layerOf(store("sandbox")).src))
-      .resize(SMALL_MAP_SIDE)
+      .resize(SMALL_MAP_SIDES.large)
       .png()
       .toBuffer();
     expect(copy.length * 2).toBeLessThan(everyColour.length);
@@ -199,12 +205,15 @@ describe("the copy of a fogged map", () => {
 describe("the scans read the copy", () => {
   let n = 0;
   /** sandbox's store with this put in place of the copy; undefined keeps it, null takes the file away. */
-  async function planted(change?: { bytes: Buffer | null; name?: string }): Promise<string> {
+  async function planted(
+    change?: { bytes: Buffer | null; name?: string },
+    map = WORLD,
+  ): Promise<string> {
     const dir = path.join(root, "scan", String(n++), "atlas");
     fs.cpSync(path.dirname(store("sandbox")), path.dirname(dir), { recursive: true });
     if (!change) return dir;
     const atlas = atlasOf(dir);
-    const layer = atlas.maps.find((m) => m.id === WORLD)!.layers[0] as MapLayer;
+    const layer = atlas.maps.find((m) => m.id === map)!.layers[0] as MapLayer;
     const file = (src: string) => path.join(dir, src.replace(/^atlas\//, ""));
     fs.rmSync(file(layer.small!));
     if (change.name) layer.small = `atlas/assets/maps/${change.name}`;
@@ -233,9 +242,9 @@ describe("the scans read the copy", () => {
       }),
     );
   /** What a copy made before the fog is painted out would be. */
-  const unfogged = () =>
-    sharp(read(store("main"), layerOf(store("main")).src))
-      .resize(SMALL_MAP_SIDE)
+  const unfogged = (map = WORLD) =>
+    sharp(read(store("main"), layerOf(store("main"), map).src))
+      .resize(smallMapSide(layerOf(store("main"), map)))
       .ensureAlpha();
 
   it("the store as built is clean", async () => {
@@ -248,6 +257,12 @@ describe("the scans read the copy", () => {
     const bytes = await unfogged().webp().toBuffer();
     expect(await fogScan(await planted({ bytes, name: "0123456789abcdef.webp" }))).toBe(13);
     expect(await fogScan(await planted({ bytes: await unfogged().png().toBuffer() }))).toBe(16);
+  });
+
+  it("the same for the copy of a smaller picture", async () => {
+    const png = await unfogged(INSIDE).png().toBuffer();
+    expect(await fogScan(await planted({ bytes: png }, INSIDE))).toBe(16);
+    expect(await fogScan(await planted({ bytes: null }, INSIDE))).toBe(17);
   });
 
   it("a copy that keeps the colour under its fog is 27", async () => {

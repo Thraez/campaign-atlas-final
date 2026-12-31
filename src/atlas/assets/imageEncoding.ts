@@ -60,12 +60,23 @@ export const SEA_TINT_NAME = "sea.webp";
 export const SEA_GRAIN_NAME = "grain.webp";
 
 /**
- * The small copy of a map, for when it shows small on the one round it (R-91): its longest side in
- * pixels. A picture no longer than this has no copy, and the player's map loads
- * the whole picture once it is shown larger than this. So the copy may be lossy:
- * nobody reads a map from it, and it is not the map's picture anywhere else.
+ * The small copy of a map, for when it shows small on the one round it (R-91): how long its
+ * longest side can be, in pixels. A picture no longer than its copy would be has none, and the
+ * player's map loads the whole picture once it is shown larger than the copy. So the copy may be
+ * lossy: nobody reads a map from it, and it is not the map's picture anywhere else.
  */
-export const SMALL_MAP_SIDE = 2048;
+export const SMALL_MAP_SIDES = { usual: 1024, large: 2048 } as const;
+
+/**
+ * The longest side of a layer's small copy: 2048 for a picture longer than that, else 1024. The
+ * build and the player's map both ask here, with what `atlas.json` says of the layer, so they
+ * can't differ. Where that says too little of the picture (an older atlas), the answer is the
+ * lesser: the whole picture then loads a little early, and never too late.
+ */
+export function smallMapSide(layer: { width: number; height: number; pxWidth?: number }): number {
+  const px = (layer.pxWidth ?? layer.width) * Math.max(1, layer.height / layer.width);
+  return px > SMALL_MAP_SIDES.large ? SMALL_MAP_SIDES.large : SMALL_MAP_SIDES.usual;
+}
 export const SMALL_MAP_WEBP_OPTIONS = { quality: WEBP_QUALITY } as const;
 /** How the colours of a fogged copy are chosen, which stays a PNG (R-108). */
 export const SMALL_FOG_PNG_OPTIONS = { palette: true, quality: 60 } as const;

@@ -693,6 +693,18 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .atlas-pins__pin.is-away {
   display: none;
 }
+/* Its mark is painted meanwhile (`pinSurface.ts`). Not `display: none`: its look is kept, so it is
+   back at once. */
+.atlas-canvas .atlas-pins__pin.is-painted {
+  content-visibility: hidden;
+}
+.atlas-canvas .atlas-pins-painted {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 99999; /* under the elements */
+  pointer-events: none;
+}
 .atlas-canvas .atlas-pins__pin.is-late {
   animation: atlas-pin-late 150ms linear backwards;
 }

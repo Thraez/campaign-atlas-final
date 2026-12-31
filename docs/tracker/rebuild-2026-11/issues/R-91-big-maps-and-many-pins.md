@@ -101,7 +101,7 @@ What is left on the desktop is marks that cover each other, see "Known limits".
 
 ## Provisional calls (for Isak's look)
 
-1. The copy's longest side is 2,048 pixels, and it is a WebP with loss: it is only seen small, or for a moment.
+1. The copy's longest side is 2,048 pixels (since 2026-12-31 a picture of 1,025 to 2,048 has one of 1,024), and it is a WebP with loss: it is only seen small, or for a moment.
 2. A copy of a fogged map stays a PNG without loss. The scan allows no colour under fog, and loss would put some
    there. It is therefore heavier (2 MB against 37 KB here).
 3. Only maps that lie on the ocean's level (no parent map) get a copy, and only when it is at most half as heavy.
@@ -116,3 +116,12 @@ What is left on the desktop is marks that cover each other, see "Known limits".
 - No scan compares an open map's copy with its whole picture. The build makes one from the other.
 - The copies are not on the map's own minimap; it uses the whole picture, which is loaded there anyway.
 - No real phone, and memory use on a phone was not measured.
+
+## Later: copies of smaller maps too (2026-12-31)
+
+With the real world's six lands on one ocean the first view loaded all of them whole. A picture over 1,024 px now has a copy too
+(`smallMapSide`), and while one zooms in the whole picture is asked for half a level sooner. Map bytes of the first view, one run
+each: 10.7 MB before, 1.9 MB after, on a desktop and a phone alike. On a phone with 9 Mbit all lands showed after 3.4 s, not 11.5.
+
+- Saved for offline from the ocean, lands one never opened are there as copies only. "Save the whole atlas" keeps all of it.
+- While one zooms into a land, its neighbours in sight load whole too.

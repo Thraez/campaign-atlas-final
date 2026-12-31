@@ -223,6 +223,25 @@ describe("what is in it", () => {
     expect(at(0)).toBe(false);
   });
 
+  it("a smaller picture has a smaller copy, whatever its map is measured in", () => {
+    const of = (layer: object, zoom: number, ahead = 0) => {
+      const m = map("m", 1448, 1086);
+      const t = buildMapTree(
+        makeProject({ maps: [{ ...m, layers: [{ ...m.layers[0], small: "s.webp", ...layer }] }] }),
+      );
+      const view = { kind: "map", mapId: "m" } as const;
+      const camera = { center: [724, 543] as [number, number], zoom: Math.log2(zoom), turn: 0 };
+      return sceneFor(t, view, camera, SCREENS[0], { ahead }).maps[0].small;
+    };
+    // 1448 px wide, so the copy is 1024.
+    expect([of({}, 1020 / 1448), of({}, 1028 / 1448)]).toEqual([true, false]);
+    // The picture itself is 4000 px wide: 2048.
+    const big = { pxWidth: 4000 };
+    expect([of(big, 2040 / 1448), of(big, 2056 / 1448)]).toEqual([true, false]);
+    // Zooming in, it asks sooner.
+    expect([of({}, 700 / 1448, 0.5), of({}, 750 / 1448, 0.5)]).toEqual([true, false]);
+  });
+
   it("holds a limited number of pictures, the largest on screen first", () => {
     const many = Array.from({ length: 60 }, (_, i) => map(`m${i}`, i === 7 ? 90 : 40, 40));
     const t = buildMapTree({

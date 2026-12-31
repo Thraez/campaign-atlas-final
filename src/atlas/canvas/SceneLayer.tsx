@@ -30,7 +30,7 @@ import { useMap } from "react-leaflet";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import type { TreeView } from "../ocean/zoomHandoff";
 import { CANVAS_IMAGE_PANE, fromLatLng, isBlended } from "./canvasGeometry";
-import { placeInView, sceneFor, viewToScreen, worldToView } from "./scene";
+import { placeInView, sceneFor, viewToScreen, WHOLE_AHEAD, worldToView } from "./scene";
 import type { Scene, SceneCamera, SceneMap } from "./scene";
 import { invert, multiply, scaleOf, type Matrix } from "./matrix";
 import { CurrentReveal, type Cover } from "./CurrentReveal";
@@ -225,10 +225,11 @@ export function SceneLayer({
     return { width: x, height: y };
   }, [map]);
   const sceneAt = useCallback(
-    (cam: SceneCamera) =>
+    (cam: SceneCamera, zoomingIn = false) =>
       sceneFor(now.current.tree, now.current.view, cam, screen(), {
         reduceMotion: now.current.reduceMotion,
         pixelRatio: window.devicePixelRatio || 1,
+        ahead: zoomingIn ? WHOLE_AHEAD : 0,
       }),
     [now, screen],
   );
@@ -352,7 +353,7 @@ export function SceneLayer({
       if (waiting.current || !base.current) return;
       const from = camera();
       const to = { ...from, center: fromLatLng(now.current.viewHeight, e.center), zoom: e.zoom };
-      const scene = sceneAt(to);
+      const scene = sceneAt(to, to.zoom > from.zoom);
       const before = sceneAt(from);
       began.current = new Map(before.maps.map((m) => [m.id, m.picture]));
       shown.current = scene;
@@ -367,7 +368,7 @@ export function SceneLayer({
       if (waiting.current || animating() || !base.current) return;
       const cam = camera();
       if (Math.abs(cam.zoom - base.current.zoom) > LAYOUT_LEVELS) return layout();
-      const scene = sceneAt(cam);
+      const scene = sceneAt(cam, cam.zoom > base.current.zoom);
       const old = shown.current;
       shown.current = scene;
       moveTo(cam);

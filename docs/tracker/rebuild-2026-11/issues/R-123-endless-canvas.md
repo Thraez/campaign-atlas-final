@@ -157,8 +157,10 @@ reveals nothing (left open by R-124).
 - A slow drag over a wide sea, with rests, slides back each time. One crosses it with quick drags or by zooming out.
 
 - Not tried on a real phone, a trackpad or in Safari.
-- The wheel misses its goal with 200 pins on every map (above). Next to try: fewer layers for the browser to put together, so
-  pins and names painted on one surface while the canvas moves.
+- The wheel is closer to its goal with 200 pins on every map, but misses it. While the map zooms, pins without a standing name
+  are now painted on one surface (`pinSurface.ts`). Frames within 25 ms, before and after (4x slowdown, with a GPU, medians of
+  5 runs on a busy Mac, so not comparable with the numbers above): wheel in 71 to 76%, out 35 to 65%, in again 69 to 75%; pinch
+  82 to 85%, 53 to 82%, 78 to 83%. Next to try: paint the names there too.
 - A map with more than 300 pins has only 300 of them in the page at once.
 - The name of a pin, unlike that of a map, can still lie under a map's large arrival name.
 - In the editor a handoff into a turned map turns the screen, and other maps' pins don't show there.

@@ -22,6 +22,19 @@ vi.mock("@/hooks/use-reduce-motion", async (original) => ({
   ...(await original<object>()),
   useReduceMotion: () => true,
 }));
+/** The canvas the marks are painted on, which jsdom lacks: what it was told last. */
+const painted = vi.hoisted(() => ({ on: false, now: [] as { x: number; y: number }[] }));
+vi.mock("@/atlas/canvas/pinSurface", () => ({
+  pinSurface: () =>
+    painted.on
+      ? {
+          markOf: () => ({}),
+          paint: (pins: { x: number; y: number }[]) => void (painted.now = [...pins]),
+          clear: () => void (painted.now = []),
+          remove: () => {},
+        }
+      : null,
+}));
 const { AtlasCanvas } = await import("@/atlas/canvas/AtlasCanvas");
 
 // Leaflet takes a page without transforms (jsdom) for one that only has whole zoom levels.
@@ -34,6 +47,8 @@ const on = (mapId: string): CanvasView => ({ kind: "map", mapId });
 let mouse: boolean;
 beforeEach(() => {
   mouse = true;
+  painted.on = false;
+  painted.now = [];
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -93,6 +108,8 @@ const settle = () => act(async () => void (await vi.runAllTimersAsync()));
 let map: L.Map;
 let go: (view: CanvasView, camera: ViewCamera) => Promise<void>;
 let view: CanvasView;
+/** Other pins, as a filter gives them. */
+let give: (pins: CanvasPins) => void;
 function Hold() {
   map = useMap();
   return null;
@@ -100,6 +117,8 @@ function Hold() {
 async function show(tree: MapTree, pins: CanvasPins, first: CanvasView, camera: ViewCamera) {
   function Page() {
     const [at, setAt] = useState({ view: first, camera });
+    const [given, setGiven] = useState(pins);
+    give = (next) => act(() => setGiven(next));
     view = at.view;
     go = async (v, c) => {
       act(() => setAt({ view: v, camera: c }));
@@ -112,7 +131,7 @@ async function show(tree: MapTree, pins: CanvasPins, first: CanvasView, camera: 
         camera={at.camera}
         onCameraChange={(c) => setAt((o) => ({ ...o, camera: c }))}
         onViewChange={(v, c) => setAt({ view: v, camera: c })}
-        pins={pins}
+        pins={given}
       >
         <Hold />
       </AtlasCanvas>
@@ -533,6 +552,78 @@ describe("many pins", () => {
       const spot = screenSpot(farm.parentElement!);
       expect(Math.hypot(spot[0] - p.x, spot[1] - p.y)).toBeLessThan(1);
     }
+  });
+
+  it("are painted while the map zooms, each at its spot, and are elements again at rest", async () => {
+    painted.on = true;
+    const list = crowd().map((p) => ({ ...p, entity: { ...p.entity, type: "npc" as const } }));
+    const pins = source(list);
+    await show(deepTree, pins, on("isle"), { center: [2000, 1500], zoom: -2 });
+    for (let i = 0; i < 15; i++) await settle();
+    const away = () => document.querySelectorAll(".is-painted").length;
+    const zoomTo = (zoom: number) =>
+      act(() => void map.setView(map.getCenter(), zoom, { animate: false }));
+    const spotOf = (i: number) => {
+      const at = apply(placeInView(deepTree, on("isle"), "isle")!, [
+        100 + (i % 70) * 50,
+        100 + Math.floor(i / 70) * 250,
+      ]);
+      const p = map.latLngToContainerPoint([3000 - at[1], at[0]]);
+      return [p.x, p.y];
+    };
+    expect(away()).toBe(0);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300))); // the last to come are in
+    zoomTo(-1.95);
+    expect(painted.now.length).toBeGreaterThanOrEqual(40);
+    expect(away()).toBeGreaterThanOrEqual(painted.now.length);
+    const spots = list.map((_, i) => spotOf(i));
+    for (const { x, y } of painted.now) {
+      expect(Math.min(...spots.map((s) => Math.hypot(s[0] - x, s[1] - y)))).toBeLessThan(1.5);
+    }
+    // One is in the page once: as an element or painted.
+    const shown = marks().filter((m) => !m.closest(".is-painted, .is-away, .is-unseen"));
+    expect(shown.length + away()).toBeLessThanOrEqual(300);
+
+    // A press brings the elements back at once, at their spots.
+    fireEvent.pointerDown(map.getContainer());
+    expect(away()).toBe(0);
+    expect(painted.now).toEqual([]);
+    zoomTo(-1.9);
+    expect(away()).toBeGreaterThan(0);
+    await settle();
+    expect(away()).toBe(0);
+    expect(painted.now).toEqual([]);
+    for (const m of marks().filter((e) => !e.closest(".is-unseen"))) {
+      const [x, y] = screenSpot(m.parentElement!);
+      const to = spotOf(Number(m.title.match(/\d+/)![0]));
+      expect(Math.hypot(x - to[0], y - to[1])).toBeLessThan(1.5);
+    }
+  });
+
+  it("that a filter takes away in the middle of a zoom leave the painting at once", async () => {
+    painted.on = true;
+    const list = crowd().map((p) => ({ ...p, entity: { ...p.entity, type: "npc" as const } }));
+    await show(deepTree, source(list), on("isle"), { center: [2000, 1500], zoom: -2 });
+    for (let i = 0; i < 15; i++) await settle();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    act(() => void map.setView(map.getCenter(), -1.95, { animate: false }));
+    expect(painted.now.length).toBeGreaterThanOrEqual(40);
+    give(source(list.slice(0, 3)));
+    expect(marks().length).toBeLessThanOrEqual(3);
+    expect(painted.now.length).toBeLessThanOrEqual(3);
+    give(source([]));
+    expect(painted.now).toEqual([]);
+  });
+
+  it("stay elements where they are few", async () => {
+    painted.on = true;
+    await show(deepTree, source(crowd().slice(0, 30)), on("isle"), {
+      center: [2000, 1500],
+      zoom: -2,
+    });
+    act(() => void map.setView(map.getCenter(), -1.9, { animate: false }));
+    expect(painted.now).toEqual([]);
+    expect(document.querySelector(".is-painted")).toBeNull();
   });
 
   it("come a few at a time, the most important first, and never more than 300", async () => {

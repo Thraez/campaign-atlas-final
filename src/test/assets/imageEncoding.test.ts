@@ -11,6 +11,7 @@ import {
   shouldConvertMapToWebp,
   mapKeepReason,
   formatOfFileName,
+  smallMapSide,
 } from "@/atlas/assets/imageEncoding";
 
 describe("map encoding", () => {
@@ -169,5 +170,21 @@ describe("editorImageTargetName", () => {
     expect(editorImageTargetName("Édric's Keep (final).png", "image/png")).toBe(
       "edrics-keep-final.webp",
     );
+  });
+});
+
+describe("smallMapSide", () => {
+  const side = (width: number, height: number, pxWidth?: number) =>
+    smallMapSide({ width, height, pxWidth });
+
+  it("goes by the picture's longest side, not by what its map is measured in", () => {
+    expect([side(1448, 1086), side(2048, 900), side(2049, 900)]).toEqual([1024, 1024, 2048]);
+    expect([side(600, 400, 3600), side(6000, 4000, 1500)]).toEqual([2048, 1024]);
+    expect(side(1500, 3000)).toBe(2048);
+    expect(side(150, 300, 1500)).toBe(2048);
+  });
+
+  it("where an older atlas doesn't say how large the picture is, it is the lesser", () => {
+    expect(side(600, 400)).toBe(1024);
   });
 });
