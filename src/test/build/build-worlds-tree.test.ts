@@ -145,6 +145,18 @@ describe("R-13: every world and the map tree", () => {
     );
   });
 
+  it("R-128: a map takes the side of its name along, and a hidden one leaves none behind", async () => {
+    const { root, edit } = testWorld();
+    edit("skerrow/_atlas/world.yaml", "enterZoom: 2", "enterZoom: 2\n    nameSide: left");
+    const main = await buildAtlas(root, player("main"));
+    expect(main.project.maps.flatMap((m) => (m.nameSide ? [[m.id, m.nameSide]] : []))).toEqual([
+      ["hookhaven", "left"],
+    ]);
+    const sandbox = await buildAtlas(root, player("sandbox"));
+    expect(sandbox.report.failure).toBeUndefined();
+    expect(shipped(sandbox)).not.toContain("nameSide");
+  });
+
   it("a rule-8 collision fails a strict v2 build with exit 10, naming both items", async () => {
     const { root, edit } = testWorld();
     // saltmeadow ships to sandbox under the name of skerrow's hidden region.

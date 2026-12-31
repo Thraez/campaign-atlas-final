@@ -309,7 +309,15 @@ export const setFrame =
 export type MapPatch = Partial<
   Pick<
     MapV2,
-    "name" | "scale" | "zoom" | "enterZoom" | "grid" | "oceanColor" | "wrapX" | "soundscape"
+    | "name"
+    | "scale"
+    | "zoom"
+    | "enterZoom"
+    | "nameSide"
+    | "grid"
+    | "oceanColor"
+    | "wrapX"
+    | "soundscape"
   >
 >;
 
@@ -354,7 +362,8 @@ export const nestMap =
       throw new CommandError("A map can only go inside a map of the same world.");
     }
     const frame = cleanFrame(defaultFrame(child.map, parent.map));
-    const next = withMap(set, mapId, (m) => ({
+    // The side its name stood at went by what is painted on the map it leaves.
+    const next = withMap(set, mapId, ({ nameSide: _n, ...m }) => ({
       ...m,
       parent: parentId,
       frame,
@@ -377,10 +386,14 @@ export const moveToOcean =
   (set) => {
     const { map } = needMap(set, mapId);
     if (map.parent === undefined) return set;
-    const next = withMap(set, mapId, ({ parent: _p, frame: _f, enterZoom: _e, ...rest }) => ({
-      ...rest,
-      layers: rest.layers.map((l) => (l.blend?.into === "land" ? withoutBlend(l) : l)),
-    }));
+    const next = withMap(
+      set,
+      mapId,
+      ({ parent: _p, frame: _f, enterZoom: _e, nameSide: _n, ...rest }) => ({
+        ...rest,
+        layers: rest.layers.map((l) => (l.blend?.into === "land" ? withoutBlend(l) : l)),
+      }),
+    );
     const placement = cleanPlacement(defaultPlacement(set, map));
     return { ...next, atlas: { ...next.atlas, onOcean: [...next.atlas.onOcean, placement] } };
   };

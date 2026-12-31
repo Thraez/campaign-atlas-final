@@ -1128,6 +1128,7 @@ function Editor({
           onEnterZoom={(enterZoom) =>
             run("Set where it opens", cmd.updateMap(align.mapId, { enterZoom }))
           }
+          onNameSide={(nameSide) => run("Move the name", cmd.updateMap(align.mapId, { nameSide }))}
           onScale={(scale) => run("Set scale", cmd.updateMap(align.mapId, { scale }))}
           onStack={(to) =>
             run(to === "front" ? "Bring to front" : "Send to back", stackMap(align.mapId, to))

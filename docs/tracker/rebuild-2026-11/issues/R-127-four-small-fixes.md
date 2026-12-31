@@ -1,6 +1,6 @@
 # R-127 Four small fixes: Forget, the open story's pin, the table window, a turned screen
 
-Status: in-review (2026-12-31), a real phone and a real second screen not tried
+Status: done (2026-12-31, #225), a real phone and a real second screen not tried
 Blocked by: none
 Size: S
 Model: Opus

@@ -1,11 +1,12 @@
 /** Align (ADR-0006, E4 and E5): the numbers beside the handles on the canvas. */
 import { Button } from "@/components/ui/button";
+import type { NameSide } from "@/atlas/content/schema";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { AlignMode } from "../canvas/AlignLayer";
 import type { Rect } from "../model/rect";
 import { hasScale, widthByParent } from "../model/scale";
 import type { Stacking } from "../model/stacking";
-import { Group, Hint, NumberField, Panel } from "./fields";
+import { Group, Hint, NumberField, Panel, SelectField } from "./fields";
 
 const MATCH_STEPS = [
   "Click a place on this map that you also know on the map under it.",
@@ -17,6 +18,15 @@ const MATCH_STEPS = [
 /** A shorter side in px of the map round it: under the first players hardly see it; under the second that map is blurred where it opens. */
 const HARDLY_SEEN = 6;
 const SMALL = 56;
+
+const OVER = "over";
+const NAME_PLACES: readonly { value: NameSide | typeof OVER; label: string }[] = [
+  { value: OVER, label: "Over its middle" },
+  { value: "above", label: "Above it" },
+  { value: "below", label: "Below it" },
+  { value: "left", label: "Left of it" },
+  { value: "right", label: "Right of it" },
+];
 
 /** What to say of a place that is small on the map round it. */
 function smallPlace(rect: Rect, parent: string): string | null {
@@ -40,6 +50,7 @@ export function AlignPanel({
   onOpacity,
   onRect,
   onEnterZoom,
+  onNameSide,
   onScale,
   onStack,
   onDone,
@@ -57,6 +68,7 @@ export function AlignPanel({
   onOpacity: (n: number) => void;
   onRect: (r: Rect) => boolean;
   onEnterZoom: (z: number) => boolean;
+  onNameSide: (side: NameSide | undefined) => boolean;
   onScale: (scale: MapV2["scale"]) => boolean;
   onStack: (to: "front" | "back") => void;
   onDone: () => void;
@@ -124,6 +136,20 @@ export function AlignPanel({
         </div>
         <div aria-live="polite">{small && <Hint>{small}</Hint>}</div>
       </Group>
+      {parentName !== null && (
+        <Group title="Its name">
+          <SelectField
+            label={`Where its name stands on ${parentName}`}
+            value={map.nameSide ?? OVER}
+            options={NAME_PLACES}
+            onChange={(v) => onNameSide(v === OVER ? undefined : (v as NameSide))}
+          />
+          <Hint>
+            For a name painted on {parentName} that it would cover. You see it once you press Done
+            and zoom out. The name of a pin on the map stays at the pin.
+          </Hint>
+        </Group>
+      )}
       {guess && (
         <Group title="How wide it is, for distances">
           <p>

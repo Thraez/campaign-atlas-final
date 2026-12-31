@@ -16,6 +16,7 @@
  *   keyboard's focus (`onFocused`): `PinLayer` has the name stand for as long as that lasts.
  * - Any other map's name shows for the pointer and the focus as well (`onPointed`), also once the
  *   map is so near that the name has gone.
+ * - A name that stands beside its map takes the pointer for its outline (`namePress.ts`).
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
  */
@@ -39,6 +40,7 @@ import type { TreeView } from "../ocean/zoomHandoff";
 import { isBlended, toLatLng } from "./canvasGeometry";
 import { usePanToFocus, type PanToFocus } from "./focusPan";
 import { apply } from "./matrix";
+import { useNamePress } from "./namePress";
 import { PIN_LABEL_CLASS } from "./PinLayer";
 import { EASED_CLASS } from "./pictureReveal";
 import { placeInView, type SceneMap } from "./scene";
@@ -419,6 +421,7 @@ export function SceneMarks({
   const [hovered, setHovered] = useHover(onFrameHover);
   const motion = !useReduceMotion();
   const panToFocus = usePanToFocus();
+  useNamePress(useMap(), names, marks);
   const inside = roundAbout(tree, view);
   const shown = maps.filter((n) => !inside.has(n.map.id));
   // An outline that goes from under the pointer sends no mouseout.

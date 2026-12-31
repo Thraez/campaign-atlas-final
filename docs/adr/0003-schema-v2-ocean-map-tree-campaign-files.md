@@ -36,6 +36,8 @@ campaign file that isn't listed, or a listed campaign with no file, fails the bu
   map, and a missing map is easier to find as an error than as a silent gap).
 - A map with a `parent` sits inside it. `frame` (`x`, `y`, `width`, `height`, `rotation`) is in the
   parent's pixel space. `enterZoom` is the parent zoom at which the viewer enters the child.
+  `nameSide` (optional, R-128: `above`, `below`, `left`, `right`) puts the child's name
+  at that side of it, as the parent lies; without it the name is over the middle.
 - Map ids are unique across every world (the ocean and the campaign files name maps by id alone).
   A `parent` must be a map of the same world (a place drawn on two worlds, such as a portal city,
   can later be a pin that links to a map). An unknown parent, a cycle or a duplicate id fails

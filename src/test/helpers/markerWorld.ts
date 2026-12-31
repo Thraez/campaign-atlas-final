@@ -222,6 +222,7 @@ maps:
     parent: vale-top
     frame: { x: 200, y: 250, width: 40, height: 30, rotation: 0 }
     enterZoom: 1
+    nameSide: left
     layers:
       - { id: ${M("hiddenlayerid")}, src: images/hiddenmap.png, x: 0, y: 0, width: 400, height: 300, opacity: 1, zIndex: 1, rotation: 0, name: ${M("hiddenlayername")} }
       - { id: ${M("hiddentiledid")}, tileSrc: "images/${M("hiddentiles")}/{z}/{x}/{y}.png", src: images/hiddenmap.png, x: 0, y: 0, width: 400, height: 300 }

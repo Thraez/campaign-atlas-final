@@ -124,6 +124,10 @@ Make it bigger than it really is, or put a map of the region between the two.
 Players see one name for the town: the pin's. It stands there from far out, until they are in the town. If the pin lies outside the
 picture, or players don't get the pin, the map shows its own name.
 
+The map's own name stands over the middle of its picture. If it covers a name painted on the map round it, choose **Above it**, **Below it**,
+**Left of it** or **Right of it** under **Its name**, in the panel where you place the map. You see it once
+you press **Done** and zoom out. The name of a pin stays at its pin.
+
 The picture's edge fades into the map round it. To change that, open the town and press **Its picture**: under **More** are
 **How wide**, **How uneven** and **Cut off the border**, and you can leave out a title or a legend. Maps you had before don't fade until
 you tick **Fade its edge into the map round it**.

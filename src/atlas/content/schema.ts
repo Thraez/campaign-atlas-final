@@ -118,9 +118,14 @@ export interface MapDocument {
   frame?: MapFrame;
   /** Schema v2 only: the parent zoom at which the viewer enters this map. */
   enterZoom?: number;
+  /** Schema v2 only: the side of this map its name stands at on its parent. Absent: over its middle. */
+  nameSide?: NameSide;
   /** Schema v2 only: the map's authored zoom range (Leaflet zoom: log2 of screen px per map px). */
   zoom?: MapZoomRange;
 }
+
+export const NAME_SIDES = ["above", "below", "left", "right"] as const;
+export type NameSide = (typeof NAME_SIDES)[number];
 
 /** A map's zoom range (schema v2, ADR-0003); `min <= max`. */
 export interface MapZoomRange {
