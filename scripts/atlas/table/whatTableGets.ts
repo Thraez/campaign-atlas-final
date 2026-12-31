@@ -98,6 +98,15 @@ export function whatTableGets(view: DmView, atlas: TableAtlas, marks: Marks): Wh
   return { send: blocked.kind === "note" ? bare(view) : null, blocked };
 }
 
+/**
+ * The view a table has, once the content changed under it: a card nothing was picked for closes when
+ * its note has a hidden pin or area now. One that players get, new or moved, leaves it open.
+ */
+export function afterChange(view: DmView, marks: Marks): DmView {
+  const { place, by } = view;
+  return place !== null && !by && marks.get(place)?.includes(null) ? bare(view) : view;
+}
+
 /** What of the view a table has stays with another version: its ground, and its card if that may. */
 export function stillThere(view: DmView, atlas: TableAtlas, marks: Marks): DmView | null {
   const { blocked } = whatTableGets(view, atlas, marks);

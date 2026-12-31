@@ -53,8 +53,10 @@ class Win {
   constructor(
     private url: string,
     public draws = true,
+    /** What it says is on its screen already, as a window whose stream broke off does. */
+    has = "",
   ) {
-    this.req = http.get(new URL(`/events?w=${this.id}`, url), (res) => {
+    this.req = http.get(new URL(`/events?w=${this.id}${has && `&has=${has}`}`, url), (res) => {
       res.setEncoding("utf8");
       res.on("data", (d: string) => {
         this.text += d;
@@ -751,6 +753,75 @@ describe("the rules", () => {
     await win.until((s) => !s.covered && s.site!.n === next);
     expect(other.states.slice(1).every((s) => s.site?.n === next)).toBe(true);
     other.close();
+  });
+
+  it("a window whose stream breaks off keeps what it drew, and one of another run is dark", async () => {
+    const { url, n } = await shown();
+    table.look(view("oskmark", "the-lantern-arch"));
+    await win.until((s) => s.view?.place === "the-lantern-arch");
+    await table.mode("hold");
+    append("\nThe king is a ghost.\n");
+    await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+    const { run } = win.last;
+    win.close();
+    win = new Win(table.info().url, true, `${run}:${n}`);
+    await win.until((s) => s.site?.n === n);
+    // The text of the open card changed: it closes. And nobody gets the old text.
+    expect(win.states).toEqual([{ ...DARK, run, covered: false, site: { n, url }, view: seen("oskmark") }]); // prettier-ignore
+    expect(await status(`${new URL(url).origin}/atlas/atlas.json`)).toBe(410);
+    for (const has of [`other:${n}`, `${run}:${n + 1}`, `${run}:`, run, `${n}`]) {
+      const other = new Win(table.info().url, true, has);
+      await other.until((s) => s.covered);
+      expect(other.states, has).toEqual([{ ...DARK, run }]);
+      other.close();
+    }
+  });
+
+  it.each(["follow", "hold"] as const)(
+    "an open card goes when its note gets a hidden pin, before the next version (%s)",
+    async (mode) => {
+      const { n } = await shown();
+      table.look(view("oskmark", "marra-quillon"));
+      await win.until((s) => s.view?.place === "marra-quillon");
+      await table.mode(mode);
+      const g = gate();
+      made.control.gate = g.wait;
+      const arch = "      - { note: the-lantern-arch";
+      edit(arch, `      - { note: marra-quillon, x: 9, y: 9, visibility: dm }\n${arch}`, WORLD);
+      await win.until((s) => !s.view?.place);
+      expect(win.last).toMatchObject({ covered: false, site: { n }, view: seen("oskmark") });
+      g.open();
+      await table.idle();
+      expect(win.last.view).toEqual(seen("oskmark"));
+    },
+  );
+
+  it.each([
+    ["follow", "comes"],
+    ["hold", "comes"],
+    ["follow", "moves"],
+    ["hold", "moves"],
+  ] as const)("on %s an open card stays when a pin players get %s", async (mode, what) => {
+    const { n } = await shown();
+    table.look(view("oskmark", "marra-quillon"));
+    await win.until((s) => s.view?.place === "marra-quillon");
+    await table.mode(mode);
+    const from = win.states.length;
+    const g = gate();
+    made.control.gate = g.wait;
+    const builds = made.control.builds;
+    const arch = "      - { note: the-lantern-arch";
+    if (what === "comes") {
+      edit(arch, `      - { note: marra-quillon, x: 9, y: 9, visibility: player }\n${arch}`, WORLD);
+    } else edit(`${MARRA}player`, `${MARRA.replace(/x: \d+/, "x: 11")}player`, WORLD);
+    await vi.waitFor(() => expect(made.control.builds).toBe(builds + 1), 5000);
+    expect(win.last).toMatchObject({ covered: false, site: { n } });
+    g.open();
+    await table.idle();
+    await table.show();
+    await win.until((s) => s.site!.n > n);
+    expect(win.states.slice(from).map((s) => s.view?.place)).not.toContain(null);
+    expect(win.states.slice(from).every((s) => !s.covered)).toBe(true);
   });
 
   it("hands the text out again when it is as it was", async () => {

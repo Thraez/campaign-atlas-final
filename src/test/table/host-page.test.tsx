@@ -1,6 +1,6 @@
 /** R-123, part 5: the script of the table window's page, with a stream and frames that only pretend. */
 import http from "node:http";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TableState } from "@/atlas/table/messages";
 import { openHost, type TableHost } from "../../../scripts/atlas/table/host";
 
@@ -15,6 +15,7 @@ let host: TableHost;
 let said: string[];
 let send: (s: TableState) => void;
 let stream: string;
+let fail: () => void;
 
 beforeEach(async () => {
   host = await openHost({ state: () => state, onWindows: () => {}, onSaid: () => {} }, 0);
@@ -30,8 +31,11 @@ beforeEach(async () => {
   said = [];
   class Stream {
     onmessage: (e: { data: string }) => void = () => {};
+    onerror = () => {};
+    close = () => {};
     constructor(url: string) {
       stream = url;
+      fail = () => this.onerror();
       send = (s) => this.onmessage({ data: JSON.stringify(s) });
     }
   }
@@ -91,6 +95,101 @@ it("says who it is when it says what it drew", () => {
   const w = new URL(stream, "http://x").searchParams.get("w");
   expect(w).toMatch(/^[\w-]{36}$/);
   expect(said).toEqual([`/said?w=${w}&n=3&drawn=1`]);
+});
+
+it("says what is on its screen when its stream breaks off, and keeps it", () => {
+  const has = () => new URL(stream, "http://x").searchParams.get("has");
+  const breaks = () => {
+    fail();
+    vi.advanceTimersByTime(1000);
+  };
+  send(at(3));
+  // Not drawn yet.
+  breaks();
+  expect(has()).toBeNull();
+  const frame = document.querySelector("iframe")!;
+  answer(frame, 3);
+  breaks();
+  expect(has()).toBe("r:3");
+  send(at(3));
+  expect(document.querySelector("iframe")).toBe(frame);
+  send(dark);
+  breaks();
+  expect(has()).toBeNull();
+});
+
+describe("a new version", () => {
+  const cover = () => document.getElementById("cover")!.className;
+  const breaks = () => {
+    fail();
+    vi.advanceTimersByTime(1000);
+  };
+  const shows3 = () => {
+    send(at(3));
+    answer(document.querySelector("iframe")!, 3);
+    expect(cover()).toBe("off");
+  };
+
+  it("comes without a dark moment while the stream holds", () => {
+    shows3();
+    send(at(4));
+    expect([cover(), frames()]).toEqual(["off", 2]);
+    answer(document.querySelectorAll("iframe")[1], 4);
+    expect(cover()).toBe("off");
+    // Also on a new stream that begins with the version on screen.
+    breaks();
+    send(at(4));
+    send(at(5));
+    expect(cover()).toBe("off");
+  });
+
+  it("that came while the stream was broken is dark until it is drawn", () => {
+    shows3();
+    const old = document.querySelector("iframe")!;
+    breaks();
+    expect(cover()).toBe("off");
+    send(at(4));
+    expect(cover()).toBe("");
+    expect(old.isConnected).toBe(false);
+    expect(frames()).toBe(1);
+    answer(document.querySelector("iframe")!, 4);
+    expect(cover()).toBe("off");
+  });
+
+  it("that came then and never loads leaves it dark", () => {
+    shows3();
+    breaks();
+    send(at(4));
+    vi.advanceTimersByTime(30_000);
+    send(at(4));
+    expect([cover(), frames()]).toEqual(["", 0]);
+  });
+
+  it("given up on before the stream broke is tried again, in the dark", () => {
+    shows3();
+    send(at(4));
+    vi.advanceTimersByTime(30_000);
+    expect([cover(), frames()]).toEqual(["off", 1]);
+    breaks();
+    send(at(4));
+    expect([cover(), frames()]).toEqual(["", 1]);
+  });
+
+  it("of another run of the server is one too, though its number is the same", () => {
+    shows3();
+    breaks();
+    send({ ...at(3), run: "other" });
+    expect(cover()).toBe("");
+  });
+
+  it("drawn only after the stream broke is not taken for the one that is up", () => {
+    send(at(3));
+    breaks();
+    answer(document.querySelector("iframe")!, 3);
+    expect(cover()).toBe("off");
+    send(at(4));
+    expect(cover()).toBe("");
+  });
 });
 
 it("tries a version it gave up on again after the dark", () => {

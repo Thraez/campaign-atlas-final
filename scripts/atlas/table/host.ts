@@ -34,6 +34,8 @@ function page(port: number) {
   /** Who this is to the server, new for each stream; and what it was told on it that is drawn. */
   let who = "";
   let toldOf = "";
+  /** Nothing was heard on this stream yet. */
+  let fresh = true;
   let timer = 0;
 
   const drop = (f: Frame | null) => f?.el.remove();
@@ -88,6 +90,8 @@ function page(port: number) {
   };
   const take = (s: TableState) => {
     state = s;
+    const first = fresh;
+    fresh = false;
     if (!s.site) {
       now?.el.remove();
       drop(next);
@@ -97,8 +101,14 @@ function page(port: number) {
       slow = gaveUp = toldOf = "";
       return setCover();
     }
-    setCover();
     const key = `${s.run}:${s.site.n}`;
+    // Another version than the one on screen came while nobody could tell: that one may have gone for a hide.
+    if (first && now && now.key !== key) {
+      now.el.remove();
+      now = null;
+      slow = gaveUp = "";
+    }
+    setCover();
     if (now?.key === key) {
       drop(next);
       next = null;
@@ -141,7 +151,10 @@ function page(port: number) {
   const connect = () => {
     who = crypto.randomUUID();
     toldOf = "";
-    const stream = new EventSource(`/events?w=${who}`);
+    fresh = true;
+    // What is on screen is drawn: nothing of it has to be read again.
+    const has = now ? `&has=${encodeURIComponent(now.key)}` : "";
+    const stream = new EventSource(`/events?w=${who}${has}`);
     stream.onmessage = (e) => take(JSON.parse(e.data as string) as TableState);
     stream.onerror = () => {
       stream.close();
@@ -240,7 +253,10 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
       }
       if (url.pathname === "/events" && req.method === "GET") {
         res.writeHead(200, { ...HEADERS, "Content-Type": "text/event-stream" });
-        const w: Window = { id: url.searchParams.get("w"), told: null, drew: null, dark: true };
+        // One whose stream broke off still has its picture: of this run's versions only.
+        const [run, n] = (url.searchParams.get("has") ?? "").split(":");
+        const drew = run === on.state(null).run ? Number(n) : null;
+        const w: Window = { id: url.searchParams.get("w"), told: null, drew, dark: true };
         open.set(res, w);
         tell(w, res);
         res.on("close", () => {
