@@ -138,25 +138,33 @@ export function OfflineStatus() {
     let gone = false;
     let asking = false;
     let missed = 0;
+    /** The tab went away while a question was out: a miss then says nothing. */
+    let away = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
       if (asking || document.hidden) return;
       clearTimeout(timer);
       asking = true;
+      away = false;
       const answers = await siteAnswers();
       asking = false;
       if (gone) return;
+      if (!answers && away) return void ask();
       missed = answers ? 0 : missed + 1;
       if (missed !== 1) setReached(answers);
       if (missed) timer = setTimeout(() => void ask(), missed === 1 ? MAKE_SURE_MS : ASK_AGAIN_MS);
     };
-    const back = () => void ask();
-    back();
-    document.addEventListener("visibilitychange", back);
+    const turned = () => {
+      if (!document.hidden) return void ask();
+      away = true;
+      if (missed === 1) missed = 0;
+    };
+    void ask();
+    document.addEventListener("visibilitychange", turned);
     return () => {
       gone = true;
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", back);
+      document.removeEventListener("visibilitychange", turned);
     };
   }, [enabled, online]);
 

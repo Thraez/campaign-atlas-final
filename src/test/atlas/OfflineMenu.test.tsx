@@ -249,6 +249,40 @@ describe("OfflineStatus when the atlas is opened with a connection that leads no
     expect(ask).toHaveBeenCalledTimes(asked);
   });
 
+  it("forgets one miss while the tab is away, also one it was still waiting for", async () => {
+    vi.useFakeTimers();
+    let miss = () => {};
+    const ask = vi.fn(
+      () => new Promise<Response>((_, no) => (miss = () => no(new TypeError("Failed to fetch")))),
+    );
+    vi.stubGlobal("fetch", ask);
+    pwa.state.coverage = "notes-and-map";
+    render(<OfflineStatus />);
+    await act(async () => miss());
+    const hidden = vi.spyOn(document, "hidden", "get");
+    const turn = (away: boolean) =>
+      act(async () => {
+        hidden.mockReturnValue(away);
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    await turn(true);
+    await turn(false);
+    await act(async () => miss());
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    // The second question goes out, and the tab goes away before its answer.
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    await turn(true);
+    await turn(false);
+    await act(async () => miss());
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    await act(async () => miss());
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    await act(async () => miss());
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    hidden.mockRestore();
+  });
+
   it("takes no answer for none, and asks again when one comes back to the tab", async () => {
     vi.useFakeTimers();
     const silent = (_: string, { signal }: RequestInit) =>
