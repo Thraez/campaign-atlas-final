@@ -48,6 +48,7 @@ import {
   blendRecipe,
   hexRgb,
   landRecipe,
+  type BlendRecipe,
   type LandRecipe,
   rgbHex,
   seaRecipe,
@@ -55,14 +56,15 @@ import {
   type SeaRecipe,
 } from "../ocean/recipe";
 import { seaTint, type PlacedSea, type SeaSample, type Tint } from "../ocean/seaTint";
-import { planShore, type Shore } from "../ocean/shore";
+import { paintShore } from "../ocean/paintShore";
+import { planShore, type Shore, type ShorePlan } from "../ocean/shore";
 import { softSea, type SeaShore } from "../ocean/softSea";
 import { sharedDeep } from "../ocean/water";
-import type { KeptResults } from "./keptResults";
+import type { KeptResults, Parts } from "./keptResults";
 import { makeSmallCopy, SMALL_COPY_KEY } from "./smallMap";
 import {
+  canvasKey,
   mapWater,
-  paintSoft,
   shoreFrom,
   shoreParts,
   sidesOf,
@@ -114,6 +116,8 @@ export class MapBlender {
   private sea: SeaRecipe;
   /** How large the ocean is. */
   private size?: { width: number; height: number };
+  /** The last picture's steps: both rounds need them, and they take a second. Only the last, for the room. */
+  private planned: { key: string; plan: ShorePlan } | null = null;
 
   constructor(
     model: Pick<AtlasModel, "worlds" | "ocean">,
@@ -132,6 +136,15 @@ export class MapBlender {
     return this.recipes.get(this.key(map, layer));
   }
 
+  private async plan(shipped: Buffer, hash: string, recipe: BlendRecipe): Promise<ShorePlan> {
+    const key = JSON.stringify([hash, recipe]);
+    if (this.planned?.key !== key) {
+      const plan = planShore(await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash));
+      this.planned = { key, plan };
+    }
+    return this.planned.plan;
+  }
+
   /** Engine 2, first round: the coasts of `shipped`. Throws when it can't be blended. */
   async shore(shipped: Buffer, blend: BlendV2, fogged: boolean): Promise<Shore> {
     const recipe = blendRecipe(blend);
@@ -141,7 +154,7 @@ export class MapBlender {
       refuseTooLarge(w, h);
     }
     const parts = await this.kept.get(["shore 4", hash, recipe], async () =>
-      shoreParts(planShore(await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash)).shore),
+      shoreParts((await this.plan(shipped, hash, recipe)).shore),
     );
     return shoreFrom(parts);
   }
@@ -172,7 +185,7 @@ export class MapBlender {
     const { round, key } = this.roundOf(on, layer);
     const parts = await this.kept.get(["soft 4", hash, recipe, fogged, options, key], async () => {
       const whole = await pixelsOf(shipped);
-      paintSoft(whole, await pixelsOf(shipped, WORK_SIDE), recipe, seedOf(hash), round);
+      paintShore(whole, await this.plan(shipped, hash, recipe), round);
       return { bytes: await blendedBytes(whole, fogged) };
     });
     return {
@@ -361,15 +374,28 @@ export class MapBlender {
     const deep = chosen ?? hexRgb(rgbHex(meanDeep(soft)))!;
     const color = rgbHex(deep);
     const under = seaTint(beside, { ...this.sea, color: deep });
-    const made = softSea(soft, deep, under?.picture, canvas);
+    const options = BLENDED_MAP_WEBP_OPTIONS;
+    // Kept like the pictures: most changes leave most seas as they are (R-123). Another way to
+    // paint a sea or its grain needs another number here.
+    const key = ["soft sea 1", options, canvasKey(soft, deep, under?.picture, canvas)];
+    const kept = await this.kept.get(key, async (): Promise<Parts> => {
+      const made = softSea(soft, deep, under?.picture, canvas);
+      if (!made) return {};
+      const { x, y, w, h } = made;
+      return {
+        bytes: await imageOf(made).webp(options).toBuffer(),
+        place: Buffer.from(JSON.stringify([x, y, w, h])),
+      };
+    });
     // No coast shows. The sea of engine 1's pictures still flows out, over the same colour.
-    if (!made) return under ? this.tinted(under, put) : { color };
-    const { x, y, w, h } = made;
+    if (!kept.bytes) return under ? this.tinted(under, put) : { color };
+    const [x, y, w, h] = JSON.parse(kept.place.toString()) as number[];
     const round = (n: number) => Math.round(n * 100) / 100;
-    const bytes = await imageOf(made).webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
-    const src = put(bytes, SEA_TINT_NAME);
-    const grain = grainPicture(grainTile(this.sea.grain), middleOf(soft, deep));
-    const grainBytes = await imageOf(grain).webp(BLENDED_MAP_WEBP_OPTIONS).toBuffer();
+    const src = put(kept.bytes, SEA_TINT_NAME);
+    const middle = middleOf(soft, deep);
+    const grain = await this.kept.get(["grain 1", options, this.sea.grain, middle], async () => ({
+      bytes: await imageOf(grainPicture(grainTile(this.sea.grain), middle)).webp(options).toBuffer(),
+    }));
     return {
       color,
       tint: {
@@ -378,7 +404,7 @@ export class MapBlender {
         y: round(y),
         width: round(w),
         height: round(h),
-        grain: { src: put(grainBytes, SEA_GRAIN_NAME), size: GRAIN_SIDE },
+        grain: { src: put(grain.bytes, SEA_GRAIN_NAME), size: GRAIN_SIDE },
       },
     };
   }

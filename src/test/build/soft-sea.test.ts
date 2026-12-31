@@ -364,7 +364,15 @@ describe("canvases", () => {
 
   it("is made anew for what changed only", async () => {
     const dir = path.join(temp(), "kept");
-    const kept = keptResults(dir);
+    const store = keptResults(dir);
+    const made: string[] = [];
+    const kept: KeptResults = {
+      get: (from, make) =>
+        store.get(from, () => {
+          made.push(String(from[0]).replace(/ \d+$/, ""));
+          return make();
+        }),
+    };
     const bytes = [await png(500, 380), await png(400, 380)];
     const drawn = (dx: number, second: number): Drawn => ({
       id: "m",
@@ -374,14 +382,23 @@ describe("canvases", () => {
         { bytes: bytes[1], at: [dx + second, 0, 800, 760] },
       ],
     });
-    await sea([drawn(0, 1100)], {}, kept);
-    const count = () => fs.readdirSync(dir).length;
-    const before = count();
-    // Both moved together: the same two pictures.
-    await sea([drawn(5000, 1100)], {}, kept);
-    expect(count()).toBe(before);
+    const first = await sea([drawn(0, 1100)], {}, kept);
+    expect(made).toContain("soft sea");
+    made.length = 0;
+    // Nothing changed: nothing is made, the sea too, and it is the same.
+    const again = await sea([drawn(0, 1100)], {}, kept);
+    expect(made).toEqual([]);
+    expect([again.ocean, again.seas]).toEqual([first.ocean, first.seas]);
+    // Both moved together: the same two pictures, in a sea at another place.
+    const moved = await sea([drawn(5000, 1100)], {}, kept);
+    expect(new Set(made)).toEqual(new Set(["soft sea"]));
+    expect(moved.seas).not.toEqual(first.seas);
+    // As it is made without what was kept.
+    const fresh = await sea([drawn(5000, 1100)]);
+    expect([moved.ocean, moved.seas]).toEqual([fresh.ocean, fresh.seas]);
+    made.length = 0;
     // Nearer to each other: their coasts add up in another way.
     await sea([drawn(0, 900)], {}, kept);
-    expect(count()).toBeGreaterThan(before);
+    expect(made).toContain("soft");
   }, 60_000);
 });
