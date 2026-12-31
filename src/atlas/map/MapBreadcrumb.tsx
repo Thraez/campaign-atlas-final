@@ -59,12 +59,28 @@ export function MapBreadcrumb({
     if (!el || !canFold) return;
     const cut = el.scrollWidth > el.clientWidth && el.clientWidth < READABLE_REM * rootFontPx();
     if (cut) setExtra({ viewKey, levels: levels + 1 });
-  }, [viewKey, levels, canFold]);
+    // `extra`: a new one asks to look again, though it may say the same.
+  }, [viewKey, levels, canFold, extra]);
   useEffect(() => {
     if (!compact) return;
     const again = () => setExtra({ viewKey: "", levels: 0 });
     window.addEventListener("resize", again);
-    return () => window.removeEventListener("resize", again);
+    // Larger text without a new screen size: the trail grows with it.
+    const el = navRef.current;
+    let text: number | null = null;
+    const observer =
+      el && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            const now = rootFontPx();
+            if (text !== null && text !== now) again();
+            text = now;
+          })
+        : null;
+    if (el) observer?.observe(el);
+    return () => {
+      window.removeEventListener("resize", again);
+      observer?.disconnect();
+    };
   }, [compact]);
   const tap = compact ? "min-h-10 min-w-10 px-1" : "";
   const navRef = useRef<HTMLElement>(null);
@@ -87,7 +103,7 @@ export function MapBreadcrumb({
                 <button
                   type="button"
                   aria-label="Earlier levels"
-                  className="atlas-focus-ring flex min-h-10 min-w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+                  className="atlas-focus-ring flex min-h-10 min-w-[40px] items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
                 >
                   <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -129,7 +145,10 @@ export function MapBreadcrumb({
                 <span
                   ref={lastRef}
                   aria-current="page"
-                  className="truncate font-medium text-foreground"
+                  className={`font-medium text-foreground ${
+                    // Alone in the bar and still too long: a second line before a cut.
+                    compact && shown.length === 1 ? "line-clamp-2 whitespace-normal" : "truncate"
+                  }`}
                 >
                   {labelOf(c)}
                 </span>
