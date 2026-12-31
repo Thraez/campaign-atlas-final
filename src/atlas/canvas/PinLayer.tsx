@@ -742,6 +742,17 @@ export function PinLayer({
     for (const g of touched) if (g) attend(g);
   });
 
+  // Pins that change or go in the middle of a zoom (a filter, another campaign) go from the painting.
+  useLayoutEffect(() => {
+    const s = shot.current;
+    if (!painting.current || !s || !base.current) return;
+    const stands = Math.min(s.from ?? Infinity, s.scene.groundZoom) + 1e-6;
+    const back = pickPainted(s, byId(s.scene), stands, false);
+    for (const p of back) place(p);
+    paintAll();
+    back.forEach(stack);
+  }, [groups, pins, pickPainted, place, paintAll, stack]);
+
   // After a handoff the Tab key goes to the pins of the new map. Not in the handoff itself, and
   // not while one of the old ones has the focus. The same when an outline comes or goes.
   useEffect(() => {

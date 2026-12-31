@@ -108,6 +108,8 @@ const settle = () => act(async () => void (await vi.runAllTimersAsync()));
 let map: L.Map;
 let go: (view: CanvasView, camera: ViewCamera) => Promise<void>;
 let view: CanvasView;
+/** Other pins, as a filter gives them. */
+let give: (pins: CanvasPins) => void;
 function Hold() {
   map = useMap();
   return null;
@@ -115,6 +117,8 @@ function Hold() {
 async function show(tree: MapTree, pins: CanvasPins, first: CanvasView, camera: ViewCamera) {
   function Page() {
     const [at, setAt] = useState({ view: first, camera });
+    const [given, setGiven] = useState(pins);
+    give = (next) => act(() => setGiven(next));
     view = at.view;
     go = async (v, c) => {
       act(() => setAt({ view: v, camera: c }));
@@ -127,7 +131,7 @@ async function show(tree: MapTree, pins: CanvasPins, first: CanvasView, camera: 
         camera={at.camera}
         onCameraChange={(c) => setAt((o) => ({ ...o, camera: c }))}
         onViewChange={(v, c) => setAt({ view: v, camera: c })}
-        pins={pins}
+        pins={given}
       >
         <Hold />
       </AtlasCanvas>
@@ -594,6 +598,21 @@ describe("many pins", () => {
       const to = spotOf(Number(m.title.match(/\d+/)![0]));
       expect(Math.hypot(x - to[0], y - to[1])).toBeLessThan(1.5);
     }
+  });
+
+  it("that a filter takes away in the middle of a zoom leave the painting at once", async () => {
+    painted.on = true;
+    const list = crowd().map((p) => ({ ...p, entity: { ...p.entity, type: "npc" as const } }));
+    await show(deepTree, source(list), on("isle"), { center: [2000, 1500], zoom: -2 });
+    for (let i = 0; i < 15; i++) await settle();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    act(() => void map.setView(map.getCenter(), -1.95, { animate: false }));
+    expect(painted.now.length).toBeGreaterThanOrEqual(40);
+    give(source(list.slice(0, 3)));
+    expect(marks().length).toBeLessThanOrEqual(3);
+    expect(painted.now.length).toBeLessThanOrEqual(3);
+    give(source([]));
+    expect(painted.now).toEqual([]);
   });
 
   it("stay elements where they are few", async () => {

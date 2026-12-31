@@ -78,6 +78,7 @@ export function pinSurface(pane: HTMLElement): PinSurface | null {
     },
     clear() {
       el.hidden = true;
+      el.width = el.height = 0; // gives its memory back
     },
     remove() {
       el.remove();
