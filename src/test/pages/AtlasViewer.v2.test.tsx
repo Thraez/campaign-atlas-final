@@ -310,6 +310,15 @@ describe("a phone's first view and the welcome card", () => {
     expect(fitted(375, 740, card).now).toEqual(center);
   });
 
+  it("a tap before the map is there, or beside it, is no touch", async () => {
+    fireEvent.pointerDown(document.body);
+    await open("main");
+    fireEvent.pointerDown(document.getElementById("atlas-main")!);
+    expect(fitted(375, 800, rect(12, 420, 350, 150)).bottom).toBeLessThan(420);
+    fireEvent.pointerDown(document.querySelector("header")!);
+    expect(fitted(375, 740, rect(12, 390, 350, 150)).bottom).toBeLessThan(390);
+  });
+
   it("goes beside the card on a phone on its side", async () => {
     await open("main");
     expect(fitted(844, 330, rect(64, 12, 224, 230)).left).toBeGreaterThan(288);

@@ -855,11 +855,15 @@ export default function AtlasViewer() {
    * been dragged off its map: a crumb back to that map would show the ground beside it.
    */
   const touched = useRef(false);
+  /** The canvas has shown a view: a tap before that touches no map. */
+  const mapThere = useRef(false);
   /** The zooms the view was moved clear of the welcome at, on a screen of this size: once each. */
   const cleared = useRef({ size: "", zooms: new Set<string>() });
   useEffect(() => {
-    const touch = () => {
-      touched.current = true;
+    const touch = (e: Event) => {
+      const main = document.getElementById("atlas-main");
+      const onMap = e.target instanceof Node && !!main?.contains(e.target);
+      if (onMap && mapThere.current) touched.current = true;
     };
     const inputs = ["pointerdown", "wheel", "keydown"] as const;
     const how = { capture: true, passive: true };
@@ -868,6 +872,7 @@ export default function AtlasViewer() {
   }, []);
   const onCanvasCamera = useCallback(
     (c: CanvasCameraState) => {
+      mapThere.current = true;
       const mapId = activeMapIdRef.current;
       const box = document.getElementById("atlas-main");
       const size = { width: box?.clientWidth ?? 0, height: box?.clientHeight ?? 0 };
