@@ -259,11 +259,11 @@ describe("a phone's first view and the welcome card", () => {
     return { left: at(lands.minX, 0)[0], bottom: at(0, lands.maxY)[1], center, now: now.center };
   };
 
-  it("stays clear of the card when the screen's height changes, until someone touches it", async () => {
+  it("stays clear of the card when the screen's height changes, until someone moves it", async () => {
     await open("main");
     expect(fitted(375, 800, rect(12, 420, 350, 150)).bottom).toBeLessThan(420);
     expect(fitted(375, 740, rect(12, 390, 350, 150)).bottom).toBeLessThan(390);
-    fireEvent.pointerDown(document.querySelector("#atlas-main .leaflet-container, #atlas-main")!);
+    act(() => canvasProps.onOceanMoved!());
     const after = fitted(375, 800, rect(12, 420, 350, 150));
     expect(after.now).toEqual(after.center);
   });
@@ -310,7 +310,7 @@ describe("a phone's first view and the welcome card", () => {
     expect(fitted(375, 740, card).now).toEqual(center);
   });
 
-  it("a tap before the map is there, or beside it, is no touch", async () => {
+  it("a tap is no move, wherever it lands", async () => {
     fireEvent.pointerDown(document.body);
     await open("main");
     fireEvent.pointerDown(document.getElementById("atlas-main")!);

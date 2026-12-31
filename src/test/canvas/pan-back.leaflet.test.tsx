@@ -72,11 +72,12 @@ async function show(
   roam = false,
   keepView = false,
   world = tree,
+  zoom = 0,
 ) {
   function Page() {
     const [at, setAt] = useState<{ view: CanvasView; camera: CanvasCamera }>({
       view,
-      camera: center === "fit" ? center : { center, zoom: 0 },
+      camera: center === "fit" ? center : { center, zoom },
     });
     now = at.view;
     return (
@@ -161,11 +162,11 @@ describe("the screen changes size", () => {
     );
   });
   afterEach(() => vi.unstubAllGlobals());
-  const resize = async (width: number, height: number) => {
+  const resize = async (width: number, height: number, rest = 1000) => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
     await act(async () => resized.forEach((told) => told()));
-    await pass(1000);
+    await pass(rest);
   };
   /** Px on screen from the middle of the screen to a spot. */
   const off = (from: L.LatLng) => map.project(from).distanceTo(map.project(map.getCenter()));
@@ -197,6 +198,51 @@ describe("the screen changes size", () => {
       expect(off(middle)).toBeLessThan(2);
       expect(map.getZoom()).toBeCloseTo(map.getMinZoom(), 6);
     }
+  });
+
+  it("the ocean on its fit is fitted anew from any size to any other", async () => {
+    await show("fit");
+    let seed = 7;
+    const odd = (from: number, to: number) => {
+      seed = (seed * 16807) % 2147483647;
+      return from + (seed % (to - from));
+    };
+    const middle = map.getCenter();
+    const missed: string[] = [];
+    let last = "1440x700";
+    for (let i = 0; i < 300; i++) {
+      const [w, h] = [odd(320, 1500), odd(300, 900)];
+      await resize(w, h, 0);
+      if (off(middle) >= 1 || Math.abs(map.getZoom() - map.getMinZoom()) > 1e-6)
+        missed.push(`${last} to ${w}x${h}`);
+      last = `${w}x${h}`;
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it("a camera one asked for keeps its middle, though it is the fit", async () => {
+    await show("fit");
+    const middle = map.getCenter();
+    const at = { center: fromLatLng(SEA, middle), zoom: map.getZoom() };
+    cleanup();
+    await show(at.center, OCEAN, false, false, tree, at.zoom);
+    for (const [w, h] of [[1440, 640], [900, 600]]) await resize(w, h); // prettier-ignore
+    expect(off(middle)).toBeLessThan(2);
+    // The smaller screen's fit is further out.
+    expect(map.getZoom()).toBe(at.zoom);
+  });
+
+  it("while a hand holds the ground, it stays under the hand", async () => {
+    await show([1300, 3000]);
+    mouse("mousedown", 700);
+    mouse("mousemove", 650);
+    mouse("mousemove", 600);
+    const under = map.containerPointToLatLng([600, 300]);
+    await resize(1440, 560);
+    expect(map.latLngToContainerPoint(under).distanceTo([600, 300])).toBeLessThan(1);
+    mouse("mousemove", 500);
+    expect(map.latLngToContainerPoint(under).distanceTo([500, 300])).toBeLessThan(1);
+    mouse("mouseup", 500);
   });
 
   it("closer in, and in a map, the middle stays too", async () => {

@@ -41,7 +41,7 @@ describe("keepMapSized", () => {
     observers[0].callback();
     observers[0].callback();
     expect(invalidateSize).toHaveBeenCalledTimes(2);
-    expect(invalidateSize).toHaveBeenLastCalledWith();
+    expect(invalidateSize).toHaveBeenLastCalledWith({ pan: true });
     expect(observers[0].disconnected).toBe(false);
   });
 

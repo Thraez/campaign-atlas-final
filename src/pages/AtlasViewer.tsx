@@ -850,29 +850,19 @@ export default function AtlasViewer() {
     [data, openId, setActiveMapId],
   );
 
+  /** The ocean has been moved: its view is no longer the page's to move clear of the welcome. */
+  const moved = useRef(false);
+  /** The zooms the view was moved clear of the welcome at, on a screen of this size: once each. */
+  const cleared = useRef({ size: "", zooms: new Set<string>() });
+  const onOceanMoved = useCallback(() => {
+    moved.current = true;
+  }, []);
   /**
    * v2: the canvas reports the camera of the view on screen; remember it per view. Not one that has
    * been dragged off its map: a crumb back to that map would show the ground beside it.
    */
-  const touched = useRef(false);
-  /** The canvas has shown a view: a tap before that touches no map. */
-  const mapThere = useRef(false);
-  /** The zooms the view was moved clear of the welcome at, on a screen of this size: once each. */
-  const cleared = useRef({ size: "", zooms: new Set<string>() });
-  useEffect(() => {
-    const touch = (e: Event) => {
-      const main = document.getElementById("atlas-main");
-      const onMap = e.target instanceof Node && !!main?.contains(e.target);
-      if (onMap && mapThere.current) touched.current = true;
-    };
-    const inputs = ["pointerdown", "wheel", "keydown"] as const;
-    const how = { capture: true, passive: true };
-    inputs.forEach((e) => window.addEventListener(e, touch, how));
-    return () => inputs.forEach((e) => window.removeEventListener(e, touch, how));
-  }, []);
   const onCanvasCamera = useCallback(
     (c: CanvasCameraState) => {
-      mapThere.current = true;
       const mapId = activeMapIdRef.current;
       const box = document.getElementById("atlas-main");
       const size = { width: box?.clientWidth ?? 0, height: box?.clientHeight ?? 0 };
@@ -889,7 +879,7 @@ export default function AtlasViewer() {
       else viewMemory.current.delete(viewKeyOf(mapId));
       // Also when the canvas fits the ocean anew because the screen has changed.
       const clear =
-        !touched.current && !linkedCentre.current && data?.tree.ocean && mapId === null
+        !moved.current && !linkedCentre.current && data?.tree.ocean && mapId === null
           ? clearOfWelcome(data.tree, c)
           : null;
       const screenSize = `${size.width}x${size.height}`;
@@ -899,7 +889,7 @@ export default function AtlasViewer() {
       const zoomKey = c.zoom.toFixed(2);
       if (clear && !cleared.current.zooms.has(zoomKey)) {
         cleared.current.zooms.add(zoomKey);
-        setCamera(clear);
+        setCamera({ ...clear, asFit: true });
       }
       // The canvas is there already: the page follows when it has time (R-123).
       else startTransition(() => setCamera(c));
@@ -1761,6 +1751,7 @@ export default function AtlasViewer() {
                 seenMaps={seenMaps}
                 className={rulerActive ? "atlas-ruler" : ""}
                 onCameraChange={onCanvasCamera}
+                onOceanMoved={onOceanMoved}
                 // A click on a frame while measuring is a measuring point.
                 onEnterMap={rulerActive ? undefined : onCanvasEnterMap}
                 onFrameHover={onFrameHover}

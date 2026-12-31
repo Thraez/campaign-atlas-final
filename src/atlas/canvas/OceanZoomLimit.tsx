@@ -1,8 +1,9 @@
-import type { Map } from "leaflet";
+import type { Map, ZoomPanOptions } from "leaflet";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { useMap } from "react-leaflet";
 import type { Point } from "../content/schema";
 import { whenMapHasSize } from "../map/whenMapHasSize";
+import type { CanvasCameraState } from "./CanvasCamera";
 import { fromLatLng, toLatLng } from "./canvasGeometry";
 import { GLIDE_SECONDS } from "./canvasMotion";
 
@@ -79,7 +80,10 @@ function setFloor(map: Map, min: number) {
  *   fit, Reset and the crumb land on the fit already, so they don't move.
  * - A resize (the window, a phone's address bar, the side panel) keeps the
  *   place in the middle: the zoom is only raised to a floor that rose above it.
- *   A camera on the fit is fitted anew, without animation.
+ *   The fit, as long as no one has moved it, is fitted anew, without animation.
+ *   Whether it is that is kept (`rest`), not worked out from where the map lies
+ *   after the change: a page may have moved the fit clear of its welcome
+ *   (`asFit`), and a camera it asked for is no fit, though it lie on it.
  * - The fit itself changes under an open ocean (the editor moved a map, R-96):
  *   a camera below the new floor re-fits, as raising only the zoom about the old
  *   centre could leave every map off screen. Any other camera stays put.
@@ -100,6 +104,8 @@ export function OceanZoomLimit({
   viewKey,
   reduceMotion = false,
   armed,
+  asked,
+  onMoved,
   outermost,
 }: {
   ocean: boolean;
@@ -112,6 +118,10 @@ export function OceanZoomLimit({
   reduceMotion?: boolean;
   /** ZoomHandoff's user-input flag, cleared before this moves the map. */
   armed?: MutableRefObject<boolean>;
+  /** The camera the page has asked for; cleared once the map is there. */
+  asked?: MutableRefObject<CanvasCameraState | null>;
+  /** The ocean has left its fit, for any reason but a change of the screen's size or of the fit. */
+  onMoved?: () => void;
   /** In a map: the ocean's floor in the map's own zoom, for a screen of this size (R-123). */
   outermost?: (size: { x: number; y: number }) => number;
 }) {
@@ -120,9 +130,15 @@ export function OceanZoomLimit({
   const cy = fitCenter?.[1];
   /** The view whose floor was set last. The same one again: only its fit changed. */
   const floorFor = useRef<string | null>(null);
+  /** Where the ocean came to rest last, and whether that is the fit no one has moved. */
+  const rest = useRef<{ camera: CanvasCameraState; fit: boolean } | null>(null);
+  const onMovedRef = useRef(onMoved);
+  useEffect(() => {
+    onMovedRef.current = onMoved;
+  });
   useEffect(() => {
     if (!ocean) {
-      floorFor.current = null;
+      floorFor.current = rest.current = null;
       if (outermost === undefined) {
         setFloor(map, CANVAS_MIN_ZOOM);
         return;
@@ -146,10 +162,39 @@ export function OceanZoomLimit({
     let zooming = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const atFloor = () => floor !== null && map.getZoom() <= floor + SAME_ZOOM;
-    const offCentre = (c: Point) => {
+    const pxFrom = (c: Point) => {
       const now = fromLatLng(viewHeight!, map.getCenter());
-      const k = 2 ** map.getZoom();
-      return Math.hypot(now[0] - c[0], now[1] - c[1]) * k >= SAME_CENTRE_PX;
+      return Math.hypot(now[0] - c[0], now[1] - c[1]) * 2 ** map.getZoom();
+    };
+    const offCentre = (c: Point) => pxFrom(c) >= SAME_CENTRE_PX;
+    /** Leaflet pans by whole px, so it stops up to one off on each axis. */
+    const isAt = (c: CanvasCameraState) =>
+      Math.abs(map.getZoom() - c.zoom) <= SAME_ZOOM && pxFrom(c.center) < 2;
+    /** The size of the last floor: Leaflet tells of a move by a new size before the size itself. */
+    let sized: { x: number; y: number } | null = null;
+    /** It is moved off its fit: by a hand, a zoom, or a camera asked for. */
+    const taken = () => {
+      if (!rest.current?.fit) return;
+      rest.current.fit = false;
+      onMovedRef.current?.();
+    };
+    const restHere = (fit: boolean) => {
+      if (!fit) taken();
+      rest.current = {
+        camera: { center: fromLatLng(viewHeight!, map.getCenter()), zoom: map.getZoom() },
+        fit,
+      };
+    };
+    const lookWhere = () => {
+      const { x, y } = map.getSize();
+      if (!centre || setting || !sized || x !== sized.x || y !== sized.y) return;
+      const to = asked?.current;
+      if (to && isAt(to)) {
+        asked!.current = null;
+        restHere(!!to.asFit);
+      } else if (!rest.current || !isAt(rest.current.camera)) {
+        restHere(atFloor() && !offCentre(centre));
+      }
     };
     // Map.Drag's `moving()` (not in Leaflet's types, which give a plain Handler).
     const dragging = () =>
@@ -163,22 +208,32 @@ export function OceanZoomLimit({
       if (!(size.x > 0 && size.y > 0)) return;
       const min = oceanMinZoom(size, fitWidth, fitHeight);
       if (min === null) return;
-      const wasFit = centre && atFloor() && !offCentre(centre);
+      const wasFit = floor !== null && !!rest.current?.fit;
       const fitChanged = floor === null && floorFor.current === viewKey;
       setting = floor === null ? "first" : "resize";
       floor = min;
       floorFor.current = viewKey;
+      sized = { x: size.x, y: size.y };
+      let fitted = false;
       try {
         if (centre && (wasFit || (fitChanged && map.getZoom() < min))) {
           map.options.minZoom = min;
           map.fire("zoomlevelschange");
           if (armed) armed.current = false;
-          map.setView(toLatLng(viewHeight!, centre), min, { animate: false });
+          // Drawn anew: a pan goes by whole px only, and would end beside the centre.
+          map.setView(toLatLng(viewHeight!, centre), min, {
+            animate: false,
+            reset: true,
+          } as ZoomPanOptions);
+          fitted = true;
           return;
         }
         if (map.getZoom() < min && armed) armed.current = false;
         setFloor(map, min);
       } finally {
+        // At first the view's own camera is still to come.
+        if (centre && setting === "resize") restHere(fitted);
+        else if (centre && fitChanged) restHere(fitted);
         setting = null;
       }
     };
@@ -197,6 +252,11 @@ export function OceanZoomLimit({
     };
     const onZoomStart = () => {
       zooming = true;
+      if (!setting) taken();
+      disarm();
+    };
+    const onDragStart = () => {
+      taken();
       disarm();
     };
     // After ZoomHandoff's own zoomend listener, which is attached first.
@@ -211,6 +271,7 @@ export function OceanZoomLimit({
     // ZoomHandoff's onMoveEnd: no zoom animation running means none is.
     const onMoveEnd = () => {
       if (!(map as unknown as { _animatingZoom?: boolean })._animatingZoom) zooming = false;
+      lookWhere();
     };
     const onKey = (e: KeyboardEvent) => {
       if (ZOOM_OUT_KEYS.has(e.key)) arm();
@@ -225,7 +286,7 @@ export function OceanZoomLimit({
     map.on("zoomstart", onZoomStart);
     map.on("zoomend", onZoomEnd);
     map.on("moveend", onMoveEnd);
-    map.on("dragstart", disarm);
+    map.on("dragstart", onDragStart);
     box.addEventListener("wheel", arm, { passive: true });
     box.addEventListener("keydown", onKey);
     box.addEventListener("touchstart", disarm, { passive: true });
@@ -237,7 +298,7 @@ export function OceanZoomLimit({
       map.off("zoomstart", onZoomStart);
       map.off("zoomend", onZoomEnd);
       map.off("moveend", onMoveEnd);
-      map.off("dragstart", disarm);
+      map.off("dragstart", onDragStart);
       box.removeEventListener("wheel", arm);
       box.removeEventListener("keydown", onKey);
       box.removeEventListener("touchstart", disarm);
@@ -254,6 +315,7 @@ export function OceanZoomLimit({
     viewKey,
     reduceMotion,
     armed,
+    asked,
     outermost,
   ]);
   return null;

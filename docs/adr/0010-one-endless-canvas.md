@@ -134,8 +134,9 @@ On the real ocean the lands lie more than a screen apart, and the slide back to 
 - **Quick drags end at the edge too.** A drag's run-on stops there, softly, and is 1,000 px or so at most. The hand itself gets the middle of the
   screen no more than half a screen past the edge (without an ocean: 80 px past the 80 px rule), since the slide back waits for a rest that
   quick drags never give it. In the editor only the length of the run-on is limited.
-- **A change of the screen's size keeps the place in the middle,** also at the outermost zoom, where the ocean was centred again before. Only a
-  view that lies on the ocean's fit is fitted anew.
+- **A change of the screen's size keeps the place in the middle,** also at the outermost zoom, where the ocean was centred again before. Only the
+  ocean's fit is fitted anew, as long as no one has moved it; the page moving it clear of the welcome card doesn't count, nor does a tap.
+  During a drag the ground stays under the hand instead.
 - **A zoom in over open sea goes on** to the sea's own depth, see below. Water shows at every level.
 - **A link to a place on a map that is gone** opens the place where it is now, without the notice. A camera outside the ocean is dropped, and
   the default view opens.
