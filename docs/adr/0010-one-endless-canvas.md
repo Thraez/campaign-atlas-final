@@ -171,7 +171,7 @@ choices, not his.
 - **A card opened by a pin or an area needs that pin or area.** Players may have a note and not its pin. The editor says what was picked,
   the server looks for it in the version's own atlas, and the window hears neither.
   When it can't say (the pin was let go with its text still open), the card stays away if any pin or area of that note, on any map, is hidden from them.
-  An open card closes when its note gets such a pin (R-127).
+  An open card closes when its note gets a hidden pin or area. A new or moved one that players get leaves it open (R-127).
 - **A hide goes dark first.** After every change the server works out what the campaign gets now and compares it with what is on the
   table. Something less, and the table is dark before a build starts, and the old site is off its port. In doubt it is dark.
 - **Another name is a hide too.** The table also goes dark when the words, shape or look of a map, area, route or pin change, or the title
@@ -181,6 +181,7 @@ choices, not his.
   that may hold text (410), so a page that asks again, a second window, or one that hadn't drawn that version yet, is dark until the next version is up. Added text counts too: marks
   round older text can come with it.
   A window whose connection broke off says which version it has drawn and keeps it: it has nothing to read again (R-127).
+  If another version is up by then, it goes dark at once and until that one is drawn: the one it had may have gone for a hide.
 - **On Hold a version waits only while it is the content.** Any change after it throws it away, so Show now never brings back what was
   just taken out. The content is compared once more right before a version goes up.
 - **After a hide on Hold** the dark lifts by itself only if the new version adds nothing. Otherwise it waits for Show now.

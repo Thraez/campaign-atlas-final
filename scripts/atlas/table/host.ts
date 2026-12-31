@@ -34,6 +34,8 @@ function page(port: number) {
   /** Who this is to the server, new for each stream; and what it was told on it that is drawn. */
   let who = "";
   let toldOf = "";
+  /** Nothing was heard on this stream yet. */
+  let fresh = true;
   let timer = 0;
 
   const drop = (f: Frame | null) => f?.el.remove();
@@ -88,6 +90,8 @@ function page(port: number) {
   };
   const take = (s: TableState) => {
     state = s;
+    const first = fresh;
+    fresh = false;
     if (!s.site) {
       now?.el.remove();
       drop(next);
@@ -97,8 +101,14 @@ function page(port: number) {
       slow = gaveUp = toldOf = "";
       return setCover();
     }
-    setCover();
     const key = `${s.run}:${s.site.n}`;
+    // Another version than the one on screen came while nobody could tell: that one may have gone for a hide.
+    if (first && now && now.key !== key) {
+      now.el.remove();
+      now = null;
+      slow = gaveUp = "";
+    }
+    setCover();
     if (now?.key === key) {
       drop(next);
       next = null;
@@ -141,6 +151,7 @@ function page(port: number) {
   const connect = () => {
     who = crypto.randomUUID();
     toldOf = "";
+    fresh = true;
     // What is on screen is drawn: nothing of it has to be read again.
     const has = now ? `&has=${encodeURIComponent(now.key)}` : "";
     const stream = new EventSource(`/events?w=${who}${has}`);

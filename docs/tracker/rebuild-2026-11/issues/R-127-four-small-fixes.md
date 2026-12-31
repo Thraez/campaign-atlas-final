@@ -23,7 +23,8 @@ From `docs/TODO.md`, section 4.
 
 1. The focus is in the key field after Forget, with a key or without one.
 2. The pin of the story that shows changes nothing at any size. Folded away, the story comes back, without a Back step.
-3. A window that comes back keeps the version it drew. Any other window is as dark as before. The card closes at once.
+3. A window that comes back keeps the version it drew if that is still up, and is dark until the new one is drawn if not. Any other
+   window is as dark as before. The card closes at once for a hidden pin, and stays for one that players get.
 4. Turned back, the view is the one that one had, unless something moved the map in between.
 
 ## What was built
@@ -31,7 +32,8 @@ From `docs/TODO.md`, section 4.
 1. `CharacterSecretsPage.tsx`: the page is drawn without the key, then the field gets the focus.
 2. `pressPin` in `AtlasViewer.tsx`: one rule for the sheet and the side panel.
 3. `scripts/atlas/table/`: the window says which version it has drawn when it connects again (`host.ts`). The server believes it
-   for its own run only. `checked` in `state.ts` looks at the open card with the pins as they are now, as a new version does (`stillThere`).
+   for its own run only. The page drops its picture when the first thing it hears on a new connection is another version.
+   `checked` in `state.ts` closes the open card when its note has a hidden pin now (`afterChange`).
 4. `OceanZoomLimit.tsx`: the zoom that a new size raised is kept until the map moves. The same for a map on the ocean.
 
 ## Decisions

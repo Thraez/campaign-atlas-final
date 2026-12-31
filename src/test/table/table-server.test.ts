@@ -796,6 +796,34 @@ describe("the rules", () => {
     },
   );
 
+  it.each([
+    ["follow", "comes"],
+    ["hold", "comes"],
+    ["follow", "moves"],
+    ["hold", "moves"],
+  ] as const)("on %s an open card stays when a pin players get %s", async (mode, what) => {
+    const { n } = await shown();
+    table.look(view("oskmark", "marra-quillon"));
+    await win.until((s) => s.view?.place === "marra-quillon");
+    await table.mode(mode);
+    const from = win.states.length;
+    const g = gate();
+    made.control.gate = g.wait;
+    const builds = made.control.builds;
+    const arch = "      - { note: the-lantern-arch";
+    if (what === "comes") {
+      edit(arch, `      - { note: marra-quillon, x: 9, y: 9, visibility: player }\n${arch}`, WORLD);
+    } else edit(`${MARRA}player`, `${MARRA.replace(/x: \d+/, "x: 11")}player`, WORLD);
+    await vi.waitFor(() => expect(made.control.builds).toBe(builds + 1), 5000);
+    expect(win.last).toMatchObject({ covered: false, site: { n } });
+    g.open();
+    await table.idle();
+    await table.show();
+    await win.until((s) => s.site!.n > n);
+    expect(win.states.slice(from).map((s) => s.view?.place)).not.toContain(null);
+    expect(win.states.slice(from).every((s) => !s.covered)).toBe(true);
+  });
+
   it("hands the text out again when it is as it was", async () => {
     const { url } = await shown();
     await table.mode("hold");

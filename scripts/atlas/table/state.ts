@@ -4,7 +4,13 @@
  */
 import type { SeenView, TableState } from "../../../src/atlas/table/messages";
 import type { Blocked, DmView, TableMode } from "../../../src/editor/table/types";
-import { stillThere, whatTableGets, type Marks, type TableAtlas } from "./whatTableGets";
+import {
+  afterChange,
+  stillThere,
+  whatTableGets,
+  type Marks,
+  type TableAtlas,
+} from "./whatTableGets";
 
 /** One build that passed every scan. */
 export interface Version {
@@ -150,8 +156,7 @@ export function checked(
   t.withheld = withheld;
   t.marks = marks;
   t.shut = shut;
-  // A card that is open goes by the pins of its note as they are now, as one to be opened does.
-  t.view = withoutShut(t, t.view && t.up ? stillThere(t.view, t.up.atlas, marks) : t.view);
+  t.view = withoutShut(t, t.view && afterChange(t.view, marks));
   follow(t);
 }
 
