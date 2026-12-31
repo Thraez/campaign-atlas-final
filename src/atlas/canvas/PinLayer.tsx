@@ -9,6 +9,9 @@
  *   transition (`leaflet-zoom-animated`).
  * - While the map moves only the pins one sees go along (`wake`); the rest are taken out of the
  *   drawing, and are back once it has stood still for a moment.
+ * - While it zooms, the marks of many pins are painted on one canvas under the others, and their
+ *   elements stay out of the drawing (`pinSurface.ts`, `pickPainted`). One with its name showing, or
+ *   that has the pointer, the focus or its story open, or opens a map, stays an element.
  * - No pin hears of the view, the camera or the zoom through React. How visible each is, and
  *   whether its name stands, is written on its element.
  * - A pin comes into the page before it shows, a few at a time while the browser is free, and
@@ -67,6 +70,7 @@ import {
   type PinSource,
   type ScenePin,
 } from "./pins";
+import { pinSurface, type PaintedPin, type PinSurface } from "./pinSurface";
 import { EASED_CLASS } from "./pictureReveal";
 import type { Scene, SceneMap } from "./scene";
 
@@ -114,6 +118,10 @@ const REACH = 120;
 const STILL_MS = 200;
 /** From here on the holding element is so far off that its pins get places nearer to it. */
 const FAR_PX = 20000;
+/** From this many marks on they are painted while the map zooms. */
+const MANY = 40;
+/** A pin that had its name, or has just come, stays an element so long: the fade ends first. */
+const FADED_MS = 200;
 export const PIN_LABEL_CLASS = "atlas-pin-label";
 const OPENS_CLASS = "atlas-pin-label__opens";
 /** A map's name; its look is in `src/index.css`. */
@@ -130,6 +138,11 @@ interface Placed {
   /** It is on screen and visible, or was at the last step: then it goes along with the map. */
   awake?: boolean;
   was?: boolean;
+  /** Its mark is on the canvas of the painted ones, and its element is not drawn. */
+  painted?: boolean;
+  mark?: CanvasImageSource;
+  /** It stays an element until then. */
+  keep?: number;
 }
 type Register = (key: string, el: HTMLElement | null, at: Point, here?: PinHere) => void;
 type Names = MutableRefObject<Map<string, HTMLElement>>;
@@ -331,6 +344,7 @@ export function PinLayer({
   const register = useCallback<Register>((key, el, at, pin) => {
     if (el) {
       placed.current.set(key, { el, at, here: pin });
+      el.classList.remove("is-painted"); // the same element can come back for a changed pin
       fresh.current.add(key);
     } else {
       placed.current.delete(key);
@@ -399,8 +413,78 @@ export function PinLayer({
     [seenOf],
   );
 
+  // --- The marks that are painted while the map zooms ---
+  const surface = useRef<PinSurface | null>(null);
+  const painting = useRef(false);
+  const looks = useRef(new Map<string, number>());
+  const hovered = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const pane = map.getPane("markerPane");
+    surface.current = pane ? pinSurface(pane) : null;
+    return () => {
+      surface.current?.remove();
+      surface.current = null;
+    };
+  }, [map]);
+  /**
+   * Chooses the pins that are painted in this frame (`zooms`: it changes their distances), and paints
+   * them. Gives those that are elements again.
+   */
+  const pickPainted = useCallback(
+    (s: PinShot, maps: Map<string, SceneMap>, stands: number, zooms: boolean): Placed[] => {
+      const on = surface.current;
+      if (!on || (!painting.current && !zooms)) return [];
+      const go = !s.rest && s.from === undefined;
+      const now = performance.now();
+      const focused = document.activeElement?.closest(".atlas-pins__pin");
+      const pointed = hovered.current?.getAttribute("data-pin");
+      const { pins: given } = current.current;
+      const picked = new Map<Placed, CanvasImageSource>();
+      for (const [id, p] of go ? placed.current : []) {
+        if (!p.here || !p.awake) continue;
+        const { pin } = p.here;
+        if ((starts.current.get(pin.id) ?? Infinity) <= stands) p.keep = now + FADED_MS;
+        if (now < (p.keep ?? 0) || pin.opens || pin.p.entityId === given?.openId) continue;
+        if (p.el === focused || id === pointed) continue;
+        // Asked for again with each zoom: the screen can have another pixel ratio by then.
+        if (!painting.current) p.mark = undefined;
+        p.mark ??= on.markOf(pin.style, pin.ent.visibility === "rumor");
+        if (p.mark) picked.set(p, p.mark);
+      }
+      if (!painting.current && picked.size < MANY) return [];
+      if (!painting.current) looks.current.clear();
+      painting.current = picked.size > 0;
+      const back: Placed[] = [];
+      const list: PaintedPin[] = [];
+      for (const p of placed.current.values()) {
+        const mark = picked.get(p);
+        if (!!mark !== !!p.painted) {
+          p.painted = !!mark;
+          p.el.classList.toggle("is-painted", !!mark);
+          if (!mark && p.awake) back.push(p);
+        }
+        if (!mark) continue;
+        const [x, y] = apply(s.toScreen, p.at);
+        const box = p.el.firstElementChild!;
+        let look = looks.current.get(box.className);
+        if (look === undefined) {
+          looks.current.set(box.className, (look = Number(getComputedStyle(box).opacity || 1)));
+        }
+        const opacity = seenOf(p, maps, s.reduceMotion) * look;
+        if (opacity > 0) list.push({ mark, x, y, opacity });
+      }
+      // As their elements lie: the nearer over the one behind.
+      list.sort((a, b) => a.y - b.y);
+      if (picked.size) on.paint(list, s.screen, s.pane);
+      else on.clear();
+      return back;
+    },
+    [seenOf],
+  );
+
   const paint = useCallback(
     (key: string, p: Placed, maps: Map<string, SceneMap>, stands: number, step: boolean) => {
+      if (p.painted) return;
       const stand = (starts.current.get(p.here?.pin.id ?? key) ?? Infinity) <= stands;
       if (!p.here) {
         const m = maps.get(key.slice(mapNameKey("").length));
@@ -598,8 +682,11 @@ export function PinLayer({
           const maps = byId(s.scene);
           const b = base.current;
           const come = b ? wake(placed.current.values(), s, maps) : [];
+          const stands = Math.min(s.from ?? Infinity, s.scene.groundZoom) + 1e-6;
           const off = b && apply(m, b.from);
           const same = b && [0, 1, 2, 3].every((i) => Math.abs(m[i] - b.m[i]) <= 1e-7 * scaleOf(m));
+          const back = pickPainted(s, maps, stands, !!b && !same);
+          for (const p of back) if (!come.includes(p)) come.push(p);
           if (!same || Math.max(Math.abs(off![0]), Math.abs(off![1])) > FAR_PX) {
             const middle: Point = [s.screen.width / 2, s.screen.height / 2];
             base.current = { m, from: apply(invert(m), middle) };
@@ -608,8 +695,9 @@ export function PinLayer({
               for (const p of come) place(p, b);
               void root.offsetWidth;
             }
-            for (const p of placed.current.values()) if (!p.here || p.awake || s.rest) place(p);
-          } else for (const p of come) place(p);
+            for (const p of placed.current.values())
+              if (!p.here || ((p.awake || s.rest) && !p.painted)) place(p);
+          } else for (const p of come) if (!p.painted) place(p);
           come.forEach(stack);
           const [x, y] = apply(m, base.current!.from);
           const to = `translate3d(${num(x - s.pane.x)}px, ${num(y - s.pane.y)}px, 0)`;
@@ -624,7 +712,7 @@ export function PinLayer({
           workNames();
         },
       }),
-    [root, wake, place, stack, paintAll, grow, growSoon, workNames],
+    [root, wake, pickPainted, place, stack, paintAll, grow, growSoon, workNames],
   );
 
   // What has just come into the page gets its place and look before the browser draws it.
@@ -643,6 +731,7 @@ export function PinLayer({
       wake(marks, s, maps);
       for (const [i, p] of marks.entries()) {
         const k = come[i];
+        p.keep = performance.now() + FADED_MS;
         place(p);
         paint(k, p, maps, stands, s.reduceMotion);
         stack(p);
@@ -691,6 +780,7 @@ export function PinLayer({
     const over = (e: MouseEvent) => {
       const hit = pinOf(e);
       if (!hit || hit.el.contains(e.relatedTarget as Node | null)) return;
+      hovered.current = e.type === "mouseover" ? hit.el : null;
       if (e.type === "mouseover") current.current.pins?.onPeek?.(hit.pin.p, e);
       else current.current.pins?.onPeekLeave?.();
     };
@@ -713,6 +803,30 @@ export function PinLayer({
       const group = (e.target as Element).closest<HTMLElement>("[data-pins]");
       if (group) whenIdle(() => attend(group));
     };
+    // A press on a painted mark is one on its pin.
+    const box = map.getContainer();
+    let pressed = false;
+    const down = () => {
+      const s = shot.current;
+      pressed = painting.current && !!s;
+      if (!pressed) return;
+      const maps = byId(s!.scene);
+      const back = pickPainted({ ...s!, rest: true }, maps, 0, false);
+      back.forEach((p) => place(p));
+      paintAll();
+      back.forEach(stack);
+    };
+    const up = (e: MouseEvent) => {
+      if (!pressed) return;
+      pressed = false;
+      if ((e.target as Element).closest?.(PIN)) return;
+      const pin = document.elementFromPoint(e.clientX, e.clientY)?.closest(PIN);
+      if (!pin || !root.contains(pin)) return;
+      e.stopImmediatePropagation();
+      pin.dispatchEvent(new MouseEvent("click", e));
+    };
+    box.addEventListener("pointerdown", down, true);
+    box.addEventListener("click", up, true);
     root.addEventListener("click", click);
     root.addEventListener("dblclick", click);
     root.addEventListener("keydown", keydown);
@@ -721,6 +835,8 @@ export function PinLayer({
     root.addEventListener("focusin", focus);
     root.addEventListener("focusout", blur);
     return () => {
+      box.removeEventListener("pointerdown", down, true);
+      box.removeEventListener("click", up, true);
       root.removeEventListener("click", click);
       root.removeEventListener("dblclick", click);
       root.removeEventListener("keydown", keydown);
@@ -729,7 +845,7 @@ export function PinLayer({
       root.removeEventListener("focusin", focus);
       root.removeEventListener("focusout", blur);
     };
-  }, [map, root, attend]);
+  }, [map, root, attend, pickPainted, place, paintAll, stack]);
 
   const carried = useMemo(() => carriedMaps(model), [model]);
   return createPortal(
