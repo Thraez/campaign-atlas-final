@@ -146,13 +146,14 @@ const html = (port: number) => `<!doctype html>
 export interface TableHost {
   port: number;
   windows(): number;
-  /** Tell every window. */
-  send(state: TableState): void;
+  /** Tell every window how it is now. */
+  send(): void;
   close(): void;
 }
 
 export interface HostEvents {
-  state(): TableState;
+  /** For a window that has version `had`. */
+  state(had: number | null): TableState;
   /** A window opened or closed. */
   onWindows(): void;
   /** A window drew version `n`, or gave up waiting for it. */
@@ -166,8 +167,13 @@ const HEADERS = {
 };
 
 export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<TableHost> {
-  const open = new Set<http.ServerResponse>();
-  const line = (s: TableState) => `data: ${JSON.stringify(s)}\n\n`;
+  /** The windows, each with the version it has. */
+  const open = new Map<http.ServerResponse, number | null>();
+  const tell = (res: http.ServerResponse) => {
+    const s = on.state(open.get(res) ?? null);
+    open.set(res, s.site?.n ?? null);
+    res.write(`data: ${JSON.stringify(s)}\n\n`);
+  };
   const server = await listen(
     guarded((req, res, at) => {
       const refuse = (status: number) => {
@@ -196,8 +202,7 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
       }
       if (url.pathname === "/events" && req.method === "GET") {
         res.writeHead(200, { ...HEADERS, "Content-Type": "text/event-stream" });
-        res.write(line(on.state()));
-        open.add(res);
+        tell(res);
         res.on("close", () => {
           open.delete(res);
           on.onWindows();
@@ -215,16 +220,16 @@ export async function openHost(on: HostEvents, port = TABLE_PORT): Promise<Table
     port,
   );
   server.unref();
-  const beat = setInterval(() => open.forEach((res) => res.write(": \n\n")), BEAT_MS);
+  const beat = setInterval(() => open.forEach((_, res) => res.write(": \n\n")), BEAT_MS);
   beat.unref();
   return {
     port: (server.address() as { port: number }).port,
     windows: () => open.size,
-    send: (state) => open.forEach((res) => res.write(line(state))),
+    send: () => [...open.keys()].forEach(tell),
     close() {
       clearInterval(beat);
       server.close();
-      open.forEach((res) => res.end());
+      open.forEach((_, res) => res.end());
       server.closeAllConnections();
     },
   };

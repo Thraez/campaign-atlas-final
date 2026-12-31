@@ -6,9 +6,10 @@
  */
 import ClipperLib from "clipper-lib";
 import type { Path, Paths } from "clipper-lib";
-import type { WorldModel } from "../../../src/atlas/content/atlasModel";
+import type { AtlasModel } from "../../../src/atlas/content/atlasModel";
 import {
   campaignFog,
+  oceanSoundShips,
   type CampaignResolution,
   type FogMapSize,
 } from "../../../src/atlas/content/resolveCampaign";
@@ -26,8 +27,10 @@ export interface Gets {
   hiddenPins: ReadonlySet<string>;
   /** Of the maps they get. */
   maps: ReadonlyMap<string, { picture: string; fog: FogOverlay | null; size: FogMapSize }>;
-  /** The words and looks of what they get, by the keys above. */
+  /** The words and looks of what they get, by the keys above; and all else that the atlas's files are made from. */
   says: ReadonlyMap<string, string>;
+  /** Of their notes, each picture with what is in its file, and each hidden part they are shown. */
+  shows: ReadonlySet<string>;
 }
 
 export const noteKey = (id: string) => `note ${id}`;
@@ -37,15 +40,16 @@ const shown = (it: object | undefined) => it && { ...it, visibility: undefined }
 
 export function getsOf(
   gets: CampaignResolution,
-  worlds: readonly WorldModel[],
+  { worlds, ocean, onOcean }: Pick<AtlasModel, "worlds" | "ocean" | "onOcean">,
   file: CampaignFileV2,
   /** What a map's picture file holds, as a hash. */
   pictureOf: (world: string, src: string) => string,
-  /** Of a note: how it stands on a map, and all it says and shows, to its players or not. */
-  noteOf: (world: string, id: string) => { name: unknown; all: unknown },
+  /** Of a note: how it stands on a map, all it says and shows, to its players or not, and its pictures and shown parts. */
+  noteOf: (world: string, id: string) => { name: unknown; all: unknown; shows: unknown[] },
 ): Gets {
   const has = new Set<string>();
   const says = new Map<string, string>();
+  const shows = new Set<string>();
   const add = (key: string, words: unknown) => {
     has.add(key);
     says.set(key, JSON.stringify(words ?? null));
@@ -87,7 +91,8 @@ export function getsOf(
   }
   for (const n of gets.notes) {
     if (!n.ships) continue;
-    const { name, all } = noteOf(n.world, n.id);
+    const { name, all, shows: its } = noteOf(n.world, n.id);
+    for (const it of its) shows.add(JSON.stringify([n.id, it]));
     add(noteKey(n.id), all);
     add(`name ${n.id}`, name);
   }
@@ -102,7 +107,18 @@ export function getsOf(
       says.set(`${key} ${x},${y}`, JSON.stringify([label, pin, opensMap]));
     }
   }
-  return { has, pins, hiddenPins, maps, says };
+  if (oceanSoundShips(ocean, file.id)) add("sound of the sea", ocean!.sound!.bed);
+  // What is compared one by one is left out of the rest.
+  const rest = (what: string, it: unknown) => says.set(`rest ${what}`, JSON.stringify(it));
+  rest("campaign", [file.name, { ...ocean, sound: undefined }]);
+  for (const { notes: _n, hiddenParts: _h, vaultFolders: _v, import: _i, ...w } of worlds) {
+    rest(`world ${w.world.id}`, { ...w, maps: 0 });
+    for (const m of w.maps.filter((m) => maps.has(m.id))) {
+      const itself = { ...m, layers: 0, regions: 0, routes: 0, pins: 0, sound: 0 };
+      rest(`map ${m.id}`, [itself, onOcean.find((p) => p.map === m.id)]);
+    }
+  }
+  return { has, pins, hiddenPins, maps, says, shows };
 }
 
 /** `clipper-lib` counts in whole numbers: a pixel is so many of them, or its own rounding shows. */
@@ -138,8 +154,8 @@ function fogBack(was: FogOverlay | null, now: FogOverlay | null, size: FogMapSiz
 
 /**
  * Whether players had something in `was` that they don't have in `now`. What stands on a map and
- * says or looks something else counts too: the old name may be what had to go. A note's text doesn't:
- * only its card shows it (`changedNotes`).
+ * says or looks something else counts too: the old name may be what had to go. So does a note's picture
+ * or a hidden part that was shown. The rest of its text doesn't (`changedNotes`, `withdrew`).
  */
 export function hidSomething(was: Gets, now: Gets): boolean {
   try {
@@ -147,6 +163,7 @@ export function hidSomething(was: Gets, now: Gets): boolean {
       if (!now.has.has(key)) return true;
       if (!key.startsWith(noteKey("")) && now.says.get(key) !== was.says.get(key)) return true;
     }
+    for (const it of was.shows) if (!now.shows.has(it)) return true;
     for (const [key, spots] of was.pins) {
       const next = now.pins.get(key) ?? [];
       if (next.length < spots.length) return true;
@@ -177,3 +194,10 @@ export function changedNotes(was: Gets, now: Gets): Set<string> {
   }
   return out;
 }
+
+/**
+ * Whether the files of `was` may hold text that is gone: something said there says something else
+ * now. What was only added counts too: marks round older text can come with it.
+ */
+export const withdrew = (was: Gets, now: Gets): boolean =>
+  [...was.says].some(([key, words]) => !key.startsWith("pin ") && now.says.get(key) !== words);

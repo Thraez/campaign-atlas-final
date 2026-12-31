@@ -33,6 +33,8 @@ export interface Table<V extends Version = Version> {
   shut: ReadonlySet<string>;
   /** The content is being looked at after a change: the DM's moves wait. */
   checking: boolean;
+  /** Text of the version on the table changed since: what holds it is handed to nobody any more. */
+  withheld: boolean;
 }
 
 export const newTable = <V extends Version>(
@@ -50,6 +52,7 @@ export const newTable = <V extends Version>(
   ready: null,
   shut: new Set(),
   checking: false,
+  withheld: false,
 });
 
 /** Hold still, also while it is dark. */
@@ -62,6 +65,12 @@ export const stateOf = (t: Table): TableState => ({
   site: t.up && { n: t.up.n, url: t.up.url },
   view: t.up && t.view,
 });
+
+/** The same for one window, which was given version `had`. One that would have to read a withheld version is dark. */
+export const stateFor = (t: Table, had: number | null): TableState =>
+  t.withheld && t.up && t.up.n !== had
+    ? { run: t.run, covered: true, site: null, view: null }
+    : stateOf(t);
 
 const withoutShut = (t: Table, view: TableView | null): TableView | null =>
   view?.place && t.shut.has(view.place) ? { ...view, place: null } : view;
@@ -84,6 +93,7 @@ function put<V extends Version>(t: Table<V>, v: V): void {
   t.up = v;
   t.ready = null;
   t.shut = new Set();
+  t.withheld = false;
   t.view = t.view && whatTableGets(t.view, v.atlas).send;
   follow(t);
 }
@@ -107,8 +117,9 @@ export function setMode(t: Table, mode: TableMode): void {
 }
 
 /** The content was looked at, and nothing that is on the table was hidden. */
-export function checked(t: Table, shut: ReadonlySet<string>): void {
+export function checked(t: Table, shut: ReadonlySet<string>, withheld: boolean): void {
   t.checking = false;
+  t.withheld = withheld;
   t.shut = shut;
   t.view = withoutShut(t, t.view);
   follow(t);

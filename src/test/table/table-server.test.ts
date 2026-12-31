@@ -26,8 +26,8 @@ vi.mock("../../../scripts/atlas/editor-publish/playerSite", async (original) => 
   const real = await original<typeof import("../../../scripts/atlas/editor-publish/playerSite")>();
   return {
     ...real,
-    servePlayerSite: async (site: string, campaign: string) => {
-      const up = await real.servePlayerSite(site, campaign);
+    servePlayerSite: async (...args: Parameters<typeof real.servePlayerSite>) => {
+      const up = await real.servePlayerSite(...args);
       served.then?.();
       served.then = null;
       return up;
@@ -192,6 +192,9 @@ function pretend(over: Partial<TableOptions> = {}) {
       path.join(site, "atlas", "atlas.json"),
       JSON.stringify({ ocean: {}, maps: ids(gets.maps), entities: ids(gets.notes) }),
     );
+    fs.writeFileSync(path.join(site, "atlas", "a.webp"), "x");
+    fs.writeFileSync(path.join(site, "atlas", "search-index.json"), "[]");
+    fs.writeFileSync(path.join(site, "atlas", "revealed.json"), '{"ids":[]}');
     fs.writeFileSync(path.join(site, "index.html"), "<title>x</title>");
     await control.gate;
     if (c.signal.aborted) throw new Error("stopped");
@@ -478,6 +481,101 @@ describe("the rules", () => {
     },
   );
 
+  const NOTE = "content-next/quessaly/places/the-lantern-arch.md";
+  const append = (text: string) => fs.appendFileSync(path.join(made.root, NOTE), text);
+  const dataOf = (url: string) =>
+    Promise.all(
+      [
+        "/atlas/atlas.json",
+        "/atlas/search-index.json",
+        "/atlas/revealed.json",
+        "/ATLAS/atlas.JSON",
+        "/%61tlas//atlas.json?x=1",
+      ].map((p) => status(new URL(url).origin + p)),
+    );
+
+  it.each(["waits on Hold", "can't be built"] as const)(
+    "text that changed is handed to nobody any more while its next version %s",
+    async (why) => {
+      const { url, n } = await shown();
+      const { origin } = new URL(url);
+      expect(await status(`${origin}/atlas/atlas.json`)).toBe(200);
+      if (why === "waits on Hold") await table.mode("hold");
+      else made.control.fail = new JobFailure([{ message: "Two places share a name." }]);
+      append("\nThe king is a ghost.\n");
+      await vi.waitFor(() => {
+        const { ready, failed } = table.info();
+        expect(ready || failed).toBeTruthy();
+      }, 5000);
+      expect(await dataOf(url)).toEqual([410, 410, 410, 410, 410]);
+      // What is up stays, with its pictures.
+      expect(win.last).toMatchObject({ covered: false, site: { n } });
+      expect(await status(`${origin}/atlas/a.webp`)).toBe(200);
+      // A page that asks again is dark.
+      const again = new Win(table.info().url);
+      await again.until((s) => s.covered);
+      expect(again.states).toEqual([expect.objectContaining({ site: null, view: null })]);
+      table.look(view(maps()[0]));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(again.states.every((s) => s.covered && !s.site)).toBe(true);
+      expect(win.last.covered).toBe(false);
+      made.control.fail = null;
+      if (why === "waits on Hold") await table.show();
+      else append("\nOr not.\n");
+      await again.until((s) => !s.covered && s.site!.n > n);
+      expect(await status(`${new URL(again.last.site!.url).origin}/atlas/atlas.json`)).toBe(200);
+      again.close();
+    },
+  );
+
+  it("hands the text out again when it is as it was", async () => {
+    const { url } = await shown();
+    await table.mode("hold");
+    const file = path.join(made.root, NOTE);
+    const plain = fs.readFileSync(file, "utf8");
+    append("\nThe king is a ghost.\n");
+    await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+    const again = new Win(table.info().url);
+    await again.until((s) => s.covered);
+    fs.writeFileSync(file, plain);
+    await again.until((s) => !s.covered);
+    expect(await status(`${new URL(url).origin}/atlas/atlas.json`)).toBe(200);
+    again.close();
+  });
+
+  it.each(["opened", "restarted"] as const)(
+    "with nothing up yet on Hold, a change makes the version that waits anew (%s)",
+    async (how) => {
+      await shown();
+      await table.mode("hold");
+      if (how === "restarted") {
+        win.close();
+        table.shut();
+        table = made.make();
+        await table.resume();
+        win = new Win(table.info().url);
+      } else {
+        // Hold is pressed before the first version is there.
+        table.close();
+        const g = gate();
+        made.control.gate = g.wait;
+        await table.open("sandbox");
+        await table.mode("hold");
+        win.close();
+        win = new Win(table.info().url);
+        g.open();
+      }
+      await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+      expect(table.info().shows).toBeNull();
+      const builds = made.control.builds;
+      append("\nOne more line.\n");
+      await vi.waitFor(() => expect(made.control.builds).toBeGreaterThan(builds), 5000);
+      await vi.waitFor(() => expect(table.info().ready).toBe(true), 5000);
+      await table.show();
+      await win.until((s) => !s.covered);
+    },
+  );
+
   it("looks at the content once more before a version goes up", async () => {
     await shown();
     // The change isn't told of: the watcher is late.
@@ -532,10 +630,14 @@ describe("the rules", () => {
     await shown();
     const gone = path.join(made.places.dir, "999999999-x", "1");
     fs.mkdirSync(gone, { recursive: true });
+    // As the first ones were called.
+    const nameless = path.join(made.places.dir, "7");
+    fs.mkdirSync(nameless);
     const { url } = win.last.site!;
     const memory = fs.readFileSync(`${made.places.dir}.json`, "utf8");
     const second = made.make();
     expect(fs.existsSync(gone)).toBe(false);
+    expect(fs.existsSync(nameless)).toBe(false);
     expect(await status(url)).toBe(200);
     second.close();
     expect(fs.readFileSync(`${made.places.dir}.json`, "utf8")).toBe(memory);

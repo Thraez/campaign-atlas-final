@@ -409,9 +409,12 @@ A bar in the editor says what the table shows, and has:
 
 Go to a place your players don't have, and the table stays where it was. Only you are told.
 
-**Blank first when it matters.** When you hide something, or change a name that is on the map, the table goes dark
+**Blank first when it matters.** When you hide something, or change a name or a picture, the table goes dark
 by itself until the new version is ready. But that comes just after your change, not before it. So press
 **Blank**, make the change, look at **Seen by** yourself, and only then end **Blank**.
+
+When you change a note's text, the map stays and that note's card closes. A window you open or reload then is dark
+until the new version is up. On **Hold still**, that is when you press **Show now**.
 
 To have a reveal ready in time, press **Hold still** beforehand, make it, and press **Show now** when the moment comes.
 

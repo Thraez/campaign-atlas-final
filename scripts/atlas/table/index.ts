@@ -22,9 +22,19 @@ import {
   type Generation,
   type Places,
 } from "./generations";
-import { addsNothing, changedNotes, hidSomething, type Gets } from "./hidSomething";
+import { addsNothing, changedNotes, hidSomething, withdrew, type Gets } from "./hidSomething";
 import { openHost, TABLE_PORT, type TableHost } from "./host";
-import { checked, look, newTable, passed, setMode, showNow, stateOf, takeDown } from "./state";
+import {
+  checked,
+  look,
+  newTable,
+  passed,
+  setMode,
+  showNow,
+  stateFor,
+  stateOf,
+  takeDown,
+} from "./state";
 
 /** How long an old version stays served after the new one is drawn: pictures may still be coming in. */
 const LEAVE_MS = 10_000;
@@ -49,10 +59,12 @@ function sweep(dir: string): void {
     const pid = Number(/^(\d+)-/.exec(run)?.[1]);
     try {
       if (pid) process.kill(pid, 0);
+      // Only a number: from before the folders had a process.
+      if (!/^\d+$/.test(run)) continue;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ESRCH") continue;
-      fs.rmSync(path.join(dir, run), { recursive: true, force: true });
     }
+    fs.rmSync(path.join(dir, run), { recursive: true, force: true });
   }
 }
 
@@ -132,7 +144,7 @@ export class TableServer {
         try {
           this.host = await openHost(
             {
-              state: () => stateOf(this.t),
+              state: (had) => stateFor(this.t, had),
               onWindows: () => this.windows(),
               onSaid: (n, drawn) => this.said(n, drawn),
             },
@@ -267,9 +279,13 @@ export class TableServer {
       if (!this.ears?.hears()) return this.goDeaf();
       const content = contentNow(this.places.root);
       // It waits for Show now, and may hold what the DM just took out again.
-      if (t.ready && t.ready.content !== content) this.change(() => (t.ready = null));
+      if (t.ready && t.ready.content !== content) {
+        // Another one has to come, also when nothing is up yet.
+        this.stale = true;
+        this.change(() => (t.ready = null));
+      }
       if (content !== null && content === this.seen && !this.stale) {
-        return this.change(() => checked(t, t.shut));
+        return this.change(() => checked(t, t.shut, t.withheld));
       }
       let now: Gets | null = null;
       try {
@@ -285,7 +301,11 @@ export class TableServer {
       }
       this.change(() => {
         if (hides) takeDown(t);
-        checked(t, t.up && now ? changedNotes(t.up.gets, now) : new Set());
+        // Before any window hears of it. One that left the table has nothing more to hand out.
+        for (const g of this.old) g.withheld.now = true;
+        const less = t.up !== null && now !== null && withdrew(t.up.gets, now);
+        if (t.up) t.up.withheld.now = less;
+        checked(t, t.up && now ? changedNotes(t.up.gets, now) : new Set(), less);
       });
       // Changed back before the build was done.
       if (content !== null && [t.up, t.ready].some((g) => g?.content === content)) {
@@ -312,12 +332,12 @@ export class TableServer {
     this.change(() => {
       t.ready = null;
       takeDown(t);
-      checked(t, new Set());
+      checked(t, new Set(), false);
     });
   }
 
   private tell(): void {
-    this.host?.send(stateOf(this.t));
+    this.host?.send();
   }
 
   /** Whatever a change takes off the table leaves its port: at once in the dark, else once the next is drawn. */

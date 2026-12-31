@@ -23,7 +23,7 @@ import { brandIndexHtml, brandManifest } from "../campaignSiteBranding";
 import { editorConfigFile } from "../liveContent";
 import { CAMPAIGN_SITE_STATIC_FILES, stageCampaignPublicDir, toolArgv } from "../publishPlan";
 import { digestSite, stampGuard, stampSites } from "../scansStamp";
-import { BIND_HOST, listen, siteHandler } from "../serveCampaigns";
+import { BIND_HOST, listen, plain, resolveSitePath, siteHandler } from "../serveCampaigns";
 import { runChild, Stopped } from "./child";
 import { configPathOf, readContent } from "./content";
 import { explainBuild } from "./explain";
@@ -216,13 +216,28 @@ export async function buildPlayerSite(
   return { site, store, name: it.name, scans };
 }
 
-/** Serve a site `buildPlayerSite` made, for as long as it is what the scans passed. */
+/** The app and pictures and sounds: no text of a note is in these. Whatever else there is may hold some. */
+const NO_TEXT = /^\.(html|js|css|woff2?|webmanifest|ico|png|jpe?g|webp|gif|svg|mp3|ogg|wav|m4a)$/;
+
+/**
+ * Serve a site `buildPlayerSite` made, for as long as it is what the scans passed.
+ * While `withheld` says so, no file that may hold a note's text.
+ */
 export async function servePlayerSite(
   site: string,
   campaign: string,
+  withheld: () => boolean = () => false,
 ): Promise<{ server: http.Server; origin: string }> {
+  const root = fs.realpathSync(site);
   const serve = siteHandler(site, stampGuard(campaign, site));
   const up = await listen((req, res, port) => {
+    if (withheld()) {
+      // By the file it leads to: a path can be written in many ways.
+      const r = resolveSitePath(root, req.url ?? "/");
+      if (r.kind === "file" && !NO_TEXT.test(path.extname(r.file).toLowerCase())) {
+        return plain(res, 410, "410\n", req.method === "HEAD");
+      }
+    }
     // Not in the page: the scans take nothing there that the site build doesn't write.
     res.setHeader("Server-Timing", PREVIEW_MARK);
     // A site with nothing new in it has none, and the app asks for it: no error in the console.

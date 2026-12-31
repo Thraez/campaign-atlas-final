@@ -8,11 +8,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CampaignFileV2, WorldFileV2 } from "@/atlas/content/schemaV2";
 import type { Point } from "@/atlas/content/schema";
 import { paint, strokeShape } from "@/editor/model/fog";
+import { hiddenParts } from "@/atlas/content/hiddenParts";
+import { readContent } from "../../../scripts/atlas/editor-publish/content";
 import { getsNow } from "../../../scripts/atlas/table/generations";
 import {
   addsNothing,
   changedNotes,
   hidSomething,
+  withdrew,
   type Gets,
 } from "../../../scripts/atlas/table/hidSomething";
 
@@ -186,6 +189,19 @@ it("a note's text alone hides no place, and is told apart", () => {
   expect(hidSomething(before, after)).toBe(false);
   expect(changedNotes(before, after).size).toBe(1);
   expect(addsNothing(before, after)).toBe(false);
+  expect(withdrew(before, after)).toBe(true);
+});
+
+it("a reveal withdraws no text, and another name of the campaign does", () => {
+  expect(
+    withdrew(
+      before,
+      campaign((c) => void (c.maps.oskmark = { state: "open" })),
+    ),
+  ).toBe(false);
+  const named = campaign((c) => void (c.name = "The Drowned Crown"));
+  expect(hidSomething(before, named)).toBe(false);
+  expect(withdrew(before, named)).toBe(true);
 });
 
 const route = (w: WorldFileV2) =>
@@ -250,16 +266,49 @@ it("a sound that is gone", () => {
   expect(hidSomething(loud, still)).toBe(true);
 });
 
-it("a note's picture and its hidden parts close its card and count as new", () => {
-  const changed = (now: Gets) => {
-    expect([...changedNotes(before, now)]).toEqual(["the-lantern-arch"]);
-    expect(addsNothing(before, now)).toBe(false);
-    fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
-  };
+it("a note's picture: another one, other bytes, gone; not one that comes with them", () => {
   const arch = (w: WorldFileV2) => w.notes!["the-lantern-arch"];
-  changed(world((w) => void (arch(w).picture = "images/oskmark.png")));
-  changed(world((w) => void (w.hiddenParts = { "the-lantern-arch": { abc: "everyone" } })));
-  // Other bytes under the same name.
+  const other = world((w) => void (arch(w).picture = "images/oskmark.png"));
+  expect(hidSomething(before, other)).toBe(true);
+  expect(hidSomething(other, before)).toBe(true);
+  fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
   fs.appendFileSync(at("quessaly/_atlas/images/the-lantern-arch.png"), "x");
-  changed(getsNow(root, "sandbox"));
+  expect(hidSomething(before, getsNow(root, "sandbox"))).toBe(true);
+  fs.cpSync("content-next", path.join(root, "content-next"), { recursive: true });
+  const file = at("quessaly/places/the-lantern-arch.md");
+  fs.appendFileSync(file, "\n![[oskmark.png]]\n");
+  const more = getsNow(root, "sandbox");
+  expect(hidSomething(before, more)).toBe(false);
+  expect(hidSomething(more, before)).toBe(true);
+  // Now only for the DM.
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/!\[\[oskmark.png\]\]/, "%%$&%%"));
+  expect(hidSomething(more, getsNow(root, "sandbox"))).toBe(true);
+});
+
+it("a hidden part that was shown, and not one that is shown now", () => {
+  const file = at("quessaly/places/the-lantern-arch.md");
+  fs.appendFileSync(file, "\n%%The king sleeps below.%%\n");
+  const { body, data } = readContent(root).loaded.notes.find(
+    (n) => n.note.id === "the-lantern-arch",
+  )!.note;
+  const { print } = hiddenParts({ id: "the-lantern-arch", body, data }).at(-1)!;
+  const kept = getsNow(root, "sandbox");
+  const choose = (to: unknown) =>
+    world((w) => void (w.hiddenParts = { "the-lantern-arch": { [print]: to } }));
+  const shown = choose("everyone");
+  expect(hidSomething(kept, shown)).toBe(false);
+  expect([...changedNotes(kept, shown)]).toEqual(["the-lantern-arch"]);
+  expect(addsNothing(kept, shown)).toBe(false);
+  expect(hidSomething(shown, kept)).toBe(true);
+  expect(hidSomething(shown, choose({ for: "Ada Quill" }))).toBe(true);
+});
+
+it("the sound of the sea", () => {
+  const sea = (visibility: "player" | "dm") =>
+    edit<{ ocean: Record<string, unknown> }>("_atlas/atlas.yaml", (a) => {
+      a.ocean.sound = { world: "quessaly", visibility, bed: { src: "audio/frog-chorus.ogg" } };
+    });
+  const loud = sea("player");
+  expect(hidSomething(before, loud)).toBe(before.has.has("sound of the sea"));
+  expect(hidSomething(loud, sea("dm"))).toBe(true);
 });

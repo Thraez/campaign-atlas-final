@@ -166,13 +166,17 @@ choices, not his.
   table. Something less, and the table is dark before a build starts, and the old site is off its port. In doubt it is dark.
 - **Another name is a hide too.** The table also goes dark when the words, shape or look of a map, area, route or pin change, or the title
   or kind of a note. A slip of the pen costs a few dark seconds; a name that gave something away is gone. What is only added covers nothing.
-- **A note's text, pictures and hidden parts** close its card until the new version is up. Nothing else on the table shows them.
+- **A note's picture and a hidden part that was shown** go dark as well when they are taken back or changed.
+- **Any other change to a note's text** leaves the table lit and closes the card. From then on the version that is up hands out no file
+  that may hold text (410), so a page that asks again, or a second window, is dark until the next version is up. Added text counts too: marks
+  round older text can come with it.
 - **On Hold a version waits only while it is the content.** Any change after it throws it away, so Show now never brings back what was
   just taken out. The content is compared once more right before a version goes up.
 - **After a hide on Hold** the dark lifts by itself only if the new version adds nothing. Otherwise it waits for Show now.
 - **Without ears it is dark.** If the content folder can't be watched, a change could go by unseen: dark until it can.
 - **A hide is noticed after it is saved,** a moment later. So the DM guide says: Blank first when it matters.
 - **Two dev servers.** The first has the port and the table; the second says the port is taken and leaves the other's files alone.
-- **The sea of a canvas is kept between builds** like the blended pictures (ADR-0009), under a hash of all it is made from. A change to how
-  `softSea` or the grain paints needs a new number in its key (`soft sea 1`, `grain 1`).
+- **The sea of a canvas is kept between builds** like the blended pictures (ADR-0009), under a hash of all it is made from.
+  All that is kept there also goes by a hash of the code that paints it and of `sharp`'s version (`paintedBy.ts`), so a fix never leaves an
+  old picture in use. Past 500 MB the ones used longest ago go.
 - **No lasting build process.** The plan's worker for faster builds was not made: keeping the seas took most of the time away.

@@ -11,7 +11,9 @@ import { Stopped } from "../editor-publish/child";
 import { fileInside } from "../build/campaignStore";
 import { noteImagePath } from "../../../src/atlas/content/noteSource";
 import { extractImageEmbedFilenames } from "../../../src/atlas/content/renderEntityMarkdown";
+import { hiddenParts, shownTo } from "../../../src/atlas/content/hiddenParts";
 import { configPathOf, readContent } from "../editor-publish/content";
+import { isPublic, playersText } from "../editor-publish/hiddenParts";
 import { JobFailure } from "../editor-publish/jobs";
 import { previewDirOf } from "../editor-publish/preview";
 import { buildPlayerSite, closeServer, servePlayerSite } from "../editor-publish/playerSite";
@@ -30,6 +32,8 @@ export interface Generation extends Version {
   gets: Gets;
   dir: string;
   server: http.Server;
+  /** While it says true, nothing that may hold a note's text is served. */
+  withheld: { now: boolean };
 }
 
 export interface Places {
@@ -77,28 +81,32 @@ function notePictureHash(assetDir: string, src: string): string | null {
 
 /** What a campaign's players get of the content as it is on disk. Throws when it can't be read. */
 export function getsNow(root: string, campaign: string): Gets {
-  const { cfg, loaded, resolved } = readContent(root);
+  const content = readContent(root);
+  const { cfg, loaded, resolved } = content;
   const gets = resolved.find((r) => r.campaign === campaign);
   const file = loaded.model.campaigns.find((c) => c.id === campaign);
   if (!gets || !file) throw new Error("there is no such campaign");
   const assets = (world: string) => path.join(cfg.contentRoot, world, "_atlas");
-  const notes = new Map(loaded.notes.map((n) => [`${n.world}\0${n.note.id}`, n.note]));
+  const notes = new Map(loaded.notes.map((n) => [`${n.world}\0${n.note.id}`, n]));
   const worlds = new Map(loaded.model.worlds.map((w) => [w.world.id, w]));
   return getsOf(
     gets,
-    loaded.model.worlds,
+    loaded.model,
     file,
     (world, src) => pictureHash(path.join(assets(world), src)),
     (world, id) => {
-      const note = notes.get(`${world}\0${id}`)!;
-      const { notes: entries, hiddenParts } = worlds.get(world)!;
+      const it = notes.get(`${world}\0${id}`)!;
+      const { note } = it;
+      const { notes: entries, hiddenParts: choices } = worlds.get(world)!;
       const entry = entries?.[id];
       const own = Array.isArray(note.atlas.images) ? note.atlas.images : [];
       const pictures = [
         ...(entry?.picture ? [entry.picture] : []),
         ...own.filter((x): x is string => typeof x === "string"),
-        ...extractImageEmbedFilenames(note.body).map((f) => `images/${f}`),
-      ];
+        ...extractImageEmbedFilenames(playersText(content, it)).map((f) => `images/${f}`),
+      ].map((src) => [src, notePictureHash(assets(world), src)]);
+      // One that isn't there was never shown.
+      const there = pictures.filter(([, hash]) => hash !== null);
       return {
         // Its kind too: that is how its pin looks.
         name: [note.title, note.type],
@@ -106,8 +114,16 @@ export function getsNow(root: string, campaign: string): Gets {
           note.data,
           note.body,
           entry,
-          pictures.map((src) => notePictureHash(assets(world), src)),
-          (hiddenParts as Record<string, unknown> | null | undefined)?.[id],
+          pictures,
+          (choices as Record<string, unknown> | null | undefined)?.[id],
+        ],
+        shows: [
+          ...there,
+          // Its card shows the first.
+          ...there.slice(0, 1).map((first) => ["card", first]),
+          ...hiddenParts(note)
+            .map((part) => [part.print, shownTo(part, id, choices, isPublic(content))])
+            .filter(([, to]) => to !== null),
         ],
       };
     },
@@ -162,7 +178,8 @@ export async function buildGeneration(
       const atlas = readTableAtlas(
         fs.readFileSync(path.join(made.site, "atlas", "atlas.json"), "utf8"),
       );
-      const { server, origin } = await servePlayerSite(made.site, campaign);
+      const withheld = { now: false };
+      const { server, origin } = await servePlayerSite(made.site, campaign, () => withheld.now);
       const it: Generation = {
         n,
         url: `${origin}/atlas/table`,
@@ -174,6 +191,7 @@ export async function buildGeneration(
         gets,
         dir: own,
         server,
+        withheld,
       };
       if (signal.aborted) {
         discard(it);
