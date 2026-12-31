@@ -85,13 +85,13 @@ Open after step 7:
 
 ## Three towns in the real world
 
-- Three of Isak's pictures lie on the real lands, DM only: no pin, not in `main.yaml`. Showing one takes `visibility` and the campaign's
-  `state: open`. The player build is the same as without them, but for its time.
+- Three of Isak's pictures lie on the real lands, without a pin. They were DM only at first; players see them since 2026-12-31, by
+  `visibility` and the campaign's `state: open`.
 - A town on a coast works with what there is: lay the two coasts on each other, and `leaveOut` the painted sea.
 - The six lands have `zoom.max: 2` now.
 
-Isak said on 2026-12-31 that the pictures may be public. One city stands as "Unnamed city": its name is forgotten, so change `name` in
-`world.yaml` once it is known.
+Isak said on 2026-12-31 that the pictures may be public. One city stands as "The Unseen City" until he remembers its name; then
+change `name` in `world.yaml`. Players see all three since the same day (his word).
 
 Since 2026-12-31 (the owner's words: a tick to show or hide a city; no white outline over it): the editor has one tick per inner map and
 campaign, and a map that blends into the land has no rectangle. Its name lights up instead, with a ring for the keyboard.
