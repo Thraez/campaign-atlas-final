@@ -155,3 +155,24 @@ choices, not his.
 - **Nothing is thrown back.** After a drag from a deep spot to a shallow one the zoom stays; only closer is refused there. A link or a reload is a
   new arrival, and opens no closer than its spot goes.
 - The wheel slows down to the end as to any other stop, and at the end the + button is grey.
+
+## Decided while building the table window (R-123 part 5, 2026-12-31)
+
+- **It shows a real player site.** Each version is a strict player build that passed every scan, as in the preview. No scan is ever
+  skipped or its result remembered. The window's own page holds a cover and that site in a frame, on port 4290 of this computer.
+- **What the server tells the window** is a version, a map or note id that this version holds, and a camera. A place players don't have is
+  not sent, nor a reason: the table stays where it was, and only the DM's bar says why.
+- **A hide goes dark first.** After every change the server works out what the campaign gets now and compares it with what is on the
+  table. Something less, and the table is dark before a build starts, and the old site is off its port. In doubt it is dark.
+- **Another name is a hide too.** The table also goes dark when the words, shape or look of a map, area, route or pin change, or the title
+  or kind of a note. A slip of the pen costs a few dark seconds; a name that gave something away is gone. What is only added covers nothing.
+- **A note's text, pictures and hidden parts** close its card until the new version is up. Nothing else on the table shows them.
+- **On Hold a version waits only while it is the content.** Any change after it throws it away, so Show now never brings back what was
+  just taken out. The content is compared once more right before a version goes up.
+- **After a hide on Hold** the dark lifts by itself only if the new version adds nothing. Otherwise it waits for Show now.
+- **Without ears it is dark.** If the content folder can't be watched, a change could go by unseen: dark until it can.
+- **A hide is noticed after it is saved,** a moment later. So the DM guide says: Blank first when it matters.
+- **Two dev servers.** The first has the port and the table; the second says the port is taken and leaves the other's files alone.
+- **The sea of a canvas is kept between builds** like the blended pictures (ADR-0009), under a hash of all it is made from. A change to how
+  `softSea` or the grain paints needs a new number in its key (`soft sea 1`, `grain 1`).
+- **No lasting build process.** The plan's worker for faster builds was not made: keeping the seas took most of the time away.
