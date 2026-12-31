@@ -394,7 +394,9 @@ export class MapBlender {
     const src = put(kept.bytes, SEA_TINT_NAME);
     const middle = middleOf(soft, deep);
     const grain = await this.kept.get(["grain 1", options, this.sea.grain, middle], async () => ({
-      bytes: await imageOf(grainPicture(grainTile(this.sea.grain), middle)).webp(options).toBuffer(),
+      bytes: await imageOf(grainPicture(grainTile(this.sea.grain), middle))
+        .webp(options)
+        .toBuffer(),
     }));
     return {
       color,

@@ -23,8 +23,7 @@ vi.mock("../../../scripts/atlas/liveContent", async (original) => {
 /** Runs once a site is served, before the table takes it: nothing else happens in between. */
 const served = vi.hoisted(() => ({ then: null as (() => void) | null }));
 vi.mock("../../../scripts/atlas/editor-publish/playerSite", async (original) => {
-  const real =
-    await original<typeof import("../../../scripts/atlas/editor-publish/playerSite")>();
+  const real = await original<typeof import("../../../scripts/atlas/editor-publish/playerSite")>();
   return {
     ...real,
     servePlayerSite: async (site: string, campaign: string) => {
@@ -260,9 +259,9 @@ describe("the rules", () => {
     expect(win.last.site).toBeNull();
     expect(win.text).not.toContain(HIDDEN);
     expect(table.info().failed).toEqual([{ message: `Players could read ${HIDDEN}` }]);
-    const left = fs.readdirSync(made.places.dir).flatMap((d) =>
-      fs.readdirSync(path.join(made.places.dir, d)),
-    );
+    const left = fs
+      .readdirSync(made.places.dir)
+      .flatMap((d) => fs.readdirSync(path.join(made.places.dir, d)));
     expect(left).toEqual([]);
   });
 
@@ -486,9 +485,9 @@ describe("the rules", () => {
     table.close();
     let early = "";
     served.then = () => {
-      early = fs.readdirSync(made.places.dir).flatMap((d) =>
-        fs.readdirSync(path.join(made.places.dir, d)),
-      )[0];
+      early = fs
+        .readdirSync(made.places.dir)
+        .flatMap((d) => fs.readdirSync(path.join(made.places.dir, d)))[0];
       edit(...HIDE);
     };
     await table.open("sandbox");
