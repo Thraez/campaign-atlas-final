@@ -15,8 +15,8 @@
 > lives in [`docs/adr/`](adr/); build contracts live in the `scripts/`
 > scan scripts.
 >
-> _Last verified: 2026-12-24 (R-98): paths and roles of the v2 atlas and the new editor. Sections on
-> the old editor and schema v1 are short on purpose: both leave with R-70._
+> _Last verified: 2026-12-24 (R-98): paths and roles of the v2 atlas and the new editor. The old editor's page
+> is gone; what is left of schema v1 is short on purpose and leaves with R-70._
 
 ---
 
@@ -71,24 +71,25 @@ Read these before editing anything. They span subsystems and are enforced by tes
 
 ## Directory geography
 
-| Path                                                                                               | What lives here                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content/<world>/`                                                                                 | The atlas's notes (`.md`), `_atlas/world.yaml`, and its pictures and sounds in `_atlas/`. **Source of truth.**                                              |
-| `scripts/build-atlas.ts`                                                                           | Build orchestrator (`buildAtlas` in memory, `writeBuildOutput` writes, `runBuild` both).                                                                    |
-| `scripts/atlas/`                                                                                   | Build helpers, the loader, publish, backup and audit tools; `editor-routes/`, `editor-publish/` and `editor-history/` are the new editor's dev server side. |
-| `scripts/check-*.ts`                                                                               | Post-build safety scans (secrets, derived secrets, image privacy, fog safety, artifact shape).                                                              |
-| `scripts/vite-plugin-atlas-save.ts`                                                                | Dev-only save endpoint (`/__atlas/*`).                                                                                                                      |
-| `src/atlas/content/`                                                                               | The data model, the schema v2 rules, the per-campaign resolver and the content transforms (markdown, wikilinks, DM markup, projection).                     |
-| `src/atlas/{search,map,pins,entity,categories,profiles}/`                                          | Viewer-side domains.                                                                                                                                        |
-| `src/editor/`                                                                                      | The editor (ADR-0005, ADR-0006).                                                                                                                            |
-| `src/atlas/canvas/`, `src/atlas/ocean/`                                                            | The ocean and the map tree, shared by the viewer and the editor.                                                                                            |
-| `src/atlas/{editor,fog,regions,routes}/`, `useMapLayers.ts`, `layerGeometry.ts`, `useUndoStack.ts` | Mostly the old editor; `fog`, `regions` and `routes` also hold what the viewer draws.                                                                       |
-| `src/atlas/save/`                                                                                  | Save client + path allowlist (shared client/server).                                                                                                        |
-| `src/pages/`                                                                                       | Route-level screens: the viewer, browse, timeline, and the old editor (`AtlasPlacementEditor`).                                                             |
-| `src/components/ui/`                                                                               | shadcn/Radix wrappers (styling only, no business logic).                                                                                                    |
-| `src/hooks/`, `src/lib/`                                                                           | Cross-cutting hooks + the logger seam.                                                                                                                      |
-| `src/test/`                                                                                        | Tests, in folders that mirror the features (`editor/`, `v2/`, `build/`, ...); `fixtures/` holds test vaults.                                                |
-| `content-next/`                                                                                    | The invented schema v2 test world (`atlas.next.config.json`); its `README.md` lists the cases.                                                              |
+| Path                                                      | What lives here                                                                                                                                             |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content/<world>/`                                        | The atlas's notes (`.md`), `_atlas/world.yaml`, and its pictures and sounds in `_atlas/`. **Source of truth.**                                              |
+| `scripts/build-atlas.ts`                                  | Build orchestrator (`buildAtlas` in memory, `writeBuildOutput` writes, `runBuild` both).                                                                    |
+| `scripts/atlas/`                                          | Build helpers, the loader, publish, backup and audit tools; `editor-routes/`, `editor-publish/` and `editor-history/` are the new editor's dev server side. |
+| `scripts/check-*.ts`                                      | Post-build safety scans (secrets, derived secrets, image privacy, fog safety, artifact shape).                                                              |
+| `scripts/vite-plugin-atlas-save.ts`                       | Dev-only save endpoint (`/__atlas/*`).                                                                                                                      |
+| `src/atlas/content/`                                      | The data model, the schema v2 rules, the per-campaign resolver and the content transforms (markdown, wikilinks, DM markup, projection).                     |
+| `src/atlas/{search,map,pins,entity,categories,profiles}/` | Viewer-side domains.                                                                                                                                        |
+| `src/editor/`                                             | The editor (ADR-0005, ADR-0006).                                                                                                                            |
+| `src/atlas/canvas/`, `src/atlas/ocean/`                   | The ocean and the map tree, shared by the viewer and the editor.                                                                                            |
+| `src/atlas/{editor,import,sync,publish}/`                 | What the editor shares with scripts: text helpers, the Sync engine, what changed since a publish.                                                           |
+| `src/atlas/fog/`                                          | Fog shapes, shared by the viewer and the build.                                                                                                             |
+| `src/atlas/save/`                                         | Save client + path allowlist (shared client/server).                                                                                                        |
+| `src/pages/`                                              | Route-level screens: the viewer, browse, timeline and credits.                                                                                              |
+| `src/components/ui/`                                      | shadcn/Radix wrappers (styling only, no business logic).                                                                                                    |
+| `src/hooks/`, `src/lib/`                                  | Cross-cutting hooks + the logger seam.                                                                                                                      |
+| `src/test/`                                               | Tests, in folders that mirror the features (`editor/`, `v2/`, `build/`, ...); `fixtures/` holds test vaults.                                                |
+| `content-next/`                                           | The invented schema v2 test world (`atlas.next.config.json`); its `README.md` lists the cases.                                                              |
 
 ---
 
@@ -124,7 +125,7 @@ error; invalid `visibility` values coerce to `dm` (fail-safe); player mode write
 `.atlas-campaigns/<id>/atlas/` (DM builds go to `.local-atlas/`; both are gitignored).
 
 **Tests:** `src/test/atlas-build.test.ts`, `build-atlas-programmatic.test.ts`,
-`build-full-world-yaml.test.ts`, `atlas-parser*.test.ts`, `atlas-region-route-strict.test.ts`,
+`atlas-parser*.test.ts`, `atlas-region-route-strict.test.ts`,
 `src/test/content/*-parity.test.ts`, `content/dmMarkup.test.ts`, `build-failure-writes-nothing.test.ts`,
 `content/preview-matches-build.test.ts`, `build-atlas-cli.test.ts` (the one test that spawns the CLI).
 
@@ -170,18 +171,15 @@ breaks it by design.
 Persists editor changes to disk in dev, with access control, conflict detection,
 atomic writes, backups, and optional in-process rebuild.
 
-| File                                    | Role                                                                                                                                                                                                                                                                   | Key exports                                                                                                                                    |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/vite-plugin-atlas-save.ts`     | The plugin: one route table (`DEV_ROUTES`) for every dev endpoint and the DM-atlas overlay; `createDevRouter` applies the loopback gate, build lock, body cap and JSON parsing once                                                                                    | `atlasSavePlugin`, `DEV_ROUTES`, `createDevRouter`, `handleSaveRequest`, `handleCleanAssetRequest`, `isAllowedDevRequest`, `rejectNonLoopback` |
-| `scripts/atlas/devRoutes.ts`            | The `/__atlas/*` path list, shared by the route table and the player-bundle fingerprints in `check-no-secrets.ts`                                                                                                                                                      | `DEV_API_PATHS`, `DEV_API_PREFIX`                                                                                                              |
-| `src/atlas/save/sourcePathAllowlist.ts` | Single source of truth for writable paths (shared client+server)                                                                                                                                                                                                       | `isWritableSourcePath`, `isWritableAssetPath`                                                                                                  |
-| `src/atlas/save/localFsSave.ts`         | Browser client: validate → POST → typed errors                                                                                                                                                                                                                         | `saveAtlasPatchToLocalFs`, `ConflictError`, `SaveBusyError`, `hashContent`                                                                     |
-| `src/atlas/save/planUnifiedSave.ts`     | Unified Save batch: file changes, or a refusal (e.g. an upload with no bytes). Pure apart from the injected entity reader (`fetchFn`) and the `buildContent` callback                                                                                                  | `planUnifiedSave`                                                                                                                              |
-| `src/atlas/save/buildSaveBatch.ts`      | Pure world.yaml and asset-binary builders for the Save batch                                                                                                                                                                                                           | `buildWorldYamlContent`, `buildAssetBinaryChanges`, `uploadsMissingBytes`                                                                      |
-| `src/atlas/assets/mapLayerTarget.ts`    | Old editor (v1): one owner of map file naming under `public/atlas/assets/maps/`, for editor uploads, the Save batch and the Map Import Wizard; keeps the extension (maps stay lossless, so not `imageEncoding.ts`); typed paths outside maps/ fall back to the default | `mapLayerTargetPath`, `defaultMapLayerTargetPath`, `isMapAssetPath`, `safeFilename`, `defaultTargetPath`                                       |
-| `vite.config.ts`                        | Defines `__INCLUDE_EDITOR__`; registers the plugin `apply: "serve"`                                                                                                                                                                                                    | —                                                                                                                                              |
-| `src/App.tsx`                           | Conditionally lazy-mounts the editor route behind `__INCLUDE_EDITOR__` + `isDmToolsEnabled()`                                                                                                                                                                          | —                                                                                                                                              |
-| `src/atlas/dmTools.ts`                  | Runtime DM-tools gate (`VITE_ENABLE_DM_TOOLS`, defaults ON in dev)                                                                                                                                                                                                     | `isDmToolsEnabled`                                                                                                                             |
+| File                                    | Role                                                                                                                                                                                | Key exports                                                                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/vite-plugin-atlas-save.ts`     | The plugin: one route table (`DEV_ROUTES`) for every dev endpoint and the DM-atlas overlay; `createDevRouter` applies the loopback gate, build lock, body cap and JSON parsing once | `atlasSavePlugin`, `DEV_ROUTES`, `createDevRouter`, `handleSaveRequest`, `handleCleanAssetRequest`, `isAllowedDevRequest`, `rejectNonLoopback` |
+| `scripts/atlas/devRoutes.ts`            | The `/__atlas/*` path list, shared by the route table and the player-bundle fingerprints in `check-no-secrets.ts`                                                                   | `DEV_API_PATHS`, `DEV_API_PREFIX`                                                                                                              |
+| `src/atlas/save/sourcePathAllowlist.ts` | Single source of truth for writable paths (shared client+server)                                                                                                                    | `isWritableSourcePath`, `isWritableAssetPath`                                                                                                  |
+| `src/atlas/save/localFsSave.ts`         | Browser client: validate → POST → typed errors                                                                                                                                      | `saveAtlasPatchToLocalFs`, `ConflictError`, `SaveBusyError`, `hashContent`                                                                     |
+| `vite.config.ts`                        | Defines `__INCLUDE_EDITOR__`; registers the plugin `apply: "serve"`                                                                                                                 | —                                                                                                                                              |
+| `src/App.tsx`                           | Conditionally lazy-mounts the editor route behind `__INCLUDE_EDITOR__` + `isDmToolsEnabled()`                                                                                       | —                                                                                                                                              |
+| `src/atlas/dmTools.ts`                  | Runtime DM-tools gate (`VITE_ENABLE_DM_TOOLS`, defaults ON in dev)                                                                                                                  | `isDmToolsEnabled`                                                                                                                             |
 
 **Access control (defense in depth):** `rejectNonLoopback` 403s any request whose
 `Host` isn't loopback or whose peer isn't loopback; writes additionally require a
@@ -275,9 +273,8 @@ player keys never enter the store (`editor-routes/keys.ts`).
 
 **Tests:** `src/test/editor/editor-*.test.ts(x)`, `src/test/v2/`.
 
-**The old editor** (`src/pages/AtlasPlacementEditor.tsx`, `src/atlas/{tabs,shell,session,save}/`, the
-`/__atlas/save` route) still works on schema v1 content only. It is no longer the way to work and is
-removed by R-70.
+**The old editor** is gone (R-70, step 1). Its server routes (`/__atlas/save`) and the v1 build stay
+until steps 2 and 3, so that going back is possible (`docs/tracker/rebuild-2026-11/issues/R-100-the-way-back.md`).
 
 ---
 
@@ -300,10 +297,8 @@ editor saves) and `resolveCampaign.ts` (who sees what, per campaign, ADR-0004);
 | `src/atlas/content/atlasGuard.ts`                                         | Validate artifacts at the boundary; actionable errors                                                                                                    | `parseAtlasProject`, `parseSearchIndex`                                                                                              |
 | `src/atlas/content/slugify.ts`                                            | Stable entity IDs + disambiguation                                                                                                                       | `slugify`, `uniqueId`                                                                                                                |
 | `src/atlas/content/projectEntityForPlayer.ts`                             | The one player projection: build and editor preview                                                                                                      | `projectEntityForPlayer`, `projectEntityWithReport`, `createProjectionContext` (build), `buildProjectionContext` (preview)           |
-| `src/atlas/content/projectMapForPlayer.ts`                                | Filter placements/regions/routes by visibility + fog                                                                                                     | `projectMapForPlayer`                                                                                                                |
 | `src/atlas/content/{parseWikilinks,renderEntityMarkdown,markdownCore}.ts` | Content transforms (shared with build)                                                                                                                   | `tokenizeWikilinks`, `renderEntityMarkdown`, `markdownToHtml`                                                                        |
 | `src/atlas/content/dmMarkup.ts`                                           | DM markup: the one owner of `%%`, `:::dm` and `{{secret:`, for the build, the scans and the editor                                                       | `stripDmBlocks`, `stripDmFromShippingString`, `findDmMarkup`, `secretMarkerIds`                                                      |
-| `src/atlas/schemas/imports.ts`                                            | Zod schemas at editor boundaries (localStorage overrides, legacy import)                                                                                 | `overridesSchema`, `safeParseInput`                                                                                                  |
 
 **Traps:** visibility is declared/consumed in ~6 places — all import from
 `visibility.ts`, the shim only re-exports; `slugify` parity with the build copy is
@@ -312,7 +307,7 @@ error, not a deep crash); asset URLs resolve against `import.meta.env.BASE_URL`
 (differs between `/atlas/edit` and a published `/campaign-name/`).
 
 **Tests:** `src/test/atlas-world-loader.test.ts`, `atlas-schema-version.test.ts`,
-`atlas-input-schemas.test.ts`, `content/projectEntityForPlayer*.test.ts`,
+`content/projectEntityForPlayer*.test.ts`,
 `content/slugify-parity.test.ts`.
 
 ---
@@ -325,7 +320,6 @@ error, not a deep crash); asset URLs resolve against `import.meta.env.BASE_URL`
 | `src/lib/download.ts`                 | Browser file download (viewer handouts and editor reports share it)           | `downloadText`, `downloadBlob`                   |
 | `src/components/ui/sonner.tsx`        | Toast mount; call `toast()` from `sonner` directly for user feedback          | `Toaster`, `toast`                               |
 | `src/hooks/use-has-desktop-aside.tsx` | Responsive gate (≥1024px → aside, else sheet; never both/neither)             | `useHasDesktopAside`, `DESKTOP_ASIDE_BREAKPOINT` |
-| `src/atlas/tabs/ValidationChips.tsx`  | Shared validation-issue chips (RegionsTab/RoutesTab/FogTab)                   | `ValidationChips`                                |
 | `src/components/ErrorBoundary.tsx`    | Class boundary; logs via `logger.error`, recovery UI                          | `ErrorBoundary`                                  |
 | `src/components/ui/*`                 | shadcn/Radix wrappers — styling + prop-forwarding only, **no business logic** | `Button`, `Dialog`, `Sheet`, `Select`, `Tabs`, … |
 
@@ -335,7 +329,7 @@ only — async/handler errors must be `try/catch` + `logger.error`; `TooltipProv
 must wrap the tree (it's mounted at `App.tsx` root).
 
 **Tests:** `src/test/logger.test.ts`, `use-has-desktop-aside.test.tsx`,
-`tabs/validation-chips.test.tsx`, `accessibility-labels.test.tsx`.
+`accessibility-labels.test.tsx`.
 
 ---
 

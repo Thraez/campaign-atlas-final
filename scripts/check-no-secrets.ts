@@ -38,7 +38,8 @@ export const EDITOR_CODE_FINGERPRINTS: readonly string[] = [
   ...Object.values(DEV_CANVAS_PATHS),
   ...Object.values(DEV_EDITOR_V2_PATHS),
   "saveAtlasPatchToLocalFs",
-  "AtlasPlacementEditor",
+  // The editor page of src/App.tsx: its chunk keeps the name.
+  "EditorPage",
   "/atlas/edit",
 ];
 

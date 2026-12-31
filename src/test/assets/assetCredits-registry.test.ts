@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
-import yaml from "js-yaml";
 import { resolveAssetCredits, projectAssetCredits } from "../../../scripts/atlas/loadWorldConfig";
-import { buildFullWorldYaml } from "@/atlas/yaml/buildFullWorldYaml";
 
 describe("resolveAssetCredits (parse)", () => {
   it("parses entries, defaulting enabled to false unless explicitly true", () => {
@@ -55,17 +53,5 @@ describe("projectAssetCredits (build projection)", () => {
   it("returns undefined when nothing survives the player projection", () => {
     expect(projectAssetCredits({ "x.png": { credit: "", enabled: false } }, true)).toBeUndefined();
     expect(projectAssetCredits(undefined, true)).toBeUndefined();
-  });
-});
-
-describe("assetCredits round-trip through world.yaml", () => {
-  it("serialize -> parse -> resolve is identity", () => {
-    const input = {
-      "assets/pics/a.png": { credit: "Art by A", enabled: true },
-      "assets/maps/o.png": { credit: "Map by M", enabled: false },
-    };
-    const yamlText = buildFullWorldYaml({ maps: [], existing: null, assetCredits: input });
-    const parsed = yaml.load(yamlText) as { assetCredits?: unknown };
-    expect(resolveAssetCredits(parsed.assetCredits)).toEqual(input);
   });
 });

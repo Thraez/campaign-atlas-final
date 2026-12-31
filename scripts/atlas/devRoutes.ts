@@ -86,7 +86,7 @@ export const DEV_EDITOR_V2_PATHS = {
   tableShow: "/__atlas/v2/table/show",
   tableClose: "/__atlas/v2/table/close",
   /** The page (client route, `__INCLUDE_EDITOR__` only). */
-  page: "/atlas/edit-next",
+  page: "/atlas/edit",
 } as const;
 
 /** The error code of a content folder that holds nothing yet: the editor offers to start an atlas. */

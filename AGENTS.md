@@ -34,7 +34,6 @@ A ticket is done per `docs/agents/workflow.md` ("Done").
 
 - `docs/archive/automation/continuous-dev-done.md` (347 KB)
 - `README.md` (35 KB, 1,055 lines)
-- `src/pages/AtlasPlacementEditor.tsx` (110 KB)
 - `scripts/build-atlas.ts`, `scripts/vite-plugin-atlas-save.ts` (1,500+ lines each)
 - `package-lock.json` (496 KB)
 
@@ -61,7 +60,7 @@ A ticket is done per `docs/agents/workflow.md` ("Done").
   `.claude/hooks/block-generated-paths.mjs` blocks Edit/Write on them; shell writes are on you.
 - Player builds must contain no DM content. Run `npm run atlas:check-secrets <dir>` and
   `npm run atlas:check-derived <dir>` before calling output safe.
-- Keep `src/editor/`, `/__atlas/v2/`, `AtlasPlacementEditor` and `/__atlas/save` behind the `__INCLUDE_EDITOR__` gate in
+- Keep `src/editor/`, `/__atlas/v2/` and `/__atlas/save` behind the `__INCLUDE_EDITOR__` gate in
   `vite.config.ts`. Never import editor modules from a player entry point.
 - Published image format and naming belong to `src/atlas/assets/imageEncoding.ts`; import it,
   don't copy it. Maps stay lossless (labels, fog redaction). `maps:optimize` works on the old

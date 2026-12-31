@@ -1,18 +1,18 @@
 /**
  * DM-tools gate tests.
  *
- * Verifies that the editor routes (/atlas/edit, /atlas/edit-next) and visible
+ * Verifies that the editor route (/atlas/edit) and visible
  * "Edit pins" / "Placements" links are gated behind `isDmToolsEnabled()`. Production
  * default (DEV=false, flag missing) MUST be locked. Setting
  * VITE_ENABLE_DM_TOOLS=true must unlock both link + route. Dev default
  * stays unlocked for editor convenience.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import fs from "node:fs";
 import path from "node:path";
-import React, { Suspense } from "react";
+import React from "react";
 
 function setEnv({ dev, flag }: { dev: boolean; flag?: string }) {
   vi.unstubAllEnvs();
@@ -67,105 +67,55 @@ describe("isDmToolsEnabled()", () => {
  * that the route gate decides between editor and not-found, not about the
  * full editor render path.
  */
-vi.mock("@/pages/AtlasPlacementEditor.tsx", () => ({
-  default: () => <div data-testid="editor-mounted">EDITOR</div>,
-}));
 vi.mock("@/editor/EditorPage.tsx", () => ({
-  default: () => <div data-testid="new-editor-mounted">NEW EDITOR</div>,
+  default: () => <div data-testid="editor-mounted">EDITOR</div>,
 }));
 vi.mock("@/pages/NotFound.tsx", () => ({
   default: () => <div data-testid="not-found">NOT FOUND</div>,
 }));
 
-/** Tiny copy of the App route gate, importing the same dmTools module. */
-async function renderEditorRoute() {
-  const { isDmToolsEnabled } = await import("@/atlas/dmTools");
-  const Editor = (await import("@/pages/AtlasPlacementEditor.tsx")).default;
-  const NotFound = (await import("@/pages/NotFound.tsx")).default;
-  const Gate = () => (isDmToolsEnabled() ? <Editor /> : <NotFound />);
-  render(
-    <MemoryRouter initialEntries={["/atlas/edit"]}>
-      <Suspense fallback={<div>loading</div>}>
-        <Routes>
-          <Route path="/atlas/edit" element={<Gate />} />
-        </Routes>
-      </Suspense>
-    </MemoryRouter>,
-  );
-}
-
-describe("/atlas/edit route gate", () => {
-  beforeEach(() => vi.resetModules());
-
-  it("production with flag missing → /atlas/edit renders NotFound, not editor", async () => {
-    setEnv({ dev: false });
-    await renderEditorRoute();
-    expect(screen.queryByTestId("editor-mounted")).toBeNull();
-    expect(screen.getByTestId("not-found")).toBeInTheDocument();
-  });
-
-  it("production with VITE_ENABLE_DM_TOOLS=true → /atlas/edit renders the editor", async () => {
-    setEnv({ dev: false, flag: "true" });
-    await renderEditorRoute();
-    expect(screen.getByTestId("editor-mounted")).toBeInTheDocument();
-    expect(screen.queryByTestId("not-found")).toBeNull();
-  });
-
-  it("dev default → /atlas/edit renders the editor", async () => {
-    setEnv({ dev: true });
-    await renderEditorRoute();
-    expect(screen.getByTestId("editor-mounted")).toBeInTheDocument();
-  });
-});
-
-/** The app's own routes, not a copy: the new editor, and the old one until the content is v2. */
-describe("the editor routes of the app itself", () => {
+/** The app's own route, not a copy. */
+describe("/atlas/edit in the app itself", () => {
   beforeEach(() => vi.resetModules());
   afterEach(() => {
     vi.unstubAllGlobals();
     window.history.pushState({}, "", "/");
   });
 
-  const routes = [
-    {
-      at: "/atlas/edit",
-      v2: false,
-      page: "editor-mounted",
-      file: "pages/AtlasPlacementEditor.tsx",
-    },
-    { at: "/atlas/edit", v2: true, page: "new-editor-mounted", file: "editor/EditorPage.tsx" },
-    { at: "/atlas/edit-next", v2: true, page: "new-editor-mounted", file: "editor/EditorPage.tsx" },
-  ];
-
-  async function renderApp({ at, v2 }: { at: string; v2: boolean }) {
-    vi.stubGlobal("__LIVE_CONTENT_V2__", v2);
-    window.history.pushState({}, "", at);
+  async function renderApp() {
+    window.history.pushState({}, "", "/atlas/edit");
     const { default: App } = await import("@/App");
     render(<App />);
   }
 
-  it.each(routes)("$at (v2: $v2) shows $file only with DM tools on", async (route) => {
-    // The page is mocked above, and a mock would outlive its file.
-    expect(fs.existsSync(path.resolve(__dirname, "..", route.file))).toBe(true);
-    setEnv({ dev: false });
-    await renderApp(route);
-    expect(await screen.findByTestId("not-found")).toBeInTheDocument();
-    expect(document.querySelector('[data-testid$="editor-mounted"]')).toBeNull();
-    cleanup();
+  it("the page mocked above is there", () => {
+    // A mock would outlive its file.
+    expect(fs.existsSync(path.resolve(__dirname, "../editor/EditorPage.tsx"))).toBe(true);
+  });
 
-    setEnv({ dev: false, flag: "true" });
-    vi.resetModules();
-    await renderApp(route);
-    expect(await screen.findByTestId(route.page)).toBeInTheDocument();
+  it("production with flag missing → NotFound, not the editor", async () => {
+    setEnv({ dev: false });
+    await renderApp();
+    expect(await screen.findByTestId("not-found")).toBeInTheDocument();
+    expect(screen.queryByTestId("editor-mounted")).toBeNull();
+  });
+
+  it.each([
+    ["production with VITE_ENABLE_DM_TOOLS=true", { dev: false, flag: "true" }],
+    ["dev default", { dev: true }],
+  ])("%s → the editor", async (_name, env) => {
+    setEnv(env);
+    await renderApp();
+    expect(await screen.findByTestId("editor-mounted")).toBeInTheDocument();
     expect(screen.queryByTestId("not-found")).toBeNull();
   });
 
-  it.each(routes)("$at (v2: $v2) isn't there in a build without the editor", async (route) => {
+  it("isn't there in a build without the editor, whatever the flag says", async () => {
     vi.stubGlobal("__INCLUDE_EDITOR__", false);
     setEnv({ dev: false, flag: "true" });
-    await renderApp(route);
+    await renderApp();
     expect(await screen.findByTestId("not-found")).toBeInTheDocument();
-    expect(document.querySelector('[data-testid$="editor-mounted"]')).toBeNull();
+    expect(screen.queryByTestId("editor-mounted")).toBeNull();
   });
 });
 

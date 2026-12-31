@@ -72,6 +72,15 @@ describe.sequential("sentinel scanner", () => {
     );
   });
 
+  it("knows the editor by the page App.tsx loads", () => {
+    // The chunk keeps the file's name, so a page that moves has to be renamed in the scan too.
+    const app = fs.readFileSync(path.join(ROOT, "src/App.tsx"), "utf8");
+    const page = /lazy\(\(\) => import\("\.\/editor\/(\w+)\.tsx"\)\)/.exec(app)?.[1];
+    expect(page).toBeDefined();
+    expect(fs.existsSync(path.join(ROOT, `src/editor/${page}.tsx`))).toBe(true);
+    expect(EDITOR_CODE_FINGERPRINTS).toContain(page);
+  });
+
   it("exits 10 when both kinds leak", async () => {
     const dir = path.join(tmpRoot, "both");
     plant(dir, "a.html", DM_CONTENT_SENTINELS[1]);

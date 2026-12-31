@@ -51,7 +51,7 @@ type Status =
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Where the panel reads and writes the file; the new editor has its own route. */
+/** Where the panel reads and writes the file: the editor's own route. */
 export interface CharacterKeysIo {
   /** The file's text, or null when it doesn't exist yet. */
   read(): Promise<string | null>;
@@ -59,6 +59,7 @@ export interface CharacterKeysIo {
   write(text: string, baseHash: string | null): Promise<void>;
 }
 
+/** The old save route. It goes with that route (R-70, step 2). */
 const localFsIo = (keysPath: string): CharacterKeysIo => ({
   read: () => readKeysFile(keysPath),
   write: async (content, baseHash) => {

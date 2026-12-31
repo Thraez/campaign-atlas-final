@@ -22,7 +22,7 @@ import {
  * What the walk skips:
  * - any `import()` in the true branch of an `__INCLUDE_EDITOR__ ? … : …` conditional, in any
  *   file. vite.config.ts defines `__INCLUDE_EDITOR__` as `false` in player builds, so that
- *   branch is dead code. Today these are the editor routes in `src/App.tsx`.
+ *   branch is dead code. Today these are the editor and canvas harness routes in `src/App.tsx`.
  * - `import type` / `export type` statements: the compiler erases them.
  * Every other import, static or dynamic, counts.
  *
@@ -42,22 +42,20 @@ describe("player import graph", () => {
     expect(graph.size).toBeGreaterThan(50);
   });
 
-  // Each editor page: there, known as editor-only, and behind the gate in App.tsx and nowhere else.
+  // The editor page: there, known as editor-only, and behind the gate in App.tsx and nowhere else.
   // A page that moves fails here rather than being looked for under its old name.
-  it.each(["pages/AtlasPlacementEditor.tsx", "editor/EditorPage.tsx"])(
-    "skips the __INCLUDE_EDITOR__-gated page %s",
-    (page) => {
-      const file = path.join(SRC, page);
-      expect(fs.existsSync(file)).toBe(true);
-      expect(isEditorOnlyPath(page)).toBe(true);
-      expect(graph.has(file)).toBe(false);
-      // Only the gate keeps it out: without it, App.tsx leads there.
-      const app = fs.readFileSync(path.join(SRC, "App.tsx"), "utf8");
-      expect(runtimeImports("App.tsx", app)).not.toContain(`./${page}`);
-      const ungated = app.replaceAll("__INCLUDE_EDITOR__", "true");
-      expect(runtimeImports("App.tsx", ungated)).toContain(`./${page}`);
-    },
-  );
+  it("skips the __INCLUDE_EDITOR__-gated editor page", () => {
+    const page = "editor/EditorPage.tsx";
+    const file = path.join(SRC, page);
+    expect(fs.existsSync(file)).toBe(true);
+    expect(isEditorOnlyPath(page)).toBe(true);
+    expect(graph.has(file)).toBe(false);
+    // Only the gate keeps it out: without it, App.tsx leads there.
+    const app = fs.readFileSync(path.join(SRC, "App.tsx"), "utf8");
+    expect(runtimeImports("App.tsx", app)).not.toContain(`./${page}`);
+    const ungated = app.replaceAll("__INCLUDE_EDITOR__", "true");
+    expect(runtimeImports("App.tsx", ungated)).toContain(`./${page}`);
+  });
 
   it("walks from the page's only script", () => {
     const html = fs.readFileSync(path.resolve(SRC, "../index.html"), "utf8");

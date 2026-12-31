@@ -6,9 +6,6 @@
  * the SAME HTML everywhere — there is no second `marked` configuration.
  * Obsidian-parity extensions (callouts, etc.) are registered here once.
  *
- * NOTE: Existing call sites in `renderEntityMarkdown.ts` and `EntityPanes.tsx`
- * are migrated to this module in Phase 0 Tasks 0.2–0.3 of the implementation plan.
- *
  * Secrecy is NOT handled here: `stripDmBlocks`/`%%` runs in the caller BEFORE
  * this module sees the text, so DM-only content never reaches the renderer.
  */
