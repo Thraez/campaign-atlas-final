@@ -33,14 +33,12 @@ and four vault notes with an unclosed DM block (named in this file's history).
 
 ## 2. In work
 
-R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Parts 1 (#206) and 2, names and pins (#208), and
-R-124, hidden ground (#207), are merged. Next, in this order:
+R-123, one endless canvas (ADR-0010): the most important wish for 1 February. Parts 1 (#206), 2, names and pins (#208), and 3,
+sound that follows the zoom, R-124, hidden ground (#207), and the real world's six lands on one ocean with calm water and one rule for
+how close one can zoom (#211) are merged. Next, in this order:
 
-1. The real world's six lands on one ocean, calm water, one rule for how close one can zoom, small towns (R-122, R-125): built on
-   the branch `one-mark`, goes live after the gate and the review.
-2. R-123 part 3, sound that follows the zoom: in work.
-3. R-123 part 5, the table window: in work.
-4. The wheel with 200 pins on every map is not smooth on a slow device (R-123, "Part 2: measured").
+1. R-123 part 5, the table window: built, in review.
+2. The wheel with 200 pins on every map is not smooth on a slow device (R-123, "Part 2: measured").
 
 Three real town pictures are ready to zoom into, on the local branch `real-towns` only. The repo is public, so pushing it would show
 them to anyone. For Isak: may they go there, or do they wait for private hosting? One of them also needs its real name.
@@ -74,6 +72,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - Removing the synced notes of a public atlas leaves the pictures they brought: which of them came from the vault isn't
   recorded.
 - "Write it, then place it" makes two undo steps, the note and its pin. One step needs a change in the store.
+- A save in the editor writes `world.yaml` anew and drops the comments in it; the data stays the same (ADR-0005). Keep them?
+- The isolation scan compares a map's sounds by place, not by file.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
 
