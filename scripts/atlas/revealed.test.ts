@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { revealedFindings, revealedIds, writeRevealed } from "./revealed";
+import { revealedFindings, revealedIds } from "./revealed";
 
 const atlas = (...ids: string[]) => ({ entities: ids.map((id) => ({ id, body: `${id} body` })) });
 
@@ -43,30 +43,5 @@ describe("revealedFindings", () => {
     ]) {
       expect(revealedFindings(bad, atlas("a")).length).toBeGreaterThan(0);
     }
-  });
-});
-
-describe("writeRevealed", () => {
-  let dir: string;
-  beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "revealed-"));
-  });
-  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
-
-  it("writes only ids of the current atlas.json, newly visible against the baseline", () => {
-    fs.writeFileSync(path.join(dir, "atlas.json"), JSON.stringify(atlas("old", "new")));
-    const ids = writeRevealed(dir, JSON.stringify(atlas("old", "hidden-since")));
-    expect(ids).toEqual(["new"]);
-    expect(JSON.parse(fs.readFileSync(path.join(dir, "revealed.json"), "utf8"))).toEqual({
-      ids: ["new"],
-    });
-  });
-
-  it("writes no ids when there is no baseline", () => {
-    fs.writeFileSync(path.join(dir, "atlas.json"), JSON.stringify(atlas("a")));
-    expect(writeRevealed(dir, null)).toEqual([]);
-    expect(JSON.parse(fs.readFileSync(path.join(dir, "revealed.json"), "utf8"))).toEqual({
-      ids: [],
-    });
   });
 });

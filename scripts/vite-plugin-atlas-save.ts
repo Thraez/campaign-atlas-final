@@ -1,8 +1,9 @@
 /**
- * Vite dev-server plugin: POST /__atlas/save → write allowlisted source files
- * directly to disk in the local repository. GET /__atlas/read?path=... reads
- * the current on-disk contents of an allowlisted file so the editor can
- * merge frontmatter against the latest canon before writing back.
+ * Vite dev-server plugin: the editor's API. It holds the router, the guard that
+ * keeps every other computer out, the DM's map for `/atlas`, and the reading of
+ * a vault. The editor's own routes are in `atlas/editor-routes/`. The page that
+ * wrote schema v1 is gone with its routes (R-70); `handleSaveRequest` and
+ * `handleVaultImageCopyRequest` are left for `npm run atlas:sync` on v1 content.
  *
  * apply: "serve" — physically excluded from production builds. No GitHub
  * API, no PAT, no auth.
@@ -22,31 +23,12 @@
  * Check 1 exists because check 2 alone was not enough. `vite.config.ts` used
  * to bind `host: "::"` (every interface) while this header stating the
  * binding was loopback — so a LAN client could send `Host: localhost` plus a
- * matching `Origin` and reach file reads, saves, vault scans, character keys,
- * and publish-push. The binding is now `127.0.0.1` and the socket check backs
+ * matching `Origin` and reach file reads, saves, vault scans, character keys
+ * and publishing. The binding is now `127.0.0.1` and the socket check backs
  * it up. On schema v2 content the dev server answers nobody on the network,
  * not even with `--host` (R-67): `public/atlas/` is no longer written, and Vite
  * would also hand out the files in `content/`. Players on the same network get
  * the published site: `npm run atlas:publish`, then `npm run preview -- --host`.
- *
- * Payload contract (Phase 1A unified Save):
- *   POST /__atlas/save  application/json
- *     {
- *       files: [
- *         { path, content, kind: "entity-md" | "world-yaml", baseHash: "sha256:<hex>" | null }
- *       ],
- *       rebuild?: boolean,
- *       origin?: "sync"   // Sync from Obsidian; 403 HostingPublic while hosting is public (R-01)
- *     }
- *
- * For A4 this plugin parses but does not yet enforce baseHash; conflict
- * checking, backups, parse-back validation, and 207-status partial rebuilds
- * are layered in by subsequent sub-tasks (A5-A11).
- *
- * The save endpoint optionally rebuilds the atlas (`rebuild: true`) by
- * invoking the in-process `runBuild()` exported from `scripts/build-atlas.ts`
- * (A10). The shared build lock rejects an overlapping save with 423 so two
- * near-simultaneous rebuilds don't race to clobber public/atlas/atlas.json.
  *
  * Routes: `DEV_ROUTES` near the end of this file is the one table of
  * endpoints; `createDevRouter` applies the loopback gate, the build lock, the
@@ -72,7 +54,6 @@ import {
   normalizeFormat,
   shouldConvertToWebp,
   suffixedName,
-  webpTargetName,
   REENCODE_QUALITY,
   WEBP_QUALITY,
   MAX_IMAGE_WIDTH,
@@ -83,13 +64,7 @@ import {
 import { encodeMapWebp } from "./atlas/mapWebp";
 import { stripJpegMetadata } from "./atlas/jpegMetadata";
 import { stripWebpMetadata } from "./atlas/webpMetadata";
-import { runBuild, type BuildResult as InProcessBuildResult } from "./build-atlas";
-import {
-  tryAcquireBuildLock,
-  releaseBuildLock,
-  holdBuildLockUntilSettled,
-  buildLockHolder,
-} from "./atlas/buildLock";
+import { tryAcquireBuildLock, releaseBuildLock, buildLockHolder } from "./atlas/buildLock";
 import { DEV_API_PATHS, DEV_API_PREFIX } from "./atlas/devRoutes";
 import { EDITOR_V2_ROUTES } from "./atlas/editor-routes";
 import { endTable, resumeTable } from "./atlas/editor-routes/table";
@@ -97,18 +72,6 @@ import { syncWritesAllowed } from "./atlas/hosting";
 import { serveDmMapFiles } from "./atlas/dmMapFiles";
 import { refreshDmAtlas } from "./atlas/dmAtlas";
 import { liveContentIsV2, newEditorOwnsLive } from "./atlas/liveContent";
-import {
-  checkSyncMapWritable,
-  readDmWorldIds,
-  readRepoSyncMapFile,
-  saveWorldSyncMap,
-} from "./atlas/syncMapFile";
-import {
-  assertWorldId,
-  readWorldSyncMap,
-  SyncMapFormatError,
-  type SyncMap,
-} from "../src/atlas/import/syncMap";
 import {
   isVaultNote,
   readSyncMapSignals,
@@ -148,7 +111,6 @@ function isTargetIn(relPath: string, folder: "images" | "maps"): boolean {
  */
 class MapFormatRefusedError extends Error {}
 
-const BUILD_TIMEOUT_MS = 60_000;
 const BACKUP_DIR = ".atlas-backups";
 const BACKUP_RETENTION = 3;
 
@@ -455,8 +417,7 @@ async function cleanImageBytes(buf: Buffer, source: string, target: string): Pro
   // A JPG map is already lossy, so it is never re-encoded (ticket
   // eval-2026-10/29): its metadata segments are dropped and the compressed
   // image data is kept byte for byte. Under any other name it would have to
-  // be re-encoded, so that is refused; the editor names it `.jpg`
-  // (mapLayerTarget.ts).
+  // be re-encoded, so that is refused.
   if (isTargetIn(target, "maps") && isJpegFormat(format)) {
     if (!isJpegFormat(formatOfFileName(target))) {
       throw new MapFormatRefusedError(
@@ -536,9 +497,7 @@ type AssetRefusal = { status: 400; payload: { error: string; [k: string]: unknow
 
 /**
  * Decode one asset-binary data URL and strip its metadata (cleanImageBytes),
- * with the size caps on both sides. Shared by `/__atlas/save` and
- * `/__atlas/clean-asset` (the Map Import Wizard's zip), so an image published
- * either way gets the same bytes. The caller has already checked the path.
+ * with the size caps on both sides. The caller has already checked the path.
  */
 async function decodeAndCleanAsset(
   targetPath: string,
@@ -578,7 +537,7 @@ async function decodeAndCleanAsset(
     // the filename, so a `.webp` target under assets/images/ IS the
     // instruction to convert — one decider, and the name can never
     // disagree with the bytes. Maps keep their own extension
-    // (src/atlas/assets/mapLayerTarget.ts) and never match:
+    // and never match:
     // fog redaction and map labels both want lossless.
     stripped = await cleanImageBytes(buf, mime, targetPath);
   } catch (e) {
@@ -593,35 +552,6 @@ async function decodeAndCleanAsset(
     return refuse({ error: "OversizedContent", path: targetPath, bytes: stripped.length });
   }
   return { ok: true, bytes: stripped };
-}
-
-export type CleanAssetResult =
-  { status: 200; payload: { path: string; base64: string } } | AssetRefusal;
-
-/**
- * Pure handler for POST /__atlas/clean-asset `{ path, content }`: the bytes
- * `/__atlas/save` would write for this asset, returned instead of written
- * (base64). The Map Import Wizard puts these in its zip (eval-2026-10/48), so
- * a map extracted from it carries no more metadata than an editor upload.
- */
-export async function handleCleanAssetRequest(body: unknown): Promise<CleanAssetResult> {
-  const o = (body ?? {}) as { path?: unknown; content?: unknown };
-  if (typeof o.path !== "string" || typeof o.content !== "string") {
-    return {
-      status: 400,
-      payload: { error: "InvalidBody", detail: "expected { path, content }" },
-    };
-  }
-  if (!isWritableAssetPath(o.path)) {
-    return { status: 400, payload: { error: "DisallowedPath", path: o.path } };
-  }
-  const bytes = Buffer.byteLength(o.content, "utf8");
-  if (bytes > MAX_ASSET_DATAURL_BYTES) {
-    return { status: 400, payload: { error: "OversizedContent", path: o.path, bytes } };
-  }
-  const cleaned = await decodeAndCleanAsset(o.path, o.content);
-  if (!cleaned.ok) return cleaned.result;
-  return { status: 200, payload: { path: o.path, base64: cleaned.bytes.toString("base64") } };
 }
 
 /** The 403 payload when a public-hosting save would write vault content, else null. */
@@ -650,18 +580,14 @@ function vaultNoteRefusal(
   };
 }
 
-/** The old editor's writes to the repo. It writes schema v1, and publishes `public/atlas/`. */
-const V1_WRITES: ReadonlySet<string> = new Set([
-  DEV_API_PATHS.save,
-  DEV_API_PATHS.vaultImageCopy,
-  DEV_API_PATHS.assetsImages,
-  DEV_API_PATHS.publishCheck,
-  DEV_API_PATHS.publishPush,
-]);
+/**
+ * This write knows schema v1 only (R-67). `atlas:sync` checks the version itself
+ * before it gets here; this is the second lock on the same door.
+ */
 const V2_CONTENT_REFUSAL = {
   error: "ContentIsV2",
   detail:
-    "This atlas has moved to the new editor. Open /atlas/edit again; nothing was saved from here.",
+    "This content is in the editor's format, which this way of saving can't write. Nothing was saved.",
 };
 
 export async function handleSaveRequest(
@@ -669,7 +595,6 @@ export async function handleSaveRequest(
   repoRoot: string,
   opts?: HandleSaveOpts,
 ): Promise<HandlerResult> {
-  // Also the command-line sync's way in (R-67).
   if (liveContentIsV2(repoRoot)) return { status: 403, payload: V2_CONTENT_REFUSAL };
   if (!body || typeof body !== "object" || !Array.isArray((body as { files?: unknown }).files)) {
     return {
@@ -1053,216 +978,7 @@ export async function handleSaveRequest(
 }
 
 /**
- * Read `public/atlas/atlas.json#publishedAt` from disk. Returns null if the
- * file doesn't exist, can't be parsed, or doesn't include a `publishedAt`
- * field. Used as the default `readPublishedAt` hook in the Vite plugin so
- * the editor can stamp "atlas rebuilt at HH:MM:SS" on the Save toast.
- */
-async function readAtlasPublishedAt(repoRoot: string): Promise<string | null> {
-  try {
-    const raw = await fs.readFile(path.resolve(repoRoot, "public/atlas/atlas.json"), "utf8");
-    const parsed = JSON.parse(raw) as { publishedAt?: unknown };
-    if (typeof parsed.publishedAt === "string") return parsed.publishedAt;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * A10: programmatic atlas rebuild via the in-process `runBuild()` export.
- *
- * Replaces the previous `spawn("npx tsx scripts/build-atlas.ts")` path so
- * a save no longer pays process-spawn + tsx-startup cost on every write
- * (~600ms steady-state, 2-3s on cold cache). The trade-off is that
- * `runBuild()` runs inside the Vite dev server's process — it must not
- * call `process.exit`. The CLI shim still does, but `runBuild()` itself
- * throws `BuildError` instead, which we translate into the same BuildResult
- * shape the endpoint already returns.
- *
- * `repoRoot` is currently informational only — `build-atlas.ts` resolves
- * paths against `process.cwd()`. The Vite dev server's cwd is the repo
- * root, so this is fine in practice; if that ever changes, the build
- * script will need a cwd override.
- */
-async function runAtlasBuild(repoRoot: string): Promise<BuildResult> {
-  // Currently informational — see comment above.
-  void repoRoot;
-  const timeoutMs = BUILD_TIMEOUT_MS;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<BuildResult>((resolve) => {
-    timer = setTimeout(() => {
-      resolve({
-        ok: false,
-        durationMs: timeoutMs,
-        stderr: `atlas build timed out after ${timeoutMs}ms`,
-      });
-    }, timeoutMs);
-  });
-  try {
-    // Default flags = dev rebuild (non-player, non-strict). Same as a bare
-    // `npm run atlas:build` invocation, which is what the spawn version did.
-    // The timeout only stops the wait: the build keeps running, so it keeps
-    // the build lock until it settles (eval-2026-10/37).
-    const build = runBuild();
-    holdBuildLockUntilSettled(build);
-    const result: BuildResult | InProcessBuildResult = await Promise.race([build, timeout]);
-    if (timer) clearTimeout(timer);
-    if (result.ok) {
-      return { ok: true, durationMs: result.durationMs };
-    }
-    // Truncate just like the spawn path did so a huge build log doesn't
-    // blow up the JSON response body. The two shapes have different error
-    // field names — `error` for runBuild, `stderr` for the local timeout.
-    const errStr =
-      "error" in result && result.error
-        ? result.error
-        : "stderr" in result
-          ? (result.stderr ?? "")
-          : "";
-    return {
-      ok: false,
-      durationMs: result.durationMs,
-      stderr: errStr ? errStr.slice(-2000) : undefined,
-    };
-  } catch (e) {
-    if (timer) clearTimeout(timer);
-    // runBuild() catches BuildError internally, so reaching here is unusual
-    // — surface it as a generic failure rather than letting the endpoint
-    // 500 with an unhandled rejection.
-    return {
-      ok: false,
-      durationMs: 0,
-      stderr: e instanceof Error ? e.message : String(e),
-    };
-  }
-}
-
-/**
- * Player atlas build (player+strict → public/atlas/atlas.json) with the same
- * timeout race as the DM rebuild. Used by publish-check. Returns a simplified
- * result compatible with the endpoint's build-failed path.
- */
-export async function runPlayerBuildWithTimeout(): Promise<{ ok: boolean; error?: string }> {
-  const timeoutMs = BUILD_TIMEOUT_MS;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<BuildResult>((resolve) => {
-    timer = setTimeout(
-      () =>
-        resolve({
-          ok: false,
-          durationMs: timeoutMs,
-          stderr: `player build timed out after ${timeoutMs}ms`,
-        }),
-      timeoutMs,
-    );
-  });
-  try {
-    const build = runBuild({ player: true, strict: true });
-    holdBuildLockUntilSettled(build);
-    const result: BuildResult | import("./build-atlas").BuildResult = await Promise.race([
-      build,
-      timeout,
-    ]);
-    if (timer) clearTimeout(timer);
-    if (result.ok) return { ok: true };
-    const errStr =
-      "error" in result && result.error
-        ? result.error
-        : "stderr" in result
-          ? (result.stderr ?? "")
-          : "";
-    return { ok: false, error: errStr ? errStr.slice(-2000) : "player build failed" };
-  } catch (e) {
-    if (timer) clearTimeout(timer);
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-/**
- * Lists image files in `public/atlas/assets/images/`.
- * Returns filenames only (not full paths), sorted alphabetically.
- * Returns an empty array if the directory doesn't exist yet.
- * Dev-server only (apply: "serve") — never reaches the player build.
- *
- * Security note: images in this directory are public static assets.
- * There is no per-image DM/player visibility distinction, and none is
- * added here. Do not add a secret-image scan for this path.
- */
-export async function handleAssetsImagesRequest(
-  repoRoot: string,
-): Promise<{ status: 200; images: string[] } | { status: 500; error: string }> {
-  const dir = path.resolve(repoRoot, "public", "atlas", "assets", "images");
-  try {
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    const images = entries
-      .filter((e) => e.isFile() && /\.(png|jpg|jpeg|webp|gif)$/.test(e.name))
-      .map((e) => e.name)
-      .sort();
-    return { status: 200, images };
-  } catch (e) {
-    const err = e as NodeJS.ErrnoException;
-    if (err.code === "ENOENT") return { status: 200, images: [] };
-    return { status: 500, error: err.message };
-  }
-}
-
-/**
- * Deletes a single image file from `public/atlas/assets/images/`.
- * `name` must be a bare filename (no path separators). Validated against the
- * existing asset allowlist before deletion.
- * Dev-server only — never reaches the player build.
- */
-export async function handleDeleteImageRequest(
-  repoRoot: string,
-  name: string,
-): Promise<
-  | { status: 200; deleted: string }
-  | { status: 400; error: string }
-  | { status: 404; error: string }
-  | { status: 500; error: string }
-> {
-  if (!name || name.includes("/") || name.includes("\\") || name.includes("..")) {
-    return { status: 400, error: "Invalid image name" };
-  }
-  const relPath = `public/atlas/assets/images/${name}`;
-  if (!isWritableAssetPath(relPath)) {
-    return { status: 400, error: "Path not allowed" };
-  }
-  const fullPath = path.resolve(repoRoot, relPath);
-  let existing: Buffer;
-  try {
-    existing = await fs.readFile(fullPath);
-  } catch (e) {
-    const err = e as NodeJS.ErrnoException;
-    if (err.code === "ENOENT") return { status: 404, error: "Not found" };
-    return { status: 500, error: err.message };
-  }
-  const ts = backupTimestamp();
-  const backupAbs = path.resolve(repoRoot, BACKUP_DIR, ts, relPath);
-  try {
-    await fs.mkdir(path.dirname(backupAbs), { recursive: true });
-    await fs.writeFile(backupAbs, existing);
-  } catch (e) {
-    return { status: 500, error: (e as Error).message };
-  }
-  try {
-    await fs.unlink(fullPath);
-  } catch (e) {
-    const err = e as NodeJS.ErrnoException;
-    if (err.code === "ENOENT") return { status: 404, error: "Not found" };
-    return { status: 500, error: err.message };
-  }
-  try {
-    await pruneBackups(repoRoot, relPath);
-  } catch {
-    /* non-fatal */
-  }
-  return { status: 200, deleted: name };
-}
-
-/**
- * Pure handler for GET /__atlas/vault-scan.
+ * The notes of a vault, for Sync.
  * Recursively walks vaultRoot, returning all .md files (vault-relative POSIX
  * paths → UTF-8 contents). Links are skipped: one inside the vault leads to a
  * note the walk finds anyway, or round in circles; one out of it must not be read.
@@ -1612,8 +1328,8 @@ export async function handleVaultImageCopyRequest(
  * Pure handler for POST /__atlas/local-write.
  * Writes `contents` to `.local-atlas/<name>`, where `name` must be
  * editor-settings.json. sync-map.json is refused here: a whole-file write
- * would skip the lock and the format check and drop the other worlds, so it
- * goes through POST /__atlas/local/sync-map/world (R-14). Reads still work.
+ * would skip the lock and the format check and drop the other worlds
+ * (`atlas/syncMapFile.ts`, R-14).
  * This is the only write that targets `.local-atlas/` — never `content/`, never
  * the vault. Validated by `isReadableLocalAtlasPath`.
  */
@@ -1627,7 +1343,7 @@ export async function handleLocalWriteRequest(
     return {
       ok: false,
       status: 400,
-      error: `sync-map.json is written per world: POST ${DEV_API_PATHS.localSyncMapWorld} { worldId, map }`,
+      error: "sync-map.json is written by Sync, one world at a time",
     };
   }
   if (!isReadableLocalAtlasPath(relPath)) {
@@ -1640,25 +1356,6 @@ export async function handleLocalWriteRequest(
     return { ok: true };
   } catch (e) {
     return { ok: false, status: 500, error: (e as Error).message };
-  }
-}
-
-/** Allowlist-guarded reader for GET /__atlas/read?path=... */
-async function readAllowlistedFile(
-  repoRoot: string,
-  relPath: string,
-): Promise<{ ok: true; contents: string } | { ok: false; status: number; error: string }> {
-  if (!isWritableSourcePath(relPath)) {
-    return { ok: false, status: 400, error: "DisallowedPath" };
-  }
-  const abs = path.resolve(repoRoot, relPath);
-  try {
-    const contents = await fs.readFile(abs, "utf8");
-    return { ok: true, contents };
-  } catch (e) {
-    const err = e as NodeJS.ErrnoException;
-    if (err.code === "ENOENT") return { ok: false, status: 404, error: "NotFound" };
-    return { ok: false, status: 500, error: err.message };
   }
 }
 
@@ -1708,26 +1405,8 @@ export function rejectNonLoopback(req: DevRequest, res: DevResponse): boolean {
 
 // ── Route table ─────────────────────────────────────────────────────────────
 
-/**
- * Request-body caps. A body over its route's cap is drained, discarded and
- * answered 413.
- *
- * The save route is the big one, and nothing caps how many files one batch
- * holds, so its cap is a ceiling against runaway requests rather than a
- * computed fit. For scale: a vault sync scans at most MAX_VAULT_AGGREGATE_BYTES
- * (25 MB) of notes, JSON escaping can roughly double that, and each image is a
- * base64 data URL of up to MAX_ASSET_DATAURL_BYTES (8 MB). Vault images go
- * through vault-image-copy, not save, so a save of ~10 or more full-size
- * editor uploads at once is the case that would hit it.
- */
-export const SAVE_BODY_LIMIT_BYTES = 128 * 1024 * 1024;
-/** `.local-atlas` config (the sync map grows with the vault). */
+/** Request-body cap of `.local-atlas` config. A body over it is discarded and answered 413. */
 export const LOCAL_WRITE_BODY_LIMIT_BYTES = 8 * 1024 * 1024;
-/** One asset's data URL plus the JSON around it. */
-export const CLEAN_ASSET_BODY_LIMIT_BYTES = MAX_ASSET_DATAURL_BYTES + 64 * 1024;
-/** A vault-image-copy body is a couple of paths and a candidate-folder list. */
-export const VAULT_IMAGE_COPY_BODY_LIMIT_BYTES = 1024 * 1024;
-
 export interface DevRouteRequest {
   url: URL;
   /** Parsed JSON body (a Buffer for a binary route); `undefined` for routes that don't read one. */
@@ -1817,48 +1496,11 @@ function overlayRoute(urlPath: string): DevRoute {
  */
 export const DEV_ROUTES: readonly DevRoute[] = [
   // In dev, serve the DM build (.local-atlas/atlas.json) at /atlas/atlas.json
-  // when it exists. Without this, the editor fetches public/atlas/atlas.json
-  // — the *player* build that strips DM/hidden entities, so any DM-only
-  // entity the editor just imported is invisible to reloadCanon and to the
-  // client-side conflict-detection pass in the staging modal. When the DM
-  // file isn't there yet (fresh checkout), the request passes through to
-  // Vite's default public/ serving so the player atlas still loads (v1 only).
+  // when it exists, so the DM's own /atlas shows what players don't see. When
+  // it isn't there yet, the request passes through to Vite's public/ serving
+  // and the player atlas still loads (v1 only).
   overlayRoute("/atlas/atlas.json"),
   overlayRoute("/atlas/search-index.json"),
-
-  // GET /__atlas/read?path=content/...
-  {
-    method: "GET",
-    path: DEV_API_PATHS.read,
-    takesBuildLock: false,
-    body: null,
-    handle: async ({ url, root }) => {
-      const relPath = url.searchParams.get("path") ?? "";
-      const result = await readAllowlistedFile(root, relPath);
-      return result.ok === true
-        ? { status: 200, json: { path: relPath, contents: result.contents } }
-        : { status: result.status, json: { error: result.error, path: relPath } };
-    },
-  },
-
-  // GET /__atlas/vault-scan?vaultRoot=<abs>&ignore=<glob>&ignore=<glob>
-  // Read-only walk of the DM's Obsidian vault; no write ops ever reached.
-  {
-    method: "GET",
-    path: DEV_API_PATHS.vaultScan,
-    takesBuildLock: false,
-    body: null,
-    handle: async ({ url }) => {
-      const vaultRoot = url.searchParams.get("vaultRoot") ?? "";
-      if (!vaultRoot) return { status: 400, json: { error: "MissingVaultRoot" } };
-      const ignoreGlobs = url.searchParams.getAll("ignore");
-      const includeFolders = url.searchParams.getAll("folder");
-      const result = await handleVaultScanRequest(vaultRoot, ignoreGlobs, includeFolders);
-      return result.ok
-        ? { status: 200, json: { files: result.files } }
-        : { status: result.status, json: { error: result.error } };
-    },
-  },
 
   // GET /__atlas/vault-folders?vaultRoot=<abs>&ignore=<entry>&ignore=...
   // Read-only folder-summary listing so the DM can pick folders before any note is read.
@@ -1877,120 +1519,11 @@ export const DEV_ROUTES: readonly DevRoute[] = [
     },
   },
 
-  // POST /__atlas/vault-image-copy
-  // Copies one vault image into public/atlas/assets/images, metadata stripped.
-  // Bytes never round-trip through the browser. `publicDir` is never accepted
-  // from the request body — always server-derived — so a request can't redirect writes.
-  {
-    method: "POST",
-    path: DEV_API_PATHS.vaultImageCopy,
-    takesBuildLock: false,
-    body: { maxBytes: VAULT_IMAGE_COPY_BODY_LIMIT_BYTES },
-    handle: async ({ body, root }) => {
-      // R-01: only a real sync copies vault images; refused while the repo is public.
-      if (!syncWritesAllowed(root)) {
-        return {
-          status: 403,
-          json: {
-            ok: false,
-            reason: "hosting-public",
-            error: HOSTING_PUBLIC_ERROR,
-            detail: HOSTING_PUBLIC_SYNC_MESSAGE,
-          },
-        };
-      }
-      const result = await handleVaultImageCopyRequest({
-        ...(body as VaultImageCopyArgs),
-        publicDir: path.join(root, "public"),
-      });
-      return { status: result.ok ? 200 : 400, json: result };
-    },
-  },
-
   // GET /__atlas/local/editor-settings.json — reads .local-atlas/editor-settings.json
   overlayRoute(DEV_API_PATHS.localEditorSettings),
 
-  // GET /__atlas/local/sync-map.json — .local-atlas/sync-map.json as the
-  // per-world file (R-14): a missing map is empty, an old flat map belongs to
-  // the DM build's only world (refused when it has several). A corrupt map is 500, never "empty",
-  // so the editor can't overwrite it.
-  {
-    method: "GET",
-    path: DEV_API_PATHS.localSyncMap,
-    takesBuildLock: false,
-    body: null,
-    handle: async ({ root }) => {
-      try {
-        return { status: 200, json: await readRepoSyncMapFile(root) };
-      } catch (e) {
-        return { status: 500, json: { error: "SyncMapUnreadable", detail: (e as Error).message } };
-      }
-    },
-  },
-
-  // GET /__atlas/local/sync-map/world?world=<id> — whether the POST below would
-  // take that world's map now; asked before a sync writes a note (R-49 item 3).
-  {
-    method: "GET",
-    path: DEV_API_PATHS.localSyncMapWorld,
-    takesBuildLock: false,
-    body: null,
-    handle: async ({ url, root }) => {
-      const worldId = url.searchParams.get("world") ?? "";
-      try {
-        await checkSyncMapWritable(root, worldId, await readDmWorldIds(root));
-        return { status: 200, json: { ok: true } };
-      } catch (e) {
-        return {
-          status: 409,
-          json: { error: "SyncMapNotWritable", detail: (e as Error).message },
-        };
-      }
-    },
-  },
-
-  // POST /__atlas/local/sync-map/world { worldId, map } — replaces one world's
-  // map and keeps the others, merged here under a lock (R-14), so two saves
-  // for different worlds both land. 400 for a body that isn't an object, a
-  // reserved world id, a world the DM build doesn't have, or a map entry that
-  // isn't an object with a string id.
-  {
-    method: "POST",
-    path: DEV_API_PATHS.localSyncMapWorld,
-    takesBuildLock: false,
-    body: { maxBytes: LOCAL_WRITE_BODY_LIMIT_BYTES },
-    handle: async ({ body, root }) => {
-      const bad = (detail: string) => ({ status: 400, json: { error: "BadRequest", detail } });
-      if (typeof body !== "object" || body === null || Array.isArray(body)) {
-        return bad("the body must be an object { worldId, map }");
-      }
-      const b = body as { worldId?: unknown; map?: unknown };
-      if (typeof b.worldId !== "string" || !b.worldId) return bad("worldId is required");
-      let map: SyncMap;
-      try {
-        assertWorldId(b.worldId);
-        map = readWorldSyncMap(b.map, `world "${b.worldId}"`);
-      } catch (e) {
-        if (e instanceof SyncMapFormatError) return bad(e.message);
-        throw e;
-      }
-      const worlds = await readDmWorldIds(root);
-      if (!worlds?.includes(b.worldId)) {
-        return bad(
-          `"${b.worldId}" is not a world in the DM build (${worlds?.join(", ") || "no build"})`,
-        );
-      }
-      try {
-        await saveWorldSyncMap(root, b.worldId, map);
-        return { status: 200, json: { ok: true } };
-      } catch (e) {
-        return { status: 500, json: { error: "SyncMapWriteFailed", detail: (e as Error).message } };
-      }
-    },
-  },
-
   // POST /__atlas/local-write { name, contents }
-  // Writes machine-local config (editor-settings.json or sync-map.json) only.
+  // Writes machine-local config (editor-settings.json) only.
   {
     method: "POST",
     path: DEV_API_PATHS.localWrite,
@@ -2002,111 +1535,6 @@ export const DEV_ROUTES: readonly DevRoute[] = [
       const contents = typeof b.contents === "string" ? b.contents : "";
       const result = await handleLocalWriteRequest(name, contents, root);
       return { status: result.ok ? 200 : result.status, json: result };
-    },
-  },
-
-  // GET /__atlas/assets/images — list of image filenames in public/atlas/assets/images/
-  {
-    method: "GET",
-    path: DEV_API_PATHS.assetsImages,
-    takesBuildLock: false,
-    body: null,
-    handle: async ({ root }) => {
-      const result = await handleAssetsImagesRequest(root);
-      return result.status === 200
-        ? { status: 200, json: { images: result.images } }
-        : { status: result.status, json: { error: result.error } };
-    },
-  },
-
-  // DELETE /__atlas/assets/images?name=<filename> — remove an image from the library.
-  // Deliberately not under the build lock: it would block the image picker
-  // during long rebuilds, and racing a save of the same image is benign.
-  {
-    method: "DELETE",
-    path: DEV_API_PATHS.assetsImages,
-    takesBuildLock: false,
-    body: null,
-    handle: async ({ url, root }) => {
-      const name = url.searchParams.get("name") ?? "";
-      const result = await handleDeleteImageRequest(root, name);
-      return { status: result.status, json: result };
-    },
-  },
-
-  // POST /__atlas/save  { files, rebuild?: boolean }
-  // A11: overlapping saves/builds are rejected with 423 Locked (D4: shared lock)
-  // so two builds never race to write public/atlas/atlas.json.
-  {
-    method: "POST",
-    path: DEV_API_PATHS.save,
-    takesBuildLock: true,
-    body: { maxBytes: SAVE_BODY_LIMIT_BYTES, invalidDetail: "request body is not JSON" },
-    handle: async ({ body, root }) => {
-      const rebuild = !!(body as { rebuild?: boolean } | null)?.rebuild;
-      const result = await handleSaveRequest(body, root, {
-        afterWrite: rebuild ? async () => runAtlasBuild(root) : undefined,
-        readPublishedAt: rebuild ? () => readAtlasPublishedAt(root) : undefined,
-      });
-      return { status: result.status, json: result.payload };
-    },
-  },
-
-  // POST /__atlas/clean-asset  { path, content }
-  // The bytes /__atlas/save would write for one asset, returned, not written:
-  // the Map Import Wizard's zip (eval-2026-10/48). No build lock: nothing on
-  // disk changes.
-  {
-    method: "POST",
-    path: DEV_API_PATHS.cleanAsset,
-    takesBuildLock: false,
-    body: { maxBytes: CLEAN_ASSET_BODY_LIMIT_BYTES },
-    handle: async ({ body }) => {
-      const result = await handleCleanAssetRequest(body);
-      return { status: result.status, json: result.payload };
-    },
-  },
-
-  // POST /__atlas/publish-push — re-verify green → scoped commit → push → snapshot.
-  // Returns PublishPushResult as JSON with statusCode 200; 500 for unexpected throws.
-  // ⚠️ This endpoint pushes to main — never fire it against the real repo during tests.
-  {
-    method: "POST",
-    path: DEV_API_PATHS.publishPush,
-    takesBuildLock: true,
-    body: null,
-    handle: async ({ root }) => {
-      try {
-        const { runPublishPush } = await import("./atlas/runPublishPush");
-        return { status: 200, json: await runPublishPush(root) };
-      } catch (e) {
-        return {
-          status: 500,
-          json: { error: "PublishPushFailed", detail: e instanceof Error ? e.message : String(e) },
-        };
-      }
-    },
-  },
-
-  // POST /__atlas/publish-check — player build + site build + scans → verdict + diff (no git).
-  {
-    method: "POST",
-    path: DEV_API_PATHS.publishCheck,
-    takesBuildLock: true,
-    body: null,
-    handle: async ({ root }) => {
-      try {
-        // Dynamic import: breaks the static analysis chain so esbuild
-        // doesn't try to bundle the scan scripts (which have shebangs)
-        // when loading vite.config.ts for a player build.
-        const { runPublishCheck } = await import("./atlas/runPublishCheck");
-        return { status: 200, json: await runPublishCheck(root) };
-      } catch (e) {
-        return {
-          status: 500,
-          json: { error: "PublishCheckFailed", detail: e instanceof Error ? e.message : String(e) },
-        };
-      }
     },
   },
 ];
@@ -2166,11 +1594,6 @@ async function runRoute(
   res: DevResponse,
   next: () => void,
 ): Promise<void> {
-  if (route.method !== "GET" && V1_WRITES.has(route.path) && liveContentIsV2(root)) {
-    req.resume();
-    sendJson(res, 403, V2_CONTENT_REFUSAL);
-    return;
-  }
   if (route.takesBuildLock && !tryAcquireBuildLock()) {
     sendJson(res, 423, {
       error: "Locked",

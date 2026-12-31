@@ -1,28 +1,21 @@
 // @vitest-environment node
 /**
- * R-11c: the old Publish Check gives the strict player build's verdict. For
- * each fixture vault, the DM build gives the project the editor loads; the
- * Publish Check (`validateProject`) blocks on it exactly when
- * `buildAtlas(--player --strict)` fails, and both name the same item.
- *
- * The sound-only-area-in-fog rows: the build doesn't fail on them, and both the
- * Publish Check and the build ask the resolver, which drops an area with any
- * part under fog (arch-02, R-11b). The Publish Check warns; the strict player
- * atlas leaves the area out.
+ * What the strict player build of a v1 atlas refuses, by its exit code and the
+ * names in its report, and which sound areas it leaves out instead (R-11b,
+ * R-11c). Until R-70 this file also held the old Publish Check to the same.
  */
 import { afterAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildAtlas, formatBuildReport } from "../../scripts/build-atlas";
-import { validateProject, type Issue } from "@/atlas/yaml/validateProject";
 
-const WORLD = "parity-world";
+const WORLD = "strict-world";
 
 const MAP_YAML = [
   "maps:",
   "  - id: m1",
-  "    name: Parity Map",
+  "    name: Strict Map",
   "    width: 1000",
   "    height: 1000",
   "    layers: []",
@@ -36,13 +29,11 @@ interface Fixture {
   world?: string[];
   /** Replaces the default map block. */
   mapYaml?: string[];
-  /** Whether the strict player build fails (and so the Publish Check blocks). */
+  /** Whether the strict player build fails. */
   fails: boolean;
   /** The strict build's exit code when it fails. */
   exitCode?: number;
-  /** The Publish Check's blocking issue code when it blocks. */
-  code?: string;
-  /** Names both the build's leak line and the blocking issue must carry (case-blind). */
+  /** Names the build's report must carry (case-blind). */
   names?: string[];
 }
 
@@ -96,7 +87,6 @@ const FIXTURES: Fixture[] = [
     },
     fails: true,
     exitCode: 8,
-    code: "spoiler-leak-wikilink",
     names: ["town", "crypt"],
   },
   {
@@ -117,7 +107,6 @@ const FIXTURES: Fixture[] = [
     },
     fails: true,
     exitCode: 3,
-    code: "invalid-visibility",
     names: ["oddity", "secret"],
   },
   {
@@ -131,7 +120,6 @@ const FIXTURES: Fixture[] = [
     ],
     fails: true,
     exitCode: 6,
-    code: "spoiler-leak-region",
     names: ["crypt-zone", "boss"],
   },
   {
@@ -156,7 +144,6 @@ const FIXTURES: Fixture[] = [
     ],
     fails: true,
     exitCode: 7,
-    code: "spoiler-leak-route",
     names: ["night-road", "boss"],
   },
   {
@@ -172,7 +159,6 @@ const FIXTURES: Fixture[] = [
     },
     fails: true,
     exitCode: 8,
-    code: "spoiler-leak-wikilink",
     names: ["town", "draft"],
   },
   {
@@ -183,7 +169,6 @@ const FIXTURES: Fixture[] = [
     },
     fails: true,
     exitCode: 8,
-    code: "spoiler-leak-wikilink",
     names: ["town", "spy"],
   },
   {
@@ -211,7 +196,6 @@ const FIXTURES: Fixture[] = [
     mapYaml: [...MAP_YAML, "    soundscape:", "      areas:", ...SHADOWED_AREAS],
     fails: true,
     exitCode: 22,
-    code: "duplicate-sound-area-id",
   },
   {
     name: "a sound area with no id",
@@ -224,7 +208,6 @@ const FIXTURES: Fixture[] = [
     ],
     fails: true,
     exitCode: 22,
-    code: "sound-area-missing-id",
   },
 ];
 
@@ -264,36 +247,24 @@ function writeVault(f: Fixture): string {
   return root;
 }
 
-const text = (i: Issue) => `${i.message} ${JSON.stringify(i.scope ?? {})}`.toLowerCase();
-
 async function run(f: Fixture) {
   const root = writeVault(f);
   const dm = await buildAtlas(root, { player: false, strict: false });
   expect(dm.report.failure, "the DM build of the fixture builds").toBeUndefined();
   const player = await buildAtlas(root, { player: true, strict: true });
-  const report = validateProject({ project: dm.project, draftPlacements: [] });
-  return { dm, player, report, blocking: report.issues.filter((i) => i.severity === "blocking") };
+  return { dm, player };
 }
 
-describe("Publish Check blocks exactly when the strict player build fails (R-11c)", () => {
+describe("what the strict player build refuses (R-11c)", () => {
   it.each(FIXTURES.map((f) => [f.name, f] as const))("%s", async (_name, f) => {
-    const { player, blocking } = await run(f);
-    const buildFails = player.report.failure !== undefined;
-
-    expect(buildFails, `strict build: ${player.report.failure?.message ?? "passed"}`).toBe(f.fails);
-    expect(
-      blocking.length > 0,
-      `blocking: ${blocking.map((i) => `[${i.code}] ${i.message}`).join("; ")}`,
-    ).toBe(f.fails);
+    const { player } = await run(f);
+    const { failure, warnings } = player.report;
+    expect(failure !== undefined, `strict build: ${failure?.message ?? "passed"}`).toBe(f.fails);
     if (!f.fails) return;
-
-    expect(player.report.failure?.exitCode).toBe(f.exitCode);
-    expect(blocking.map((i) => i.code)).toEqual([f.code]);
-    const buildLines = player.report.warnings.map((w) => w.toLowerCase());
+    expect(failure?.exitCode).toBe(f.exitCode);
     for (const name of f.names ?? []) {
-      expect(text(blocking[0]), `the blocking issue names "${name}"`).toContain(name);
       expect(
-        buildLines.some((w) => w.includes(name)),
+        warnings.some((w) => w.toLowerCase().includes(name)),
         `a build warning names "${name}"`,
       ).toBe(true);
     }
@@ -332,35 +303,19 @@ const partlyFogged: Fixture = {
 const shippedAreas = (project: { maps: { id: string; soundscape?: { areas?: unknown[] } }[] }) =>
   project.maps.find((m) => m.id === "m1")?.soundscape?.areas ?? [];
 
-describe("sound-only area under fog (R-11c, matching R-11b's build)", () => {
+describe("sound-only area under fog (R-11b)", () => {
   const fixture = FIXTURES.find((f) => f.name.startsWith("a sound-only area"))!;
 
-  it("the Publish Check warns the area is left out of the player atlas, without blocking", async () => {
-    const { report } = await run(fixture);
-    const hits = report.issues.filter((i) => i.code === "sound-area-fogged");
-    expect(hits).toHaveLength(1);
-    expect(hits[0].severity).toBe("warning");
-    expect(hits[0].message).toContain("war-drums");
-    expect(hits[0].message).toContain("left out of the player atlas");
-    expect(hits[0].message).not.toContain("R-11b");
-    expect(hits[0].scope).toEqual({ mapId: "m1" });
-  });
-
-  it("the strict player atlas leaves the area out, as the Publish Check says", async () => {
+  it("the strict player atlas leaves the area out", async () => {
     const { dm, player } = await run(fixture);
     expect(player.report.failure).toBeUndefined();
     expect(shippedAreas(dm.project)).toHaveLength(1);
     expect(shippedAreas(player.project)).toEqual([]);
   });
 
-  it("an area only partly under fog (a fog gap between lit strips) is reported and left out; a lit one ships", async () => {
-    const { dm, player, report, blocking } = await run(partlyFogged);
+  it("an area only partly under fog (a fog gap between lit strips) is left out; a lit one ships", async () => {
+    const { dm, player } = await run(partlyFogged);
     expect(player.report.failure).toBeUndefined();
-    expect(blocking).toEqual([]);
-
-    const hits = report.issues.filter((i) => i.code === "sound-area-fogged");
-    expect(hits.map((i) => i.message)).toEqual([expect.stringContaining("river-song")]);
-    expect(hits[0].severity).toBe("warning");
 
     // The DM atlas keeps both; the player atlas keeps only the lit one, with
     // its name stripped and its id replaced.
@@ -395,13 +350,8 @@ const halfLit = (areaLines: string[], world: string[] = []): Fixture => ({
   fails: false,
 });
 
-const soundIssues = (issues: Issue[]) =>
-  issues
-    .filter((i) => i.code.startsWith("sound-area-"))
-    .map((i) => ({ code: i.code, severity: i.severity, message: i.message }));
-
 describe("sound areas the player build leaves out for other reasons (R-11c)", () => {
-  it("a ride-on area of a fogged region and of a dm region warns; a lit player region's ships", async () => {
+  it("a ride-on area of a fogged region and of a dm region stays home; a lit player region's ships", async () => {
     const f = halfLit(
       [
         "        - { id: fog-ride, name: fog-ride, regionId: dark-wood, bed: { src: audio/drums.ogg } }",
@@ -415,37 +365,19 @@ describe("sound areas the player build leaves out for other reasons (R-11c)", ()
         "  - { id: meadow, name: meadow, mapId: m1, visibility: player, points: [[100, 500], [300, 500], [300, 700]] }",
       ],
     );
-    const { dm, player, report, blocking } = await run(f);
+    const { dm, player } = await run(f);
     expect(player.report.failure).toBeUndefined();
-    expect(blocking).toEqual([]);
-    const hits = soundIssues(report.issues);
-    expect(hits).toHaveLength(2);
-    for (const [h, name, region] of [
-      [hits[0], "fog-ride", "dark-wood"],
-      [hits[1], "dm-ride", "lair"],
-    ] as const) {
-      expect(h.code).toBe("sound-area-region-hidden");
-      expect(h.severity).toBe("warning");
-      expect(h.message).toContain(name);
-      expect(h.message).toContain(region);
-    }
     expect(shippedAreas(dm.project)).toHaveLength(3);
     expect(shippedAreas(player.project)).toEqual([expect.objectContaining({ regionId: "meadow" })]);
   });
 
-  it('regionId: "" is a sound-only area in both: fogged, it warns as fogged; lit, it ships', async () => {
+  it('regionId: "" is a sound-only area: fogged, it stays home; lit, it ships', async () => {
     const f = halfLit([
       '        - { id: blank-fog, name: blank-fog, regionId: "", visibility: player, points: [[100, 100], [900, 100], [900, 400]], bed: { src: audio/drums.ogg } }',
       '        - { id: blank-lit, name: blank-lit, regionId: "", visibility: player, points: [[100, 500], [300, 500], [300, 700]], bed: { src: audio/drums.ogg } }',
     ]);
-    const { player, report } = await run(f);
+    const { player } = await run(f);
     expect(player.report.failure).toBeUndefined();
-    expect(soundIssues(report.issues)).toEqual([
-      expect.objectContaining({
-        code: "sound-area-fogged",
-        message: expect.stringContaining("blank-fog"),
-      }),
-    ]);
     const kept = shippedAreas(player.project) as { points: unknown }[];
     expect(kept.map((a) => a.points)).toEqual([
       [
@@ -456,20 +388,12 @@ describe("sound areas the player build leaves out for other reasons (R-11c)", ()
     ]);
   });
 
-  it("an area the adapter skips (fewer than 3 points, no region) warns it won't play; the build drops it", async () => {
+  it("an area the adapter skips (fewer than 3 points, no region) is dropped", async () => {
     const f = halfLit([
       "        - { id: stub, name: stub, visibility: player, points: [[100, 100], [200, 100]], bed: { src: audio/drums.ogg } }",
     ]);
-    const { dm, player, report, blocking } = await run(f);
+    const { dm, player } = await run(f);
     expect(player.report.failure).toBeUndefined();
-    expect(blocking).toEqual([]);
-    expect(soundIssues(report.issues)).toEqual([
-      {
-        code: "sound-area-malformed",
-        severity: "warning",
-        message: expect.stringContaining('"stub" won\'t play for players'),
-      },
-    ]);
     expect(shippedAreas(dm.project)).toHaveLength(1);
     expect(shippedAreas(player.project)).toEqual([]);
   });
@@ -478,14 +402,11 @@ describe("sound areas the player build leaves out for other reasons (R-11c)", ()
 describe("sound-area ids the build can't trust (R-11c)", () => {
   const shadowed = FIXTURES.find((f) => f.name.startsWith("two sound areas share an id"))!;
 
-  it("a duplicate id fails the strict player build and blocks the Publish Check, both naming it", async () => {
-    const { player, blocking } = await run(shadowed);
+  it("a duplicate id fails the strict player build, which names it", async () => {
+    const { player } = await run(shadowed);
     expect(player.report.failure?.exitCode).toBe(22);
     expect(player.report.failure?.message).toContain('"x"');
     expect(player.report.failure?.message).toContain('"m1"');
-    expect(blocking.map((i) => i.code)).toEqual(["duplicate-sound-area-id"]);
-    expect(blocking[0].message).toContain('"x"');
-    expect(blocking[0].scope).toEqual({ mapId: "m1" });
   });
 
   it("a non-strict player build ships neither area: no dm points, no dm audio file", async () => {
@@ -503,7 +424,7 @@ describe("sound-area ids the build can't trust (R-11c)", () => {
     expect(player.project).not.toHaveProperty("buildReport");
   });
 
-  it("a bed src of only spaces is malformed: the Publish Check warns and the build drops it", async () => {
+  it("a bed src of only spaces is malformed: the build drops it", async () => {
     const f: Fixture = {
       name: "blank src",
       notes: {},
@@ -515,15 +436,8 @@ describe("sound-area ids the build can't trust (R-11c)", () => {
       ],
       fails: false,
     };
-    const { player, report, blocking } = await run(f);
+    const { player } = await run(f);
     expect(player.report.failure).toBeUndefined();
-    expect(blocking).toEqual([]);
-    expect(soundIssues(report.issues)).toEqual([
-      expect.objectContaining({
-        code: "sound-area-malformed",
-        message: expect.stringContaining("hush"),
-      }),
-    ]);
     expect(shippedAreas(player.project)).toEqual([]);
   });
 });

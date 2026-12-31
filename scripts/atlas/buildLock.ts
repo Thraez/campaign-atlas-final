@@ -1,9 +1,8 @@
 /**
- * D4: one process-wide "a build is in flight" guard shared by /__atlas/save,
- * /__atlas/publish-check, and /__atlas/publish-push. A publish is a full
- * player build + site build (tens of seconds); a save rebuild and a publish
- * must not run concurrently (both write public/atlas/atlas.json). The image
- * picker DELETE path is intentionally NOT gated by this lock.
+ * D4: one process-wide "a build is in flight" guard, shared by the editor's
+ * jobs (`editor-publish/jobs.ts`) and any dev route that sets `takesBuildLock`.
+ * A publish is a full player build + site build (tens of seconds); two builds
+ * must not run at once, because they write the same folders.
  *
  * The lock is free only when no request holds it AND no build outlived its
  * request: a route that stops waiting on a build (timeout) hands the build's

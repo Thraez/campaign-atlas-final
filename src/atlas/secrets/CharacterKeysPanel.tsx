@@ -1,33 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Key, Copy, Check, Trash2, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { saveAtlasPatchToLocalFs, hashContent, ConflictError } from "@/atlas/save/localFsSave";
+import { hashContent, ConflictError } from "@/atlas/save/localFsSave";
 import { copyToClipboard } from "@/lib/clipboard";
 import {
-  characterKeysPath,
   parseCharacterKeys,
   rebaseCharacterKeys,
   serializeCharacterKeys,
   type CharacterKeyEntry,
   type CharacterKeysRebase,
 } from "./characterKeysFile";
-
-// Ticket 39 consolidates source-file reads (canonClient.read); move this onto it then.
-/** The file's text, or null when it doesn't exist yet. Throws, with a reason fit for the DM, when it can't be read. */
-async function readKeysFile(keysPath: string): Promise<string | null> {
-  let res: Response;
-  try {
-    res = await fetch(`/__atlas/read?path=${encodeURIComponent(keysPath)}`);
-  } catch {
-    throw new Error("the dev server couldn't be reached");
-  }
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`the server answered ${res.status}`);
-  const body = (await res.json()) as { contents?: unknown };
-  if (typeof body.contents !== "string")
-    throw new Error("the server's answer had no file contents");
-  return body.contents;
-}
 
 /** What the panel tells the DM after a save conflict. */
 type ConflictNotice =
@@ -51,20 +33,13 @@ type Status =
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Where the panel reads and writes the file; the new editor has its own route. */
+/** Where the panel reads and writes the file: the editor's own route. */
 export interface CharacterKeysIo {
   /** The file's text, or null when it doesn't exist yet. */
   read(): Promise<string | null>;
   /** Throws `ConflictError` when the file isn't the one `baseHash` names. */
   write(text: string, baseHash: string | null): Promise<void>;
 }
-
-const localFsIo = (keysPath: string): CharacterKeysIo => ({
-  read: () => readKeysFile(keysPath),
-  write: async (content, baseHash) => {
-    await saveAtlasPatchToLocalFs([{ path: keysPath, content, kind: "world-yaml", baseHash }]);
-  },
-});
 
 /** Rows that aren't saved, with the file they were changed from. */
 export interface UnsavedKeys {
@@ -73,20 +48,15 @@ export interface UnsavedKeys {
 }
 
 interface Props {
-  /** The content folder as the save endpoint names it (`content`). */
-  contentRoot: string;
-  world: string;
   /** Has to be the same object from render to render. */
-  io?: CharacterKeysIo;
+  io: CharacterKeysIo;
   /** Left unsaved when the panel closed before: they are put back in. */
   unsaved?: UnsavedKeys;
   /** Each change to what isn't saved; null when all of it is. Has to be the same function. */
   onUnsaved?: (left: UnsavedKeys | null) => void;
 }
 
-export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved }: Props) {
-  const keysPath = characterKeysPath(contentRoot, world);
-  const file = useMemo(() => io ?? localFsIo(keysPath), [io, keysPath]);
+export function CharacterKeysPanel({ io, unsaved, onUnsaved }: Props) {
   const [rows, setRows] = useState<CharacterKeyEntry[]>([]);
   const [baseHash, setBaseHash] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
@@ -107,7 +77,7 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
   // The rows a read of the file must not lose, with the file they were changed
   // from: those left from before, then those on screen (Retry).
   const mineRef = useRef(unsaved);
-  const fileRef = useRef(file);
+  const ioRef = useRef(io);
 
   const load = useCallback(async () => {
     const show = (now: CharacterKeyEntry[]) => {
@@ -118,11 +88,11 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
       setRows(rows);
     };
     // Another world's rows are not for this file.
-    if (fileRef.current !== file) mineRef.current = undefined;
-    fileRef.current = file;
+    if (ioRef.current !== io) mineRef.current = undefined;
+    ioRef.current = io;
     setStatus({ kind: "loading" });
     try {
-      const text = await file.read();
+      const text = await io.read();
       if (text === null) {
         show([]);
         setBaseHash(null);
@@ -145,7 +115,7 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
     } catch (e) {
       setStatus({ kind: "load-failed", reason: errorText(e) });
     }
-  }, [file]);
+  }, [io]);
 
   useEffect(() => {
     void load();
@@ -184,7 +154,7 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
     const content = serializeCharacterKeys(next);
     setSaving(true);
     try {
-      await file.write(content, baseHash);
+      await io.write(content, baseHash);
       const h = await hashContent(content);
       setBaseHash(h);
       const saved = parseCharacterKeys(content);
@@ -210,7 +180,7 @@ export function CharacterKeysPanel({ contentRoot, world, io, unsaved, onUnsaved 
       setStatus({ kind: "conflict", notice: { kind: "unreadable", reason } });
     let text: string | null;
     try {
-      text = await file.read();
+      text = await io.read();
     } catch (e) {
       unreadable(errorText(e));
       return;

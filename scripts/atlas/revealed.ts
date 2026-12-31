@@ -2,10 +2,10 @@
  * `revealed.json` (arch-2026-11/05): the ids the player search's "Recently
  * revealed" filter shows, `{ "ids": [...] }` and nothing else.
  *
- * Publish (`runPublishPush`) writes it next to the player `atlas.json` and
- * commits it with the atlas, so the site CI builds from `main` ships it. The
- * ids are the notes of the just-built player `atlas.json` that the last
- * committed one lacked: only ids shipping now, never one hidden since.
+ * Every player build writes it from the record in the content
+ * (`build/revealedRecord.ts`), which Publish keeps (`editor-publish/reveals.ts`).
+ * The ids are the notes players get now and didn't get from the last published
+ * content: only ids shipping now, never one hidden since.
  *
  * It replaces the hook's old read of `.last-published.json`, a whole copy of
  * the previous atlas (since-hidden notes included), which is gitignored, so
@@ -13,9 +13,6 @@
  * The player allowlist (`playerFiles.ts`) keeps a `revealed.json` only when
  * `revealedFindings` is empty against the `atlas.json` beside it.
  */
-import fs from "node:fs";
-import path from "node:path";
-
 export const REVEALED_FILE = "revealed.json";
 
 /** The string `id`s of an atlas's `entities`; empty for anything else. */
@@ -60,27 +57,4 @@ export function revealedFindings(revealed: unknown, atlas: unknown): string[] {
   return (revealed as { ids: string[] }).ids
     .filter((id) => !shipping.has(id))
     .map((id) => `${REVEALED_FILE}: ${JSON.stringify(id)} is not a note of atlas.json`);
-}
-
-/**
- * Write `<atlasDir>/revealed.json` from the `atlas.json` there and
- * `baselineText`, the last published atlas.json's text (null, or text that is
- * not JSON, counts as no baseline). Returns the ids written. Throws if the
- * result would not pass `revealedFindings` (it cannot, by construction).
- */
-export function writeRevealed(atlasDir: string, baselineText: string | null): string[] {
-  const current: unknown = JSON.parse(fs.readFileSync(path.join(atlasDir, "atlas.json"), "utf8"));
-  let baseline: unknown = null;
-  if (baselineText != null) {
-    try {
-      baseline = JSON.parse(baselineText);
-    } catch {
-      baseline = null;
-    }
-  }
-  const out = { ids: revealedIds(current, baseline) };
-  const findings = revealedFindings(out, current);
-  if (findings.length) throw new Error(findings.join("; "));
-  fs.writeFileSync(path.join(atlasDir, REVEALED_FILE), JSON.stringify(out) + "\n");
-  return out.ids;
 }

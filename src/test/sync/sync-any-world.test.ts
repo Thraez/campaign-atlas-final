@@ -10,7 +10,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { renderHook, act } from "@testing-library/react";
 import type { AtlasProject, Entity, ImportFolderConfig } from "@/atlas/content/schema";
 import {
   commitSync,
@@ -25,14 +24,18 @@ import {
 import { HostingPublicError } from "@/atlas/sync/hosting";
 import { ImportCommitError } from "@/atlas/import/buildImportChanges";
 import { updateStagingRow, type StagingRow } from "@/atlas/import/stagingState";
-import { useMdImportFlow } from "@/atlas/import/useMdImportFlow";
 import { hashContent } from "@/atlas/save/localFsSave";
 import type { SyncSource } from "@/atlas/sync/vaultPort";
 import { createMemoryVaultPort } from "../helpers/memoryVaultPort";
 import { DEV_ROUTES, handleSaveRequest } from "../../../scripts/vite-plugin-atlas-save";
 import { DEV_API_PATHS } from "../../../scripts/atlas/devRoutes";
 import { parseSyncArgs, runSyncCli } from "../../../scripts/atlas-sync";
-import { saveWorldSyncMap, SyncMapLockContentionError } from "../../../scripts/atlas/syncMapFile";
+import { createFsVaultPort } from "../../../scripts/atlas/fsVaultPort";
+import {
+  readRepoSyncMapFile,
+  saveWorldSyncMap,
+  SyncMapLockContentionError,
+} from "../../../scripts/atlas/syncMapFile";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), warning: vi.fn(), success: vi.fn() } }));
 
@@ -322,40 +325,6 @@ describe("a sync into world B over the memory port", () => {
   });
 });
 
-describe("the editor's drag-and-drop and paste import into world B", () => {
-  it("holds a dropped note whose id lives in A, and never writes it", async () => {
-    const p = createMemoryVaultPort({ atlas: { [A_CORVEN]: A_TEXT, [B_SELA]: B_TEXT } });
-    // The editor builds its import args from the same helper (AtlasPlacementEditor).
-    const { existingById, entityMeta, idsInOtherWorlds } = worldEntities(twoWorlds(), "b");
-    const { result } = renderHook(() =>
-      useMdImportFlow({
-        worldId: "b",
-        importConfig,
-        existingById,
-        entityMeta,
-        idsInOtherWorlds,
-        dmBuildSize: 3,
-        onImported: () => {},
-        port: p,
-      }),
-    );
-    act(() => {
-      result.current.openWithInputs([{ filename: "Corven.md", raw: VAULT_CORVEN }]);
-    });
-    const [row] = result.current.rows;
-    expect([row.included, row.needsReview?.reason]).toEqual([false, "id-in-other-world"]);
-    act(() => {
-      result.current.patchRow(row.id, { included: true });
-    });
-    expect(result.current.rows[0].included).toBe(false);
-    await act(async () => {
-      await result.current.commit();
-    });
-    expect(p.writes).toEqual([]);
-    expect(p.atlas.has(B_CORVEN)).toBe(false);
-  });
-});
-
 describe("the sync-map file on disk", () => {
   let tmp: string;
   beforeEach(() => {
@@ -371,63 +340,45 @@ describe("the sync-map file on disk", () => {
   };
   const readMap = () =>
     JSON.parse(fs.readFileSync(path.join(tmp, ".local-atlas/sync-map.json"), "utf8"));
-  const route = (p: string, method: string) =>
-    DEV_ROUTES.find((r) => r.path === p && r.method === method)!;
-  const getSyncMap = () =>
-    route(DEV_API_PATHS.localSyncMap, "GET").handle({
-      url: new URL(`http://localhost${DEV_API_PATHS.localSyncMap}`),
-      body: undefined,
-      root: tmp,
-    });
-  const postWorld = async (body: unknown) =>
-    (await route(DEV_API_PATHS.localSyncMapWorld, "POST").handle({
-      url: new URL(`http://localhost${DEV_API_PATHS.localSyncMapWorld}`),
-      body,
-      root: tmp,
-    })) as { status: number; json: unknown };
-
   const oneWorldBuild = () => {
     const two = twoWorlds();
     return { ...two, worlds: two.worlds.filter((w) => w.id === "a") };
   };
 
-  it("the dev route serves an old flat map as the one-world build's", async () => {
+  it("an old flat map is the one-world build's", async () => {
     write(".local-atlas/atlas.json", JSON.stringify(oneWorldBuild()));
     write(".local-atlas/sync-map.json", JSON.stringify({ "x.md": { id: "x", baseType: "npc" } }));
-    expect(await getSyncMap()).toEqual({
-      status: 200,
-      json: { version: 2, worlds: { a: { "x.md": { id: "x", baseType: "npc" } } } },
+    expect(await readRepoSyncMapFile(tmp)).toEqual({
+      version: 2,
+      worlds: { a: { "x.md": { id: "x", baseType: "npc" } } },
     });
   });
 
-  it("the dev route refuses an old flat map when the build has several worlds, or none", async () => {
+  it("an old flat map is refused when the build has several worlds, or none", async () => {
     write(".local-atlas/sync-map.json", JSON.stringify({ "x.md": { id: "x", baseType: "npc" } }));
-    const noBuild = (await getSyncMap()) as { status: number; json: { detail: string } };
-    expect(noBuild.status).toBe(500);
+    const why = /predates per-world sync.*delete .*sync once on a one-world/;
+    await expect(readRepoSyncMapFile(tmp)).rejects.toThrow(why);
     write(".local-atlas/atlas.json", JSON.stringify(twoWorlds()));
-    const two = (await getSyncMap()) as { status: number; json: { detail: string } };
-    expect(two.status).toBe(500);
-    expect(two.json.detail).toMatch(/predates per-world sync.*delete .*sync once on a one-world/);
+    await expect(readRepoSyncMapFile(tmp)).rejects.toThrow(why);
   });
 
-  it("local-write refuses sync-map.json and names the merge route; reads still work", async () => {
+  it("local-write refuses sync-map.json and leaves it as it was", async () => {
     const before = JSON.stringify({ version: 2, worlds: { a: { "A.md": { id: "x" } } } });
     write(".local-atlas/sync-map.json", before);
-    const r = await route(DEV_API_PATHS.localWrite, "POST").handle({
+    const r = await DEV_ROUTES.find((d) => d.path === DEV_API_PATHS.localWrite)!.handle({
       url: new URL(`http://localhost${DEV_API_PATHS.localWrite}`),
       body: { name: "sync-map.json", contents: "{}" },
       root: tmp,
     });
     expect(r).toMatchObject({ status: 400 });
-    expect(JSON.stringify(r)).toContain(DEV_API_PATHS.localSyncMapWorld);
+    expect(JSON.stringify(r)).toContain("written by Sync");
     expect(fs.readFileSync(path.join(tmp, ".local-atlas/sync-map.json"), "utf8")).toBe(before);
-    expect(await getSyncMap()).toMatchObject({ status: 200, json: JSON.parse(before) });
   });
 
-  it("the dev route serves no map as empty, and a broken one as an error", async () => {
-    expect(await getSyncMap()).toEqual({ status: 200, json: { version: 2, worlds: {} } });
+  it("no map reads as empty, and a broken one is an error", async () => {
+    expect(await readRepoSyncMapFile(tmp)).toEqual({ version: 2, worlds: {} });
     write(".local-atlas/sync-map.json", "{ broken");
-    expect(await getSyncMap()).toMatchObject({ status: 500 });
+    await expect(readRepoSyncMapFile(tmp)).rejects.toThrow(/not valid JSON/);
   });
 
   it("two concurrent saves for different worlds both land", async () => {
@@ -436,11 +387,10 @@ describe("the sync-map file on disk", () => {
       ".local-atlas/sync-map.json",
       JSON.stringify({ version: 2, worlds: { c: { "C.md": { id: "c", baseType: "npc" } } } }),
     );
-    const results = await Promise.all([
-      postWorld({ worldId: "a", map: { "A.md": { id: "x", baseType: "npc" } } }),
-      postWorld({ worldId: "b", map: { "B.md": { id: "y", baseType: "npc" } } }),
+    await Promise.all([
+      saveWorldSyncMap(tmp, "a", { "A.md": { id: "x", baseType: "npc" } }),
+      saveWorldSyncMap(tmp, "b", { "B.md": { id: "y", baseType: "npc" } }),
     ]);
-    expect(results.map((r) => r.status)).toEqual([200, 200]);
     expect(Object.keys(readMap().worlds).sort()).toEqual(["a", "b", "c"]);
     expect(fs.existsSync(path.join(tmp, ".local-atlas/sync-map.json.lock"))).toBe(false);
   });
@@ -452,7 +402,7 @@ describe("the sync-map file on disk", () => {
     write(".local-atlas/sync-map.json.lock", "dead:1");
     const old = new Date(Date.now() - 60_000);
     fs.utimesSync(lock, old, old);
-    expect((await postWorld({ worldId: "a", map: {} })).status).toBe(200);
+    await saveWorldSyncMap(tmp, "a", {});
     expect(fs.existsSync(lock)).toBe(false);
     // The token is checked on release: a lock that now holds someone else's token stays.
     const real = fs.promises.readFile.bind(fs.promises);
@@ -467,7 +417,7 @@ describe("the sync-map file on disk", () => {
       return real(f, o);
     }) as typeof fs.promises.readFile);
     try {
-      expect((await postWorld({ worldId: "b", map: {} })).status).toBe(200);
+      await saveWorldSyncMap(tmp, "b", {});
     } finally {
       spy.mockRestore();
     }
@@ -565,30 +515,22 @@ describe("the sync-map file on disk", () => {
     expect(fs.existsSync(path.join(tmp, ".local-atlas/sync-map.json"))).toBe(false);
   });
 
-  it("the merge route keeps unknown top-level fields and refuses a bad body", async () => {
-    write(".local-atlas/atlas.json", JSON.stringify(twoWorlds()));
+  it("a save keeps unknown top-level fields, and refuses a world id that can't be one", async () => {
     write(".local-atlas/sync-map.json", JSON.stringify({ version: 2, worlds: {}, note: "keep" }));
-    await postWorld({ worldId: "a", map: {} });
+    await saveWorldSyncMap(tmp, "a", {});
     expect(readMap()).toEqual({ version: 2, worlds: { a: {} }, note: "keep" });
-    for (const body of [
-      null,
-      "a",
-      [],
-      { worldId: "", map: {} },
-      { worldId: "a", map: [] },
-      { worldId: "__proto__", map: {} },
-      { worldId: "constructor", map: {} },
-      { worldId: "z", map: {} },
-      { worldId: "a", map: { "x.md": "str" } },
-      { worldId: "a", map: { "x.md": { baseType: "npc" } } },
-    ]) {
-      expect((await postWorld(body)).status, JSON.stringify(body)).toBe(400);
+    for (const id of ["", "__proto__", "constructor"]) {
+      await expect(saveWorldSyncMap(tmp, id, {}), id).rejects.toThrow(/can't be a world id/);
     }
     expect(readMap()).toEqual({ version: 2, worlds: { a: {} }, note: "keep" });
   });
 
-  it("the merge route refuses every world while there is no DM build", async () => {
-    expect((await postWorld({ worldId: "a", map: {} })).status).toBe(400);
+  it("a sync is told beforehand that its world isn't in the DM build, or that there is none", async () => {
+    const port = createFsVaultPort({ repoRoot: tmp });
+    await expect(port.checkSyncMapWritable("a")).rejects.toThrow(/no build/);
+    write(".local-atlas/atlas.json", JSON.stringify(twoWorlds()));
+    await expect(port.checkSyncMapWritable("z")).rejects.toThrow(/not a world in the DM build/);
+    await port.checkSyncMapWritable("a");
     expect(fs.existsSync(path.join(tmp, ".local-atlas/sync-map.json"))).toBe(false);
   });
 

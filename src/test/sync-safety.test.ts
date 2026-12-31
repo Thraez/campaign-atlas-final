@@ -2,8 +2,8 @@
 /**
  * Sync from Obsidian, end to end without a browser (eval-2026-10/04).
  *
- * Drives the real seams in the order the editor runs them:
- *   handleVaultScanRequest (GET /__atlas/vault-scan)
+ * Drives the real seams in the order a sync runs them:
+ *   handleVaultScanRequest
  *   → readVaultScanReply → planSync (Staging, sync map, holds)
  *   → buildImportChanges (what commitSync would write under content/)
  *   → scripts/build-atlas.ts --player (atlas.json, search-index.json).
@@ -18,7 +18,6 @@ import os from "node:os";
 import path from "node:path";
 import { runBuildCli } from "./helpers/buildInProcess";
 import { handleVaultScanRequest } from "../../scripts/vite-plugin-atlas-save";
-import { readVaultScanReply } from "@/atlas/sync/devEndpointPort";
 import { existingFileReader, planSync, type SyncWorld } from "@/atlas/sync/sync";
 import type { SyncSource, VaultPort } from "@/atlas/sync/vaultPort";
 import { buildImportChanges } from "@/atlas/import/buildImportChanges";
@@ -83,7 +82,7 @@ const WORLD_STATE: SyncWorld = {
   existingById: new Map([["placeholder", `content/${WORLD}/imports/placeholder.md`]]),
 };
 
-/** The route's reply exactly as the editor's dev-endpoint port reads it (200, `{ files }`). */
+/** The notes the scan of the vault finds. */
 async function routeScan(source: SyncSource): Promise<Record<string, string>> {
   const scan = await handleVaultScanRequest(
     source.vaultRoot,
@@ -91,11 +90,7 @@ async function routeScan(source: SyncSource): Promise<Record<string, string>> {
     source.candidateFolders,
   );
   if (!scan.ok) throw new Error(`scan failed: ${scan.error}`);
-  const reply = await readVaultScanReply(
-    new Response(JSON.stringify({ files: scan.files }), { status: 200 }),
-  );
-  if (!reply.ok) throw new Error(`client refused the scan: ${reply.error}`);
-  return reply.files;
+  return scan.files;
 }
 
 /** planSync → the changes commitSync would write, through a port whose scan is `scan`. */

@@ -1,7 +1,7 @@
 /**
  * What goes when a page is retired (R-70). Reads the real import graph instead of file names.
  *
- *   npx tsx scripts/dev/retire-graph.ts --cut src/pages/AtlasPlacementEditor.tsx
+ *   npx tsx scripts/dev/retire-graph.ts --cut <the page that goes>
  *
  * --cut <file>    a file that will be deleted. Repeat it for more files.
  * --root <dir>    a checkout to read. Repeat it for branches that are not merged yet: a file

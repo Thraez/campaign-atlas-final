@@ -166,15 +166,7 @@ export function isLegacySyncMap(raw: unknown): boolean {
   return isRecord(raw) && !("version" in raw) && Object.keys(raw).length > 0;
 }
 
-/**
- * One world's map, checked: every entry must be an object with a string `id`.
- * Throws `SyncMapFormatError` on anything else.
- */
-export function readWorldSyncMap(map: unknown, where = "map"): SyncMap {
-  if (!isRecord(map)) throw new SyncMapFormatError(`sync-map.json: ${where} is not an object`);
-  return readEntries(map, where);
-}
-
+/** Every entry must be an object with a string `id`; anything else throws `SyncMapFormatError`. */
 function readEntries(map: Record<string, unknown>, where: string): SyncMap {
   const out: SyncMap = {};
   for (const [relPath, entry] of Object.entries(map)) {

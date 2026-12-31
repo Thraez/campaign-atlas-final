@@ -1,6 +1,6 @@
 /**
- * Player keys (R-66): the old editor's own panel, with its guards against
- * losing keys, on the new editor's route.
+ * Player keys (R-66): the keys panel, with its guards against losing keys, on
+ * the editor's route.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy } from "lucide-react";
@@ -120,14 +120,7 @@ export function KeysPanel({
       )}
       {/* Its own height, so Save keys follows the list. */}
       <div>
-        <CharacterKeysPanel
-          key={world}
-          contentRoot=""
-          world={world}
-          io={io}
-          unsaved={left}
-          onUnsaved={onUnsaved}
-        />
+        <CharacterKeysPanel key={world} io={io} unsaved={left} onUnsaved={onUnsaved} />
       </div>
       <Fold title="For a site that GitHub builds">
         <Hint>

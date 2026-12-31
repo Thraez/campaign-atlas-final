@@ -22,13 +22,12 @@ The GitHub repo is public, so real vault content waits until hosting is private 
 Cloudflare Access, repo private). `atlas.config.json` carries `"hosting": "public"` (or
 `"private"`; missing or any other value reads as `"public"`). While it is public:
 
-- a real Sync from Obsidian is refused, in the editor and in `npm run atlas:sync -- --write`. The
-  save endpoint refuses writes marked `origin: "sync"` and the vault image copy with 403
-  `HostingPublic`; in the editor the Sync button stays off and says why. A dry run (`--dry-run`, or
+- a real Sync from Obsidian is refused, in the editor and in `npm run atlas:sync -- --write`, notes
+  and pictures both (`HostingPublic`); in the editor the Sync button stays off and says why. A dry run (`--dry-run`, or
   **Check** in the Sync panel) still works;
-- the save endpoint also refuses, whatever `origin` says, any note whose content carries Sync's
-  marker (below) or whose entity id `.local-atlas/sync-map.json` names. The server doesn't trust the
-  client to say where a write came from;
+- on schema v1 content the write itself also refuses, whatever `origin` says, any note whose content carries Sync's
+  marker (below) or whose entity id `.local-atlas/sync-map.json` names. It doesn't trust the
+  caller to say where a write came from;
 - `check-vault-content` (one of the publish scans, so `npm run gate` runs it) fails if `content/`
   holds a `.md` file that carries the marker, that the sync map names by entity id or by the hash of
   what Sync wrote, or whose text matches a note in this machine's vault (the path saved in

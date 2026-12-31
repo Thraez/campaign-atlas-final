@@ -132,7 +132,7 @@ export function createFsVaultPort(opts: FsVaultPortOptions): VaultPort {
 
     async saveSyncMap(worldId, map) {
       refuseInDryRun("the sync map");
-      // The same locked merge as the dev server's route (R-14).
+      // A merge under a lock: two syncs of different worlds both land (R-14).
       await saveWorldSyncMap(repoRoot, worldId, map);
     },
 

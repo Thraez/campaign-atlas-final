@@ -29,7 +29,7 @@ Scores: how much it is needed, 5 is "no release without it", 0 is "not at all".
 | Try on real phones: iPhone and Android, sound, offline, sign-in       | H-02             | Player polish | 5   | 5   |
 | Remove the sample content                                             | tidemarrow/03    | Content       | 4   | 5   |
 | The world's name, in the site, the icon's label and the addresses     | audit-2026-10/05 | Content       | 3   | 5   |
-| Remove the old editor, once the new one is trusted                    | R-70 step 1      | Editor        | 1   | 5   |
+| Remove the old editor (steps 1 and 2 built, 2026-12-31)               | R-70             | Editor        | 1   | 5   |
 | Fix what the first sessions show                                      | new, after MVP   | Editor        | 0   | 5   |
 
 ## Should

@@ -10,8 +10,6 @@ In this order:
 1. Use the new editor on the real atlas (`npm run dev`, `/atlas/edit`; the guide is `docs/DM_GUIDE.md`).
 2. Private hosting, H-02 to H-04 (`docs/PRIVATE-HOSTING.md`), probably on Cloudflare; he does it later. Blocks Sync and Tidemarrow.
 
-The old editor may go (his word, 2026-12-31): R-70 is in work.
-
 Look and test on real hardware: the editor and a player site on a real phone (iPhone and Android), Safari,
 Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sound. The editor is at
 `/atlas/edit` (`npm run dev`).
@@ -55,7 +53,7 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 1. Private hosting (H-02, H-03, H-04), once the owner has done the steps; by about 22 January.
 2. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
 3. A first session at the table with the real atlas, then what it shows.
-4. R-70 steps 2 to 4, after its step 1 is merged.
+4. R-70 steps 3 and 4 (the v1 path), after four weeks of normal use and two real publishes from the new editor.
 5. R-80 parts 2 to 4, integrations: when a real app needs them.
 
 ## 4. Small fixes without a ticket (write one before building)
