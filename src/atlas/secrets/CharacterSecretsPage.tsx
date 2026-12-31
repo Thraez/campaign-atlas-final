@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import { KeyRound } from "lucide-react";
 import type { Entity } from "@/atlas/content/schema";
@@ -32,6 +33,7 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
   const [key, setKey] = useState<string | null>(() => getCharacterKey());
   const [found, setFound] = useState<CollectedSecret[]>([]);
   const [tried, setTried] = useState(false);
+  const keyField = useRef<HTMLInputElement>(null);
   /** Something a password opened, on any page, is still open. */
   const opened = useSyncExternalStore(onOpenedChange, anyOpenedInVisit);
 
@@ -61,10 +63,14 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
     setKey(value);
   };
   const onForget = () => {
-    forgetAll();
-    setKey(null);
-    setFound([]);
-    setTried(false);
+    // The button goes with what it forgot: the keyboard goes on in the key field, once that is there.
+    flushSync(() => {
+      forgetAll();
+      setKey(null);
+      setFound([]);
+      setTried(false);
+    });
+    keyField.current?.focus();
   };
 
   if (!isSecureCryptoAvailable()) {
@@ -85,6 +91,7 @@ function SecretsBody({ entities, campaignId }: { entities: Entity[]; campaignId?
       }}
     >
       <Input
+        ref={keyField}
         name="k"
         type="text"
         aria-label="Your character key"

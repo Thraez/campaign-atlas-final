@@ -84,6 +84,30 @@ describe("OceanZoomLimit", () => {
     fake.emit("resize");
     expect(fake.options.minZoom).toBe(-2);
   });
+  it("a map on the ocean has its own zoom again when the screen has turned back", () => {
+    fake.setZoom.mockImplementation((z: number) => {
+      fake.emit("movestart");
+      fake.zoom = z;
+    });
+    const outermost = ({ x }: { x: number }) => (x > 800 ? -1 : -3);
+    const props = { ocean: false, fitWidth: 600, fitHeight: 400, viewKey: "map:isle", outermost };
+    render(<OceanZoomLimit {...props} />);
+    const resize = (x: number) => {
+      fake.size = { x, y: 600 };
+      fake.emit("resize");
+    };
+    fake.zoom = -2;
+    resize(900);
+    expect(fake.zoom).toBe(-1);
+    resize(800);
+    expect(fake.zoom).toBe(-2);
+    resize(900);
+    // Someone moves it.
+    fake.emit("movestart");
+    resize(800);
+    expect(fake.zoom).toBe(-1);
+    fake.setZoom.mockReset();
+  });
   it("recomputes the floor on resize and stops listening on unmount", () => {
     const { unmount } = render(
       <OceanZoomLimit ocean fitWidth={3200} fitHeight={2400} viewKey="ocean" />,

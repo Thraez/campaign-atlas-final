@@ -22,6 +22,7 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
   (#220), a city's name that grows with its picture and goes once one is close (#221),
   and three small fixes, the first that a pin on a phone keeps the story sheet and an opened secret (R-126, #222).
   Players see the three cities: Xhalteah, Dustbank and "The Unseen City", whose real name Isak fills in later.
+  After that the old editor's removal (#224) and four small fixes, one that the table window goes dark after a broken connection if another version is up (R-127).
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
 - **The old editor is gone (R-70):** page and server side, on the owner's word of 2026-12-31. The v1 build, the

@@ -1,6 +1,6 @@
 # The editor's player lens and the build agree on fog
 
-Status: ready-for-agent
+Status: wontfix (2026-12-31): the old editor's lens is gone (R-70). The new editor's **Preview as players** shows a real player build.
 Blocked by: the Morning queue (editor page and build are in open PRs)
 Area: editor preview, build
 Payoff: med · Size: M

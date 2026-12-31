@@ -1,6 +1,6 @@
 # R-70 Retire the old editor and the v1 path (phase 7)
 
-Status: steps 1 and 2 in review, steps 3 and 4 open
+Status: steps 1 and 2 done (2026-12-31, #224), steps 3 and 4 open
 Blocked by: steps 3 and 4 wait for section 8
 Size: L
 Branch: `retire-old-editor`, from main of 2026-12-31. It holds `phase6-retire-editor`, where step 1 was first built
