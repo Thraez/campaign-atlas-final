@@ -1,6 +1,6 @@
 # R-132 Sync remembers every hidden name until the DM answers
 
-Status: in-review
+Status: done (2026-12-31)
 Blocked by: R-131
 Size: S
 Model: Opus
