@@ -159,7 +159,7 @@ interface Planned {
   /** The lines that only take a note's players away, and what is written then. */
   hides: Map<string, HideNote>;
   /** The names of the vault's DM-only notes; `importRuns.ts` keeps them. */
-  vaultNames?: VaultNames;
+  vaultNames?: VaultLook["found"];
   /** Takes out what is DM only once the atlas has `coming` too. */
   takeOutBeside: (coming: Note[]) => TakeOut;
   /** This is the vault the world's notes came from, maybe on another computer. */
@@ -368,13 +368,13 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
       return !shown(r.resolvedVisibility) || (was !== undefined && !shown(was));
     };
     const hides = namesRule(root, atlas, rule, req.vault.sees);
-    const found = collectVaultNames(
+    const inNotes = collectVaultNames(
       source.vaultRoot,
       hides,
       new Set(first.rows.filter(hiddenNow).map((r) => r.vaultRelPath!)),
     );
     const seenBefore = await isSeenBefore(atlas, source.vaultRoot, first.rows);
-    const look = lookAtVault(memory, vault, rules, now, found, {
+    const look = lookAtVault(memory, vault, rules, now, inNotes, {
       rule: hides,
       hadNames: hasVaultNames(root, req.world),
       isWhole: req.vault.whole === true,
@@ -384,6 +384,7 @@ export async function planImport(root: string, req: ImportRequest): Promise<Plan
         first.plan.guessed.has(r.vaultRelPath!) ? [] : (r.renamedFrom ?? []),
       ),
     });
+    const { found } = look;
     const open = new Set(found.open.map(looseNameKey));
     const goneNames = look.goneNames.filter((n) => !open.has(looseNameKey(n)));
     const vaultNames = { ...found, names: [...new Set([...found.names, ...goneNames])].sort() };
@@ -1466,7 +1467,7 @@ export interface ImportWrites {
   /** The world's sync-map entries that change; null means no entry. */
   syncMap: Record<string, { before: SyncMap[string] | null; after: SyncMap[string] | null }>;
   picked: ImportLine[];
-  vaultNames?: VaultNames;
+  vaultNames?: VaultLook["found"];
   /** `VaultLook.why`. */
   why: OldNamesWhy | null;
   /** The folder choices `vaultNames` was made with. */

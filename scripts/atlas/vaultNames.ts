@@ -35,8 +35,37 @@ export interface VaultNames {
   complete: boolean;
   /** The folders and files that couldn't even be opened: a name may be missing. */
   unopened?: string[];
-  /** The names of each note by its path, and whether players may not know them. */
-  notes: Record<string, { names: string[]; hidden?: true }>;
+  /** Each note by its path. */
+  notes: Record<string, FoundNote>;
+}
+
+export interface FoundNote {
+  names: string[];
+  /** Players may not know them. */
+  hidden?: true;
+  /** It may have more names, and be hidden: too large or a link (`all`), or only its properties can't be read. */
+  unread?: "all" | "properties";
+  /** A file without anything in it, as one that is still downloading. */
+  empty?: true;
+}
+
+/** The names players may not know, and those they may. A name a note for players has too is no secret. */
+export function splitNames(
+  notes: Record<string, Pick<FoundNote, "names" | "hidden">>,
+): Pick<VaultNames, "names" | "open"> {
+  const secret = new Map<string, string>();
+  const open = new Map<string, string>();
+  for (const { names, hidden } of Object.values(notes)) {
+    for (const name of names) {
+      const key = looseNameKey(name);
+      if (!key) continue;
+      if (!hidden) open.set(key, name.trim());
+      // Kept as written: the scan looks for the literal name.
+      else secret.set(name.trim(), key);
+    }
+  }
+  const names = [...secret].filter(([, key]) => !open.has(key)).map(([name]) => name);
+  return { names: names.sort(), open: [...open.values()].sort() };
 }
 
 /**
@@ -53,17 +82,17 @@ export function collectVaultNames(
   hiddenInAtlas: ReadonlySet<string> = new Set(),
 ): VaultNames {
   const root = fs.realpathSync(vaultRoot);
-  const secret = new Map<string, string>();
-  const open = new Map<string, string>();
   let complete = true;
   const unopened: string[] = [];
   const notes: VaultNames["notes"] = {};
   const relOf = (abs: string) => path.relative(root, abs).split(path.sep).join("/");
 
-  const add = (rel: string, raw: string) => {
-    const note = readNote(raw, rel);
-    // Its title or aliases may be missing, so what the list had stays.
-    if (note.parseError !== undefined) complete = false;
+  /** `raw`: null for a note that isn't read. */
+  const add = (rel: string, raw: string | null) => {
+    const note = readNote(raw ?? "", rel);
+    // Its title or aliases may be missing, so what was known of it stays (`vaultMemory.ts`).
+    const unread = raw === null || note.parseError !== undefined;
+    if (unread) complete = false;
     const forPlayers =
       rule(rel) !== "skip" && !hiddenInAtlas.has(rel) && note.parseError === undefined
         ? note.visibilityTagged
@@ -73,16 +102,14 @@ export function collectVaultNames(
         : false;
     const names = [fileStem(rel), note.title, ...note.aliases];
     if (note.parseError !== undefined) {
-      names.push(...namesInRawText(raw));
+      names.push(...namesInRawText(raw ?? ""));
     }
-    notes[rel] = { names: [...new Set(names)], ...(!forPlayers && { hidden: true }) };
-    for (const name of names) {
-      const key = looseNameKey(name);
-      if (!key) continue;
-      if (forPlayers) open.set(key, name.trim());
-      // Kept as written: the scan looks for the literal name.
-      else secret.set(name.trim(), key);
-    }
+    notes[rel] = {
+      names: [...new Set(names)],
+      ...(!forPlayers && { hidden: true }),
+      ...(unread && { unread: raw === null ? "all" : "properties" }),
+      ...(raw === "" && { empty: true }),
+    };
   };
   const walk = (dir: string) => {
     let entries: fs.Dirent[];
@@ -99,7 +126,7 @@ export function collectVaultNames(
         if (!NOT_NOTES.test(e.name)) walk(abs);
       } else if (/\.md$/i.test(e.name)) {
         const rel = relOf(abs);
-        let raw = "";
+        let raw: string | null = null;
         try {
           // A link, or a note too large to read, still has a file name.
           if (e.isFile() && fs.statSync(abs).size <= MAX_NOTE_BYTES) {
@@ -114,10 +141,8 @@ export function collectVaultNames(
     }
   };
   walk(root);
-  const names = [...secret].filter(([, key]) => !open.has(key)).map(([name]) => name);
   return {
-    names: names.sort(),
-    open: [...open.values()].sort(),
+    ...splitNames(notes),
     complete,
     ...(unopened.length > 0 && { unopened }),
     notes,
@@ -291,7 +316,7 @@ function worldNames(old: readonly string[] = [], found: FoundNames, isWhole: boo
 export function vaultNamesWith(
   root: string,
   world: string,
-  found: VaultNames,
+  found: FoundNames,
   isWhole: boolean,
 ): string[] {
   const { [world]: old, ...others } = savedFile(root).worlds;
@@ -382,10 +407,11 @@ export function notWholeText(why: OldNamesWhy, inSync = false): string {
   if ("missing" in why) {
     const { missing } = why;
     const one = missing.length === 1;
+    const elsewhere = `${one ? "It" : "They"} may also come from another folder you checked before.`;
     const press = `press "${wholeVaultButton(why.deleted ? missing : undefined)}"${there}.`;
     return why.deleted
-      ? `${missing.map(fileStem).join(", ")} ${one ? "isn't" : "aren't"} in your vault any more. If you deleted or renamed ${one ? "it" : "them"}, ${press}`
-      : `The last check didn't find ${some(missing)}. Is it the right vault folder, and has it finished downloading? If you deleted or renamed those notes, ${press}`;
+      ? `${missing.map(fileStem).join(", ")} ${one ? "isn't" : "aren't"} in your vault any more, or ${one ? "is" : "are"} empty. ${elsewhere} If you deleted, renamed or emptied ${one ? "it" : "them"}, or ${one ? "it is" : "they are"} from there, ${press}`
+      : `The last check didn't find ${some(missing)}. Is it the right vault folder, and has it finished downloading? ${elsewhere} If you deleted, renamed or emptied those notes, or they are from there, ${press}`;
   }
   return `The last check couldn't open ${some(why.unopened)}. Make sure you can open ${why.unopened.length === 1 ? "it" : "them"}, then check again.`;
 }

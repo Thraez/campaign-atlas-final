@@ -170,7 +170,8 @@ file, and the names of every note. A folder counts as hidden when its choice, th
 - a vault is whole when no hidden note of before is missing, by its path or its names, and everything could be opened. If one is
   missing, its names stay on the list, and a changed choice keeps the publish stopped until the note is back or the DM says that this is the whole vault
   (`vault.whole`). A folder with fewer than half of the notes may be another vault. What it hides is
-  remembered too, so the next check of the right one asks about it, once (R-132). With a list of names but no memory, the DM is asked once.
+  remembered too, so the next check of the right one asks about it, once (R-132). A note over 1 MB, a link,
+  or one with broken properties keeps the names it had. A hidden note that is a file of 0 bytes now counts as missing. With a list of names but no memory, the DM is asked once.
 
 If that file is damaged, Sync stops and says so.
 

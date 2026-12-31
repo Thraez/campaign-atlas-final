@@ -382,7 +382,7 @@ If a note for players says the name of something hidden, the list says which nam
 change the sentence in Obsidian and sync again, or let players see what has that name. **Hidden parts** says the same beside a part you ticked.
 
 After you change who gets a folder, press **Check** before you publish: Publish asks for it. If notes that only you have are missing
-then, Sync names them. Wait until your vault has finished downloading and check again. If you deleted them, press **Yes, it's gone**
+then, or empty, Sync names them. Wait until your vault has finished downloading and check again. If you deleted them, press **Yes, it's gone**
 (**This is my whole vault** when there are many). Until then their names stay hidden from players. After a check of another
 vault by mistake, Sync asks the same about the notes in that one, once. A note you only renamed stands under
 **Renamed**, and its old name stays hidden too. Sync asks about it only when a note for players still says the old name, or when it can't

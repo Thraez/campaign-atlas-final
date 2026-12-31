@@ -6,7 +6,7 @@
  */
 import { expect, it } from "vitest";
 import { lookAtVault, type VaultMemory } from "../../../scripts/atlas/vaultMemory";
-import type { VaultNames } from "../../../scripts/atlas/vaultNames";
+import { splitNames, type VaultNames } from "../../../scripts/atlas/vaultNames";
 
 /** Raise it for a long run: `VAULT_DAYS=30000`. */
 const DAYS = Number(process.env.VAULT_DAYS ?? 1500);
@@ -17,8 +17,8 @@ interface Note {
   title: string;
   aliases: string[];
   players?: boolean;
-  /** Its properties can't be read: only the file name is known. */
-  broken?: boolean;
+  /** Its properties can't be read, it is over 1 MB, or a file of 0 bytes: only the file name is known. */
+  broken?: "broken" | "large" | "empty";
 }
 type Vault = Map<string, Note>;
 
@@ -43,7 +43,7 @@ function day(seed: number): { wrong: string; log: string[] } | null {
   const word = () => (words > 3 && r() < 0.1 ? `N${1 + Math.floor(r() * words)}` : `N${++words}`);
   const add = (to: Vault) => {
     const name = word();
-    const p = `${r() < 0.3 ? "H/Sub" : "H"}/${name}.md`;
+    const p = `${pick(["H", "H", "H/Sub", "P"])}/${name}.md`;
     if (to.has(p)) return;
     const aliases = r() < 0.3 ? [word()] : [];
     const players = r() < 0.2;
@@ -71,33 +71,42 @@ function day(seed: number): { wrong: string; log: string[] } | null {
   /** Each name of each hidden note that a check saw, by its path: `path name`. */
   const owed = new Map<string, { name: string; path: string }>();
 
+  /** The names players know of a note, by its path. */
+  const known = new Map<string, string[]>();
+
   const check = (vault: Vault, isWhole = false, saidGone?: string[]): string | null => {
     const notes: VaultNames["notes"] = {};
-    const [hidden, open] = [new Set<string>(), new Set<string>()];
-    let complete = true;
     for (const [p, n] of vault) {
-      const names = namesOf(p, n);
-      if (n.broken) complete = false;
-      const forPlayers = n.players && !n.broken;
-      notes[p] = { names, ...(!forPlayers && { hidden: true }) };
-      for (const name of names) (forPlayers ? open : hidden).add(name);
+      // As `collectVaultNames` does: one that isn't read goes by its folder, a broken one is hidden.
+      const forPlayers = !n.broken ? n.players : n.broken !== "broken" && p.startsWith("P/");
+      notes[p] = {
+        names: namesOf(p, n),
+        ...(!forPlayers && { hidden: true }),
+        ...(n.broken === "large" && { unread: "all" }),
+        ...(n.broken === "broken" && { unread: "properties" }),
+        ...(n.broken === "empty" && { empty: true }),
+      };
     }
     const found: VaultNames = {
-      names: [...hidden].filter((n) => !open.has(n)),
-      open: [...open],
+      ...splitNames(notes),
       notes,
-      complete,
+      complete: ![...vault.values()].some((n) => n.broken === "large" || n.broken === "broken"),
     };
     // One with its file name and all its names in another folder: it moved.
     for (const p of new Set([...owed.values()].map((o) => o.path))) {
       if (vault.has(p)) continue;
       const mine = [...owed].filter(([, o]) => o.path === p);
-      const to = Object.keys(notes).find(
-        (q) =>
-          stem(q) === stem(p) &&
-          notes[q].hidden &&
-          mine.every(([, o]) => notes[q].names.includes(o.name)),
-      );
+      const to = Object.keys(notes).find((q) => {
+        if (stem(q) !== stem(p)) return false;
+        const its = [...owed.values()].flatMap((o) => (o.path === q ? [o.name] : []));
+        const now = notes[q].names;
+        // An empty file counts as missing while more is known of it.
+        const has =
+          vault.get(q)!.broken === "empty"
+            ? notes[q].hidden && its.every((x) => now.includes(x))
+            : notes[q].hidden || its.length > 0;
+        return has && mine.every(([, o]) => now.includes(o.name) || its.includes(o.name));
+      });
       if (!to) continue;
       for (const [key, o] of mine) {
         owed.delete(key);
@@ -110,26 +119,48 @@ function day(seed: number): { wrong: string; log: string[] } | null {
       const answered = saidGone
         ? saidGone.includes(o.path)
         : !followed.includes(o.path) && !memory?.notes[o.path]?.renamed;
-      const note = vault.get(o.path);
+      const file = vault.get(o.path);
+      const note = file?.broken === "empty" ? undefined : file;
       // Taken off the note, or another note stands there now: to Sync that is the same.
       if (note && !note.broken && !notes[o.path].names.includes(o.name)) owed.delete(key);
       if (isWhole && vault.size > 0 && !note && answered) owed.delete(key);
     }
+    // What players may know: of a note that can't be read, only if nothing of it was hidden.
+    const open = new Set<string>();
+    for (const [p, n] of vault) {
+      if (notes[p].hidden) known.delete(p);
+      else if (!n.broken) known.set(p, notes[p].names);
+      else if ([...owed.values()].some((o) => o.path === p)) continue;
+      else if (n.broken === "empty") known.set(p, notes[p].names);
+      else known.set(p, [...notes[p].names, ...(known.get(p) ?? [])]);
+      for (const name of known.get(p) ?? []) open.add(name);
+    }
     const look = lookAtVault(
       memory,
-      { folders: ["H", "H/Sub"], files: [...vault.keys()] },
-      { saved: { H: "dm" }, never: [], ignored: () => false },
-      { lost: [], known: ["H"] },
+      { folders: ["H", "H/Sub", "P"], files: [...vault.keys()] },
+      { saved: { H: "dm", P: "players" }, never: [], ignored: () => false },
+      { lost: [], known: ["H", "P"] },
       found,
-      { rule: () => "dm", hadNames: list.size > 0, isWhole, saidGone, followed, sure: followed },
+      {
+        rule: (p) => (p.startsWith("P/") ? "players" : "dm"),
+        hadNames: list.size > 0,
+        isWhole,
+        saidGone,
+        followed,
+        sure: followed,
+      },
     );
     memory = JSON.parse(JSON.stringify(look.memory)) as VaultMemory;
     why = look.why;
     // As `planImport` and `saveVaultNames` do.
-    const now = [...found.names, ...look.goneNames.filter((n) => !open.has(n))];
+    const shown = new Set(look.found.open);
+    const now = [...look.found.names, ...look.goneNames.filter((n) => !shown.has(n))];
     list = new Set(
-      why === null && complete ? now : [...[...list].filter((n) => !open.has(n)), ...now],
+      why === null && look.found.complete
+        ? now
+        : [...[...list].filter((n) => !shown.has(n)), ...now],
     );
+    if (!look.found.complete) return "the list never gets shorter";
     for (const p of vault.keys()) {
       if (notes[p].hidden) {
         for (const name of notes[p].names) owed.set(`${p} ${name}`, { name, path: p });
@@ -226,8 +257,10 @@ function day(seed: number): { wrong: string; log: string[] } | null {
       1,
       () => {
         const p = pick(main.keys());
-        const broken = !main.get(p)!.broken;
-        log.push(`${p} ${broken ? "broken" : "mended"}`);
+        const broken = main.get(p)!.broken
+          ? undefined
+          : pick(["broken", "large", "empty"] as const);
+        log.push(`${p} ${broken ?? "mended"}`);
         rewrite(p, { broken });
       },
     ],
@@ -266,9 +299,8 @@ function day(seed: number): { wrong: string; log: string[] } | null {
     const wrong = step();
     if (wrong) return { wrong, log };
   }
-  // With everything readable and nothing moving, one answer ends it.
+  // With nothing moving, one answer ends it.
   if (main.size === 0) add(main);
-  for (const n of main.values()) n.broken = false;
   log.push("check");
   const wrong = check(main) ?? answer();
   if (wrong) return { wrong, log };
