@@ -46,6 +46,7 @@ vi.mock("react-leaflet", () => ({ useMap: () => leaflet }));
 
 let fetched: string[] = [];
 let started = 0;
+const broken = new Set<string>();
 const param = () => ({
   value: 0,
   setValueAtTime() {},
@@ -69,7 +70,9 @@ const deps = {
     return ctx as unknown as AudioContext;
   },
   fetchAudio: async (url: string) => {
-    fetched.push(url.split("/").at(-1)!);
+    const src = url.split("/").at(-1)!;
+    fetched.push(src);
+    if (broken.has(src)) throw new Error("offline");
     return new ArrayBuffer(8);
   },
   canPlay: () => true,
@@ -125,6 +128,7 @@ describe("SoundscapeLayer over the whole canvas (R-123)", () => {
     _resetSoundPrefsForTests();
     _resetCalmModeForTests();
     fetched = [];
+    broken.clear();
     started = 0;
     camera = { center: apply(placeInView(tree, OCEAN, "inn")!, [450, 600]), zoom: -4 };
   });
@@ -167,6 +171,30 @@ describe("SoundscapeLayer over the whole canvas (R-123)", () => {
     act(on);
     await rest();
     expect(fetched).toEqual(["hum.ogg", "inn.ogg"]);
+  });
+
+  it("a file that can't be had: the old music ends, and it is asked for again after a while", async () => {
+    broken.add("hum.ogg");
+    const show = await start();
+    const move = async () => {
+      listeners.forEach((f) => f());
+      await rest();
+    };
+    await move();
+    await move();
+    expect(fetched).toEqual(["hum.ogg"]);
+    const into = await wheel(show, OCEAN, 0.25, 45);
+    expect(settings.ambiencePlaying).toBe(true);
+    await wheel(show, into.view, -0.25, 45);
+    // Back at sea, one more try; the isle's music doesn't go on there.
+    expect(fetched).toEqual(["hum.ogg", "isle.ogg", "inn.ogg", "hum.ogg"]);
+    expect(settings.engine.hasBed).toBe(false);
+    expect(settings.ambiencePlaying).toBe(false);
+    broken.clear();
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    await move();
+    expect(fetched.slice(4)).toEqual(["hum.ogg"]);
+    expect(settings.ambiencePlaying).toBe(true);
   });
 
   it("nothing is fetched before the sound is turned on, and leaving the page stops it", async () => {

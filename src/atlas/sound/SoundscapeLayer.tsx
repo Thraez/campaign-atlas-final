@@ -8,6 +8,8 @@ import { useSoundSettings } from "@/atlas/sound/SoundSettingsProvider";
 import { useCalmMode } from "@/hooks/use-reduce-motion";
 
 const DEBOUNCE_MS = 150;
+/** A file that couldn't be had is asked for again after this long, or on coming back to its place. */
+const RETRY_MS = 15_000;
 
 interface Props {
   sounds: AtlasSounds;
@@ -40,6 +42,8 @@ export function SoundscapeLayer(props: Props) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     /** The newest answer, to leave the engine alone while it stays the same. */
     let asked: string | undefined;
+    /** The answer whose file couldn't be had, and when to try it again. */
+    let failed: { answer: string; until: number } | undefined;
     const settle = () => {
       const { sounds, tree, view, viewHeight, turn } = here.current;
       const { x: width, y: height } = leaflet.getSize();
@@ -51,9 +55,17 @@ export function SoundscapeLayer(props: Props) {
       const next = soundAt(sounds, tree, view, camera, { width, height }, placed.current);
       placed.current = next?.key ?? null;
       const now = JSON.stringify(next);
-      if (now === asked) return;
+      if (now === asked || (now === failed?.answer && Date.now() < failed.until)) return;
       asked = now;
+      failed = undefined;
       void engine.crossfadeTo(next?.bed ?? null).then((result) => {
+        if (asked === now && result === "failed") {
+          asked = undefined;
+          failed = { answer: now, until: Date.now() + RETRY_MS };
+          // The last place's music doesn't belong here.
+          void engine.crossfadeTo(null);
+          return setAmbiencePlaying(false);
+        }
         // A bed counts while the context is suspended (muted or hidden) too;
         // SoundControl hides the label while muted.
         if (asked === now) setAmbiencePlaying(result !== "locked" && engine.hasBed);
