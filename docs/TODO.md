@@ -24,6 +24,7 @@ Decisions:
 - Look at a fogged map both ways, sharp and with fewer colours, and say if the smaller one is good enough (R-121).
 - Fog on a map inside another: since R-123 the outer map's picture, which players already have, shows through the fog. Keep it,
   or lay plain fog there?
+- A calendar for Astrath Deeprealm: it has none, so an event's date there isn't checked (R-130).
 - Vite 8 with Vitest 5, after Tidemarrow (eval-2026-10/07).
 
 Housekeeping, his own hands: old branches (yes given, waits on a permission; each tip gets an `archive/` tag
@@ -74,6 +75,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - Comments in `world.yaml` (ADR-0005): moving thousands of pins at once is slow.
 - A map blended into the sea shows its original in the editor until its preview is ready, and always in the DM's own `/atlas` (R-129).
 - A link or list shows a note's title, also when its pin and card have another name. The search shows both (R-129). Show the pin's name there too?
+- Sliders other than the fade's (loudness, area strength, waves) make one undo step per arrow press (R-130).
+- The fog brush has no keyboard way; **Shape** and **Reveal at once** do (R-130).
 - The isolation scan compares a map's sounds by place, not by file.
 - Sync: the notes-before-sync-map ordering (R-49, item 3): a design call.
 - The check against "first world" code misses `src/` (R-79 world-7); R-70 step 4 covers it.
