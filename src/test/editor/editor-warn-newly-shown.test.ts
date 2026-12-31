@@ -64,7 +64,8 @@ it("names what an edit shows, per campaign, and Undo takes it back", () => {
 
 it("says nothing when nothing more is shown, or when a map is opened on purpose", () => {
   run(c.updateMap("oskmark", { name: "Osk" }));
-  run(c.setMapState("sandbox", "oskmark", "open"));
+  // Hookhaven, inside it, was set to be seen and comes along.
+  run(c.setMapState("sandbox", "skerrow-isles", "open"));
   vi.runAllTimers();
   expect(toast.warning).not.toHaveBeenCalled();
 });

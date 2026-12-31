@@ -163,6 +163,7 @@ says first what they will get. Nothing changes for your other campaigns.
 A map inside another, such as a city, has one tick for both boxes: see [A town you can zoom into](#a-town-you-can-zoom-into). When
 pins, notes or other maps come out with it, a window lists them first. A box you can't tick has a line that says what else hides the map.
 A box with a dash is set to be seen but something else still hides the map: players get it once that is gone, unless you clear the box.
+When you take the fog off it, a message names the map, with an Undo.
 
 Clear the box and the map goes, with its pins, routes and areas. Their settings and its fog stay, for when you tick it again. **Notes are not
 hidden with it:** one set to **Players** can still be found by search or a link. A message names those, so you can set them to **DM only**.

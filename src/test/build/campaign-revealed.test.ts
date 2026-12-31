@@ -23,13 +23,14 @@ const shipped = (c: string): string[] =>
   );
 const revealed = (c: string) => {
   const file = path.join(store(c), "revealed.json");
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+  return JSON.parse(fs.readFileSync(file, "utf8"));
 };
 const build = async () => {
   const r = await runBuild({ player: true, strict: true }, root);
   expect(r, r.error).toMatchObject({ ok: true });
 };
-const isolation = () => {
+const isolation = () => scan("check-campaign-isolation");
+const scan = (name: string) => {
   const ctx = {
     root,
     configPath: path.join(root, "atlas.config.json"),
@@ -37,7 +38,7 @@ const isolation = () => {
   };
   return Promise.all(
     scanTasks(ctx)
-      .filter((t) => t.scan === "check-campaign-isolation" && t.dir === store(t.campaign!))
+      .filter((t) => t.scan === name && t.dir === store(t.campaign!))
       .map(async (t) => [t.campaign, await t.run()]),
   );
 };
@@ -58,7 +59,14 @@ afterEach(() => {
 describe("revealed.json of a campaign", () => {
   it("holds its own new notes only: nothing hidden, nothing of the other campaign", async () => {
     await build();
-    expect([revealed("main"), revealed("sandbox")]).toEqual([null, null]);
+    // Nothing new yet: a file that says so, as the app asks for it.
+    expect([revealed("main"), revealed("sandbox")]).toEqual([{ ids: [] }, { ids: [] }]);
+    for (const name of ["check-no-secrets", "check-derived-secrets", "check-campaign-isolation"]) {
+      expect(await scan(name), name).toEqual([
+        ["main", 0],
+        ["sandbox", 0],
+      ]);
+    }
     const [main, sandbox] = [shipped("main"), shipped("sandbox")];
     // The test world has a note only the sandbox gets.
     const theirs = sandbox.find((id) => !main.includes(id))!;
@@ -94,7 +102,7 @@ describe("revealed.json of a campaign", () => {
   it("names nothing when the record can't be read", async () => {
     record("{ broken");
     await build();
-    expect(revealed("main")).toBeNull();
+    expect(revealed("main")).toEqual({ ids: [] });
   }, 60_000);
 });
 

@@ -3,7 +3,8 @@
  * three heights. "peek" is a strip saying who or what was tapped, with the map
  * free above it; "half" and "full" are the story. It is not a modal: the map
  * can be moved while a story is open, and a tap on it folds the story back to
- * the strip. The handle is pressed or dragged; every height closes with one X.
+ * the strip. A tap on a pin doesn't: its story takes this one's place. The
+ * handle is pressed or dragged; every height closes with one X.
  *
  * PLAYER-SAFE: the player bundle imports this file.
  */
@@ -113,7 +114,8 @@ export function StorySheet({
           onInteractOutside={(e) => e.preventDefault()}
           onPointerDownOutside={(e) => {
             const on = e.detail.originalEvent.target;
-            if (on instanceof Element && on.closest("#atlas-main")) onSize("peek");
+            if (!(on instanceof Element) || !on.closest("#atlas-main")) return;
+            if (!on.closest(".atlas-viewer-pin")) onSize("peek");
           }}
           onCloseAutoFocus={onCloseAutoFocus}
         >

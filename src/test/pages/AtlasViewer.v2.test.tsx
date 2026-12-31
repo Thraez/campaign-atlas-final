@@ -435,6 +435,60 @@ describe("the story sheet on a phone (R-78)", () => {
     expect(document.body.innerHTML).not.toMatch(/brindlecross/i);
   });
 
+  describe("a pin pressed beside an open story", () => {
+    const pinOf = (title: string) =>
+      document.querySelector<HTMLElement>(`.atlas-viewer-pin[title^="${title}"]`)!;
+    /** The sheet looks at a mouse as the button goes down, and at a finger after its click. */
+    const press = (el: HTMLElement, pointerType = "mouse") => {
+      const down = new MouseEvent("pointerdown", { bubbles: true });
+      fireEvent(el, Object.assign(down, { pointerType, isPrimary: true }));
+      fireEvent.click(el);
+    };
+    const story = () => screen.getByRole("dialog");
+    const openHaskel = async () => {
+      const project = structuredClone(projects.main);
+      const haskel = project.placements.find((p) => p.entityId === "haskel-thimbleby")!;
+      const label = "Pellam Ferry";
+      const ferry = { ...haskel, id: "ferry", entityId: "pellam-ferry", label, x: 340, y: 60 };
+      project.placements.push(ferry);
+      await open("main", "/?map=oskmark", project);
+      await waitFor(() => expect(pinOf("Haskel")).not.toBeNull());
+      press(pinOf("Haskel"));
+      await screen.findByRole("dialog", { name: "Haskel Thimbleby" });
+      expect(story()).toHaveAttribute("data-size", "peek");
+      fireEvent.click(within(story()).getByRole("button", { name: /^Read about/ }));
+      // The sheet listens to the page from the next turn on.
+      await act(() => new Promise((r) => setTimeout(r, 0)));
+    };
+
+    it.each(["mouse", "touch"])("%s: its story comes at the height there was", async (by) => {
+      await openHaskel();
+      press(pinOf("Pellam"), by);
+      expect(story()).toHaveAccessibleName("Pellam Ferry");
+      expect(story()).toHaveAttribute("data-size", "half");
+      fireEvent.click(within(story()).getByRole("button", { name: /taller/ }));
+      press(pinOf("Haskel"), by);
+      expect(story()).toHaveAccessibleName("Haskel Thimbleby");
+      expect(story()).toHaveAttribute("data-size", "full");
+    });
+
+    it.each(["mouse", "touch"])("%s: the open story's own pin changes nothing", async (by) => {
+      await openHaskel();
+      const steps = window.history.length;
+      press(pinOf("Haskel"), by);
+      expect(story()).toHaveAttribute("data-size", "half");
+      expect(window.history.length).toBe(steps);
+    });
+
+    it.each(["mouse", "touch"])("%s: the bare map still folds the story", async (by) => {
+      await openHaskel();
+      press(document.getElementById("atlas-main")!, by);
+      expect(story()).toHaveAttribute("data-size", "peek");
+      press(pinOf("Pellam"), by);
+      expect(story()).toHaveAttribute("data-size", "peek");
+    });
+  });
+
   it("the strip closes with its X, and leaves nothing open", async () => {
     await open("main", "/?entity=gilda-moth");
     await screen.findByRole("dialog", { name: "Gilda Moth" });

@@ -3,9 +3,11 @@
  * Holds the active character key (the player's own key, on their own device)
  * and the set of unlocked password-secret ids.
  * Mirrors notes/playerNotes.ts storage rules.
+ * What a password opened stays open for this visit only: it is never stored.
  */
 import { playerKey } from "@/lib/playerScope";
 import { getStorage } from "@/lib/safeStorage";
+import type { PlayerSecret } from "@/atlas/content/schema";
 
 const STORAGE_KEY = "atlas-unlocked-secrets-v1";
 
@@ -64,11 +66,27 @@ export function markUnlocked(secretId: string): void {
   }
 }
 
+/**
+ * The safe HTML of what was opened in this visit, by its sealed text: that is another one in
+ * every campaign, and after every change of the secret.
+ */
+const opened = new Map<string, string>();
+
+export function keepOpened(secret: PlayerSecret, safeHtml: string): void {
+  opened.set(secret.ciphertext, safeHtml);
+}
+
+export function openedInVisit(secret: PlayerSecret): string | undefined {
+  return opened.get(secret.ciphertext);
+}
+
 export function forgetAll(): void {
+  opened.clear();
   save({ characterKey: null, unlocked: [] });
 }
 
 export function _resetForTests(): void {
+  opened.clear();
   const s = getStorage();
   try {
     s?.removeItem(playerKey(STORAGE_KEY));

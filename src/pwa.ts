@@ -406,7 +406,7 @@ async function storeFresh(
   if (failed) throw failed;
 }
 
-/** Store the notes; `revealed.json` too, which not every site has. */
+/** Store the notes; `revealed.json` too, which a site built earlier may lack. */
 async function storeNotes(): Promise<void> {
   await storeFresh(ATLAS_DATA_CACHE, atlasDataUrls());
   await storeFresh(ATLAS_DATA_CACHE, [normalizeAtlasAssetUrl("atlas/revealed.json")]).catch(

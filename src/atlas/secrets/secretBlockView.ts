@@ -1,6 +1,6 @@
 import type { PlayerSecret } from "@/atlas/content/schema";
 import { revealToHtml } from "./revealSecret";
-import { getCharacterKey, markUnlocked } from "./playerSecretsStore";
+import { getCharacterKey, keepOpened, markUnlocked, openedInVisit } from "./playerSecretsStore";
 
 function injectSafe(host: HTMLElement, safeHtml: string): void {
   // safeHtml is always output of sanitizeAtlasHtml — safe to parse into DOM nodes
@@ -10,7 +10,8 @@ function injectSafe(host: HTMLElement, safeHtml: string): void {
 
 /**
  * Renders one placeholder <span data-secret-id> into either a sealed box
- * (password) or the character owner's reveal (character lock).
+ * (password; its text once it was opened in this visit) or the character
+ * owner's reveal (character lock).
  * Called as an imperative DOM post-pass after React renders bodyHtml.
  */
 export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void {
@@ -35,6 +36,12 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
       if (html) showReveal(html);
       else host.replaceChildren();
     });
+    return;
+  }
+
+  const before = openedInVisit(secret);
+  if (before !== undefined) {
+    showReveal(before);
     return;
   }
 
@@ -76,6 +83,7 @@ export function mountSecretBlock(host: HTMLElement, secret: PlayerSecret): void 
       submit.disabled = false;
       if (html) {
         markUnlocked(secret.id);
+        keepOpened(secret, html);
         // The field that had the keyboard goes away: go to what it opened. Not
         // when the player is typing somewhere else by now.
         const at = document.activeElement;

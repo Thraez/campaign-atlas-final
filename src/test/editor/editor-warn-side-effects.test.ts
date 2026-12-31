@@ -128,6 +128,46 @@ it("undone at the top, the warning goes, since nothing is shown any more", async
   await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("warning"));
 });
 
+const TALLOWFORD = "Players now see what was hidden before. Sandbox: Tallowford.";
+const oskmarkFog = (how: "reveal" | "cover") =>
+  c.paintFog("sandbox", "oskmark", [[[300, 0], [600, 0], [600, 400], [300, 400]]], how); // prettier-ignore
+
+it("fog painted off a map that was set to be seen names it, and not what else came out", async () => {
+  // Part of it still lies under the fog.
+  run(c.paintFog("sandbox", "oskmark", [[[300, 0], [450, 0], [450, 400], [300, 400]]], "reveal")); // prettier-ignore
+  vi.runAllTimers();
+  expect(said()).toEqual([]);
+  run(oskmarkFog("reveal"));
+  vi.runAllTimers();
+  expect(said()).toEqual([TALLOWFORD]);
+  button().onClick();
+  await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
+  expect(toast.dismiss).toHaveBeenCalledWith("warning");
+});
+
+it("so does fog taken off the whole map, and an undo that takes it off", async () => {
+  run(c.setMapState("sandbox", "oskmark", "open"));
+  vi.runAllTimers();
+  expect(said()).toEqual([TALLOWFORD]);
+  run(c.setMapState("sandbox", "oskmark", "fogged"));
+  vi.mocked(toast.warning).mockClear();
+  takeStep(store, "undo");
+  await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
+  vi.runAllTimers();
+  expect(said()).toEqual([TALLOWFORD]);
+  expect(button().label).toBe("Redo");
+});
+
+it("fog says nothing of a map that is not set to be seen, or that is found just now", () => {
+  run(c.setMapState("sandbox", "tallowford", "unknown"));
+  run(oskmarkFog("reveal"));
+  run(c.setMapState("sandbox", "tallowford", "open"));
+  run(c.setMapState("sandbox", "oskmark", "unknown"));
+  run(c.setMapState("sandbox", "oskmark", "open"));
+  vi.runAllTimers();
+  expect(said()).toEqual([]);
+});
+
 it("a sound given to an area that players see", () => {
   run(addSound("oskmark", "sound-9", "audio/frog-chorus.ogg", [[1, 1], [9, 1], [9, 9]])); // prettier-ignore
   run(moveSound("oskmark", "sound-9", "reedmere"));

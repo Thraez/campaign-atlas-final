@@ -10,7 +10,8 @@
  *
  * The record is not trusted: a store gets only its own campaign's ids that are
  * notes of its own `atlas.json`, so a note hidden since is left out. A record
- * that is missing or can't be read names nothing.
+ * that is missing or can't be read names nothing. Each store has the file all the
+ * same, as the player app always asks for it.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -55,16 +56,16 @@ export function readRevealedRecord(contentDir: string): RevealedRecord {
   }
 }
 
-/** The text of a campaign's `revealed.json` beside `atlas`, or null when nothing is new. */
+/** The text of a campaign's `revealed.json` beside `atlas`; it names nothing when nothing is new. */
 export function revealedJson(
   record: RevealedRecord,
   campaign: string,
   atlas: { entities: readonly { id: string }[] },
-): string | null {
+): string {
   const shipping = new Set(atlas.entities.map((e) => e.id));
   const mine = Object.hasOwn(record, campaign) ? record[campaign] : [];
   const out = { ids: [...new Set(mine)].filter((id) => shipping.has(id)).sort() };
   const findings = revealedFindings(out, atlas);
   if (findings.length > 0) throw new Error(findings.join("; "));
-  return out.ids.length > 0 ? JSON.stringify(out) + "\n" : null;
+  return JSON.stringify(out) + "\n";
 }

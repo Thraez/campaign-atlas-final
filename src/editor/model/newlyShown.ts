@@ -3,8 +3,14 @@ import type { VisibilityValue } from "@/atlas/content/schemaV2";
 import type { SourceSet } from "@/atlas/content/v2SourceSet";
 import type { EditorNote } from "../api";
 import { allMaps, subtree } from "./commands";
+import { mapSetting } from "./showMap";
 import { soundName } from "./sound";
 import type { Verdicts } from "./verdicts";
+
+interface Judged {
+  set: SourceSet;
+  verdicts: Verdicts;
+}
 
 interface Item {
   key: string;
@@ -59,6 +65,29 @@ function itemsOf(set: SourceSet, notes: ReadonlyMap<string, EditorNote>, v: Verd
   return [...onMaps, ...loose];
 }
 
+/** Maps players get now and didn't before; one that comes with a map round it is that map's. */
+function newMapsOf(before: Judged, now: Judged) {
+  const all = allMaps(now.set)
+    .map(({ map }) => map)
+    .filter((m) => before.verdicts.map(m.id) !== null && now.verdicts.map(m.id) === null);
+  const inside = new Set(
+    all.flatMap(({ id }) => [...subtree(now.set, id)].filter((other) => other !== id)),
+  );
+  return { all, inside };
+}
+
+/**
+ * Maps a change of a campaign's own file shows, by name: each was set to be seen and only waited
+ * for fog, or a map round it, to go. Its tick said so (`MapTick`). Whatever else comes out from
+ * under fog was uncovered on purpose, and so was a map just set to be seen, with all that is on it.
+ */
+export function mapsUncovered(before: Judged, now: Judged, campaign: string): string[] {
+  const { all, inside } = newMapsOf(before, now);
+  return all
+    .filter((m) => !inside.has(m.id) && mapSetting(before.set, campaign, m.id).on)
+    .map((m) => m.name);
+}
+
 /**
  * What a change shows as a side effect: things it made visible without
  * touching their own setting, or that of their note (`noteChanged`). A map that
@@ -67,17 +96,13 @@ function itemsOf(set: SourceSet, notes: ReadonlyMap<string, EditorNote>, v: Verd
  */
 export function newlyShown(
   notes: ReadonlyMap<string, EditorNote>,
-  before: { set: SourceSet; verdicts: Verdicts },
-  now: { set: SourceSet; verdicts: Verdicts },
+  before: Judged,
+  now: Judged,
   noteChanged: (id: string) => boolean = () => false,
 ): string[] {
   const old = new Map(itemsOf(before.set, notes, before.verdicts).map((x) => [x.key, x]));
-  const newMaps = allMaps(now.set)
-    .map(({ map }) => map.id)
-    .filter((id) => before.verdicts.map(id) !== null && now.verdicts.map(id) === null);
-  const inside = new Set(
-    newMaps.flatMap((id) => [...subtree(now.set, id)].filter((m) => m !== id)),
-  );
+  const { all, inside } = newMapsOf(before, now);
+  const newMaps = all.map((m) => m.id);
   const found = new Set(
     allMaps(before.set).flatMap(({ world, map }) =>
       before.verdicts.map(map.id) === null ? [world] : [],

@@ -6,6 +6,8 @@ import {
   markUnlocked,
   isUnlocked,
   forgetAll,
+  keepOpened,
+  openedInVisit,
   _resetForTests,
 } from "@/atlas/secrets/playerSecretsStore";
 
@@ -29,6 +31,18 @@ it("forgetAll clears everything", () => {
   forgetAll();
   expect(getCharacterKey()).toBeNull();
   expect(isUnlocked("a")).toBe(false);
+});
+
+it("what was opened is kept for the visit, by its sealed text, and never stored", () => {
+  const sealed = (ciphertext: string) =>
+    ({ id: "s1", lockType: "password", salt: "Q", iv: "Q", ciphertext }) as const;
+  keepOpened(sealed("a"), "<p>hidden lore</p>");
+  expect(openedInVisit(sealed("a"))).toBe("<p>hidden lore</p>");
+  // The same secret in another campaign, or after the DM changed it.
+  expect(openedInVisit(sealed("b"))).toBeUndefined();
+  expect(JSON.stringify({ ...localStorage })).not.toContain("hidden lore");
+  forgetAll();
+  expect(openedInVisit(sealed("a"))).toBeUndefined();
 });
 
 describe("playerSecretsStore edge cases", () => {

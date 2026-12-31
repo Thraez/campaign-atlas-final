@@ -214,6 +214,7 @@ describe("R-17: one player store per campaign", () => {
       expect(files).toContain("search-index.json");
       expect(files.filter((f) => !f.startsWith(`assets${path.sep}`)).sort()).toEqual([
         "atlas.json",
+        "revealed.json",
         "search-index.json",
       ]);
       expect(mns[c].campaign).toBe(c);
