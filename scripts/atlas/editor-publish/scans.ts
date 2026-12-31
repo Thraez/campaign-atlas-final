@@ -7,7 +7,7 @@ import { JobFailure, type JobControl } from "./jobs";
 
 /** Run it; the scans that passed. Fails the job with what the others found. */
 export async function runScans(
-  c: JobControl,
+  c: Pick<JobControl, "signal" | "detail">,
   content: Content,
   argv: string[],
   run: RunChild = runChild,
