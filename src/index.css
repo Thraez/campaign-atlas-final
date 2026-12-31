@@ -1243,6 +1243,8 @@ path.leaflet-interactive:focus-visible {
     justify-content: space-between;
   }
   .atlas-notice-dock .atlas-welcome {
+    /* Before an update notice: the lands move beside it. */
+    order: -1;
     align-self: flex-start;
     flex-shrink: 0;
     width: min(14rem, 40vw);
