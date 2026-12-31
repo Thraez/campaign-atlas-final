@@ -126,7 +126,7 @@ function useAgain(src: string) {
   const times = useRef(0);
   const stop = useRef<(() => void) | null>(null);
   const loaded = useCallback(() => stop.current?.(), []);
-  useEffect(() => loaded, [loaded]);
+  useEffect(() => loaded, [loaded, src]);
   const failed = useCallback(
     (el: HTMLImageElement) => {
       loaded();
