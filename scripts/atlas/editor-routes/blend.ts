@@ -439,7 +439,9 @@ export const blendSeaRoute: DevRoute = {
 
 /**
  * A picture that fades into the land, by its place in the world file: the DM's own `/atlas` build has
- * the originals (`dmMapFiles.ts`). The original itself when it can't fade: the editor says why.
+ * the originals (`dmMapFiles.ts`). The original itself when it can't fade: the editor says why. Also
+ * when its place isn't in the world file: that is broken, or the id was changed since the last build.
+ * `path` says which picture that is.
  */
 export const blendedImageRoute: DevRoute = {
   method: "GET",
@@ -457,9 +459,8 @@ export const blendedImageRoute: DevRoute = {
       const maps = read.ok && read.value.kind === "world" ? read.value.file.maps : [];
       const map = maps.find((m) => m.id === mapId);
       const layer = map?.layers.find((l) => l.id === layerId);
-      if (!map || !layer) throw new EditorRouteError(404, "NotFound", "that picture is missing");
-      const rel = `${world}/_atlas/${layer.src}`;
-      if (layer.blend && landRecipe(layer.blend)) {
+      const rel = layer ? `${world}/_atlas/${layer.src}` : (req.url.searchParams.get("path") ?? "");
+      if (map && layer?.blend && landRecipe(layer.blend)) {
         try {
           return await handleBlendPicture(req.root, { path: rel, blend: layer.blend, on: { layer: layerId, map } }); // prettier-ignore
         } catch (e) {

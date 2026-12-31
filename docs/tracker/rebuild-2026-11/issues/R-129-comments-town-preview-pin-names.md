@@ -24,10 +24,12 @@ From `docs/TODO.md`, section 4.
 ## What was built
 
 1. `src/editor/typedComments.ts`: lines up the broken text with ours, line by line, and takes over the comments only the broken one has.
-   The store does it for the text of each undo step too. For two pins of one note the store now writes a save's changes one after the
-   other (`madeFrom` in `store.ts`): one step at a time says which pin is which, the first and the last state don't.
+   The store does it for the text of each undo step too. A comment that was moved is taken from its old place only when that is
+   sure; otherwise it stands at both. Two pins of one note: `statesToWrite` in `keepComments.ts` follows them through a save's changes
+   and writes a step between only where the first and the last state alone would mix them up.
 2. `useBlend.ts`: a picture that goes into the land shows nothing until it is made. `GET /__atlas/v2/blend/image` gives such a picture
-   by its place in the world file, made by the preview's own code, and `dmMapFiles.ts` points `/atlas` at it. The DM build carries no
+   by its place in the world file, made by the preview's own code, and `dmMapFiles.ts` points `/atlas` at it. If the
+   place can't be found (a broken world file, a renamed id), the original picture is sent. The DM build carries no
    mask any more.
 3. `pinNamesOf` in `pinName.ts`: the names a note's pins have that aren't its title. The palette, Browse and Timeline search in them and
    show "on the map: Quiet Inn" beside the title. A pin's name counts as much as the title.

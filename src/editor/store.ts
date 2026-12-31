@@ -37,7 +37,7 @@ import { noteEntry, noteProblem } from "@/atlas/content/noteSource";
 import { readNote } from "@/atlas/content/readNote";
 import { ApiError, type EditorApi, type EditorNote, type SourceReply } from "./api";
 import { importApi, type ImportApi } from "./importApi";
-import { sourceTextWithComments } from "./keepComments";
+import { sourceTextWithComments, statesToWrite } from "./keepComments";
 import { withTypedComments } from "./typedComments";
 import { forgetNote } from "./model/noteCommands";
 import { allMaps, CommandError, spelledOutFor, type Command } from "./model/commands";
@@ -688,11 +688,11 @@ export class EditorStore {
     let from = this.comments.get(value);
     for (let v = this.madeFrom.get(value); from === undefined && v; v = this.madeFrom.get(v)) {
       from = this.comments.get(v);
-      if (from === undefined) steps.push(v);
+      steps.unshift(v);
     }
     let text = from ?? this.saved.get(path)?.text ?? null;
-    if (from === undefined) steps.length = 1;
-    for (const v of steps.reverse()) {
+    const write = steps.length > 1 && from !== undefined ? statesToWrite(steps) : [value];
+    for (const v of write) {
       text = sourceTextWithComments(path, v, text);
       this.comments.set(v, text);
     }

@@ -125,8 +125,8 @@ describe("the preview is what is built", () => {
     expect(quick.data[3]).toBe(0);
 
     // The DM's own /atlas asks by its place, and gets the same (R-129).
-    const place = (map: string, layer = "base", world = "quessaly") =>
-      fetch(`${origin}${P.blendedImage}?${new URLSearchParams({ world, map, layer })}`);
+    const place = (map: string, layer = "base", world = "quessaly", path = TOWN) =>
+      fetch(`${origin}${P.blendedImage}?${new URLSearchParams({ world, map, layer, path })}`);
     const shown = await place("oskmark");
     expect(shown.headers.get("content-type")).toBe("image/png");
     const dm = await pixels(Buffer.from(await shown.arrayBuffer()));
@@ -138,11 +138,20 @@ describe("the preview is what is built", () => {
     fs.writeFileSync(file, text.replace(JSON.stringify(LAND), JSON.stringify(gone)));
     expect(fs.readFileSync(file, "utf8")).not.toBe(text);
     const whole = Buffer.from(await (await place("oskmark")).arrayBuffer());
-    fs.writeFileSync(file, text);
     expect(whole.equals(fs.readFileSync(at(TOWN)))).toBe(true);
-    expect((await place("gone")).status).toBe(404);
-    expect((await place("oskmark", "gone")).status).toBe(404);
+    // So does one whose place can't be found: a broken world file, or an id that was changed since.
+    const isWhole = async (res: Response) =>
+      Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync(at(TOWN)));
+    fs.writeFileSync(file, `${text}\n"broken`);
+    expect(await isWhole(await place("oskmark"))).toBe(true);
+    fs.writeFileSync(file, text);
+    expect(await isWhole(await place("gone"))).toBe(true);
+    expect(await isWhole(await place("oskmark", "gone"))).toBe(true);
+    // Only a map's picture is ever read.
     expect((await place("oskmark", "base", "../quessaly")).status).toBe(403);
+    for (const path of ["", "quessaly/_atlas/world.yaml", "../secret.png"])
+      expect((await place("gone", "base", "quessaly", path)).status).toBe(403);
+    expect((await place("gone", "base", "quessaly", TOWN.replace("osk", "x"))).status).toBe(404);
 
     const none = await ask(gone);
     expect(none.status).toBe(422);

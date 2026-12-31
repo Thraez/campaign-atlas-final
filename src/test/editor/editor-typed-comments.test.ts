@@ -5,7 +5,7 @@ import yaml from "js-yaml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { worldFile } from "@/atlas/content/v2SourceSet";
 import * as c from "@/editor/model/commands";
-import { matchItems } from "@/editor/keepComments";
+import { matchItems, statesToWrite } from "@/editor/keepComments";
 import { EditorStore } from "@/editor/store";
 import { withTypedComments } from "@/editor/typedComments";
 import { editorServer } from "../helpers/editorServer";
@@ -68,6 +68,19 @@ maps:
     const out = typed(["  # the isles", "  # the outer isles"], ["maps:", "maps"]);
     expect(out).toBe(OURS.replace("# the isles", "# the outer isles"));
     expect(typed(["  # the isles\n", ""], ["maps:", "maps"])).toBe(OURS);
+  });
+
+  it("a comment that was moved is only where it was moved to, if that is sure", () => {
+    const isles = "  # the isles\n";
+    const moved = OURS.replace(isles, "").replace("  - id: haven", `${isles}  - id: haven`);
+    const move: [string, string][] = [[isles, ""], ["  - id: haven", `${isles}  - id: haven`]]; // prettier-ignore
+    expect(typed(...move, ["maps:", "maps"])).toBe(moved);
+    // Onto the line that is broken, or away from one that is gone: at both.
+    const both = OURS.replace("  - id: haven", `${isles}  - id: haven`);
+    expect(typed(...move, ["- id: haven", '- id: "haven'])).toBe(both);
+    expect(typed(...move, ["  - id: isles\n", ""], ["maps:", "maps"])).toBe(both);
+    // With a new entry it isn't in ours, so it stays.
+    expect(typed([isles, ""], ["  - id: haven", `${isles}  - id: new\n  - id: haven`], ["maps:", "maps"])).toBe(OURS); // prettier-ignore
   });
 
   it("a new entry keeps its own comment, and gives it to no other", () => {
@@ -181,6 +194,23 @@ describe("in the editor", () => {
   it("a pin moved onto its note's other pin is still itself", () => {
     const pin = (x: number) => ({ note: "gull", x });
     expect(matchItems([pin(1), pin(2)], [pin(2), pin(2)])).toEqual([0, 1]);
+  });
+
+  it("writes the steps between only for twins that are mixed up, however many steps there are", () => {
+    const at = (note: string, x: number) => ({ note, x });
+    const file = (...pins: object[]) => ({ maps: [{ id: "m", pins }] });
+    const [a, b, own] = [at("gull", 1), at("gull", 2), at("inn", 9)];
+    // A hundred moves of one, and of one of two that have one name.
+    const moves = (rest: object[], note: string) =>
+      Array.from({ length: 100 }, (_, i) => file(at(note, 50 + i), ...rest));
+    const plain = [file(at("mill", 1), own), ...moves([own], "mill")];
+    expect(statesToWrite(plain)).toEqual([plain[100]]);
+    const twins = [file(a, b), ...moves([b], "gull")];
+    expect(statesToWrite(twins)).toEqual([twins[100]]);
+    // The first goes, the second moves: the first step says who is left.
+    const gone = [file(a, b), file(b), ...moves([], "gull")];
+    expect(statesToWrite(gone)).toEqual([gone[1], gone[101]]);
+    expect(statesToWrite([file(a)])).toEqual([]);
   });
 
   it("also when a file changed on disk came in between, and one lies on the other", async () => {

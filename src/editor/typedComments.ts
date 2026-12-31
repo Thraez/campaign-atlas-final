@@ -174,9 +174,53 @@ export function withTypedComments(ours: string, broken: string): string {
       return false;
     }
   };
-  if (right(changes)) return textWith(mine, changes, eol);
-  // Such as a `#` line in a text of more lines: that one is no comment.
-  const good: Change[] = [];
-  for (const c of changes) if (right([...good, c])) good.push(c);
+  let good = changes;
+  if (!right(changes)) {
+    // Such as a `#` line in a text of more lines: that one is no comment.
+    good = [];
+    for (const c of changes) if (right([...good, c])) good.push(c);
+  }
+  for (const c of movedFrom(mine, theirs, paired, good)) if (right([...good, c])) good.push(c);
   return good.length > 0 ? textWith(mine, good, eol) : ours;
+}
+
+const commentsOf = (l: Pick<Line, "above" | "behind">) =>
+  [...l.above, l.behind].map((c) => c.trim()).filter((c) => c.startsWith("#"));
+
+/**
+ * A comment that now stands with another line goes from where it was. Only when it is sure: it is once
+ * in each file, `placed` has it, and both lines are there letter for letter. Else it stays at both, as
+ * the one place may be a wrong guess.
+ */
+function movedFrom(
+  mine: readonly Line[],
+  theirs: readonly Line[],
+  paired: ReadonlyMap<number, number>,
+  placed: readonly Change[],
+): Change[] {
+  const once = (lines: readonly Line[]) => {
+    const all = lines.flatMap((l, at) => commentsOf(l).map((c) => [c, at] as const));
+    const count = new Map<string, number>();
+    for (const [c] of all) count.set(c, (count.get(c) ?? 0) + 1);
+    return new Map(all.filter(([c]) => count.get(c) === 1));
+  };
+  const theirSpots = once(theirs);
+  const exact = new Set([...paired].flatMap(([t, o]) => (theirs[t].text === mine[o].text ? [o] : []))); // prettier-ignore
+  /** Each line as it is with `placed`. */
+  const now = mine.map((l) => ({ above: l.above, behind: l.behind }));
+  for (const { at, ...change } of placed) Object.assign(now[at], change);
+  const out = new Map<number, Change>();
+  for (const [comment, was] of once(mine)) {
+    const t = theirSpots.get(comment);
+    const at = t === undefined ? undefined : paired.get(t);
+    if (at === undefined || at === was || !exact.has(at) || !exact.has(was)) continue;
+    if (!commentsOf(now[at]).includes(comment)) continue;
+    const { above, behind } = now[was];
+    now[was] = {
+      above: above.filter((c) => c.trim() !== comment),
+      behind: behind.trim() === comment ? "" : behind,
+    };
+    out.set(was, { at: was, ...now[was] });
+  }
+  return [...out.values()];
 }

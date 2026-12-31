@@ -171,7 +171,8 @@ export function useBlend({
               const { url, problem } = pictures.get(slotOf(mapId, l.id)) ?? {};
               // One that goes into the land comes when it is made. Its original would show what is left
               // out, and cover the land with it; it shows only when the blended one can't be made.
-              const src = url ?? (l.softEdge && !problem ? NOTHING : undefined);
+              // Not by `softEdge`: a map of two pictures, or one that goes round, has none.
+              const src = url ?? (l.blended && !problem ? NOTHING : undefined);
               return src ? { ...l, src, blended: true, softEdge: undefined } : l;
             }),
       seaOf: (mapId) => (mapId === null ? sea : null),

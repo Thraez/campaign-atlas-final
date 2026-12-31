@@ -28,7 +28,10 @@ describe("serveDmMapFiles", () => {
     const [town, inn] = JSON.parse(serveDmMapFiles(JSON.stringify(atlas))).maps[0].layers;
     const { pathname, searchParams } = new URL(town.src, "http://x");
     expect(pathname).toBe(DEV_EDITOR_V2_PATHS.blendedImage);
-    expect(Object.fromEntries(searchParams)).toEqual({ world: "vale", map: "town", layer: "base" });
+    expect(Object.fromEntries(searchParams)).toEqual({
+      ...{ world: "vale", map: "town", layer: "base" },
+      path: "vale/_atlas/images/town.png",
+    });
     expect(town).not.toHaveProperty("softEdge");
     expect(inn.src).toEqual(audio("vale/_atlas/images/inn.png"));
   });

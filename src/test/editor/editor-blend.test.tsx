@@ -32,7 +32,7 @@ import {
   setBlend,
 } from "@/editor/model/blend";
 import { addMap, findMap, moveToOcean, nestMap } from "@/editor/model/commands";
-import { buildEditorTree } from "@/editor/model/tree";
+import { buildEditorTree, drawnLayers } from "@/editor/model/tree";
 import { EditorStore } from "@/editor/store";
 import { editorServer } from "../helpers/editorServer";
 import { runCommand, testSet } from "../helpers/editorSet";
@@ -298,6 +298,15 @@ describe("an edge that fades into the map round it (R-125)", () => {
     await act(async () => fail(new Error("no")));
     expect(layer().src).toMatch(/oskmark\.png$/);
     expect(layer().softEdge).toBeDefined();
+    // Two pictures on one map, and a map that goes round: no soft edge, and no original either.
+    const [own] = findMap(set, TOWN)!.map.layers;
+    for (const change of [{ layers: [own, { ...own, id: "other", x: 100 }] }, { wrapX: true }]) {
+      const map = { ...findMap(set, TOWN)!.map, ...change };
+      const drawn = drawnLayers("quessaly", map, (src) => src);
+      expect(drawn.map((l) => l.softEdge)).toEqual(drawn.map(() => undefined));
+      // As on another map: nothing was asked for there yet.
+      for (const l of result.current.tree.layers("new", drawn)) expect(l.src).toMatch(/^data:/);
+    }
     unmount();
     vi.restoreAllMocks();
   });

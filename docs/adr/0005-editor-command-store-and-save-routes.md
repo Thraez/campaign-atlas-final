@@ -153,7 +153,7 @@ Status: accepted (2026-12-31). Isak answered question 1 the other way: a save ke
 - **Keep mine** over a file that can't be read takes over the comments typed in it
   (`src/editor/typedComments.ts`, R-129), by the lines they stand at. An entry only that file had
   goes, and its comment with it.
-- A save writes its changes one after the other, so each of two pins of one note keeps its comment.
+- A save follows its changes one after the other where two pins of one note could be mixed up, so each keeps its comment.
 - `yaml` is a dev dependency, for the editor only. No player page may import it.
 
 ## Open for Isak
