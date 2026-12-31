@@ -1,5 +1,5 @@
 /** R-123: which pins the canvas should have in the page, on the deep world. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { apply, multiply } from "@/atlas/canvas/matrix";
 import {
   MAX_PINS,
@@ -84,9 +84,12 @@ describe("a town with a pin has one name", () => {
     at("isle", x, y, { opensMapId: "town", ...more });
   const model = (placements: MapPlacement[], opens = (id: string): string | undefined => id) =>
     pinModel(deepTree, { placements, opens, entityById: new Map([["farm", note]]) });
-  const starts = (m: ReturnType<typeof model>) => {
-    const sizes = (labels: unknown[]) => labels.map(() => ({ width: 60, height: 20 }));
-    const work = standingNames(deepTree, m, VP, 0, sizes);
+  const starts = (m: ReturnType<typeof model>, failed?: Set<string>, asked = vi.fn()) => {
+    const sizes = (labels: unknown[], kind: string, least?: boolean) => {
+      asked(labels.length, kind, !!least);
+      return labels.map(() => ({ width: 60, height: 20 }));
+    };
+    const work = standingNames(deepTree, m, VP, 0, sizes, failed);
     let r = work.next();
     while (!r.done) r = work.next();
     return r.value;
@@ -117,6 +120,22 @@ describe("a town with a pin has one name", () => {
       expect([...carriedMaps(m)]).toEqual([]);
       expect(starts(m).has("~map/town")).toBe(true);
     }
+  });
+
+  it("whose picture could not be loaded keeps it, and the pins under it, and none stands on it", () => {
+    const m = model([at("isle", 1650, 1201)]);
+    const [near] = m.get("isle")!.pins;
+    const start = (failed?: Set<string>) => starts(m, failed).get(near.id) ?? Infinity;
+    expect(start()).toBe(Infinity);
+    // Far in, where there is room for both.
+    expect(start(new Set(["town"]))).toBeGreaterThan(1);
+    expect(start(new Set(["town"]))).toBeLessThan(Infinity);
+  });
+
+  it("the names of such pins are measured at their least all at once", () => {
+    const asked = vi.fn();
+    starts(model([town(1650, 1200), at("isle", 2050, 1200, { opensMapId: "port" })]), undefined, asked); // prettier-ignore
+    expect(asked.mock.calls.filter(([, kind, least]) => kind === "pin" && least)).toEqual([[2, "pin", true]]); // prettier-ignore
   });
 
   it("the most important's, of two", () => {

@@ -37,6 +37,7 @@ import { CurrentReveal, type Cover } from "./CurrentReveal";
 import { SceneMarks, paintMark } from "./SceneMarks";
 import { PinLayer, type CanvasPins, type PinDriver } from "./PinLayer";
 import { PaperSheet } from "./PaperSheet";
+import { MOVING_ATTRIBUTE } from "./QuietWhileMoving";
 import { ScenePicture, SeaPicture } from "./ScenePicture";
 import { showGrain } from "./seaGrain";
 import { SceneShapes, type RenderMap, type ShapeDriver } from "./SceneShapes";
@@ -50,6 +51,15 @@ const SHAPES_BEFORE = 1.5;
 const WITH_ZOOM = "opacity 0.25s linear";
 const SEA = "~sea";
 const COVER = "~cover";
+
+/** `set` with `id` in it or not: the same one if it was so. */
+function withOrWithout(set: ReadonlySet<string>, id: string, on: boolean): ReadonlySet<string> {
+  if (set.has(id) === on) return set;
+  const next = new Set(set);
+  if (on) next.add(id);
+  else next.delete(id);
+  return next;
+}
 
 /** A map in the page. */
 interface Cast {
@@ -212,6 +222,11 @@ export function SceneLayer({
   const names = useRef(new Map<string, HTMLElement>());
   /** The blended map that has the keyboard's focus: its name shows it. */
   const [focused, setFocused] = useState<string | null>(null);
+  /** The map whose outline has the pointer, or the focus: its name shows, however near it is. */
+  const [pointed, setPointed] = useState<string | null>(null);
+  /** The maps whose pictures are in the page and there: the others keep their name. */
+  const pictured = useRef(new Set<string>());
+  const loaded = useCallback((id: string) => pictured.current.has(id), []);
   const pinDriver = useRef<PinDriver>(null);
   const shapeDriver = useRef<ShapeDriver>(null);
   /** The camera of the last layout. */
@@ -239,8 +254,9 @@ export function SceneLayer({
         reduceMotion: now.current.reduceMotion,
         pixelRatio: window.devicePixelRatio || 1,
         ahead: zoomingIn ? WHOLE_AHEAD : 0,
+        loaded,
       }),
-    [now, screen],
+    [now, screen, loaded],
   );
 
   const setMaps = useCallback(
@@ -311,10 +327,11 @@ export function SceneLayer({
         screen: size,
         pane: L.DomUtil.getPosition(map.getPanes().mapPane) ?? new L.Point(0, 0),
         reduceMotion: now.current.reduceMotion,
+        loaded,
         ...how,
       });
     },
-    [map, now, screen],
+    [map, now, screen, loaded],
   );
 
   /** Gives every box its place and size for the camera of the last layout. */
@@ -443,15 +460,45 @@ export function SceneLayer({
   /** The pictures this canvas has shown: one that comes back is there at once. */
   const known = useRef(new Set<string>());
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
-  const onDone = useCallback((id: string, isDone: boolean) => {
-    setDone((d) => {
-      if (d.has(id) === isDone) return d;
-      const next = new Set(d);
-      if (isDone) next.add(id);
-      else next.delete(id);
-      return next;
+  /** The maps whose picture could not be loaded. */
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  /** Pictures that came while the map moved: their names go once it stands still, not in one frame. */
+  const late = useRef(new Set<string>());
+  const canvasOf = useCallback(
+    () => map.getContainer?.().closest("[data-canvas-view]") ?? null,
+    [map],
+  );
+  const onDone = useCallback(
+    (id: string, isDone: boolean, isFailed: boolean) => {
+      if (!isDone) {
+        pictured.current.delete(id);
+        late.current.delete(id);
+      } else if (!pictured.current.has(id)) {
+        (canvasOf()?.hasAttribute(MOVING_ATTRIBUTE) ? late : pictured).current.add(id);
+      }
+      setDone((d) => withOrWithout(d, id, isDone));
+      setFailed((f) => withOrWithout(f, id, isFailed));
+    },
+    [canvasOf],
+  );
+  useEffect(() => {
+    const canvas = canvasOf();
+    if (!live || !canvas) return;
+    const seen = new MutationObserver(() => {
+      if (!late.current.size || canvas.hasAttribute(MOVING_ATTRIBUTE)) return;
+      late.current.forEach((id) => pictured.current.add(id));
+      late.current.clear();
+      layout();
     });
-  }, []);
+    seen.observe(canvas, { attributeFilter: [MOVING_ATTRIBUTE] });
+    return () => seen.disconnect();
+  }, [live, canvasOf, layout]);
+
+  // A picture that is there now takes the place of its map's name.
+  useEffect(() => {
+    const animating = !!(map as unknown as { _animatingZoom?: boolean })._animatingZoom;
+    if (live && shown.current && !animating) layout();
+  }, [live, map, done, layout]);
 
   const currentId = view.kind === "map" ? view.mapId : null;
   const current = currentId === null ? undefined : tree.byId.get(currentId);
@@ -511,6 +558,8 @@ export function SceneLayer({
         named={nodes.filter((n) => n.marked).map((n) => n.node)}
         names={names}
         focused={focused}
+        pointed={pointed}
+        failed={failed}
         currentId={currentId}
         standIn={standIn}
         reduceMotion={reduceMotion}
@@ -524,6 +573,7 @@ export function SceneLayer({
         marks={marks}
         names={names}
         onFocused={setFocused}
+        onPointed={setPointed}
         onEnterMap={onEnterMap}
         onFrameHover={onFrameHover}
       />

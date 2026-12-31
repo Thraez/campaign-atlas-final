@@ -213,16 +213,18 @@
   stroke-linejoin: round;
 }
 .atlas-pin-label__opens {
+  --full: 11px;
   display: block;
-  font-size: 11px;
+  font-size: var(--full);
   font-weight: 400;
   color: hsl(var(--muted-foreground));
 }
 
 /* The pin's name (a Leaflet tooltip above it, PlacementMarkers.tsx). */
 .leaflet-tooltip.atlas-pin-label {
+  --full: 12px;
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: var(--full);
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: 0.01em;
@@ -242,7 +244,7 @@
 }
 @media (pointer: coarse) {
   .leaflet-tooltip.atlas-pin-label {
-    font-size: 13px;
+    --full: 13px;
     padding: 3px 9px;
   }
 }
@@ -558,7 +560,8 @@ path.leaflet-interactive:focus-visible {
   padding: 0;
   font-family: var(--font-display, "Cinzel", Georgia, serif);
   font-weight: 700;
-  font-size: 13px;
+  --full: 13px;
+  font-size: var(--full);
   letter-spacing: 0.08em;
   white-space: nowrap;
   position: absolute;
@@ -572,8 +575,28 @@ path.leaflet-interactive:focus-visible {
 }
 @media (min-width: 640px) {
   .atlas-canvas .atlas-canvas-label {
-    font-size: 14px;
+    --full: 14px;
   }
+}
+/* The name of a map that lies in another, its own or its pin's: from --least to --full as that map
+   grows on screen (--grown, 0 to 1: PinLayer.tsx). A size and not a scale, so it stays sharp. */
+.atlas-canvas .atlas-canvas-label,
+.atlas-canvas [data-carries] > .atlas-pin-label.atlas-pin-label,
+.atlas-canvas [data-carries] > .atlas-pin-label > .atlas-pin-label__opens,
+.atlas-canvas .atlas-pin-label.is-least.is-least,
+.atlas-canvas .is-least > .atlas-pin-label__opens {
+  font-size: calc(var(--least, 10px) + (var(--full) - var(--least, 10px)) * var(--grown, 1));
+}
+.atlas-canvas .is-least {
+  --grown: 0;
+}
+/* "(hidden)" beside a name, for the DM. */
+.atlas-canvas .atlas-canvas-label__note {
+  font-family: var(--font-body);
+  font-size: 0.8em;
+  font-weight: 400;
+  letter-spacing: 0;
+  opacity: 0.75;
 }
 /* The sign that one can go in there: a glass with a plus. Beside the name, so the name stays centred. */
 .atlas-canvas .atlas-canvas-label::after {
@@ -608,7 +631,7 @@ path.leaflet-interactive:focus-visible {
   transform: translate(calc(-50% + var(--shift-x)), calc(-50% + var(--shift-y)));
 }
 .atlas-canvas .atlas-pins .is-shifted > .atlas-pin-label {
-  transform: translateX(calc(-50% + var(--shift-x)));
+  transform: translate(calc(-50% + var(--shift-x)), var(--shift-y));
 }
 .atlas-canvas .is-shifted > .atlas-pin-label::before {
   left: clamp(12px, calc(50% - var(--shift-x)), calc(100% - 12px));
@@ -640,6 +663,24 @@ path.leaflet-interactive:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 1px;
   opacity: 1;
+}
+/* Pointed at, that of a map in another can lie on the full picture of a town: the dark round it is
+   closed, to read it on. */
+.atlas-canvas .atlas-canvas-label--inner.atlas-canvas-label.is-hover,
+.atlas-canvas .atlas-pins__name[data-pointed] > .atlas-canvas-label--inner.atlas-canvas-label {
+  text-shadow:
+    0 0 2px #000,
+    0 0 4px #000,
+    0 0 8px rgb(0 0 0 / 0.9),
+    0 0 14px rgb(0 0 0 / 0.9);
+}
+/* The name of a pin's map, for the pointer: it comes as the pin's own goes. */
+.atlas-canvas .atlas-pins__name[data-pointed] > .atlas-canvas-label.atlas-canvas-label {
+  opacity: var(--late, 0);
+  color: var(--atlas-frame-press);
+}
+.atlas-canvas .atlas-pins:not(.is-still) .atlas-pins__name[data-pointed] {
+  animation: atlas-pin-late 150ms linear backwards;
 }
 .atlas-canvas .atlas-canvas-label.atlas-canvas-eased {
   transition:
@@ -722,6 +763,10 @@ path.leaflet-interactive:focus-visible {
 .atlas-canvas .atlas-pins__pin:is(.is-unseen, [data-aside]) {
   visibility: hidden;
 }
+.atlas-canvas .atlas-pins__pin.is-nameless,
+.atlas-canvas .atlas-pins__pin.is-nameless > .atlas-viewer-pin {
+  pointer-events: none;
+}
 /* It doesn't go along with the map now (`wake` in PinLayer.tsx). */
 .atlas-canvas .atlas-pins__pin.is-away {
   display: none;
@@ -799,6 +844,14 @@ path.leaflet-interactive:focus-visible {
 }
 .atlas-canvas .atlas-pins .atlas-pin-label--rumor {
   --shown: 0.7;
+}
+/* The name of a map goes as one comes near it. */
+.atlas-canvas
+  .atlas-pins__pin.is-named[data-carries]:not([data-open])
+  > .atlas-viewer-pin:not(:hover, :focus-visible)
+  + .atlas-pin-label,
+.atlas-canvas .atlas-pins [data-carries]:not([data-open]) > .atlas-pin-label.is-hover {
+  opacity: calc(var(--shown) * var(--name, 1));
 }
 .atlas-canvas .atlas-pins__pin[data-open] {
   z-index: 200000 !important; /* over the one it has among the others */
@@ -1835,15 +1888,17 @@ path.leaflet-interactive:focus-visible {
   display: none;
 }
 .atlas-table .leaflet-tooltip.atlas-pin-label {
-  font-size: 19px;
+  --full: 19px;
+  --least: 15px;
   border-radius: 9px;
   padding: 3px 12px;
 }
 .atlas-table .atlas-pin-label__opens {
-  font-size: 17px;
+  --full: 17px;
 }
 .atlas-table .atlas-canvas .atlas-canvas-label {
-  font-size: 21px;
+  --full: 21px;
+  --least: 15px;
 }
 .atlas-table__card {
   position: absolute;

@@ -77,6 +77,20 @@ describe("which name goes first", () => {
     expect(starts(inner, spot("b", 100))).toEqual({ a: 0, b: -10 });
     expect(starts(spot("b", 100), spot("a", 0))).toEqual({ a: -10, b: 0 });
   });
+  it("a name that grows is given way to as large as it is at that zoom", () => {
+    const least: Box = { minX: -30, minY: -6, maxX: 30, maxY: 6 };
+    const grows = (from: number, to: number) => ({ priority: 9, grows: { least, from, to } });
+    const start = (from: number, to: number) =>
+      nameStarts([spot("a", 0, grows(from, to)), spot("b", 1)]).get("b")!;
+    expect(start(20, 22)).toBeCloseTo(Math.log2(80), 6); // still at its least
+    expect(start(0, 2)).toBeCloseTo(Math.log2(100), 6); // at its full size
+    const between = start(5, 8);
+    expect(between).toBeGreaterThan(Math.log2(80));
+    expect(between).toBeLessThan(Math.log2(100));
+    // Just clear there: the two halves are as wide as the ground between them.
+    const t = (2 ** (between - 5) - 1) / 7;
+    expect(2 ** between).toBeCloseTo(50 + 30 + 20 * t, 1);
+  });
   it("one for the pointer only never stands, and is in no one's way", () => {
     for (const mode of ["hover", "never"] as const)
       expect(starts(spot("a", 0, { mode, priority: 9 }), spot("b", 1))).toEqual({

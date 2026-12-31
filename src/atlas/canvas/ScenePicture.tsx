@@ -100,7 +100,7 @@ function usePictureReveal(total: number, resetKey: string, covered: boolean, all
     [settle],
   );
   const done = allKnown || total === 0 || (count >= total && loaded > 0);
-  return { motion, done, onLoad, onError };
+  return { motion, done, failed: !done && count >= total, onLoad, onError };
 }
 
 /** Turns true a little after the whole picture shows, when it has faded in over its small copy. */
@@ -305,7 +305,8 @@ export function ScenePicture({
   box: Box;
   /** The pictures this canvas has shown. */
   known: Known;
-  onDone: (id: string, done: boolean) => void;
+  /** Whether its picture is there; or, `failed`, none of it could be loaded. */
+  onDone: (id: string, done: boolean, failed: boolean) => void;
 }) {
   const { map } = node;
   const { id, width: w, height: h } = map;
@@ -317,16 +318,16 @@ export function ScenePicture({
   const [allKnown] = useState(() =>
     layers.every((l) => known.current.has(l.src) || (!!l.small && known.current.has(l.small))),
   );
-  const { motion, done, onLoad, onError } = usePictureReveal(
+  const { motion, done, failed, onLoad, onError } = usePictureReveal(
     layers.length,
     layers.map((l) => l.id).join(),
     covered,
     allKnown,
   );
   useLayoutEffect(() => {
-    onDone(id, done);
-    return () => onDone(id, false);
-  }, [id, done, onDone]);
+    onDone(id, done, failed);
+    return () => onDone(id, false, false);
+  }, [id, done, failed, onDone]);
   const ref = useCallback((el: HTMLElement | null) => box(id, el), [box, id]);
   const rising = !blended || !covered ? "" : cover.phase === "running" ? " is-map-rising" : " is-map-waiting"; // prettier-ignore
   return (

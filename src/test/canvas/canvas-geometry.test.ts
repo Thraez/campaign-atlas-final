@@ -6,6 +6,7 @@ import {
   boxOf,
   fromLatLng,
   placementCorners,
+  nearestInView,
   shiftOntoScreen,
   softEdgeStyle,
   toLatLng,
@@ -73,6 +74,15 @@ describe("a name at the edge of the screen", () => {
     expect(shift(390, 295)).toEqual([-46, -11]);
     expect(shift(-1, 150)).toEqual([0, 0]);
     expect(shift(20, 150, 395)).toEqual([0, 0]);
+  });
+
+  it("comes from the part of its map that one sees", () => {
+    const box = (x: number, y: number) =>
+      nearestInView([x, y], [[x - 90, y - 60], [x + 90, y - 60], [x + 90, y + 60], [x - 90, y + 60]], screen); // prettier-ignore
+    expect(box(200, 150)).toEqual([200, 150]);
+    expect(box(-40, 150)).toEqual([0, 150]);
+    expect(box(430, 320)).toEqual([400, 300]);
+    expect(box(-91, 150)).toBeNull();
   });
 });
 

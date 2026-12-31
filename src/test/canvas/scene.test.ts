@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_MAPS,
+  NAME_GONE,
+  NAME_GROWS,
   placeInView,
   sceneFor,
   type Scene,
@@ -187,6 +189,47 @@ describe("what is in it", () => {
       sceneFor(t, OCEAN, { center: [500, 300], zoom, turn: 0 }, vp).maps[0].name;
     expect(name(Math.log2(Math.min(vp.width / 1160, vp.height / 696)))).toBeCloseTo(1);
     expect(name(Math.log2(Math.min(vp.width / 1000, vp.height / 600)))).toBeCloseTo(0);
+  });
+
+  it("the name of a map in another grows with it, and goes once its picture says enough", () => {
+    for (const vp of SCREENS) {
+      const share = (m: SceneMap) =>
+        (Math.max(m.node.map.width, m.node.map.height) * 2 ** m.zoom) / Math.min(vp.width, vp.height); // prettier-ignore
+      const seen = Array.from({ length: 80 }, (_, i) =>
+        byId(scene(isle("isle"), { center: [1650, 1200], zoom: -4 + i * 0.1 }, vp), "town"),
+      ).filter((m) => m !== undefined && m.outline + m.picture === 1);
+      const grown = seen.map((m) => m!.grown);
+      expect(grown).toEqual([...grown].sort((a, b) => a - b));
+      expect(grown.some((g) => g > 0.2 && g < 0.8)).toBe(true);
+      for (const m of seen as SceneMap[]) {
+        if (share(m) <= NAME_GROWS[0]) expect(m.grown).toBe(0);
+        if (share(m) >= NAME_GROWS[1]) expect(m.grown).toBe(1);
+        // Gone, and still a map to press; never gone before there is some picture.
+        if (share(m) >= NAME_GONE + 0.001) expect([m.name, m.marked]).toEqual([0, true]);
+        if (m.picture === 0 && m.zoom > m.leave - 1.7) expect(m.name).toBeGreaterThan(0);
+      }
+      expect(seen.some((m) => share(m!) > NAME_GONE)).toBe(true);
+    }
+  });
+
+  it("without a picture, or before it is there, the name stays until one is nearly in", () => {
+    const at = (options = {}, t = tree) => {
+      const cam = { center: [1650, 1200] as [number, number], zoom: 0 };
+      const { leave, zoom } = byId(scene(isle("isle"), cam, SCREENS[0], {}, t), "town")!;
+      const near = { ...cam, zoom: leave - zoom - 0.6 };
+      return byId(scene(isle("isle"), near, SCREENS[0], options, t), "town")!.name;
+    };
+    expect(at()).toBe(0);
+    expect(at({ loaded: (id: string) => id !== "town" })).toBe(1);
+    const bare = structuredClone(tree);
+    bare.byId.get("town")!.map.layers = [];
+    expect(at({}, bare)).toBe(1);
+  });
+
+  it("a map on the ocean keeps its name's size", () => {
+    for (const zoom of [-4, -2.5, -1])
+      for (const m of scene(OCEAN, { center: [5000, 3000], zoom }).maps)
+        if (m.node.parentId === null) expect(m.grown).toBe(1);
   });
 
   it("reduced motion: there or not, nothing between", () => {

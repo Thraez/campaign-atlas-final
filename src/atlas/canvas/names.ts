@@ -3,7 +3,7 @@
  * Leaflet, no DOM.
  *
  * Names give way to each other, the most important first. A name keeps its size on screen while
- * the ground under it grows, so two names stop overlapping at one zoom that can be worked out
+ * the ground under it grows, or grows far slower than that (`grows`), so two names stop overlapping at one zoom that can be worked out
  * beforehand, for the whole atlas at once. Then a name stands or not by the zoom alone: nothing
  * to work out in a pan, nothing that flickers, and the same names on both sides of a handoff.
  *
@@ -13,7 +13,7 @@ import type { Point } from "../content/schema";
 import type { PinLabelMode } from "../pins/presets";
 import type { Rank } from "../pins/rank";
 import type { Box } from "./canvasGeometry";
-import { ramp } from "./scene";
+import { grownAt, ramp } from "./scene";
 
 /** How far below its map's leave zoom a pin begins to show, and over how many levels it comes in. */
 export const PIN_BEFORE: Record<Rank, number> = { big: 1.25, medium: 0.6, small: 0.25 };
@@ -38,6 +38,8 @@ export interface NameSpot {
   /** The name, and its pin, in screen px round that point. Names may touch: pad for air. */
   box: Box;
   mark?: Box;
+  /** `box` is its full size: it has this one up to the zoom `from`, and grows until `to`. */
+  grows?: { least: Box; from: number; to: number };
   priority: number;
   mode: PinLabelMode;
   /**
@@ -67,6 +69,33 @@ export function lastOverlap(a: Box, b: Box, dx: number, dy: number): number {
   const [y0, y1] = overlapAlong(a.minY, a.maxY, b.minY, b.maxY, dy);
   const end = Math.min(x1, y1);
   return end > Math.max(0, x0, y0) ? end : 0;
+}
+
+/** The room a name takes at a zoom of the ground. */
+function boxAt({ box, grows }: NameSpot, zoom: number): Box {
+  return grows ? boxBetween(grows.least, box, grownAt(zoom, grows.from, grows.to)) : box;
+}
+
+/** The box `t` of the way from one to the other. */
+export function boxBetween(a: Box, b: Box, t: number): Box {
+  const at = (k: keyof Box) => a[k] + (b[k] - a[k]) * t;
+  return { minX: at("minX"), minY: at("minY"), maxX: at("maxX"), maxY: at("maxY") };
+}
+
+/** Each round takes at least half of what is left off (`lastZoom`). */
+const ROUNDS = 6;
+/**
+ * The largest zoom at which a name still lies on another, or on its pin's mark. It comes down from
+ * where they would let go at full size: a smaller one lies within its full size, so what is found
+ * is never too low.
+ */
+function lastZoom(a: NameSpot, b: NameSpot, onMark: boolean, dx: number, dy: number): number {
+  const at = (zoom: number) =>
+    Math.log2(lastOverlap(boxAt(a, zoom), onMark ? b.mark! : boxAt(b, zoom), dx, dy));
+  let zoom = at(Infinity);
+  if (!a.grows && (onMark || !b.grows)) return zoom;
+  for (let i = 0; i < ROUNDS && Number.isFinite(zoom); i++) zoom = at(zoom);
+  return zoom;
 }
 
 /** The names of one map that stand somewhere, and the room they take. */
@@ -138,13 +167,20 @@ export function* nameSteps(
     const at = turned(spot.at);
     const wrap = spot.wrap && turned(spot.wrap);
     let start = spot.from;
-    const giveWay = (box: Box, dx: number, dy: number, since: number, until: number) => {
-      const end = Math.min(Math.log2(lastOverlap(spot.box, box, dx, dy)), until);
+    const giveWay = (
+      to: NameSpot,
+      dx: number,
+      dy: number,
+      since: number,
+      until: number,
+      mark = false,
+    ) => {
+      const end = Math.min(lastZoom(spot, to, mark, dx, dy), until);
       if (since < end) start = Math.max(start, end);
     };
     const copiesFrom = spot.wrapFrom ?? -Infinity;
     // Its own next copy is in the way too, on a map narrower than the name.
-    if (wrap) giveWay(spot.box, wrap[0], wrap[1], copiesFrom, Infinity);
+    if (wrap) giveWay(spot, wrap[0], wrap[1], copiesFrom, Infinity);
     for (const [mapId, placed] of byMap) {
       // Every copy of the one against every copy of the other; on one map only how many lie between.
       const theirs = placed.wrap;
@@ -165,8 +201,8 @@ export function* nameSteps(
             n ? (other.spot.wrapFrom ?? -Infinity) : -Infinity,
             m ? copiesFrom : -Infinity,
           );
-          giveWay(other.spot.box, dx, dy, since, other.spot.to);
-          if (other.spot.mark) giveWay(other.spot.mark, dx, dy, since, other.spot.to);
+          giveWay(other.spot, dx, dy, since, other.spot.to);
+          if (other.spot.mark) giveWay(other.spot, dx, dy, since, other.spot.to, true);
         }
       }
     }
