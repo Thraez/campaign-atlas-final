@@ -33,6 +33,7 @@ import type {
   GridOverlay,
   ImportFolderConfig,
   MapScale,
+  NameSide,
   PinPlacementStyle,
   Point,
   RouteMode,
@@ -41,6 +42,7 @@ import type {
   WaterConfig,
   WorldCalendar,
 } from "./schema";
+import { NAME_SIDES } from "./schema";
 import { fogShapeProblem } from "../fog/fogShape";
 import { PIN_PRESETS, type PinPresetId } from "../pins/presets";
 import { findDmMarkup, stripDmFromShippingString } from "./dmMarkup";
@@ -273,6 +275,8 @@ export interface MapV2 {
   frame?: FrameV2;
   /** The parent zoom at which the viewer enters this map. */
   enterZoom?: number;
+  /** The side of the map its name stands at on the parent, clear of its picture. Missing: over its middle. */
+  nameSide?: NameSide;
   regions?: RegionV2[];
   routes?: RouteV2[];
   pins?: PinV2[];
@@ -439,6 +443,7 @@ export const KEYS = {
     "parent",
     "frame",
     "enterZoom",
+    "nameSide",
     "regions",
     "routes",
     "pins",
@@ -1070,6 +1075,7 @@ function readMap(r: Reader, v: unknown, p: string): MapV2 | undefined {
   if (!parentGiven) {
     if (o.frame !== undefined) r.fail(join(p, "frame"), "only a map with a parent has a frame");
     if (o.enterZoom !== undefined) r.fail(join(p, "enterZoom"), "only a map with a parent has an enterZoom");
+    if (o.nameSide !== undefined) r.fail(join(p, "nameSide"), "only a map with a parent has a nameSide");
   }
   const frame = hasParent ? readFrame(r, o, p) : undefined;
   const enterZoom = !hasParent
@@ -1096,6 +1102,7 @@ function readMap(r: Reader, v: unknown, p: string): MapV2 | undefined {
       parent: r.id(o, "parent", p, false),
       frame,
       enterZoom,
+      nameSide: hasParent ? r.oneOf(o, "nameSide", p, false, NAME_SIDES) : undefined,
       regions: r.list(o, "regions", p, false, (x, xp) => readRegion(r, x, xp)),
       routes: r.list(o, "routes", p, false, (x, xp) => readRoute(r, x, xp)),
       pins: r.list(o, "pins", p, false, (x, xp) => readPin(r, x, xp)),

@@ -7,7 +7,7 @@
 // message the DM can act on. These guards run once per load and turn a bad
 // artifact into a clear "rebuild the atlas" error.
 
-import type { AtlasProject } from "./schema";
+import { NAME_SIDES, type AtlasProject, type NameSide } from "./schema";
 import type { SearchIndexEntry } from "./loader";
 // Single source of truth for the schema version the build stamps into the
 // artifact — imported (not re-declared) so runtime and build cannot drift.
@@ -146,7 +146,7 @@ function validZoom(v: unknown): boolean {
 
 /**
  * Type-check the optional schema v2 output fields (ocean, campaign, and each
- * map's parent, frame, enterZoom, zoom, tint). A malformed one is dropped, not fatal: the
+ * map's parent, frame, enterZoom, nameSide, zoom, tint). A malformed one is dropped, not fatal: the
  * map tree then leaves out whatever depended on it (fail closed). Edits the
  * freshly parsed payload in place; a well-formed payload is untouched.
  */
@@ -172,6 +172,7 @@ function dropMalformedV2Fields(obj: Record<string, unknown>): void {
     if (m.parent !== undefined && typeof m.parent !== "string") delete m.parent;
     if (m.frame !== undefined && !validFrame(m.frame)) delete m.frame;
     if (m.enterZoom !== undefined && !isNum(m.enterZoom)) delete m.enterZoom;
+    if (m.nameSide !== undefined && !NAME_SIDES.includes(m.nameSide as NameSide)) delete m.nameSide;
     if (m.zoom !== undefined && !validZoom(m.zoom)) delete m.zoom;
     if (m.tint !== undefined && !validTint(m.tint)) delete m.tint;
   }

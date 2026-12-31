@@ -353,6 +353,22 @@ describe("maps", () => {
     expect(diskSet()).toEqual(before);
   });
 
+  it("puts a map's name at one side: saved, shown on the canvas, and undone", async () => {
+    const before = server.disk.get(WORLD)!;
+    expect(store.run("Move the name", c.updateMap("hookhaven", { nameSide: "left" }))).toBeNull();
+    const tree = buildEditorTree(ready().set, (p) => p);
+    expect(tree.byId.get("hookhaven")!.map.nameSide).toBe("left");
+    await store.flush();
+    expect(server.disk.get(WORLD)).toContain("nameSide: left");
+    void store.undo();
+    await store.flush();
+    expect(server.disk.get(WORLD)).toBe(before);
+    // It went by what is painted on the map round it.
+    store.run("Move the name", c.updateMap("hookhaven", { nameSide: "left" }));
+    expect(store.run("Out", c.moveToOcean("hookhaven"))).toBeNull();
+    expect(map("hookhaven")).not.toHaveProperty("nameSide");
+  });
+
   it("moves a map out to the ocean and back in", async () => {
     expect(store.run("Out", c.moveToOcean("hookhaven"))).toBeNull();
     expect(map("hookhaven")).not.toHaveProperty("frame");

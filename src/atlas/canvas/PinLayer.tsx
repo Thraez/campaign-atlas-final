@@ -31,6 +31,7 @@
  *   over until it is whole, once the map stands still (`keepWhole`).
  * - Only the pins of the current map are stops for the Tab key and a screen reader. One that opens
  *   the map it lies in is none while that map's outline is there (`SceneMarks.tsx`): it is one place.
+ * - A map can have its name at one side of it instead of over its middle (`nameSide`).
  * - Such a pin has the name of that map too (`carries` in `pins.ts`), and the map draws none.
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only.
@@ -66,8 +67,8 @@ import {
   carriedMaps,
   inSlices,
   mapNameKey,
-  middleOf,
   nameBoxOf,
+  nameSpotOf,
   type NameSize,
   MAX_PINS,
   pinHere,
@@ -318,7 +319,7 @@ const MapName = memo(function MapName({
     (el: HTMLElement | null) => {
       if (el) names?.current.set(id, el);
       else names?.current.delete(id);
-      register(mapNameKey(id), el, middleOf(map));
+      register(mapNameKey(id), el, nameSpotOf(map));
     },
     [register, names, id, map],
   );
@@ -337,6 +338,7 @@ const MapName = memo(function MapName({
       className="atlas-pins__name leaflet-zoom-animated"
       data-focused={focused || undefined}
       data-pointed={pointed || undefined}
+      data-side={map.node.map.nameSide}
       aria-hidden="true"
     >
       <div className={motion ? `${look} ${EASED_CLASS}` : look}>
@@ -771,7 +773,7 @@ export function PinLayer({
         if (!full || !shows) continue;
         const size: NameSize = { ...full, least: sizes.current.get(sizeKey(kind, text, true)) };
         const grown = inner ? Number(p.el.style.getPropertyValue("--grown")) : 1;
-        const box = nameBoxOf(kind, size, !!m?.sign, grown);
+        const box = nameBoxOf(kind, size, !!m?.sign, grown, m?.node.map.nameSide);
         const [x, y] = at;
         const on = { minX: x + box.minX, maxX: x + box.maxX, minY: y + box.minY, maxY: y + box.maxY }; // prettier-ignore
         const gone = inner && p.el.style.getPropertyValue("--name") === "0";

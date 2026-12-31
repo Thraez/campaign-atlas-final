@@ -150,6 +150,12 @@ describe("parseAtlasProject: optional schema v2 fields", () => {
     expect(parseAtlasProject(v2({}, { enterZoom: bad })).maps[1].enterZoom).toBeUndefined();
   });
 
+  it("keeps a side for a map's name, and drops what is none", () => {
+    expect(parseAtlasProject(v2({}, { nameSide: "left" })).maps[1].nameSide).toBe("left");
+    for (const bad of ["over", 1, null])
+      expect(parseAtlasProject(v2({}, { nameSide: bad })).maps[1].nameSide).toBeUndefined();
+  });
+
   it.each([
     ["not an object", 5],
     ["null", null],

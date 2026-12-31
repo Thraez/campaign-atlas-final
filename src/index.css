@@ -516,13 +516,28 @@ path.leaflet-interactive:focus-visible {
   letter-spacing: 0.08em;
   white-space: nowrap;
   position: absolute;
-  transform: translate(-50%, -50%);
+  --to-x: -50%;
+  --to-y: -50%;
+  transform: translate(calc(var(--to-x) + var(--shift-x, 0px)), calc(var(--to-y) + var(--shift-y, 0px)));
   opacity: var(--name, 1);
   color: #f8f1df;
   text-shadow:
     0 0 2px rgba(0, 0, 0, 0.95),
     0 0 6px rgba(0, 0, 0, 0.75),
     0 1px 2px rgba(0, 0, 0, 0.9);
+}
+/* At one side of its map (`nameSide`, and `beside` in pins.ts), the sign at its end included. */
+.atlas-canvas [data-side="above"] > .atlas-canvas-label {
+  --to-y: calc(-100% - 2px);
+}
+.atlas-canvas [data-side="below"] > .atlas-canvas-label {
+  --to-y: 2px;
+}
+.atlas-canvas [data-side="left"] > .atlas-canvas-label {
+  --to-x: calc(-100% - 1.45em - 2px);
+}
+.atlas-canvas [data-side="right"] > .atlas-canvas-label {
+  --to-x: 2px;
 }
 @media (min-width: 640px) {
   .atlas-canvas .atlas-canvas-label {
@@ -576,11 +591,8 @@ path.leaflet-interactive:focus-visible {
     0 0 6px rgba(0, 0, 0, 0.75),
     0 0 12px rgba(242, 196, 109, 0.6);
 }
-/* Moved over, so that the edge of the screen doesn't cut it off (`keepWhole` in PinLayer.tsx).
-   The arrow of a pin's name still points at the pin. */
-.atlas-canvas .is-shifted > .atlas-canvas-label {
-  transform: translate(calc(-50% + var(--shift-x)), calc(-50% + var(--shift-y)));
-}
+/* Moved over, so that the edge of the screen doesn't cut it off (`keepWhole` in PinLayer.tsx; a map's
+   name does it above). The arrow of a pin's name still points at the pin. */
 .atlas-canvas .atlas-pins .is-shifted > .atlas-pin-label {
   transform: translate(calc(-50% + var(--shift-x)), var(--shift-y));
 }

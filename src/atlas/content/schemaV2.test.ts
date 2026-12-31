@@ -410,6 +410,19 @@ describe("validateWorldFileV2", () => {
     expect(paths(validateWorldFileV2(top))).toEqual(["maps[0].frame"]);
   });
 
+  it("takes the side a child map's name stands at, one of four, and refuses it on a top-level map", () => {
+    const sample = worldSample();
+    child(sample).nameSide = "below";
+    const read = validateWorldFileV2(sample);
+    expect(read.ok && read.value.maps[1].nameSide).toBe("below");
+    child(sample).nameSide = "under";
+    expect(paths(validateWorldFileV2(sample))).toEqual(["maps[1].nameSide"]);
+
+    const top = worldSample();
+    (top.maps[0] as Record<string, unknown>).nameSide = "below";
+    expect(paths(validateWorldFileV2(top))).toEqual(["maps[0].nameSide"]);
+  });
+
   it("reports only the type error for a non-string parent", () => {
     const sample = worldSample();
     child(sample).parent = 5;

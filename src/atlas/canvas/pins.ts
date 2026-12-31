@@ -8,7 +8,7 @@
  *
  * PLAYER-SAFE: import nothing editor- or viewer-only. Pins come from the loaded atlas only.
  */
-import type { Entity, MapPlacement, Point } from "../content/schema";
+import type { Entity, MapPlacement, NameSide, Point } from "../content/schema";
 import type { MapTree, MapTreeNode } from "../ocean/mapTree";
 import { leaveZoom, type Viewport } from "../ocean/zoomHandoff";
 import { LABEL_RISE_PX, opensLine, type LabelSize } from "../pins/labelLayout";
@@ -237,9 +237,25 @@ export function pinsWanted(
   return [...now, ...close, ...far].slice(0, MAX_PINS);
 }
 
-/** The middle of a map on the ground: where its name is. */
-export const middleOf = ({ ground, node }: PinMap): Point =>
-  apply(ground, [node.map.width / 2, node.map.height / 2]);
+/**
+ * Where a map's name is, on the ground: the middle of the map, or of the side it stands at. The sides
+ * are those of the parent, also where the map lies turned on it.
+ */
+export function nameSpotOf({ ground, node }: PinMap): Point {
+  const { width: w, height: h, nameSide } = node.map;
+  if (!nameSide) return apply(ground, [w / 2, h / 2]);
+  const place = toParent(node);
+  const corners = [[0, 0], [w, 0], [w, h], [0, h]].map((c) => apply(place, c as Point)); // prettier-ignore
+  const [xs, ys] = [corners.map((c) => c[0]), corners.map((c) => c[1])];
+  const [x, y] = apply(place, [w / 2, h / 2]);
+  const at: Record<NameSide, Point> = {
+    above: [x, Math.min(...ys)],
+    below: [x, Math.max(...ys)],
+    left: [Math.min(...xs), y],
+    right: [Math.max(...xs), y],
+  };
+  return apply(ground, apply(invert(place), at[nameSide]));
+}
 
 export const mapNameKey = (mapId: string) => `~map/${mapId}`;
 
@@ -253,10 +269,22 @@ export interface NameSize extends LabelSize {
   least?: LabelSize;
 }
 /** The room a name takes round its spot on screen, with half the air to the next. */
-export function nameBoxOf(kind: "pin" | "map", size: NameSize, sign: boolean, grown = 1): Box {
-  const full = boxOf(kind, size, sign);
+export function nameBoxOf(
+  kind: "pin" | "map",
+  size: NameSize,
+  sign: boolean,
+  grown = 1,
+  side?: NameSide,
+): Box {
+  const full = beside(boxOf(kind, size, sign), side);
   if (!size.least || grown === 1) return full;
-  return boxBetween(boxOf(kind, size.least, sign), full, grown);
+  return boxBetween(beside(boxOf(kind, size.least, sign), side), full, grown);
+}
+/** A name that stands at a side of its map only touches its spot there: `data-side` in `src/index.css`. */
+function beside(b: Box, side: NameSide | undefined): Box {
+  const x = side === "left" ? -b.maxX : side === "right" ? -b.minX : 0;
+  const y = side === "above" ? -b.maxY : side === "below" ? -b.minY : 0;
+  return { minX: b.minX + x, maxX: b.maxX + x, minY: b.minY + y, maxY: b.maxY + y };
 }
 function boxOf(kind: "pin" | "map", { width, height }: LabelSize, sign: boolean): Box {
   const w = width / 2 + AIR;
@@ -317,8 +345,8 @@ export function* standingNames(
         key: mapNameKey(mapId),
         mapId,
         depth,
-        at: middleOf(map),
-        box: nameBoxOf("map", size, true),
+        at: nameSpotOf(map),
+        box: nameBoxOf("map", size, true, 1, node.map.nameSide),
         grows: growing(mapId, "map", size),
         priority: MAP_PRIORITY,
         mode: "always",

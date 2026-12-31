@@ -224,7 +224,7 @@ describe("a new map of the place a pin marks (R-125)", () => {
     const none = () => true;
     const panel = (m: typeof map, on: typeof parent | null) => {
       cleanup();
-      render(<AlignPanel map={m} parent={on} rect={map.frame!} stacking={{ over: [], under: [] }} mode="drag" matchStep={0} opacity={1} onMode={none} onOpacity={none} onRect={none} onEnterZoom={none} onScale={onScale} onStack={none} onDone={none} />); // prettier-ignore
+      render(<AlignPanel map={m} parent={on} rect={map.frame!} stacking={{ over: [], under: [] }} mode="drag" matchStep={0} opacity={1} onMode={none} onOpacity={none} onRect={none} onEnterZoom={none} onNameSide={none} onScale={onScale} onStack={none} onDone={none} />); // prettier-ignore
       return screen.queryByRole("button", { name: "Use it" });
     };
     fireEvent.click(panel(map, parent)!);
@@ -236,6 +236,27 @@ describe("a new map of the place a pin marks (R-125)", () => {
     expect(panel(map, null)).toBeNull();
   });
 
+  it("its name can be put at a side of it, or over it again, never on the ocean", () => {
+    const made = runCommand(free(), addMapAtPin(town(), Q, at(free())));
+    const [map, parent] = [c.findMap(made, "town")!.map, c.findMap(made, Q)!.map];
+    const onNameSide = vi.fn(() => true);
+    const none = () => true;
+    const field = (m: typeof map, on: typeof parent | null) => {
+      cleanup();
+      render(<AlignPanel map={m} parent={on} rect={map.frame!} stacking={{ over: [], under: [] }} mode="drag" matchStep={0} opacity={1} onMode={none} onOpacity={none} onRect={none} onEnterZoom={none} onNameSide={onNameSide} onScale={none} onStack={none} onDone={none} />); // prettier-ignore
+      return screen.queryByLabelText<HTMLSelectElement>(/^Where its name stands on/);
+    };
+    const over = field(map, parent)!;
+    expect(over.selectedOptions[0].text).toBe("Over its middle");
+    fireEvent.change(over, { target: { value: "below" } });
+    expect(onNameSide).toHaveBeenLastCalledWith("below");
+    const below = field({ ...map, nameSide: "below" }, parent)!;
+    expect(below.selectedOptions[0].text).toBe("Below it");
+    fireEvent.change(below, { target: { value: "over" } });
+    expect(onNameSide).toHaveBeenLastCalledWith(undefined);
+    expect(field(map, null)).toBeNull();
+  });
+
   it("a place that is small on the map round it gets a hint, never one on the ocean", () => {
     const made = runCommand(free(), addMapAtPin(town(), Q, at(free())));
     const [map, parent] = [c.findMap(made, "town")!.map, c.findMap(made, Q)!.map];
@@ -243,7 +264,7 @@ describe("a new map of the place a pin marks (R-125)", () => {
     const hint = (height: number, on: typeof parent | null) => {
       cleanup();
       const rect = { ...map.frame!, width: height * 2, height };
-      render(<AlignPanel map={map} parent={on} rect={rect} stacking={{ over: [], under: [] }} mode="drag" matchStep={0} opacity={1} onMode={none} onOpacity={none} onRect={none} onEnterZoom={none} onScale={none} onStack={none} onDone={none} />); // prettier-ignore
+      render(<AlignPanel map={map} parent={on} rect={rect} stacking={{ over: [], under: [] }} mode="drag" matchStep={0} opacity={1} onMode={none} onOpacity={none} onRect={none} onEnterZoom={none} onNameSide={none} onScale={none} onStack={none} onDone={none} />); // prettier-ignore
       return screen.queryByText(/a map of the region between it and/)?.textContent ?? null;
     };
     expect(hint(56, parent)).toBeNull();

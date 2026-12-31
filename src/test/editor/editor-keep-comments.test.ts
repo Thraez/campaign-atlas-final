@@ -71,6 +71,18 @@ describe("the real world.yaml", () => {
     });
   });
 
+  it("takes a side for a city's name as one line, and gives the file back without it", () => {
+    const w = world();
+    const city = w.maps.find((m) => m.parent)!;
+    delete city.nameSide;
+    const without = save(w);
+    city.nameSide = "right";
+    const text = save(w, without);
+    expect(lineChanges(without, text)).toEqual({ then: [], now: ["    nameSide: right"] });
+    delete city.nameSide;
+    expect(save(w, text)).toBe(without);
+  });
+
   it("adds, moves and deletes a pin without touching another line", () => {
     const w = world();
     w.maps[0].pins = [...(w.maps[0].pins ?? []), { note: "new-pin", x: 10, y: 20 }];

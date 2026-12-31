@@ -441,6 +441,8 @@ maps:
       height: 57
       rotation: 0
     enterZoom: 3.81
+    # "Port of Cimera" is painted over the middle, "Xhalteah" above it
+    nameSide: below
     layers:
       - id: base
         src: images/xhalteah.jpg
@@ -473,6 +475,8 @@ maps:
       height: 21
       rotation: 0
     enterZoom: 5.25
+    # "The Unseeing Sun" is painted under the middle; on this side is only sea
+    nameSide: left
     layers:
       - id: base
         src: images/city-above-the-unsetting-sun.jpg
@@ -503,6 +507,8 @@ maps:
       height: 75
       rotation: 0
     enterZoom: 3.42
+    # "Ousbaink" is painted over the middle
+    nameSide: below
     layers:
       - id: base
         src: images/dustbank.jpg

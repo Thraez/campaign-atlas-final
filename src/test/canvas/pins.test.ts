@@ -1,16 +1,18 @@
 /** R-123: which pins the canvas should have in the page, on the deep world. */
 import { describe, expect, it, vi } from "vitest";
-import { apply, multiply } from "@/atlas/canvas/matrix";
+import { apply, invert, multiply } from "@/atlas/canvas/matrix";
 import {
   MAX_PINS,
   carriedMaps,
   inSlices,
+  nameBoxOf,
+  nameSpotOf,
   pinModel,
   pinsWanted,
   standingNames,
 } from "@/atlas/canvas/pins";
 import { placeInView, sceneFor, viewToScreen, worldToView } from "@/atlas/canvas/scene";
-import type { MapPlacement } from "@/atlas/content/schema";
+import { NAME_SIDES, type MapPlacement, type NameSide, type Point } from "@/atlas/content/schema";
 import { deepTree } from "../helpers/deepWorld";
 import { makeEntity, makePlacement } from "../helpers/makeProject";
 
@@ -75,6 +77,42 @@ describe("the pins in the page", () => {
     const ids = wanted(model, ["isle", 1750, 2900], 1);
     expect(ids).toHaveLength(MAX_PINS);
     expect(ids.filter((id) => id.includes("-2900@"))).toHaveLength(200);
+  });
+});
+
+/** R-128. The town lies turned on the isle, and the isle on the ocean. */
+describe("the name of a map at one side of it", () => {
+  const model = pinModel(deepTree, undefined);
+  const town = model.get("town")!;
+  const { width: w, height: h } = town.node.map;
+  const at = (nameSide?: NameSide) =>
+    nameSpotOf({
+      ...town,
+      node: { ...town.node, map: { ...town.node.map, nameSide } },
+    });
+  const size = { width: 60, height: 20, least: { width: 40, height: 14 } };
+
+  it("stands over its middle, as before, when no side is set", () => {
+    expect(at()).toEqual(apply(town.ground, [w / 2, h / 2]));
+    expect(nameBoxOf("map", size, false)).toEqual({ minX: -32, maxX: 32, minY: -12, maxY: 12 });
+  });
+
+  it("lies clear of its picture on the map round it, at every size and with its sign", () => {
+    const toIsle = invert(model.get("isle")!.ground);
+    const corners = ([[0, 0], [w, 0], [w, h], [0, h]] as Point[]).map((c) => apply(multiply(toIsle, town.ground), c)); // prettier-ignore
+    const [xs, ys] = [corners.map((c) => c[0]), corners.map((c) => c[1])];
+    for (const side of NAME_SIDES)
+      for (const grown of [0, 0.4, 1]) {
+        const [x, y] = apply(toIsle, at(side));
+        const box = nameBoxOf("map", size, true, grown, side);
+        const gap = {
+          above: Math.min(...ys) - (y + box.maxY),
+          below: y + box.minY - Math.max(...ys),
+          left: Math.min(...xs) - (x + box.maxX),
+          right: x + box.minX - Math.max(...xs),
+        };
+        expect(gap[side], `${side} ${grown}`).toBeCloseTo(0, 6);
+      }
   });
 });
 
