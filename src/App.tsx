@@ -26,6 +26,8 @@ const AtlasTimeline = lazy(() => import("./pages/AtlasTimeline.tsx"));
 const AtlasBrowse = lazy(() => import("./pages/AtlasBrowse.tsx"));
 const AtlasCredits = lazy(() => import("./pages/AtlasCredits.tsx"));
 const CharacterSecretsPage = lazy(() => import("./atlas/secrets/CharacterSecretsPage.tsx"));
+// The table window's page (R-123): only the DM's own preview servers have it.
+const TablePage = lazy(() => import("./atlas/table/TablePage.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 import { isDmToolsEnabled } from "@/atlas/dmTools";
 
@@ -78,6 +80,7 @@ const App = () => (
             <Route path="/atlas/type/:type" element={<AtlasBrowse mode="type" />} />
             <Route path="/atlas/credits" element={<AtlasCredits />} />
             <Route path="/atlas/secrets" element={<CharacterSecretsPage />} />
+            <Route path="/atlas/table" element={<TablePage />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

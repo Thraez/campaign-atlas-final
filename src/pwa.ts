@@ -45,7 +45,7 @@ function isInIframe(): boolean {
 }
 
 /** The DM's preview of a site (`editor-publish/preview.ts`): it has no service worker to start. */
-const isPreview = () =>
+export const isPreview = () =>
   (performance.getEntriesByType?.("navigation") as PerformanceNavigationTiming[] | undefined)?.some(
     (page) => page.serverTiming?.some((t) => t.name === PREVIEW_MARK),
   ) === true;
