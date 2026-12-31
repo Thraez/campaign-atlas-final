@@ -94,9 +94,8 @@ function usePictureReveal(total: number, resetKey: string, covered: boolean, all
   );
   const onError = useCallback(
     (el: PictureElement, id: string) => {
-      if (!el || seen.current.has(el)) return;
-      seen.current.add(el);
-      settle(el, id, false);
+      // Not `seen`: it is asked for again.
+      if (el && !seen.current.has(el)) settle(el, id, false);
     },
     [settle],
   );
@@ -120,30 +119,34 @@ function useWholeIn(known: boolean): [whole: boolean, shown: () => void] {
 const AGAIN_MS = [4000, 15_000, 60_000];
 
 /**
- * How often a picture has been asked for again. `failed` is told of each failure: after a pause, or
- * once the device is online again, it goes up. Without it a land would stay blurred on a weak
- * connection until it leaves the screen.
+ * Asks for a picture again that could not be loaded: after a pause, or once the device is online
+ * again. Else a land would stay blurred on a weak connection until it leaves the screen.
  */
-function useAgain(): [times: number, failed: () => void] {
-  const [times, setTimes] = useState(0);
+function useAgain(src: string) {
+  const times = useRef(0);
   const stop = useRef<(() => void) | null>(null);
-  useEffect(() => () => stop.current?.(), []);
-  const failed = useCallback(() => {
-    stop.current?.();
-    const again = () => {
-      stop.current?.();
-      setTimes((n) => n + 1);
-    };
-    const pause = AGAIN_MS[times];
-    const timer = pause === undefined ? undefined : setTimeout(again, pause);
-    window.addEventListener("online", again);
-    stop.current = () => {
-      clearTimeout(timer);
-      window.removeEventListener("online", again);
-      stop.current = null;
-    };
-  }, [times]);
-  return [times, failed];
+  const loaded = useCallback(() => stop.current?.(), []);
+  useEffect(() => loaded, [loaded]);
+  const failed = useCallback(
+    (el: HTMLImageElement) => {
+      loaded();
+      const again = () => {
+        loaded();
+        times.current++;
+        el.setAttribute("src", src);
+      };
+      const pause = AGAIN_MS[times.current];
+      const timer = pause === undefined ? undefined : setTimeout(again, pause);
+      window.addEventListener("online", again);
+      stop.current = () => {
+        clearTimeout(timer);
+        window.removeEventListener("online", again);
+        stop.current = null;
+      };
+    },
+    [src, loaded],
+  );
+  return { failed, loaded };
 }
 
 type Known = MutableRefObject<Set<string>>;
@@ -182,7 +185,6 @@ function Layer({
 }) {
   const [noCopy, setNoCopy] = useState(false);
   const [wholeIn, wholeShown] = useWholeIn(known.current.has(l.src));
-  const [again, wholeFailed] = useAgain();
   const small = noCopy ? undefined : l.small;
   const img = (src: string, handlers: { onLoad: () => void; onError: () => void }) => {
     const back = known.current.has(src);
@@ -192,8 +194,7 @@ function Layer({
     small &&
       !wholeIn &&
       img(small, { onLoad: () => known.current.add(small), onError: () => setNoCopy(true) }),
-    (whole || !small) &&
-      img(l.src, { onLoad: () => known.current.add(l.src), onError: wholeFailed }),
+    (whole || !small) && img(l.src, { onLoad: () => known.current.add(l.src), onError: () => {} }),
   ];
   return (
     <>
@@ -201,7 +202,7 @@ function Layer({
         (p, i) =>
           p && (
             <Picture
-              key={i === 1 ? `whole ${again}` : "copy"}
+              key={i}
               src={p.src}
               back={p.back}
               style={style}
@@ -236,6 +237,7 @@ function Picture({
   onError: (el: HTMLImageElement) => void;
 }) {
   const [start] = useState(back);
+  const again = useAgain(src);
   return (
     <img
       alt=""
@@ -244,8 +246,14 @@ function Picture({
       className={start ? PICTURE_CLASS : PICTURE_START_CLASS}
       src={src}
       style={style}
-      onLoad={(e) => onLoad(e.currentTarget)}
-      onError={(e) => onError(e.currentTarget)}
+      onLoad={(e) => {
+        again.loaded();
+        onLoad(e.currentTarget);
+      }}
+      onError={(e) => {
+        again.failed(e.currentTarget);
+        onError(e.currentTarget);
+      }}
     />
   );
 }

@@ -429,27 +429,32 @@ describe("small copies of pictures", () => {
     vi.useFakeTimers();
     const o = shownAt(true);
     fireEvent.load(o.images()[0]);
-    const fail = () => {
-      const failed = o.images()[1];
-      fireEvent.error(failed);
-      return () => o.images()[1] !== failed;
-    };
-    for (const pause of [4000, 15_000, 60_000]) {
-      const again = fail();
-      act(() => vi.advanceTimersByTime(pause - 1));
-      expect(again()).toBe(false);
-      act(() => vi.advanceTimersByTime(1));
-      expect(again()).toBe(true);
-    }
-    const again = fail();
-    act(() => vi.advanceTimersByTime(3_600_000));
-    expect(again()).toBe(false);
-    act(() => void window.dispatchEvent(new Event("online")));
-    expect(again()).toBe(true);
+    const whole = o.images()[1];
+    const asked = vi.spyOn(whole, "setAttribute");
+    const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+    const online = () => act(() => void window.dispatchEvent(new Event("online")));
+    [4000, 15_000, 60_000].forEach((pause, i) => {
+      fireEvent.error(whole);
+      wait(pause - 1);
+      expect(asked).toHaveBeenCalledTimes(i);
+      wait(1);
+      expect(asked).toHaveBeenCalledTimes(i + 1);
+      expect(asked).toHaveBeenLastCalledWith("src", WHOLE);
+    });
+    fireEvent.error(whole);
+    wait(3_600_000);
+    expect(asked).toHaveBeenCalledTimes(3);
+    online();
+    expect(asked).toHaveBeenCalledTimes(4);
     expect(o.paperDone()).toBe(true);
-    fireEvent.load(o.images()[1]);
-    act(() => vi.advanceTimersByTime(PICTURE_FADE_MS + 60));
-    expect(o.shown()).toEqual([WHOLE]);
+    // It loads, takes the copy's place, and is left alone.
+    fireEvent.load(whole);
+    wait(PICTURE_FADE_MS + 60);
+    expect(o.images()).toEqual([whole]);
+    expect(whole.classList.contains("is-pending")).toBe(false);
+    online();
+    wait(3_600_000);
+    expect(asked).toHaveBeenCalledTimes(4);
   });
 
   it("in the map view the copy stands in until the whole picture is there", () => {
