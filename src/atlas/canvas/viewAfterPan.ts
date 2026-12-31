@@ -89,5 +89,16 @@ export function viewAtDepth(
   size: { x: number; y: number },
 ): { view: TreeView; camera: ViewCamera } | null {
   if (camera.zoom < depthAt(tree, view, spot, size) - SAME_ZOOM) return null;
-  return viewAfterPan(tree, view, camera, { width: size.x, height: size.y });
+  const viewport = { width: size.x, height: size.y };
+  const after = viewAfterPan(tree, view, camera, viewport);
+  if (after || view.kind === "ocean") return after;
+  // Beside a town in the map one is in: a pan leads into none, the end of a zoom in does.
+  const there = nextView(tree, view, camera, viewport, { direction: "in" });
+  if (there.kind === "stay" || there.view.kind === "ocean") return null;
+  let node = tree.byId.get(there.view.mapId);
+  while (node && node.map.id !== view.mapId)
+    node = node.parentId === null ? undefined : tree.byId.get(node.parentId);
+  return node && there.camera.zoom <= viewZoomLimits(tree, there.view, size)[1] + SAME_ZOOM
+    ? there
+    : null;
 }

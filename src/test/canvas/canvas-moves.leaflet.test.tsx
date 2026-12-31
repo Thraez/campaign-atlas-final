@@ -344,8 +344,10 @@ describe("a pinch", () => {
     // On the town, but not far enough to go in; then in beside it.
     await pinch(100, 150, [820, 350]);
     expect(handoffs).toEqual([]);
-    await wheelIn([343, 500], 1000, 5);
-    expect(map.getZoom()).toBeGreaterThan(1.5);
+    await wheelIn([343, 500], 1000, 3);
+    // Close enough to go into the town, not yet as close as one gets here.
+    expect(map.getZoom()).toBeGreaterThan(1.3);
+    expect(map.getZoom()).toBeLessThan(2.4);
     expect(handoffs).toEqual([]);
   });
 

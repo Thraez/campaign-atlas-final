@@ -111,4 +111,17 @@ describe("at the end of a zoom in on the water beside a land", () => {
     const at = { center: [-30, 500] as Point, zoom: depth, turn: 0 };
     expect(viewAtDepth(tree, OCEAN, water, at, size)).toBeNull();
   });
+
+  it("beside a town in a land the town in the middle is the one one is in", () => {
+    const beside: Point = [800, 640];
+    const at = { center: [800, 600] as Point, turn: 0 };
+    const most = depthAt(tree, on("land"), beside, size);
+    const end = { ...at, zoom: most };
+    expect(viewAtDepth(tree, on("land"), beside, end, size)?.view).toEqual(on("town"));
+    const before = { ...at, zoom: most - 0.5 };
+    expect(viewAtDepth(tree, on("land"), beside, before, size)).toBeNull();
+    // Just past the land's own edge it stays the land.
+    const edge = { center: [1005, 300] as Point, zoom: 5, turn: 0 };
+    expect(viewAtDepth(tree, on("land"), [990, 300], edge, size)).toBeNull();
+  });
 });
