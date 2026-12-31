@@ -77,7 +77,7 @@ it("shows a refusal and keeps what was typed", async () => {
 });
 
 it("a folder with other files says what is in it, and offers no start", async () => {
-  // Live content without an atlas belongs to the old editor: the new one reads the test world.
+  // Live content without an atlas counts as v1: the editor reads the test world.
   put("vale/a.md", "x");
   put("maps/b.png", "x");
   fs.renameSync(path.join(root, "atlas.config.json"), path.join(root, "atlas.next.config.json"));

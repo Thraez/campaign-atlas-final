@@ -2,10 +2,8 @@
  * What changes for a campaign's players between two of its player builds
  * (`atlas.json`): the Publish screen's list (E12).
  *
- * `computeAtlasDiff` answers this for the old editor from what v1 maps hold.
- * It says nothing of a map whose fog, picture or place changed, or of a
- * reshaped area or route, which is most of what a v2 reveal is, so this
- * compares every map item instead.
+ * A changed fog, picture or place of a map, or a reshaped area or route, is most
+ * of what a reveal is, so this compares every map item.
  */
 import type { ChangedKind, PlayerChange } from "../../editor/publish/types";
 

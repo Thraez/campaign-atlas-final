@@ -2,13 +2,11 @@
  * The vault port: everything Sync from Obsidian touches outside its own logic.
  * `planSync` and `commitSync` (`./sync.ts`) talk only to this.
  *
- * Four adapters:
- *   - `createDevEndpointPort` (`./devEndpointPort.ts`): the editor, through the
- *     dev server's `/__atlas/*` routes.
+ * Three adapters:
  *   - `createMemoryVaultPort` (`src/test/helpers/memoryVaultPort.ts`): tests.
  *   - `createFsVaultPort` (`scripts/atlas/fsVaultPort.ts`): Node, for
  *     `npm run atlas:sync`.
- *   - `createV2VaultPort` (`scripts/atlas/v2VaultPort.ts`): the new editor's
+ *   - `createV2VaultPort` (`scripts/atlas/v2VaultPort.ts`): the editor's
  *     Sync on schema v2 content (R-65).
  *
  * Rules every adapter keeps:

@@ -2,8 +2,8 @@
  * Node reader for `.local-atlas/sync-map.json` as a per-world file (R-14;
  * shape and rules in `src/atlas/import/syncMap.ts`). An old flat map belongs
  * to the DM build's world when `.local-atlas/atlas.json` has exactly one, and
- * is refused otherwise. Used by the CLI's port
- * (`fsVaultPort.ts`) and by the dev server's GET route for the editor.
+ * is refused otherwise. Used by both ports of Sync (`v2VaultPort.ts`,
+ * `fsVaultPort.ts`).
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";

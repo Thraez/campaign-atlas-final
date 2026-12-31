@@ -10,8 +10,6 @@ In this order:
 1. Use the new editor on the real atlas (`npm run dev`, `/atlas/edit`; the guide is `docs/DM_GUIDE.md`).
 2. Private hosting, H-02 to H-04 (`docs/PRIVATE-HOSTING.md`), probably on Cloudflare; he does it later. Blocks Sync and Tidemarrow.
 
-The old editor may go (his word, 2026-12-31): R-70 is in work.
-
 Look and test on real hardware: the editor and a player site on a real phone (iPhone and Android), Safari,
 Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sound. The editor is at
 `/atlas/edit` (`npm run dev`).
@@ -55,7 +53,7 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 1. Private hosting (H-02, H-03, H-04), once the owner has done the steps; by about 22 January.
 2. Tidemarrow, the main goal: tidemarrow/01 first real Sync, /02 the map, /03 remove the Astrath sample.
 3. A first session at the table with the real atlas, then what it shows.
-4. R-70 steps 2 to 4, after its step 1 is merged.
+4. R-70 steps 3 and 4 (the v1 path), after four weeks of normal use and two real publishes from the new editor.
 5. R-80 parts 2 to 4, integrations: when a real app needs them.
 
 ## 4. Small fixes without a ticket (write one before building)
@@ -73,6 +71,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - While one zooms into a land, its neighbours in sight load whole too (R-91).
 - Close up on Dustbank, two straight seams show in Eloria's picture around it (tiles next to each other differ slightly in sharpness), seen live 2026-12-31 at 1440, `?map=eloria&cx=219&cy=548&cz=3`.
 - A drag may come to rest on open water at the ocean's edge with no land in sight. ADR-0010 allows it; a rule against it would be new.
+- The names of Dustbank and Xhalteah lie over a name painted on the land ("Ousbaink", "Port of Cimera") while the city is small. A place
+  for the name, set by the DM, would solve it.
 - Names painted on a map can't be found in the search, and some stand beside a pin with the same name.
 - With reduced motion, one name in fifty is now and then missing while the map zooms, and is there when it rests (R-123).
 - Comments in `world.yaml` (ADR-0005): **Keep mine** over a file that was broken by hand drops the comments typed in that same edit;

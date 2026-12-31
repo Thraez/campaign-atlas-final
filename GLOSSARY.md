@@ -45,8 +45,8 @@ ADR-0003 and ADR-0004. Types in `src/atlas/content/schemaV2.ts`. Used by `conten
 
 ## The DM's tools
 
-- **Editor**: the DM-only app at `/atlas/edit` in `npm run dev` [`AtlasPlacementEditor`]. Tree-shaken out of player builds. Also called the Creator Cockpit in older docs.
-- **Save endpoint**: `/__atlas/save`, the dev-only, loopback-only route the editor writes through.
+- **Editor**: the DM-only app at `/atlas/edit` in `npm run dev` [`EditorPage`]. Tree-shaken out of player builds. Also called the Creator Cockpit in older docs.
+- **Save endpoint**: `/__atlas/v2/write`, the dev-only, loopback-only route the editor writes through.
 - **Table window**: the DM's second window, for the big screen: one campaign's player site, served from this computer only, that follows the DM (R-123) [`scripts/atlas/table/`]. _Avoid:_ "preview" for it (Preview as players is another tool).
 - **Generation**: one build of that site which passed every scan, with a number, a folder and a port of its own [`Generation`]. The table shows one at a time; on Hold a newer one waits for **Show now**.
 - **Sync from Obsidian**: the editor panel that reads the vault, shows what changed, and writes chosen notes into atlas content. _Avoid:_ "import" for the whole flow (import is one step of it).

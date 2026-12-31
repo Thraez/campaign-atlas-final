@@ -17,15 +17,15 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
   name and picture appear; and to hear: the sound.
 - **Live since 2026-12-31:** everything up to PR #217: the drags that end at the ocean's edge (#215), the map that keeps its place at a new
   screen size (#216), painted names while zooming (#217), one name on pin and card,
-  joined lines, comments kept in `world.yaml` and three hidden towns (#218). Then: a tick to show a
+  joined lines, comments kept in `world.yaml` and three towns, hidden at first (#218). Then: a tick to show a
   city and no outline over it (#219), soft city edges in the editor from the start, with names kept whole at the screen's edge
   (#220), a city's name that grows with its picture and goes once one is close (#221),
   and three small fixes, the first that a pin on a phone keeps the story sheet and an opened secret (R-126, #222).
   Players see the three cities: Xhalteah, Dustbank and "The Unseen City", whose real name Isak fills in later.
 - **Way back:** revert PR #187. A backup of the content from right before the switch is in `backups/` on the DM's
   computer (`npm run atlas:backup` makes one).
-- **Removing the old editor (R-70):** built on the branch `phase6-retire-editor`. Waits for the owner's word that the
-  new one can be trusted.
+- **The old editor is gone (R-70):** page and server side, on the owner's word of 2026-12-31. The v1 build, the
+  migration and `--down` stay for now, so there is a way back (`docs/WORKFLOWS.md`, "Back to the old editor").
 - **GitHub builds on Linux**, the DM works on Windows. Four tests failed only there (R-101), so a green gate on
   Windows is not yet a publish: look at "Publish Atlas" after each merge.
 - **Private hosting (H-01 to H-04, ADR-0007):** built and off. The owner's clicks are open
@@ -35,14 +35,14 @@ the polish rounds, the PR list, the provisional calls of phase 3): this file bef
 
 The plan is `docs/rebuild-2026-11/plan.md` (ADR-0002); the tickets are in `docs/tracker/rebuild-2026-11/`.
 
-| Phase                        | State                                    |
-| ---------------------------- | ---------------------------------------- |
-| 0-3 Guard, spine, v2, canvas | merged                                   |
-| 4 Editor core, 5 Story       | merged                                   |
-| 6 Editor jobs and cutover    | merged and switched over (R-67)          |
-| H Private hosting            | built, off                               |
-| 7 Retire the old editor      | built (R-70), waits for the owner's word |
-| T Tiles                      | only if a real map is slow on a phone    |
+| Phase                        | State                                        |
+| ---------------------------- | -------------------------------------------- |
+| 0-3 Guard, spine, v2, canvas | merged                                       |
+| 4 Editor core, 5 Story       | merged                                       |
+| 6 Editor jobs and cutover    | merged and switched over (R-67)              |
+| H Private hosting            | built, off                                   |
+| 7 Retire the old editor      | steps 1 and 2 done; the v1 path stays (R-70) |
+| T Tiles                      | only if a real map is slow on a phone        |
 
 ## Known gaps
 

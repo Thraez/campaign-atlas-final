@@ -11,8 +11,8 @@ import { commitSync, planSync, type SyncWorld } from "@/atlas/sync/sync";
 import type { SyncSource } from "@/atlas/sync/vaultPort";
 import { createMemoryVaultPort } from "../helpers/memoryVaultPort";
 import { readHosting } from "../../../scripts/atlas/hosting";
-import { DEV_ROUTES, handleSaveRequest } from "../../../scripts/vite-plugin-atlas-save";
-import { DEV_API_PATHS } from "../../../scripts/atlas/devRoutes";
+import { handleSaveRequest } from "../../../scripts/vite-plugin-atlas-save";
+import { createFsVaultPort } from "../../../scripts/atlas/fsVaultPort";
 import { parseSyncArgs, runSyncCli } from "../../../scripts/atlas-sync";
 
 let tmp: string;
@@ -176,13 +176,20 @@ describe("the save endpoint (server side)", () => {
 
   it("refuses a vault image copy while public", async () => {
     writeConfig(tmp, { hosting: "public" });
-    const route = DEV_ROUTES.find((r) => r.path === DEV_API_PATHS.vaultImageCopy)!;
-    const reply = await route.handle({
-      url: new URL("http://localhost/__atlas/vault-image-copy"),
-      body: { vaultRoot: tmp, candidateFolders: [], noteRelPath: "a.md", rawSrc: "a.png" },
-      root: tmp,
-    });
-    expect(reply).toMatchObject({ status: 403, json: { ok: false, error: "HostingPublic" } });
+    const vault = path.join(tmp, "vault");
+    fs.mkdirSync(vault);
+    fs.writeFileSync(path.join(vault, "a.png"), "x");
+    await expect(
+      createFsVaultPort({ repoRoot: tmp }).copyVaultImage({
+        vaultRoot: vault,
+        candidateFolders: [],
+        noteRelPath: "a.md",
+        rawSrc: "a.png",
+        entityId: "a",
+        index: 0,
+      }),
+    ).rejects.toThrow(HostingPublicError);
+    expect(fs.existsSync(path.join(tmp, "public"))).toBe(false);
   });
 });
 

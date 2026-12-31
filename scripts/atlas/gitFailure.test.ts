@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyGitFailure } from "./runPublishPush";
+import { classifyGitFailure } from "./gitFailure";
 
 describe("classifyGitFailure", () => {
   it("offline", () =>

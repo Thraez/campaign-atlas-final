@@ -7,20 +7,9 @@
  *   - loadSettings: fetch throws → empty object (network error path)
  *   - saveSettings: POSTs with correct name + serialized contents
  *   - saveSettings: non-ok response → rejects (write failure surfaces, not swallowed)
- *   - loadSyncMapFile: successful fetch → the per-world file (R-14)
- *   - loadSyncMapFile: non-ok response → rejects (a broken map is never read as empty)
- *   - saveWorldSyncMap: POSTs one world's map to the merge route
- *   - saveWorldSyncMap: non-ok response → rejects (write failure surfaces, not swallowed)
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import {
-  loadSettings,
-  saveSettings,
-  loadSyncMapFile,
-  saveWorldSyncMap,
-  type SyncSettings,
-} from "@/atlas/sync/useSyncSettings";
-import type { SyncMap, SyncMapFile } from "@/atlas/import/syncMap";
+import { loadSettings, saveSettings, type SyncSettings } from "@/atlas/sync/useSyncSettings";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -85,61 +74,5 @@ describe("saveSettings", () => {
       vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => "disk full" }),
     );
     await expect(saveSettings({ vaultPath: "/vault" })).rejects.toThrow(/500/);
-  });
-});
-
-// ── loadSyncMapFile ───────────────────────────────────────────────────────────
-
-describe("loadSyncMapFile", () => {
-  it("returns the per-world file when fetch succeeds", async () => {
-    const file: SyncMapFile = {
-      version: 2,
-      worlds: {
-        a: { "notes/corven.md": { id: "corven", baseType: "npc" } },
-        b: { "places/hall.md": { id: "great-hall", baseType: "location" } },
-      },
-    };
-    stubFetch(true, file);
-    expect(await loadSyncMapFile()).toEqual(file);
-  });
-
-  it("rejects when the response is not ok, so a broken map is never overwritten as empty", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => "not valid JSON" }),
-    );
-    await expect(loadSyncMapFile()).rejects.toThrow(/500/);
-  });
-
-  it("rejects an old flat map: the dev server upgrades it, the browser can't tell its world", async () => {
-    stubFetch(true, { "notes/corven.md": { id: "corven", baseType: "npc" } });
-    await expect(loadSyncMapFile()).rejects.toThrow(/predates per-world sync/);
-  });
-});
-
-// ── saveWorldSyncMap ──────────────────────────────────────────────────────────
-
-describe("saveWorldSyncMap", () => {
-  it("POSTs one world's map to the merge route", async () => {
-    const stub = vi.fn().mockResolvedValue({ ok: true });
-    vi.stubGlobal("fetch", stub);
-    const map: SyncMap = { "notes/corven.md": { id: "corven", baseType: "npc" } };
-    await saveWorldSyncMap("w", map);
-    expect(stub).toHaveBeenCalledWith(
-      "/__atlas/local/sync-map/world",
-      expect.objectContaining({
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ worldId: "w", map }),
-      }),
-    );
-  });
-
-  it("rejects when the response is not ok (e.g. 500)", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => "disk full" }),
-    );
-    await expect(saveWorldSyncMap("w", {})).rejects.toThrow(/500/);
   });
 });

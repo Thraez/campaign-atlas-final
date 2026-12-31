@@ -20,7 +20,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { DEV_API_PATHS, DEV_CANVAS_PATHS, DEV_EDITOR_V2_PATHS } from "./atlas/devRoutes";
+import {
+  DEV_API_PATHS,
+  DEV_API_PREFIX,
+  DEV_CANVAS_PATHS,
+  DEV_EDITOR_V2_PATHS,
+} from "./atlas/devRoutes";
 import { listTextFiles } from "./atlas/playerArtifact";
 
 export const DM_CONTENT_SENTINELS = [
@@ -30,15 +35,15 @@ export const DM_CONTENT_SENTINELS = [
   "SENTINEL_DM_BLOCK_001",
 ] as const;
 
-// Every dev-server endpoint path (from the route table's path list), plus
-// editor-only identifiers. A route added to scripts/atlas/devRoutes.ts is
-// fingerprinted automatically.
+// The start of every dev-server endpoint, which also finds a route nobody
+// listed, each path of scripts/atlas/devRoutes.ts, and editor-only names.
 export const EDITOR_CODE_FINGERPRINTS: readonly string[] = [
+  DEV_API_PREFIX,
   ...Object.values(DEV_API_PATHS),
   ...Object.values(DEV_CANVAS_PATHS),
   ...Object.values(DEV_EDITOR_V2_PATHS),
-  "saveAtlasPatchToLocalFs",
-  "AtlasPlacementEditor",
+  // The editor page of src/App.tsx: its chunk keeps the name.
+  "EditorPage",
   "/atlas/edit",
 ];
 

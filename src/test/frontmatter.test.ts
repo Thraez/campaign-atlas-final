@@ -109,7 +109,7 @@ describe("stringifyFrontmatter", () => {
   });
 
   it("round-trips entity-like frontmatter without dropping placements on other maps", () => {
-    // Mirrors the canonicalPlacementSave flow: parse, mutate, restringify.
+    // Parse, change, write back.
     const raw =
       "---\ntitle: Thornhold\natlas:\n  type: place\n  placements:\n    - mapId: overland\n      x: 0.5\n      y: 0.6\n    - mapId: regional\n      x: 0.2\n      y: 0.3\n---\nThe town of Thornhold.\n";
     const parsed = parseFrontmatter(raw);

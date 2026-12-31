@@ -1,20 +1,22 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import yaml from "js-yaml";
-import { CharacterKeysPanel } from "@/atlas/secrets/CharacterKeysPanel";
+import { CharacterKeysPanel, type CharacterKeysIo } from "@/atlas/secrets/CharacterKeysPanel";
 
 vi.mock("@/atlas/save/localFsSave", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/atlas/save/localFsSave")>()),
-  saveAtlasPatchToLocalFs: vi.fn().mockResolvedValue({ saved: 1, paths: [] }),
   hashContent: vi.fn().mockResolvedValue("sha256:abc123"),
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { saveAtlasPatchToLocalFs, hashContent, ConflictError } from "@/atlas/save/localFsSave";
+import { hashContent, ConflictError } from "@/atlas/save/localFsSave";
 import { toast } from "sonner";
 
-const mockSave = vi.mocked(saveAtlasPatchToLocalFs);
+/** The file as the editor's route gives it: its text, or null when there is none. */
+const read = vi.fn<CharacterKeysIo["read"]>();
+const write = vi.fn<CharacterKeysIo["write"]>();
+const io: CharacterKeysIo = { read, write };
 const mockHash = vi.mocked(hashContent);
 const mockToastError = vi.mocked(toast.error);
 
@@ -26,47 +28,28 @@ function stubClipboard(writeText: (text: string) => Promise<void>) {
   });
 }
 
-function stubFetchOk(jsonBody: unknown) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => jsonBody }),
-  );
-}
-
-function stubFetch404() {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }));
-}
-
-function stubFetchHang() {
-  vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
-}
-
 describe("CharacterKeysPanel — load/add/remove/persist contract (N36)", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockHash.mockResolvedValue("sha256:abc123");
-    mockSave.mockResolvedValue({ saved: 1, paths: ["content/world/_dm/character-keys.yaml"] });
+    write.mockResolvedValue(undefined);
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it("shows loading indicator while fetch is pending", () => {
-    stubFetchHang();
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+  it("shows loading indicator while the file is read", () => {
+    read.mockReturnValue(new Promise(() => {}));
+    render(<CharacterKeysPanel io={io} />);
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
-  it("shows empty state when no characters exist (404)", async () => {
-    stubFetch404();
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+  it("shows empty state when there is no file", async () => {
+    read.mockResolvedValue(null);
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => expect(screen.getByText(/No characters yet/i)).toBeInTheDocument());
   });
 
   it("populates rows from saved YAML on mount", async () => {
-    stubFetchOk({ contents: "Aria: key123\n" });
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockResolvedValue("Aria: key123\n");
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => {
       expect(screen.getByDisplayValue("Aria")).toBeInTheDocument();
       expect(screen.getByText("key123")).toBeInTheDocument();
@@ -74,50 +57,44 @@ describe("CharacterKeysPanel — load/add/remove/persist contract (N36)", () => 
   });
 
   it("Add character button adds a new empty-name row", async () => {
-    stubFetch404();
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockResolvedValue(null);
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => screen.getByText(/No characters yet/i));
     fireEvent.click(screen.getByRole("button", { name: /Add character/i }));
     expect(screen.getAllByLabelText("Character name")).toHaveLength(1);
   });
 
   it("Remove character removes the row from the list", async () => {
-    stubFetchOk({ contents: "Aria: key123\n" });
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockResolvedValue("Aria: key123\n");
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => screen.getByDisplayValue("Aria"));
     fireEvent.click(screen.getByRole("button", { name: /Remove character/i }));
     expect(screen.queryByDisplayValue("Aria")).toBeNull();
   });
 
-  it("Save button calls saveAtlasPatchToLocalFs with correct path and kind", async () => {
-    stubFetchOk({ contents: "Aria: key123\n" });
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+  it("Save keys writes the names and keys, over the file as it was read", async () => {
+    read.mockResolvedValue("Aria: key123\n");
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => screen.getByDisplayValue("Aria"));
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
-    await waitFor(() =>
-      expect(mockSave).toHaveBeenCalledWith(
-        expect.arrayContaining([
-          expect.objectContaining({
-            path: "content/world/_dm/character-keys.yaml",
-            kind: "world-yaml",
-          }),
-        ]),
-      ),
-    );
+    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    const [text, baseHash] = write.mock.calls[0];
+    expect(yaml.load(text)).toEqual({ Aria: "key123" });
+    expect(baseHash).toBe("sha256:abc123");
   });
 
   it("Save button is disabled while save is in flight", async () => {
-    stubFetchOk({ contents: "Aria: key123\n" });
-    mockSave.mockReturnValue(new Promise(() => {}));
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockResolvedValue("Aria: key123\n");
+    write.mockReturnValue(new Promise(() => {}));
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => screen.getByDisplayValue("Aria"));
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
     await waitFor(() => expect(screen.getByRole("button", { name: /Saving/i })).toBeDisabled());
   });
 
   it("puts the cursor in the name of a new character, and saves none without a name", async () => {
-    stubFetchOk({ contents: "Aria: key123\n" });
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockResolvedValue("Aria: key123\n");
+    render(<CharacterKeysPanel io={io} />);
     await screen.findByDisplayValue("Aria");
     fireEvent.click(screen.getByRole("button", { name: /Add character/i }));
     const name = screen.getAllByLabelText("Character name")[1];
@@ -134,18 +111,18 @@ describe("CharacterKeysPanel — load/add/remove/persist contract (N36)", () => 
     fireEvent.change(name, { target: { value: "aria" } });
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
     expect(screen.getByRole("alert")).toHaveTextContent("Two characters are called aria.");
-    expect(mockSave).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
     fireEvent.change(name, { target: { value: "Tamsin Reed" } });
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
-    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    await waitFor(() => expect(write).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(mockSave.mock.calls[0][0][0].content).toMatch(/Tamsin Reed: \S/);
+    expect(write.mock.calls[0][0]).toMatch(/Tamsin Reed: \S/);
   });
 
   it("shows an error toast when copying a key fails (N135)", async () => {
     stubClipboard(vi.fn().mockRejectedValue(new Error("denied")));
-    stubFetchOk({ contents: "Aria: key123\n" });
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockResolvedValue("Aria: key123\n");
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => screen.getByText("key123"));
     fireEvent.click(screen.getByRole("button", { name: /Copy key/i }));
     await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Could not copy key"));
@@ -162,18 +139,14 @@ describe("CharacterKeysPanel — load/add/remove/persist contract (N36)", () => 
 
 describe("CharacterKeysPanel — a failed load never offers an empty list to save (eval-2026-10/36)", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockHash.mockResolvedValue("sha256:abc123");
-    mockSave.mockResolvedValue({ saved: 1, paths: ["content/world/_dm/character-keys.yaml"] });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
+    write.mockResolvedValue(undefined);
   });
 
   it("a server error says the keys couldn't load and keeps Save off", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockRejectedValue(new Error("500"));
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(/Couldn't load the character keys/i),
     );
@@ -182,12 +155,8 @@ describe("CharacterKeysPanel — a failed load never offers an empty list to sav
   });
 
   it("a network error says so too, and Retry loads the file", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValue({ ok: true, status: 200, json: async () => ({ contents: "Aria: k1\n" }) });
-    vi.stubGlobal("fetch", fetchMock);
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue("Aria: k1\n");
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(/Couldn't load the character keys/i),
     );
@@ -200,24 +169,20 @@ describe("CharacterKeysPanel — a failed load never offers an empty list to sav
 
 describe("CharacterKeysPanel — every key survives a load and a save (eval-2026-10/36)", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockHash.mockResolvedValue("sha256:abc123");
-    mockSave.mockResolvedValue({ saved: 1, paths: ["content/world/_dm/character-keys.yaml"] });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
+    write.mockResolvedValue(undefined);
   });
 
   it("a hand-edited numeric key loads as its text and is saved as a string", async () => {
-    stubFetchOk({ contents: "Aria: k1\nBob: 12345\nCara: 0123\n" });
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockResolvedValue("Aria: k1\nBob: 12345\nCara: 0123\n");
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => expect(screen.getByDisplayValue("Bob")).toBeInTheDocument());
     expect(screen.getByText("12345")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
-    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    await waitFor(() => expect(write).toHaveBeenCalled());
     // Read back the way the build does (default schema, strings only).
-    expect(yaml.load(mockSave.mock.calls[0][0][0].content)).toEqual({
+    expect(yaml.load(write.mock.calls[0][0])).toEqual({
       Aria: "k1",
       Bob: "12345",
       Cara: "0123",
@@ -225,8 +190,8 @@ describe("CharacterKeysPanel — every key survives a load and a save (eval-2026
   });
 
   it("an entry that isn't a name and a key blocks saving and is named", async () => {
-    stubFetchOk({ contents: "Aria: k1\nBob:\n  nested: x\nCara: [a, b]\n" });
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    read.mockResolvedValue("Aria: k1\nBob:\n  nested: x\nCara: [a, b]\n");
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => expect(screen.getByDisplayValue("Aria")).toBeInTheDocument());
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent(/Bob/);
@@ -236,33 +201,20 @@ describe("CharacterKeysPanel — every key survives a load and a save (eval-2026
 });
 
 describe("CharacterKeysPanel — a save conflict re-reads the file and keeps the DM's rows (eval-2026-10/36)", () => {
-  const fileResponse = (contents: string) => ({
-    ok: true,
-    status: 200,
-    json: async () => ({ contents }),
-  });
-
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockHash.mockImplementation(async (c: string) => `h:${c}`);
-    mockSave.mockResolvedValue({ saved: 1, paths: ["content/world/_dm/character-keys.yaml"] });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
+    write.mockResolvedValue(undefined);
   });
 
   it("merges the file's new state, says what changed outside, and the next save uses the new baseHash", async () => {
     const before = "Aria: k1\nBob: k2\nEve: k5\n";
     const after = "Aria: k1-new\nBob: k2-outside\nDag: k4\n";
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValueOnce(fileResponse(before)).mockResolvedValue(fileResponse(after)),
-    );
-    mockSave.mockRejectedValueOnce(
+    read.mockResolvedValueOnce(before).mockResolvedValue(after);
+    write.mockRejectedValueOnce(
       new ConflictError("stale-base", "content/world/_dm/character-keys.yaml", "h:other"),
     );
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => screen.getByDisplayValue("Bob"));
 
     // The DM regenerates Bob's key and adds Cara, unsaved.
@@ -286,10 +238,10 @@ describe("CharacterKeysPanel — a save conflict re-reads the file and keeps the
     expect(screen.getByText("k1-new")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
-    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(2));
-    const second = mockSave.mock.calls[1][0][0];
-    expect(second.baseHash).toBe(`h:${after}`);
-    const saved = yaml.load(second.content) as Record<string, string>;
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    const [text, baseHash] = write.mock.calls[1];
+    expect(baseHash).toBe(`h:${after}`);
+    const saved = yaml.load(text) as Record<string, string>;
     expect(Object.keys(saved).sort()).toEqual(["Aria", "Bob", "Cara", "Dag"]);
     expect(saved.Aria).toBe("k1-new");
     expect(saved.Dag).toBe("k4");
@@ -300,17 +252,11 @@ describe("CharacterKeysPanel — a save conflict re-reads the file and keeps the
 
   it("a file created after an absent load is merged in, not refused forever", async () => {
     const created = "Aria: k1\n";
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce({ ok: false, status: 404 })
-        .mockResolvedValue(fileResponse(created)),
-    );
-    mockSave.mockRejectedValueOnce(
+    read.mockResolvedValueOnce(null).mockResolvedValue(created);
+    write.mockRejectedValueOnce(
       new ConflictError("already-exists", "content/world/_dm/character-keys.yaml"),
     );
-    render(<CharacterKeysPanel contentRoot="content" world="world" />);
+    render(<CharacterKeysPanel io={io} />);
     await waitFor(() => screen.getByText(/No characters yet/i));
     fireEvent.click(screen.getByRole("button", { name: /Add character/i }));
     fireEvent.change(screen.getByLabelText("Character name"), { target: { value: "Cara" } });
@@ -321,9 +267,9 @@ describe("CharacterKeysPanel — a save conflict re-reads the file and keeps the
     expect(screen.getByDisplayValue("Cara")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Save keys/i }));
-    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(2));
-    const second = mockSave.mock.calls[1][0][0];
-    expect(second.baseHash).toBe(`h:${created}`);
-    expect(Object.keys(yaml.load(second.content) as object).sort()).toEqual(["Aria", "Cara"]);
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    const [text, baseHash] = write.mock.calls[1];
+    expect(baseHash).toBe(`h:${created}`);
+    expect(Object.keys(yaml.load(text) as object).sort()).toEqual(["Aria", "Cara"]);
   });
 });

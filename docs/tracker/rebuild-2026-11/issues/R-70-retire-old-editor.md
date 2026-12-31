@@ -1,13 +1,139 @@
 # R-70 Retire the old editor and the v1 path (phase 7)
 
-Status: ready, blocked
-Blocked by: the switch (R-67), and the owner's word on each line under "Missing"
+Status: steps 1 and 2 in review, steps 3 and 4 open
+Blocked by: steps 3 and 4 wait for section 8
 Size: L
-Branch: `phase6-retire` (this plan and its script only; nothing is deleted yet)
+Branch: `retire-old-editor`, from main of 2026-12-31. It holds `phase6-retire-editor`, where step 1 was first built
 Model: Opus
 
 Old editor: `src/pages/AtlasPlacementEditor.tsx`, `/atlas/edit`. New editor: `src/editor/`. The branches read
 for this: R-63 notes, R-64 publish, R-65 sync, R-66 world, R-67 cutover, as of 2026-12-23.
+
+## Steps 1 and 2 on today's main, 2026-12-31
+
+The owner gave his word that the old editor may go.
+
+**Step 1.** `phase6-retire-editor` joined with main in one merge. One conflict: `build-full-world-yaml.test.ts`, where
+main had renamed a map in a test that goes. `retire-graph.ts --cut src/pages/AtlasPlacementEditor.tsx`, run on main of
+that day, finds the same 118 files. Added: ESLint keeps every `**/editor/**` folder out of the player's entry files,
+and the scan looks for `EditorPage`, the name of the page's file in a build.
+
+**Step 2.** The old page's ten routes are gone, with what only they used: `runPublishCheck`, `runPublishPush`, the
+save client in `localFsSave`, the two sync-map calls in `useSyncSettings`, `CharacterKeysPanel`'s old way of saving,
+`computeAtlasDiff`, `writeRevealed` and the result types of the old Publish. The scan now looks for `/__atlas/`
+itself, so it also finds a route no list names.
+
+**What stays in step 2, against 4b and section 6.** `npm run atlas:sync` on v1 content runs through
+`fsVaultPort.ts`, which calls `handleSaveRequest`, `handleVaultScanRequest`, `handleVaultImageCopyRequest` and
+`handleLocalWriteRequest`. The first three are the v1 path and go in step 3, with `handleSaveRequest`'s `rebuild`,
+which only tests ask for now. `snapshot-baseline` stays too: the v1 chain of `atlas:publish` runs it.
+
+**Tests of step 2 that went, and what holds the same now**
+
+| Old test                                                                       | What it held                                                                             | Now                                                                                                           |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `runPublishPush.integration`                                                   | the push sends only its paths, never from a wrong branch, never without a green check    | `editor-publish`, `publish-push-v2`                                                                           |
+| same, and `writeRevealed`                                                      | `revealed.json` names only what ships                                                    | `editor-publish` ("records what a campaign's players newly get"), `campaign-revealed`, `revealed`             |
+| `build-lock-until-settled`                                                     | a build that outlives its request keeps the lock                                         | `editor-build-lock`, `buildLock`                                                                              |
+| `write-failed-not-saved`, `rebuildFailure`, the client half of `local-fs-save` | a write that was rolled back isn't shown as saved                                        | `editor-v2-routes` ("together, or neither"); the old page was the only caller                                 |
+| the image list, delete and `clean-asset` cases of `atlas-save-plugin`          | paths outside the picture folders refused, metadata out                                  | `editor-upload-metadata`, `editor-v2-routes`; the shared cleaning keeps its tests through `handleSaveRequest` |
+| the routes' cases in `sync-any-world`, `hosting-guard`, `live-content-v2`      | one world's sync map at a time, no vault picture while public, no v1 write on v2 content | the same files, asked of the functions `atlas:sync` uses                                                      |
+| `atlas-diff`                                                                   | the old list of changes                                                                  | `campaignChanges` has its own tests                                                                           |
+
+**Packages without a user**, still in `package.json`: `@radix-ui/react-label`, `-popover`, `-slider`, `-switch`,
+`-tabs`, `zod`, and for tests `fake-indexeddb`.
+
+**Checked:** types, lint, format, `test:ci`, and `atlas:publish` with its 16 scans on the real content. The scan
+refuses the editor's own build. In the browser, on a copy of the content: `/atlas/edit` opens, a new note with text
+and its pin are saved hidden, three undos leave no change in git, a player key is saved, `/atlas/edit-next` and the
+old routes are not found. Not tried: the way back, Sync against a real vault, and a push from Publish.
+
+## Step 1, done 2026-12-24
+
+Written on `phase6-retire-editor`. What it says of the server routes, `CharacterKeysPanel` and the packages is
+answered by the section above.
+
+The old editor's page is deleted. `/atlas/edit` is the new editor and nothing else; `/atlas/edit-next` is gone.
+
+**What went**
+
+- 118 source files, 21,517 lines: the page (2,895 lines) and the 117 files only it used.
+- 131 test files, 18,292 lines. 72 used only old code. 59 also touched something that stays, such as the reader of
+  a note's head or the save client; those have tests of their own.
+- 12 mixed test files lost only the cases of the old page (911 lines out, 71 in). They are listed below.
+- The style of the old picture handles in `src/index.css`.
+- With what the branch did before: 296 files changed, about 41,060 lines out and 260 in.
+
+**The list against 4a.** The script finds 118 files again, 21,635 lines by its own way of counting. Two names
+changed since the plan: `editor/toolbarActions` goes too, because the new editor has its own buttons (R-72), and
+`content/misfiledEntity` stays, because the new editor uses it (R-89).
+
+**What stays, so there is a way back**
+
+- Every old server route, Publish's old path on the server, the migration, `--down` and the v1 build. Nothing in
+  `scripts/` changed but comments, the address of the page, what `atlas:new` prints, and the old page's name in the
+  words `check-no-secrets` looks for. It still looks for `/atlas/edit` and every route.
+- Going back to the old editor is: revert this pull request, then `--down` (section 8). `--down` alone is not
+  enough any more: on v1 content `/atlas/edit` would open the test world.
+
+**Which old test went on which proof.** "Broken" means the rule was broken on purpose and the v2 test named went
+red. 25 rules were broken in the round before. Those marked * were broken now, against the tests as they are.
+
+| Old test                                                                                                           | What it held                                       | Seen to go red on v2 when broken                                                                              |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `projectMapForPlayer`                                                                                              | pins, areas, routes: hidden, under fog, no setting | `build-v2`, `hidden-markers`: own setting, under fog, missing setting, hidden note                            |
+| `filter-entities-for-lens`, `category-list-lens`, the page's smoke test                                            | the editor's player view lists no hidden note      | `editor-notes` ("notes seen by"), `editor-campaigns-areas-fog` ("pins seen by")                               |
+| `EntityPanes`, the pane cases of `player-preview-leak-regression`                                                  | the player pane has no DM text, no hidden name     | `editor-notes`: DM text kept \*, hidden links kept \*                                                         |
+| same, Connections                                                                                                  | no tie the DM hid, none to a hidden note           | `build-v2`, `hidden-markers`: a hidden tie \*, a tie to an unknown or hidden note \*. The unit test stays too |
+| `atlas-patch-engine`, `atlas-publish-check`, `publish-check-link-leaks`, `publish-check-resolver`, `atlas-regions` | the old check blocks what the build refuses        | `build-v2`: exit 3, 5, 6, 7, a link to a hidden note, `publish: false`, a leftover entry (exit 11) \*         |
+| the drafts in `atlas-routes-fog` and `world-yaml-leak-rule`                                                        | the same, while drawing                            | the same                                                                                                      |
+| `useSoundscapeDraft`, `newEntitySave`                                                                              | new things start hidden                            | `editor-sound`, `editor-note-text`, `editor-note-store`, `editor-store`: note, pin, route, sound              |
+| `build-full-world-yaml`                                                                                            | a missing setting is written as `dm`               | `hidden-markers`: a missing setting read as player                                                            |
+| the drawing cases of `fog-shape-area`                                                                              | a flat shape is refused                            | `editor-campaigns-areas-fog` \*; the file rule stays tested                                                   |
+
+Two old tests went on R-92's table, not on a fault I broke myself: `map-import-zip` (metadata in map pictures,
+now `editor-upload-metadata`) and `useMdImportFlow-vault-images` (a refused picture leaves no link, now
+`sync-module`). The other old tests held how the old page worked, not what players may see.
+
+One break stayed green: letting a tie to a hidden note through. A second check stops it, since a hidden note
+isn't in the list of notes a tie may name. With that second check broken two tests go red.
+
+**The mixed files that stay:** `accessibility-labels`, `assetCredits-registry`, `atlas-routes-fog`, `audioAssetUrl`,
+`build-import-changes`, `fog-shape-area`, `player-preview-leak-regression`, `publish-check-build-parity`,
+`sync-any-world`, `sync-safety`, `world-yaml-leak-rule`, `write-failed-not-saved`. The parity file is now
+`strict-build-refusals`: all 11 vaults, held to the strict build alone. `player-import-graph` stays and points at
+the new page. `player-preview-leak-regression` got one case more, for ties.
+
+**Provisional calls**
+
+1. `/atlas/edit-next` gives "no page at this address" and does not send you on. It was only ever a building site.
+2. `CharacterKeysPanel` keeps its old way of saving (`localFsIo`) until step 2. Only its tests use it.
+3. The three files that were unused before (`scripts/atlas/slugify.ts`, `yaml/canon.ts`, `NavLink.tsx`) wait for
+   step 4, with the five packages nothing imports now (`@radix-ui/react-label`, `-popover`, `-slider`, `-switch`,
+   `-tabs`) and the exports without a user.
+4. `docs/CODEBASE_MAP.md`, `AGENTS.md` and `GLOSSARY.md` name the new page. Other docs wait for step 3.
+
+**Checked**
+
+- Types, lint, and once `npm run test:safety`: 38 files, 1435 tests passed, 5 skipped.
+- In headless Chrome on the test world: the page opens at `/atlas/edit`; notes, fog, sync, paste, campaigns, world
+  settings and player keys open; a new pin starts hidden and undo takes it away; a note reads as a campaign;
+  Timeline's link lands on the calendar; Publish opened and was stopped.
+- A player build of the site's code: `check-no-secrets` is clean, and a search for words of both editors finds
+  nothing. The editor build of the same code is refused by the same scan, so the scan still works.
+- In headless Chrome on the real content, looking only: `/atlas/edit` opens, and Preview as players builds, passes
+  its 16 checks and shows the players' site. After Back to editing its address is closed. No file changed.
+- Read side by side, not broken on purpose: `editor-upload-metadata` holds what `map-import-zip` held about
+  metadata, and `sync-module` ("drops a refused embed") what `useMdImportFlow-vault-images` held.
+
+**Known limits**
+
+- The whole suite and `npm run gate` were not run. They run when the branches are joined.
+- The old route `clean-asset` has no caller and goes in step 2. Its handler has its own tests again, in
+  `atlas-save-plugin`: metadata goes, a path outside the picture folders and a turned map are refused.
+- `State.md` and `docs/TODO.md` still name old files.
+- Not tried: a full publish, an edit on the real content, and the way back (revert, then `--down`).
+- `phase6-all` and `phase6-switchover` were both fully in this branch when it was made.
 
 ## 1. Missing: what the owner loses if nothing is done
 
@@ -240,7 +366,7 @@ Run the script again and compare with 4a.
   Without this the test passes because the file is gone, and proves nothing.
 - `check-no-secrets.ts`: take out only `AtlasPlacementEditor`. `eslint.config.js`: the import rule's file list.
   `devRoutes.ts`: the page is `/atlas/edit`.
-- Proof: `grep -rn "AtlasPlacementEditor\|placementOverrides" src scripts` finds nothing.
+- Proof: `grep -rn "AtlasPlacementEditor\|placementOverrides" src scripts` finds nothing. Done, see the top.
 
 **Step 2, its server side.** The left column of 4b, `runPublishCheck`, `runPublishPush`, `snapshot-baseline`,
 and the command-line Sync's old port once it has moved.

@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** R-67: once the live content is schema v2, the new editor owns it and the old one can't write. */
+/** R-67: once the live content is schema v2, the editor owns it and the v1 write is refused. */
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -11,7 +11,6 @@ import {
   DEV_ROUTES,
   handleSaveRequest,
 } from "../../../scripts/vite-plugin-atlas-save";
-import { DEV_API_PATHS } from "../../../scripts/atlas/devRoutes";
 import { readEditorConfig } from "../../../scripts/atlas/editor-routes/contentRoot";
 import { EDITOR_V2_ROUTES } from "../../../scripts/atlas/editor-routes";
 import { childEnv } from "../../../scripts/atlas/editor-publish/child";
@@ -63,7 +62,7 @@ describe("before the switch (v1 content)", () => {
     expect([...loadCampaignStores(root).values()][0]).toContain(".atlas-campaigns");
   });
 
-  it("the old editor's save is not refused for it", async () => {
+  it("the v1 write is not refused for it", async () => {
     const r = await handleSaveRequest(save, root);
     expect(r.payload).not.toMatchObject({ error: "ContentIsV2" });
   });
@@ -83,7 +82,7 @@ describe("after the switch (v2 content)", () => {
     expect([...loadCampaignStores(root).values()][0]).toContain(".live-stores");
   });
 
-  it("npm run dev:test-world opens the test world, and the old editor stays refused", async () => {
+  it("npm run dev:test-world opens the test world, and the v1 write stays refused", async () => {
     vi.stubEnv(TEST_WORLD_ENV, "1");
     try {
       expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content-next"));
@@ -96,32 +95,29 @@ describe("after the switch (v2 content)", () => {
     expect(readEditorConfig(root).contentRoot).toBe(path.join(root, "content"));
   });
 
-  it("every write of the old editor is refused, and nothing is written", async () => {
+  it("the v1 write is refused, and nothing is written", async () => {
     expect(await handleSaveRequest(save, root)).toMatchObject({
       status: 403,
       payload: { error: "ContentIsV2" },
     });
-    const router = createDevRouter(DEV_ROUTES, root);
-    const server = http.createServer((q, s) => router(q, s, () => s.end("next")));
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    try {
-      for (const [method, p] of [
-        ["POST", DEV_API_PATHS.save],
-        ["POST", DEV_API_PATHS.vaultImageCopy],
-        ["DELETE", DEV_API_PATHS.assetsImages],
-        ["POST", DEV_API_PATHS.publishCheck],
-        ["POST", DEV_API_PATHS.publishPush],
-      ] as const) {
-        const body = method === "POST" ? JSON.stringify(save) : undefined;
-        const res = await fetch(origin + p, { method, headers: { Origin: origin }, body });
-        expect(res.status, p).toBe(403);
-        expect(await res.json(), p).toMatchObject({ error: "ContentIsV2" });
-      }
-    } finally {
-      await new Promise((r) => server.close(r));
-    }
     expect(fs.existsSync(path.join(root, "content", "vale"))).toBe(false);
+  });
+
+  it("the old editor's routes are gone: nothing in the dev server answers them (R-70)", () => {
+    const paths = new Set([...DEV_ROUTES, ...EDITOR_V2_ROUTES].map((r) => r.path));
+    for (const p of [
+      "/__atlas/save",
+      "/__atlas/read",
+      "/__atlas/vault-scan",
+      "/__atlas/vault-image-copy",
+      "/__atlas/clean-asset",
+      "/__atlas/assets/images",
+      "/__atlas/publish-check",
+      "/__atlas/publish-push",
+      "/__atlas/local/sync-map.json",
+      "/__atlas/local/sync-map/world",
+    ])
+      expect(paths.has(p), p).toBe(false);
   });
 
   it("the DM's /atlas shows the map images of the live content, and plays its sounds", async () => {

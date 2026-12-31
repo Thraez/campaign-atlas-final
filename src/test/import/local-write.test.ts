@@ -47,11 +47,11 @@ describe("handleLocalWriteRequest", () => {
     expect(JSON.parse(written)).toEqual(settings);
   });
 
-  it("refuses sync-map.json: it is written per world through the merge route (R-14)", async () => {
+  it("refuses sync-map.json: Sync writes it, one world at a time (R-14)", async () => {
     const syncMap = { "notes/corven.md": { id: "corven", baseType: "npc" } };
     const r = await handleLocalWriteRequest("sync-map.json", JSON.stringify(syncMap), tmpDir);
     expect(r).toMatchObject({ ok: false, status: 400 });
-    expect(JSON.stringify(r)).toContain("/__atlas/local/sync-map/world");
+    expect(JSON.stringify(r)).toContain("written by Sync");
     await expect(fs.access(path.join(tmpDir, ".local-atlas", "sync-map.json"))).rejects.toThrow();
   });
 
