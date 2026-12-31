@@ -35,6 +35,7 @@ import {
   toSearchText,
 } from "@/atlas/search/search";
 import type { MapEntry } from "@/atlas/search/mapEntries";
+import { PinNames } from "@/atlas/pins/PinNames";
 import { sanitizeAtlasHtml } from "@/atlas/sanitizeHtml";
 import { loadVisitedOrdered } from "@/atlas/visited/visitedPlaces";
 import { loadAllNotes } from "@/atlas/notes/playerNotes";
@@ -70,6 +71,8 @@ interface Row {
   /** Heading above the first row that has it; rows of one group stand together. */
   group?: string;
   titleHtml?: string | null;
+  /** Marks what was found in a pin's name. */
+  mark?: (name: string) => string | null;
   textHtml?: string | null;
 }
 
@@ -94,10 +97,12 @@ function blurb(e: Found): string {
 /** Mark what was found in the title and in the line under it. */
 function foundRow(e: Found, terms: string[]): Row {
   const titleHtml = highlightMatch(e.title, terms);
+  const mark = (name: string) => highlightMatch(name, terms);
+  const named = titleHtml || e.pinNames?.some(mark);
   const inSummary = e.summary ? highlightMatch(e.summary, terms) : null;
   // The summary says who someone is: only a hit the reader can't see yet replaces it.
-  const textHtml = inSummary ?? (titleHtml && blurb(e) ? null : snippet(e.bodyText, terms));
-  return { e, titleHtml, textHtml };
+  const textHtml = inSummary ?? (named && blurb(e) ? null : snippet(e.bodyText, terms));
+  return { e, titleHtml, mark, textHtml };
 }
 
 /**
@@ -598,7 +603,7 @@ export function SearchPalette({
 
 /** Kept as drawn until its own row changes: cleaning the marked text is slow on a phone. */
 const ResultRow = memo(function ResultRow({
-  row: { e, titleHtml, textHtml },
+  row: { e, titleHtml, mark, textHtml },
   index,
   active,
   placed,
@@ -663,6 +668,7 @@ const ResultRow = memo(function ResultRow({
           ) : (
             <span className="text-[0.9375rem] font-medium">{e.title}</span>
           )}
+          {e.pinNames && <PinNames names={e.pinNames} mark={mark} />}
           {type && (
             <span className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">
               {type}

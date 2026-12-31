@@ -280,7 +280,29 @@ describe("an edge that fades into the map round it (R-125)", () => {
     expect(flag(runCommand(testSet(), blendIntoSea(TOWN, "base", true)))).toBeUndefined();
   });
 
-  it("the original fades softly until its blended picture is there", () => {
+  it("shows nothing until its blended picture is there, and the original if there will be none (R-129)", async () => {
+    let fail = (_: Error) => {};
+    vi.spyOn(blendApi, "picture").mockReturnValue(new Promise((_, no) => (fail = no)));
+    vi.spyOn(blendApi, "sea").mockReturnValue(new Promise(() => {}));
+    const set = runCommand(testSet(), fadeIntoMap(TOWN, "base", true));
+    const { result, unmount } = renderHook(() =>
+      useBlend({ set, viewId: null, hidden: () => false, plain: null }),
+    );
+    const layer = () =>
+      buildEditorTree(set, (src) => src, { blend: result.current.tree }).byId.get(TOWN)!.map.layers[0]; // prettier-ignore
+    expect(layer()).toMatchObject({ blended: true, softEdge: undefined });
+    expect(layer().src).toMatch(/^data:/);
+    // Other pictures are there at once.
+    expect(result.current.tree.layers(MAP, findMap(set, MAP)!.map.layers as never)[0].src).toMatch(/\.png$/); // prettier-ignore
+    await vi.waitFor(() => expect(blendApi.picture).toHaveBeenCalled());
+    await act(async () => fail(new Error("no")));
+    expect(layer().src).toMatch(/oskmark\.png$/);
+    expect(layer().softEdge).toBeDefined();
+    unmount();
+    vi.restoreAllMocks();
+  });
+
+  it("an original that shows after all fades softly, but not while one draws on it", () => {
     const soft = (set: ReturnType<typeof testSet>) =>
       buildEditorTree(set, (src) => src).byId.get(TOWN)!.map.layers[0].softEdge;
     expect(soft(testSet())).toBeUndefined();

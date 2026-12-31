@@ -16,7 +16,12 @@ import fs from "node:fs";
 import sharp from "sharp";
 import type { MapDocument, MapLayer, OceanPlacement } from "../../../src/atlas/content/schema";
 import { validateBlendV2, type BlendV2 } from "../../../src/atlas/content/schemaV2";
-import { readMapImagePath } from "../../../src/atlas/content/v2SourceSet";
+import {
+  isSafeWorldId,
+  readMapImagePath,
+  readSourceFile,
+  worldFile,
+} from "../../../src/atlas/content/v2SourceSet";
 import type { DevRoute, DevRouteReply } from "../../vite-plugin-atlas-save";
 import {
   fadeEdge,
@@ -38,6 +43,7 @@ import type { SeaSample } from "../ocean/seaTint";
 import { planShore, type Shore, type ShorePlan } from "../ocean/shore";
 import { stripImageMetadata } from "../pngMetadata";
 import { editorReply, EditorRouteError, hashOf, insideRoot, readEditorConfig } from "./contentRoot";
+import { imageRoute } from "./image";
 
 /** The picture while a slider moves: both the steps and the picture are this long at most. */
 export const QUICK_SIDE = 640;
@@ -429,4 +435,39 @@ export const blendSeaRoute: DevRoute = {
   takesBuildLock: false,
   body: { maxBytes: 16 * MB },
   handle: ({ root, body }) => editorReply(() => handleBlendSea(root, body)),
+};
+
+/**
+ * A picture that fades into the land, by its place in the world file: the DM's own `/atlas` build has
+ * the originals (`dmMapFiles.ts`). The original itself when it can't fade: the editor says why.
+ */
+export const blendedImageRoute: DevRoute = {
+  method: "GET",
+  path: DEV_EDITOR_V2_PATHS.blendedImage,
+  takesBuildLock: false,
+  body: null,
+  handle: (req) =>
+    editorReply(async () => {
+      const [world, mapId, layerId] = ["world", "map", "layer"].map((k) => req.url.searchParams.get(k) ?? ""); // prettier-ignore
+      if (!isSafeWorldId(world)) throw new EditorRouteError(403, "PathRefused", "that isn't a world"); // prettier-ignore
+      const { contentRoot } = readEditorConfig(req.root);
+      const file = insideRoot(contentRoot, worldFile(world));
+      const source = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+      const read = readSourceFile(worldFile(world), source);
+      const maps = read.ok && read.value.kind === "world" ? read.value.file.maps : [];
+      const map = maps.find((m) => m.id === mapId);
+      const layer = map?.layers.find((l) => l.id === layerId);
+      if (!map || !layer) throw new EditorRouteError(404, "NotFound", "that picture is missing");
+      const rel = `${world}/_atlas/${layer.src}`;
+      if (layer.blend && landRecipe(layer.blend)) {
+        try {
+          return await handleBlendPicture(req.root, { path: rel, blend: layer.blend, on: { layer: layerId, map } }); // prettier-ignore
+        } catch (e) {
+          if (!(e instanceof EditorRouteError) || !NO_PICTURE.includes(e.code)) throw e;
+        }
+      }
+      const url = new URL(req.url);
+      url.search = new URLSearchParams({ path: rel }).toString();
+      return imageRoute.handle({ ...req, url });
+    }),
 };

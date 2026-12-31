@@ -91,6 +91,8 @@ disguise, say. Players see that name on the map, on the small card when they poi
 opens, also when they come to it by a link. If a note has pins with different names, the story has the name of the pin
 they pressed; come to in another way, it has the note's title.
 
+The search, **Browse** and the timeline find the pin's name too, and show it beside the title: **on the map: Quiet Inn**.
+
 This doesn't keep the note's title secret. Players who may read the note still find the title in the search, in **Browse**,
 in the timeline, in lists such as **Inside**, in links from other notes and in the note's own text. The page's address
 often holds it too. The note's other names stand on the card under **aka**. Is the real name a secret? Then make a note

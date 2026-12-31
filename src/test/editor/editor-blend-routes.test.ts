@@ -124,7 +124,27 @@ describe("the preview is what is built", () => {
     const quick = await pixels(Buffer.from(await (await ask(LAND, { quick: true })).arrayBuffer()));
     expect(quick.data[3]).toBe(0);
 
-    const none = await ask({ into: "land", leaveOut: [[[0, 0], [1, 0], [1, 1], [0, 1]]] }); // prettier-ignore
+    // The DM's own /atlas asks by its place, and gets the same (R-129).
+    const place = (map: string, layer = "base", world = "quessaly") =>
+      fetch(`${origin}${P.blendedImage}?${new URLSearchParams({ world, map, layer })}`);
+    const shown = await place("oskmark");
+    expect(shown.headers.get("content-type")).toBe("image/png");
+    const dm = await pixels(Buffer.from(await shown.arrayBuffer()));
+    expect(dm.data.equals(built.data)).toBe(true);
+    // One that can't fade shows its original, as the editor does.
+    const file = at("quessaly/_atlas/world.yaml");
+    const text = fs.readFileSync(file, "utf8");
+    const gone = { into: "land", leaveOut: [[[0, 0], [1, 0], [1, 1], [0, 1]]] }; // prettier-ignore
+    fs.writeFileSync(file, text.replace(JSON.stringify(LAND), JSON.stringify(gone)));
+    expect(fs.readFileSync(file, "utf8")).not.toBe(text);
+    const whole = Buffer.from(await (await place("oskmark")).arrayBuffer());
+    fs.writeFileSync(file, text);
+    expect(whole.equals(fs.readFileSync(at(TOWN)))).toBe(true);
+    expect((await place("gone")).status).toBe(404);
+    expect((await place("oskmark", "gone")).status).toBe(404);
+    expect((await place("oskmark", "base", "../quessaly")).status).toBe(403);
+
+    const none = await ask(gone);
     expect(none.status).toBe(422);
     expect((await none.json()).detail).toMatch(/^It can't fade like this: nothing of it is left/);
     for (const bad of [

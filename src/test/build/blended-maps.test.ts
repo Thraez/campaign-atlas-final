@@ -505,7 +505,7 @@ describe("a picture that fades into the map round it (R-125)", () => {
     }
   }, 60_000);
 
-  it("the DM's own atlas shows the original, and says it has no edge; the ones in the sea don't", async () => {
+  it("the DM's own atlas names the original, and says it is to be blended; the ones in the sea don't", async () => {
     const r = town(LAND);
     const built = await quietly(() => runBuild({ player: false, strict: false }, r));
     expect(built, built.error).toMatchObject({ ok: true });
@@ -513,10 +513,7 @@ describe("a picture that fades into the map round it (R-125)", () => {
     const flagged = maps.filter((m) => m.layers.some((l) => "blended" in l));
     expect(flagged.map((m) => m.id)).toEqual(["oskmark"]);
     expect(flagged[0].layers[0]).toMatchObject({ blended: true });
-    const { x, y } = flagged[0].layers[0].softEdge!;
-    expect([x[0], y[0]]).toEqual([0, 0]);
-    // The strip is as wide on every side; the picture is 600 by 400.
-    expect(x[1] * 600).toBeCloseTo(y[1] * 400);
+    expect(flagged[0].layers[0]).not.toHaveProperty("softEdge");
     expect(flagged[0].layers[0].src).toMatch(/oskmark\.png$/);
   }, 60_000);
 

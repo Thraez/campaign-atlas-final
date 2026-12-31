@@ -107,6 +107,12 @@ export function matchItems(old: readonly unknown[], next: readonly unknown[]): n
     });
   const oldNames = old.map(nameOf);
   const nextNames = next.map(nameOf);
+  // Where it was, before another one that is the same: a pin moved onto its note's other pin.
+  next.forEach((b, i) => {
+    if (i >= old.length || !same(old[i], b)) return;
+    from[i] = i;
+    free.delete(i);
+  });
   take((a, b) => same(a, b));
   // Renamed, before a new one with its old id can take its place.
   next.forEach((b, j) => {

@@ -1,6 +1,6 @@
 /** What a note is called on its card: as on its pin. */
 import { expect, it } from "vitest";
-import { namedAsPin } from "@/atlas/pins/pinName";
+import { namedAsPin, pinNamesOf } from "@/atlas/pins/pinName";
 import { makeEntity, makePlacement } from "../helpers/makeProject";
 
 const note = makeEntity({ id: "lair", title: "The Lair" });
@@ -33,4 +33,14 @@ it("is the note itself without a pin, or with a pin that has no name of its own"
   expect(namedAsPin(note, [pin(1, "The Lair")])).toBe(note);
   expect(namedAsPin(note, [pin(1)])).toBe(note);
   expect(note.title).toBe("The Lair");
+});
+
+it("a search knows each name its pins have, once, but never the title's", () => {
+  const placements = [inn, pin(2, "Mill"), pin(3, "The Lair"), pin(4, "Quiet Inn"), pin(5), pin(6, "Shop", "shop")]; // prettier-ignore
+  const project = { entities: [note, makeEntity({ id: "shop", title: "Shop" })], placements };
+  expect(pinNamesOf(project, "lair")).toEqual(["Quiet Inn", "Mill"]);
+  // The same list each time: a search keeps what it worked out for a note.
+  expect(pinNamesOf(project, "lair")).toBe(pinNamesOf(project, "lair"));
+  expect(pinNamesOf(project, "shop")).toEqual([]);
+  expect(pinNamesOf(project, "gone")).toEqual([]);
 });

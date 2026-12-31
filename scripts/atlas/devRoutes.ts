@@ -29,6 +29,8 @@ export const DEV_EDITOR_V2_PATHS = {
   imageTrash: "/__atlas/v2/image-trash",
   /** The live preview of a map blended into the sea (R-122): POST a recipe, get the picture. */
   blendPicture: "/__atlas/v2/blend/picture",
+  /** GET a map's picture that fades into the land as its world file has it now, for the DM's `/atlas`. */
+  blendedImage: "/__atlas/v2/blend/image",
   /** The same for the sea's colour round the maps of one view. */
   blendSea: "/__atlas/v2/blend/sea",
   write: "/__atlas/v2/write",

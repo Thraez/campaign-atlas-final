@@ -603,6 +603,13 @@ describe("pin label and style (ADR-0003 addendum)", () => {
       "{ note: pellam-ferry, x: 300, y: 200, visibility: player }",
       '{ note: pellam-ferry, x: 300, y: 200, visibility: player, label: "%%dm only%%" }',
     );
+    // A pin players don't get, of a note they do: its name goes nowhere, the search list included (R-129).
+    edit(
+      root,
+      "quessaly/_atlas/world.yaml",
+      `- ${pin},`,
+      `- { note: gilda-moth, x: 20, y: 15, visibility: dm, label: "Smugglers den" }\n      - ${pin},`,
+    );
     silence();
     const r = await runBuild({ player: true, strict: true, campaign: "main" }, root);
     vi.restoreAllMocks();
@@ -615,7 +622,9 @@ describe("pin label and style (ADR-0003 addendum)", () => {
     const ferry = placements.find((p) => p.entityId === "pellam-ferry");
     expect(ferry?.label).not.toBe("");
     expect(ferry).not.toHaveProperty("pin");
-    expect(wordsIn(storeOf(root, "main"), ["owes the guild", "dm only"])).toEqual([]);
+    expect(wordsIn(storeOf(root, "main"), ["owes the guild", "dm only", "Smugglers den"])).toEqual(
+      [],
+    );
   });
 });
 
