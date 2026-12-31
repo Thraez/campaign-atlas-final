@@ -253,6 +253,27 @@ describe("sound panels", () => {
     await act(async () => {});
   });
 
+  it("lets the DM choose again for the sea when the sound's world is gone", async () => {
+    const start = runCommand(testSet(), s.setOceanSound({ world: "quessaly", bed: { src: SRC } }));
+    const { ocean } = start.atlas;
+    const sound = { ...ocean.sound!, world: "gone" };
+    const set: SourceSet = {
+      ...start,
+      atlas: { ...start.atlas, ocean: { ...ocean, sound }, worlds: ["quessaly"] },
+      worlds: new Map([["quessaly", start.worlds.get("quessaly")!]]),
+    };
+    const run = vi.fn((_label: string, _c: c.Command) => true);
+    render(<OceanSoundFold set={set} run={run} />);
+    if (!screen.queryByLabelText("Sound file")) {
+      fireEvent.click(screen.getByText("Sound of the sea"));
+    }
+    await waitFor(() => screen.getByText(/Deep Drums.ogg/));
+    expect(screen.getByLabelText<HTMLSelectElement>("From the folder of").value).toBe("quessaly");
+    screen.getByText(/The world its file was in is gone/);
+    fireEvent.change(screen.getByLabelText("Sound file"), { target: { value: SRC } });
+    expect(run.mock.calls[0][1](set).atlas.ocean.sound!.world).toBe("quessaly");
+  });
+
   it("takes a typed name for either file, and changes nothing for an unknown one", async () => {
     const set = runCommand(testSet(), s.addSound(M, "sound-1", SRC, SHAPE));
     const run = vi.fn((_label: string, _c: c.Command) => true);

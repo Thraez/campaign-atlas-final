@@ -363,7 +363,9 @@ function OceanSound({ set, run }: Parameters<typeof OceanSoundFold>[0]) {
   const { sound } = set.atlas.ocean;
   /** Another world than the sound's, until a file is chosen there. */
   const [picked, setPicked] = useState<string | null>(null);
-  const world = picked && set.worlds.has(picked) ? picked : (sound?.world ?? set.atlas.worlds[0]);
+  const gone = !!sound && !set.worlds.has(sound.world);
+  const world =
+    picked && set.worlds.has(picked) ? picked : sound && !gone ? sound.world : set.atlas.worlds[0];
   const { files, problem } = useWorldFiles(world);
   const here = sound?.world === world ? sound : undefined;
   const change = (label: string, bed: OceanSoundV2["bed"]) =>
@@ -371,7 +373,7 @@ function OceanSound({ set, run }: Parameters<typeof OceanSoundFold>[0]) {
   return (
     <>
       {problem && <Problem>{problem}</Problem>}
-      {set.atlas.worlds.length > 1 && (
+      {(gone || set.atlas.worlds.length > 1) && (
         <SelectField
           label="From the folder of"
           value={world}
@@ -382,8 +384,13 @@ function OceanSound({ set, run }: Parameters<typeof OceanSoundFold>[0]) {
           onChange={setPicked}
         />
       )}
-      {sound && !here && (
-        <Hint>The sound from the other folder plays until you choose a file here.</Hint>
+      {gone ? (
+        <Problem>
+          The world its file was in is gone, so it can't be heard. Choose a file here.
+        </Problem>
+      ) : (
+        sound &&
+        !here && <Hint>The sound from the other folder plays until you choose a file here.</Hint>
       )}
       <FileField
         label="Sound file"
