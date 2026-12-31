@@ -18,7 +18,7 @@ Firefox, pinch, a retina trackpad, Windows scaling, the zoom handoff and the sou
 Decisions:
 
 - The name of the city above "The Unseeing Sun" on Eloria. It stands as "Unnamed city"; change `name` in `world.yaml`.
-- Show the three towns to players? They are DM only now.
+- Tick the three towns in the editor when players may see them (pick the land, **Maps inside it**). They are DM only now.
 - Secrets for one character: to have them on the site, put the players' keys on GitHub once
   (R-105, steps in `docs/DM_GUIDE.md`, "Keep a secret for one character").
 - The world's new name (audit-2026-10/05).
@@ -80,6 +80,8 @@ The order and the dates are in [`RELEASE.md`](RELEASE.md).
 - Comments in `world.yaml` (ADR-0005): **Keep mine** over a file that was broken by hand drops the comments typed in that same edit;
   when two pins of one note change in one save, a comment can land on the other pin; moving thousands of pins at once is slow.
 - On a phone, pressing any pin folds the story sheet and seals an opened secret again (read in the code, not tried).
+- The DM's own `/atlas` page shows a town's picture with its straight edges: only player builds and the editor blend it.
+- The editor says nothing when fog is cleared off a map that was set to be seen (`warnNewlyShown.ts`); its tick says so before.
 - A link, search or list shows a note's title, also when its pin and card have another name. Show the pin's name there too?
 - The table window goes dark once more than needed after it reconnects. A card that is open there stays when the DM adds a hidden pin of the
   same note, until the DM looks elsewhere (players had the card already).

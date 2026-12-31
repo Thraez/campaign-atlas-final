@@ -93,6 +93,9 @@ Open after step 7:
 Isak said on 2026-12-31 that the pictures may be public. One city stands as "Unnamed city": its name is forgotten, so change `name` in
 `world.yaml` once it is known.
 
+Since 2026-12-31 (the owner's words: a tick to show or hide a city; no white outline over it): the editor has one tick per inner map and
+campaign, and a map that blends into the land has no rectangle. Its name lights up instead, with a ring for the keyboard.
+
 ## Done when
 
 - A town picture put on land has no visible straight edge, on a computer and a phone, and nothing hidden shows through.

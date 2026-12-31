@@ -114,6 +114,10 @@ Players get it the next time you publish: they zoom in on the town or click its 
 
 If there is no such button, a line says what else hides the map, such as fog or a hidden area.
 
+**To show or hide the town later, or without a pin:** pick the map round it. Under **Maps inside it** each town has a box,
+such as **Players see Saltmeadow**. With more campaigns there is one for each. Tick it to show the town, clear it to hide it. The town's
+own panel has the same box.
+
 While you place it, a line warns you when the town is small. A small town still opens, but the map round it is blurred by then.
 Make it bigger than it really is, or put a map of the region between the two.
 
@@ -155,6 +159,13 @@ says first what they will get. Nothing changes for your other campaigns.
 
 1. Set the first box to **Players**, or **Players, as a rumour** (they are told it isn't certain).
 2. Set the second box to **Found**, or **Found, with fog**.
+
+A map inside another, such as a city, has one tick for both boxes: see [A town you can zoom into](#a-town-you-can-zoom-into). When
+pins, notes or other maps come out with it, a window lists them first. A box you can't tick has a line that says what else hides the map.
+A box with a dash is set to be seen but something else still hides the map: players get it once that is gone, unless you clear the box.
+
+Clear the box and the map goes, with its pins, routes and areas. Their settings and its fog stay, for when you tick it again. **Notes are not
+hidden with it:** one set to **Players** can still be found by search or a link. A message names those, so you can set them to **DM only**.
 
 **The pin.** Pick it, press **Settings of this pin**, and set **Who sees the pin** to **Players**.
 
