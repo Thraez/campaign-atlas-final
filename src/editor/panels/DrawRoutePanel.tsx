@@ -5,7 +5,7 @@ import type { MapScale, Point } from "@/atlas/content/schema";
 import type { MapV2 } from "@/atlas/content/schemaV2";
 import type { RouteFields as Fields } from "../model/commands";
 import { distanceText, hasScale, travelText } from "../model/scale";
-import { Hint, Panel } from "./fields";
+import { DrawByKeyboard, Hint, Panel } from "./fields";
 import { MapWidth } from "./MapWidth";
 import { RouteFields } from "./RouteFields";
 
@@ -80,6 +80,7 @@ export function DrawRoutePanel({
         Click along the way on {map.name}, or on a pin to stop there. Double-click or press Enter to
         finish, Esc to cancel.
       </Hint>
+      <DrawByKeyboard />
       <RouteLength points={points} map={map} speed={fields.speed} onScale={onScale} />
       <RouteFields
         fields={fields}

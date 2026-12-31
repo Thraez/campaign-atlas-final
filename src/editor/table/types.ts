@@ -20,6 +20,8 @@ export interface Blocked {
   kind: "map" | "note" | "pin" | "area" | "card";
   /** Null: the ocean. */
   id: string | null;
+  /** Of a pin or an area: they don't have its note either. */
+  noNote?: true;
 }
 
 export interface TableInfo {

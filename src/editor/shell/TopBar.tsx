@@ -133,151 +133,192 @@ export function TopBar({
   const folds = crumbs.length > 3;
   const middle = folds ? crumbs.slice(1, -1) : [];
   return (
-    <header className="z-chrome flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b bg-card px-3 py-1">
-      <nav
-        aria-label="Where you are"
-        className="flex min-w-0 max-w-full flex-1 basis-72 items-center"
-      >
-        <ol className="flex min-w-0 items-center">
-          {crumbs.flatMap((c, i) => {
-            const last = i === crumbs.length - 1;
-            const id = c.kind === "ocean" ? null : c.map.id;
-            const crumb = (
-              <li
-                key={id ?? " ocean"}
-                className={`min-w-0 items-center ${folds && i > 0 && !last ? "hidden 2xl:flex" : "flex"} ${i === 0 ? "shrink-0" : last ? "min-w-24" : "shrink-[20]"}`}
-                title={c.kind === "ocean" ? undefined : c.map.name}
-              >
-                {i > 0 && (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                )}
-                <button
-                  type="button"
-                  aria-current={last ? "page" : undefined}
-                  onClick={() => onOpen(id)}
-                  className={`truncate rounded px-2 py-1 text-sm hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${last ? "font-semibold" : "text-muted-foreground"}`}
+    <>
+      <header className="z-chrome flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b bg-card px-3 py-1">
+        <nav
+          aria-label="Where you are"
+          className="flex min-w-0 max-w-full flex-1 basis-72 items-center"
+        >
+          <ol className="flex min-w-0 items-center">
+            {crumbs.flatMap((c, i) => {
+              const last = i === crumbs.length - 1;
+              const id = c.kind === "ocean" ? null : c.map.id;
+              const crumb = (
+                <li
+                  key={id ?? " ocean"}
+                  className={`min-w-0 items-center ${folds && i > 0 && !last ? "hidden 2xl:flex" : "flex"} ${i === 0 ? "shrink-0" : last ? "min-w-24" : "shrink-[20]"}`}
+                  title={c.kind === "ocean" ? undefined : c.map.name}
                 >
-                  {c.kind === "ocean" ? "Ocean" : c.map.name}
-                </button>
-              </li>
-            );
-            return folds && last
-              ? [<FoldedTrail key=" folded" maps={middle} onOpen={onOpen} />, crumb]
-              : [crumb];
-          })}
-        </ol>
-        {testWorld && (
-          <span
-            title="An invented world to try things in. Nothing here touches the real atlas."
-            className="ml-2 shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-          >
-            Test world
-          </span>
-        )}
-        <HiddenChip here={hiddenHere} />
-      </nav>
-      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
-        <SaveChip
-          save={save}
-          changedElsewhere={changedElsewhere}
-          onRetry={onRetry}
-          onReload={onReload}
-          onKeepMine={onKeepMine}
-          onHistory={onHistory}
-        />
-        <div className="flex shrink-0">
+                  {i > 0 && (
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
+                  <button
+                    type="button"
+                    aria-current={last ? "page" : undefined}
+                    onClick={() => onOpen(id)}
+                    className={`truncate rounded px-2 py-1 text-sm hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${last ? "font-semibold" : "text-muted-foreground"}`}
+                  >
+                    {c.kind === "ocean" ? "Ocean" : c.map.name}
+                  </button>
+                </li>
+              );
+              return folds && last
+                ? [<FoldedTrail key=" folded" maps={middle} onOpen={onOpen} />, crumb]
+                : [crumb];
+            })}
+          </ol>
+          {testWorld && (
+            <span
+              title="An invented world to try things in. Nothing here touches the real atlas."
+              className="ml-2 shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+            >
+              Test world
+            </span>
+          )}
+          <HiddenChip here={hiddenHere} />
+        </nav>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
+          <SaveChip save={save} onRetry={onRetry} onHistory={onHistory} />
+          <div className="flex shrink-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={!undo}
+              onClick={onUndo}
+              aria-label={undo ? `Undo: ${undo}` : "Undo"}
+              title={undo ? `Undo: ${undo} (Ctrl+Z)` : "Nothing to undo"}
+            >
+              <Undo2 />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={!redo}
+              onClick={onRedo}
+              aria-label={redo ? `Redo: ${redo}` : "Redo"}
+              title={redo ? `Redo: ${redo} (Ctrl+Y)` : "Nothing to redo"}
+            >
+              <Redo2 />
+            </Button>
+          </div>
+          <Button variant="secondary" size="sm" onClick={onFind} title="Find (Ctrl+K)">
+            <Search /> Find
+            <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground 2xl:inline">
+              Ctrl K
+            </kbd>
+          </Button>
+          <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+            <Eye className={`h-4 w-4 ${campaign ? "text-primary" : ""}`} aria-hidden />
+            <span className="hidden 2xl:inline" aria-hidden>
+              Show
+            </span>
+            <select
+              aria-label="Show what a campaign can see"
+              className={`${selectOf("w-auto min-w-44 max-w-72")} text-foreground ${campaign ? "border-primary" : ""}`}
+              value={campaign}
+              onChange={(e) => onCampaign(e.target.value)}
+            >
+              <option value="">Everything (DM)</option>
+              {campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Seen by {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <Button
-            variant="ghost"
-            size="icon"
-            disabled={!undo}
-            onClick={onUndo}
-            aria-label={undo ? `Undo: ${undo}` : "Undo"}
-            title={undo ? `Undo: ${undo} (Ctrl+Z)` : "Nothing to undo"}
+            variant="secondary"
+            size="sm"
+            onClick={onTable}
+            title="Show your players the map on a second screen"
           >
-            <Undo2 />
+            <MonitorPlay /> Table
+          </Button>
+          <Button variant="secondary" size="sm" onClick={onPreview}>
+            Preview as players
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-primary text-primary hover:bg-primary/15 hover:text-primary"
+            onClick={onPublish}
+          >
+            Publish
           </Button>
           <Button
             variant="ghost"
             size="icon"
-            disabled={!redo}
-            onClick={onRedo}
-            aria-label={redo ? `Redo: ${redo}` : "Redo"}
-            title={redo ? `Redo: ${redo} (Ctrl+Y)` : "Nothing to redo"}
+            onClick={onHelp}
+            aria-label="Keys and help"
+            title="Keys and help (?)"
           >
-            <Redo2 />
+            <CircleHelp />
           </Button>
         </div>
-        <Button variant="secondary" size="sm" onClick={onFind} title="Find (Ctrl+K)">
-          <Search /> Find
-          <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground 2xl:inline">
-            Ctrl K
-          </kbd>
-        </Button>
-        <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-          <Eye className={`h-4 w-4 ${campaign ? "text-primary" : ""}`} aria-hidden />
-          <span className="hidden 2xl:inline" aria-hidden>
-            Show
-          </span>
-          <select
-            aria-label="Show what a campaign can see"
-            className={`${selectOf("w-auto min-w-44 max-w-72")} text-foreground ${campaign ? "border-primary" : ""}`}
-            value={campaign}
-            onChange={(e) => onCampaign(e.target.value)}
-          >
-            <option value="">Everything (DM)</option>
-            {campaigns.map((c) => (
-              <option key={c.id} value={c.id}>
-                Seen by {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onTable}
-          title="Show your players the map on a second screen"
-        >
-          <MonitorPlay /> Table
-        </Button>
-        <Button variant="secondary" size="sm" onClick={onPreview}>
-          Preview as players
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-primary text-primary hover:bg-primary/15 hover:text-primary"
-          onClick={onPublish}
-        >
-          Publish
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onHelp}
-          aria-label="Keys and help"
-          title="Keys and help (?)"
-        >
-          <CircleHelp />
-        </Button>
+      </header>
+      <div role="status" className="shrink-0">
+        {save.kind === "conflict" && (
+          <ChangedElsewhere
+            what={changedElsewhere}
+            paths={save.paths}
+            onReload={onReload}
+            onKeepMine={onKeepMine}
+          />
+        )}
       </div>
-    </header>
+    </>
   );
 }
 
-function SaveChip({
-  save,
-  changedElsewhere,
-  onRetry,
+/** A line of its own under the bar, so that the bar keeps its place. */
+function ChangedElsewhere({
+  what,
+  paths,
   onReload,
   onKeepMine,
+}: {
+  what: string;
+  paths: string[];
+  onReload: () => void;
+  onKeepMine: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-destructive bg-destructive/20 px-3 py-1 text-xs">
+      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 basis-60" title={paths.join(", ")}>
+        {what} in another window or program. <strong>Reload</strong> takes that version,{" "}
+        <strong>Keep mine</strong> puts yours in its place. The other one is kept under Earlier
+        versions.
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="h-7 px-2"
+        onClick={onReload}
+        title="Take what is on disk. What you hadn't saved is kept under Earlier versions."
+      >
+        Reload
+      </Button>
+      <Button
+        size="sm"
+        className="h-7 px-2"
+        onClick={onKeepMine}
+        title="Save what you have here over it. What was on disk is kept under Earlier versions."
+      >
+        Keep mine
+      </Button>
+    </div>
+  );
+}
+
+/** Saved or not. A change from elsewhere has its own line (`ChangedElsewhere`). */
+function SaveChip({
+  save,
+  onRetry,
   onHistory,
 }: {
   save: SaveState;
-  changedElsewhere: string;
   onRetry: () => void;
-  onReload: () => void;
-  onKeepMine: () => void;
   onHistory: () => void;
 }) {
   const typing = useIsTyping();
@@ -314,33 +355,6 @@ function SaveChip({
           </span>
           <Button size="sm" className="h-7 px-2" onClick={onRetry}>
             Retry
-          </Button>
-        </span>
-      )}
-      {save.kind === "conflict" && (
-        <span className={loud}>
-          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="max-w-md" title={save.paths.join(", ")}>
-            {changedElsewhere} in another window or program. <strong>Reload</strong> takes that
-            version, <strong>Keep mine</strong> puts yours in its place. The other one is kept under
-            Earlier versions.
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="h-7 px-2"
-            onClick={onReload}
-            title="Take what is on disk. What you hadn't saved is kept under Earlier versions."
-          >
-            Reload
-          </Button>
-          <Button
-            size="sm"
-            className="h-7 px-2"
-            onClick={onKeepMine}
-            title="Save what you have here over it. What was on disk is kept under Earlier versions."
-          >
-            Keep mine
           </Button>
         </span>
       )}

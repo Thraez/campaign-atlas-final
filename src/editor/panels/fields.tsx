@@ -66,6 +66,14 @@ export function Group({ title, children }: { title: string; children: ReactNode 
   );
 }
 
+/** For every tool that draws point by point (`DrawPointsLayer`). */
+export const DrawByKeyboard = () => (
+  <Hint>
+    With the keyboard: move the map under the cross with the arrows, press Space for each point,
+    then Enter.
+  </Hint>
+);
+
 /** Which folded parts are open, so the next pin shows the same ones. */
 const opened = new Set<string>();
 

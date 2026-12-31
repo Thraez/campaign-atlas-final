@@ -10,7 +10,16 @@ import { hasScale } from "../model/scale";
 import { FogAtOnce } from "./FogAtOnce";
 import { FogPublished } from "./FogPublished";
 import { FogShapeList } from "./FogShapeList";
-import { Choice, Group, Hint, NumberField, Panel, Problem, SelectField } from "./fields";
+import {
+  Choice,
+  DrawByKeyboard,
+  Group,
+  Hint,
+  NumberField,
+  Panel,
+  Problem,
+  SelectField,
+} from "./fields";
 import { MAP_STATE_OPTIONS } from "./WhoSees";
 
 export interface FogTool {
@@ -206,6 +215,7 @@ export function FogPanel({
                 Click around the part to {tool.how === "reveal" ? "reveal" : "cover"}. Click the
                 first point again, double-click or press Enter to finish.
               </Hint>
+              <DrawByKeyboard />
               <Button className="w-full" disabled={points < 3} onClick={onFinish}>
                 {tool.how === "reveal" ? "Reveal this shape" : "Cover this shape"}
               </Button>

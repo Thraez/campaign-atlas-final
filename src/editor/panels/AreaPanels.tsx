@@ -9,7 +9,7 @@ import { allMaps } from "../model/commands";
 import { soundName } from "../model/sound";
 import { stillFound } from "../model/stillFound";
 import type { Verdicts } from "../model/verdicts";
-import { Group, Hint, Panel, TextField } from "./fields";
+import { DrawByKeyboard, Group, Hint, Panel, TextField } from "./fields";
 
 function names(
   set: SourceSet,
@@ -145,6 +145,7 @@ export function DrawAreaPanel({
         Click around the area on {map.name}. Click the first point again, double-click or press
         Enter to finish; Esc cancels.
       </Hint>
+      <DrawByKeyboard />
       <TextField label="Name" value={name} onCommit={onName} onEnter={onNamed} />
       <Group title="Hidden from">
         {set.atlas.campaigns.map((id) => (

@@ -55,7 +55,7 @@ it("names what an edit shows, per campaign, and Undo takes it back", () => {
   expect(toast.warning).toHaveBeenCalledOnce();
   const [text, options] = vi.mocked(toast.warning).mock.calls[0];
   // Under sandbox's fog, so only main sees it.
-  expect(text).toBe("Players now see what was hidden before. Lantern Road: Mirefold.");
+  expect(text).toBe('After "Edit", players see what was hidden before. Lantern Road: Mirefold.');
   (options!.action as unknown as { onClick: () => void }).onClick();
   const s = store.getState();
   if (s.status !== "ready") throw new Error(s.status);

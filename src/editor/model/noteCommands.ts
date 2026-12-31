@@ -189,8 +189,18 @@ export const forgetNote =
 
 // ── New notes ──────────────────────────────────────────────────────────────
 
-/** Where a new note of a type goes: with most of its kind in that world, else the usual folder. */
-function folderFor(notes: readonly EditorNote[], world: string, type: string): string {
+/**
+ * Where a new note of a type goes: the folder `world.yaml` names for it, as Sync does. Else with
+ * most of its kind in that world, else the usual folder.
+ */
+function folderFor(
+  set: SourceSet,
+  notes: readonly EditorNote[],
+  world: string,
+  type: string,
+): string {
+  const named = set.worlds.get(world)?.import?.folders ?? {};
+  if (Object.hasOwn(named, type)) return named[type];
   const category = categoryForType(type);
   const count = new Map<string, number>();
   for (const n of notes) {
@@ -204,10 +214,11 @@ function folderFor(notes: readonly EditorNote[], world: string, type: string): s
 
 /** The file of a new note. Its id is `id` when that is free (a map's story has the map's id). */
 export function newNote(
+  set: SourceSet,
   notes: readonly EditorNote[],
   n: { world: string; title: string; type: string; id?: string },
 ): { id: string; path: string; text: string } {
-  const folder = folderFor(notes, n.world, n.type);
+  const folder = folderFor(set, notes, n.world, n.type);
   const ids = new Set(notes.map((x) => x.id.toLowerCase()));
   const paths = new Set(notes.map((x) => x.path.toLowerCase()));
   const pathOf = (id: string) => `${n.world}/${folder}/${id}.md`;

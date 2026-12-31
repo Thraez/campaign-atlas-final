@@ -61,7 +61,7 @@ export function useNoteActions(
       create: (fields, also) => {
         const now = store.getState();
         if (now.status !== "ready") return null;
-        const made = newNote(now.notes, fields);
+        const made = newNote(now.set, now.notes, fields);
         const notes = new Map([...(also?.notes ?? []), [made.path, made.text]]);
         return run("Write note", also?.command?.(made.id) ?? nothing, notes) ? made : null;
       },

@@ -143,6 +143,40 @@ describe("the switch and the sliders", () => {
     expect(await onDisk()).toMatch(/engine: 1, trim: 0.1, fade: 0.2/);
   });
 
+  it("arrow presses on a slider are one step, saved after a pause or before any other key (R-130)", async () => {
+    fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
+    const slider = screen.getByRole<HTMLInputElement>("slider", { name: /How much of its edge/ });
+    // As the browser does it: `input`, `change` and the key going up, at every press.
+    const press = (value: string) => {
+      fireEvent.keyDown(slider, { key: "ArrowRight" });
+      fireEvent.input(slider, { target: { value } });
+      act(() => slider.onchange!(new Event("change")));
+      fireEvent.keyUp(slider, { key: "ArrowRight" });
+    };
+    const step = () => store.nextStep("undo");
+    const before = step();
+    vi.useFakeTimers();
+    try {
+      for (const value of ["0.1", "0.15", "0.2"]) {
+        press(value);
+        act(() => void vi.advanceTimersByTime(300));
+      }
+      expect(step()).toBe(before);
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(step()).not.toBe(before);
+      // Ctrl+Z before the pause is over takes back what was just set.
+      press("0.25");
+      fireEvent.keyDown(slider, { key: "Control" });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await onDisk()).toMatch(/trim: 0.25/);
+    await undo();
+    expect(await onDisk()).toMatch(/trim: 0.2 ?\}/);
+    await undo();
+    expect(await onDisk()).toMatch(/blend: ?\{ ?engine: 2 ?\}/);
+  });
+
   it("a slider dragged away and back shows and previews what is saved again", async () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Blend into the sea" }));
     slide(/How much of its edge/, "0.1");

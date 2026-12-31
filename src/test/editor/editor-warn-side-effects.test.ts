@@ -1,11 +1,11 @@
 // @vitest-environment node
 /** What a change shows by the way is said, whichever way the change was made. */
 import { toast } from "sonner";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as c from "@/editor/model/commands";
 import { renewNoteEntry } from "@/editor/model/noteCommands";
 import { addSound, moveSound } from "@/editor/model/sound";
-import { takeStep, warnNewlyShown } from "@/editor/shell/warnNewlyShown";
+import { NOTICED_MS, takeStep, warnNewlyShown, wentElsewhere } from "@/editor/shell/warnNewlyShown";
 import { EditorStore } from "@/editor/store";
 import { editorServer } from "@/test/helpers/editorServer";
 
@@ -71,7 +71,9 @@ it("an edit made without the check, right after, doesn't lose the warning", () =
   showMirefold();
   expect(store.run("Rename", c.updateMap("oskmark", { name: "Osk" }))).toBeNull();
   vi.runAllTimers();
-  expect(said()).toEqual(["Players now see what was hidden before. Lantern Road: Mirefold."]);
+  expect(said()).toEqual([
+    'After "Edit", players see what was hidden before. Lantern Road: Mirefold.',
+  ]);
 });
 
 it("undone before the check is done: a next edit doesn't bring the warning back", () => {
@@ -128,7 +130,7 @@ it("undone at the top, the warning goes, since nothing is shown any more", async
   await vi.waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("warning"));
 });
 
-const TALLOWFORD = "Players now see what was hidden before. Sandbox: Tallowford.";
+const TALLOWFORD = 'After "Edit", players see what was hidden before. Sandbox: Tallowford.';
 const oskmarkFog = (how: "reveal" | "cover") =>
   c.paintFog("sandbox", "oskmark", [[[300, 0], [600, 0], [600, 400], [300, 400]]], how); // prettier-ignore
 
@@ -154,7 +156,7 @@ it("so does fog taken off the whole map, and an undo that takes it off", async (
   takeStep(store, "undo");
   await vi.waitFor(() => expect(lastWords()).toBe("Undone: Edit"));
   vi.runAllTimers();
-  expect(said()).toEqual([TALLOWFORD]);
+  expect(said()).toEqual([TALLOWFORD.replace("After", "After undoing")]);
   expect(button().label).toBe("Redo");
 });
 
@@ -172,5 +174,55 @@ it("a sound given to an area that players see", () => {
   run(addSound("oskmark", "sound-9", "audio/frog-chorus.ogg", [[1, 1], [9, 1], [9, 9]])); // prettier-ignore
   run(moveSound("oskmark", "sound-9", "reedmere"));
   vi.runAllTimers();
-  expect(said()).toEqual(["Players now see what was hidden before. Lantern Road: Reedmere."]);
+  expect(said()).toEqual([
+    'After "Edit", players see what was hidden before. Lantern Road: Reedmere.',
+  ]);
+});
+
+describe("the warning is about one change (R-130)", () => {
+  const gone = () => vi.mocked(toast.dismiss).mock.calls.some(([id]) => id === "warning");
+  const pass = (ms: number) => vi.advanceTimersByTime(ms);
+  const next = {
+    "another change": () => run(c.updateMap("oskmark", { name: "Osk" })),
+    "typing in a note": () => store.typeNote(HASKEL, `${ready().texts.get(HASKEL)}More.\n`),
+    "going to another map": () => wentElsewhere(store),
+  };
+
+  it("it stays while nothing else is done", () => {
+    showMirefold();
+    pass(NOTICED_MS * 20);
+    expect(said()).toHaveLength(1);
+    expect(gone()).toBe(false);
+  });
+
+  it.each(Object.entries(next))("%s takes it away", async (_, doIt) => {
+    await store.openNote(HASKEL);
+    showMirefold();
+    pass(NOTICED_MS * 2);
+    doIt();
+    pass(0);
+    expect(gone()).toBe(true);
+  });
+
+  it.each(Object.entries(next))("%s right after leaves it up long enough", async (_, doIt) => {
+    await store.openNote(HASKEL);
+    showMirefold();
+    pass(100);
+    expect(said()).toHaveLength(1);
+    doIt();
+    pass(NOTICED_MS - 1000);
+    expect(gone()).toBe(false);
+    pass(1000);
+    expect(gone()).toBe(true);
+  });
+
+  it("a change made before it was even said doesn't take it along", () => {
+    showMirefold();
+    next["another change"]();
+    expect(said()).toHaveLength(1);
+    pass(NOTICED_MS - 1);
+    expect(gone()).toBe(false);
+    pass(1);
+    expect(gone()).toBe(true);
+  });
 });
